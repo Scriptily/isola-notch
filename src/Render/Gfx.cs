@@ -73,20 +73,41 @@ public static class Gfx
         if (Device == null) CreateDevice();
     }
 
+    /// <summary>
+    /// The island is tiny 2D work, so it draws on the power-saving GPU, as long as that GPU drives a screen. A
+    /// laptop set to use its discrete GPU for the display (a MUX switch, Advanced Optimus) has its panel on the
+    /// discrete one: drawn on the integrated GPU, every frame was copied across to it, and Present waited about
+    /// 6 ms for the copy, so a 120 Hz scroll got a new frame only every other refresh. Then it draws on the GPU
+    /// the screens are on (which is powered up for them anyway).
+    /// </summary>
+    static IDXGIAdapter1 PickAdapter()
+    {
+        using var f6 = DxgiFactory.QueryInterfaceOrNull<IDXGIFactory6>();
+        if (f6 == null) return null;
+        var found = new List<(IDXGIAdapter1 a, string name, bool screens)>();
+        for (uint i = 0; f6.EnumAdapterByGpuPreference(i, GpuPreference.MinimumPower, out IDXGIAdapter1 a).Success; i++)
+        {
+            var d = a.Description1;
+            if ((d.Flags & AdapterFlags.Software) != 0) { a.Dispose(); continue; }
+            bool screens = a.EnumOutputs(0, out IDXGIOutput o).Success;
+            o?.Dispose();
+            found.Add((a, d.Description, screens));
+        }
+        if (found.Count == 0) return null;
+        Log.I("gfx", "GPUs, most power-saving first: " + string.Join("; ", found.Select(f => f.name + (f.screens ? " (drives a screen)" : " (no screen)"))));
+        var pick = found.FirstOrDefault(f => f.screens);
+        if (pick.a == null) pick = found[0];
+        foreach (var f in found) if (!ReferenceEquals(f.a, pick.a)) f.a.Dispose();
+        return pick.a;
+    }
+
     static void CreateDevice()
     {
         DxgiFactory = DXGI.CreateDXGIFactory2<IDXGIFactory2>(false);
         IDXGIAdapter1 adapter = null;
         if (!Warp)
         {
-            // The island is tiny 2D work: keep it on the integrated GPU so it
-            // never powers the discrete one up. The OLED panel is wired to the
-            // integrated GPU on most laptops anyway, so there is no cross-adapter copy.
-            try
-            {
-                using var f6 = DxgiFactory.QueryInterfaceOrNull<IDXGIFactory6>();
-                if (f6 != null && f6.EnumAdapterByGpuPreference(0, GpuPreference.MinimumPower, out IDXGIAdapter1 a).Success) adapter = a;
-            }
+            try { adapter = PickAdapter(); }
             catch (Exception ex) { Log.W("gfx", "GPU preference query failed, using default adapter: " + ex.Message); }
         }
         var levels = new[] { FeatureLevel.Level_11_1, FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0 };
@@ -162,12 +183,46 @@ public sealed class Surface : IDisposable
     public ID2D1DeviceContext Ctx { get; private set; }
     public nint FrameWaitHandle { get; private set; }
 
+    IDXGIOutput output; nint outputFor; int outputGen;
+    bool pacedByScreen;   // this frame was timed to its screen's refresh: Present needn't wait for one as well
+    /// <summary>
+    /// Waits for the refresh of the screen this window is on, then returns true; false when that screen isn't one
+    /// this GPU drives (the caller paces as before). With two screens at different rates (a 120 Hz laptop panel
+    /// and a 144 Hz monitor) Windows composes at the faster one's rate, and a window paced to that clock on the
+    /// slower screen had one frame in six thrown away: a steady stutter. Paced to its own screen, each refresh
+    /// shows one new frame.
+    /// </summary>
+    public bool WaitForScreenRefresh()
+    {
+        try
+        {
+            nint mon = Win32.MonitorFromWindow(Hwnd, 2 /* nearest */);
+            if (mon != outputFor || outputGen != Gfx.Generation)
+            {
+                output?.Dispose(); output = null; outputFor = mon; outputGen = Gfx.Generation;
+                using var adapter = Gfx.DxgiDevice.GetAdapter();
+                for (uint i = 0; adapter.EnumOutputs(i, out IDXGIOutput o).Success; i++)
+                {
+                    if (o.Description.Monitor == mon) { output = o; break; }
+                    o.Dispose();
+                }
+                Log.D("gfx", output != null ? $"window paced to the refresh of {output.Description.DeviceName}" : "window's screen isn't on this GPU: paced by the swap chain");
+            }
+            if (output == null) return false;
+            output.WaitForVBlank();
+            pacedByScreen = true;
+            return true;
+        }
+        catch { output = null; return false; }
+    }
+
     IDXGISwapChain1 swap;
     IDCompositionTarget target;
     IDCompositionVisual visual;
     ID2D1Bitmap1 backbuffer;
     int generation;
     bool drawing;
+
 
     public Surface(nint hwnd, int w, int h) { Hwnd = hwnd; Width = Math.Max(1, w); Height = Math.Max(1, h); }
 
@@ -237,17 +292,39 @@ public sealed class Surface : IDisposable
         return Ctx;
     }
 
-    public void End()
+    /// <summary>How long the last frame's EndDraw (the GPU catching up) and Present took, for the perf log.</summary>
+    public double LastEndDrawMs, LastPresentMs;
+    double presentAvg;
+    /// <summary>
+    /// Present waits for the refresh itself here: it took most of a refresh, frame after frame (with the panel on a
+    /// laptop's discrete GPU it did, even for an empty frame). Then the frame loop lets Present keep the time and
+    /// doesn't wait for the swap chain's ready signal as well: that signal came a refresh after Present returned,
+    /// so a frame came every other refresh (72 a second on a 144 Hz screen), and scrolling looked choppy. Where
+    /// Present returns at once, the signal paces as before.
+    /// </summary>
+    public bool PresentWaits => presentAvg > 2.5;
+
+
+    /// <param name="noWait">present only if that doesn't wait for the display: otherwise the frame is dropped (another window's smooth motion comes first)</param>
+    public void End(bool noWait = false)
     {
         if (!drawing) return;
         drawing = false;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var r = Ctx.EndDraw();
+        LastEndDrawMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         if (r.Failure)
         {
             if (Gfx.IsDeviceLost(r.Code)) { Gfx.Recover($"EndDraw 0x{r.Code:X8}"); Release(); return; }
             Log.W("gfx", $"EndDraw 0x{r.Code:X8}");
         }
-        var p = swap.Present(1, PresentFlags.None);
+        long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
+        uint sync = pacedByScreen ? 0u : 1u;
+        pacedByScreen = false;
+        var p = swap.Present(sync, noWait ? PresentFlags.DoNotWait : PresentFlags.None);
+        if (noWait && p.Code == unchecked((int)0x887A000A)) { LastPresentMs = 0; return; }   // DXGI_ERROR_WAS_STILL_DRAWING: dropped
+        LastPresentMs = System.Diagnostics.Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
+        if (!noWait && sync == 1) presentAvg += (Math.Min(LastPresentMs, 20) - presentAvg) * 0.2;   // one that wasn't allowed to wait says nothing
         if (p.Failure && Gfx.IsDeviceLost(p.Code)) { Gfx.Recover($"Present 0x{p.Code:X8}"); Release(); }
     }
 

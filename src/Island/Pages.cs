@@ -496,7 +496,7 @@ public sealed class CompactPage : Page
         if (isl.Cfg.Downloads && s.Downloads?.ActiveCount > 0) return "download";
         if (isl.Cfg.Downloads && s.Tools?.Fetching != null) return "tools";
         var m = s.Media?.Current;
-        if (isl.Cfg.Media && MediaShown.Showing(m)) return "media";
+        if (isl.Cfg.Media && MediaShown.Showing(m, isl.Clock.Now)) return "media";
         return null;
     }
 
@@ -506,7 +506,8 @@ public sealed class CompactPage : Page
         "update" or "tools" => (270, 34, 17),
         _ => (318, 34, 17),
     };
-    public override bool WantsContinuousFrames(Island isl) => false;
+    // the play sign fades on a clock, not a spring: frames until it's gone
+    public override bool WantsContinuousFrames(Island isl) => isl.Clock.Now - isl.PlaySignAt < PlaySignFor + 0.1;
     public override double AmbientInterval(Island isl)
     {
         if (kind == "timer") return 0.5;
@@ -648,6 +649,48 @@ public sealed class CompactPage : Page
         float lvl = live ? md.Level : 0;   // read first: it notes whether sound is flowing
         float alive = live ? ux.Anim("wave:compact", m.Playing && md.Sounding ? 1 : 0, SpringSpec.Smooth) : 0;
         Paint.Waveform(c, new Box(a.Right - 38, a.CY - 8, 22, 16), lvl, alive, now, accent.A(t), 5, live ? md.Spectrum : null);
+        if (live) PlaybackSign(isl, c, ux, a, m, t, now);
+    }
+
+    // ---- paused, playing again, ended: a faint sign over the pill ----
+    /// <summary>How long the play sign shows when the media plays again: it holds a beat, then fades.</summary>
+    internal const double PlaySignFor = 1.1;
+
+    /// <summary>
+    /// Which sign the pill shows: pause while paused part way, a check once it has ended, and for a moment after
+    /// it plays again (<paramref name="playedAt"/>) a play sign that holds, then fades. 0 to 1 each.
+    /// </summary>
+    internal static (float pause, float play, float end) Signs(MediaInfo m, double now, double playedAt)
+    {
+        if (m == null) return (0, 0, 0);
+        bool ended = m.Ended && !m.Playing;
+        double since = now - playedAt;
+        float play = m.Playing && since < PlaySignFor ? 1 - (float)Ease.InOutSine(Ease.Range(since, 0.35, PlaySignFor)) : 0;
+        return (!m.Playing && !ended ? 1 : 0, play, ended ? 1 : 0);
+    }
+
+    /// <summary>
+    /// Paused, the pill dims and a faint pause sign sits over it; played again, a play sign shows and fades;
+    /// ended, a check stays until the island lets the media go. The signs ease in and out and blur into each
+    /// other as they swap.
+    /// </summary>
+    void PlaybackSign(Island isl, Canvas c, Ux ux, Box a, MediaInfo m, float t, double now)
+    {
+        var (pause, play, end) = Signs(m, now, isl.PlaySignAt);
+        float PauseSign = ux.Anim("sign:pause", pause, SpringSpec.Smooth), EndSign = ux.Anim("sign:end", end, SpringSpec.Smooth), PlaySign = play;
+        float dim = Math.Max(Math.Max(PauseSign, EndSign), PlaySign * 0.75f);
+        if (dim < 0.01f) return;
+        // the pill dims, and a soft dark disc keeps the sign apart from the title under it
+        c.Fill(a, Col.Black.A(0.55f * dim * t), a.H / 2);
+        c.Blurred(6, () => c.Fill(Box.Centered(a.CX, a.CY, 30, 30), Col.Black.A(0.55f * dim * t), 15));
+        var grey = Col.Hex(0xd1d1d6).A(0.8f * t);
+        float cx = a.CX, cy = a.CY;
+        // playing again takes over from the pause sign at once (it waited for the pause sign to fade, and never showed)
+        float pauseK = PauseSign * (1 - PlaySign) * (1 - EndSign), playK = PlaySign, endK = EndSign;
+        void Sign(float k, Action draw) { if (k >= 0.01f) c.Blurred(4 * (1 - k), draw, k); }
+        Sign(pauseK, () => { c.Fill(new Box(cx - 5, cy - 6.5f, 3.6f, 13), grey, 1.8f); c.Fill(new Box(cx + 1.4f, cy - 6.5f, 3.6f, 13), grey, 1.8f); });
+        Sign(playK, () => c.PlayShape(cx + 0.5f, cy, 13, grey));
+        Sign(endK, () => c.Icon(Glyph.Check, cx, cy, 14, grey));
     }
 }
 
@@ -853,14 +896,6 @@ public sealed class AlertPage : Page
             if (App.Alerts.Monogram(al) is { } ini)
                 c.Text(ini, ib, (ini.Length > 1 ? 17 : 19) * iconS / 48, Col.White.A(t), FontWeight.SemiBold, HAlign.Center);
             else c.Icon(al.Glyph == '\0' ? Glyph.Bell : al.Glyph, ib.CX, ib.CY, iconS * 0.45f, Col.White.A(t));
-        }
-        if (al.Kind == "finished" && img != null)
-        {
-            // the cover with a small check in its corner: it played to the end
-            var badge = Box.Centered(ib.Right - 2, ib.Bottom - 2, 17, 17);
-            c.Fill(badge.Inset(-2), Col.Black.A(t), 10.5f);
-            c.Fill(badge, Col.Hex(0x34c759).A(t), 8.5f);
-            c.Icon(Glyph.Check, badge.CX, badge.CY, 8.5f, Col.White.A(t));
         }
         float tx = ib.Right + 12;
         float right = a.Right - 14;

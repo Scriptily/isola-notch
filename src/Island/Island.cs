@@ -327,13 +327,18 @@ public sealed partial class Island : ITouchTarget
     {
         var m = Svc?.Media?.Current;
         NotePause(m);
-        if (!Cfg.StayWhilePlaying || !Cfg.Media || !MediaShown.Showing(m)) return false;
-        // a long pause lets it go: paused half an hour, it's been left, not paused for a moment
-        return m.Playing || Clock.Now - pausedAt < LongPause;
+        if (!Cfg.StayWhilePlaying || !Cfg.Media || !MediaShown.Showing(m, Clock.Now)) return false;
+        // a long pause lets it go: paused half an hour, it's been left, not paused for a moment (ended, it stays the
+        // minute its check shows)
+        return m.Playing || m.Ended || Clock.Now - pausedAt < LongPause;
     }
 
     /// <summary>How long paused media keeps the island on screen with "Stay while media plays" (it stays in the pill after that).</summary>
     internal const double LongPause = 30 * 60;
+    long endedTimer;
+    string signFor; bool signWasPlaying;
+    /// <summary>When what's shown last played again after a pause or its end (the pill's play sign).</summary>
+    public double PlaySignAt { get; private set; } = double.NegativeInfinity;
     double pausedAt = double.NaN; string pausedFor;
 
     /// <summary>Notes when what's shown was paused (or first seen paused), for <see cref="LongPause"/>.</summary>
@@ -358,12 +363,12 @@ public sealed partial class Island : ITouchTarget
         double due = lastActivity + Cfg.AutoHideMinutes * 60 - Clock.Now;
         // while media plays it stays (a setting): looked at again every few seconds, so the inactivity counts
         // from when the media stopped
-        if (KeptByMedia()) due = Math.Min(due, Svc.Media.Current.Playing ? 5 : Math.Max(0.05, pausedAt + LongPause - Clock.Now));
+        if (KeptByMedia()) due = Math.Min(due, Svc.Media.Current is { Playing: false, Ended: false } ? Math.Max(0.05, pausedAt + LongPause - Clock.Now) : 5);
         autoHideTimer = Ui.After(Math.Max(0.05, due), () =>
         {
             // kept: the inactivity counts from when it stops keeping it, or, paused, from the pause (so a long
             // pause tucks it away at half an hour, not two minutes after)
-            if (Mode == Mode.Rest && KeptByMedia()) { lastActivity = Svc.Media.Current.Playing ? Clock.Now : Math.Max(lastActivity, pausedAt); ScheduleAutoHide(); return; }
+            if (Mode == Mode.Rest && KeptByMedia()) { lastActivity = Svc.Media.Current is { Playing: false, Ended: false } ? Math.Max(lastActivity, pausedAt) : Clock.Now; ScheduleAutoHide(); return; }
             if (Mode == Mode.Rest && !Hovering && Clock.Now - lastActivity >= Cfg.AutoHideMinutes * 60 - 0.01)
             { hidingByItself = true; SetMode(Mode.Hidden, $"no activity for {Cfg.AutoHideMinutes:0.#} min"); hidingByItself = false; }
             else ScheduleAutoHide();
@@ -425,6 +430,18 @@ public sealed partial class Island : ITouchTarget
         // plays" keeps it, or with that off it hides again after the inactivity time); one hidden by hand stays hidden
         bool playingNow = Svc?.Media?.Current is { Playing: true };
         NotePause(Svc?.Media?.Current);
+        // played again after a pause or its end (the same media, not another track or app taking the pill): the
+        // pill's play sign shows for a moment
+        var cur = Svc?.Media?.Current;
+        if (cur != null && cur.SessionId == signFor && cur.Playing && !signWasPlaying) PlaySignAt = Clock.Now;
+        signFor = cur?.SessionId; signWasPlaying = cur?.Playing ?? false;
+        // ended: the pill holds its check for a minute, then lets the media go (looked at again then)
+        Ui.Cancel(ref endedTimer);
+        if (Svc?.Media?.Current is { Playing: false, Ended: true } em && !double.IsNaN(em.EndedAt))
+        {
+            double left = em.EndedAt + MediaShown.EndedFor - Clock.Now;
+            if (left > 0) endedTimer = Ui.After(left + 0.05, ActivityChanged);
+        }
         if (playingNow && !mediaWasPlaying && Mode == Mode.Hidden && HiddenByItself)
         { MarkActive(); SetMode(Mode.Rest, "media started"); }
         // it started while a notice was over the tucked-away island: when the notice goes, the island stays out
@@ -503,7 +520,7 @@ public sealed partial class Island : ITouchTarget
         // paused still counts: the cover is still what the island is about until
         // the media ends or closes (opened on Now Playing, an ended song is still
         // what's shown); hello always gets aurora
-        bool mediaRecent = MediaShown.Showing(m) || (m != null && Mode == Mode.Expanded);
+        bool mediaRecent = MediaShown.Showing(m, Clock.Now) || (m != null && Mode == Mode.Expanded);
         // a notification or call on screen lends the glow its app's colors;
         // when it goes, the glow returns to the music (whatever is playing by then)
         var alertPalette = Mode == Mode.Alert ? CurrentAlert?.Palette : null;

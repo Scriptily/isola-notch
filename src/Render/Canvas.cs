@@ -114,7 +114,7 @@ public sealed class Canvas
     public void Begin(ID2D1DeviceContext ctx)
     {
         Frame++;
-        MovingText = false;
+        movingText = false;
         if (C != ctx || brushGen != Gfx.Generation)
         {
             brush?.Dispose(); DropEffects();
@@ -197,6 +197,22 @@ public sealed class Canvas
             s.EndFigure(FigureEnd.Open); s.Close();
         }
         C.DrawGeometry(g, Brush(c), width, RoundCap);
+    }
+
+    /// <summary>A filled triangle pointing right with softly rounded corners (a play sign), centered on cx, cy.</summary>
+    public void PlayShape(float cx, float cy, float h, Color4 c)
+    {
+        float w = h * 0.9f, x0 = cx - w * 0.4f;
+        using var g = Gfx.D2DFactory.CreatePathGeometry();
+        using (var s = g.Open())
+        {
+            s.BeginFigure(new Vector2(x0, cy - h / 2), FigureBegin.Filled);
+            s.AddLine(new Vector2(x0 + w, cy));
+            s.AddLine(new Vector2(x0, cy + h / 2));
+            s.EndFigure(FigureEnd.Closed); s.Close();
+        }
+        C.FillGeometry(g, Brush(c));
+        C.DrawGeometry(g, Brush(c), h * 0.12f, RoundCap);   // rounds the corners a touch
     }
 
     ID2D1StrokeStyle roundCap;
@@ -415,13 +431,19 @@ public sealed class Canvas
         Unfade();
     }
 
-    /// <summary>A list is gliding to a new scroll position: its text is drawn unsnapped until the list's fade ends.</summary>
-    public bool MovingText;
+    /// <summary>
+    /// A list is gliding to a new scroll position: its text is drawn unsnapped until the list's fade ends. A fade
+    /// inside it (a row's sliding title) ending used to turn this off, and every row after it hopped a pixel at a
+    /// time while the rest of the list glided: choppy scrolling.
+    /// </summary>
+    public bool MovingText { get => movingText; set { movingText = value; movingDepth = fades.Count; } }
+    bool movingText;
+    int movingDepth;
 
     public void Unfade()
     {
-        MovingText = false;
         var brush = fades.Pop();
+        if (fades.Count <= movingDepth) movingText = false;
         if (brush != null) { Pop(); brush.Dispose(); }
         C.PopAxisAlignedClip();
     }

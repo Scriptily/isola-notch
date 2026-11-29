@@ -149,7 +149,6 @@ public sealed unsafe partial class App
             svc.Media = show;
             show.Changed += () => { island.ActivityChanged(); island.UpdateGlowColors(); };
             show.TrackChanged += (o, n) => island.TrackChanged(o, n);
-            show.Finished += m => island.Alert(Alerts.Finished(m));
         }
         else
         {
@@ -157,7 +156,6 @@ public sealed unsafe partial class App
             svc.Media = media;
             media.Changed += () => { island.ActivityChanged(); island.UpdateGlowColors(); };
             media.TrackChanged += (o, n) => island.TrackChanged(o, n);
-            media.Finished += m => island.Alert(Alerts.Finished(m));
             if (cfg.Media) _ = media.StartAsync();
         }
 
@@ -949,9 +947,13 @@ public sealed unsafe partial class App
                         Log.W("perf", $"still animating at rest: {fAnim} frames in {now - fSince:0}s ({island.MovingWhat()}); requested {fReq}, continuous {fCont}, ambient {fAmb}");
                     fReq = fCont = fAnim = fAmb = 0; fSince = now;
                 }
-                // pace to the display: wait on the swap chain, but wake for input
+                // pace to the display: wait on the swap chain, but wake for input (where Present waits for the
+                // refresh itself, it keeps the time: see Surface.PresentWaits)
                 nint h = host.Surface.FrameWaitHandle;
-                if (h != 0)
+                bool settingsMoving = settings?.FrameWait is not (0 or null);
+                // the refresh of the island's own screen (Settings', when it's moving too: one wait per pass)
+                if (settingsMoving ? settings.WaitForScreenRefresh() : host.Surface.WaitForScreenRefresh()) { if (settingsMoving) settings.VsyncTaken(); }
+                else if (h != 0 && !host.Surface.PresentWaits && !settingsMoving)   // Settings moving: its Present keeps the time
                 {
                     uint r = Win32.MsgWaitForMultipleObjectsEx(1, &h, 100, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
                     if (r == 1) continue;   // input first; render on the next pass
@@ -964,6 +966,18 @@ public sealed unsafe partial class App
                 }
                 Frame();
                 if (amb > 0) nextAmbient = clock.Now + island.AmbientInterval;
+                continue;
+            }
+            // the island is still but Settings is moving (a scroll, a popup): wait on Settings' own vsync, so its
+            // frames come with the display's refresh
+            nint sw = settings?.FrameWait ?? 0;
+            if (sw != 0 && settings.WaitForScreenRefresh()) { settings.VsyncTaken(); continue; }   // its own screen's refresh
+            if (sw != 0 && settings.PresentWaits) continue;   // its Present keeps the time
+            if (sw != 0)
+            {
+                double untilAmbient = amb > 0 ? nextAmbient - now : double.PositiveInfinity;
+                uint cap = (uint)Math.Clamp(Math.Min(Math.Min(Ui.NextDue(), untilAmbient), 0.1) * 1000, 0, 100);
+                if (Win32.MsgWaitForMultipleObjectsEx(1, &sw, cap, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE) == 0) settings.VsyncTaken();
                 continue;
             }
             // idle: sleep until a message, a timer, ambient work or the cursor poll
@@ -1019,12 +1033,27 @@ public sealed unsafe partial class App
         lastFrame = now;
         host.FrameRequested = false;
         bool moving = island.Step(dt);
+        long ft0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var ctx = host.Surface.Begin();
         canvas.Begin(ctx);
         try { island.Render(canvas); }
         catch (Exception ex) { Log.E("render", "frame failed", ex); }
-        host.Surface.End();
+        // while Settings is moving, the island's frame goes out only if that doesn't wait for the display: two
+        // waiting Presents in one pass took two refreshes, and a scroll in Settings missed one each time the
+        // island drew (its eyes, its waveform). A dropped island frame is redrawn on the next pass.
+        host.Surface.End(noWait: settings?.FrameWait is not (0 or null) && settings.PresentWaits && host.Surface.PresentWaits);
         if (moving) host.RequestFrame();
+        frameCost += System.Diagnostics.Stopwatch.GetElapsedTime(ft0).TotalMilliseconds; frameEnd += host.Surface.LastEndDrawMs; framePresent += host.Surface.LastPresentMs; frameCostN++;
+        // how evenly frames came during a burst of motion, for the verbose log
+        if (now - frameBurstLast < 0.1) { frameBurstN++; frameBurstSum += now - frameBurstLast; frameBurstMax = Math.Max(frameBurstMax, now - frameBurstLast); if (now - frameBurstLast > 1.5 / Math.Max(60, Win32.CompositorHz())) frameBurstLong++; }
+        else FlushFrameBurst();
+        frameBurstLast = now;
+    }
+    int frameBurstN, frameBurstLong, frameCostN; double frameBurstSum, frameBurstMax, frameBurstLast, frameCost, frameEnd, framePresent;
+    void FlushFrameBurst()
+    {
+        if (frameBurstN >= 30) Log.D("perf", $"island drew {frameBurstN} frames {frameBurstSum / frameBurstN * 1000:0.0} ms apart on average (longest {frameBurstMax * 1000:0.0} ms, {frameBurstLong} missed a refresh; screen at {Win32.CompositorHz():0} Hz; each in {frameCost / Math.Max(1, frameCostN):0.0} ms, EndDraw {frameEnd / Math.Max(1, frameCostN):0.0}, Present {framePresent / Math.Max(1, frameCostN):0.0})");
+        frameBurstN = frameBurstLong = 0; frameBurstSum = frameBurstMax = 0; frameCost = frameEnd = framePresent = 0; frameCostN = 0;
     }
 
     double CursorPollInterval()

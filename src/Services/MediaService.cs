@@ -30,8 +30,6 @@ public sealed partial class MediaService : IMediaSourceEx
     public double LastPlayingAt { get; private set; } = -1e9;
     public event Action Changed;
     public event Action<MediaInfo, MediaInfo> TrackChanged;
-    /// <summary>What was on the island played to its end and nothing came after it (UI thread).</summary>
-    public event Action<MediaInfo> Finished;
     public Func<IReadOnlyCollection<string>> Ignored = () => Array.Empty<string>();
     /// <summary>
     /// The level the visualizer and glow follow: the shown app's own sound, not the whole output's. With
@@ -351,19 +349,17 @@ public sealed partial class MediaService : IMediaSourceEx
 
     /// <summary>How close to its end (seconds) a pause counts as the media running out.</summary>
     internal const double EndSlack = 2.5;
-    /// <summary>How long after running out nothing else may start before it counts as finished; longer when the app has a next item (YouTube's autoplay counts down first).</summary>
-    internal const double FinishGrace = 3, FinishGraceWithNext = 10;
 
     /// <summary>
     /// A session's playing state was read. Paused part way, it stays what the island shows for as long as it's
-    /// open; stopped, or paused at its very end, it has ended: if nothing else starts (a next video, the next song)
-    /// within a few seconds, <see cref="Finished"/> says so and the island lets it go.
+    /// open; stopped, or paused at its very end, it has ended: it stays a minute with a check (even if its app
+    /// closes the session, as a YouTube tab does when its video ends), unless something you can hear starts.
     /// </summary>
     /// <param name="before">its position just before this report (extrapolated while it played)</param>
     /// <param name="stopped">the app said Stopped rather than Paused</param>
     internal void PlaybackChanged(MediaInfo m, bool was, double before, bool stopped)
     {
-        if (m.Playing) { m.Ended = false; LastPlayingAt = clock.Now; return; }
+        if (m.Playing) { m.Ended = false; m.EndedAt = double.NaN; if (ReferenceEquals(endedShown, m)) endedShown = null; LastPlayingAt = clock.Now; return; }
         if (!was) return;
         // the moment it paused counts as its last moment of playing: before, a video that had played for ten
         // minutes without a report looked like it stopped ten minutes ago, and its pill went at once
@@ -371,19 +367,29 @@ public sealed partial class MediaService : IMediaSourceEx
         m.Ended = stopped || (m.Duration > 5 && before >= m.Duration - EndSlack);
         if (!m.Ended) return;
         Log.D("media", $"[{m.AppName}] reached its end");
-        string key = m.TrackKey;
-        Ui.After(m.CanNext ? FinishGraceWithNext : FinishGrace, () =>
-        {
-            // something came after it: no notice. Closed is fine: a YouTube tab ends its session the moment
-            // its video ends (the island switched to Spotify playing at 0% and said nothing)
-            if (!m.Ended || m.Playing || m.TrackKey != key) return;
-            if (infos.ContainsKey(m.SessionId) && !ReferenceEquals(Current, m)) return;
-            if (infos.Values.Any(i => !ReferenceEquals(i, m) && i.Playing && Heard(i) != false)) return;
-            Log.D("media", $"[{m.AppName}] finished");
-            Finished?.Invoke(m);
-            Changed?.Invoke();
-        });
+        m.EndedAt = clock.Now;
+        if (ReferenceEquals(Current, m)) endedShown = m;
+        // the minute is up: the island lets it go (to what's playing, or the eyes)
+        Ui.After(MediaShown.EndedFor + 0.05, () => { Choose(); });
         Changed?.Invoke();
+    }
+
+    /// <summary>What ended on the island, kept on it for a minute even once its session closes.</summary>
+    MediaInfo endedShown;
+
+    /// <summary>
+    /// Whether the island keeps showing what just ended instead of <paramref name="pick"/>: for a minute, unless
+    /// something you can hear plays. A YouTube tab closes its session as its video ends, and the island moved to
+    /// Spotify playing at 0% at once; the check never showed.
+    /// </summary>
+    bool KeepsEnded(MediaInfo pick)
+    {
+        var e = endedShown;
+        if (e == null) return false;
+        if (e.Playing || !e.Ended || double.IsNaN(e.EndedAt) || clock.Now - e.EndedAt >= MediaShown.EndedFor) { endedShown = null; return false; }
+        if (ReferenceEquals(pick, e)) return false;
+        if (pick != null && pick.Playing && Heard(pick) != false) { endedShown = null; return false; }   // you're listening to something else
+        return true;
     }
 
     /// <summary>Re-reads the session's timeline; true if that moved what the island shows.</summary>
@@ -431,6 +437,7 @@ public sealed partial class MediaService : IMediaSourceEx
         if (PinReleased(pinned, pinnedAt, infos.Values)) { Log.D("media", "another app started playing: the hand-picked one lets go"); pinned = null; }
         var ignored = Ignored();
         var (pick, recheckAt) = Pick(Current, infos.Values.ToList(), pinned, SafeCurrentId(), i => IsIgnored(i, ignored), clock.Now, Heard);
+        if (KeepsEnded(pick)) pick = endedShown;
         Ui.Cancel(ref recheck);
         if (!double.IsNaN(recheckAt)) recheck = Ui.After(Math.Max(0.05, recheckAt - clock.Now + 0.02), Choose);
         if (!ReferenceEquals(pick, Current))

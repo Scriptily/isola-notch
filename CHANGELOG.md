@@ -19,10 +19,10 @@ release notes.
   Store page when you click it. It never asks in the first three days, over
   something else on the island, or while notices wait for your media or game
   to finish. The GitHub version never asks.
-- When a song or video plays to its end and nothing comes after it, the
-  island shows its cover with a check and "Finished playing" (or "Video
-  finished"), then goes back to the eyes. The next song, or YouTube's
-  autoplay counting down to the next video, doesn't count as finished.
+- Signs over the pill: paused, it dims with a faint pause sign; played
+  again, a play sign shows for a moment and fades; played to the end, a check
+  stays for a minute, then the island goes back to its eyes. The next song,
+  or YouTube's autoplay starting the next video, takes over at once.
 
 ### Changed
 
@@ -50,9 +50,22 @@ release notes.
 - Pausing a video that had played for a while sent the island straight to its
   sleeping eyes. Windows reports only changes, so after ten minutes without
   one the pause looked like it came ten minutes after the video last played.
-- A YouTube video that ended on its own got no "Video finished": the tab
-  closes its media session the moment the video ends. The island switched to
-  Spotify, playing at 0%, and announced its song instead.
+- A YouTube video that ended on its own vanished from the island at once: the
+  tab closes its media session the moment the video ends. The island switched
+  to Spotify, playing at 0%, and announced its song. The video now keeps its
+  check for the minute; only music you can hear takes over sooner.
+- Scrolling in Settings, and in the island's lists, was choppy on fast
+  screens. Settings drew only when Windows' coarse timer woke it, and both
+  windows waited for the display twice per frame, so a frame often came every
+  other refresh. With two screens at different rates (a 120 Hz panel and a
+  144 Hz monitor) the windows also kept time with the faster one, so one frame
+  in six was thrown away on the slower. Each window now keeps time with its own
+  screen. The text in a scrolling list also hopped a pixel at a time after any
+  row with a sliding title, and Isola now draws on the GPU your screens are
+  connected to (on a laptop set to use its discrete GPU for the display, every
+  frame used to be copied across).
+- What's new now opens with its transition (it appeared at once; closing had
+  it).
 - A video that started while a notice was over the tucked-away island didn't
   bring it back: when the notice ended, the island went back to hidden and
   stayed there for the whole video.

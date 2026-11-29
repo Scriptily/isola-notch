@@ -114,19 +114,16 @@ public sealed class ShowcaseMedia : IMediaSourceEx
         current.Position = current.Position + (current.Playing ? clock.Now - current.PositionStamp : 0);
         current.PositionStamp = clock.Now;
         current.Playing = !current.Playing;
-        if (current.Playing) current.Ended = false;
+        if (current.Playing) { current.Ended = false; current.EndedAt = double.NaN; }
         current.PlayingSince = current.Playing ? clock.Now : double.NaN;
         Changed?.Invoke();
     }
-    /// <summary>What a song reaching its end does: it stops, and a moment later counts as finished.</summary>
-    public event Action<MediaInfo> Finished;
+    /// <summary>What a song reaching its end does: it stops there.</summary>
     public void Finish()
     {
         current.Position = current.Duration; current.PositionStamp = clock.Now;
-        current.Playing = false; current.Ended = true; current.PlayingSince = double.NaN;
+        current.Playing = false; current.Ended = true; current.EndedAt = clock.Now; current.PlayingSince = double.NaN;
         Changed?.Invoke();
-        var m = current;
-        Ui.After(MediaService.FinishGrace, () => { if (m.Ended && !m.Playing) Finished?.Invoke(m); });
     }
     public void Next() => Move(1);
     public void Previous() => Move(-1);

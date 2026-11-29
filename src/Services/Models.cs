@@ -25,6 +25,8 @@ public sealed class MediaInfo
     public double PlayingSince = double.NaN;   // monotonic seconds it last started playing; NaN while paused
     /// <summary>It played to its end and stopped there (not paused part way): the island lets it go. Cleared when it plays again.</summary>
     public bool Ended;
+    /// <summary>When it ended (monotonic seconds); NaN while it hasn't.</summary>
+    public double EndedAt = double.NaN;
 
     public string TrackKey => $"{SessionId}|{Title}|{Artist}";
     /// <summary>A copy as it is now: the session's own object changes in place when the song does, so a fading-out view keeps a copy.</summary>

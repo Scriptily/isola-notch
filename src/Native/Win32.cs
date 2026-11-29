@@ -290,6 +290,18 @@ public static unsafe partial class Win32
 
     [LibraryImport("dwmapi.dll")] public static partial int DwmGetWindowAttribute(nint h, uint attr, void* value, uint size);
     [LibraryImport("dwmapi.dll")] public static partial int DwmSetWindowAttribute(nint h, uint attr, void* value, uint size);
+    [LibraryImport("dwmapi.dll")] private static partial int DwmGetCompositionTimingInfo(nint h, byte* info);
+
+    /// <summary>The compositor's refresh rate right now in Hz (0 when unknown): the screen can run slower than its top rate.</summary>
+    public static double CompositorHz()
+    {
+        byte* b = stackalloc byte[512];
+        new Span<byte>(b, 512).Clear();
+        *(uint*)b = 292;   // DWM_TIMING_INFO, packed
+        if (DwmGetCompositionTimingInfo(0, b) < 0) return 0;
+        uint num = *(uint*)(b + 4), den = *(uint*)(b + 8);
+        return den == 0 ? 0 : (double)num / den;
+    }
     [LibraryImport("dwmapi.dll")] public static partial int DwmFlush();
 
     [LibraryImport("user32.dll")] public static partial int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);

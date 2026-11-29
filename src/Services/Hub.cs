@@ -44,12 +44,16 @@ public interface IMediaSourceEx : IMediaSource
 
 public static class MediaShown
 {
+    /// <summary>How long media that ended stays in the pill, with a check, before the island lets it go.</summary>
+    public const double EndedFor = 60;
+
     /// <summary>
-    /// Whether the island shows <paramref name="m"/> in its pill: playing, or paused part way for as long as it's
-    /// open. Paused, it used to go after a minute (and at once after a long stretch of playing); it goes only
-    /// when it ends or is closed.
+    /// Whether the island shows <paramref name="m"/> in its pill: playing, paused part way for as long as it's open,
+    /// or for a minute after it ended (with a check). Paused, it used to go after a minute (and at once after a long
+    /// stretch of playing).
     /// </summary>
-    public static bool Showing(MediaInfo m) => m != null && !string.IsNullOrEmpty(m.Title) && (m.Playing || !m.Ended);
+    public static bool Showing(MediaInfo m, double now) => m != null && !string.IsNullOrEmpty(m.Title)
+        && (m.Playing || !m.Ended || (!double.IsNaN(m.EndedAt) && now - m.EndedAt < EndedFor));
 }
 
 // ============================================================================

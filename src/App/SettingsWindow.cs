@@ -131,6 +131,8 @@ public sealed unsafe partial class SettingsWindow
         if (float.TryParse(Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SCROLL"), out float sy)) scrollTarget = sy;
         helpOpen = Environment.GetEnvironmentVariable("ISOLA_SETTINGS_HELP") is { Length: > 0 } hk ? hk : helpOpen;
         if (name == "Home Assistant") _ = svc.Ha?.RefreshAsync(true);
+        if (Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SCROLLTEST") == "1")
+            for (int k = 1; k <= 6; k++) { int kk = k; Ui.After(1.5 + kk * 1.4, () => { scrollTarget = kk % 2 == 1 ? Math.Max(MaxScroll(), 600) : 0; dirty = true; }); }
     }
 
     /// <summary>When the main loop must wake for this window. A hidden window never needs to.</summary>
@@ -144,7 +146,21 @@ public sealed unsafe partial class SettingsWindow
     }
 
     double lastStep;
-    bool loaderShown;
+    bool loaderShown, vsyncTaken;
+
+    /// <summary>
+    /// This window's vsync signal while it has something moving (0 when not): the main loop waits on it. It used
+    /// to wake every 2 ms to look, but Windows rounds a short sleep up to about 16 ms, so on a 120 Hz screen a
+    /// scroll got a frame every one or two refreshes, unevenly: choppy.
+    /// </summary>
+    public nint FrameWait => Alive && Win32.IsWindowVisible(hwnd) && (dirty || ux.Step(0)) ? surface.FrameWaitHandle : 0;
+    /// <summary>Its Present waits for the refresh itself (see Surface.PresentWaits): draw now, Present keeps the time.</summary>
+    public bool PresentWaits => surface.PresentWaits;
+    /// <summary>The main loop's wait took this window's vsync signal: the next Tick draws without waiting for it again.</summary>
+    public void VsyncTaken() => vsyncTaken = true;
+    /// <summary>Waits for the refresh of the screen this window is on (see Surface.WaitForScreenRefresh).</summary>
+    public bool WaitForScreenRefresh() => surface.WaitForScreenRefresh();
+    int burstN, burstLong; double burstSum, burstMax, drawSum, drawMax, renderSum, endSum, presentSum, gapSum, gapMax; long lastEnd;
 
     /// <summary>
     /// Draw a frame when something changed, paced by the swap chain's
@@ -159,17 +175,30 @@ public sealed unsafe partial class SettingsWindow
         bool blink = focusField != null && now - lastFrame > 0.5;
         bool loader = loaderShown && now - lastFrame >= 1 / 30.0;
         bool tipDue = now >= ux.TipDue;   // a tooltip that's due needs a frame though nothing else changed
-        if (!dirty && !ux.Step(0) && !blink && !loader && !tipDue) { lastStep = now; return; }
-        if (surface.FrameWaitHandle != 0 && Win32.WaitForSingleObject(surface.FrameWaitHandle, 0) != 0) return;   // not this vsync yet
+        if (!dirty && !ux.Step(0) && !blink && !loader && !tipDue)
+        {
+            lastStep = now;
+            if (burstN >= 20 && now - lastFrame > 0.3) Log.D("perf", $"settings drew {burstN} frames {burstSum / burstN * 1000:0.0} ms apart on average (longest {burstMax * 1000:0.0} ms, {burstLong} over 12.5 ms), each in {drawSum / burstN:0.0} ms (longest {drawMax:0.0} ms; building it {renderSum / burstN:0.0} ms, EndDraw {endSum / burstN:0.0} ms, Present {presentSum / burstN:0.0} ms; compositor at {Win32.CompositorHz():0} Hz; between frames {gapSum / burstN:0.0} ms, longest {gapMax:0.0})");
+            if (now - lastFrame > 0.3) { burstN = burstLong = 0; burstSum = burstMax = drawSum = drawMax = renderSum = endSum = presentSum = gapSum = gapMax = 0; }
+            return;
+        }
+        if (surface.FrameWaitHandle != 0 && !vsyncTaken && !surface.PresentWaits && Win32.WaitForSingleObject(surface.FrameWaitHandle, 0) != 0) return;   // not this vsync yet
+        vsyncTaken = false;
         ux.Step(Math.Clamp(now - lastStep, 0, 0.05));
         lastStep = now;
+        // how evenly frames came during a burst of motion (a scroll, a popup), for the verbose log
+        if (now - lastFrame < 0.1) { burstN++; burstSum += now - lastFrame; burstMax = Math.Max(burstMax, now - lastFrame); if (now - lastFrame > 0.0125) burstLong++; }
         lastFrame = now;
         dirty = false;
         var ctx = surface.Begin();
         canvas.Begin(ctx);
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (lastEnd != 0) { double gap = System.Diagnostics.Stopwatch.GetElapsedTime(lastEnd, t0).TotalMilliseconds; if (gap < 100) { gapSum += gap; gapMax = Math.Max(gapMax, gap); } }
         try { Render(); } catch (Exception ex) { Log.E("settings", "render failed", ex); }
         loaderShown = canvas.LoaderDrawn;
+        renderSum += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         surface.End();
+        double took = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; drawSum += took; drawMax = Math.Max(drawMax, took); lastEnd = System.Diagnostics.Stopwatch.GetTimestamp(); endSum += surface.LastEndDrawMs; presentSum += surface.LastPresentMs;
     }
 
     [UnmanagedCallersOnly]
@@ -364,7 +393,7 @@ public sealed unsafe partial class SettingsWindow
         c.FadeScroll(new Box(220, 0, W - 220, H), scrollY, contentH - H, 28);
         float y = 24 - scrollY;
         // under the release notes the page, its title too, goes out of focus (its controls can't be reached then)
-        float nt = Sections[section].name == "About & Logs" ? ux.Anim("notes:in", notesOpen ? 1 : 0, SpringSpec.Content) : 0;
+        float nt = Sections[section].name == "About & Logs" ? ux.AnimFrom("notes:in", 0, notesOpen ? 1 : 0, SpringSpec.Content) : 0;
         string title = Sections[section].name; float ty = y;
         c.Blurred(7 * nt, () => c.Text(title, new Box(area.X, ty, area.W, 36), 26, Col.White, FontWeight.SemiBold));
         y += 52;
@@ -1330,7 +1359,8 @@ public sealed unsafe partial class SettingsWindow
     /// </summary>
     void NotesPopover(float W, float H)
     {
-        float a = ux.Anim("notes:in", notesOpen ? 1 : 0, SpringSpec.Content);
+        // from 0 when it opens: a spring made fresh starts at its target, and the popup appeared at once
+        float a = ux.AnimFrom("notes:in", 0, notesOpen ? 1 : 0, SpringSpec.Content);
         if (a < 0.01f) return;
         var notes = svc.Releases;
         var content = new Box(220, 0, W - 220, H);
