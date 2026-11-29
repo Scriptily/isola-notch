@@ -1582,6 +1582,8 @@ public sealed partial class Island : ITouchTarget
     Ux GhostUx(Canvas c) { shadowUx ??= new Ux { ReduceMotion = true }; shadowUx.BeginFrame(c); return shadowUx; }
 
     float beatSmooth;
+    /// <summary>The glow's visualizer is rising from the island's lower edge right now (media playing, shown, the settings on).</summary>
+    internal bool VisualizerShowing => ReactiveShowing();
     bool ReactiveShowing()
     {
         var m = Svc?.Media;

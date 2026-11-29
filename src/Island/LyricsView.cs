@@ -29,7 +29,7 @@ public sealed class LyricsView
     /// <summary>Whether lyrics show for what's playing (music, the setting on).</summary>
     public static bool Wanted(Island isl, MediaInfo m) => isl.Cfg.Lyrics && isl.Cfg.Media && isl.Svc?.Lyrics != null && LyricsService.IsMusic(m);
 
-    public static float Full(bool large) => large ? 108 : 96;
+    public static float Full(bool large) => large ? 104 : 88;
     public const float NoteH = 30;
     /// <summary>Room kept under the lyrics when they're the last thing in the island: the glow's visualizer rises there, and the text clashed with its bars.</summary>
     public const float BarsPad = 24;
@@ -100,6 +100,22 @@ public sealed class LyricsView
         return list;
     }
 
+    /// <summary>
+    /// An instrumental break: the line has been sung and the next is a good while after it. The breathing dots show
+    /// from the end of the singing until the next line starts. They used to go once the next line was 2.5 s away,
+    /// and the line already sung came back, lit, for the last seconds of the break.
+    /// </summary>
+    internal static bool Resting(SongLyrics lyrics, int at, double pos)
+    {
+        if (at < 0) return false;
+        var line = lyrics.Lines[at];
+        if (line.End <= line.Start || pos <= line.End + 0.8) return false;
+        return at + 1 >= lyrics.Lines.Count || lyrics.Lines[at + 1].Start - line.End > BreakAtLeast;
+    }
+
+    /// <summary>A gap between lines shorter than this is a breath, not a break: the sung line stays.</summary>
+    internal const double BreakAtLeast = 3.0;
+
     /// <summary>Written right to left (Hebrew and others): it's laid out, aligned and filled from the right.</summary>
     internal static bool IsRtl(string s)
     {
@@ -153,46 +169,90 @@ public sealed class LyricsView
         if (state == LyricsService.State.Ready && lyrics != null) Lines(c, ux, a, m, lyrics, pos, now, fadeIn * t, large, frozen: false);
     }
 
+    /// <summary>How long a line takes to move up when the singing moves on: unhurried, so the eye can follow it.</summary>
+    static readonly SpringSpec SlideSpec = new(0.45, 1.0);
+    /// <summary>The lines after the one being sung, at this share of its size.</summary>
+    const float NextScale = 0.75f;
+
+    /// <summary>
+    /// The lines as one moving column. Every line is laid out the same way (same size, weight and width, so it wraps
+    /// the same wherever it is) and drawn scaled: the one being sung at full size and lit, the next ones smaller and
+    /// dimmer. When the singing moves on, each line glides from where it was to where it goes, growing or shrinking
+    /// and brightening or dimming as it moves; the line just sung slides up and fades, and a new one fades in at the
+    /// bottom. Before, the incoming line jumped from the small dim style to the big bright one, and moved by a fixed
+    /// step whatever the height of the line above it.
+    /// </summary>
     void Lines(Canvas c, Ux ux, Box a, MediaInfo m, SongLyrics lyrics, double pos, double now, float t, bool large, bool frozen)
     {
         int at = lyrics.LineAt(pos);
         if (!frozen && at != shownLine)
         {
-            // the singing moved on by a line: the lines slide up; a jump (a seek) crossfades instead
-            if (shownLine >= -1 && at == shownLine + 1) { ux.Forget(id + ":slide"); ux.AnimFrom(id + ":slide", 1, 0, SpringSpec.Content); }
+            // the singing moved on by a line: the column moves up; a jump (a seek) crossfades instead
+            if (shownLine >= -1 && at == shownLine + 1) { ux.Forget(id + ":slide"); ux.AnimFrom(id + ":slide", 1, 0, SlideSpec); }
             else if (shownLine >= -1) { ux.Forget(id + ":jump"); ux.AnimFrom(id + ":jump", 0, 1, SpringSpec.Content); }
             shownLine = at;
         }
-        float slide = frozen ? 0 : ux.Anim(id + ":slide", 0, SpringSpec.Content), jump = frozen ? 1 : ux.Anim(id + ":jump", 1, SpringSpec.Content);
-        float curSize = large ? 20 : 17, nextSize = large ? 15 : 13.5f;
-        float curH = (large ? 25 : 21) * 2, nextH = large ? 22 : 19, step = curH * 0.5f + 8;
+        float slide = frozen ? 0 : ux.Anim(id + ":slide", 0, SlideSpec), jump = frozen ? 1 : ux.Anim(id + ":jump", 1, SpringSpec.Content);
+        float size = large ? 20 : 17, gap = large ? 8 : 6, dotsH = size * 1.25f;
         var accent = m.Palette is { Length: > 0 } ? Col.Mix(Col.Legible(m.Palette[0]), Col.White, 0.35f) : Col.White;
-        float x = a.X, w = a.W;
+        float x = a.X, w = a.W, y0 = a.Y + 2;
+        int count = lyrics.Lines.Count;
+        bool resting = Resting(lyrics, at, pos);
+        bool leavingDots = at - 1 < 0 || Resting(lyrics, at - 1, pos);   // the line before was a break (or the song's start)
+        bool Dots(int i) => i < 0 || (i == at && resting) || (i == at - 1 && leavingDots);
+        float Height(int i) => Dots(i) ? dotsH : i >= count ? 0 : c.Measure(Shown(lyrics.Lines[i].Text), size, FontWeight.Bold, w, true).h;
+        static float ScaleAt(float rank) => rank <= 0 ? 1 : rank >= 1 ? NextScale : 1 + (NextScale - 1) * rank;
+        // where each line sits with line `top` being sung (the line above it just out of view)
+        Dictionary<int, float> Column(int top)
+        {
+            var y = new Dictionary<int, float> { [top] = y0 };
+            for (int i = top + 1; i <= top + 4; i++) y[i] = y[i - 1] + Height(i - 1) * ScaleAt(i - 1 - top) + gap;
+            y[top - 1] = y0 - (Height(top - 1) + gap);
+            return y;
+        }
+        var now0 = Column(at);
+        var was = slide > 0.001f ? Column(at - 1) : now0;
+
         c.FadeClip(a, 1, 1, 10);
         c.Push(null, jump * t);
-        float y = a.Y + 2 + slide * step;
-        // the line just sung, sliding up and away
-        if (slide > 0.01f && at - 1 >= 0)
-            c.Text(Shown(lyrics.Lines[at - 1].Text), new Box(x, y - step, w, nextH), nextSize, Col.White.A(0.35f * slide), FontWeight.SemiBold, Align(lyrics.Lines[at - 1].Text));
-        var line = at >= 0 ? lyrics.Lines[at] : null;
-        // the line has been sung and the next is a while off (an instrumental break): the breathing dots
-        if (line != null && pos > line.End + 0.8 && line.End > line.Start && (at + 1 >= lyrics.Lines.Count || lyrics.Lines[at + 1].Start - pos > 2.5)) line = null;
-        if (line == null || line.Text.Length == 0)
-            Dots(c, new Box(x, y, w, curH * 0.5f), now, accent.A(0.8f));
-        else
+        var oldT = c.Transform;
+        for (int i = Math.Max(-1, at - 1); i <= at + 3 && i < count; i++)
         {
-            float lit = 1 - slide * 0.5f;
-            c.FillWords(line.Text, new Box(x, y, w, curH), curSize, FontWeight.Bold, Col.White.A(lyrics.HasWords ? 0.32f : 0), Col.White.A(lit),
-                Pieces(line, pos, lyrics.HasWords), IsRtl(line.Text), accent, 0.55f * lit);
+            if (i < 0 && !Dots(i)) continue;
+            float rank = i - at + slide;   // 0 being sung, 1 and 2 next, below 0 leaving; in between while it moves
+            float y = now0[i] + (was[i] - now0[i]) * slide;
+            if (y > a.Bottom + 4) continue;
+            float alpha = rank < 0 ? 1 + rank : rank <= 1 ? 1 : rank <= 2 ? 0.5f + (0.28f - 0.5f) * (rank - 1) : rank <= 3 ? 0.28f * (3 - rank) : 0;
+            if (alpha < 0.01f) continue;
+            float sc = ScaleAt(rank);
+            if (Dots(i))
+            {
+                // a break (or the song's start): the breathing dots, moving with the column
+                float k = rank < 0 ? 1 + rank : rank <= 1 ? 1 - rank * 0.5f : alpha;
+                this.DrawDots(c, new Box(x, y, w, dotsH * sc), Breath(m, now, ux), accent.A(0.8f * k));
+                continue;
+            }
+            var line = lyrics.Lines[i];
+            string text = Shown(line.Text);
+            bool rtl = IsRtl(text);
+            c.Transform = System.Numerics.Matrix3x2.CreateScale(sc, new System.Numerics.Vector2(rtl ? x + w : x, y)) * oldT;
+            var box = new Box(x, y, w, Height(i) + 4);
+            var whole = new[] { new Canvas.Sung(0, text.Length, 1, false) };
+            if (rank < 0)
+                // sung, sliding up and away, lit as it was
+                c.FillWords(text, box, size, FontWeight.Bold, Col.White.A(0), Col.White.A(alpha), whole, rtl);
+            else if (rank <= 1)
+            {
+                // being sung, or becoming it: from the next line's dim to lit, filling with the words where there are timings
+                float cur = 1 - rank;
+                float dim = 0.5f + ((lyrics.HasWords ? 0.32f : 0) - 0.5f) * cur;
+                var pieces = i == at && line.Text.Length > 0 ? Pieces(line, pos, lyrics.HasWords) : whole.ToList();
+                c.FillWords(text, box, size, FontWeight.Bold, Col.White.A(dim), Col.White.A(cur), pieces, rtl, accent, 0.55f * cur);
+            }
+            else c.FillWords(text, box, size, FontWeight.Bold, Col.White.A(alpha), Col.White.A(0), Array.Empty<Canvas.Sung>(), rtl);
+            c.Transform = oldT;
         }
-        // the next two, dimmer
-        float ny = y + (line != null && line.Text.Length > 0 ? Math.Min(curH, c.Measure(line.Text, curSize, FontWeight.Bold, w, true).h) : curH * 0.5f) + 8;
-        for (int k = 1; k <= 2 && at + k < lyrics.Lines.Count; k++)
-        {
-            string next = Shown(lyrics.Lines[at + k].Text);
-            c.Text(next, new Box(x, ny, w, nextH), nextSize, Col.White.A((k == 1 ? 0.5f : 0.28f) * (1 - slide * 0.3f)), FontWeight.SemiBold, Align(next));
-            ny += nextH + 4;
-        }
+        c.Transform = oldT;
         c.Pop();
         c.Unfade();
     }
@@ -200,12 +260,26 @@ public sealed class LyricsView
     static string Shown(string text) => text.Length == 0 ? "♪" : text;
     static HAlign Align(string text) => IsRtl(text) ? HAlign.Right : HAlign.Left;
 
-    /// <summary>A pause in the singing: three dots breathing in turn, as Apple Music shows.</summary>
-    static void Dots(Canvas c, Box b, double now, Color4 col)
+    double breathPhase, breathAt = double.NaN;
+
+    /// <summary>
+    /// Where the dots are in their breathing, and how much they breathe: the rhythm runs only while the song plays,
+    /// and paused they settle to an even, still row (they kept breathing over a paused song).
+    /// </summary>
+    internal (double phase, float amount) Breath(MediaInfo m, double now, Ux ux)
+    {
+        double dt = double.IsNaN(breathAt) ? 0 : Math.Clamp(now - breathAt, 0, 0.1);
+        breathAt = now;
+        if (m.Playing) breathPhase += dt;
+        return (breathPhase, ux.Anim(id + ":breathe", m.Playing ? 1 : 0, SpringSpec.Smooth));
+    }
+
+    /// <summary>A pause in the singing: three dots breathing in turn, as Apple Music shows; still while the song is paused.</summary>
+    void DrawDots(Canvas c, Box b, (double phase, float amount) breath, Color4 col)
     {
         for (int i = 0; i < 3; i++)
         {
-            float k = 0.5f + 0.5f * (float)Math.Sin(now * 3.2 - i * 0.7);
+            float k = 0.5f + 0.5f * breath.amount * (float)Math.Sin(breath.phase * 3.2 - i * 0.7);
             float r = 3.2f + 1.2f * k;
             c.Fill(Box.Centered(b.X + 6 + i * 16, b.CY, r * 2, r * 2), col.A(col.A * (0.35f + 0.65f * k)), r);
         }

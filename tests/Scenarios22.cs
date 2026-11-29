@@ -284,4 +284,45 @@ public static partial class Scenarios
         True(lrc.Lines[0].Words[^1].End < 15.3, $"LRC: the last word isn't drawn out either ({lrc.Lines[0].Words[^1].End:0.00})");
         Eq(17.0, lrc.Lines[1].Words[^1].End, "a closing time tag is kept as given");
     }
+
+    [Scenario("the breathing dots stay through a whole instrumental break until the next line starts; a short breath between lines keeps the sung line")]
+    public static void DotsLastTheBreak()
+    {
+        var lyrics = new SongLyrics { HasWords = true, Lines = new[] {
+            new SongLyrics.Line(48, 52, "The line before the break", Array.Empty<SongLyrics.Word>()),
+            new SongLyrics.Line(64, 66, "The line after it", Array.Empty<SongLyrics.Word>()),
+            new SongLyrics.Line(66.5, 68, "Right after, a breath", Array.Empty<SongLyrics.Word>()),
+            new SongLyrics.Line(70, 72, "Last", Array.Empty<SongLyrics.Word>()) } };
+        True(!LyricsView.Resting(lyrics, 0, 52.2), "just sung: the line still shows");
+        True(LyricsView.Resting(lyrics, 0, 53), "the break: the dots");
+        True(LyricsView.Resting(lyrics, 0, 61.5), "3 s before the next line, still the break: still the dots (the sung line came back here)");
+        True(LyricsView.Resting(lyrics, 0, 63.9), "until the next line starts");
+        Eq(1, lyrics.LineAt(64.1), "then the next line");
+        True(!LyricsView.Resting(lyrics, 1, 66.3), "half a second to the next line: a breath, no dots");
+        True(!LyricsView.Resting(lyrics, 2, 69.5), "a 2 s gap: still a breath");
+        True(LyricsView.Resting(lyrics, 3, 73.5), "after the last line: the dots");
+    }
+
+    [Scenario("the breathing dots breathe only while the song plays: paused they settle still, and pick up where they were")]
+    public static void DotsRestWhilePaused()
+    {
+        var ux = new Ux();
+        var view = new LyricsView("t");
+        var m = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Artist = "A band", Playing = true };
+        double now = 100;
+        var (p0, _) = view.Breath(m, now, ux);
+        for (int i = 0; i < 60; i++) { now += 1 / 60.0; ux.Step(1 / 60.0); view.Breath(m, now, ux); }
+        var (p1, a1) = view.Breath(m, now, ux);
+        True(p1 - p0 > 0.9, $"playing: the rhythm runs ({p1 - p0:0.00} s)");
+        True(a1 > 0.95f, "and they breathe fully");
+        m.Playing = false;
+        for (int i = 0; i < 120; i++) { now += 1 / 60.0; ux.Step(1 / 60.0); view.Breath(m, now, ux); }
+        var (p2, a2) = view.Breath(m, now, ux);
+        True(Math.Abs(p2 - p1) < 0.02, "paused: the rhythm stops");
+        True(a2 < 0.05f, $"and they settle still ({a2:0.00})");
+        m.Playing = true;
+        for (int i = 0; i < 30; i++) { now += 1 / 60.0; ux.Step(1 / 60.0); view.Breath(m, now, ux); }
+        var (p3, _) = view.Breath(m, now, ux);
+        True(p3 > p2 && p3 - p2 < 0.6, "playing again: it picks up from where it was");
+    }
 }

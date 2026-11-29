@@ -433,7 +433,7 @@ public sealed partial class DashboardPage : Page
     readonly LyricsView npLyrics = new("lyr:np");
     bool npLyricsShowing;
     /// <summary>The visualizer's room under the lyrics when nothing else (Spotify's volume, the app chips) sits below them.</summary>
-    float LyricsPad() => !SpotifyRow() && (isl.Svc?.Media?.Sessions.Count(s => !string.IsNullOrEmpty(s.Title)) ?? 0) <= 1 ? LyricsView.BarsPad : 0;
+    float LyricsPad() => isl.VisualizerShowing && !SpotifyRow() && (isl.Svc?.Media?.Sessions.Count(s => !string.IsNullOrEmpty(s.Title)) ?? 0) <= 1 ? LyricsView.BarsPad : 0;
     /// <summary>The lyrics' room on Now Playing, with the visualizer's below them when they're last.</summary>
     float LyricsRoom(MediaInfo m) { float h = npLyrics.Target(isl, m, true); return h > 0 ? h + LyricsPad() : 0; }
     // the line filling in moves every frame while lyrics show on Now Playing
