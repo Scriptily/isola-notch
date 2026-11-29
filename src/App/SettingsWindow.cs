@@ -787,6 +787,8 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "media", "Now Playing", "Spotify, YouTube in Chrome, Plex - anything in Windows' media controls", work.Media, v => work.Media = v);
         using (When("wave", work.Media))
             Toggle(L, "wave", "Live waveform", "Bars that move with the actual sound", work.MediaWaveform, v => work.MediaWaveform = v);
+        using (When("lyrics", work.Media))
+            Toggle(L, "lyrics", "Lyrics", "Timed lyrics for songs under Now Playing, from LRCLIB", work.Lyrics, v => work.Lyrics = v);
         using (When("track", work.Media))
             Toggle(L, "track", "Peek out when the track changes", "Even while the island is hidden", work.ShowOnTrackChange, v => work.ShowOnTrackChange = v);
         L.Header("Devices");

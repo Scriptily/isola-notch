@@ -106,7 +106,11 @@ stays until something else starts playing.
 Paused media stays in the pill until you close it, and with "Stay while media
 plays" the island stays on screen too, for up to half an hour. The next song
 changes the title in the pill; the cover pops out when music starts or while
-the island is tucked away. Paused, the pill dims under a faint pause sign;
+the island is tucked away. Hover a song or open Now Playing for its lyrics:
+the line being sung lights up, filling in word by word where the lyrics have
+word timings, with the next lines below. They come from
+[LRCLIB](https://lrclib.net), only for music and only when they match the song
+exactly. Paused, the pill dims under a faint pause sign;
 played again, a play sign shows for a moment. When a song or video plays to its
 end with nothing after it, a check stays for a minute, then the island goes
 back to its eyes.
@@ -312,6 +316,7 @@ Isola has no account, no telemetry and no analytics. It talks only to:
 | Your Home Assistant | if you set it up | your token, to the address you entered |
 | Open-Meteo | weather, if Home Assistant isn't the source | the city or coordinates you entered |
 | Spotify | if you connect it | your sign-in, to read and set playback |
+| LRCLIB | lyrics on, when you hover or open the island on a song | the song's title, artist, album and length |
 | GitHub | update checks when Isola starts and once a day; with downloads on, the download tools' releases at the same times; the release notes when you open What's new | nothing about you |
 | The site a link points to | when you download from a link | the link, as a browser would, without your sign-ins |
 | Isola's feedback service | when you open Settings -> Feedback, to see whether it's open (nothing about you); and when you press Send feedback | what you wrote, a one-way ID made from your computer, the app and Windows versions, and the log if you attach it |

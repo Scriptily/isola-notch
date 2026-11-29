@@ -470,6 +470,8 @@ public sealed partial class Island : ITouchTarget
         else Host.RequestFrame();
     }
     internal double TargetHeight => H.Target;
+    /// <summary>How much taller the island is heading for than it is right now (negative while it shrinks).</summary>
+    internal float HeightToGo => (float)(H.Target - H.Value);
     internal double TargetWidth => W.Target;
 
     public void TrackChanged(MediaInfo old, MediaInfo now)
@@ -1591,7 +1593,7 @@ public sealed partial class Island : ITouchTarget
     {
         var m = Svc?.Media;
         // a small floor keeps it breathing between beats, but only while sound plays: silent, it lies still
-        float lv = ReactiveShowing() ? m.Level : 0;
+        float lv = ReactiveShowing() ? m.Loudness : 0;   // against the song's own peak: quiet playback pulses too
         float target = ReactiveShowing() && m.Sounding ? Math.Clamp(0.12f + lv * 1.6f, 0, 1) : 0;
         // fast attack, slower release, like a VU needle
         beatSmooth = target > beatSmooth ? beatSmooth + (target - beatSmooth) * 0.6f : beatSmooth + (target - beatSmooth) * 0.12f;

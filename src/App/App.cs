@@ -212,6 +212,8 @@ public sealed unsafe partial class App
         svc.Updates = new Updater(clock) { Cfg = () => cfg };
         svc.Feedback = new Feedback(Paths.FeedbackState);
         svc.Releases = new ReleaseNotes(clock);
+        svc.Lyrics = new LyricsService(clock);
+        svc.Lyrics.Changed += () => { island.Retarget(); island.Host.RequestFrame(); };
         svc.Releases.Changed += () => settings?.Invalidate();
         svc.Web = new WebAnswers();
         sensors = new SensorActivity();

@@ -47,6 +47,7 @@ public sealed class Config
     // ---- live activities --------------------------------------------------
     public bool Media { get; set; } = true;
     public bool MediaWaveform { get; set; } = true;
+    public bool Lyrics { get; set; } = true;               // timed lyrics for songs (from LRCLIB) under Now Playing
     public bool ShowOnTrackChange { get; set; } = true;
     public string SpotifyClientId { get; set; } = "";      // your own app at developer.spotify.com; the sign-in itself is kept in spotify.json
     public bool SpotifyVolume { get; set; } = true;        // Spotify's in-app volume under Now Playing

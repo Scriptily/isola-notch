@@ -1,0 +1,186 @@
+using System.Net;
+using Isola.App;
+using Isola.Island;
+using Isola.Services;
+using Isola.Render;
+
+namespace Isola.Tests;
+
+/// <summary>Lyrics: reading LRC and LRCLIB's lyrics file, strict matching, music only, and where they show.</summary>
+public static partial class Scenarios
+{
+    // invented lines (no real song's words in the tests)
+    const string Lrc = "[ar:Test Band]\n[ti:Test Song]\n[00:12.00]First line here\n[00:15.50][01:10.00]The chorus line\n[00:19.25]Third line\n[00:24.00]\n[00:30.00]After the break";
+
+    const string LyricsFile = "version: \"1.0\"\nmetadata:\n  title: Test Song\n  duration_ms: 180000\nlines:\n" +
+        "- text: \"Hello there \"\n  start_ms: 10000\n  end_ms: 12000\n  words:\n  - text: \"Hello \"\n    start_ms: 10000\n    end_ms: 10800\n  - text: \"there \"\n    start_ms: 10800\n    end_ms: 12000\n" +
+        "- text: \"Say \\\"what\\\" now \"\n  start_ms: 13000\n  end_ms: 15000\n  words:\n  - text: \"Say \"\n    start_ms: 13000\n    end_ms: 13500\n  - text: \"\\\"what\\\" \"\n    start_ms: 13500\n    end_ms: 14200\n  - text: now\n    start_ms: 14200\n    end_ms: 15000\n" +
+        "- text: \"Last one \"\n  start_ms: 40000\n  end_ms: 42000\n  words:\n  - text: \"Last \"\n    start_ms: 40000\n    end_ms: 41000\n  - text: \"one \"\n    start_ms: 41000\n    end_ms: 42000\n";
+
+    [Scenario("lyrics: LRC lines with repeated choruses and an offset, and the enhanced form with word timings")]
+    public static void ParsesLrc()
+    {
+        var l = LyricsService.ParseLrc(Lrc, 180);
+        Eq(6, l.Lines.Count, "five timed lines, the chorus twice (metadata skipped)");
+        Eq("First line here", l.Lines[0].Text, "the first");
+        Eq(12.0, l.Lines[0].Start, "at 12 s");
+        Eq(15.5, l.Lines[0].End, "until the next line");
+        Eq("The chorus line", l.Lines[5].Text, "the chorus again at 1:10");
+        Eq("", l.Lines[3].Text, "an empty line is a pause");
+        True(!l.HasWords, "no word timings");
+        Eq(1, l.LineAt(16), "at 16 s: the chorus (lines in time order)");
+        Eq(-1, l.LineAt(5), "before the first line: none");
+        var shifted = LyricsService.ParseLrc("[offset:+500]\n[00:10.00]a b c\n[00:12.00]d e f\n[00:14.00]g h i", 30);
+        Eq(9.5, shifted.Lines[0].Start, "an offset shifts them all");
+        var words = LyricsService.ParseLrc("[00:10.00]<00:10.00>Hello <00:10.80>there <00:12.00>\n[00:13.00]<00:13.00>Next <00:13.50>line <00:14.00>", 30);
+        True(words.HasWords, "word timings");
+        Eq("Hello there", words.Lines[0].Text, "the words make the line");
+        Eq(2, words.Lines[0].Words.Count, "two words (the closing tag ends the last)");
+        Eq(12.0, words.Lines[0].Words[1].End, "the last word ends at the closing tag");
+    }
+
+    [Scenario("lyrics: LRCLIB's lyrics file gives each line's end and each word's timing")]
+    public static void ParsesLyricsFile()
+    {
+        var l = LyricsService.ParseLyricsFile(LyricsFile, 180);
+        Eq(3, l.Lines.Count, "three lines");
+        True(l.HasWords, "every line has words: it fills in");
+        Eq("Hello there", l.Lines[0].Text, "trailing space trimmed");
+        Eq(12.0, l.Lines[0].End, "its own end");
+        Eq("Say \"what\" now", l.Lines[1].Text, "quotes unescaped");
+        Eq(3, l.Lines[1].Words.Count, "three words");
+        Eq("now", l.Lines[1].Words[2].Text, "a bare word");
+        Eq(0.0, SongLyrics.SungChars(l.Lines[0], 9.9), "before: nothing sung");
+        Eq(6.0, SongLyrics.SungChars(l.Lines[0], 10.8), "\"Hello \" sung");
+        True(Math.Abs(SongLyrics.SungChars(l.Lines[0], 11.4) - 9.0) < 0.01, "half of \"there \" sung");
+        Eq(12.0, SongLyrics.SungChars(l.Lines[0], 13), "all of it");
+        Eq(null, LyricsService.ParseLyricsFile("not: yaml lyrics", 100), "not that shape: none");
+    }
+
+    [Scenario("lyrics only for music: music apps and a browser playing music (an album named), never videos")]
+    public static void LyricsOnlyForMusic()
+    {
+        True(LyricsService.IsMusic(new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Artist = "A band" }), "Spotify");
+        True(LyricsService.IsMusic(new MediaInfo { AppName = "Apple Music", SessionId = "AppleInc.AppleMusicWin", Title = "A song", Artist = "A band" }), "Apple Music");
+        True(LyricsService.IsMusic(new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A song", Artist = "A band", Album = "An album" }), "web Spotify in Chrome (it names the album)");
+        True(!LyricsService.IsMusic(new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Artist = "A channel" }), "a YouTube video in Chrome: no album, no lyrics");
+        True(!LyricsService.IsMusic(new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A podcast video", Artist = "A show", IsVideo = true }), "anything Windows calls a video: never");
+        True(!LyricsService.IsMusic(new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Spotify", Artist = "" }), "no artist: no");
+    }
+
+    sealed class FakeLrcLib : HttpMessageHandler
+    {
+        public Func<string, (HttpStatusCode, string)> Answer = _ => (HttpStatusCode.NotFound, "");
+        public readonly List<string> Asked = new();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
+        {
+            string u = req.RequestUri!.AbsoluteUri; Asked.Add(u);
+            var (code, body) = Answer(u);
+            return Task.FromResult(new HttpResponseMessage(code) { Content = new StringContent(body) });
+        }
+    }
+
+    static string Record(string track, string artist, string album, double duration, string synced, string file = null) =>
+        new System.Text.Json.Nodes.JsonObject { ["trackName"] = track, ["artistName"] = artist, ["albumName"] = album, ["duration"] = duration, ["instrumental"] = false, ["syncedLyrics"] = synced, ["lyricsfile"] = file }.ToJsonString();
+
+    static (LyricsService.State, SongLyrics) LookUp(FakeLrcLib lib, MediaInfo m)
+    {
+        Ui.Reset();
+        var clock = new FakeClock(); Ui.Clock = clock;
+        var svc = new LyricsService(clock, lib);
+        Eq(LyricsService.State.Loading, svc.For(m).state, "looking");
+        for (int i = 0; i < 200 && svc.For(m).state == LyricsService.State.Loading; i++) Thread.Sleep(10);
+        return svc.For(m);
+    }
+
+    [Scenario("lyrics are matched strictly: the same title, artist and length, else unavailable; word timings come from the lyrics file")]
+    public static void LyricsMatchStrictly()
+    {
+        var song = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Test Song (feat. Guest)", Artist = "Test Band, Guest", Album = "Test Album", Duration = 180.4, Playing = true };
+        var exact = new FakeLrcLib { Answer = u => u.Contains("/api/get") ? (HttpStatusCode.OK, Record("Test Song", "Test Band", "Test Album", 180, Lrc, LyricsFile)) : (HttpStatusCode.OK, "[]") };
+        var (st, l) = LookUp(exact, song);
+        Eq(LyricsService.State.Ready, st, "found");
+        True(l.HasWords, "with word timings from the lyrics file");
+        True(exact.Asked[0].Contains("artist_name=Test%20Band") && exact.Asked[0].Contains("track_name=Test%20Song&"), "asked with the main artist and the title without \"feat.\"");
+
+        var wrongLength = new FakeLrcLib { Answer = u => u.Contains("/api/get") ? (HttpStatusCode.OK, Record("Test Song", "Test Band", "Test Album", 184, Lrc)) : (HttpStatusCode.OK, "[" + Record("Test Song", "Test Band", "Other", 190, Lrc) + "]") };
+        Eq(LyricsService.State.Unavailable, LookUp(wrongLength, song).Item1, "four seconds off: another version, not used");
+
+        var fromSearch = new FakeLrcLib
+        {
+            Answer = u => u.Contains("/api/get") ? (HttpStatusCode.NotFound, "") : (HttpStatusCode.OK,
+                "[" + Record("Test Song", "Another Band", "Test Album", 180, Lrc) + "," + Record("Test Song", "Test Band", "Best Of", 181, Lrc) + "]")
+        };
+        var (st2, l2) = LookUp(fromSearch, song);
+        Eq(LyricsService.State.Ready, st2, "the search's matching result");
+        True(!l2.HasWords, "line timing only (no lyrics file)");
+
+        var unsynced = new FakeLrcLib { Answer = u => u.Contains("/api/get") ? (HttpStatusCode.OK, Record("Test Song", "Test Band", "Test Album", 180, null)) : (HttpStatusCode.OK, "[]") };
+        Eq(LyricsService.State.Unavailable, LookUp(unsynced, song).Item1, "words without timings are never shown");
+
+        var tooShort = new FakeLrcLib { Answer = u => u.Contains("/api/get") ? (HttpStatusCode.OK, Record("Test Song", "Test Band", "Test Album", 180, "[05:00.00]Way past the end\n[05:10.00]and more\n[05:20.00]and more")) : (HttpStatusCode.OK, "[]") };
+        Eq(LyricsService.State.Unavailable, LookUp(tooShort, song).Item1, "lyrics running past the song's end don't belong to it");
+
+        var video = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Artist = "A channel", Duration = 600 };
+        var svc = new LyricsService(new FakeClock(), exact);
+        Eq(LyricsService.State.None, svc.For(video).state, "a video: never looked up");
+    }
+
+    [Scenario("the lyrics take three lines under the buttons when found, one short line saying so when not, nothing when off or not music")]
+    public static void LyricsRoom()
+    {
+        var (isl, _, clock) = NewIsland();
+        var song = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Test Song", Artist = "Test Band", Album = "Test Album", Duration = 180, Playing = true };
+        var lib = new FakeLrcLib { Answer = u => u.Contains("/api/get") ? (HttpStatusCode.OK, Record("Test Song", "Test Band", "Test Album", 180, Lrc, LyricsFile)) : (HttpStatusCode.OK, "[]") };
+        isl.Svc.Lyrics = new LyricsService(clock, lib);
+        var view = new LyricsView("test");
+        Eq(LyricsView.NoteH, view.Target(isl, song, true), "looking it up, after nothing: one line's room");
+        for (int i = 0; i < 200 && isl.Svc.Lyrics.For(song).state == LyricsService.State.Loading; i++) Thread.Sleep(10);
+        Eq(LyricsView.Full(true), view.Target(isl, song, true), "found: three lines' room");
+        True(LyricsView.Moving(isl, song), "and frames while they play");
+        // skipping on: the next song keeps the room while it's looked up (it bounced down to one line and back)
+        var missing = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Unknown", Artist = "Nobody", Album = "None", Duration = 100, Playing = true };
+        Eq(LyricsView.Full(true), view.Target(isl, missing, true), "the next song, still being looked up: the same room");
+        for (int i = 0; i < 200 && isl.Svc.Lyrics.For(missing).state == LyricsService.State.Loading; i++) Thread.Sleep(10);
+        Eq(LyricsView.NoteH, view.Target(isl, missing, true), "not found: a line saying so");
+        Eq(0f, view.Target(isl, new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Artist = "A channel", Duration = 600 }, true), "a video: no room at all");
+        isl.Cfg.Lyrics = false;
+        Eq(0f, view.Target(isl, song, true), "lyrics off: none");
+    }
+
+    [Scenario("the lyrics' room follows the island's height: the card above holds still while the island grows or shrinks")]
+    public static void LyricsRoomFollowsTheIsland()
+    {
+        var (isl, _, clock) = NewIsland();
+        isl.Expand(); clock.Advance(3, isl);
+        True(Math.Abs(isl.HeightToGo) < 0.5f, "settled");
+        True(Math.Abs(LyricsView.Now(isl, 108) - 108) < 0.5f, "settled: all of its room");
+        var media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Artist = "A band", Playing = true } };
+        isl.Svc.Media = media;
+        isl.Alert(new Alert { Key = "n", Kind = "notification", Title = "Hi", Subtitle = "Messages", Seconds = 5 });   // the island grows a row
+        clock.Advance(0.016, isl);
+        float toGo = isl.HeightToGo;
+        True(toGo > 20, $"growing ({toGo:0})");
+        Eq(Math.Max(0, 108 - toGo), LyricsView.Now(isl, 108), "the room is what the island has already grown into");
+        clock.Advance(1, isl);
+        True(Math.Abs(isl.HeightToGo) < 0.5f, "settled again");
+    }
+
+    [Scenario("the bars and the glow move as much with music played quietly (Spotify at 75%) as loudly: measured against the song's own peak")]
+    public static void QuietPlaybackStillMoves()
+    {
+        var clock = new FakeClock();
+        float peak = 0.18f;
+        var ms = new MediaService(clock, null) { AppPeak = _ => peak, OutputPeak = () => peak };
+        ms.Current = Playing("Spotify", "Spotify.exe");
+        float loud = 0;
+        for (int i = 0; i < 120; i++) { clock.Now += 1 / 60.0; loud = ms.Loudness; }
+        True(loud > 0.8f, $"a quiet song at its peak reads near full ({loud:0.00}, level {ms.Level:0.00})");
+        peak = 0.09f;
+        for (int i = 0; i < 30; i++) { clock.Now += 1 / 60.0; loud = ms.Loudness; }
+        True(loud < 0.6f && loud > 0.3f, $"half its peak reads about half ({loud:0.00})");
+        peak = 0.001f;
+        for (int i = 0; i < 1200; i++) { clock.Now += 1 / 60.0; loud = ms.Loudness; }
+        True(loud < 0.05f, $"near silence isn't blown up into motion ({loud:0.00})");
+    }
+}

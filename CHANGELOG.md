@@ -11,6 +11,14 @@ release notes.
 
 ### Added
 
+- Lyrics for the song playing, under its buttons when you hover the island
+  or open Now Playing: the line being sung lit and glowing, filling in word
+  by word where the lyrics have word timings, with the next two lines below
+  sliding up as the song goes on. Only for music (music apps, and web
+  players such as Spotify in a browser), never videos. They come from LRCLIB,
+  a free, open lyrics database, and only on a strict match (the same title,
+  artist and length); otherwise it says the song has no lyrics here. Turn
+  them off in Settings -> Live Activities -> Lyrics.
 - Pause and cancel buttons on the timer's row, under the hovered or open
   island, so a timer can be stopped without going to the Timer tab.
 - What's new: click the version number in Settings -> About & Logs to read
@@ -28,6 +36,10 @@ release notes.
 
 ### Changed
 
+- The glow's pulse, the cover's glow and the bars move with the music measured
+  against the song's own recent peak, so music played quietly (Spotify at
+  75% in its own app peaks near a fifth of full scale) moves as much as loud
+  music. They barely moved.
 - With the island open, notices come in at its bottom: the island grows a
   row for them, with their buttons (Copy, Answer and Decline, Again and
   Stop). They used to drop in over the top of the island, and a timer's

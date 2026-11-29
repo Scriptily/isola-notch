@@ -27,6 +27,7 @@
   "ReleaseHotkeysInFullscreen": true,
   "Media": true,
   "MediaWaveform": true,
+  "Lyrics": true,
   "ShowOnTrackChange": true,
   "SpotifyClientId": "",
   "SpotifyVolume": true,

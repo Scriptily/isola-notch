@@ -48,6 +48,24 @@ public sealed partial class MediaService : IMediaSourceEx
         }
     }
     float level;
+
+    /// <summary>
+    /// <see cref="Level"/> against the song's recent peak (which falls back over a few seconds), for the glow's pulse
+    /// and the bars: Spotify at 75% in its own app peaks near 0.18 of full scale, and everything that moved with the
+    /// level barely moved. A floor keeps near-silence from being blown up into motion.
+    /// </summary>
+    public float Loudness
+    {
+        get
+        {
+            float lv = Level;
+            double now = clock.Now, dt = double.IsNaN(loudAt) ? 0 : Math.Clamp(now - loudAt, 0, 0.5);
+            loudAt = now;
+            loudRef = Math.Max(lv, loudRef * (float)Math.Exp(-dt / 4));
+            return Math.Clamp(lv / Math.Max(0.05f, loudRef) * 0.9f, 0, 1);
+        }
+    }
+    float loudRef; double loudAt = double.NaN;
     double lastSoundAt = double.NegativeInfinity;
 
     /// <summary>How loud what's shown is right now; turned down under a chime it counts as it was (the waveform keeps its size).</summary>

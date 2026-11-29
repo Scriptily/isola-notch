@@ -73,6 +73,8 @@ public interface IMediaSource
     bool Audible(MediaInfo m) => true;
     /// <summary>What's shown, by frequency (<see cref="SpectrumAnalyzer.Bands"/> bands, 0..1, bass first); null when only its loudness is known.</summary>
     float[] Spectrum => null;
+    /// <summary>The level measured against the song's own recent peak, 0..1, for what moves with the music: quiet playback moves as much as loud.</summary>
+    float Loudness => Level;
 }
 
 public enum HudKind { Volume, Brightness, CapsLock, Layout, Mute, Mic }

@@ -664,7 +664,7 @@ public sealed class CompactPage : Page
         c.Marquee(m.Title, new Box(a.X + 38, a.Y, a.W - 38 - 48, a.H), 12.5f, Col.White.A(0.9f * t), FontWeight.Medium, now,
             tail: string.IsNullOrEmpty(artist) ? null : " - " + artist, tailColor: Col.White.A(0.48f * t));
         var md = isl.Svc.Media;
-        float lvl = live ? md.Level : 0;   // read first: it notes whether sound is flowing
+        float lvl = live ? md.Loudness : 0;   // read first: it notes whether sound is flowing (against the song's own peak)
         float alive = live ? ux.Anim("wave:compact", m.Playing && md.Sounding ? 1 : 0, SpringSpec.Smooth) : 0;
         Paint.Waveform(c, new Box(a.Right - 38, a.CY - 8, 22, 16), lvl, alive, now, accent.A(t), 5, live ? md.Spectrum : null);
         if (live) PlaybackSign(isl, c, ux, a, m, t, now);
@@ -720,6 +720,8 @@ public sealed class PeekPage : Page
 {
     public override string Key => "peek:" + (HasMedia(null) ? "media" : "glance");
     Island last;
+    readonly LyricsView peekLyrics = new("lyr:peek");
+    public override bool WantsContinuousFrames(Island isl) => HasMedia(isl) && LyricsView.Moving(isl, isl.Svc.Media.Current);
     bool HasMedia(Island isl)
     {
         isl ??= last;
@@ -730,7 +732,7 @@ public sealed class PeekPage : Page
     {
         last = isl;
         float rows = CompactPage.Running(isl).Count * CompactPage.ActivityRowH;   // what's running, under the card
-        return HasMedia(isl) ? (440, 186 + rows, 40) : (380, 96 + rows, 34);
+        return HasMedia(isl) ? (440, 186 + rows + peekLyrics.Target(isl, isl.Svc.Media.Current, false), 40) : (380, 96 + rows, 34);
     }
     public override double AmbientInterval(Island isl) => CompactPage.Running(isl).Count > 0 ? 1 / 30.0 : HasMedia(isl) ? (isl.Svc.Media.Current.Playing ? 1 / 30.0 : 0.5) : 1.0;
 
@@ -740,9 +742,12 @@ public sealed class PeekPage : Page
         // a download, timer, update or tools running shows here too, under the song (it was only in the pill)
         var running = CompactPage.Running(isl);
         float rows = running.Count * CompactPage.ActivityRowH;
-        var top = new Box(a.X, a.Y, a.W, a.H - rows);
+        float lyrH = HasMedia(isl) ? LyricsView.Now(isl, peekLyrics.Target(isl, isl.Svc.Media.Current, false)) : 0;
+        var top = new Box(a.X, a.Y, a.W, a.H - rows - lyrH);
         if (HasMedia(isl)) MediaCard(isl, c, ux, top, t, false);
         else Glance(isl, c, top, t);
+        // the lyrics under the card's buttons, above what's running
+        if (HasMedia(isl)) peekLyrics.Draw(isl, c, ux, new Box(a.X + 24, top.Bottom - 8, a.W - 48, lyrH - 4), isl.Svc.Media.Current, t, false);
         if (rows > 0) CompactPage.ActivityRows(isl, c, ux, running, new Box(a.X + 16, top.Bottom - 4, a.W - 32, rows), t);
     }
 
@@ -814,7 +819,7 @@ public sealed class PeekPage : Page
         if (m.Palette is { Length: > 0 })
         {
             // the artwork's glow breathes with the music
-            float lv = m.Playing ? Math.Clamp(media.Level * 1.5f, 0, 1) : 0;
+            float lv = m.Playing ? Math.Clamp(media.Loudness, 0, 1) : 0;
             float grow = isl.Ux.Anim("art:breath", lv, SpringSpec.Snappy) * 9;
             c.Blurred(14 + grow, () => c.Fill(art.Inset(4 - grow).Offset(0, 5), accent.A(0.45f + 0.35f * lv), 14), t * 0.9f);
         }
@@ -827,7 +832,7 @@ public sealed class PeekPage : Page
             // only a picture of the sound: it used to light up on hover like a
             // button, and read as a "more" menu
             var wb = new Box(a.Right - pad - 30, art.Y - 2, 38, 30);
-            float wl = media.Level;
+            float wl = media.Loudness;
             float wAlive = ux.Anim("wave:np", m.Playing && media.Sounding ? 1 : 0, SpringSpec.Smooth);
             Paint.Waveform(c, new Box(wb.CX - 9, wb.CY - 7, 18, 14), wl, wAlive, now, accent.A(t), 4, media.Spectrum);
         }
