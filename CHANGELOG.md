@@ -124,6 +124,15 @@ release notes.
 - Texts that start with `<#>` (written for Android's automatic code reading)
   never offered their code, because the "#" made it look like an order number.
 
+### VirusTotal
+
+2 of 68 security vendors flagged `IsolaSetup.exe` on 2026-11-29. [Full report](https://www.virustotal.com/gui/file/4a5aa7c5b9452fee1384de62fa0a4ff783106b0450fa277e9e06d04e4c6aafd4)
+
+- Bkav: W32.Malware.BC663E96
+- Elastic: malicious (moderate confidence)
+
+The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
+
 ## [1.8.2] - 2026-11-21
 
 ### Fixed
