@@ -26,6 +26,7 @@ python tools\readme-media\logos.py                # the logos and wordmarks
 | `sample_data.py` | Writes the sample data folder into `.work/` (ignored by git) |
 | `stub_ha.py` | A stand-in Home Assistant serving the sample devices on `127.0.0.1:8125` |
 | `logos.py` | The icon with the name, with and without the tagline, and the name alone |
+| `social.py` | The repository's social preview (1280x640) from the Store's hero art; upload it in Settings -> General -> Social preview |
 
 Two more switches for recordings: `ISOLA_SHOWCASE_MEDIA` (a tracks.json in
 `.work/media`) shows real songs playing without playing anything, and
