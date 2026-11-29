@@ -1,6 +1,9 @@
 """Writes the sample data folder the README recordings run on: a config with
 nothing personal (sounds, notifications, media and Windows' banner changes off,
-so nothing real or audible shows up), made-up Home Assistant devices, and notes.
+so nothing real or audible shows up), made-up Home Assistant devices, notes, a
+made-up clipboard history, and the songs and video shown playing (tracks.json:
+real titles with their covers, which are fetched by hand into .work/media and
+never committed: fake-friend.jpg, ribs.jpg, paradise.jpg, smii7y.jpg).
 
   python sample_data.py [notch|pill] [hello]
 """
@@ -15,7 +18,7 @@ HOME = WORK / "home"
 PORT = 8125
 
 
-def write(style="notch", hello=False, media=False):
+def write(style="notch", hello=False, media=False, focus=False):
     HOME.mkdir(parents=True, exist_ok=True)
     for f in HOME.iterdir():
         if f.suffix == ".log" or f.name.startswith(("timer", "isola.log")):
@@ -24,14 +27,17 @@ def write(style="notch", hello=False, media=False):
     cfg.update({
         "Style": style, "HelloOnLaunch": hello, "AutoHideMinutes": 0,
         "ShowOnTrackChange": False,
-        "BluetoothAlerts": False, "AirPods": False, "DisplayAlerts": False, "BatteryAlerts": False,
+        "BluetoothAlerts": True, "AirPods": False, "DisplayAlerts": False, "BatteryAlerts": False,
         "VolumeHud": False, "CapsLockHud": False, "KeyboardLayoutHud": False,
         "Notifications": False, "Calls": False, "HideWindowsBanners": False, "Sounds": False,
-        "AutoUpdate": False, "Clipboard": False, "Shelf": True,
-        # recordings with music use ShowcaseMedia (tracks.json): shown, never played
+        "AutoUpdate": False, "Clipboard": True, "Shelf": True,
+        # the palette's quick answers (only what's typed in the take goes out); lyrics for the songs shown
+        "WebAnswers": True, "Lyrics": True, "HoldWhileFocused": focus,
+        # recordings with music use ShowcaseMedia (tracks.json): shown, never played. Bluetooth is on for its
+        # tab, with made-up devices (ISOLA_SHOWCASE_DEVICES, set by record_all.py): never the real ones
         "Media": media, "MediaWaveform": True, "SpotifyVolume": False,
         # downloads go to a scratch folder here, never the real Downloads
-        "Downloads": True, "DownloadTo": "folder", "DownloadFolder": str(WORK / "Downloads"),
+        "Downloads": True, "DownloadTo": "folder", "DownloadFolder": str(WORK / "Downloads"), "DownloadQuality": "480", "DownloadCodec": "any",
         "WeatherSource": "homeassistant", "WeatherEntity": "weather.home",
         "HaBaseUrl": f"http://127.0.0.1:{PORT}", "HaToken": "sample",
         "HaEntities": ["light.living_room", "light.desk_lamp", "light.kitchen", "scene.movie_night",
@@ -60,6 +66,7 @@ def write(style="notch", hello=False, media=False):
     (WORK / "states.json").write_text(json.dumps(states, indent=1), encoding="utf-8")
 
     notes = [
+        {"Text": "Book tickets for Saturday", "Done": False, "Created": (now - timedelta(hours=4)).isoformat()},
         {"Text": "Pick up the dry cleaning", "Done": False, "Created": (now - timedelta(hours=3)).isoformat()},
         {"Text": "Call the dentist about Thursday", "Done": False, "Created": (now - timedelta(hours=2)).isoformat()},
         {"Text": "Send the slides before lunch", "Done": True, "Created": (now - timedelta(hours=1)).isoformat()},
@@ -75,6 +82,34 @@ def write(style="notch", hello=False, media=False):
         {"Kind": "text", "Text": "Flight AB 123 lands 18:40, terminal 2", "Added": (now - timedelta(hours=3)).isoformat()},
     ]
     (HOME / "shelf.json").write_text(json.dumps(shelf, indent=1), encoding="utf-8")
+
+    # a made-up clipboard history (ISOLA_SHOWCASE_CLIPBOARD): Windows' own is never read in a take
+    clips = [
+        {"Kind": "text", "Text": "Ship it on Friday, then celebrate"},
+        {"Kind": "text", "Text": "https://github.com/Scriptily/isola-notch"},
+        {"Kind": "text", "Text": "Grocery list: oat milk, coffee beans, lemons, basil"},
+        {"Kind": "files", "Text": "Holiday clip.mp4"},
+        {"Kind": "text", "Text": "Meeting moved to 3:30 pm in room B"},
+    ]
+    (WORK / "clipboard.json").write_text(json.dumps(clips, indent=1), encoding="utf-8")
+
+    # what's shown playing (ShowcaseMedia; nothing is played): three songs with word-timed lyrics on LRCLIB,
+    # each starting at a moment with clean lines, and a video in the browser
+    media = WORK / "media"
+    media.mkdir(exist_ok=True)
+    tracks = [
+        {"Title": "fake friend", "Artist": "nothing,nowhere.", "Album": "Trauma Factory", "App": "Spotify", "Art": "fake-friend.jpg", "Duration": 169.45, "Position": 16.1, "Bpm": 140},
+        {"Title": "Ribs", "Artist": "Poppy", "Album": "Empty Hands", "App": "Spotify", "Art": "ribs.jpg", "Duration": 219.55, "Position": 13.3, "Bpm": 76},
+        {"Title": "Paradise", "Artist": "I Prevail, Amira Elfeky", "Album": "Paradise", "App": "Spotify", "Art": "paradise.jpg", "Duration": 197, "Position": 90, "Bpm": 150},
+        {"Title": "Prop Hunt But With Paint", "Artist": "SMii7Y", "Album": "", "App": "Chrome", "Art": "smii7y.jpg", "Duration": 2025, "Position": 412, "Bpm": 110},
+    ]
+    (media / "tracks.json").write_text(json.dumps(tracks, indent=1), encoding="utf-8")
+    # the same with the video first, for the YouTube takes
+    (media / "tracks-video.json").write_text(json.dumps(tracks[3:] + tracks[:3], indent=1), encoding="utf-8")
+    # the music take: Ribs, then a skip that lands just before "fake friend" sings a line, so the take can end
+    # once that line has filled, in the pause before the next (lines that end mid-fill looked cut off)
+    music = [dict(tracks[1], Position=15.2), dict(tracks[0], Position=21.9), tracks[2], tracks[3]]
+    (media / "tracks-music.json").write_text(json.dumps(music, indent=1), encoding="utf-8")
     (WORK / "Downloads").mkdir(exist_ok=True)
     for f in ("downloads.json",):
         try: (HOME / f).unlink()

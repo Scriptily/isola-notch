@@ -79,7 +79,7 @@ def rect(h):
     return r.left, r.top, r.right, r.bottom
 
 
-def take(state, seconds, delay, fps, bg):
+def take(state, seconds, delay, fps, bg, fast=()):
     quit_island()
     time.sleep(0.8)
     env = dict(os.environ, ISOLA_HOME=str(WORK / "home"), ISOLA_BACKDROP=bg, ISOLA_NO_EVERYTHING="1")
@@ -105,13 +105,21 @@ def take(state, seconds, delay, fps, bg):
     dpi = u.GetDpiForWindow(h) or 96
     b = min(b, t + 600 * dpi // 96)
     time.sleep(delay)
+    # "--fast 4-14:6": seconds 4 to 14 of the take play six times faster (a wait on the network, sped
+    # through); only every sixth frame there is grabbed, so a long take doesn't fill the memory
+    ranges = [(float(r.split(":")[0].split("-")[0]), float(r.split(":")[0].split("-")[1]), int(r.split(":")[1])) for r in fast]
     grabber, frames = Grabber(l, t, r - l, b - t), []
     start = nxt = time.time()
+    n = 0
     while time.time() - start < seconds:
-        frames.append(grabber.grab())
+        at = n / fps
+        rng = next((g for g in ranges if g[0] <= at < g[1]), None)
+        if rng is None or round((at - rng[0]) * fps) % rng[2] == 0:
+            frames.append(grabber.grab())
+        n += 1
         nxt += 1 / fps
         time.sleep(max(0, nxt - time.time()))
-    return frames, len(frames) / (time.time() - start), dpi
+    return frames, n / (time.time() - start), dpi
 
 
 def main():
@@ -122,10 +130,13 @@ def main():
     ap.add_argument("--scale", type=float, default=0, help="0: back to 1x (96 DPI) from the screen's scaling")
     ap.add_argument("--still", action="store_true", help="save the last frame as PNG")
     ap.add_argument("--lossless", action="store_true", help="WebP: lossless (bigger, exact)")
+    ap.add_argument("--fast", action="append", default=[], help="a-b:k, seconds a to b of the take k times faster (repeatable)")
+    ap.add_argument("--from-open", type=float, default=0, help="drop the frames before the island is this tall (px at 96 DPI)")
+    ap.add_argument("--squeeze", type=float, default=None, help="from this many seconds in, waits play six times faster")
     a = ap.parse_args()
     BG = tuple(int(a.bg[i:i + 2], 16) for i in (0, 2, 4))
     try:
-        frames, real_fps, dpi = take(a.state, a.seconds, a.delay, a.fps, a.bg)
+        frames, real_fps, dpi = take(a.state, a.seconds, a.delay, a.fps, a.bg, a.fast)
     finally:
         quit_island()
         subprocess.Popen(["explorer.exe", str(INSTALLED)])   # the installed island comes back, whatever happened
@@ -142,6 +153,28 @@ def main():
     frames = frames[first:]
     if not all(clean(f) for f in frames):
         sys.exit("a frame later in the take isn't clean; not saving it")
+
+    if a.squeeze is not None:
+        # a wait (only a spinner or a line of text changing) plays six times faster from that many seconds in;
+        # the last 1.5 s keep their pace, so the end can be read
+        k, run, kept_s, fps0 = 6, 0, [], real_fps
+        hold = int(1.5 * fps0)
+        for i, f in enumerate(frames):
+            if i == 0 or i / fps0 < a.squeeze or i >= len(frames) - hold:
+                kept_s.append(f); run = 0; continue
+            bb = ImageChops.difference(f, frames[i - 1]).convert("L").point(lambda v: 255 if v > 40 else 0).getbbox()
+            small = bb is None or (bb[2] - bb[0]) * (bb[3] - bb[1]) < 0.02 * f.width * f.height
+            run = run + 1 if small else 0
+            if not small or run < fps0 * 0.4 or run % k == 0:
+                kept_s.append(f)
+        frames = kept_s
+    if a.from_open:
+        # start once the island has grown past its resting size (the pill with a song and its glow is about
+        # 110 px): no clip opens on the idle pill
+        def tall(f):
+            bb = ImageChops.difference(f, Image.new("RGB", f.size, BG)).convert("L").point(lambda v: 255 if v > 6 else 0).getbbox()
+            return bb is not None and bb[3] - bb[1] > a.from_open * dpi / 96
+        frames = frames[next((i for i, f in enumerate(frames) if tall(f)), 0):]
 
     box = None
     for f in frames[::3]:
@@ -167,7 +200,7 @@ def main():
     if a.out.lower().endswith(".webp"):
         # full color (a GIF's 256 colors per frame turned the glow's gradients into steps)
         kept[0].save(a.out, save_all=True, append_images=kept[1:], duration=[int(d) for d in durs], loop=0,
-                     lossless=a.lossless, quality=95 if not a.lossless else 80, method=6)
+                     lossless=a.lossless, quality=92 if not a.lossless else 80, method=4)
     else:
         pal = [f.quantize(colors=255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for f in kept]
         pal[0].save(a.out, save_all=True, append_images=pal[1:], duration=[int(d) for d in durs], loop=0, optimize=True, disposal=1)

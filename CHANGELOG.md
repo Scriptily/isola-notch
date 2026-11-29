@@ -71,6 +71,9 @@ release notes.
 
 ### Fixed
 
+- A summary of notifications named Messages twice ("Messages, Messages · Phone
+  Link") when texts came from both your phone and your PC. A phone's app
+  relayed by Phone Link is now named once, as the app it is.
 - Pausing a video that had played for a while sent the island straight to its
   sleeping eyes. Windows reports only changes, so after ten minutes without
   one the pause looked like it came ten minutes after the video last played.

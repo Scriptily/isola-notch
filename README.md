@@ -1,14 +1,14 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hello-dark.webp">
-    <img src="assets/readme/hello-light.webp" alt="Isola's notch saying hello as it starts" width="640">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/lyrics-dark.webp">
+    <img src="assets/readme/lyrics-light.webp" alt="Now Playing on the island with the song's lyrics lighting up word by word as they're sung">
   </picture>
 </p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/wordmark-dark.png">
-    <img src="assets/wordmark-light.png" alt="Isola, dynamic island for Windows" width="300">
+    <img src="assets/wordmark-light.png" alt="Isola, purpose-built to be your companion" width="380">
   </picture>
 </p>
 
@@ -27,12 +27,221 @@
   <a href="https://apps.microsoft.com/detail/9NW22R7PVDQT?mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200"></a>
 </p>
 
-Isola puts a small floating pill (or a notch that blends with your borders) at the top of your screen. It shows what's
-happening as it happens: a notification, a call, a song, your AirPods
-connecting, and opens into a dashboard when you click it. Press `Alt+Space`
-and it turns into a launcher. It tucks away into a tiny grey bar when idle so it's never distracting.
+Isola lives at the top of your screen, as a notch that blends into the edge or
+a floating pill, and keeps you company through the day. It shows the song
+you're playing with its lyrics, a text or a call from your phone, and your
+AirPods as they connect. Hover it for a glance, click it for your smart home,
+notes, timers, a shelf for files and a video downloader, and press `Alt+Space`
+for a launcher that answers questions before you finish typing.
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/open-dark.webp"><img src="assets/readme/open-light.webp" alt="The island opening into the Home dashboard, then turning on the kitchen light and the coffee maker" width="651"></picture></p>
+## Why Isola
+
+There are other notch apps for Windows. I wanted one that I'd actually leave
+running, so Isola is:
+
+* **Free, for good.** No trial, no Pro tier, no ads, no account. Every feature
+  is in the download.
+* **Light.** One native program, about 35 MB of memory, under 0.1% CPU when
+  nothing's moving. It draws only while something moves and sleeps the rest
+  of the time. [The numbers](#light-on-your-computer).
+* **Open source.** Every line is on GitHub under GPL-3.0, and every release
+  is built in public by GitHub Actions and scanned on VirusTotal, with the
+  report linked in its notes.
+* **Private.** No telemetry and no analytics. Notifications, media, your
+  clipboard and Bluetooth stay on your computer, and anything that would go
+  online (lyrics, web answers, weather) is listed in [Privacy](#privacy) and
+  can be turned off.
+* **Yours to shape.** Notch or pill, which tabs show, what pops up, sounds,
+  shortcuts, how long things stay, when it hides. Almost everything is a
+  setting, and every setting applies the moment you change it.
+* **Easy.** Install it and it works: it finds your music, notifications and
+  devices by itself. Nothing to configure unless you want to.
+* **Listening.** Settings -> Feedback sends a bug or an idea straight to the
+  developer, privately, and every one gets read.
+
+## What it does
+
+### Lyrics and music
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/music-dark.webp"><img src="assets/readme/music-light.webp" alt="Hovering a song in the pill shows its lyrics; skipping brings in the next song and its first line"></picture></p>
+
+Whatever is playing (Spotify, YouTube in a browser, Apple Music, Plex, any
+media app) sits in the pill with its cover and a visualizer. Hover it for the
+lyrics, or open Now Playing for the cover, seek, skip, shuffle and repeat with
+the lyrics underneath. The line being sung lights up, filling in word by word
+where the lyrics have word timings, and the next lines glide up as the song
+moves on. A pause in the singing shows breathing dots. Lyrics come from
+[LRCLIB](https://lrclib.net), only for music and only when they match the song
+exactly, so they're never out of sync or for the wrong song. You can turn them
+off.
+
+The visualizer follows that app's own sound, its volume control included, not
+everything your speakers play. Its bars show the sound's frequencies the way a
+real visualizer does: the kick drum moves the bass, the cymbals the treble.
+While the song is on the island, the glow along the bottom takes its colors
+from the cover. A title too long for the pill slides slowly so you can read
+all of it.
+
+With several apps playing, the island shows the one you can hear, and the one
+you started last if you can hear more than one. A player turned down to
+nothing never takes over, and pausing what's on the island keeps it there.
+Pick another with the buttons under Now Playing; it stays until something else
+starts playing. Paused media stays in the pill under a faint pause sign until
+you close it, and with "Stay while media plays" the island stays on screen
+too, for up to half an hour. The next song changes the title in the pill; the
+cover pops out when music starts or while the island is tucked away. When a
+song or video plays to its end with nothing after it, a check stays for a
+minute, then the island goes back to its eyes.
+
+### Notifications and calls
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/popups-dark.webp"><img src="assets/readme/popups-light.webp" alt="A message, an incoming call from a phone, then AirPods connecting with each bud's battery"></picture></p>
+
+Notifications show with the sending app's icon. Texts and calls from your
+phone come through Phone Link, and you can answer or decline a call right on
+the island. Bluetooth devices show their battery as they connect, AirPods per
+bud and case, along with screens and chargers, the timer, and volume and Caps
+Lock changes. A burst of notifications queues up, and anything past the newest
+four folds into one summary. A call always goes first. With the island open,
+notices come in at its bottom instead of over what you're doing, buttons and
+all.
+
+A notification with a sign-in or verification code, a text from your phone or
+an email included, gets a Copy button and stays a little longer. When an app
+starts or stops using the camera or microphone, a short notice names it, so
+nothing records you unnoticed.
+
+Isola has its own sounds, made in code: chimes for notifications, ringtones
+for calls, alarms for the timer, and soft clicks and tones for devices, the
+charger and low battery. Each has four to six to pick from, all matched in
+loudness, or you can turn them off. One volume setting (50% to 150%) sets them
+all. Over music or a video, the playing app dips for a moment while the sound
+plays and comes back up after, the way a phone does.
+
+### While you're focused
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/focus-dark.webp"><img src="assets/readme/focus-light.webp" alt="A song plays in the pill; when it's paused, the three notices that waited come back as one summary"></picture></p>
+
+While you watch, listen or play, notifications can wait. Turn on "While you're
+focused" and anything that arrives while media plays or a game or video is
+fullscreen goes straight into Recent, then comes back as one summary when you
+stop. Their sounds can go quieter or silent too. A timer you set and low
+battery never wait.
+
+### Search and quick answers
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/search-dark.webp"><img src="assets/readme/search-light.webp" alt="Typing who is ada lovelace into the launcher: a Wikipedia answer and Google suggestions appear as you type"></picture></p>
+
+`Alt+Space` (or pull the island down) opens a command palette that answers as
+you type: math (`15% of 80`), units (`10 km to mi`), colors (`#ff8800`), the
+time in a city, and more than 60 commands for power, Windows settings and your
+folders. `note buy milk` adds a note, `timer 10m` starts a timer, `vol 40` sets
+the volume, and `g`, `yt`, `w` or `gh` followed by a query search the web.
+Apps and files come first, and with [Everything](https://www.voidtools.com/)
+running it finds any file on your disk instantly. Type `help` to see
+everything.
+
+Turn on web suggestions and answers (Settings -> Search & Keys) and it also
+suggests Google searches as you type and answers some questions itself,
+without opening a browser: `subsidized meaning` shows the definition,
+`translate subsidized to spanish` the translation, and `who is ada lovelace` a
+Wikipedia summary. Enter copies the answer. It's off until you turn it on,
+because it sends what you type to those services. File and folder paths are
+never sent.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/commands-dark.png"><img src="assets/readme/commands-light.png" alt="The help list in the launcher"></picture></p>
+
+### Your smart home
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/open-dark.webp"><img src="assets/readme/open-light.webp" alt="The Home tab: turning on the kitchen light and the coffee maker"></picture></p>
+
+Connect [Home Assistant](https://www.home-assistant.io/) and the lights,
+scenes, climate, fans and locks you pick become tiles a click away: switch a
+light, set the thermostat, run a scene. The tab shows up only while Home
+Assistant is reachable.
+
+### Notes, timers, shelf and clipboard
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tour-dark.webp"><img src="assets/readme/tour-light.webp" alt="Moving through the Notes, Timer, Clipboard and Shelf tabs while a timer runs"></picture></p>
+
+Click the island and scroll sideways through the tabs:
+
+* **Now Playing** for any app's media, with lyrics, seek, shuffle and repeat,
+  and Spotify's own volume once you connect it
+* **Sound**: switch the output device and set each app's volume
+* **Home**: your [Home Assistant](https://www.home-assistant.io/) tiles
+* **Weather** from Home Assistant or [Open-Meteo](https://open-meteo.com/):
+  the next hours or days, with highs, lows and rain. Click an hour or a day
+  for its details
+* **Notes** and to-dos
+* **Shelf**: drop files, text, links or images on the island to park them,
+  then drag them back out anywhere. Its bar downloads from a link (see
+  [Downloads and conversion](#downloads-and-conversion))
+* **Clipboard**: your Windows clipboard history (Win+V)
+* **Timer**: tap a length or type one (`7m`, `1:30`, `1h 20m`). It counts down
+  in the pill, keeps running through a restart, and can be paused or canceled
+  from its row under the hovered or open island
+* **Devices**: Bluetooth on and off, what's connected, and AirPods battery
+* **Recent**: every notification, call and notice the island showed since
+  Isola started
+
+| | |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/media-dark.png"><img src="assets/readme/media-light.png" alt="Now Playing with a video playing in the browser" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/home-dark.png"><img src="assets/readme/home-light.png" alt="Home Assistant tiles" width="420"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/notes-dark.png"><img src="assets/readme/notes-light.png" alt="Notes and to-dos" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/timer-dark.png"><img src="assets/readme/timer-light.png" alt="A timer counting down" width="420"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/clipboard-dark.png"><img src="assets/readme/clipboard-light.png" alt="Clipboard history" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/devices-dark.png"><img src="assets/readme/devices-light.png" alt="Devices: AirPods battery per bud and case, and what's paired" width="420"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/weather-dark.png"><img src="assets/readme/weather-light.png" alt="Weather" width="420"></picture> | |
+
+### Downloads and conversion
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/downloads-dark.webp"><img src="assets/readme/downloads-light.webp" alt="A YouTube link pasted into the Shelf, found, downloaded and ready to open (the wait sped up)"></picture></p>
+
+Paste a link into the bar on the Shelf tab, pick Video or Audio, and press
+Enter. It works with YouTube and most other video and music sites. Its
+progress shows in the pill while you do something else, and the file lands in
+your Downloads folder, a folder you choose, or on the Shelf. Videos come as
+MP4 up to 1080p (or the best there is), audio as MP3 or M4A.
+
+Any video or song on the Shelf converts to MP4, MP3, GIF, M4A, WAV or WebM, or
+to a smaller MP4, from the button on its tile. The launcher does both too:
+`download` or `audio` followed by a link, `convert mp3`, and `downloads` for
+the history.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/shelf-dark.png"><img src="assets/readme/shelf-light.png" alt="The Downloads panel: one download finding its audio, one finished"></picture></p>
+
+The work is done by [yt-dlp](https://github.com/yt-dlp/yt-dlp),
+[FFmpeg](https://ffmpeg.org/) (the "essentials" build by
+[Gyan](https://www.gyan.dev/ffmpeg/builds/)) and
+[QuickJS](https://github.com/quickjs-ng/quickjs). They aren't in the installer:
+Isola fetches them from each project's GitHub releases the first time you
+download (about 130 MB), checks every file against the checksum GitHub
+publishes, and updates them once a day. They sit in Isola's own folder and go
+when you uninstall it. Download only what you have the right to keep.
+
+### Touchscreens
+
+On a touchscreen laptop, tap the island to open it. It stays open until you
+leave it alone for a few seconds or swipe it up. Drag sliders and the song's
+progress bar with a finger, scroll any list by dragging it, and swipe sideways
+to change tabs or skip a song. Pull the island down to search. A tap that
+lands just beside a button still presses it, and buttons that normally appear
+on hover stay visible after a touch. Settings scrolls with a finger too.
+
+### Make it your own
+
+Notch or floating pill, which tabs show, what pops up and for how long, the
+sounds, the shortcuts, when it hides: it's all in Settings (the gear on the
+dashboard, or the tray icon), and every change applies as you make it. Click the version number in About & Logs to see what
+changed in each release. Every option is listed with its default in
+[`isola.config.example.json`](isola.config.example.json).
+
+Isola steps aside for fullscreen videos and games on its screen, and can slide
+out of sight after a few quiet minutes. Right-click the island to hide it
+yourself, or press `Ctrl+Alt+I`. To get it back, rest the pointer at the top
+edge above it for a moment, or right-click there. Pointing at it only opens it
+once the pointer settles, and never while you're dragging something or just
+after you click near it, so it stays out of the way while you work at the top
+of the screen.
 
 ## Light on your computer
 
@@ -53,168 +262,6 @@ power-saving GPU. The drifting glow and the waveform are what keep it drawing;
 both can be turned off in Settings. A second, smaller process (about 23 MB)
 watches over it, so Windows' own notification banners come
 back if Isola ever stops (more on that [below](#what-it-changes-in-windows)).
-
-## What it does
-
-### Popups
-
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/popups-dark.webp"><img src="assets/readme/popups-light.webp" alt="A message, an incoming call, a song, AirPods and a timer, one after another" width="484"></picture></p>
-
-Notifications with the sending app's icon, calls from your phone through Phone
-Link (answer or decline right on the island), track changes, Bluetooth devices
-with battery levels, AirPods per bud and case, screens and chargers, the timer,
-and volume and Caps Lock changes. A burst of notifications queues up, and
-anything past the newest four folds into one summary. A call always goes first.
-With the island open, notices come in at its bottom instead of over what you're
-doing, buttons and all. A running timer can be paused or canceled from its row
-under the hovered or open island.
-When an app starts or stops using the camera or microphone, a short notice
-names it, so nothing records you unnoticed.
-A notification with a sign-in or verification code, a text from your phone or
-an email included, gets a Copy button and stays a little longer, as Windows'
-own banners do. While you watch, listen or play,
-their sounds can go quieter or silent, and they can wait until you're done:
-notifications, calls and notices that arrive while media plays or a game or
-video is fullscreen come back as one summary when it stops.
-
-Isola has its own sounds, made in code: chimes for notifications, ringtones
-for calls, alarms for the timer, and soft clicks and tones for devices, the
-charger and low battery. Each has four to six to pick from, all matched in
-loudness so none is jarringly louder than another, or you can turn them off.
-They play the moment something happens, and one volume setting (50% to 150%)
-sets them all. Over music or a video, the playing app dips for a moment
-while the sound plays and comes back up after, the way a phone does.
-
-### Music
-
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/music-dark.webp"><img src="assets/readme/music-light.webp" alt="A song playing in the pill with a waveform, then the Now Playing tab and the next track" width="680"></picture></p>
-
-Whatever is playing (Spotify, a browser, Apple Music, Plex, any media app)
-sits in the pill with its cover and a waveform. A title too long for the pill
-slides slowly so you can read all of it. Open it for the cover, seek, skip,
-shuffle and repeat. While the song is on the island, the glow along the
-bottom takes its colors from the cover.
-
-The waveform follows that app's own sound, its volume control included, not
-everything your speakers play. Its bars show the sound's frequencies the way a
-real visualizer does: the kick drum moves the bass, the cymbals the treble. With several apps playing, the island shows
-the one you can hear, and the one you started last if you can hear more than
-one. A player turned down to nothing never takes over, and pausing what's on
-the island keeps it there. Pick another with the buttons under Now Playing; it
-stays until something else starts playing.
-
-Paused media stays in the pill until you close it, and with "Stay while media
-plays" the island stays on screen too, for up to half an hour. The next song
-changes the title in the pill; the cover pops out when music starts or while
-the island is tucked away. Hover a song or open Now Playing for its lyrics:
-the line being sung lights up, filling in word by word where the lyrics have
-word timings, with the next lines below. They come from
-[LRCLIB](https://lrclib.net), only for music and only when they match the song
-exactly. Paused, the pill dims under a faint pause sign;
-played again, a play sign shows for a moment. When a song or video plays to its
-end with nothing after it, a check stays for a minute, then the island goes
-back to its eyes.
-
-### Downloads and conversion
-
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/downloads-dark.webp"><img src="assets/readme/downloads-light.webp" alt="A YouTube link pasted into the Shelf, its progress in the pill, then Downloaded" width="690"></picture></p>
-
-Paste a link into the bar on the Shelf tab, pick Video or Audio, and press
-Enter. It works with YouTube and most other video and music sites. Its
-progress shows in the pill while you do something else, and the file lands in
-your Downloads folder, a folder you choose, or on the Shelf. Videos come as
-MP4 up to 1080p (or the best there is), audio as MP3 or M4A.
-
-Any video or song on the Shelf converts to MP4, MP3, GIF, M4A, WAV or WebM, or
-to a smaller MP4, from the button on its tile. The launcher does both too:
-`download` or `audio` followed by a link, `convert mp3`, and `downloads` for
-the history.
-
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/shelf-dark.png"><img src="assets/readme/shelf-light.png" alt="The Downloads panel: one download finding its audio, one finished" width="560"></picture></p>
-
-The work is done by [yt-dlp](https://github.com/yt-dlp/yt-dlp),
-[FFmpeg](https://ffmpeg.org/) (the "essentials" build by
-[Gyan](https://www.gyan.dev/ffmpeg/builds/)) and
-[QuickJS](https://github.com/quickjs-ng/quickjs). They aren't in the installer:
-Isola fetches them from each project's GitHub releases the first time you
-download (about 130 MB), checks every file against the checksum GitHub
-publishes, and updates them once a day. They sit in Isola's own folder and go
-when you uninstall it. Download only what you have the right to keep.
-
-### Dashboard
-
-| | |
-|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/home-dark.png"><img src="assets/readme/home-light.png" alt="Home Assistant tiles" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/weather-dark.png"><img src="assets/readme/weather-light.png" alt="Weather" width="420"></picture> |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/notes-dark.png"><img src="assets/readme/notes-light.png" alt="Notes and to-dos" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/timer-dark.png"><img src="assets/readme/timer-light.png" alt="Timer" width="420"></picture> |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/media-dark.png"><img src="assets/readme/media-light.png" alt="Now Playing with the song's cover" width="420"></picture> | |
-
-Click the island and scroll sideways through the tabs:
-
-* **Now Playing** for any app's media, with seek, shuffle and repeat, and
-  Spotify's own volume once you connect it
-* **Sound**: switch the output device and set each app's volume
-* **Home**: tiles for the [Home Assistant](https://www.home-assistant.io/)
-  lights, scenes, climate, fans and locks you pick. The tab shows up only while
-  Home Assistant is reachable
-* **Weather** from Home Assistant or [Open-Meteo](https://open-meteo.com/):
-  the next hours or days, with highs, lows and rain. Click an hour or a day
-  for its details
-* **Notes** and to-dos
-* **Shelf**: drop files, text, links or images on the island to park them,
-  then drag them back out anywhere. Its bar downloads from a link (see
-  [Downloads and conversion](#downloads-and-conversion))
-* **Clipboard**: your Windows clipboard history (Win+V)
-* **Timer**: tap a length or type one (`7m`, `1:30`, `1h 20m`). It counts down
-  in the pill and keeps running through a restart
-* **Devices**: Bluetooth on and off, and what's connected
-* **Recent**: every notification, call and notice the island showed since
-  Isola started
-
-### Search and commands
-
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/search-dark.webp"><img src="assets/readme/search-light.webp" alt="Typing 15% of 80 into the launcher" width="734"></picture></p>
-
-`Alt+Space` (or pull the island down) opens a launcher that answers as you
-type: math (`15% of 80`), units (`10 km to mi`), colors (`#ff8800`), the time
-in a city, and more than 60 commands for power, Windows settings and your folders.
-`note buy milk` adds a note, `timer 10m` starts a timer, `vol 40` sets the
-volume, and `g`, `yt`, `w` or `gh` followed by a query search the web. Apps and
-files come first. Type `help` to see everything.
-
-Turn on web suggestions and answers (Settings -> Search & Keys) and it also
-suggests searches as you type and answers some questions itself, without
-opening a browser: `subsidized meaning` shows the definition,
-`translate subsidized to spanish` the translation, and `who is alan turing` a
-Wikipedia summary. Enter copies the answer. It's off until you turn it on,
-because it sends what you type to those services. File and folder paths are
-never sent.
-
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/commands-dark.png"><img src="assets/readme/commands-light.png" alt="The help list in the launcher" width="560"></picture></p>
-
-### Touchscreens
-
-On a touchscreen laptop, tap the island to open it. It stays open until you
-leave it alone for a few seconds or swipe it up. Drag sliders and the song's
-progress bar with a finger, scroll any list by dragging it, and swipe sideways
-to change tabs or skip a song. Pull the island down to search. A tap that
-lands just beside a button still presses it, and buttons that normally appear
-on hover stay visible after a touch. Settings scrolls with a finger too.
-
-### Settings
-
-Everything is in Settings (the gear on the dashboard, or the tray icon) and
-applies as you change it. Click the version number in About & Logs to see what
-changed in each release. Every option is listed with its default in
-[`isola.config.example.json`](isola.config.example.json).
-
-Isola steps aside for fullscreen videos and games on its screen, and can slide
-out of sight after a few quiet minutes. Right-click the island to hide it
-yourself, or press `Ctrl+Alt+I`. To get it back, rest the pointer at the top
-edge above it for a moment, or right-click there. Pointing at it only opens it
-once the pointer settles, and never while you're dragging something or just
-after you click near it, so it stays out of the way while you work at the top
-of the screen.
 
 ## Works even better with
 

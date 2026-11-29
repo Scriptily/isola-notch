@@ -15,7 +15,7 @@ Windows only. Needs Python 3 with Pillow (`pip install pillow`).
 ```powershell
 dotnet build Isola.csproj                         # the Debug build the scripts run
 python tools\readme-media\record_all.py           # every README image, dark and light
-python tools\readme-media\record_all.py hello     # just one
+python tools\readme-media\record_all.py lyrics    # just one
 python tools\readme-media\logos.py                # the logos and wordmarks
 ```
 

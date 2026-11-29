@@ -811,9 +811,17 @@ public sealed partial class Island : ITouchTarget
         PumpAlerts();
     }
 
+    /// <summary>
+    /// The app a notification came from, as a summary names it: a phone's app relayed by Phone Link ("Messages ·
+    /// Phone Link") is the same app as on the PC, so a text from the phone and one from the PC read "Messages" once,
+    /// not "Messages, Messages · Phone Link".
+    /// </summary>
+    internal static string AppName(string subtitle) =>
+        subtitle != null && subtitle.EndsWith(" · Phone Link", StringComparison.Ordinal) ? subtitle[..^" · Phone Link".Length] : subtitle;
+
     Alert FocusSummary(List<Alert> rest)
     {
-        static string From(Alert a) => a.Kind switch { "notification" => a.Subtitle, "call" => "Missed call", _ => a.Title };
+        static string From(Alert a) => a.Kind switch { "notification" => AppName(a.Subtitle), "call" => "Missed call", _ => a.Title };
         var sum = new Alert
         {
             Key = "focus:summary", Kind = "summary", Glyph = Glyph.Bell, Accent = Col.Hex(0x0a84ff), Seconds = 6, Created = Clock.Now,
@@ -852,7 +860,7 @@ public sealed partial class Island : ITouchTarget
         }
         sum.Clicked = OpenNotificationCenter;
         sum.Folded += fold.Count;
-        sum.FoldedFrom.AddRange(fold.Select(f => f.Subtitle).Where(s => !string.IsNullOrEmpty(s)));
+        sum.FoldedFrom.AddRange(fold.Select(f => AppName(f.Subtitle)).Where(s => !string.IsNullOrEmpty(s)));
         var apps = sum.FoldedFrom.Distinct().ToList();
         sum.Title = sum.Folded == 1 ? "1 more notification" : $"{sum.Folded} more notifications";
         sum.Subtitle = apps.Count == 0 ? "" : string.Join(", ", apps.Take(3)) + (apps.Count > 3 ? $" +{apps.Count - 3}" : "");
@@ -1070,7 +1078,13 @@ public sealed partial class Island : ITouchTarget
         else if (head == "next") Svc?.Media?.Next();
         // "timer:65": a timer of that many seconds; "alert:11": one of the sample notices (Alerts.Samples)
         else if (head == "timer" && Svc?.Timer != null && double.TryParse(arg, System.Globalization.CultureInfo.InvariantCulture, out var secs)) Svc.Timer.Start(secs);
-        else if (head == "alert" && int.TryParse(arg, out int n) && App.Alerts.Samples(DismissAlert, null, Col.Hex(0x8b5cf6)) is { } samples && n >= 0 && n < samples.Count) Alert(samples[n]);
+        // "alert:13/2.5": a sample notice shown for that many seconds (a call included), so a recording moves on
+        else if (head == "alert" && int.TryParse(arg.Split('/')[0], out int n) && App.Alerts.Samples(DismissAlert, null, Col.Hex(0x8b5cf6)) is { } samples && n >= 0 && n < samples.Count)
+        {
+            var sa = samples[n];
+            if (arg.Contains('/') && double.TryParse(arg[(arg.IndexOf('/') + 1)..], System.Globalization.CultureInfo.InvariantCulture, out var showFor)) { sa.Seconds = showFor; sa.Sticky = false; sa.MaxSeconds = 0; }
+            Alert(sa);
+        }
         // "pause" / "play": the track paused or played; "finish": it plays to its end, with nothing after it
         else if (head == "pause" && Svc?.Media?.Current is { Playing: true }) Svc.Media.PlayPause();
         else if (head == "play" && Svc?.Media?.Current is { Playing: false }) Svc.Media.PlayPause();

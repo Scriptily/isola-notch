@@ -173,7 +173,20 @@ public sealed unsafe partial class App
         svc.Shelf.Changed += () => host.RequestFrame();
         svc.Notes.Changed += () => host.RequestFrame();
         svc.Clipboard = new ClipboardHistory { Max = cfg.ClipboardHistory };
-        if (cfg.Clipboard) svc.Clipboard.Start();
+        // recordings (development only): a made-up clipboard history from a file; Windows' own is never read then
+        if (Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_CLIPBOARD") is { Length: > 0 } clipFile && File.Exists(clipFile))
+        {
+            var items = new List<ClipItem>();
+            try
+            {
+                if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(clipFile)) is System.Text.Json.Nodes.JsonArray arr)
+                    for (int i = 0; i < arr.Count; i++)
+                        items.Add(new ClipItem { Id = "showcase" + i, Kind = (string)arr[i]?["Kind"] ?? "text", Text = (string)arr[i]?["Text"] ?? "", At = DateTime.Now.AddMinutes(-(i * 7 + 2)) });
+            }
+            catch (Exception ex) { Log.W("clip", "showcase clipboard unreadable: " + ex.Message); }
+            svc.Clipboard.Showcase(items);
+        }
+        else if (cfg.Clipboard) svc.Clipboard.Start();
         svc.Clipboard.Changed += () => host.RequestFrame();
 
         svc.Ha = new HomeAssistant(clock) { BaseUrl = () => cfg.HaBaseUrl, Token = () => cfg.HaToken, Wanted = () => cfg.HaEntities };
@@ -188,7 +201,7 @@ public sealed unsafe partial class App
 
         // ISOLA_NO_EVERYTHING=1 (testing): behave as if Everything weren't running
         var ev = new EverythingSearch(host.Input);
-        svc.Search = Environment.GetEnvironmentVariable("ISOLA_NO_EVERYTHING") == "1" ? new FileSearch(ev, null, () => false) : new FileSearch(ev);
+        svc.Search = Environment.GetEnvironmentVariable("ISOLA_NO_EVERYTHING") == "1" ? new FileSearch(ev, null, () => false) { HideNote = Showcasing } : new FileSearch(ev);
         Log.I("search", svc.Search.UsingEverything ? "Everything is running: search through it" : "Everything isn't running: the built-in index searches apps and your folders");
         // built ahead of the first search, after startup has settled
         Ui.After(20, () => svc.Search.Warm());
@@ -197,7 +210,17 @@ public sealed unsafe partial class App
         svc.Bluetooth.RadioChanged += on => { if (cfg.BluetoothAlerts) island.Alert(Alerts.BluetoothRadio(on)); };
         svc.Bluetooth.DeviceChanged += OnBtDevice;
         svc.Bluetooth.Changed += () => host.RequestFrame();
-        _ = svc.Bluetooth.StartAsync();
+        // recordings (development only): made-up devices, so a take never shows anyone's own
+        bool showDevices = Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_DEVICES") == "1";
+        if (showDevices)
+            svc.Bluetooth.Showcase(new[]
+            {
+                new BtDevice { Id = "showcase-pods", Name = "AirPods Pro 2", Kind = "headphones", Connected = true },
+                new BtDevice { Id = "showcase-mouse", Name = "Wireless Mouse", Kind = "mouse", Connected = true, Battery = 72 },
+                new BtDevice { Id = "showcase-keys", Name = "Keyboard", Kind = "keyboard", Connected = true, Battery = 58 },
+                new BtDevice { Id = "showcase-speaker", Name = "Bluetooth Speaker", Kind = "speaker", Connected = false },
+            });
+        else _ = svc.Bluetooth.StartAsync();
 
         svc.AirPods = new AirPodsService(clock)
         {
@@ -207,7 +230,13 @@ public sealed unsafe partial class App
         svc.AirPods.Changed += () => host.RequestFrame();
         svc.AirPods.Event += OnAirPodsEvent;
         svc.Bluetooth.Changed += () => { if (cfg.AirPods) svc.AirPods.DevicesChanged(); };
-        if (cfg.AirPods) svc.AirPods.Start();
+        if (showDevices)
+        {
+            var ps = svc.AirPods.State;
+            ps.Name = "AirPods Pro 2"; ps.Left = 82; ps.Right = 79; ps.Case = 64; ps.CaseCharging = true;
+            ps.LeftInEar = true; ps.RightInEar = true; ps.Connected = true; ps.Source = "MagicPods"; ps.UpdatedAt = clock.Now;
+        }
+        else if (cfg.AirPods) svc.AirPods.Start();
 
         svc.Updates = new Updater(clock) { Cfg = () => cfg };
         svc.Feedback = new Feedback(Paths.FeedbackState);
@@ -495,6 +524,8 @@ public sealed unsafe partial class App
         Win32.SHAppBarMessage(Win32.ABM_NEW, ref abd);
     }
 
+    static readonly bool Showcasing = Environment.GetEnvironmentVariable("ISOLA_SHOWCASE") is { Length: > 0 };
+
     void EvaluateFullscreen(string why)
     {
         var lap = displays?.Laptop;
@@ -508,7 +539,8 @@ public sealed unsafe partial class App
             island.RequestFullscreen(on, what);
         }
         // a game or a video fullscreen on any screen counts as being focused (notices can wait for it)
-        island.SetAnyFullscreen(on || displays.Monitors.Any(m => fullscreen.FullscreenOn(m.Bounds) != 0));
+        // (a recording looks at its own screen only: a video fullscreen on another screen held its notices)
+        island.SetAnyFullscreen(on || (!Showcasing && displays.Monitors.Any(m => fullscreen.FullscreenOn(m.Bounds) != 0)));
         // a slow safety net for transitions no event announces (F11 in some apps)
         Ui.Cancel(ref fsPoll);
         fsPoll = Ui.After(on ? 1.5 : 2.5, () => EvaluateFullscreen("poll"));

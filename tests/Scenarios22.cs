@@ -325,4 +325,21 @@ public static partial class Scenarios
         var (p3, _) = view.Breath(m, now, ux);
         True(p3 > p2 && p3 - p2 < 0.6, "playing again: it picks up from where it was");
     }
+
+    [Scenario("summaries name each app once: a text from the phone through Phone Link and one on the PC are both Messages")]
+    public static void SummaryNamesPhoneAppsOnce()
+    {
+        var (isl, host, clock) = NewIsland(new Config { HoldWhileFocused = true });
+        var media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Playing = true } };
+        isl.Svc.Media = media;
+        isl.Alert(new Alert { Key = "n1", Kind = "notification", Title = "Sam", Subtitle = "Messages", Detail = "hi" });
+        isl.Alert(new Alert { Key = "n2", Kind = "notification", Title = "Alex", Subtitle = "Messages · Phone Link", Detail = "on my way" });
+        isl.Alert(new Alert { Key = "pods", Kind = "bluetooth", Title = "AirPods Pro 2", Subtitle = "Connected" });
+        clock.Advance(1, isl);
+        media.Current.Playing = false; isl.ActivityChanged();
+        clock.Advance(2, isl);
+        Eq("focus:summary", isl.CurrentAlert?.Key, "one summary");
+        Eq("Messages, AirPods Pro 2", isl.CurrentAlert.Subtitle, "Messages named once");
+        Eq("WhatsApp", Isola.Island.Island.AppName("WhatsApp"), "other apps as they are");
+    }
 }

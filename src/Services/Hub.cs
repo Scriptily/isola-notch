@@ -422,6 +422,13 @@ public sealed class ClipboardHistory
         Refresh();
     }
 
+    /// <summary>Development only (recordings): a made-up list in place of Windows' clipboard history, which is never read then.</summary>
+    public void Showcase(IEnumerable<ClipItem> items)
+    {
+        WindowsHistory = false; Items = items.ToList(); Loaded = true;
+        Changed?.Invoke();
+    }
+
     /// <summary>Debounced re-read of Windows' list.</summary>
     public void Refresh()
     {

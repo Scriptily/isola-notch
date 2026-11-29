@@ -33,7 +33,17 @@ public sealed partial class BluetoothService
     DeviceWatcher watcher, leWatcher;
     readonly Dictionary<string, BtDevice> devices = new();
     public bool? RadioOn { get; internal set; }
-    public bool Available => radio != null;
+    public bool Available => radio != null || showcase;
+    bool showcase;
+
+    /// <summary>Development only (recordings): made-up devices in place of the real ones, which are never read then.</summary>
+    public void Showcase(IEnumerable<BtDevice> list)
+    {
+        showcase = true; RadioOn = true;
+        devices.Clear();
+        foreach (var d in list) devices[d.Id] = d;
+        Changed?.Invoke();
+    }
     public IReadOnlyCollection<BtDevice> Devices => devices.Values;
     public event Action<bool> RadioChanged;                 // UI thread
     public event Action<BtDevice, bool> DeviceChanged;      // device, connected; UI thread

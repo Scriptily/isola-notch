@@ -18,20 +18,28 @@ PY = sys.executable
 
 # name, showcase state, seconds, start delay, fps, still, extra, needs ("media": real tracks shown,
 # "tools": the download tools, for a real download into the scratch folder)
-VIDEO = "https://www.youtube.com/watch?v=jNQXAC9IVRw"   # the first video on YouTube, 19 s
+VIDEO = "https://www.youtube.com/watch?v=N5MQezsqSa4"   # SMii7Y: "Playing Rounds but the Rounds Never End"
+# Every clip opens straight into the island at work (no idle pill waiting first) and is over in a few seconds.
 JOBS = [
-    ("hello", "hello", 5, 0, 30, False, ["--padx", "260", "--scale", "1"], ""),
-    ("open", "expand:home;ha:light.kitchen@1.9;ha:switch.coffee_maker@3.1", 6.5, 1.2, 30, False, [], ""),
-    ("music", "rest;expand:media@3;next@6.2", 10.5, 0.6, 30, False, [], "media"),
-    ("popups", "popups:11,13,12,0,14", 21, 1.5, 20, False, [], ""),
-    ("downloads", f"download:{VIDEO};rest@6;expand:shelf@13.5", 16, 0.8, 25, False, [], "tools"),
-    ("search", "search:15% of 80", 5, 1.6, 25, False, [], ""),
+    # ends after "You turned yours on me" has filled, before the next line
+    ("lyrics", "expand:media", 6.9, 3.0, 30, False, ["--from-open", "150"], "media"),
+    ("music", "peek;next@3.4", 7.85, 1.75, 30, False, ["--from-open", "150"], "music"),
+    ("search", "search:who is ada lovelace", 6.5, 1.9, 25, False, ["--from-open", "150"], ""),
+    ("open", "expand:home;ha:light.kitchen@1.4;ha:switch.coffee_maker@2.5", 5, 1.65, 30, False, ["--from-open", "150"], ""),
+    ("popups", "alert:11/2.3;alert:13/2.6@2.5;alert:0/2.8@5.3", 8.4, 1.65, 25, False, [], ""),
+    # notices arriving while music plays wait, then come back as one summary once it's paused
+    ("focus", "alert:11@0.2;alert:14@0.5;alert:0@0.8;pause@2.1", 6.5, 2.8, 25, False, [], "media"),
+    # a real download: the waits (finding the video, the transfer) are sped up six times
+    ("downloads", f"download:{VIDEO};downloads@3.2", 34, 0, 20, False, ["--from-open", "150", "--squeeze", "4"], "tools"),
+    ("tour", "timer:754;expand:notes@0.1;expand:timer@1.8;expand:clipboard@3.5;expand:shelf@5.2", 7, 1.75, 30, False, ["--from-open", "150"], "media"),
     ("home", "expand:home", 6, 0, 5, True, [], ""),
-    ("media", "expand:media", 6, 0, 5, True, [], "media"),
+    ("media", "expand:media", 7, 0, 5, True, [], "video"),
     ("weather", "expand:weather", 6, 0, 5, True, [], ""),
     ("notes", "expand:notes", 6, 0, 5, True, [], ""),
-    ("shelf", f"download:{VIDEO};audio:{VIDEO}@4.5;downloads@13", 24, 0, 5, True, [], "tools"),
-    ("timer", "expand:timer", 6, 0, 5, True, [], ""),
+    ("clipboard", "expand:clipboard", 6, 0, 5, True, [], ""),
+    ("devices", "expand:devices", 6, 0, 5, True, [], ""),
+    ("shelf", f"download:{VIDEO};audio:{VIDEO}@6;downloads@16", 22, 0, 5, True, [], "tools"),
+    ("timer", "timer:754;expand:timer", 6, 0, 5, True, [], ""),
     ("commands", "search:help", 6, 0, 5, True, [], ""),
 ]
 
@@ -46,18 +54,20 @@ def main(only):
             for name, state, secs, delay, fps, still, extra, needs in JOBS:
                 if only and name not in only:
                     continue
-                sample_data.write("notch", hello=(name == "hello"), media=(needs == "media"))
+                sample_data.write("notch", hello=(name == "hello"), media=True, focus=(name == "focus"))
                 # animations as WebP: full color, so the glow's gradients stay smooth (GIF's 256 colors banded them)
                 out = OUT / f"{name}-{theme}.{'png' if still else 'webp'}"
                 cmd = [PY, str(HERE / "record.py"), state, str(secs), str(out), "--delay", str(delay), "--fps", str(fps), "--bg", bg, *extra]
                 if still:
                     cmd.append("--still")
                 env = dict(os.environ)
-                if needs == "media":
-                    env["ISOLA_SHOWCASE_MEDIA"] = str(sample_data.WORK / "media" / "tracks.json")
+                env["ISOLA_SHOWCASE_CLIPBOARD"] = str(sample_data.WORK / "clipboard.json")   # never the real clipboard
+                env["ISOLA_SHOWCASE_DEVICES"] = "1"   # made-up Bluetooth devices (the sample config turns Bluetooth on)
+                # every take has a song (or the video) on, so Now Playing is among the tabs
+                env["ISOLA_SHOWCASE_MEDIA"] = str(sample_data.WORK / "media" / {"video": "tracks-video.json", "music": "tracks-music.json"}.get(needs, "tracks.json"))
                 if needs == "tools":
                     env["ISOLA_TOOLS"] = str(sample_data.WORK / "tools")
-                    env["ISOLA_DOWNLOAD_RATE"] = "110K"   # the test video is 600 KB: slowed, its ring fills in about 5 s
+                    env["ISOLA_DOWNLOAD_RATE"] = "40M"   # a 480p copy (about 55 MB); the take speeds through the wait
                 r = subprocess.run(cmd, capture_output=True, text=True, env=env)
                 print(name, theme, (r.stdout.strip().splitlines() or [""])[-1], r.stderr.strip()[-300:])
     finally:

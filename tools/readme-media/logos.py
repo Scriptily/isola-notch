@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "assets"
 FONT = r"C:\Windows\Fonts\SegUIVar.ttf"
-NAME, TAGLINE = "Isola", "Dynamic island for Windows"
+NAME, TAGLINE = "Isola", "Purpose-built to be your companion"
 
 
 def font(size, weight, opsz):

@@ -24,8 +24,11 @@ public sealed class FileSearch
     public bool UsingEverything => everythingUp();
     public bool Available => true;
 
+    /// <summary>Recordings (development only) leave the line out: they run without Everything so no real file shows.</summary>
+    public bool HideNote { get; init; }
+
     /// <summary>A line for the search page when the built-in index is in use, or null.</summary>
-    public string Note => UsingEverything ? null
+    public string Note => UsingEverything || HideNote ? null
         : Local.Building ? "Everything isn't running: searching your apps and folders (still indexing)"
         : "Everything isn't running: searching your apps and folders";
 
