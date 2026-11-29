@@ -65,6 +65,8 @@ public interface IMediaSource
     float Level { get; }                 // output peak 0..1, for the waveform
     /// <summary>Sound has come from what's shown in the last moment: the visualizer moves only then.</summary>
     bool Sounding => true;
+    /// <summary>What's shown, by frequency (<see cref="SpectrumAnalyzer.Bands"/> bands, 0..1, bass first); null when only its loudness is known.</summary>
+    float[] Spectrum => null;
 }
 
 public enum HudKind { Volume, Brightness, CapsLock, Layout, Mute, Mic }
@@ -89,6 +91,8 @@ public sealed class Alert
     public int Priority;               // 3 = call, 2 = timer (both interrupt anything), 1 = high, 0 = normal
     public List<AlertAction> Actions = new();
     public Action Clicked;
+    /// <summary>A click on the notice does this as well as dismissing it (the Store's review page); most notices only go away.</summary>
+    public Action Opens;
     /// <summary>Called once when the alert leaves, however it goes (timeout, dismissed, clicked): the timer's alarm stops here.</summary>
     public Action Ended;
     /// <summary>Called each time it comes on screen (again, after being interrupted): the timer's alarm starts here.</summary>

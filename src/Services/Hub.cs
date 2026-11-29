@@ -31,6 +31,7 @@ public sealed class Hub
     public Updater Updates;
     public SpotifyService Spotify;
     public Feedback Feedback;
+    public ReleaseNotes Releases;
     public DownloadTools Tools;
     public Downloads Downloads;
     public WebAnswers Web;

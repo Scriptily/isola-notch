@@ -7,6 +7,41 @@ the number of changes in a release that only fixes and adjusts things, so
 1.4.0 with two fixes is 1.4.2. Each release's section below is also its GitHub
 release notes.
 
+## [Unreleased]
+
+### Added
+
+- What's new: click the version number in Settings -> About & Logs to read
+  the changelog of every release, loaded from GitHub when you open it, in a
+  popup over the page. Click beside it, press Esc or switch tabs to close it.
+- The Microsoft Store version asks for a review about once a month, at a
+  random moment: a notice on the island for 15 seconds that opens Isola's
+  Store page when you click it. It never asks in the first three days, over
+  something else on the island, or while notices wait for your media or game
+  to finish. The GitHub version never asks.
+
+### Changed
+
+- The waveform and the bars along the glow show the frequencies of what's
+  playing, read from that app's own sound, so a kick drum lifts the bass bars
+  and a cymbal the treble ones. Each frequency range is measured against its
+  own recent peak, so the treble moves as much as the bass. They used to
+  follow a single loudness level with made-up motion on top. In the pill the
+  bass is on the left; along the glow it's in the middle, with the treble
+  toward the ends. Where Windows can't capture an app's sound, the bars follow
+  its loudness as before.
+
+### Fixed
+
+- A code at the start of a text, like "1938 is your OTP", got no Copy button
+  when it looked like a year.
+- A bank text that names the code, then the purchase, then the code ("OTP for
+  your purchase of USD 125.00 at STORE is 482913") got no Copy button: the
+  code was too far from the word "OTP". After "is", "use" or "enter" it can
+  sit twice as far now.
+- Texts that start with `<#>` (written for Android's automatic code reading)
+  never offered their code, because the "#" made it look like an order number.
+
 ## [1.8.2] - 2026-11-21
 
 ### Fixed

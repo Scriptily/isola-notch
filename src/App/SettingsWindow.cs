@@ -125,7 +125,8 @@ public sealed unsafe partial class SettingsWindow
     {
         int i = Array.FindIndex(Sections, s => s.name == name);
         if (i < 0) return;
-        section = i; scrollTarget = 0; focusField = null; helpOpen = null; choiceOpen = null; dirty = true;
+        section = i; scrollTarget = 0; focusField = null; helpOpen = null; choiceOpen = null; notesOpen = false; dirty = true;
+        if (name == "About & Logs" && Environment.GetEnvironmentVariable("ISOLA_SETTINGS_NOTES") == "1") OpenNotes();   // testing: a screenshot of it
         // testing: open scrolled down, for a screenshot without touching the wheel
         if (float.TryParse(Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SCROLL"), out float sy)) scrollTarget = sy;
         helpOpen = Environment.GetEnvironmentVariable("ISOLA_SETTINGS_HELP") is { Length: > 0 } hk ? hk : helpOpen;
@@ -223,7 +224,7 @@ public sealed unsafe partial class SettingsWindow
             }
             case Win32.WM_KEYDOWN:
                 if (focusField != null && fields.TryGetValue(focusField, out var tb)) { tb.Key((int)w, Win32.GetKeyState(0x11) < 0, Win32.GetKeyState(0x10) < 0, Ui.Clock.Now); dirty = true; return 0; }
-                if (w == 0x1B) { if (helpOpen != null) { helpOpen = null; dirty = true; } else Win32.ShowWindow(hwnd, Win32.SW_HIDE); return 0; }
+                if (w == 0x1B) { if (helpOpen != null) { helpOpen = null; dirty = true; } else if (notesOpen) { notesOpen = false; dirty = true; } else Win32.ShowWindow(hwnd, Win32.SW_HIDE); return 0; }
                 return null;
             case Win32.WM_CHAR:
                 if (focusField != null && fields.TryGetValue(focusField, out var tb2)) { tb2.Char((char)w, Ui.Clock.Now); dirty = true; return 0; }
@@ -269,14 +270,18 @@ public sealed unsafe partial class SettingsWindow
                 {
                     bool vertical = Math.Abs(y - touchY0) > Math.Abs(x - touchX0);
                     if (!vertical && ux.PressedZone?.Drag != null) touchKind = 1;
+                    else if (notesOpen) { touchKind = notesCard.Contains(touchX0, touchY0) ? 3 : 4; ux.CancelPress(); if (touchKind == 3) pan.Begin(notesScroll, NotesMax(), touchY0, now); }
                     else { touchKind = 2; ux.CancelPress(); helpOpen = null; pan.Begin(scrollY, MaxScroll(), touchY0, now); }
                 }
                 if (touchKind == 1) ux.Move(x, y);
                 else if (touchKind == 2) { scrollTarget = pan.Move(y, now); ux.Snap("set:scroll", scrollTarget); }
+                else if (touchKind == 3) { notesScrollTarget = pan.Move(y, now); ux.Snap("notes:scroll", notesScrollTarget); }
                 break;
             case Win32.WM_POINTERUP:
                 if (id != touchId) break;
                 if (touchKind == 2) { var (to, v) = pan.End(now); scrollTarget = to; ux.SetVelocity("set:scroll", v); }
+                else if (touchKind == 3) { var (to, v) = pan.End(now); notesScrollTarget = to; ux.SetVelocity("notes:scroll", v); }
+                else if (touchKind == 4) ux.CancelPress();   // a swipe beside the open popup scrolls nothing
                 else ux.Up(x, y);
                 ux.Slop = 0; ux.Leave(); touchId = 0;
                 break;
@@ -358,7 +363,10 @@ public sealed unsafe partial class SettingsWindow
         Paint.ScrollBar(c, ux, "settings", new Box(220, 0, W - 220 - 6, H), scrollY, scrollTarget, contentH, 1, v => { scrollTarget = v; dirty = true; }, "set:scroll");
         c.FadeScroll(new Box(220, 0, W - 220, H), scrollY, contentH - H, 28);
         float y = 24 - scrollY;
-        c.Text(Sections[section].name, new Box(area.X, y, area.W, 36), 26, Col.White, FontWeight.SemiBold);
+        // under the release notes the page, its title too, goes out of focus (its controls can't be reached then)
+        float nt = Sections[section].name == "About & Logs" ? ux.Anim("notes:in", notesOpen ? 1 : 0, SpringSpec.Content) : 0;
+        string title = Sections[section].name; float ty = y;
+        c.Blurred(7 * nt, () => c.Text(title, new Box(area.X, ty, area.W, 36), 26, Col.White, FontWeight.SemiBold));
         y += 52;
         var L = new Layout(this, c, area.X, y, area.W);
         switch (Sections[section].name)
@@ -372,7 +380,7 @@ public sealed unsafe partial class SettingsWindow
             case "Search & Keys": Keys(L); break;
             case "Home Assistant": HomeAssistantSection(L); break;
             case "Spotify": SpotifySection(L); break;
-            case "About & Logs": About(L); break;
+            case "About & Logs": canvas.Blurred(7 * nt, () => About(L)); break;
             case "Feedback": FeedbackSection(L); break;
         }
         // the same 32 below the last card as at the sides. The fade above used
@@ -384,6 +392,7 @@ public sealed unsafe partial class SettingsWindow
         if (Math.Abs(measured - contentH) > 0.5f) dirty = true;
         contentH = measured;
         c.Unfade();
+        if (Sections[section].name == "About & Logs") NotesPopover(W, H);
         ChoiceMenu(W, H);
         HelpPopover(W, H);
         TooltipLayer(W, H);
@@ -1247,7 +1256,7 @@ public sealed unsafe partial class SettingsWindow
         var proc = System.Diagnostics.Process.GetCurrentProcess();
         L.Header("Isola");
         var b = L.Row(106);
-        canvas.Text("Version " + Updater.Short(typeof(App).Assembly.GetName().Version ?? new Version(1, 0, 0)), new Box(b.X + 20, b.Y + 12, 400, 20), 13.5f, Col.White, FontWeight.SemiBold);
+        VersionLine(b.X + 20, b.Y + 12);
         AuthorLine(b.X + 20, b.Y + 34);
         canvas.Text($"GPU: {Gfx.AdapterName}  ·  Memory: {proc.WorkingSet64 / 1048576.0:0} MB working set, {proc.PrivateMemorySize64 / 1048576.0:0} MB private", new Box(b.X + 20, b.Y + 58, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
         canvas.Text($"Data folder: {Paths.Home}", new Box(b.X + 20, b.Y + 78, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
@@ -1272,6 +1281,184 @@ public sealed unsafe partial class SettingsWindow
 
     internal const string Author = "Scriptily", RepoPage = "https://github.com/" + Updater.Repo,
         SponsorPage = "https://github.com/sponsors/Scriptily?frequency=one-time&sponsor=Scriptily";
+
+    static string Running => Updater.Short(typeof(App).Assembly.GetName().Version ?? new Version(1, 0, 0));
+
+    /// <summary>"Version 1.8.2", the number a link to what's new (the release notes, in a popup on this page).</summary>
+    void VersionLine(float x, float y)
+    {
+        const string lead = "Version ";
+        const float size = 13.5f;
+        string v = Running;
+        float lw = canvas.Measure(lead, size, FontWeight.SemiBold).w, vw = canvas.Measure(v, size, FontWeight.SemiBold).w;
+        canvas.Text(lead, new Box(x, y, lw + 4, 20), size, Col.White, FontWeight.SemiBold);
+        var num = new Box(x + lw, y, vw, 20);
+        ux.Add("about:version", num.Inset(-8, -6), OpenNotes, 6).Tooltip = "What's new";
+        float h = ux.HoverT("about:version");
+        var color = Col.Mix(Col.Hex(0x0a84ff), Col.Hex(0x64b5ff), h);
+        canvas.Text(v, new Box(num.X, num.Y, vw + 4, num.H), size, color, FontWeight.SemiBold);
+        if (h > 0.01f) canvas.Fill(new Box(num.X, num.Bottom - 1.5f, vw * h, 1.25f), color, 0.6f);
+    }
+
+    // ---- what's new: every release's changelog, from GitHub, over the About page ----
+    bool notesOpen, notesJump;
+    float notesScroll, notesScrollTarget, notesContentH;
+    Box notesCard, notesView;
+    readonly Dictionary<(string, float), float> notesHeights = new();
+    double notesRetryAt = -10;
+
+    void OpenNotes()
+    {
+        notesOpen = true; notesJump = true; notesScroll = notesScrollTarget = 0;
+        ux.Snap("notes:scroll", 0); ux.Forget("notes:in");
+        helpOpen = null; choiceOpen = null; dirty = true;
+        _ = svc.Releases?.LoadAsync();
+    }
+
+    float NotesMax() => Math.Max(0, notesContentH - notesView.H);
+
+    float WrappedH(string text, float size, float w)
+    {
+        if (notesHeights.TryGetValue((text, w), out var h)) return h;
+        if (notesHeights.Count > 4000) notesHeights.Clear();
+        return notesHeights[(text, w)] = canvas.Measure(text, size, FontWeight.Normal, w, true).h;
+    }
+
+    /// <summary>
+    /// The release notes, in a card over the page (which blurs behind it). It closes with a click beside
+    /// it, its close button, Esc or another tab; the paused-feedback notice is a different thing and stays.
+    /// </summary>
+    void NotesPopover(float W, float H)
+    {
+        float a = ux.Anim("notes:in", notesOpen ? 1 : 0, SpringSpec.Content);
+        if (a < 0.01f) return;
+        var notes = svc.Releases;
+        var content = new Box(220, 0, W - 220, H);
+        if (notesOpen)
+        {
+            var away = ux.Add("notes:away", content, () => { notesOpen = false; dirty = true; }, 0, CursorKind.Arrow);
+            away.Wheel = (_, _) => { };   // the page under it stays where it is
+        }
+        canvas.Fill(content, Col.Black.A(0.28f * a));
+        float cw = Math.Min(600, content.W - 64), ch = Math.Min(H - 64, 600);
+        notesCard = Box.Centered(content.CX, H / 2, cw, ch);
+        var card = notesCard.Scale(0.97f + 0.03f * a);
+        canvas.Push(null, a);
+        canvas.DropShadow(24, Col.Black.A(0.5f), 10, () => canvas.Fill(card, Col.Black, 18));
+        canvas.Fill(card, Col.Hex(0x2c2c33), 18);
+        canvas.Stroke(card, Col.White.A(0.1f), 18);
+        if (notesOpen)
+        {
+            var body = ux.Add("notes:card", notesCard, () => { }, 18, CursorKind.Arrow);
+            body.Wheel = (d, _) => { notesScrollTarget = Math.Clamp(notesScrollTarget - d / 120f * 90, 0, NotesMax()); dirty = true; };
+        }
+        canvas.Text("What's new", new Box(card.X + 24, card.Y + 18, card.W - 100, 24), 17, Col.White, FontWeight.SemiBold);
+        canvas.Text("The changelog of each release, from GitHub", new Box(card.X + 24, card.Y + 42, card.W - 100, 18), 11.5f, Col.White.A(0.5f), FontWeight.Medium);
+        // close: a 28 px circle with a 44 px target
+        var xb = Box.Centered(card.Right - 34, card.Y + 34, 28, 28);
+        if (notesOpen) ux.Add("notes:close", xb.Inset(-8), () => { notesOpen = false; dirty = true; }, 22).Tooltip = "Close";
+        float xh = ux.HoverT("notes:close");
+        canvas.Fill(xb, Col.White.A(0.08f + 0.08f * xh), 14);
+        canvas.Icon(Glyph.Close, xb.CX, xb.CY, 10, Col.White.A(0.75f + 0.25f * xh));
+        canvas.Fill(new Box(card.X, card.Y + 72, card.W, 1), Col.White.A(0.08f));
+        notesView = new Box(notesCard.X, notesCard.Y + 73, notesCard.W, notesCard.H - 73 - 50);
+        var view = new Box(card.X, card.Y + 73, card.W, card.H - 73 - 50);
+        // footer: the whole page on GitHub
+        canvas.Fill(new Box(card.X, card.Bottom - 50, card.W, 1), Col.White.A(0.08f));
+        var gh = new Box(card.X + 24, card.Bottom - 50, 200, 50);
+        const string ghText = "All releases on GitHub";
+        float gw = canvas.Measure(ghText, 12.5f, FontWeight.SemiBold).w;
+        if (notesOpen) ux.Add("notes:github", new Box(gh.X - 8, gh.CY - 14, gw + 16, 28), () => Win32.ShellExecute(RepoPage + "/releases"), 6).Tooltip = "github.com/" + Updater.Repo + "/releases";
+        float gh2 = ux.HoverT("notes:github");
+        var link = Col.Mix(Col.Hex(0x0a84ff), Col.Hex(0x64b5ff), gh2);
+        canvas.Text(ghText, new Box(gh.X, gh.Y, gw + 4, gh.H), 12.5f, link, FontWeight.SemiBold);
+        if (gh2 > 0.01f) canvas.Fill(new Box(gh.X, gh.CY + 8, gw * gh2, 1.25f), link, 0.6f);
+
+        var list = notes?.Releases;
+        double now = Ui.Clock.Now;
+        if (list == null)
+        {
+            if (notes?.Error is { } err && !notes.Loading && !Spinning(notesRetryAt))
+            {
+                canvas.Fill(Box.Centered(view.CX, view.CY - 44, 40, 40), Col.Hex(0xff9f0a, 0.16f), 12);
+                canvas.Icon(Glyph.Warning, view.CX, view.CY - 44, 17, Col.Hex(0xffb340));
+                canvas.Text("Couldn't load the changelog", new Box(view.X + 24, view.CY - 14, view.W - 48, 22), 14, Col.White, FontWeight.SemiBold, HAlign.Center);
+                canvas.Text(err, new Box(view.X + 40, view.CY + 10, view.W - 80, 36), 12, Col.White.A(0.6f), FontWeight.Normal, HAlign.Center, VAlign.Top, true);
+                var again = Box.Centered(view.CX, view.CY + 66, 130, 34);
+                if (notesOpen) ux.Add("notes:retry", again, () => { notesRetryAt = Ui.Clock.Now; dirty = true; _ = notes.LoadAsync(true); }, 17);
+                canvas.Fill(again, Col.White.A(0.1f + 0.08f * ux.HoverT("notes:retry")), 17);
+                canvas.Text("Try again", again, 13, Col.White, FontWeight.SemiBold, HAlign.Center, VAlign.Middle);
+            }
+            else
+            {
+                // loading: the shape of a release while it arrives
+                float y = view.Y + 22;
+                for (int r = 0; r < 2; r++)
+                {
+                    Paint.Skeleton(canvas, new Box(view.X + 24, y, 64, 14), 5, now, 1);
+                    Paint.Skeleton(canvas, new Box(view.X + 24, y + 30, 46, 9), 4, now, 0.8f);
+                    for (int k = 0; k < 3; k++) Paint.Skeleton(canvas, new Box(view.X + 42, y + 52 + k * 24, (view.W - 84) * (0.92f - 0.17f * ((k + r) % 3)), 10), 5, now, 0.8f);
+                    y += 140;
+                }
+            }
+            canvas.Pop();
+            return;
+        }
+
+        notesScroll = ux.Anim("notes:scroll", notesScrollTarget, new SpringSpec(0.24, 1.0), 0.05);
+        canvas.FadeScroll(view, notesScroll, notesContentH - view.H, 20);
+        float x = view.X + 24, w = view.W - 48, top = view.Y + 18 - notesScroll, yy = top;
+        string running = Running;
+        float jumpTo = -1;
+        if (list.Count == 0) canvas.Text("No releases yet.", new Box(x, yy, w, 20), 12.5f, Col.White.A(0.6f));
+        for (int r = 0; r < list.Count; r++)
+        {
+            var rel = list[r];
+            if (r > 0) { canvas.Fill(new Box(x, yy, w, 1), Col.White.A(0.07f)); yy += 18; }
+            bool mine = rel.Version == running;
+            if (mine) jumpTo = yy - top;
+            float vw = canvas.Measure(rel.Version, 15, FontWeight.SemiBold).w;
+            canvas.Text(rel.Version, new Box(x, yy, vw + 4, 22), 15, Col.White, FontWeight.SemiBold);
+            if (mine)
+            {
+                const string tag = "This version";
+                float tw = canvas.Measure(tag, 10.5f, FontWeight.SemiBold).w + 16;
+                var pill = new Box(x + vw + 10, yy + 2, tw, 18);
+                canvas.Fill(pill, Col.Hex(0x0a84ff, 0.2f), 9);
+                canvas.Text(tag, pill, 10.5f, Col.Hex(0x64b5ff), FontWeight.SemiBold, HAlign.Center, VAlign.Middle);
+            }
+            if (rel.Date != default)
+                canvas.Text(rel.Date.ToLocalTime().ToString("MMMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture), new Box(x, yy, w, 22), 11.5f, Col.White.A(0.45f), FontWeight.Medium, HAlign.Right);
+            yy += 30;
+            if (rel.Sections.Count == 0) { canvas.Text("No changelog for this release.", new Box(x, yy, w, 18), 12, Col.White.A(0.5f)); yy += 26; }
+            foreach (var sec in rel.Sections)
+            {
+                canvas.Text(sec.Heading.ToUpperInvariant(), new Box(x, yy, w, 16), 10.5f, Col.White.A(0.5f), FontWeight.Bold);
+                yy += 20;
+                foreach (var item in sec.Items)
+                {
+                    float th = WrappedH(item, 12.5f, w - 18);
+                    // only what's in view is drawn; the rest is measured
+                    if (yy + th > view.Y - 10 && yy < view.Bottom + 10)
+                    {
+                        canvas.Fill(Box.Centered(x + 4, yy + 9, 4, 4), Col.White.A(0.45f), 2);
+                        canvas.Text(item, new Box(x + 18, yy, w - 18, th + 2), 12.5f, Col.White.A(0.85f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+                    }
+                    yy += th + 7;
+                }
+                yy += 8;
+            }
+            yy += 4;
+        }
+        float measured = yy - top + 18;
+        if (Math.Abs(measured - notesContentH) > 0.5f) dirty = true;
+        notesContentH = measured;
+        // opened on a Store version a release or two behind: it starts at the installed one
+        if (notesJump) { notesJump = false; if (jumpTo > 0) { notesScrollTarget = Math.Min(jumpTo, NotesMax()); ux.Snap("notes:scroll", notesScrollTarget); } }
+        canvas.Unfade();
+        Paint.ScrollBar(canvas, ux, "notes", new Box(view.X, view.Y, view.W - 4, view.H), notesScroll, notesScrollTarget, notesContentH, 1, v => { notesScrollTarget = v; dirty = true; }, "notes:scroll");
+        canvas.Pop();
+    }
 
     /// <summary>"Created by Scriptily", the name a link to the project's page.</summary>
     void AuthorLine(float x, float y)

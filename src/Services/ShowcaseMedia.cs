@@ -81,6 +81,26 @@ public sealed class ShowcaseMedia : IMediaSourceEx
         }
     }
 
+    /// <summary>A song's frequencies: the kick in the bass on the beat, a snare in the middle on the off-beat, hats on the eighths.</summary>
+    public float[] Spectrum
+    {
+        get
+        {
+            if (!current.Playing) return null;
+            double beat = (clock.Now - startedAt) * tracks[index].Bpm / 60.0, f = beat - Math.Floor(beat), e = beat * 2 - Math.Floor(beat * 2);
+            double kick = Math.Exp(-f * 7), snare = Math.Exp(-Math.Abs(f - 0.5) * 10), hat = Math.Exp(-e * 12);
+            var bands = new float[SpectrumAnalyzer.Bands];
+            for (int k = 0; k < bands.Length; k++)
+            {
+                double x = (double)k / (bands.Length - 1);
+                double low = Math.Exp(-x * 7) * (0.35 + 0.65 * kick), mid = Math.Exp(-Math.Pow((x - 0.45) * 4, 2)) * (0.3 + 0.55 * snare + 0.1 * Math.Sin(beat * 1.3 + k)),
+                    high = Math.Exp(-Math.Pow((x - 0.88) * 5, 2)) * (0.15 + 0.6 * hat);
+                bands[k] = (float)Math.Clamp(low + mid + high + 0.06 * Math.Sin(beat * 3.1 + k * 1.7), 0, 1);
+            }
+            return bands;
+        }
+    }
+
     void Move(int d)
     {
         var old = current;

@@ -1059,8 +1059,11 @@ public sealed partial class Island : ITouchTarget
             case Mode.Rest: case Mode.Peek: case Mode.Hidden: Expand(); break;
             case Mode.Hud: Expand(); break;
             case Mode.Alert:
-                // a click dismisses it (it used to open the app, or the island); its own buttons still act
+                // a click dismisses it (it used to open the app, or the island); its own buttons still act,
+                // and one that exists to open something (the review notice) opens it
+                var opens = CurrentAlert?.Opens;
                 EndTransient("dismissed");
+                opens?.Invoke();
                 break;
         }
     }
@@ -1439,8 +1442,8 @@ public sealed partial class Island : ITouchTarget
     }
     /// <summary>
     /// 0..1 loudness of what's playing, when the media is what the island is
-    /// showing (compact, peek, Now Playing). Windows' meter gives loudness, not a
-    /// spectrum, so this follows the beat and dynamics rather than frequencies.
+    /// showing (compact, peek, Now Playing): the glow's pulse. The bars along the
+    /// edge follow the frequencies (<see cref="IMediaSource.Spectrum"/>) when known.
     /// </summary>
     float Beat()
     {
@@ -1511,17 +1514,29 @@ public sealed partial class Island : ITouchTarget
         c.Fill(new Box(box.X, box.Bottom - 2.2f, box.W, 2.2f), edge);
         if (beat > 0.01f)
         {
-            // a little visualizer: thin bars rising from the lower edge in the
-            // artwork's colors, each with its own lively rhythm around the level
+            // a little visualizer: thin bars rising from the lower edge in the artwork's colors. With the
+            // spectrum, mirrored from the middle: the bass under the island's center, the treble out at
+            // its ends. Without it, each bar has its own lively rhythm around the level.
             double now = Clock.Now;
+            var spectrum = Svc?.Media?.Spectrum;
+            float shown = Math.Clamp(beat / 0.12f, 0, 1);   // fades with the pulse when the media stops or leaves
             int n = Math.Max(8, (int)(box.W / 7));
-            float bw = box.W / n;
+            float bw = box.W / n, scale = Math.Min(1, box.H / 60f);
             for (int i = 0; i < n; i++)
             {
-                double ph = i * 2.399;   // golden-angle spread keeps neighbors out of step
-                float wob = (float)(0.5 + 0.5 * Math.Sin(now * (4.2 + (i % 5) * 0.9) + ph)) * (float)(0.6 + 0.4 * Math.Sin(now * 1.7 + ph * 0.5));
-                float center = 1 - Math.Abs(i - n / 2f) / (n / 2f) * 0.55f;
-                float bh = (3 + 26 * beat * wob * center) * Math.Min(1, box.H / 60f);
+                float bh;
+                if (spectrum != null)
+                {
+                    float from = Math.Abs(i - (n - 1) / 2f) / ((n - 1) / 2f);
+                    bh = (3 + 28 * shown * SpectrumAnalyzer.At(spectrum, from)) * scale;
+                }
+                else
+                {
+                    double ph = i * 2.399;   // golden-angle spread keeps neighbors out of step
+                    float wob = (float)(0.5 + 0.5 * Math.Sin(now * (4.2 + (i % 5) * 0.9) + ph)) * (float)(0.6 + 0.4 * Math.Sin(now * 1.7 + ph * 0.5));
+                    float center = 1 - Math.Abs(i - n / 2f) / (n / 2f) * 0.55f;
+                    bh = (3 + 26 * beat * wob * center) * scale;
+                }
                 c.Fill(new Box(box.X + i * bw + bw * 0.3f, box.Bottom - bh, bw * 0.4f, bh), edge, bw * 0.2f);
             }
         }

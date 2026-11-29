@@ -123,9 +123,18 @@ internal sealed unsafe partial class ProcessCapture : IDisposable
     /// <summary>The loudest sample in the last ~50 ms of the app's own sound, 0 to 1.</summary>
     public float Peak => alive ? blockPeak : 0;
 
+    // the frequencies, for the visualizer: worked out only while something reads them (the island shows
+    // the waveform), not for every app that's measured to tell whether it can be heard
+    readonly SpectrumAnalyzer analyzer = new();
+    volatile float[] bands;
+    long bandsWanted;
+    /// <summary>The app's sound by frequency (<see cref="SpectrumAnalyzer"/>), all zero while it's silent; null until it's first read.</summary>
+    public float[] Bands { get { Interlocked.Exchange(ref bandsWanted, Environment.TickCount64); return alive ? bands : null; } }
+
     void Run()
     {
         float block = 0; int blockFrames = 0;
+        long analyzedAt = 0;
         try
         {
             while (alive)
@@ -136,16 +145,27 @@ internal sealed unsafe partial class ProcessCapture : IDisposable
                 {
                     if (capture.GetBuffer(out nint data, out uint frames, out uint flags, out _, out _) < 0) { alive = false; break; }
                     any = true;
+                    bool wanted = Environment.TickCount64 - Interlocked.Read(ref bandsWanted) < 1000;
                     if ((flags & 2) == 0)   // not flagged silent
                     {
                         float* f = (float*)data;
                         for (uint i = 0; i < frames * 2; i++) { float v = f[i] < 0 ? -f[i] : f[i]; if (v > block) block = v; }
+                        if (wanted) for (uint i = 0; i < frames; i++) analyzer.Push((f[2 * i] + f[2 * i + 1]) * 0.5f);
                     }
+                    else if (wanted) for (uint i = 0; i < frames; i++) analyzer.Push(0);
                     capture.ReleaseBuffer(frames);
                     blockFrames += (int)frames;
                     if (blockFrames >= 2400) { blockPeak = Math.Min(block, 1); block = 0; blockFrames = 0; }   // 50 ms at 48 kHz
                 }
-                if (!any) { blockPeak = 0; block = 0; blockFrames = 0; }   // nothing rendered at all: silent
+                if (!any) { blockPeak = 0; block = 0; blockFrames = 0; analyzer.Clear(); }   // nothing rendered at all: silent
+                if (Environment.TickCount64 - Interlocked.Read(ref bandsWanted) < 1000)
+                {
+                    long t = Environment.TickCount64;
+                    var next = new float[SpectrumAnalyzer.Bands];
+                    analyzer.Analyze(next, analyzedAt == 0 ? 0 : (t - analyzedAt) / 1000.0);
+                    analyzedAt = t; bands = next;
+                }
+                else analyzedAt = 0;
             }
         }
         catch { alive = false; }
@@ -182,6 +202,24 @@ public sealed partial class AudioService
             best = Math.Max(best ?? 0, c.Peak);
         }
         if (now - capturesSwept > 5) SweepCaptures(now);
+        return best;
+    }
+
+    /// <summary>
+    /// The app's sound by frequency, for the visualizer (the loudest of its processes in each band); null
+    /// where its sound isn't captured (the visualizer then follows the loudness alone).
+    /// </summary>
+    public float[] CapturedBands(string aumid, string appName)
+    {
+        float[] best = null;
+        foreach (var pid in metered.Where(m => m.Pid != 0 && Owns(m, aumid, appName)).Select(m => m.Pid).Distinct())
+        {
+            ProcessCapture c;
+            lock (captures) captures.TryGetValue(pid, out c);
+            if (c?.Bands is not { } b) continue;
+            if (best == null) best = (float[])b.Clone();
+            else for (int k = 0; k < best.Length; k++) best[k] = Math.Max(best[k], b[k]);
+        }
         return best;
     }
 

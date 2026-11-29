@@ -46,7 +46,8 @@ public static partial class OneTimeCode
     /// <summary>The code to copy (digits only), or null when there's none.</summary>
     public static string Find(string title, string body)
     {
-        string text = $"{title} \n {body}";
+        // "<#>" opens texts meant for Android's automatic code reading; its "#" made the code read as an order number
+        string text = $"{title} \n {body}".Replace("<#>", " ");
         if (string.IsNullOrWhiteSpace(text)) return null;
         bool talks = Talk(text).Any();
         string best = null; int bestScore = int.MinValue;
@@ -59,9 +60,14 @@ public static partial class OneTimeCode
             // right after a colon ("Code: 4821", "Delivery code: 3036"), or close to the words about a code
             bool colon = Regex.IsMatch(before, @"[:：]\s*(?:[A-Z]{1,3}-)?$");
             int dist = talks ? Distance(text, m.Index) : int.MaxValue;
-            if (!colon && dist > Near) continue;
-            // a year is a year unless it's plainly the code ("code: 2024")
-            if (digits.Length == 4 && digits is ['1' or '2', '0' or '9', _, _] && !Regex.IsMatch(before, @"(code|otp|pin|passcode)(\s+(is|was))?\W{0,3}$", RegexOptions.IgnoreCase)) continue;
+            // "OTP for your purchase of USD 125.00 at STORE is 482913": a bank's text names the code, then what it's
+            // for, then the code; introduced by "is" (or "use", "enter") it may sit twice as far from the word
+            bool lead = Regex.IsMatch(before, @"\b(is|was|use|enter)\s*$", RegexOptions.IgnoreCase);
+            if (!colon && dist > (lead ? 2 * Near : Near)) continue;
+            // a year is a year unless it's plainly the code: "code: 2024", or first in the text the way iPhone
+            // texts put it, "1938 is your OTP" (which was dropped as a year)
+            if (digits.Length == 4 && digits is ['1' or '2', '0' or '9', _, _] && !Regex.IsMatch(before, @"(code|otp|pin|passcode)(\s+(is|was))?\W{0,3}$", RegexOptions.IgnoreCase)
+                && !Regex.IsMatch(after, @"^\s+(is|was)\s+(your|the|a)\s+([\w-]+\s+){0,3}?(code|otp|pin|passcode|password)\b", RegexOptions.IgnoreCase)) continue;
             // nearest to the talk of a code wins; six digits is the usual length
             int score = -(talks ? Math.Min(dist, 1000) : 0) + (colon ? 25 : 0) + (digits.Length == 6 ? 30 : 0) + (digits.Length is >= 5 and <= 8 ? 10 : 0);
             if (score > bestScore) { bestScore = score; best = digits; }

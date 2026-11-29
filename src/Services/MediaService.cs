@@ -58,6 +58,38 @@ public sealed partial class MediaService : IMediaSourceEx
         return LevelFrom(app, OutputPeak());
     }
 
+    /// <summary>
+    /// What's shown, by frequency, for the visualizer: its own captured sound through <see cref="SpectrumAnalyzer"/>,
+    /// eased (quick to rise, slower to fall, like a meter) so bars don't flicker. Null where its sound isn't
+    /// captured; the bars then follow <see cref="Level"/>. Turned down under a chime it reads as it was.
+    /// </summary>
+    public float[] Spectrum
+    {
+        get
+        {
+            var m = Current;
+            var raw = m == null || !m.Playing ? null : AppSpectrum(m);
+            if (raw == null) { eased = null; return null; }
+            double now = clock.Now, dt = double.IsNaN(easedAt) ? 1 : Math.Clamp(now - easedAt, 0, 0.5);
+            easedAt = now;
+            if (eased == null || eased.Length != raw.Length) eased = new float[raw.Length];
+            // under a chime the media is turned down: lifted back by as many dB, so the bars keep their size
+            float lift = -20 * MathF.Log10(Math.Clamp(Ducked(), 0.05f, 1)) / SpectrumAnalyzer.RangeDb;
+            float up = 1 - (float)Math.Exp(-dt / 0.035), down = 1 - (float)Math.Exp(-dt / 0.16);
+            for (int k = 0; k < raw.Length; k++)
+            {
+                float t = raw[k] > 0 ? Math.Clamp(raw[k] + lift, 0, 1) : 0;
+                eased[k] += (t - eased[k]) * (t > eased[k] ? up : down);
+            }
+            return eased;
+        }
+    }
+    float[] eased;
+    double easedAt = double.NaN;
+
+    /// <summary>An app's sound by frequency right now, or null where it isn't captured (tests replace it).</summary>
+    public Func<MediaInfo, float[]> AppSpectrum = _ => null;
+
     /// <summary>Tests: a session seen (or changed), as Windows' events report it.</summary>
     internal void Track(MediaInfo i) { infos[i.SessionId] = i; Choose(); }
 
@@ -163,6 +195,7 @@ public sealed partial class MediaService : IMediaSourceEx
         // the app's own sound when Windows can capture it (exact, its volume control included); else its meters
         AppPeak = m => audio?.CapturedPeak(m.SessionId, m.AppName, clock.Now) ?? Audible(audio?.AppPeak(m.SessionId, m.AppName), OutputPeak(), m.IsSpotify ? SpotifyVolume() : null);
         OutputPeak = () => audio?.PeakNow() ?? 0;
+        AppSpectrum = m => audio?.CapturedBands(m.SessionId, m.AppName);
     }
 
     public async Task StartAsync()

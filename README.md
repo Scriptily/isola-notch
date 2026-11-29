@@ -67,8 +67,9 @@ and volume and Caps Lock changes. A burst of notifications queues up, and
 anything past the newest four folds into one summary. A call always goes first.
 When an app starts or stops using the camera or microphone, a short notice
 names it, so nothing records you unnoticed.
-A notification with a sign-in or verification code gets a Copy button and stays
-a little longer, as Windows' own banners do. While you watch, listen or play,
+A notification with a sign-in or verification code, a text from your phone or
+an email included, gets a Copy button and stays a little longer, as Windows'
+own banners do. While you watch, listen or play,
 their sounds can go quieter or silent, and they can wait until you're done:
 notifications, calls and notices that arrive while media plays or a game or
 video is fullscreen come back as one summary when it stops.
@@ -92,7 +93,8 @@ shuffle and repeat. While the song is on the island, the glow along the
 bottom takes its colors from the cover.
 
 The waveform follows that app's own sound, its volume control included, not
-everything your speakers play. With several apps playing, the island shows
+everything your speakers play. Its bars show the sound's frequencies the way a
+real visualizer does: the kick drum moves the bass, the cymbals the treble. With several apps playing, the island shows
 the one you can hear, and the one you started last if you can hear more than
 one. A player turned down to nothing never takes over, and pausing what's on
 the island keeps it there. Pick another with the buttons under Now Playing; it
@@ -187,7 +189,8 @@ on hover stay visible after a touch. Settings scrolls with a finger too.
 ### Settings
 
 Everything is in Settings (the gear on the dashboard, or the tray icon) and
-applies as you change it. Every option is listed with its default in
+applies as you change it. Click the version number in About & Logs to see what
+changed in each release. Every option is listed with its default in
 [`isola.config.example.json`](isola.config.example.json).
 
 Isola steps aside for fullscreen videos and games on its screen, and can slide
@@ -220,7 +223,9 @@ There are two ways to get Isola, both free and updated with every release.
 (the Store name; "Isola" was taken), or run `winget install 9NW22R7PVDQT`. The
 Store signs and updates it. It doesn't hide Windows' own notification popups,
 because the Store doesn't allow apps to change those settings; Settings ->
-Notifications opens Windows' page where you can turn them off yourself.
+Notifications opens Windows' page where you can turn them off yourself. About
+once a month a notice asks whether you'd leave a review; ignore it and it goes
+away after 15 seconds.
 
 **From GitHub.** The full version, which can also hide Windows' popups for you:
 
@@ -296,7 +301,7 @@ Isola has no account, no telemetry and no analytics. It talks only to:
 | Your Home Assistant | if you set it up | your token, to the address you entered |
 | Open-Meteo | weather, if Home Assistant isn't the source | the city or coordinates you entered |
 | Spotify | if you connect it | your sign-in, to read and set playback |
-| GitHub | update checks when Isola starts and once a day; with downloads on, the download tools' releases at the same times | nothing about you |
+| GitHub | update checks when Isola starts and once a day; with downloads on, the download tools' releases at the same times; the release notes when you open What's new | nothing about you |
 | The site a link points to | when you download from a link | the link, as a browser would, without your sign-ins |
 | Isola's feedback service | when you open Settings -> Feedback, to see whether it's open (nothing about you); and when you press Send feedback | what you wrote, a one-way ID made from your computer, the app and Windows versions, and the log if you attach it |
 

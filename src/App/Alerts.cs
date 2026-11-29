@@ -224,6 +224,13 @@ public static class Alerts
     }
 
     /// <summary>A newer Isola was found; the island then shows it downloading.</summary>
+    /// <summary>The Store version's monthly ask for a review: a click opens Isola's page in the Store.</summary>
+    public static Alert Review(Action open) => new()
+    {
+        Key = "review", Kind = "info", Title = "Enjoying Isola?", Subtitle = "Leave us a review in the Microsoft Store", Glyph = Glyph.Star,
+        Accent = Col.Hex(0xffcc00), Seconds = ReviewAsk.ShowFor, Opens = open,
+    };
+
     public static Alert UpdateFound(string version) => new()
     {
         Key = "update-found", Kind = "info", Title = $"Isola {version} is available", Subtitle = "Downloading it now", Glyph = Glyph.Download, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3,

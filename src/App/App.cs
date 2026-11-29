@@ -211,6 +211,8 @@ public sealed unsafe partial class App
 
         svc.Updates = new Updater(clock) { Cfg = () => cfg };
         svc.Feedback = new Feedback(Paths.FeedbackState);
+        svc.Releases = new ReleaseNotes(clock);
+        svc.Releases.Changed += () => settings?.Invalidate();
         svc.Web = new WebAnswers();
         sensors = new SensorActivity();
         privacy = new PrivacyWatch(clock, () => PrivacyWatch.Live(() => svc.Audio.RecordingPids(), () => sensors.Now), background: true);
@@ -243,6 +245,13 @@ public sealed unsafe partial class App
         // a moment of "Installing v..." on the island first (the setup waits for Isola to close anyway)
         svc.Updates.Installing += v => { Log.I("update", "handing over to the installer"); island.Host.RequestFrame(); Ui.After(Updater.ShowInstallingFor, () => { Log.Flush(); quit = true; }); };
         svc.Updates.Start();
+        // the Store version asks for a review once a month (the GitHub version never does)
+        if (Packaging.IsStore)
+        {
+            var review = new ReviewAsk(Paths.ReviewState);
+            void AskForReview() { Ui.After(60, AskForReview); review.Tick(island, clock.Wall, () => Win32.ShellExecute(ReviewAsk.StoreReview)); }
+            Ui.After(60, AskForReview);
+        }
 
         // a previous run that never put Windows' banners back (power loss, both
         // it and its watcher killed): put them back before anything else

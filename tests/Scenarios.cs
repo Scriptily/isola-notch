@@ -243,6 +243,7 @@ public sealed class FakeMedia : IMediaSourceEx
     public void CycleRepeat() { }
     public void Select(string sessionId) { }
     public float Level { get; set; }
+    public float[] Spectrum { get; set; }
 }
 
 [AttributeUsage(AttributeTargets.Method)]

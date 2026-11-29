@@ -46,6 +46,7 @@ public static class Paths
     public static string State => Path.Combine(Home, "state.json");
     /// <summary>When feedback was last sent and what (as fingerprints), for the once-a-day and no-repeat limits.</summary>
     public static string FeedbackState => Path.Combine(Home, "feedback.json");
+    public static string ReviewState => Path.Combine(Home, "review.json");
     /// <summary>The downloads and conversions so far (the last hundred).</summary>
     public static string DownloadsHistory => Path.Combine(Home, "downloads.json");
 

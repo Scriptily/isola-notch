@@ -240,17 +240,29 @@ public static class Paint
         Skeleton(c, new Box(row.X + 44, row.Y + 25, (row.W - 60) * w2, 8), 4, now, alpha * 0.8f);
     }
 
-    /// <summary>Animated equalizer bars driven by the real output level.</summary>
+    /// <summary>
+    /// Equalizer bars: with the media's spectrum, each bar is a range of frequencies, bass on the left and
+    /// treble on the right, so a kick lifts the first bars and a cymbal the last; without it (its sound
+    /// can't be captured), they move with its loudness.
+    /// </summary>
     /// <param name="alive">0 still dots, 1 moving: eased by the caller, so playing and pausing blend instead of cutting</param>
-    public static void Waveform(Canvas c, Box b, float level, float alive, double now, Color4 color, int bars = 5)
+    public static void Waveform(Canvas c, Box b, float level, float alive, double now, Color4 color, int bars = 5, float[] spectrum = null)
     {
         float gap = b.W / (bars * 2 - 1);
         for (int i = 0; i < bars; i++)
         {
-            float still = BarHeight(b, i, bars, 0, false, now), moving = BarHeight(b, i, bars, level, true, now);
+            float still = BarHeight(b, i, bars, 0, false, now);
+            float moving = spectrum != null ? SpectrumBarHeight(b, SpectrumAnalyzer.Bar(spectrum, i, bars)) : BarHeight(b, i, bars, level, true, now);
             float h = still + (moving - still) * Math.Clamp(alive, 0, 1);
             c.Fill(new Box(b.X + i * gap * 2, b.CY - h / 2, gap, h), color, gap / 2);
         }
+    }
+
+    /// <summary>Height of a bar showing <paramref name="v"/> (0..1) of its frequencies: a dot at silence, the box at full.</summary>
+    internal static float SpectrumBarHeight(Box b, float v)
+    {
+        float gap = b.W / 9;
+        return Math.Max(gap, b.H * (0.14f + 0.86f * Math.Clamp(v, 0, 1)));
     }
 
     /// <summary>Height of one waveform bar, in the same units as the box.</summary>
@@ -635,7 +647,7 @@ public sealed class CompactPage : Page
         var md = isl.Svc.Media;
         float lvl = live ? md.Level : 0;   // read first: it notes whether sound is flowing
         float alive = live ? ux.Anim("wave:compact", m.Playing && md.Sounding ? 1 : 0, SpringSpec.Smooth) : 0;
-        Paint.Waveform(c, new Box(a.Right - 38, a.CY - 8, 22, 16), lvl, alive, now, accent.A(t));
+        Paint.Waveform(c, new Box(a.Right - 38, a.CY - 8, 22, 16), lvl, alive, now, accent.A(t), 5, live ? md.Spectrum : null);
     }
 }
 
@@ -756,7 +768,7 @@ public sealed class PeekPage : Page
             var wb = new Box(a.Right - pad - 30, art.Y - 2, 38, 30);
             float wl = media.Level;
             float wAlive = ux.Anim("wave:np", m.Playing && media.Sounding ? 1 : 0, SpringSpec.Smooth);
-            Paint.Waveform(c, new Box(wb.CX - 9, wb.CY - 7, 18, 14), wl, wAlive, now, accent.A(t), 4);
+            Paint.Waveform(c, new Box(wb.CX - 9, wb.CY - 7, 18, 14), wl, wAlive, now, accent.A(t), 4, media.Spectrum);
         }
 
         // scrubber: drag to seek; shows the drag position while held
