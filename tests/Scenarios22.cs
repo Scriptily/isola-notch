@@ -247,15 +247,41 @@ public static partial class Scenarios
     [Scenario("words given only their start last until the next word starts (and the last until the line ends): they fill in, not light up at once")]
     public static void StartOnlyWordsFill()
     {
-        const string file = "lines:\n- text: Not the one with nothing\n  start_ms: 6750\n  end_ms: 8310\n  words:\n  - text: 'Not '\n    start_ms: 6750\n  - text: 'the '\n    start_ms: 7317\n  - text: 'one '\n    start_ms: 7450\n  - text: 'with '\n    start_ms: 7658\n  - text: nothing\n    start_ms: 7885\n" +
+        const string file = "lines:\n- text: Youre not the one with nothing\n  start_ms: 6750\n  end_ms: 8310\n  words:\n  - text: 'Youre '\n    start_ms: 6750\n  - text: 'not '\n    start_ms: 7071\n  - text: 'the '\n    start_ms: 7317\n  - text: 'one '\n    start_ms: 7450\n  - text: 'with '\n    start_ms: 7658\n  - text: nothing\n    start_ms: 7885\n" +
             "- text: Second line here\n  start_ms: 8310\n  end_ms: 10010\n  words:\n  - text: 'Second '\n    start_ms: 8310\n  - text: 'line '\n    start_ms: 8670\n  - text: here\n    start_ms: 9050\n" +
             "- text: Third line\n  start_ms: 10070\n  end_ms: 11810\n  words:\n  - text: 'Third '\n    start_ms: 10070\n  - text: line\n    start_ms: 10381\n";
         var l = LyricsService.ParseLyricsFile(file, 120);
         var w = l.Lines[0].Words;
-        Eq(7.317, w[0].End, "\"Not\" lasts until \"the\" starts");
-        Eq(8.31, w[^1].End, "the last word until the line ends");
-        var at7 = LyricsView.Pieces(l.Lines[0], 7.0, true);
-        True(at7[0].Progress > 0.3f && at7[0].Progress < 0.6f, $"halfway through \"Not\": partly filled ({at7[0].Progress:0.00}), not lit at once");
-        True(!at7[0].Fade, "and it sweeps (half a second is long enough)");
+        Eq(7.071, w[0].End, "sung straight into the next word: lasts until it");
+        Eq(8.31, w[^1].End, "the last word: the next line comes before it would have finished, so until the line's end");
+        var at7 = LyricsView.Pieces(l.Lines[0], 6.9, true);
+        True(at7[0].Progress > 0.3f && at7[0].Progress < 0.6f, $"halfway through the first word: partly filled ({at7[0].Progress:0.00}), not lit at once");
+        True(!at7[0].Fade, "and it sweeps (a third of a second is long enough)");
+    }
+
+    [Scenario("a line's last word, given only its start, lasts as long as it takes at the line's pace: the instrumental after it doesn't draw it out")]
+    public static void LastWordNotDrawnOut()
+    {
+        var words = new List<SongLyrics.Word> {
+            new(13.460, 13.460, "That "), new(13.598, 13.598, "song "), new(13.854, 13.854, "has "), new(14.071, 14.071, "been "), new(14.308, 14.308, "rehearsed") };
+        LyricsService.EstimateEnds(words, 16.18);
+        Eq(13.598, words[0].End, "the first words run into each other");
+        Eq(14.308, words[3].End, "up to the last word");
+        True(words[4].End > 14.6 && words[4].End < 15.3, $"the last word: about 0.6 s, the rest is instrumental ({words[4].End - words[4].Start:0.00} s; it took 1.9 s)");
+        // a pause in the middle of a line: the word before it ends, it doesn't stretch over the pause
+        var paused = new List<SongLyrics.Word> { new(1.0, 1.0, "Hey "), new(1.2, 1.2, "you "), new(4.0, 4.0, "there "), new(4.25, 4.25, "now") };
+        LyricsService.EstimateEnds(paused, 5);
+        True(paused[1].End < 1.8, $"\"you\" ends before the pause ({paused[1].End:0.00}), not at 4 s");
+        Eq(4.25, paused[2].End, "then runs on into the next word");
+        // the line knows when its singing ended (the dots can show in a long break)
+        var file = "lines:\n- text: That song has been rehearsed\n  start_ms: 13460\n  end_ms: 16180\n  words:\n  - text: 'That '\n    start_ms: 13460\n  - text: 'song '\n    start_ms: 13598\n  - text: 'has '\n    start_ms: 13854\n  - text: 'been '\n    start_ms: 14071\n  - text: rehearsed\n    start_ms: 14308\n" +
+            "- text: Next line one\n  start_ms: 16180\n  end_ms: 18000\n  words:\n  - text: 'Next '\n    start_ms: 16180\n  - text: 'line '\n    start_ms: 16600\n  - text: one\n    start_ms: 17000\n" +
+            "- text: And a third\n  start_ms: 18100\n  end_ms: 19700\n  words:\n  - text: 'And '\n    start_ms: 18100\n  - text: 'a '\n    start_ms: 18400\n  - text: third\n    start_ms: 18600\n";
+        var l = LyricsService.ParseLyricsFile(file, 120);
+        True(l.Lines[0].End < 15.3, $"the line's singing ends with its last word ({l.Lines[0].End:0.00})");
+        // the older LRC form: a last word without a closing time is estimated the same way
+        var lrc = LyricsService.ParseLrc("[00:13.46]<00:13.46>That <00:13.60>song <00:13.85>has <00:14.07>been <00:14.31>rehearsed\n[00:16.18]<00:16.18>Next <00:16.60>one <00:17.00>\n[00:18.10]<00:18.10>And <00:18.40>third <00:19.00>", 120);
+        True(lrc.Lines[0].Words[^1].End < 15.3, $"LRC: the last word isn't drawn out either ({lrc.Lines[0].Words[^1].End:0.00})");
+        Eq(17.0, lrc.Lines[1].Words[^1].End, "a closing time tag is kept as given");
     }
 }

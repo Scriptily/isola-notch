@@ -199,15 +199,18 @@ public sealed partial class LyricsService
             double end = i + 1 < raw.Count ? Math.Max(start, raw[i + 1].start - offset) : Math.Max(start, duration);
             var ws = new List<SongLyrics.Word>();
             var src = raw[i].words;
+            bool closed = src.Count > 0 && src[^1].word.Length == 0;   // a closing time tag gives the last word its end
             // the words' times belong to the line's first appearance; a repeat shifts them along with it
             double shift = src.Count > 0 ? raw[i].start - raw.First(r => ReferenceEquals(r.words, src)).start : 0;
             for (int k = 0; k < src.Count; k++)
             {
                 string w = src[k].word;
                 if (w.Length == 0) continue;   // a closing time tag: the end of the previous word
-                double ws0 = src[k].at + shift - offset, we = k + 1 < src.Count ? src[k + 1].at + shift - offset : end;
+                double ws0 = src[k].at + shift - offset, we = k + 1 < src.Count ? src[k + 1].at + shift - offset : closed ? end : ws0;
                 ws.Add(new SongLyrics.Word(Math.Max(start, ws0), Math.Max(ws0, we), w));
             }
+            // a last word without a closing time: as long as it takes at the line's pace, not until the next line
+            if (!closed && ws.Count > 0) { ws[^1] = ws[^1] with { End = ws[^1].Start }; EstimateEnds(ws, end); }
             // the shown text starts at the first word: leading spaces of the first word are dropped
             if (ws.Count > 0 && ws[0].Text.Length != ws[0].Text.TrimStart().Length)
                 ws[0] = ws[0] with { Text = ws[0].Text.TrimStart() };
@@ -240,16 +243,14 @@ public sealed partial class LyricsService
         void EndLine()
         {
             EndWord();
-            // many songs give each word only its start: a word lasts until the next one starts, and the last until
-            // the line ends (taken as ending where it started, every word lit up at once instead of filling in)
-            if (words != null)
-                for (int k = 0; k < words.Count; k++)
-                {
-                    if (words[k].End > words[k].Start + 0.001) continue;
-                    double next = k + 1 < words.Count ? words[k + 1].Start : end > start ? end : words[k].Start + 0.6;
-                    words[k] = words[k] with { End = Math.Max(words[k].Start, next) };
-                }
-            if (text != null && start >= 0) lines.Add(new SongLyrics.Line(start, Math.Max(start, end), text.TrimEnd(), words ?? new List<SongLyrics.Word>()));
+            // many songs give each word only its start (taken as ending where it started, every word lit up at once)
+            if (words != null) EstimateEnds(words, end > start ? end : double.NaN);
+            if (text != null && start >= 0)
+            {
+                // the singing ends with its last word, not at the next line (the time between is instrumental)
+                double sungTo = words is { Count: > 0 } ? words[^1].End : end;
+                lines.Add(new SongLyrics.Line(start, Math.Max(start, Math.Min(end > start ? end : sungTo, Math.Max(sungTo, start))), text.TrimEnd(), words ?? new List<SongLyrics.Word>()));
+            }
             text = null; start = end = -1; words = null; inWords = false; wordIndent = -1;
         }
         static double Ms(string v) => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d / 1000 : -1;
@@ -299,6 +300,37 @@ public sealed partial class LyricsService
             }
         bool allWords = lines.Where(l => l.Text.Length > 0).All(l => l.Words.Count > 0);
         return new SongLyrics { Lines = lines, HasWords = allWords };
+    }
+
+    /// <summary>
+    /// Ends for the words that only have a start. The line's own pace (seconds per letter, from the gaps between
+    /// its words' starts) says how long a word takes to sing: a word sung straight into the next lasts until it, but
+    /// one followed by a pause, or the line's last word, lasts about its own length at that pace. The line's end is
+    /// often just the next line's start, and its last word was drawn out over the instrumental after it.
+    /// </summary>
+    internal static void EstimateEnds(List<SongLyrics.Word> words, double lineEnd)
+    {
+        if (words.Count == 0) return;
+        static int Letters(string s) => Math.Max(1, s.Count(char.IsLetterOrDigit));
+        var paces = new List<double>();
+        for (int k = 0; k + 1 < words.Count; k++)
+        {
+            double gap = words[k + 1].Start - words[k].Start;
+            if (gap > 0.02 && gap < 3) paces.Add(gap / Letters(words[k].Text));
+        }
+        paces.Sort();
+        double pace = paces.Count > 0 ? Math.Clamp(paces[paces.Count / 2], 0.03, 0.25) : 0.07;   // the median: a pause doesn't skew it
+        for (int k = 0; k < words.Count; k++)
+        {
+            if (words[k].End > words[k].Start + 0.001) continue;
+            double start = words[k].Start;
+            double sung = Math.Clamp(Letters(words[k].Text) * pace * 1.35, 0.18, 1.6);   // its own length at this line's pace
+            double next = k + 1 < words.Count ? words[k + 1].Start : double.IsNaN(lineEnd) ? start + sung : lineEnd;
+            double gapTo = next - start;
+            // straight into the next word: until it; a pause after it (or the line's end): only as long as it takes
+            double end = k + 1 < words.Count && gapTo <= sung * 1.8 ? next : start + Math.Min(gapTo, sung);
+            words[k] = words[k] with { End = Math.Max(start + 0.05, end) };
+        }
     }
 
     /// <summary>A YAML scalar: "double quoted" (with escapes), 'single quoted' ('' for '), or bare.</summary>
