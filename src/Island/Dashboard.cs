@@ -99,6 +99,7 @@ public sealed partial class DashboardPage : Page
         if (t[isl.Tab].Id == "media" && (isl.Svc?.Media?.Sessions.Count(s => !string.IsNullOrEmpty(s.Title)) ?? 0) > 1) h += 34;
         if (t[isl.Tab].Id == "media" && SpotifyRow()) h += SpotifyRowH;
         h += Extras(t[isl.Tab].Id).Count * CompactPage.ActivityRowH;
+        if (isl.InlineAlert != null) h += Island.InlineH;   // a notice came in: a row for it at the bottom
         if (t[isl.Tab].Id == "weather" && wxDetail >= 0) h += WxDetailH - 94;   // an hour or day opened into its details
         // never wider than its screen (a small screen at a large scale is narrower than 620)
         return (Math.Min(620, isl.Host.WindowWidth - 24), h, 40);
@@ -287,11 +288,13 @@ public sealed partial class DashboardPage : Page
         var panel = new Box(a.X + 22, stripY + stripH + 14, a.W - 44, a.Bottom - (stripY + stripH + 14) - 18);
         // a download, timer or update running: listed at the bottom, whatever the tab
         var extras = Extras(tl[isl.Tab].Id);
+        // a notice in the open island takes the bottom row (Island draws it there)
+        if (isl.InlineAlert != null) panel = new Box(panel.X, panel.Y, panel.W, panel.H - Island.InlineH);
         if (extras.Count > 0)
         {
             float rh = extras.Count * CompactPage.ActivityRowH;
             panel = new Box(panel.X, panel.Y, panel.W, panel.H - rh);
-            CompactPage.ActivityRows(isl, c, extras, new Box(panel.X, panel.Bottom + 8, panel.W, rh), t);
+            CompactPage.ActivityRows(isl, c, ux, extras, new Box(panel.X, panel.Bottom + 8, panel.W, rh), t);
         }
         // Tab change: each panel is faded as ONE layer, so every button, pill and
         // slider in it fades together (elements that ignore the alpha argument

@@ -507,6 +507,24 @@ public sealed class Canvas
         C.Transform = oldT;
     }
 
+    /// <summary>Records drawing to play back later (dispose it when done); null when it can't.</summary>
+    public ID2D1CommandList Recording(Action draw) => Record(draw);
+
+    /// <summary>Draws a <see cref="Recording"/> through a Gaussian blur: the blur without drawing the content again.</summary>
+    public void BlurredRecording(ID2D1CommandList list, float sigma, float opacity = 1)
+    {
+        if (list == null || opacity <= 0.003f) return;
+        var blur = NextBlur();
+        blur.SetInput(0, list, true);
+        blur.StandardDeviation = Math.Max(0.4f, sigma);
+        var oldT = C.Transform;
+        C.Transform = Matrix3x2.Identity;
+        if (opacity < 0.999f) Push(null, opacity);
+        C.DrawImage(blur, InterpolationMode.Linear, CompositeMode.SourceOver);
+        if (opacity < 0.999f) Pop();
+        C.Transform = oldT;
+    }
+
     /// <summary>Soft drop shadow of whatever <paramref name="draw"/> paints.</summary>
     public void DropShadow(float sigma, Color4 color, float dy, Action draw)
     {

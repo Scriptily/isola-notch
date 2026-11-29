@@ -65,6 +65,9 @@ Link (answer or decline right on the island), track changes, Bluetooth devices
 with battery levels, AirPods per bud and case, screens and chargers, the timer,
 and volume and Caps Lock changes. A burst of notifications queues up, and
 anything past the newest four folds into one summary. A call always goes first.
+With the island open, notices come in at its bottom instead of over what you're
+doing, buttons and all. A running timer can be paused or canceled from its row
+under the hovered or open island.
 When an app starts or stops using the camera or microphone, a short notice
 names it, so nothing records you unnoticed.
 A notification with a sign-in or verification code, a text from your phone or

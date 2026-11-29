@@ -499,10 +499,11 @@ public sealed unsafe partial class App
         if (lap == null) return;
         nint fs = fullscreen.FullscreenOn(lap.Bounds);
         bool on = fs != 0;
-        if (on != island.Fullscreen)
+        // told every time (it waits a moment before stepping aside, and one that ends meanwhile must call that off)
+        if (on != island.Fullscreen || !on)
         {
             string what = on ? $"{Win32.ClassName(fs)} '{Trim(Win32.WindowText(fs))}' (pid {Pid(fs)})" : why;
-            island.SetFullscreen(on, what);
+            island.RequestFullscreen(on, what);
         }
         // a game or a video fullscreen on any screen counts as being focused (notices can wait for it)
         island.SetAnyFullscreen(on || displays.Monitors.Any(m => fullscreen.FullscreenOn(m.Bounds) != 0));

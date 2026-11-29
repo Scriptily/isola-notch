@@ -186,7 +186,8 @@ public sealed partial class Island : ITouchTarget
     public void SetMode(Mode m, string why)
     {
         var old = Mode;
-        if (InlineAlert != null && m is not (Mode.Expanded or Mode.Search)) EndInline("island closed");   // it was seen
+        // the island closing: a notice in it was seen; a call or a timer's alarm moves to the pill instead
+        if (InlineAlert != null && m is not Mode.Expanded) { bool keep = InlineAlert.Priority >= 2 || InlineAlert.Sticky; EndInline(keep ? "moved to the pill" : "island closed", keep); }
         if (old == m && m != Mode.Alert && m != Mode.Hud) { Retarget(); return; }
         LastModeReason = why;
         Log.D("island", $"mode {old} -> {m} ({why})");
@@ -377,6 +378,22 @@ public sealed partial class Island : ITouchTarget
 
     // ---- external state ---------------------------------------------------
 
+    /// <summary>How long something has to stay fullscreen before the island steps aside for it.</summary>
+    internal const double FullscreenConfirm = 0.4;
+    long fsConfirm;
+
+    /// <summary>
+    /// Something went fullscreen on the laptop, or stopped: the island steps aside once it has stayed a moment. A
+    /// screenshot tool's capture overlay is "fullscreen" for a tenth of a second, and the island closed whatever
+    /// was open for it (it came back resting, collapsed).
+    /// </summary>
+    public void RequestFullscreen(bool on, string what)
+    {
+        if (!on) { Ui.Cancel(ref fsConfirm); SetFullscreen(false, what); return; }
+        if (Fullscreen || fsConfirm != 0) return;
+        fsConfirm = Ui.After(FullscreenConfirm, () => { fsConfirm = 0; SetFullscreen(true, what); });
+    }
+
     public void SetFullscreen(bool on, string what)
     {
         if (Fullscreen == on) return;
@@ -481,6 +498,8 @@ public sealed partial class Island : ITouchTarget
     // never as a site's placeholder, once per track in a while, and with a
     // gap between announcements.
     internal const double TrackSettle = 1.5, TrackGap = 8, TrackForget = 600;
+    /// <summary>How far into a track it can be and still count as just started (a popup); further in, it was resumed.</summary>
+    internal const double StartedWithin = 8;
     long trackTimer;
     bool inPill;
     double lastTrackAt = double.NegativeInfinity;
@@ -494,6 +513,9 @@ public sealed partial class Island : ITouchTarget
         var m = Svc?.Media?.Current;
         double now = Clock.Now;
         if (m == null || !m.Playing || IsPlaceholder(m)) return;
+        // only a song or video starting from its beginning: resuming one part way through (a paused video played
+        // again, Spotify turned up from 0%) popped up as if it had just begun
+        if (m.Duration > 0 && m.LivePosition(now) > TrackSettle + StartedWithin) return;
         // hidden or resting (the pill has one line: the popup shows the artists in full, then tucks away);
         // open or hovered, the track is already on screen
         if (Mode is not (Mode.Hidden or Mode.Rest) || Blocked) return;
@@ -579,8 +601,13 @@ public sealed partial class Island : ITouchTarget
     /// <summary>An alert came on screen / left it: the app plays its sound, and stops a looping one.</summary>
     public Action<Alert> SoundOn, SoundOff;
 
-    // ---- a notice while the island is open: a banner at its top -------------------------------
+    // ---- a notice while the island is open: a row at its bottom -------------------------------
+    // It dropped in over the top of the island, on whatever you were doing there; and a timer's alarm or a call
+    // took the island over and closed what you had open. Now everything comes in at the bottom, the island grows
+    // a row for it, and its buttons (Copy, Answer, Again) work there.
     public Alert InlineAlert { get; private set; }
+    /// <summary>The room the notice row takes at the bottom of the open island.</summary>
+    public const float InlineH = 72;
     long inlineTimer;
     Box inlineBox;
 
@@ -589,12 +616,16 @@ public sealed partial class Island : ITouchTarget
         InlineAlert = a;
         PaletteForAlert(a);
         Ux.Forget("inline:in");
-        Log.D("alert", $"{a.Kind} as a banner (the island is open)");
+        Log.D("alert", $"{a.Kind} at the bottom of the open island");
         if (SoundOn != null) Ui.Guard("alert sound", () => SoundOn(a));
         if (a.Shown != null) Ui.Guard("alert shown", a.Shown);
-        ArmInline(Math.Min(a.Seconds, 5));
+        ArmInline(InlineSeconds(a));
+        Retarget();
         Host.RequestFrame();
     }
+
+    // a call stays until it's answered or gone, an alarm for its time; a notification only a moment (you're busy)
+    static double InlineSeconds(Alert a) => a.Sticky ? (a.MaxSeconds > 0 ? a.MaxSeconds : 3600) : a.Priority >= 2 ? a.Seconds : Math.Min(a.Seconds, 5);
 
     // it waits while the pointer is on it, as a notice does
     void ArmInline(double seconds)
@@ -603,14 +634,18 @@ public sealed partial class Island : ITouchTarget
         inlineTimer = Ui.After(seconds, () => { if (Ux.PointerIn(inlineBox)) ArmInline(1.5); else EndInline("timeout"); });
     }
 
-    public void EndInline(string why)
+    /// <param name="requeue">it isn't over (a call, an alarm, one stepping aside for a more urgent one): it waits to show again</param>
+    public void EndInline(string why, bool requeue = false)
     {
         var a = InlineAlert;
         if (a == null) return;
         InlineAlert = null;
         Ui.Cancel(ref inlineTimer);
-        Log.D("alert", $"banner {a.Kind} gone ({why})");
+        Log.D("alert", $"{a.Kind} gone from the open island ({why})");
         if (SoundOff != null) Ui.Guard("alert sound", () => SoundOff(a));
+        if (requeue) { if (a.Suspended != null) Ui.Guard("alert suspended", a.Suspended); alertQueue.Insert(0, a); }
+        else if (a.Ended != null) Ui.Guard("alert ended", a.Ended);   // a timer's alarm stops here
+        Retarget();
         Host.RequestFrame();
         Ui.Post(PumpAlerts);   // the next one waiting, if any
     }
@@ -618,14 +653,15 @@ public sealed partial class Island : ITouchTarget
     void DrawInline(Canvas c, Box box)
     {
         var al = InlineAlert;
-        if (al == null || Mode is not (Mode.Expanded or Mode.Search)) return;
+        if (al == null || Mode is not Mode.Expanded) return;
         float a = Ux.AnimFrom("inline:in", 0, 1, SpringSpec.Content);
-        var b = new Box(box.X + 12, box.Y + 10 - (1 - a) * 16, box.W - 24, 58);
+        // rises into the row the island grew for it at its bottom
+        var b = new Box(box.X + 16, box.Bottom - 14 - 58 + (1 - a) * 18, box.W - 32, 58);
         inlineBox = b;
         c.Push(null, a);
-        c.DropShadow(16, Col.Black.A(0.5f), 6, () => c.Fill(b, Col.Black, 18));
-        c.Fill(b, Col.Hex(0x2c2c31), 18);   // a step lighter than the island: it floats above
-        c.Stroke(b, Col.White.A(0.1f), 18, 1);
+        // its corners follow the island's: 40 less the 16 it sits in from the edge
+        c.Fill(b, Col.Hex(0x2c2c31), 24);   // a step lighter than the island: it sits on it
+        c.Stroke(b, Col.White.A(0.1f), 24, 1);
         var ib = new Box(b.X + 11, b.CY - 18, 36, 36);
         var img = Paint.Image(c, "inline:" + al.Key + al.Created, al.Image);
         if (img != null) c.Image(img, ib, 1, al.Kind == "call" ? 18 : 9);
@@ -635,12 +671,37 @@ public sealed partial class Island : ITouchTarget
             if (App.Alerts.Monogram(al) is { } ini) c.Text(ini, ib, ini.Length > 1 ? 13 : 15, Col.White, Vortice.DirectWrite.FontWeight.SemiBold, HAlign.Center);
             else c.Icon(al.Glyph == '\0' ? Glyph.Bell : al.Glyph, ib.CX, ib.CY, 16, Col.White);
         }
-        float tx = ib.Right + 12, tw = b.Right - 14 - tx;
+        // its buttons on the right (Copy, Answer and Decline, Again and Stop), as on the notice
+        float right = b.Right - 12;
+        var acts = new List<(Box box, AlertAction act)>();
+        for (int k = Math.Min(al.Actions.Count, 2) - 1; k >= 0; k--)
+        {
+            var act = al.Actions[k];
+            float bw = string.IsNullOrEmpty(act.Label) ? 34 : c.Measure(act.Label, 12.5f, Vortice.DirectWrite.FontWeight.SemiBold).w + 28;
+            var bb = new Box(right - bw, b.CY - 16, bw, 32);
+            acts.Insert(0, (bb, act));
+            right = bb.X - 8;
+        }
+        float tx = ib.Right + 12, tw = right - 4 - tx;
         c.Marquee(al.Title, new Box(tx, b.Y + 9, tw, 20), 13.5f, Col.White, Vortice.DirectWrite.FontWeight.SemiBold, Clock.Now);
         string sub = string.IsNullOrEmpty(al.Detail) ? al.Subtitle : (string.IsNullOrEmpty(al.Subtitle) ? al.Detail : al.Subtitle + " · " + al.Detail);
         c.Marquee(sub?.Replace('\n', ' ') ?? "", new Box(tx, b.Y + 30, tw, 18), 12, Col.White.A(0.6f), Vortice.DirectWrite.FontWeight.Medium, Clock.Now);
+        // a click dismisses it (and opens what it's for, if anything)
+        Ux.Add("inline:alert", b, () => { var open = al.Opens; EndInline("dismissed"); open?.Invoke(); }, 24);
+        for (int k = 0; k < acts.Count; k++)
+        {
+            var (bb, act) = acts[k];
+            string zid = "inline:act" + k;
+            Ux.Add(zid, bb, () => { act.Run?.Invoke(); if (InlineAlert == al) EndInline("action"); }, 16);
+            float hv = Ux.HoverT(zid);
+            var fill = act.Primary ? Col.Legible(act.Tint.A > 0 ? act.Tint : Col.Hex(0x0a84ff), 0.2f).A(0.85f + 0.15f * hv) : Col.White.A(0.12f + 0.08f * hv);
+            c.Fill(bb, fill, 16);
+            // a light button (Stop's white) gets dark text: white on it couldn't be read
+            var ink = act.Primary && 0.299f * fill.R + 0.587f * fill.G + 0.114f * fill.B > 0.6f ? Col.Hex(0x1c1c1e) : Col.White;
+            if (string.IsNullOrEmpty(act.Label)) c.Icon(act.Glyph, bb.CX, bb.CY, 14, ink);
+            else c.Text(act.Label, bb, 12.5f, ink, Vortice.DirectWrite.FontWeight.SemiBold, HAlign.Center, VAlign.Middle);
+        }
         c.Pop();
-        Ux.Add("inline:alert", b, () => EndInline("dismissed"), 18);   // a click dismisses it
     }
 
     // ---- what showed this session (the Recent tab) -------------------------------------------
@@ -668,6 +729,8 @@ public sealed partial class Island : ITouchTarget
         if (!CanShowAlerts && a.Priority < 2) { Log.D("alert", "suppressed (island off)"); return; }
         Remember(a);
         alertQueue.RemoveAll(q => q.Key == a.Key && a.Key != "");
+        if (InlineAlert != null && InlineAlert.Key == a.Key && a.Key != "" && Mode == Mode.Expanded)
+        { InlineAlert = a; ArmInline(InlineSeconds(a)); Host.RequestFrame(); return; }
         if (CurrentAlert != null && CurrentAlert.Key == a.Key && a.Key != "" && Mode == Mode.Alert)
         {
             CurrentAlert = a; PaletteForAlert(a); UpdateGlowColors(); Ux.Kick("alertbump", 1); squish.Kick(-1.5); ArmTransient(a.Sticky ? a.MaxSeconds : a.Seconds); Retarget(); return;
@@ -808,6 +871,7 @@ public sealed partial class Island : ITouchTarget
         foreach (var h in held) if (h.Key == key) heldOver.Add(h);
         // also when the island was opened over it: the call ended, so it's gone
         if (CurrentAlert?.Key == key && Mode != Mode.Hud) EndTransient("dismissed");
+        if (InlineAlert?.Key == key) EndInline("dismissed");   // the call ended while it showed in the open island
     }
 
     void PumpAlerts()
@@ -820,9 +884,19 @@ public sealed partial class Island : ITouchTarget
         // typing in search: notices wait until it closes (a banner dropped over the field you were typing in);
         // the bar says how many are waiting
         if (Mode == Mode.Search && next.Priority < 2) return;
-        if (Mode is Mode.Expanded && next.Priority < 2)
+        if (Mode is Mode.Expanded)
         {
-            if (InlineAlert != null) return;   // one banner at a time; the next follows it
+            // one at a time; a more urgent one (a call, an alarm) puts the current one back to follow it
+            if (InlineAlert != null)
+            {
+                if (next.Priority <= InlineAlert.Priority) return;
+                var cut = InlineAlert;
+                alertQueue.Remove(next);
+                EndInline("steps aside", true);
+                alertQueue.Remove(cut); alertQueue.Insert(0, cut);
+                alertQueue.Insert(0, next);
+                next = alertQueue[0];
+            }
             alertQueue.Remove(next);
             ShowInline(next);
             return;
@@ -988,6 +1062,9 @@ public sealed partial class Island : ITouchTarget
         else if (head == "rest") SetMode(Mode.Rest, "showcase");
         // "next": the next track (ShowcaseMedia), for the track change
         else if (head == "next") Svc?.Media?.Next();
+        // "timer:65": a timer of that many seconds; "alert:11": one of the sample notices (Alerts.Samples)
+        else if (head == "timer" && Svc?.Timer != null && double.TryParse(arg, System.Globalization.CultureInfo.InvariantCulture, out var secs)) Svc.Timer.Start(secs);
+        else if (head == "alert" && int.TryParse(arg, out int n) && App.Alerts.Samples(DismissAlert, null, Col.Hex(0x8b5cf6)) is { } samples && n >= 0 && n < samples.Count) Alert(samples[n]);
         // "pause" / "play": the track paused or played; "finish": it plays to its end, with nothing after it
         else if (head == "pause" && Svc?.Media?.Current is { Playing: true }) Svc.Media.PlayPause();
         else if (head == "play" && Svc?.Media?.Current is { Playing: false }) Svc.Media.PlayPause();
@@ -1503,7 +1580,7 @@ public sealed partial class Island : ITouchTarget
     {
         var m = Svc?.Media;
         return m?.Current != null && m.Current.Playing && Cfg.MediaWaveform && Cfg.Glow &&
-            (Mode == Mode.Peek || (Mode == Mode.Rest && page == P.Compact) || (Mode == Mode.Expanded && P.Dashboard.CurrentTabId == "media"));
+            (Mode == Mode.Peek || (Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "media") || (Mode == Mode.Expanded && P.Dashboard.CurrentTabId == "media"));
     }
     /// <summary>
     /// 0..1 loudness of what's playing, when the media is what the island is

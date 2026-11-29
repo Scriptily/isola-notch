@@ -132,7 +132,7 @@ public sealed unsafe partial class SettingsWindow
         helpOpen = Environment.GetEnvironmentVariable("ISOLA_SETTINGS_HELP") is { Length: > 0 } hk ? hk : helpOpen;
         if (name == "Home Assistant") _ = svc.Ha?.RefreshAsync(true);
         if (Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SCROLLTEST") == "1")
-            for (int k = 1; k <= 6; k++) { int kk = k; Ui.After(1.5 + kk * 1.4, () => { scrollTarget = kk % 2 == 1 ? Math.Max(MaxScroll(), 600) : 0; dirty = true; }); }
+            for (int k = 1; k <= 6; k++) { int kk = k; Ui.After(1.5 + kk * 1.4, () => { if (notesOpen) notesScrollTarget = kk % 2 == 1 ? NotesMax() : 0; else scrollTarget = kk % 2 == 1 ? Math.Max(MaxScroll(), 600) : 0; dirty = true; }); }
     }
 
     /// <summary>When the main loop must wake for this window. A hidden window never needs to.</summary>
@@ -409,7 +409,20 @@ public sealed unsafe partial class SettingsWindow
             case "Search & Keys": Keys(L); break;
             case "Home Assistant": HomeAssistantSection(L); break;
             case "Spotify": SpotifySection(L); break;
-            case "About & Logs": canvas.Blurred(7 * nt, () => About(L)); break;
+            case "About & Logs":
+                // open, the page behind is recorded once and only blurred again each frame: it was drawn and
+                // recorded anew for every frame of a scroll (7 ms of a 8 ms frame at 120 Hz), so it stuttered
+                if (notesOpen && nt > 0.99f && W == backdropW && H == backdropH && notesBackdrop != null) { canvas.BlurredRecording(notesBackdrop, 7); L.Y = backdropEndY; }
+                else if (notesOpen && nt > 0.99f)
+                {
+                    notesBackdrop?.Dispose();
+                    var L0 = L;
+                    notesBackdrop = canvas.Recording(() => About(L0));
+                    backdropW = W; backdropH = H; backdropEndY = L.Y;
+                    canvas.BlurredRecording(notesBackdrop, 7);
+                }
+                else { if (notesBackdrop != null) { notesBackdrop.Dispose(); notesBackdrop = null; } canvas.Blurred(7 * nt, () => About(L)); }
+                break;
             case "Feedback": FeedbackSection(L); break;
         }
         // the same 32 below the last card as at the sides. The fade above used
@@ -1331,6 +1344,7 @@ public sealed unsafe partial class SettingsWindow
 
     // ---- what's new: every release's changelog, from GitHub, over the About page ----
     bool notesOpen, notesJump;
+    Vortice.Direct2D1.ID2D1CommandList notesBackdrop; float backdropW, backdropH, backdropEndY;
     float notesScroll, notesScrollTarget, notesContentH;
     Box notesCard, notesView;
     readonly Dictionary<(string, float), float> notesHeights = new();
@@ -1372,9 +1386,15 @@ public sealed unsafe partial class SettingsWindow
         canvas.Fill(content, Col.Black.A(0.28f * a));
         float cw = Math.Min(600, content.W - 64), ch = Math.Min(H - 64, 600);
         notesCard = Box.Centered(content.CX, H / 2, cw, ch);
-        var card = notesCard.Scale(0.97f + 0.03f * a);
+        // the whole card scales as one picture, laid out at its full size: scaling its box made the text reflow
+        // to the narrower width and drift as it opened and closed
+        var card = notesCard;
+        var oldT = canvas.Transform;
+        float sc = 0.97f + 0.03f * a;
+        canvas.Transform = System.Numerics.Matrix3x2.CreateScale(sc, new System.Numerics.Vector2(card.CX, card.CY)) * oldT;
         canvas.Push(null, a);
-        canvas.DropShadow(24, Col.Black.A(0.5f), 10, () => canvas.Fill(card, Col.Black, 18));
+        // a shadow drawn as soft rings (a blurred one was recorded and blurred again every frame)
+        for (int k = 1; k <= 4; k++) canvas.Fill(card.Inset(-2.5f * k).Offset(0, 4 + k), Col.Black.A(0.09f), 18 + 2.5f * k);
         canvas.Fill(card, Col.Hex(0x2c2c33), 18);
         canvas.Stroke(card, Col.White.A(0.1f), 18);
         if (notesOpen)
@@ -1432,11 +1452,15 @@ public sealed unsafe partial class SettingsWindow
                 }
             }
             canvas.Pop();
+            canvas.Transform = oldT;
             return;
         }
 
         notesScroll = ux.Anim("notes:scroll", notesScrollTarget, new SpringSpec(0.24, 1.0), 0.05);
+        // the scroll bar first: it lets the text glide while the list moves (drawn after, the text hopped a pixel at a time)
+        Paint.ScrollBar(canvas, ux, "notes", new Box(view.X, view.Y, view.W - 4, view.H), notesScroll, notesScrollTarget, notesContentH, 1, v => { notesScrollTarget = v; dirty = true; }, "notes:scroll");
         canvas.FadeScroll(view, notesScroll, notesContentH - view.H, 20);
+        bool Seen(float y0, float hh) => y0 + hh > view.Y - 10 && y0 < view.Bottom + 10;   // only what's in view is drawn
         float x = view.X + 24, w = view.W - 48, top = view.Y + 18 - notesScroll, yy = top;
         string running = Running;
         float jumpTo = -1;
@@ -1444,9 +1468,10 @@ public sealed unsafe partial class SettingsWindow
         for (int r = 0; r < list.Count; r++)
         {
             var rel = list[r];
-            if (r > 0) { canvas.Fill(new Box(x, yy, w, 1), Col.White.A(0.07f)); yy += 18; }
+            if (r > 0) { if (Seen(yy, 1)) canvas.Fill(new Box(x, yy, w, 1), Col.White.A(0.07f)); yy += 18; }
             bool mine = rel.Version == running;
             if (mine) jumpTo = yy - top;
+            if (!Seen(yy, 30)) goto body;
             float vw = canvas.Measure(rel.Version, 15, FontWeight.SemiBold).w;
             canvas.Text(rel.Version, new Box(x, yy, vw + 4, 22), 15, Col.White, FontWeight.SemiBold);
             if (mine)
@@ -1459,11 +1484,12 @@ public sealed unsafe partial class SettingsWindow
             }
             if (rel.Date != default)
                 canvas.Text(rel.Date.ToLocalTime().ToString("MMMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture), new Box(x, yy, w, 22), 11.5f, Col.White.A(0.45f), FontWeight.Medium, HAlign.Right);
+            body:
             yy += 30;
-            if (rel.Sections.Count == 0) { canvas.Text("No changelog for this release.", new Box(x, yy, w, 18), 12, Col.White.A(0.5f)); yy += 26; }
+            if (rel.Sections.Count == 0) { if (Seen(yy, 18)) canvas.Text("No changelog for this release.", new Box(x, yy, w, 18), 12, Col.White.A(0.5f)); yy += 26; }
             foreach (var sec in rel.Sections)
             {
-                canvas.Text(sec.Heading.ToUpperInvariant(), new Box(x, yy, w, 16), 10.5f, Col.White.A(0.5f), FontWeight.Bold);
+                if (Seen(yy, 16)) canvas.Text(sec.Heading.ToUpperInvariant(), new Box(x, yy, w, 16), 10.5f, Col.White.A(0.5f), FontWeight.Bold);
                 yy += 20;
                 foreach (var item in sec.Items)
                 {
@@ -1486,8 +1512,8 @@ public sealed unsafe partial class SettingsWindow
         // opened on a Store version a release or two behind: it starts at the installed one
         if (notesJump) { notesJump = false; if (jumpTo > 0) { notesScrollTarget = Math.Min(jumpTo, NotesMax()); ux.Snap("notes:scroll", notesScrollTarget); } }
         canvas.Unfade();
-        Paint.ScrollBar(canvas, ux, "notes", new Box(view.X, view.Y, view.W - 4, view.H), notesScroll, notesScrollTarget, notesContentH, 1, v => { notesScrollTarget = v; dirty = true; }, "notes:scroll");
         canvas.Pop();
+        canvas.Transform = oldT;
     }
 
     /// <summary>"Created by Scriptily", the name a link to the project's page.</summary>

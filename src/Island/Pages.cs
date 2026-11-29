@@ -554,7 +554,8 @@ public sealed class CompactPage : Page
     }
 
     /// <summary>One running thing as a row: a ring that fills or empties (a spinner while it waits), its name, and how far along.</summary>
-    public static void Activity(Island isl, Canvas c, string kind, Box a, float t, double now)
+    /// <param name="ux">given where its buttons can be used (the rows under the open or hovered island)</param>
+    public static void Activity(Island isl, Canvas c, string kind, Box a, float t, double now, Ux ux = null)
     {
         if (kind == "timer")
         {
@@ -565,7 +566,24 @@ public sealed class CompactPage : Page
             c.Ring(a.X + 19, a.CY, 9, col.A(0.25f * t), 2.6f);
             c.Arc(a.X + 19, a.CY, 9, 0, MathF.PI * 2 * Math.Max(0.001f, left), col.A(t), 2.6f);
             c.Text(tm.Paused ? "Paused" : "Timer", new Box(a.X + 36, a.Y, 80, a.H), 12.5f, Col.White.A(0.75f * t), FontWeight.SemiBold);
-            c.Text(Paint.Time(tm.Remaining(now)), new Box(a.Right - 92, a.Y, 78, a.H), 14, col.A(t), FontWeight.SemiBold, HAlign.Right);
+            float timeRight = a.Right - 14;
+            if (ux != null)
+            {
+                // pause or resume, and cancel, right on the row: no trip to the Timer tab
+                var stop = Box.Centered(a.Right - 18, a.CY, 26, 26);
+                var pp = Box.Centered(a.Right - 50, a.CY, 26, 26);
+                ux.Add("act:timer:pp", pp.Inset(-5), () => { tm.PauseResume(); isl.Host.RequestFrame(); }, 18).Tooltip = tm.Paused ? "Resume" : "Pause";
+                ux.Add("act:timer:stop", stop.Inset(-5), () => { tm.Cancel(); isl.ActivityChanged(); }, 18).Tooltip = "Cancel the timer";
+                float hp = ux.HoverT("act:timer:pp"), hs = ux.HoverT("act:timer:stop");
+                c.Fill(pp, Col.White.A((0.1f + 0.1f * hp) * t), 13);
+                c.Fill(stop, Col.White.A((0.1f + 0.1f * hs) * t), 13);
+                var ic = Col.White.A(0.9f * t);
+                if (tm.Paused) c.PlayShape(pp.CX + 0.5f, pp.CY, 10, ic);
+                else { c.Fill(new Box(pp.CX - 3.8f, pp.CY - 5, 2.8f, 10), ic, 1.4f); c.Fill(new Box(pp.CX + 1, pp.CY - 5, 2.8f, 10), ic, 1.4f); }
+                c.Icon(Glyph.Close, stop.CX, stop.CY, 9, ic);
+                timeRight = pp.X - 10;
+            }
+            c.Text(Paint.Time(tm.Remaining(now)), new Box(timeRight - 78, a.Y, 78, a.H), 14, col.A(t), FontWeight.SemiBold, HAlign.Right);
             return;
         }
         if (kind is "update" or "tools")
@@ -620,14 +638,14 @@ public sealed class CompactPage : Page
     }
 
     /// <summary>Running things as rows under a card, each in a soft lozenge.</summary>
-    public static void ActivityRows(Island isl, Canvas c, IReadOnlyList<string> kinds, Box area, float t)
+    public static void ActivityRows(Island isl, Canvas c, Ux ux, IReadOnlyList<string> kinds, Box area, float t)
     {
         float y = area.Y;
         foreach (var k in kinds)
         {
             var row = new Box(area.X, y, area.W, ActivityRowH - 6);
             c.Fill(row, Col.White.A(0.06f * t), row.H / 2);
-            Activity(isl, c, k, row.Inset(2, 0), t, isl.Clock.Now);
+            Activity(isl, c, k, row.Inset(2, 0), t, isl.Clock.Now, ux);
             y += ActivityRowH;
         }
     }
@@ -725,7 +743,7 @@ public sealed class PeekPage : Page
         var top = new Box(a.X, a.Y, a.W, a.H - rows);
         if (HasMedia(isl)) MediaCard(isl, c, ux, top, t, false);
         else Glance(isl, c, top, t);
-        if (rows > 0) CompactPage.ActivityRows(isl, c, running, new Box(a.X + 16, top.Bottom - 4, a.W - 32, rows), t);
+        if (rows > 0) CompactPage.ActivityRows(isl, c, ux, running, new Box(a.X + 16, top.Bottom - 4, a.W - 32, rows), t);
     }
 
     static void Glance(Island isl, Canvas c, Box a, float t)

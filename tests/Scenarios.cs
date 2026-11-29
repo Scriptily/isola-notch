@@ -174,18 +174,19 @@ public static partial class Scenarios
         Eq(Mode.Hidden, isl.Mode, "was hidden before fullscreen -> hidden after");
     }
 
-    [Scenario("with the island open, a notice drops in as a banner on the tab; a call interrupts anything")]
+    [Scenario("with the island open, a notice comes in at its bottom; a call goes ahead of it there and the notice follows")]
     public static void AlertQueueing()
     {
         var (isl, host, clock) = NewIsland();
         isl.Expand(); clock.Advance(0.5, isl);
         isl.Alert(new Alert { Key = "bt", Title = "AirPods", Seconds = 3 });
         Eq(Mode.Expanded, isl.Mode, "the island stays on its tab");
-        Eq("bt", isl.InlineAlert?.Key, "and the notice drops in as a banner at its top (it used to wait unseen)");
-        isl.Alert(new Alert { Key = "call", Kind = "call", Title = "Mom", Priority = 2, Sticky = true });
-        Eq(Mode.Alert, isl.Mode, "call interrupts");
-        Eq("call", isl.CurrentAlert.Key, "call shown");
-        True(isl.InlineAlert == null, "the banner, already seen, goes");
+        Eq("bt", isl.InlineAlert?.Key, "and the notice comes in at its bottom (it used to wait unseen)");
+        isl.Alert(new Alert { Key = "call", Kind = "call", Title = "Mom", Priority = 3, Sticky = true, MaxSeconds = 60 });
+        Eq(Mode.Expanded, isl.Mode, "the call doesn't close the island");
+        Eq("call", isl.InlineAlert?.Key, "it takes the row");
+        isl.DismissAlert("call"); clock.Advance(0.2, isl);
+        Eq("bt", isl.InlineAlert?.Key, "the call over, the notice it pushed aside comes back");
     }
 
     [Scenario("the album's colors stay on the glow while paused (they used to snap to the default)")]

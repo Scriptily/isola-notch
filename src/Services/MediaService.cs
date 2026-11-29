@@ -188,7 +188,17 @@ public sealed partial class MediaService : IMediaSourceEx
         double now = clock.Now;
         foreach (var i in playing) if (AppPeak(i) is float p && p > Silence) heardAt[i.SessionId] = now;
         string set = string.Join("|", playing.Where(i => Heard(i) == true).Select(i => i.SessionId).OrderBy(x => x));
-        if (set != heardSet) { heardSet = set; Log.D("media", "heard: " + (set.Length > 0 ? set : "none")); Choose(); }
+        if (set != heardSet)
+        {
+            var was = heardSet.Split('|', StringSplitOptions.RemoveEmptyEntries);
+            heardSet = set; Log.D("media", "heard: " + (set.Length > 0 ? set : "none"));
+            // the one picked under Now Playing is paused and another can now be heard (Spotify turned up from 0%):
+            // that's what's being listened to. It waited until Spotify was paused and played again.
+            if (pinned != null && infos.TryGetValue(pinned, out var pin) && !pin.Playing
+                && set.Split('|', StringSplitOptions.RemoveEmptyEntries).Any(id => id != pinned && !was.Contains(id)))
+            { Log.D("media", "an app you can now hear takes over from the paused hand-picked one"); pinned = null; }
+            Choose();
+        }
     }
 
 

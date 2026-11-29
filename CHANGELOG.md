@@ -11,6 +11,8 @@ release notes.
 
 ### Added
 
+- Pause and cancel buttons on the timer's row, under the hovered or open
+  island, so a timer can be stopped without going to the Timer tab.
 - What's new: click the version number in Settings -> About & Logs to read
   the changelog of every release, loaded from GitHub when you open it, in a
   popup over the page. Click beside it, press Esc or switch tabs to close it.
@@ -26,6 +28,14 @@ release notes.
 
 ### Changed
 
+- With the island open, notices come in at its bottom: the island grows a
+  row for them, with their buttons (Copy, Answer and Decline, Again and
+  Stop). They used to drop in over the top of the island, and a timer's
+  alarm or a call closed what you had open. Closing the island with a call or
+  an alarm showing moves it to the pill.
+- A song or video resumed part way through, or one already playing that
+  takes the island (Spotify turned up from 0%), no longer pops out as if it
+  had just started. The popup is for a track starting from its beginning.
 - The waveform and the bars along the glow show the frequencies of what's
   playing, read from that app's own sound, so a kick drum lifts the bass bars
   and a cymbal the treble ones. Each frequency range is measured against its
@@ -65,7 +75,17 @@ release notes.
   connected to (on a laptop set to use its discrete GPU for the display, every
   frame used to be copied across).
 - What's new now opens with its transition (it appeared at once; closing had
-  it).
+  it), scales as one piece instead of its text reflowing as it opened and
+  closed, and scrolls smoothly: the page behind it was drawn and blurred
+  again for every frame.
+- An app picked under Now Playing and then paused kept the island while
+  another app became audible (Spotify turned up from 0%), until that one was
+  paused and played again. It now lets go as soon as the other can be heard.
+- Taking a screenshot with a tool like ShareX closed the open island: its
+  capture overlay counts as fullscreen for a tenth of a second. The island
+  now steps aside only for something that stays fullscreen.
+- The glow's visualizer showed under the timer in the pill while music
+  played; it shows only with the music.
 - A video that started while a notice was over the tucked-away island didn't
   bring it back: when the notice ended, the island went back to hidden and
   stayed there for the whole video.
