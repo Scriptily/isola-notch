@@ -472,6 +472,8 @@ public sealed partial class Island : ITouchTarget
     internal double TargetHeight => H.Target;
     /// <summary>How much taller the island is heading for than it is right now (negative while it shrinks).</summary>
     internal float HeightToGo => (float)(H.Target - H.Value);
+    /// <summary>The island's height right now, as it animates.</summary>
+    internal float CurrentHeight => (float)H.Value;
     internal double TargetWidth => W.Target;
 
     public void TrackChanged(MediaInfo old, MediaInfo now)
@@ -1062,6 +1064,8 @@ public sealed partial class Island : ITouchTarget
         else if (head == "downloads") ShowDownloads();
         // "rest": just the island at rest (with whatever live activity it has)
         else if (head == "rest") SetMode(Mode.Rest, "showcase");
+        // "peek": the island as when hovered
+        else if (head == "peek") SetMode(Mode.Peek, "showcase");
         // "next": the next track (ShowcaseMedia), for the track change
         else if (head == "next") Svc?.Media?.Next();
         // "timer:65": a timer of that many seconds; "alert:11": one of the sample notices (Alerts.Samples)

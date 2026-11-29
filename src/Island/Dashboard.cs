@@ -98,7 +98,7 @@ public sealed partial class DashboardPage : Page
         // room for the app chips: the same count the layout uses (sessions with something to show)
         if (t[isl.Tab].Id == "media" && (isl.Svc?.Media?.Sessions.Count(s => !string.IsNullOrEmpty(s.Title)) ?? 0) > 1) h += 34;
         if (t[isl.Tab].Id == "media" && SpotifyRow()) h += SpotifyRowH;
-        if (t[isl.Tab].Id == "media") h += npLyrics.Target(isl, isl.Svc?.Media?.Current, true);
+        if (t[isl.Tab].Id == "media") h += LyricsRoom(isl.Svc?.Media?.Current);
         h += Extras(t[isl.Tab].Id).Count * CompactPage.ActivityRowH;
         if (isl.InlineAlert != null) h += Island.InlineH;   // a notice came in: a row for it at the bottom
         if (t[isl.Tab].Id == "weather" && wxDetail >= 0) h += WxDetailH - 94;   // an hour or day opened into its details
@@ -431,6 +431,11 @@ public sealed partial class DashboardPage : Page
     // ==== Now Playing ======================================================
     string cardFor; MediaInfo cardLast, cardOld;
     readonly LyricsView npLyrics = new("lyr:np");
+    bool npLyricsShowing;
+    /// <summary>The visualizer's room under the lyrics when nothing else (Spotify's volume, the app chips) sits below them.</summary>
+    float LyricsPad() => !SpotifyRow() && (isl.Svc?.Media?.Sessions.Count(s => !string.IsNullOrEmpty(s.Title)) ?? 0) <= 1 ? LyricsView.BarsPad : 0;
+    /// <summary>The lyrics' room on Now Playing, with the visualizer's below them when they're last.</summary>
+    float LyricsRoom(MediaInfo m) { float h = npLyrics.Target(isl, m, true); return h > 0 ? h + LyricsPad() : 0; }
     // the line filling in moves every frame while lyrics show on Now Playing
     public override bool WantsContinuousFrames(Island i) => CurrentId == "media" && LyricsView.Moving(isl, isl.Svc?.Media?.Current);
     void Media(Canvas c, Ux ux, Box p, float t)
@@ -440,8 +445,16 @@ public sealed partial class DashboardPage : Page
         var sessions = media.Sessions.Where(s => !string.IsNullOrEmpty(s.Title)).ToList();
         float rowH = SpotifyRow() ? SpotifyRowH : 0, pillsH = sessions.Count > 1 ? 34 : 0;
         // the lyrics' room follows the island's own height as it grows or shrinks: the card above holds still
-        float lyrH = LyricsView.Now(isl, npLyrics.Target(isl, media.Current, true));
-        var card = new Box(p.X - 22, p.Y - 14, p.W + 44, p.H + 14 - rowH - pillsH - lyrH);
+        // The card at its natural height whatever is animating: the tab's own height less what's around the panel
+        // right now. It used to take what was left after the rows and lyrics, and while the island shrank from
+        // Spotify (lyrics, volume row) to a video, the video's controls landed on its seek bar. The lyrics get the
+        // room between the card and the rows at the bottom, which grows or shrinks with the island.
+        float lyrT = LyricsRoom(media.Current);
+        float around = isl.CurrentHeight - (p.H + Extras("media").Count * CompactPage.ActivityRowH + (isl.InlineAlert != null ? Island.InlineH : 0));
+        float cardH = Tabs()[isl.Tab].Height - around + 14;
+        float lyrH = lyrT > 0 || npLyricsShowing ? Math.Max(0, p.H + 14 - rowH - pillsH - cardH) : 0;
+        npLyricsShowing = lyrH > 1;
+        var card = new Box(p.X - 22, p.Y - 14, p.W + 44, Math.Min(cardH, p.H + 14 - rowH - pillsH));
         // another app's media crossfades in: the old card fades out (drawn, not live) as the new one fades in
         var curM = media.Current;
         if (curM.TrackKey != cardFor) { if (cardFor != null && cardLast != null) { cardOld = cardLast; ux.Forget("np:swap"); } cardFor = curM.TrackKey; cardLast = curM.Snapshot(); }
@@ -459,7 +472,8 @@ public sealed partial class DashboardPage : Page
         PeekPage.MediaCard(isl, c, ux, card, t, true);
         if (sw < 0.985f) c.Pop();
         // the lyrics under the buttons, then Spotify's volume
-        npLyrics.Draw(isl, c, ux, new Box(p.X + 2, card.Bottom - 8, p.W - 4, lyrH - 4), media.Current, t, true);
+        float pad = lyrT > 0 ? LyricsPad() : 0;
+        npLyrics.Draw(isl, c, ux, new Box(p.X + 2, card.Bottom - 8, p.W - 4, Math.Max(0, lyrH - 4 - pad)), media.Current, t, true);
         if (rowH > 0) SpotifyVolumeRow(c, ux, new Box(p.X, card.Bottom - 10 + lyrH, p.W, rowH), t);
         if (sessions.Count > 1)
         {

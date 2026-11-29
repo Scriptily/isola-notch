@@ -12,9 +12,11 @@ release notes.
 ### Added
 
 - Lyrics for the song playing, under its buttons when you hover the island
-  or open Now Playing: the line being sung lit and glowing, filling in word
-  by word where the lyrics have word timings, with the next two lines below
-  sliding up as the song goes on. Only for music (music apps, and web
+  or open Now Playing: the line being sung lit and glowing, each word filling
+  in over the time it's sung where the lyrics have word timings (a held word
+  sweeps slowly, a quick one fades in), with the next two lines below sliding
+  up as the song goes on. Right-to-left languages fill from the right, and
+  scripts without spaces fill character by character. Only for music (music apps, and web
   players such as Spotify in a browser), never videos. They come from LRCLIB,
   a free, open lyrics database, and only on a strict match (the same title,
   artist and length); otherwise it says the song has no lyrics here. Turn

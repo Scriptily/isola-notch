@@ -635,15 +635,16 @@ public sealed class Canvas
 
     // ---- text --------------------------------------------------------------
     public IDWriteTextFormat Format(float size, FontWeight weight = FontWeight.Normal, string family = null, bool italic = false,
-                                    HAlign align = HAlign.Left, bool wrap = false, bool trim = true)
+                                    HAlign align = HAlign.Left, bool wrap = false, bool trim = true, bool rtl = false)
     {
         family ??= size >= 20 ? DisplayFont : size <= 11 ? SmallFont : TextFont;
-        string key = $"{family}|{size:0.0}|{(int)weight}|{italic}|{align}|{wrap}|{trim}";
+        string key = $"{family}|{size:0.0}|{(int)weight}|{italic}|{align}|{wrap}|{trim}|{rtl}";
         if (formats.TryGetValue(key, out var f)) return f;
         f = Gfx.DWrite.CreateTextFormat(family, null, weight, italic ? FontStyle.Italic : FontStyle.Normal, FontStretch.Normal, size, "en-us");
         f.TextAlignment = align switch { HAlign.Center => TextAlignment.Center, HAlign.Right => TextAlignment.Trailing, _ => TextAlignment.Leading };
         f.ParagraphAlignment = ParagraphAlignment.Near;
         f.WordWrapping = wrap ? WordWrapping.Wrap : WordWrapping.NoWrap;
+        if (rtl) f.ReadingDirection = ReadingDirection.RightToLeft;   // leading is then the right edge
         if (trim)
         {
             ellipsisFmt ??= Gfx.DWrite.CreateTextFormat(TextFont, 12);
@@ -688,48 +689,54 @@ public sealed class Canvas
         return m.WidthIncludingTrailingWhitespace;
     }
 
+    /// <summary>A word of a lyric line: which characters, how far it has been sung (0 to 1), and whether it's too quick to sweep (it fades in).</summary>
+    public readonly record struct Sung(int Start, int Length, float Progress, bool Fade);
+
     /// <summary>
-    /// Wrapped text drawn in <paramref name="dim"/>, with its first <paramref name="chars"/> characters (fractions
-    /// within a character) drawn over in <paramref name="lit"/>: a lyric line filling in as it's sung. With
-    /// <paramref name="glow"/>, the lit part glows softly. Returns the text's height.
+    /// Wrapped text drawn in <paramref name="dim"/>, each of <paramref name="words"/> lit in <paramref name="lit"/>
+    /// as far as it has been sung: a lit edge sweeps across a word over the time it's sung (left to right, or right
+    /// to left for a right-to-left language), softened over part of the word; a word sung too quickly to sweep
+    /// fades in. With <paramref name="glow"/>, what's lit glows softly. Works on characters as laid out, so words
+    /// without spaces (Japanese, Chinese) and joined scripts fill as they're drawn. Returns the text's height.
     /// </summary>
-    public float FillText(string text, Box b, float size, FontWeight weight, Color4 dim, Color4 lit, double chars, Color4? glow = null, float glowAlpha = 0)
+    public float FillWords(string text, Box b, float size, FontWeight weight, Color4 dim, Color4 lit, IReadOnlyList<Sung> words, bool rtl, Color4? glow = null, float glowAlpha = 0)
     {
         if (string.IsNullOrEmpty(text)) return 0;
-        var fmt = Format(size, weight, null, false, HAlign.Left, true, false);
+        var fmt = Format(size, weight, null, false, HAlign.Left, true, false, rtl);
         var l = Layout(text, fmt, b.W, b.H);
         var at = new Vector2(b.X, b.Y);
         if (dim.A > 0.003f) C.DrawTextLayout(at, l, Brush(dim), DrawTextOptions.NoSnap);
-        // the lit part, line by line: whole lines, and the line being sung up to where the singing is
-        var clips = new List<(Box box, float edge)>();   // edge: where a line being sung is lit up to (NaN: all of it)
-        float y = b.Y; uint start = 0;
-        var lms = new LineMetrics[8];
-        l.GetLineMetrics(lms, out uint lineCount);
-        foreach (var lm in lms.Take((int)Math.Min(lineCount, 8)))
+        var pieces = new List<(Box r, float p, bool fade)>();
+        var hm = new HitTestMetrics[8];
+        foreach (var w in words)
         {
-            if (chars <= start) break;
-            uint len = lm.Length;
-            if (chars >= start + len) clips.Add((new Box(b.X - 8, y - 2, b.W + 16, lm.Height + 4), float.NaN));
-            else
-            {
-                uint i = (uint)Math.Floor(chars);
-                l.HitTestTextPosition(i, false, out float x, out _, out var hit);
-                clips.Add((new Box(b.X - 8, y - 2, b.W + 16, lm.Height + 4), b.X + x + hit.Width * (float)(chars - i)));
-            }
-            start += len; y += lm.Height;
+            if (w.Progress <= 0 || w.Length <= 0 || w.Start >= text.Length) continue;
+            int len = Math.Min(w.Length, text.Length - w.Start);
+            l.HitTestTextRange((uint)w.Start, (uint)len, b.X, b.Y, hm, out uint n);
+            for (int i = 0; i < Math.Min(n, (uint)hm.Length); i++)
+                pieces.Add((new Box(hm[i].Left, hm[i].Top - 3, hm[i].Width, hm[i].Height + 6), Math.Clamp(w.Progress, 0, 1), w.Fade));
         }
-        float feather = size * 0.9f;
         void Lit(Color4 col)
         {
-            foreach (var (cb, edge) in clips)
+            foreach (var (r, p, fade) in pieces)
             {
-                ClipRect(cb);
-                if (float.IsNaN(edge)) C.DrawTextLayout(at, l, Brush(col), DrawTextOptions.NoSnap);
+                // a little past the word's box either side, for glyphs that reach over it
+                ClipRect(new Box(r.X - 1.5f, r.Y, r.W + 3, r.H));
+                if (p >= 0.999f) C.DrawTextLayout(at, l, Brush(col), DrawTextOptions.NoSnap);
+                else if (fade)
+                {
+                    Push(null, (float)Ease.OutCubic(p));
+                    C.DrawTextLayout(at, l, Brush(col), DrawTextOptions.NoSnap);
+                    Pop();
+                }
                 else
                 {
-                    // lit up to a soft edge that moves through the letters as they're sung: a hard edge read as each
-                    // word lighting up at once
-                    using var mask = Linear(new Vector2(edge - feather, 0), new Vector2(edge + feather * 0.35f, 0), (0, Col.White), (1, Col.White.A(0)));
+                    // the edge travels the word and its soft fringe in the time the word is sung
+                    float feather = Math.Min(r.W * 0.6f, size * 0.8f) + 2, travel = r.W + feather;
+                    float edge = rtl ? r.Right - travel * p : r.X + travel * p;
+                    using var mask = rtl
+                        ? Linear(new Vector2(edge + feather, 0), new Vector2(edge, 0), (0, Col.White), (1, Col.White.A(0)))
+                        : Linear(new Vector2(edge - feather, 0), new Vector2(edge, 0), (0, Col.White), (1, Col.White.A(0)));
                     Push(null, 1, mask);
                     C.DrawTextLayout(at, l, Brush(col), DrawTextOptions.NoSnap);
                     Pop();
@@ -737,7 +744,7 @@ public sealed class Canvas
                 Unclip();
             }
         }
-        if (glow is { } g && glowAlpha > 0.003f && clips.Count > 0) Blurred(size * 0.4f, () => Lit(g), glowAlpha);
+        if (glow is { } g && glowAlpha > 0.003f && pieces.Count > 0) Blurred(size * 0.4f, () => Lit(g), glowAlpha);
         Lit(lit);
         return l.Metrics.Height;
     }

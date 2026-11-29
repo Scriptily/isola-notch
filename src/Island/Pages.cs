@@ -721,6 +721,9 @@ public sealed class PeekPage : Page
     public override string Key => "peek:" + (HasMedia(null) ? "media" : "glance");
     Island last;
     readonly LyricsView peekLyrics = new("lyr:peek");
+    bool peekShowing;
+    /// <summary>The lyrics' room under the card, with the visualizer's below them when nothing runs underneath.</summary>
+    float PeekLyricsRoom(Island isl) { float h = peekLyrics.Target(isl, isl.Svc.Media.Current, false); return h > 0 ? h + (CompactPage.Running(isl).Count == 0 ? LyricsView.BarsPad : 0) : 0; }
     public override bool WantsContinuousFrames(Island isl) => HasMedia(isl) && LyricsView.Moving(isl, isl.Svc.Media.Current);
     bool HasMedia(Island isl)
     {
@@ -732,7 +735,7 @@ public sealed class PeekPage : Page
     {
         last = isl;
         float rows = CompactPage.Running(isl).Count * CompactPage.ActivityRowH;   // what's running, under the card
-        return HasMedia(isl) ? (440, 186 + rows + peekLyrics.Target(isl, isl.Svc.Media.Current, false), 40) : (380, 96 + rows, 34);
+        return HasMedia(isl) ? (440, 186 + rows + PeekLyricsRoom(isl), 40) : (380, 96 + rows, 34);
     }
     public override double AmbientInterval(Island isl) => CompactPage.Running(isl).Count > 0 ? 1 / 30.0 : HasMedia(isl) ? (isl.Svc.Media.Current.Playing ? 1 / 30.0 : 0.5) : 1.0;
 
@@ -742,12 +745,17 @@ public sealed class PeekPage : Page
         // a download, timer, update or tools running shows here too, under the song (it was only in the pill)
         var running = CompactPage.Running(isl);
         float rows = running.Count * CompactPage.ActivityRowH;
-        float lyrH = HasMedia(isl) ? LyricsView.Now(isl, peekLyrics.Target(isl, isl.Svc.Media.Current, false)) : 0;
-        var top = new Box(a.X, a.Y, a.W, a.H - rows - lyrH);
+        // the card at its natural height (186 less what's around it right now); the lyrics get the rest above the rows
+        float lyrT = HasMedia(isl) ? PeekLyricsRoom(isl) : 0;
+        float topH = HasMedia(isl) ? 186 - (isl.CurrentHeight - a.H) : a.H - rows;
+        float lyrH = HasMedia(isl) && (lyrT > 0 || peekShowing) ? Math.Max(0, a.H - rows - topH) : 0;
+        peekShowing = lyrH > 1;
+        var top = new Box(a.X, a.Y, a.W, Math.Min(a.H - rows, HasMedia(isl) ? topH : a.H - rows));
         if (HasMedia(isl)) MediaCard(isl, c, ux, top, t, false);
         else Glance(isl, c, top, t);
         // the lyrics under the card's buttons, above what's running
-        if (HasMedia(isl)) peekLyrics.Draw(isl, c, ux, new Box(a.X + 24, top.Bottom - 8, a.W - 48, lyrH - 4), isl.Svc.Media.Current, t, false);
+        float pad = lyrT > 0 && running.Count == 0 ? LyricsView.BarsPad : 0;
+        if (HasMedia(isl)) peekLyrics.Draw(isl, c, ux, new Box(a.X + 24, top.Bottom - 8, a.W - 48, Math.Max(0, lyrH - 4 - pad)), isl.Svc.Media.Current, t, false);
         if (rows > 0) CompactPage.ActivityRows(isl, c, ux, running, new Box(a.X + 16, top.Bottom - 4, a.W - 32, rows), t);
     }
 

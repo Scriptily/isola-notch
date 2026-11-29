@@ -183,4 +183,64 @@ public static partial class Scenarios
         for (int i = 0; i < 1200; i++) { clock.Now += 1 / 60.0; loud = ms.Loudness; }
         True(loud < 0.05f, $"near silence isn't blown up into motion ({loud:0.00})");
     }
+
+    [Scenario("the fill: a word held long sweeps slowly across, a quick one fades in, a line without word timings is lit whole")]
+    public static void WordsFillAtTheirPace()
+    {
+        var slow = new SongLyrics.Word(10.0, 12.0, "Hello ");    // held two seconds
+        var quick = new SongLyrics.Word(12.0, 12.1, "a ");       // a tenth of a second
+        var after = new SongLyrics.Word(12.1, 12.6, "day");
+        var line = new SongLyrics.Line(10.0, 12.6, "Hello a day", new[] { slow, quick, after });
+        var at11 = LyricsView.Pieces(line, 11.0, true);
+        Eq(3, at11.Count, "a piece for each word");
+        True(Math.Abs(at11[0].Progress - 0.5f) < 0.01f, $"halfway through the held word: half swept ({at11[0].Progress:0.00})");
+        True(!at11[0].Fade, "a held word sweeps");
+        Eq(0f, at11[1].Progress, "the next word not yet");
+        True(at11[1].Fade, "a word quicker than the sweep fades in instead");
+        Eq((0, 6), (at11[0].Start, at11[0].Length), "the held word's characters");
+        Eq((6, 2), (at11[1].Start, at11[1].Length), "then the quick one's");
+        var at12 = LyricsView.Pieces(line, 12.05, true);
+        Eq(1f, at12[0].Progress, "the held word done");
+        True(Math.Abs(at12[1].Progress - 0.5f) < 0.02f, "the quick one half faded in");
+        var whole = LyricsView.Pieces(line, 10.2, false);
+        Eq(1, whole.Count, "line timing only: one piece");
+        Eq(1f, whole[0].Progress, "lit whole");
+        // words without spaces (Japanese): each character is a word, and the pieces line up with them
+        var jp = new SongLyrics.Line(5, 7, "\u3053\u3093\u306b\u3061\u306f", new[] { new SongLyrics.Word(5, 5.5, "\u3053\u3093"), new SongLyrics.Word(5.5, 6, "\u306b\u3061"), new SongLyrics.Word(6, 7, "\u306f") });
+        var jpp = LyricsView.Pieces(jp, 5.75, true);
+        Eq((2, 2), (jpp[1].Start, jpp[1].Length), "the second word's characters");
+        True(Math.Abs(jpp[1].Progress - 0.5f) < 0.01f, "half sung");
+        // words that don't add up to the line's text: lit whole rather than lighting the wrong letters
+        var odd = new SongLyrics.Line(0, 2, "Something else", new[] { new SongLyrics.Word(0, 1, "Not "), new SongLyrics.Word(1, 2, "this") });
+        Eq(1, LyricsView.Pieces(odd, 0.5, true).Count, "mismatched words: one piece, lit whole");
+    }
+
+    [Scenario("right-to-left lyrics are laid out and filled from the right; others from the left")]
+    public static void RightToLeftLyrics()
+    {
+        True(LyricsView.IsRtl("\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd"), "Hebrew: right to left");
+        True(LyricsView.IsRtl("(\u05e9\u05dc\u05d5\u05dd)"), "punctuation first doesn't decide it");
+        True(!LyricsView.IsRtl("Hello world"), "English: left to right");
+        True(!LyricsView.IsRtl("\u3053\u3093\u306b\u3061\u306f"), "Japanese: left to right");
+        True(!LyricsView.IsRtl("Hello \u05e9\u05dc\u05d5\u05dd"), "the first letter decides");
+    }
+
+    [Scenario("the lyrics' clock glides to the player's small corrections instead of jumping, and takes a seek at once")]
+    public static void LyricsClockGlides()
+    {
+        var clock = new FakeClock();
+        var m = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Artist = "A band", Playing = true, Position = 30, PositionStamp = clock.Now, Duration = 200, Rate = 1 };
+        var view = new LyricsView("t");
+        double p0 = view.Position(m, clock.Now);
+        Eq(30.0, p0, "starts where the player is");
+        clock.Now += 1 / 60.0;
+        // the player corrects itself by 0.3 s
+        m.Position = 30 + 1 / 60.0 + 0.3; m.PositionStamp = clock.Now;
+        double p1 = view.Position(m, clock.Now);
+        True(p1 - p0 < 0.05, $"a small correction isn't a jump ({p1 - p0:0.000} s in a frame)");
+        for (int i = 0; i < 120; i++) { clock.Now += 1 / 60.0; p1 = view.Position(m, clock.Now); }
+        True(Math.Abs(p1 - m.LivePosition(clock.Now)) < 0.02, "and it catches up within two seconds");
+        m.Position = 90; m.PositionStamp = clock.Now;
+        Eq(90.0, view.Position(m, clock.Now), "a seek: taken at once");
+    }
 }
