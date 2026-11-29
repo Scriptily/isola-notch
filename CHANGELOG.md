@@ -71,6 +71,15 @@ release notes.
 
 ### Fixed
 
+- Isola could crash and restart itself, rarely (a few times a month), while
+  music or a video played. Windows' media component can free a song's
+  timeline twice when an app reads it just as the player replaces it, and
+  Isola read it on every update, several a second from a browser. It now
+  waits for a burst of updates to settle and reads at most once a second
+  (the progress bar fills in between as before), and stops re-reading every
+  player's timeline each time a site's preview opens or closes a session.
+  The race is in Windows, so this makes it much rarer rather than impossible;
+  if it happens, the island still comes back by itself.
 - A summary of notifications named Messages twice ("Messages, Messages · Phone
   Link") when texts came from both your phone and your PC. A phone's app
   relayed by Phone Link is now named once, as the app it is.

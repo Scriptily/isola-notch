@@ -57,6 +57,35 @@ def isola_running():
     return "Isola.exe" in out
 
 
+def running_exe():
+    """The Isola.exe that's running now (the installed one, or a test build run with your own data), so the
+    take ends by starting that one again instead of always the installed copy."""
+    h = u.FindWindowW("Isola.Input", None)
+    if not h:
+        return None
+    pid = wt.DWORD()
+    u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+    k = ctypes.windll.kernel32
+    hp = k.OpenProcess(0x1000, False, pid.value)   # PROCESS_QUERY_LIMITED_INFORMATION
+    if not hp:
+        return None
+    try:
+        buf, n = ctypes.create_unicode_buffer(1024), wt.DWORD(1024)
+        return Path(buf.value) if k.QueryFullProcessImageNameW(hp, 0, buf, ctypes.byref(n)) else None
+    finally:
+        k.CloseHandle(hp)
+
+
+def start_again(exe):
+    if exe is None or exe.resolve() == INSTALLED.resolve():
+        subprocess.Popen(["explorer.exe", str(INSTALLED)])
+        return
+    # a test build: with the user's own data folder and none of a take's ISOLA_* switches
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("ISOLA_")}
+    env["ISOLA_HOME"] = str(Path(os.environ["LOCALAPPDATA"]) / "Isola")
+    subprocess.Popen([str(exe)], cwd=str(exe.parent), env=env, creationflags=0x00000008 | 0x00000200, close_fds=True)
+
+
 def quit_island():
     # An installed island started by the previous take may still be coming up
     # (Explorer launches it asynchronously): ask again until none is left for a
@@ -135,11 +164,12 @@ def main():
     ap.add_argument("--squeeze", type=float, default=None, help="from this many seconds in, waits play six times faster")
     a = ap.parse_args()
     BG = tuple(int(a.bg[i:i + 2], 16) for i in (0, 2, 4))
+    before = running_exe()
     try:
         frames, real_fps, dpi = take(a.state, a.seconds, a.delay, a.fps, a.bg, a.fast)
     finally:
         quit_island()
-        subprocess.Popen(["explorer.exe", str(INSTALLED)])   # the installed island comes back, whatever happened
+        start_again(before)   # the island that was running comes back, whatever happened
 
     def clean(f):
         # the window's edges (not the island's spot at the top middle, nor the center) must be the backdrop

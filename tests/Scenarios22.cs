@@ -342,4 +342,25 @@ public static partial class Scenarios
         Eq("Messages, AirPods Pro 2", isl.CurrentAlert.Subtitle, "Messages named once");
         Eq("WhatsApp", Isola.Island.Island.AppName("WhatsApp"), "other apps as they are");
     }
+
+    [Scenario("a burst of timeline events is one read a moment after it settles, and reads come at most once a second")]
+    public static void TimelineReadsArePaced()
+    {
+        var p = new Isola.Services.TimelinePacer();
+        int reads = 0; double due = double.NaN;
+        // a browser's burst: an event every 50 ms for two seconds
+        for (double t = 0; t < 2.0; t += 0.05)
+        {
+            if (!double.IsNaN(due) && t >= due) { p.Done(); p.Read(due); reads++; due = double.NaN; }
+            if (p.Event(t) is double wait) due = t + wait;
+        }
+        if (!double.IsNaN(due)) { p.Done(); p.Read(due); reads++; }
+        True(reads <= 3, $"forty events, {reads} reads");
+        True(reads >= 2, "but the timeline still keeps up");
+        var q = new Isola.Services.TimelinePacer();
+        Eq(Isola.Services.TimelinePacer.Quiet, q.Event(10) ?? -1, "the first waits only for the burst to settle");
+        Eq(null, q.Event(10.1), "one read on its way at a time");
+        q.Done(); q.Read(10.3);
+        True(Math.Abs((q.Event(10.4) ?? -1) - 0.9) < 1e-9, "the next no sooner than a second after the last");
+    }
 }

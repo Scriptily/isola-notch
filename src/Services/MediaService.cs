@@ -24,6 +24,9 @@ public sealed partial class MediaService : IMediaSourceEx
     readonly Dictionary<string, MediaInfo> infos = new();
     string pinned;          // user picked a session explicitly
     readonly Dictionary<string, Action> unhook = new();
+    readonly Dictionary<string, TimelinePacer> pacers = new();
+    readonly Dictionary<string, double> timelineStart = new();
+    TimelinePacer Pacer(string id) => pacers.TryGetValue(id, out var p) ? p : pacers[id] = new TimelinePacer();
     long recheck;
     public MediaInfo Current { get; internal set; }
     public IReadOnlyList<MediaInfo> Sessions => infos.Values.ToList();
@@ -262,16 +265,19 @@ public sealed partial class MediaService : IMediaSourceEx
                 Hook(s, id);
                 Log.I("media", $"session appeared: {id}");
                 _ = RefreshProps(id);
+                RefreshTimeline(id);
             }
             else sessions[id] = s;
-            RefreshPlayback(id); RefreshTimeline(id);
+            // the others' timelines come with their own events: re-reading every one on each change of the list
+            // (a site's preview opens and closes a session every few hundred ms) multiplied the reads, see TimelinePacer
+            RefreshPlayback(id);
         }
         foreach (var gone in sessions.Keys.Where(k => !seen.Contains(k)).ToList())
         {
             // A site's preview opens and closes a session every few hundred ms;
             // without this every one left three event subscriptions behind.
             if (unhook.Remove(gone, out var off)) { try { off(); } catch { } }
-            sessions.Remove(gone); infos.Remove(gone);
+            sessions.Remove(gone); infos.Remove(gone); pacers.Remove(gone); timelineStart.Remove(gone);
             if (pinned == gone) pinned = null;
             Log.I("media", $"session closed: {gone}");
         }
@@ -282,7 +288,12 @@ public sealed partial class MediaService : IMediaSourceEx
     {
         Windows.Foundation.TypedEventHandler<GSession, MediaPropertiesChangedEventArgs> props = (_, _) => _ = RefreshProps(id);
         Windows.Foundation.TypedEventHandler<GSession, PlaybackInfoChangedEventArgs> playback = (_, _) => Ui.Post(() => { RefreshPlayback(id); Choose(); });
-        Windows.Foundation.TypedEventHandler<GSession, TimelinePropertiesChangedEventArgs> timeline = (_, _) => Ui.Post(() => { if (RefreshTimeline(id) && Current?.SessionId == id) Changed?.Invoke(); });
+        // a burst of timeline events becomes one read, a moment after it settles (TimelinePacer)
+        Windows.Foundation.TypedEventHandler<GSession, TimelinePropertiesChangedEventArgs> timeline = (_, _) => Ui.Post(() =>
+        {
+            if (!sessions.ContainsKey(id) || Pacer(id).Event(clock.Now) is not double wait) return;
+            Ui.After(wait, () => { if (pacers.TryGetValue(id, out var p)) p.Done(); if (RefreshTimeline(id) && Current?.SessionId == id) Changed?.Invoke(); });
+        });
         s.MediaPropertiesChanged += props;
         s.PlaybackInfoChanged += playback;
         s.TimelinePropertiesChanged += timeline;
@@ -427,9 +438,11 @@ public sealed partial class MediaService : IMediaSourceEx
         try
         {
             double predicted = m.LivePosition(clock.Now), oldDuration = m.Duration;
+            Pacer(id).Read(clock.Now);
             var tl = s.GetTimelineProperties();
             if (tl == null) return false;   // Windows has none for a moment (a track changing): read again next time
             double start = tl.StartTime.TotalSeconds, end = tl.EndTime.TotalSeconds;
+            timelineStart[id] = start;
             m.Duration = Math.Max(0, end - start);
             double pos = tl.Position.TotalSeconds - start;
             // Apps report the position as of LastUpdatedTime; move it to "now".
@@ -650,11 +663,9 @@ public sealed partial class MediaService : IMediaSourceEx
         m.Position = seconds; m.PositionStamp = clock.Now;
         seekTo = seconds; seekAt = clock.Now; seekFor = m.SessionId; seekHoldUntil = clock.Now + SeekHold;
         Changed?.Invoke();
-        Do($"seek {seconds:0.0}s", s =>
-        {
-            var tl = s.GetTimelineProperties();
-            return s.TryChangePlaybackPositionAsync((long)((tl.StartTime.TotalSeconds + seconds) * 10_000_000));
-        });
+        // the start from the last read (one timeline read fewer, see TimelinePacer)
+        double start = timelineStart.TryGetValue(m.SessionId, out var st) ? st : 0;
+        Do($"seek {seconds:0.0}s", s => s.TryChangePlaybackPositionAsync((long)((start + seconds) * 10_000_000)));
     }
     public void ToggleShuffle()
     {
@@ -765,4 +776,35 @@ public sealed partial class MediaService : IMediaSourceEx
         double h = mx == r ? (g - b) / d % 6 : mx == g ? (b - r) / d + 2 : (r - g) / d + 4;
         h *= 60; return h < 0 ? h + 360 : h;
     }
+}
+
+/// <summary>
+/// Paces reads of a session's timeline (GetTimelineProperties). Windows' media component can free the timeline
+/// object twice when it's read while the player is replacing it, which killed Isola three times in a month with heap
+/// corruption, always on the finalizer thread letting go of a timeline. The race is in Windows, so Isola reads less
+/// and never mid-burst: players send timeline events in bursts (a browser several a second), and each one was a read.
+/// Now a burst is one read, a moment after it settles, and at most one a second; the position is extrapolated between.
+/// </summary>
+internal sealed class TimelinePacer
+{
+    /// <summary>How long a burst must settle before the read.</summary>
+    public const double Quiet = 0.3;
+    /// <summary>The least time between two reads of one session's timeline.</summary>
+    public const double MinGap = 1.0;
+    double lastRead = double.NegativeInfinity;
+    bool pending;
+
+    /// <summary>A timeline event: seconds until the read to schedule, or null when one is already on its way.</summary>
+    public double? Event(double now)
+    {
+        if (pending) return null;
+        pending = true;
+        return Math.Max(Quiet, lastRead + MinGap - now);
+    }
+
+    /// <summary>The scheduled read is happening.</summary>
+    public void Done() => pending = false;
+
+    /// <summary>A read happened (scheduled or not).</summary>
+    public void Read(double now) => lastRead = now;
 }
