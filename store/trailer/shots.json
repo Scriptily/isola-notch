@@ -1,81 +1,19 @@
 [
- {
-  "name": "1-music",
-  "clip": "music",
-  "frame": 165,
-  "rot": 0.32,
-  "az": -30,
-  "el": 12,
-  "roll": -2,
-  "lead": "Your music,",
-  "line": "alive at the top.",
-  "sub": "The cover, a waveform, and a glow in its colors."
- },
- {
-  "name": "2-notifications",
-  "clip": "popups",
-  "frame": 72,
-  "scale": 2.9,
-  "rot": -0.28,
-  "az": 34,
-  "el": 9,
-  "roll": 2,
-  "textSide": "right",
-  "lead": "Notifications",
-  "line": "that stay out of the way.",
-  "sub": "Messages, calls from your phone, songs and devices.",
-  "fill": 0.64
- },
- {
-  "name": "3-downloads",
-  "still": "shelf",
-  "rot": 0.08,
-  "az": -14,
-  "el": 28,
-  "lift": 0.0,
-  "lead": "Paste a link.",
-  "line": "Get the video.",
-  "sub": "From YouTube and most sites. Or convert to MP3, MP4 or GIF.",
-  "fill": 0.41
- },
- {
-  "name": "4-home",
-  "clip": "open",
-  "frame": 100,
-  "rot": -0.4,
-  "az": 30,
-  "el": 16,
-  "roll": -1.5,
-  "textSide": "right",
-  "lead": "Your home,",
-  "line": "one click away.",
-  "sub": "Lights, scenes, climate and locks from Home Assistant."
- },
- {
-  "name": "5-search",
-  "clip": "search",
-  "frame": 90,
-  "rot": 0.45,
-  "az": -40,
-  "el": 4,
-  "roll": 1.5,
-  "lead": "Everything,",
-  "line": "one keystroke away.",
-  "sub": "Math, apps, files and commands on Alt+Space."
- },
- {
-  "name": "6-weather",
-  "still": "weather",
-  "rot": -0.12,
-  "az": 18,
-  "el": 32,
-  "textSide": "right",
-  "lead": "Weather and notes,",
-  "line": "always at hand.",
-  "sub": "A timer, a shelf for files, and your clipboard history too."
- },
- {
-  "name": "7-isola",
-  "logo": true
- }
+ {"name": "1-lyrics", "clip": "lyrics", "frame": 140, "rot": 0.32, "az": -30, "el": 12, "roll": -2,
+  "lead": "Lyrics that", "line": "sing along.", "sub": "Lit word by word as they're sung, from Spotify, YouTube and more."},
+ {"name": "2-calls", "clip": "popups", "frame": 76, "scale": 2.9, "rot": -0.28, "az": 34, "el": 9, "roll": 2, "textSide": "right", "fill": 0.64,
+  "lead": "Calls and texts", "line": "from your phone.", "sub": "Answer right at the top, through Phone Link."},
+ {"name": "3-search", "clip": "search", "frame": 113, "rot": 0.22, "az": -20, "el": 8, "roll": 1,
+  "lead": "Ask anything.", "line": "Get the answer.", "sub": "Apps, files, math and answers on Alt+Space."},
+ {"name": "4-home", "clip": "open", "frame": 76, "rot": -0.4, "az": 30, "el": 16, "roll": -1.5, "textSide": "right",
+  "lead": "Your home,", "line": "one click away.", "sub": "Lights, scenes, climate and locks from Home Assistant."},
+ {"name": "5-focus", "clip": "focus", "frame": 101, "scale": 2.9, "rot": 0.3, "az": -32, "el": 10, "roll": -1.5, "fill": 0.64,
+  "lead": "Stay focused.", "line": "Catch up after.", "sub": "Notices wait while you watch, listen or play, then come back as one."},
+ {"name": "6-downloads", "clip": "downloads", "frame": 100, "rot": -0.12, "az": 18, "el": 28, "textSide": "right", "fill": 0.41,
+  "lead": "Paste a link.", "line": "Get the video.", "sub": "From YouTube and most sites. Or convert to MP3, MP4 or GIF."},
+ {"name": "7-notes", "clip": "tour", "frame": 20, "rot": 0.08, "az": -14, "el": 28, "fill": 0.45,
+  "lead": "Notes and timers,", "line": "always at hand.", "sub": "Plus a shelf for files and your clipboard history."},
+ {"name": "8-airpods", "still": "devices", "rot": -0.3, "az": 28, "el": 14, "roll": 1.5, "textSide": "right",
+  "lead": "Your AirPods,", "line": "bud by bud.", "sub": "Exact battery with MagicPods, and every Bluetooth device."},
+ {"name": "9-isola", "logo": true}
 ]

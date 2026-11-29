@@ -180,12 +180,12 @@ const cards = [];
 const idx = await (await fetch('frames/index.json')).json();
 const load = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
 const clips = {};
-for (const name of ['hello', 'music', 'popups', 'downloads', 'search', 'open']) {
+for (const name of ['lyrics', 'music', 'popups', 'focus', 'downloads', 'search', 'open', 'tour']) {
   const n = idx[name].frames;
   clips[name] = await Promise.all(Array.from({ length: n }, (_, i) => load(`frames/${name}/${String(i).padStart(4, '0')}.png`)));
 }
 const stills = {};
-for (const name of ['home', 'weather', 'notes', 'timer', 'shelf', 'media', 'commands']) stills[name] = await load(`frames/${name}.png`);
+for (const name of ['home', 'weather', 'notes', 'timer', 'shelf', 'media', 'commands', 'clipboard', 'devices']) stills[name] = await load(`frames/${name}.png`);
 const wallpaper = await (async () => {
   const c = document.createElement('canvas'); c.width = SW; c.height = SH;
   const g = c.getContext('2d');
@@ -284,7 +284,7 @@ for (const c of CAPS) {
   const el = document.createElement('div'); el.className = 'caption'; el.style.left = c.x + 'px'; el.style.top = c.y + 'px';
   c.words = [];
   c.lines.forEach((line, li) => {
-    // a two-line caption: the first line leads in grey, the second lands in white
+    // a two-line caption: the first line leads in gray, the second lands in white
     const l = document.createElement('span'); l.className = 'line' + (c.lines.length > 1 && li === 0 ? ' lead' : '');
     line.split(' ').forEach((w, wi, arr) => {
       const s = document.createElement('span'); s.className = 'w'; s.textContent = w + (wi < arr.length - 1 ? ' ' : '');
@@ -401,7 +401,7 @@ captionsEl.appendChild(stillCap);
 window.still = spec => {
   const im = spec.clip ? clips[spec.clip][spec.frame] : stills[spec.still];
   // a little larger than life on the screen, so it reads when the Store shows the shot small
-  screenOverride = spec.logo ? { im: clips.music[60] } : { im, scale: spec.scale ?? 2.55 };
+  screenOverride = spec.logo ? { im: clips.lyrics[clips.lyrics.length - 1] } : { im, scale: spec.scale ?? 2.55 };
   for (const c of CAPS) c.el.style.display = 'none';
   laptop.rotation.y = spec.rot ?? 0.3;
   laptop.position.y = 0;

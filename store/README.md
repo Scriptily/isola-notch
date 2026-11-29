@@ -113,19 +113,57 @@ Certification Kit (as administrator):
 & "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe" test -appxpackagepath dist\Isola-<version>.msix -reportoutputpath wack.xml
 ```
 
-## Text for the first submission
+## Listing text
+
+The listing as it stands since 1.9.0. Partner Center takes it by hand, in a
+submission made with `STORE_SUBMIT=manual` (see Releasing above).
 
 **Short description**
 
-> A dynamic island for Windows: notifications, media and a launcher at the top of your screen.
+> Purpose-built to be your companion. Isola sits at the top of your screen as a notch or a floating pill: your music with its lyrics, texts and calls from your phone, a launcher that answers as you type, your smart home, notes, timers and a video downloader. Free, light, open source and private.
 
 **Description**
 
-> Isola puts a small pill at the top of your screen. It shows what's happening as it happens: notifications with the app's icon, calls from your phone through Phone Link, the song that's playing with its cover and a glow in its colors, your Bluetooth devices and AirPods battery, and a timer. Click it for a dashboard with media controls, per-app volume, Home Assistant devices, weather, notes, a file shelf and your clipboard history. Paste a link into the shelf to download a video or its audio from YouTube and most other sites, or convert a file to MP3, MP4 or GIF. Press Alt+Space and it becomes a launcher with math, unit conversion and commands.
+> Isola lives at the top of your screen, as a notch that blends into the edge (lovely on an OLED) or a floating pill, and keeps you company through the day. Hover it for a glance, click it for everything, press Alt+Space to search.
 >
-> It's light on your computer (about 30 MB of memory, under 0.1% CPU at rest), has no account and no telemetry, and is free and open source under GPL-3.0.
+> What it does:
+>
+> - Lyrics that light up word by word as they're sung, under the song that's playing. Spotify, YouTube in your browser, Apple Music or any media app shows in the pill with its cover, a visualizer that follows the music and a glow in the cover's colors.
+> - Notifications with each app's icon, and texts and calls from your phone through Phone Link: answer or decline a call right on the island. Sign-in codes get a Copy button.
+> - While you're focused: notices that arrive while music plays or a game is fullscreen wait, then come back as one summary.
+> - A command palette on Alt+Space: apps and files (instantly with Everything), math, units, colors, time zones, more than 60 commands, and quick answers from Google suggestions, Wikipedia and dictionaries without opening a browser.
+> - Home Assistant lights, scenes, climate, fans and locks, a click away.
+> - Notes and to-dos, timers you can pause or cancel from the island, weather, a shelf for files, links and text, and your clipboard history.
+> - Download a video or its audio from YouTube and most other sites by pasting a link (yt-dlp and FFmpeg, fetched and updated for you), or convert a file to MP3, MP4, GIF and more.
+> - AirPods battery per bud and case as they connect (exact levels with MagicPods), and every Bluetooth device.
+>
+> Why Isola:
+>
+> - Free. No trial, no Pro tier, no ads, no account.
+> - Light. About 35 MB of memory and under 0.1% CPU at rest. It draws only while something moves.
+> - Open source under GPL-3.0, built in public on GitHub.
+> - Private. No telemetry and no analytics. Anything that goes online is listed in the privacy policy and can be turned off.
+> - Yours to shape. Notch or pill, which tabs show, what pops up, sounds, shortcuts and when it hides, all applied as you change them.
+> - Open to feedback. Settings -> Feedback sends a bug or an idea straight to the developer.
 
-**Screenshots:** `store/screenshots/1-music.png` to `7-isola.png` (1920x1080),
+**Product features** (one per line)
+
+- Lyrics that light up word by word as they're sung
+- Your music and videos in the pill, with cover, visualizer and a glow in its colors
+- Notifications with each app's icon, and a Copy button on sign-in codes
+- Texts and calls from your phone through Phone Link, answered on the island
+- While you're focused: notices wait, then come back as one summary
+- Command palette on Alt+Space with quick answers, math, units and 60+ commands
+- Find any file instantly with Everything
+- Home Assistant lights, scenes, climate and locks, a click away
+- Notes, to-dos and timers you can pause or cancel
+- A shelf for files and links, plus your clipboard history
+- Download videos or audio from YouTube and most sites, or convert files
+- AirPods battery per bud and case, exact with MagicPods
+- Notch or floating pill, and almost everything else is a setting
+- Free, open source, about 35 MB of memory, no account, no telemetry
+
+**Screenshots:** `store/screenshots/1-lyrics.png` to `9-isola.png` (1920x1080),
 in the trailer's look: the island on the 3D laptop with the trailer's
 captions, rendered from the trailer scene (see store/trailer/README.md).
 
