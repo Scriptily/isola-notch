@@ -748,7 +748,6 @@ public sealed unsafe partial class App
             case 6: Log.Flush(); Win32.ShellExecute(Paths.LogFile); break;
             case 7: Restart(); break;
             case 8: quit = true; break;
-            case 10: island.Showcase("expand:media"); break;   // development: Now Playing opened, for checking it live without the mouse
         }
     }
 

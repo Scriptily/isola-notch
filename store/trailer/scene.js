@@ -210,24 +210,21 @@ const wallpaper = await (async () => {
 // which island frame is on screen at time t: [clip, frame index]
 const seg = (t, a, b, clip, f0, f1) => (t >= a && t < b) ? [clip, Math.round(lerp(f0, f1, span(t, a, b)))] : null;
 function islandAt(t) {
-  return seg(t, 0, 0.5, 'hello', 0, 0) || seg(t, 0.5, 3.7, 'hello', 0, 107) || seg(t, 3.7, 4.0, 'music', 20, 30)
-    || seg(t, 4.0, 5.0, 'music', 30, 112) || seg(t, 5.0, 5.45, 'music', 112, 134) || seg(t, 5.45, 8.0, 'music', 134, 205)
-    || seg(t, 8.0, 11.95, 'popups', 12, 216) || seg(t, 11.95, 12.0, 'downloads', 0, 0)
-    || seg(t, 12.0, 12.3, 'downloads', 24, 36) || seg(t, 12.3, 12.8, 'downloads', 36, 62) || seg(t, 12.8, 13.05, 'downloads', 62, 74)
-    || seg(t, 13.05, 14.0, 'downloads', 132, 152) || seg(t, 14.0, 15.1, 'downloads', 168, 214) || seg(t, 15.1, 16.0, 'downloads', 236, 262)
-    || seg(t, 16.0, 16.3, 'search', 0, 12) || seg(t, 16.3, 17.9, 'search', 12, 84) || seg(t, 17.9, 20.0, 'search', 84, 95)
-    || seg(t, 20.0, 20.4, 'open', 8, 18) || seg(t, 20.4, 21.3, 'open', 18, 42) || seg(t, 21.3, 21.7, 'open', 42, 54) || seg(t, 21.7, 22.5, 'open', 54, 62)
-    || seg(t, 22.5, 22.9, 'open', 62, 72) || seg(t, 22.9, 24.0, 'open', 72, 108) || seg(t, 24.0, 31, 'music', 20, 100);
+  return seg(t, 0, 0.5, 'music', 0, 0) || seg(t, 0.5, 3.4, 'music', 0, 99) || seg(t, 3.4, 4.0, 'music', 100, 118)
+    || seg(t, 4.0, 8.0, 'lyrics', 60, 206)
+    || seg(t, 8.0, 12.0, 'popups', 8, 143)
+    || seg(t, 12.0, 16.0, 'downloads', 5, 184)
+    || seg(t, 16.0, 16.4, 'popups', 0, 0) || seg(t, 16.4, 20.0, 'search', 0, 113)
+    || seg(t, 20.0, 24.0, 'open', 0, 76) || seg(t, 24.0, 31, 'lyrics', 130, 206);
 }
 
 // the cursor: where it is, and when it clicks
 const cursorKeys = [
-  [3.9, [2300, 1500, 0]], [4.2, [2150, 1250, 1]], [4.95, [1300, 60, 1], 'inOut'], [5.6, [1500, 420, 1]], [6.2, [1700, 760, 0]],
-  [11.9, [2000, 900, 0]], [12.05, [1900, 760, 1]], [12.25, [1060, 130, 1]], [12.55, [1060, 130, 1]], [12.7, [1690, 130, 1]], [13.2, [1900, 500, 0]],
+  [0.3, [1560, 330, 0]], [0.7, [1500, 290, 1]], [2.6, [1470, 300, 1]], [3.25, [1375, 227, 1], 'inOut'], [3.75, [1380, 236, 1]], [4.0, [1380, 236, 0]],
   // Home: the Kitchen light, then the coffee maker
-  [20.3, [1750, 900, 0]], [20.6, [1650, 650, 1]], [21.25, [1395, 196, 1]], [21.75, [1395, 196, 1]], [22.45, [924, 470, 1]], [22.9, [924, 470, 1]], [23.5, [1150, 820, 0]],
+  [20.3, [1750, 900, 0]], [20.6, [1650, 650, 1]], [21.45, [1398, 198, 1], 'inOut'], [21.85, [1398, 198, 1]], [22.3, [924, 510, 1], 'inOut'], [22.8, [924, 510, 1]], [23.5, [1150, 820, 0]],
 ];
-const clicks = [5.0, 12.28, 12.72, 21.3, 22.5];
+const clicks = [3.38, 21.6, 22.42];
 function drawCursor(t) {
   const [x, y, a] = keys(cursorKeys, t);
   if (a <= 0.01) return;
@@ -273,11 +270,11 @@ const shade = document.createElement('div');
 shade.style.cssText = 'position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg in oklch, rgba(3,4,8,0.78) 0%, rgba(3,4,8,0.5) 32%, rgba(3,4,8,0) 58%);opacity:0';
 captionsEl.before(shade);
 const CAPS = [
-  { a: 0.7, b: 3.75, x: 150, y: 700, lines: ['Meet Isola.'], sub: 'A dynamic island for your Windows laptop.' },
-  { a: 4.3, b: 7.8, x: 150, y: 640, lines: ['Your music,', 'alive at the top.'], sub: 'The cover, a waveform, and a glow in its colors.' },
-  { a: 8.3, b: 11.8, x: 150, y: 640, lines: ['Notifications', 'that stay out of the way.'], sub: 'Messages, calls, songs and devices, in one pill.' },
+  { a: 0.7, b: 3.75, x: 150, y: 700, lines: ['Meet Isola.'], sub: 'Purpose-built to be your companion.' },
+  { a: 4.3, b: 7.8, x: 150, y: 640, lines: ['Lyrics that', 'sing along.'], sub: 'Lit word by word as they\'re sung, from Spotify, YouTube and more.' },
+  { a: 8.3, b: 11.8, x: 150, y: 640, lines: ['Calls and texts', 'from your phone.'], sub: 'Notifications, calls and your AirPods, right at the top.' },
   { a: 12.3, b: 15.8, x: 150, y: 640, lines: ['Paste a link.', 'Get the video.'], sub: 'From YouTube and most sites. Or convert to MP3, MP4 or GIF.' },
-  { a: 17.05, b: 19.8, x: 150, y: 640, lines: ['Everything,', 'one keystroke away.'], sub: 'Math, apps, files and commands on Alt+Space.' },
+  { a: 17.05, b: 19.8, x: 150, y: 640, lines: ['Ask anything.', 'Get the answer.'], sub: 'Apps, files, math and quick answers on Alt+Space.' },
   { a: 20.3, b: 23.8, x: 150, y: 640, lines: ['Your home,', 'one click away.'], sub: 'Lights, scenes, climate and locks from Home Assistant.' },
 ];
 for (const c of CAPS) {
@@ -318,9 +315,9 @@ const M = (x, y, z) => [mid.x + x, mid.y + y, mid.z + z];
 // island's content (down below its top edge) sits right of center, where the words aren't
 const F = (d, down, side = -0.12) => ({ pos: I(side * d, -0.6 * down, d), look: I(-0.17 * d, -down - 0.04 * d, 0) });
 const shots = [
-  [3.6, F(40, 4)], [4.0, F(24, 1.6)], [4.95, F(22.5, 1.6)], [5.45, F(29, 4.6), 'out'], [7.8, F(26.5, 4.6), 'sine'],
+  [3.6, F(36, 3.4)], [4.0, F(28, 3.4)], [7.8, F(25, 3.2), 'sine'],
   [8.0, F(21, 1.6, -0.25)], [11.8, F(19, 1.6, -0.3), 'sine'],
-  [12.0, F(31, 5.2)], [12.95, F(30, 5.2), 'sine'], [13.25, F(18, 1.4), 'out'], [15.0, F(16.5, 1.4), 'sine'], [15.35, F(31, 5.2), 'out'], [15.8, F(30, 5.2), 'sine'],
+  [12.0, F(28, 3.4, -0.34)], [15.8, F(25, 3.2, -0.34), 'sine'],
   [16.0, F(42, 7, -0.24)], [19.8, F(36, 6, -0.24), 'sine'],
   [20.0, F(31, 5.6)], [23.8, F(28.5, 5.6), 'sine'],
 ];
@@ -362,7 +359,7 @@ window.render = t => {
     cap.userData.glow.material.opacity = 0.35 * press;
   }
   // the cards fly in on arcs, one a beat, and leave at the finale
-  if (!cards.length) for (const [i, name] of ['home', 'weather', 'notes', 'timer'].entries()) {
+  if (!cards.length) for (const [i, name] of ['notes', 'timer', 'clipboard', 'devices'].entries()) {
     const im = stills[name], tex = new THREE.Texture(im); tex.needsUpdate = true; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const w = 16, h = w * im.height / im.width;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, color: 0xc4c4cc, toneMapped: false, side: THREE.DoubleSide }));
