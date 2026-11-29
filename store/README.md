@@ -163,9 +163,21 @@ submission made with `STORE_SUBMIT=manual` (see Releasing above).
 - Notch or floating pill, and almost everything else is a setting
 - Free, open source, about 35 MB of memory, no account, no telemetry
 
+**Search terms** (seven at most, 30 characters each)
+
+- dynamic island
+- notch
+- lyrics
+- now playing
+- airpods battery
+- phone link
+- home assistant
+
 **Screenshots:** `store/screenshots/1-lyrics.png` to `9-isola.png` (1920x1080),
 in the trailer's look: the island on the 3D laptop with the trailer's
 captions, rendered from the trailer scene (see store/trailer/README.md).
+The trailer's thumbnail is its frame at 6.2 s (`out/00371.png`): the lyrics
+scene with a line half sung.
 
 **Privacy policy URL:** `https://github.com/Scriptily/isola-notch/blob/main/PRIVACY.md`
 
