@@ -243,4 +243,19 @@ public static partial class Scenarios
         m.Position = 90; m.PositionStamp = clock.Now;
         Eq(90.0, view.Position(m, clock.Now), "a seek: taken at once");
     }
+
+    [Scenario("words given only their start last until the next word starts (and the last until the line ends): they fill in, not light up at once")]
+    public static void StartOnlyWordsFill()
+    {
+        const string file = "lines:\n- text: Not the one with nothing\n  start_ms: 6750\n  end_ms: 8310\n  words:\n  - text: 'Not '\n    start_ms: 6750\n  - text: 'the '\n    start_ms: 7317\n  - text: 'one '\n    start_ms: 7450\n  - text: 'with '\n    start_ms: 7658\n  - text: nothing\n    start_ms: 7885\n" +
+            "- text: Second line here\n  start_ms: 8310\n  end_ms: 10010\n  words:\n  - text: 'Second '\n    start_ms: 8310\n  - text: 'line '\n    start_ms: 8670\n  - text: here\n    start_ms: 9050\n" +
+            "- text: Third line\n  start_ms: 10070\n  end_ms: 11810\n  words:\n  - text: 'Third '\n    start_ms: 10070\n  - text: line\n    start_ms: 10381\n";
+        var l = LyricsService.ParseLyricsFile(file, 120);
+        var w = l.Lines[0].Words;
+        Eq(7.317, w[0].End, "\"Not\" lasts until \"the\" starts");
+        Eq(8.31, w[^1].End, "the last word until the line ends");
+        var at7 = LyricsView.Pieces(l.Lines[0], 7.0, true);
+        True(at7[0].Progress > 0.3f && at7[0].Progress < 0.6f, $"halfway through \"Not\": partly filled ({at7[0].Progress:0.00}), not lit at once");
+        True(!at7[0].Fade, "and it sweeps (half a second is long enough)");
+    }
 }

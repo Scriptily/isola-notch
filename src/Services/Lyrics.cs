@@ -240,6 +240,15 @@ public sealed partial class LyricsService
         void EndLine()
         {
             EndWord();
+            // many songs give each word only its start: a word lasts until the next one starts, and the last until
+            // the line ends (taken as ending where it started, every word lit up at once instead of filling in)
+            if (words != null)
+                for (int k = 0; k < words.Count; k++)
+                {
+                    if (words[k].End > words[k].Start + 0.001) continue;
+                    double next = k + 1 < words.Count ? words[k + 1].Start : end > start ? end : words[k].Start + 0.6;
+                    words[k] = words[k] with { End = Math.Max(words[k].Start, next) };
+                }
             if (text != null && start >= 0) lines.Add(new SongLyrics.Line(start, Math.Max(start, end), text.TrimEnd(), words ?? new List<SongLyrics.Word>()));
             text = null; start = end = -1; words = null; inWords = false; wordIndent = -1;
         }
