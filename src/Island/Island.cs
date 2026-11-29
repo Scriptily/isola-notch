@@ -323,7 +323,33 @@ public sealed partial class Island : ITouchTarget
     public void MarkActive() { lastActivity = Clock.Now; ScheduleAutoHide(); }
 
     /// <summary>"Stay while media plays": media playing, or paused part way (still open), keeps the island; ended or closed, it doesn't.</summary>
-    bool KeptByMedia() => Cfg.StayWhilePlaying && Cfg.Media && MediaShown.Showing(Svc?.Media?.Current);
+    bool KeptByMedia()
+    {
+        var m = Svc?.Media?.Current;
+        NotePause(m);
+        if (!Cfg.StayWhilePlaying || !Cfg.Media || !MediaShown.Showing(m)) return false;
+        // a long pause lets it go: paused half an hour, it's been left, not paused for a moment
+        return m.Playing || Clock.Now - pausedAt < LongPause;
+    }
+
+    /// <summary>How long paused media keeps the island on screen with "Stay while media plays" (it stays in the pill after that).</summary>
+    internal const double LongPause = 30 * 60;
+    double pausedAt = double.NaN; string pausedFor;
+
+    /// <summary>Notes when what's shown was paused (or first seen paused), for <see cref="LongPause"/>.</summary>
+    void NotePause(MediaInfo m)
+    {
+        if (m is { Playing: false, Ended: false })
+        {
+            if (pausedFor != m.SessionId || double.IsNaN(pausedAt)) { pausedFor = m.SessionId; pausedAt = Clock.Now; }
+        }
+        else
+        {
+            // paused, then it ended or closed: the inactivity counts from now, not from the pause
+            if (!double.IsNaN(pausedAt) && m is not { Playing: true }) lastActivity = Math.Max(lastActivity, Clock.Now);
+            pausedFor = null; pausedAt = double.NaN;
+        }
+    }
 
     void ScheduleAutoHide()
     {
@@ -332,10 +358,12 @@ public sealed partial class Island : ITouchTarget
         double due = lastActivity + Cfg.AutoHideMinutes * 60 - Clock.Now;
         // while media plays it stays (a setting): looked at again every few seconds, so the inactivity counts
         // from when the media stopped
-        if (KeptByMedia()) due = Math.Min(due, 5);
+        if (KeptByMedia()) due = Math.Min(due, Svc.Media.Current.Playing ? 5 : Math.Max(0.05, pausedAt + LongPause - Clock.Now));
         autoHideTimer = Ui.After(Math.Max(0.05, due), () =>
         {
-            if (Mode == Mode.Rest && KeptByMedia()) { lastActivity = Clock.Now; ScheduleAutoHide(); return; }
+            // kept: the inactivity counts from when it stops keeping it, or, paused, from the pause (so a long
+            // pause tucks it away at half an hour, not two minutes after)
+            if (Mode == Mode.Rest && KeptByMedia()) { lastActivity = Svc.Media.Current.Playing ? Clock.Now : Math.Max(lastActivity, pausedAt); ScheduleAutoHide(); return; }
             if (Mode == Mode.Rest && !Hovering && Clock.Now - lastActivity >= Cfg.AutoHideMinutes * 60 - 0.01)
             { hidingByItself = true; SetMode(Mode.Hidden, $"no activity for {Cfg.AutoHideMinutes:0.#} min"); hidingByItself = false; }
             else ScheduleAutoHide();
@@ -396,6 +424,7 @@ public sealed partial class Island : ITouchTarget
         // media starting brings back an island that tucked itself away after inactivity (and "Stay while media
         // plays" keeps it, or with that off it hides again after the inactivity time); one hidden by hand stays hidden
         bool playingNow = Svc?.Media?.Current is { Playing: true };
+        NotePause(Svc?.Media?.Current);
         if (playingNow && !mediaWasPlaying && Mode == Mode.Hidden && HiddenByItself)
         { MarkActive(); SetMode(Mode.Rest, "media started"); }
         // it started while a notice was over the tucked-away island: when the notice goes, the island stays out
@@ -411,6 +440,10 @@ public sealed partial class Island : ITouchTarget
 
     public void TrackChanged(MediaInfo old, MediaInfo now)
     {
+        // the pill already showing this app's music: the next song (or a skip) changes the title in it; the
+        // popup is for a listening session starting, or the island tucked away. It used to pop out at every
+        // song, as if the music had only just started.
+        inPill = Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "media" && old != null && now != null && old.AppName == now.AppName;
         UpdateGlowColors();
         Ux.Kick("trackbump", 1);
         if (Blocked) return;
@@ -432,6 +465,7 @@ public sealed partial class Island : ITouchTarget
     // gap between announcements.
     internal const double TrackSettle = 1.5, TrackGap = 8, TrackForget = 600;
     long trackTimer;
+    bool inPill;
     double lastTrackAt = double.NegativeInfinity;
     readonly Dictionary<string, double> announced = new();
 
@@ -446,6 +480,10 @@ public sealed partial class Island : ITouchTarget
         // hidden or resting (the pill has one line: the popup shows the artists in full, then tucks away);
         // open or hovered, the track is already on screen
         if (Mode is not (Mode.Hidden or Mode.Rest) || Blocked) return;
+        if (Mode == Mode.Rest && inPill) return;
+        // music you can't hear (Spotify playing at 0% in its own app) isn't announced: a video ending switched the
+        // island to it, and every song after that popped out
+        if (Svc?.Media is { } src && !src.Audible(m)) return;
         if (now - lastTrackAt < TrackGap) return;
         string key = m.AppName + "|" + m.Title + "|" + m.Artist;   // not the session: a reopened session is the same song
         if (announced.TryGetValue(key, out double at) && now - at < TrackForget) return;

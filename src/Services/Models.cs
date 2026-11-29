@@ -67,6 +67,8 @@ public interface IMediaSource
     float Level { get; }                 // output peak 0..1, for the waveform
     /// <summary>Sound has come from what's shown in the last moment: the visualizer moves only then.</summary>
     bool Sounding => true;
+    /// <summary>Whether <paramref name="m"/> can be heard (not Spotify playing at 0% in its own app); true where that can't be told.</summary>
+    bool Audible(MediaInfo m) => true;
     /// <summary>What's shown, by frequency (<see cref="SpectrumAnalyzer.Bands"/> bands, 0..1, bass first); null when only its loudness is known.</summary>
     float[] Spectrum => null;
 }

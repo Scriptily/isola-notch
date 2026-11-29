@@ -95,6 +95,9 @@ public sealed partial class MediaService : IMediaSourceEx
     /// <summary>Tests: a session seen (or changed), as Windows' events report it.</summary>
     internal void Track(MediaInfo i) { infos[i.SessionId] = i; Choose(); }
 
+    /// <summary>Tests: a session closed, as Windows reports it.</summary>
+    internal void Close(string id) { infos.Remove(id); Choose(); }
+
     /// <summary>Tests: the quarter-second watch that StartAsync starts.</summary>
     internal void StartWatching() { Ui.Cancel(ref heardTimer); WatchHeard(); }
     /// <summary>How long without sound before the visualizer settles (a gap between songs is shorter).</summary>
@@ -343,6 +346,9 @@ public sealed partial class MediaService : IMediaSourceEx
         catch (Exception ex) { Log.D("media", $"playback info failed for {id}: {ex.Message}"); }
     }
 
+    /// <summary>Whether it can be heard: false only for one measured silent (Spotify playing at 0%); one just started counts as heard.</summary>
+    public bool Audible(MediaInfo m) => m != null && Heard(m) != false;
+
     /// <summary>How close to its end (seconds) a pause counts as the media running out.</summary>
     internal const double EndSlack = 2.5;
     /// <summary>How long after running out nothing else may start before it counts as finished; longer when the app has a next item (YouTube's autoplay counts down first).</summary>
@@ -368,9 +374,11 @@ public sealed partial class MediaService : IMediaSourceEx
         string key = m.TrackKey;
         Ui.After(m.CanNext ? FinishGraceWithNext : FinishGrace, () =>
         {
-            // something came after it, or it was closed: no notice
-            if (!m.Ended || m.Playing || m.TrackKey != key || !infos.ContainsKey(m.SessionId)) return;
-            if (!ReferenceEquals(Current, m) || infos.Values.Any(i => i.Playing && Heard(i) != false)) return;
+            // something came after it: no notice. Closed is fine: a YouTube tab ends its session the moment
+            // its video ends (the island switched to Spotify playing at 0% and said nothing)
+            if (!m.Ended || m.Playing || m.TrackKey != key) return;
+            if (infos.ContainsKey(m.SessionId) && !ReferenceEquals(Current, m)) return;
+            if (infos.Values.Any(i => !ReferenceEquals(i, m) && i.Playing && Heard(i) != false)) return;
             Log.D("media", $"[{m.AppName}] finished");
             Finished?.Invoke(m);
             Changed?.Invoke();

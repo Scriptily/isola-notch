@@ -101,9 +101,10 @@ the island keeps it there. Pick another with the buttons under Now Playing; it
 stays until something else starts playing.
 
 Paused media stays in the pill until you close it, and with "Stay while media
-plays" the island stays on screen too. When a song or video plays to its end
-with nothing after it, the island shows its cover with a check, then goes back
-to its eyes.
+plays" the island stays on screen too, for up to half an hour. The next song
+changes the title in the pill; the cover pops out when music starts or while
+the island is tucked away. When a song or video plays to its end with nothing
+after it, the island shows its cover with a check, then goes back to its eyes.
 
 ### Downloads and conversion
 

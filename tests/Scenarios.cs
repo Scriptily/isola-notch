@@ -248,6 +248,8 @@ public sealed class FakeMedia : IMediaSourceEx
     public void Select(string sessionId) { }
     public float Level { get; set; }
     public float[] Spectrum { get; set; }
+    public Func<MediaInfo, bool> Hear = _ => true;
+    public bool Audible(MediaInfo m) => Hear(m);
 }
 
 [AttributeUsage(AttributeTargets.Method)]

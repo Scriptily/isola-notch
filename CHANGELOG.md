@@ -35,16 +35,24 @@ release notes.
   toward the ends. Where Windows can't capture an app's sound, the bars follow
   its loudness as before.
 - Paused media stays in the pill for as long as it's open, and "Stay while
-  media plays" keeps the island on screen while it's paused too. It used to
-  go after a minute, so the island could hide itself after a pause. Once the
-  media ends or is closed, the island lets it go and can tuck itself away
-  after the inactivity time again.
+  media plays" keeps the island on screen for up to 30 minutes of pause. It
+  used to go after a minute, so the island could hide itself after a pause.
+  Once the media ends or is closed, or has been paused half an hour, the
+  island can tuck itself away after the inactivity time again.
+- The next song, or a skip, changes the title in the pill when it's already
+  showing that app's music. The popup with the cover is for music starting,
+  another app taking over, or the island tucked away; it used to come at
+  every song, as if the music had only just started. Music you can't hear,
+  like Spotify playing at 0% in its own app, never pops out.
 
 ### Fixed
 
 - Pausing a video that had played for a while sent the island straight to its
   sleeping eyes. Windows reports only changes, so after ten minutes without
   one the pause looked like it came ten minutes after the video last played.
+- A YouTube video that ended on its own got no "Video finished": the tab
+  closes its media session the moment the video ends. The island switched to
+  Spotify, playing at 0%, and announced its song instead.
 - A video that started while a notice was over the tucked-away island didn't
   bring it back: when the notice ended, the island went back to hidden and
   stayed there for the whole video.
