@@ -504,7 +504,7 @@ public static partial class Scenarios
     public static void MediaWakesSelfHiddenIsland()
     {
         var (isl, _, clock) = NewIsland(new Config { AutoHideMinutes = 2 });
-        var media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Playing = false } };
+        var media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Playing = false, Ended = true } };
         isl.Svc.Media = media;
         clock.Advance(130, isl);
         Eq(Mode.Hidden, isl.Mode, "hid itself after 2 minutes");

@@ -19,6 +19,10 @@ release notes.
   Store page when you click it. It never asks in the first three days, over
   something else on the island, or while notices wait for your media or game
   to finish. The GitHub version never asks.
+- When a song or video plays to its end and nothing comes after it, the
+  island shows its cover with a check and "Finished playing" (or "Video
+  finished"), then goes back to the eyes. The next song, or YouTube's
+  autoplay counting down to the next video, doesn't count as finished.
 
 ### Changed
 
@@ -30,9 +34,20 @@ release notes.
   bass is on the left; along the glow it's in the middle, with the treble
   toward the ends. Where Windows can't capture an app's sound, the bars follow
   its loudness as before.
+- Paused media stays in the pill for as long as it's open, and "Stay while
+  media plays" keeps the island on screen while it's paused too. It used to
+  go after a minute, so the island could hide itself after a pause. Once the
+  media ends or is closed, the island lets it go and can tuck itself away
+  after the inactivity time again.
 
 ### Fixed
 
+- Pausing a video that had played for a while sent the island straight to its
+  sleeping eyes. Windows reports only changes, so after ten minutes without
+  one the pause looked like it came ten minutes after the video last played.
+- A video that started while a notice was over the tucked-away island didn't
+  bring it back: when the notice ended, the island went back to hidden and
+  stayed there for the whole video.
 - A code at the start of a text, like "1938 is your OTP", got no Copy button
   when it looked like a year.
 - A bank text that names the code, then the purchase, then the code ("OTP for

@@ -97,7 +97,7 @@ public static partial class Scenarios
         Eq(Mode.Hidden, isl.Mode, "hidden 2 min after the last activity");
     }
 
-    [Scenario("playing media keeps it on screen (a setting): it hides once the media has stopped for the inactivity time")]
+    [Scenario("playing or paused media keeps it on screen (a setting): it hides once the media has ended for the inactivity time")]
     public static void AutoHideWaitsForMedia()
     {
         var (isl, host, clock) = NewIsland(new Config { AutoHideMinutes = 2 });
@@ -107,10 +107,13 @@ public static partial class Scenarios
         clock.Advance(600, isl);
         Eq(Mode.Rest, isl.Mode, "still showing after 10 min of music");
         media.Current.Playing = false;
+        clock.Advance(600, isl);
+        Eq(Mode.Rest, isl.Mode, "paused 10 min ago and still open: still showing");
+        media.Current.Ended = true; isl.ActivityChanged();
         clock.Advance(100, isl);
-        Eq(Mode.Rest, isl.Mode, "paused 100 s ago: still showing");
+        Eq(Mode.Rest, isl.Mode, "ended 100 s ago: still showing");
         clock.Advance(30, isl);
-        Eq(Mode.Hidden, isl.Mode, "hidden 2 min after the music stopped");
+        Eq(Mode.Hidden, isl.Mode, "hidden 2 min after the music ended");
 
         var (isl2, _, clock2) = NewIsland(new Config { AutoHideMinutes = 2, StayWhilePlaying = false });
         isl2.Svc.Media = new FakeMedia(clock2) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Playing = true } };
@@ -197,9 +200,10 @@ public static partial class Scenarios
         media.Current.Playing = false;
         isl.UpdateGlowColors(); clock.Advance(2, isl);
         Eq(playing, isl.GlowTarget0, "paused keeps the album color");
-        clock.Advance(700, isl);
-        isl.Reveal("back"); clock.Advance(0.5, isl); isl.UpdateGlowColors();   // (hidden meanwhile, the glow kept its colors; they matter once it shows)
-        True(!isl.GlowTarget0.Equals(playing), "after ten idle minutes it returns to the theme");
+        clock.Advance(700, isl); isl.UpdateGlowColors();
+        Eq(playing, isl.GlowTarget0, "paused ten minutes, still open: still the album's");
+        media.Current.Ended = true; isl.ActivityChanged(); isl.UpdateGlowColors(); clock.Advance(0.5, isl);
+        True(!isl.GlowTarget0.Equals(playing), "ended: back to the theme");
     }
 
     [Scenario("swipe down opens search; swipe up hides; horizontal swipes skip tracks")]

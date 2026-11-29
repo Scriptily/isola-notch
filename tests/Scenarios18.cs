@@ -75,7 +75,7 @@ public static partial class Scenarios
         Eq("Windows Hello off camera", told.LastOrDefault(), "gone from the list: stopped");
     }
 
-    [Scenario("with Stay while media plays it stays while playing, hides after inactivity once stopped, comes back when media starts; hidden by hand, it stays hidden; Stay off, it hides mid-song")]
+    [Scenario("with Stay while media plays it stays while playing, hides after inactivity once ended, comes back when media starts; hidden by hand, it stays hidden; Stay off, it hides mid-song")]
     public static void StayAndComeBackTogether()
     {
         var (isl, _, clock) = NewIsland(new Config { AutoHideMinutes = 2, StayWhilePlaying = true });
@@ -83,9 +83,9 @@ public static partial class Scenarios
         isl.Svc.Media = media; isl.ActivityChanged(); isl.MarkActive();
         clock.Advance(600, isl);
         Eq(Mode.Rest, isl.Mode, "playing: it stays (10 minutes)");
-        media.Current.Playing = false; isl.ActivityChanged();
+        media.Current.Playing = false; media.Current.Ended = true; isl.ActivityChanged();
         clock.Advance(130, isl);
-        Eq(Mode.Hidden, isl.Mode, "stopped: it hides itself after 2 minutes");
+        Eq(Mode.Hidden, isl.Mode, "ended: it hides itself after 2 minutes");
         media.Current.Playing = true; isl.ActivityChanged(); clock.Advance(0.5, isl);
         Eq(Mode.Rest, isl.Mode, "it starts again: back");
         clock.Advance(600, isl);

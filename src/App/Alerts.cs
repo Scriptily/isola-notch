@@ -203,6 +203,19 @@ public static class Alerts
         Key = "track", Kind = "track", Title = title, Subtitle = artist, Image = art, Glyph = Glyph.Music, Seconds = 3.5, Accent = accent,
     };
 
+    /// <summary>What was playing reached its end with nothing after it: its cover, with a check.</summary>
+    public static Alert Finished(MediaInfo m)
+    {
+        string artist = MediaInfo.MainArtist(m.Artist);
+        string what = string.IsNullOrEmpty(artist) || artist == m.AppName ? m.Title : $"{m.Title} - {artist}";
+        return new Alert
+        {
+            Key = "finished", Kind = "finished", Title = m.IsVideo ? "Video finished" : "Finished playing", Subtitle = Cap(what, 60),
+            Image = m.Art, Glyph = Glyph.Check, Seconds = 4,
+            Accent = m.Palette is { Length: > 0 } ? m.Palette[0] : Col.Hex(0x34c759),
+        };
+    }
+
     public static Alert Timer(double length, bool whileClosed, Action again, Action stop, Action ended, Action shown = null)
     {
         string what = CountdownTimer.Describe(length) + " timer";

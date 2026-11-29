@@ -322,7 +322,8 @@ public sealed partial class Island : ITouchTarget
     /// <summary>Something happened that counts as "the island is in use".</summary>
     public void MarkActive() { lastActivity = Clock.Now; ScheduleAutoHide(); }
 
-    bool KeptByMedia() => Cfg.StayWhilePlaying && Svc?.Media?.Current is { Playing: true };
+    /// <summary>"Stay while media plays": media playing, or paused part way (still open), keeps the island; ended or closed, it doesn't.</summary>
+    bool KeptByMedia() => Cfg.StayWhilePlaying && Cfg.Media && MediaShown.Showing(Svc?.Media?.Current);
 
     void ScheduleAutoHide()
     {
@@ -397,6 +398,10 @@ public sealed partial class Island : ITouchTarget
         bool playingNow = Svc?.Media?.Current is { Playing: true };
         if (playingNow && !mediaWasPlaying && Mode == Mode.Hidden && HiddenByItself)
         { MarkActive(); SetMode(Mode.Rest, "media started"); }
+        // it started while a notice was over the tucked-away island: when the notice goes, the island stays out
+        // (it went back to hidden, and a video played ten minutes with the island out of sight)
+        else if (playingNow && !mediaWasPlaying && Mode == Mode.Alert && hiddenBeforeTransient && HiddenByItself)
+        { MarkActive(); hiddenBeforeTransient = false; Log.D("island", "media started under a notice: the island stays out after it"); }
         mediaWasPlaying = playingNow;
         if (Mode is Mode.Rest or Mode.Peek or Mode.Expanded) Retarget();
         else Host.RequestFrame();
@@ -457,9 +462,10 @@ public sealed partial class Island : ITouchTarget
         if (Mode is Mode.Hidden or Mode.Off) return;
         Color4[] t = PaletteFor(Cfg.GlowColors);
         var m = Svc?.Media?.Current;
-        // paused still counts: the cover is still what the island is about
-        // (until nothing has played for ten minutes); hello always gets aurora
-        bool mediaRecent = m != null && (m.Playing || Clock.Now - Svc.Media.LastPlayingAt < 600);
+        // paused still counts: the cover is still what the island is about until
+        // the media ends or closes (opened on Now Playing, an ended song is still
+        // what's shown); hello always gets aurora
+        bool mediaRecent = MediaShown.Showing(m) || (m != null && Mode == Mode.Expanded);
         // a notification or call on screen lends the glow its app's colors;
         // when it goes, the glow returns to the music (whatever is playing by then)
         var alertPalette = Mode == Mode.Alert ? CurrentAlert?.Palette : null;
@@ -927,6 +933,10 @@ public sealed partial class Island : ITouchTarget
         else if (head == "rest") SetMode(Mode.Rest, "showcase");
         // "next": the next track (ShowcaseMedia), for the track change
         else if (head == "next") Svc?.Media?.Next();
+        // "pause" / "play": the track paused or played; "finish": it plays to its end, with nothing after it
+        else if (head == "pause" && Svc?.Media?.Current is { Playing: true }) Svc.Media.PlayPause();
+        else if (head == "play" && Svc?.Media?.Current is { Playing: false }) Svc.Media.PlayPause();
+        else if (head == "finish" && Svc?.Media is ShowcaseMedia sm) sm.Finish();
         // "ha:light.kitchen": a Home Assistant tile tapped, exactly as a click taps it
         else if (head == "ha" && Svc?.Ha?.Entities.TryGetValue(arg, out var ent) == true) Svc.Ha.Tap(ent);
         else if (head == "search")

@@ -42,6 +42,16 @@ public interface IMediaSourceEx : IMediaSource
     double LastPlayingAt { get; }
 }
 
+public static class MediaShown
+{
+    /// <summary>
+    /// Whether the island shows <paramref name="m"/> in its pill: playing, or paused part way for as long as it's
+    /// open. Paused, it used to go after a minute (and at once after a long stretch of playing); it goes only
+    /// when it ends or is closed.
+    /// </summary>
+    public static bool Showing(MediaInfo m) => m != null && !string.IsNullOrEmpty(m.Title) && (m.Playing || !m.Ended);
+}
+
 // ============================================================================
 // Focus timer (Pomodoro)
 // ============================================================================

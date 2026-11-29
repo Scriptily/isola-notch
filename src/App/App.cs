@@ -149,6 +149,7 @@ public sealed unsafe partial class App
             svc.Media = show;
             show.Changed += () => { island.ActivityChanged(); island.UpdateGlowColors(); };
             show.TrackChanged += (o, n) => island.TrackChanged(o, n);
+            show.Finished += m => island.Alert(Alerts.Finished(m));
         }
         else
         {
@@ -156,6 +157,7 @@ public sealed unsafe partial class App
             svc.Media = media;
             media.Changed += () => { island.ActivityChanged(); island.UpdateGlowColors(); };
             media.TrackChanged += (o, n) => island.TrackChanged(o, n);
+            media.Finished += m => island.Alert(Alerts.Finished(m));
             if (cfg.Media) _ = media.StartAsync();
         }
 

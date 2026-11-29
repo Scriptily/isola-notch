@@ -496,7 +496,7 @@ public sealed class CompactPage : Page
         if (isl.Cfg.Downloads && s.Downloads?.ActiveCount > 0) return "download";
         if (isl.Cfg.Downloads && s.Tools?.Fetching != null) return "tools";
         var m = s.Media?.Current;
-        if (isl.Cfg.Media && m != null && !string.IsNullOrEmpty(m.Title) && (m.Playing || isl.Clock.Now - s.Media.LastPlayingAt < 60)) return "media";
+        if (isl.Cfg.Media && MediaShown.Showing(m)) return "media";
         return null;
     }
 
@@ -853,6 +853,14 @@ public sealed class AlertPage : Page
             if (App.Alerts.Monogram(al) is { } ini)
                 c.Text(ini, ib, (ini.Length > 1 ? 17 : 19) * iconS / 48, Col.White.A(t), FontWeight.SemiBold, HAlign.Center);
             else c.Icon(al.Glyph == '\0' ? Glyph.Bell : al.Glyph, ib.CX, ib.CY, iconS * 0.45f, Col.White.A(t));
+        }
+        if (al.Kind == "finished" && img != null)
+        {
+            // the cover with a small check in its corner: it played to the end
+            var badge = Box.Centered(ib.Right - 2, ib.Bottom - 2, 17, 17);
+            c.Fill(badge.Inset(-2), Col.Black.A(t), 10.5f);
+            c.Fill(badge, Col.Hex(0x34c759).A(t), 8.5f);
+            c.Icon(Glyph.Check, badge.CX, badge.CY, 8.5f, Col.White.A(t));
         }
         float tx = ib.Right + 12;
         float right = a.Right - 14;

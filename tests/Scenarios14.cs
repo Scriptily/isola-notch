@@ -634,8 +634,8 @@ public static partial class Scenarios
         var media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Playing = true, Palette = new[] { red, red, red } } };
         isl.Svc.Media = media; isl.ActivityChanged(); isl.UpdateGlowColors(); clock.Advance(0.5, isl);
         Eq(red, isl.GlowTarget0, "playing in the pill: the song's colors");
-        media.Current.Playing = false; media.LastPlayingAt = clock.Now; isl.ActivityChanged(); isl.UpdateGlowColors();
-        clock.Advance(70, isl);   // paused a while: the island rests on its eyes
+        media.Current.Playing = false; media.Current.Ended = true; isl.ActivityChanged(); isl.UpdateGlowColors();
+        clock.Advance(70, isl);   // it ended: the island rests on its eyes
         isl.ActivityChanged(); clock.Advance(0.5, isl);
         True(!isl.ShowsMedia(), "resting on the eyes");
         Eq(theme, isl.GlowTarget0, "the eyes: back to the theme's colors");

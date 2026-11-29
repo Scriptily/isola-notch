@@ -100,6 +100,11 @@ one. A player turned down to nothing never takes over, and pausing what's on
 the island keeps it there. Pick another with the buttons under Now Playing; it
 stays until something else starts playing.
 
+Paused media stays in the pill until you close it, and with "Stay while media
+plays" the island stays on screen too. When a song or video plays to its end
+with nothing after it, the island shows its cover with a check, then goes back
+to its eyes.
+
 ### Downloads and conversion
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/downloads-dark.webp"><img src="assets/readme/downloads-light.webp" alt="A YouTube link pasted into the Shelf, its progress in the pill, then Downloaded" width="690"></picture></p>
