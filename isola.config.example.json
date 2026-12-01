@@ -76,6 +76,8 @@
   "NotificationMutedApps": [],
   "LiveNotificationApps": [],
   "Calls": true,
+  "AppCalls": true,
+  "MuteHotkey": "Ctrl\u002BAlt\u002BM",
   "AlertSeconds": 5,
   "Weather": true,
   "WeatherSource": "auto",

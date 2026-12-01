@@ -840,6 +840,8 @@ public sealed unsafe partial class SettingsWindow
         L.Note("Status: " + (svc.Notifications?.Status ?? "Off"));
         L.Header("Calls");
         Toggle(L, "calls", "Phone calls", "Incoming calls from Phone Link, with answer and decline", work.Calls, v => work.Calls = v);
+        Toggle(L, "appcalls", "Calls in apps", "Discord, Teams, Zoom or a meeting in your browser: how long it's gone, and the microphone's mute", work.AppCalls, v => work.AppCalls = v);
+        Text(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.MuteHotkey = v.Trim(); }, "Ctrl+Alt+M", false, 200);
         L.End();
         L.Header("Privacy");
         Toggle(L, "devuse", "Show when the camera or microphone is used", "Names the app as it starts and stops. Apps that use them all day only show once in a while",

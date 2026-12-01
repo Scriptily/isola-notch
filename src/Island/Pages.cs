@@ -491,6 +491,7 @@ public sealed class CompactPage : Page
     {
         var s = isl.Svc;
         if (s == null) return null;
+        if (isl.Cfg.AppCalls && s.Calls?.Current != null) return "call";
         if (s.Timer != null && s.Timer.Running) return "timer";
         if (s.Updates?.Phase != null) return "update";
         if (isl.Cfg.Downloads && s.Downloads?.ActiveCount > 0) return "download";
@@ -503,6 +504,7 @@ public sealed class CompactPage : Page
     public override (float, float, float) Size(Island isl) => kind switch
     {
         "timer" or "download" => (250, 34, 17),
+        "call" => (270, 34, 17),
         "update" or "tools" => (270, 34, 17),
         _ => (318, 34, 17),
     };
@@ -510,7 +512,7 @@ public sealed class CompactPage : Page
     public override bool WantsContinuousFrames(Island isl) => isl.Clock.Now - isl.PlaySignAt < PlaySignFor + 0.1;
     public override double AmbientInterval(Island isl)
     {
-        if (kind == "timer") return 0.5;
+        if (kind is "timer" or "call") return 0.5;
         if (kind is "download" or "update" or "tools") return 1 / 30.0;
         var m = isl.Svc?.Media?.Current;
         return m != null && m.Playing && isl.Cfg.MediaWaveform ? 1 / 30.0 : 0;
@@ -546,6 +548,7 @@ public sealed class CompactPage : Page
     {
         var s = isl.Svc; var l = new List<string>();
         if (s == null) return l;
+        if (isl.Cfg.AppCalls && s.Calls?.Current != null) l.Add("call");
         if (s.Timer != null && s.Timer.Running) l.Add("timer");
         if (s.Updates?.Phase != null) l.Add("update");
         if (isl.Cfg.Downloads && s.Downloads?.ActiveCount > 0) l.Add("download");
@@ -557,6 +560,7 @@ public sealed class CompactPage : Page
     /// <param name="ux">given where its buttons can be used (the rows under the open or hovered island)</param>
     public static void Activity(Island isl, Canvas c, string kind, Box a, float t, double now, Ux ux = null)
     {
+        if (kind == "call") { CallRow(isl, c, a, t, now, ux); return; }
         if (kind == "timer")
         {
             var tm = isl.Svc.Timer;
@@ -635,6 +639,41 @@ public sealed class CompactPage : Page
             if (!waiting) c.Text($"{pr * 100:0}%", new Box(a.Right - 92, a.Y, 78, a.H), 14, blue.A(t), FontWeight.SemiBold, HAlign.Right);
             return;
         }
+    }
+
+    /// <summary>
+    /// A call in an app: the microphone (green while it hears you, red and crossed out when muted), the app, and how
+    /// long the call has gone. Where buttons can be used, the microphone is one: it mutes every app at once.
+    /// </summary>
+    /// <summary>The call row's microphone pressed: muted or back on for every app, and shown at once.</summary>
+    internal static void ToggleCallMute(Island isl)
+    {
+        var calls = isl.Svc.Calls;
+        if (calls == null) return;
+        bool want = !calls.MicMuted;
+        if (isl.Svc.MuteMic?.Invoke(want) == true) calls.SetMutedNow(want);
+        isl.Host.RequestFrame();
+    }
+
+    static void CallRow(Island isl, Canvas c, Box a, float t, double now, Ux ux)
+    {
+        var call = isl.Svc.Calls.Current;
+        if (call == null) return;
+        bool muted = isl.Svc.Calls.MicMuted;
+        var col = muted ? Col.Hex(0xff453a) : Col.Hex(0x34c759);
+        var mic = Box.Centered(a.X + 19, a.CY, 26, 26);
+        if (ux != null)
+        {
+            ux.Add("act:call:mute", mic.Inset(-6), () => ToggleCallMute(isl), 18).Tooltip = muted ? "Unmute the microphone" : "Mute the microphone";
+            float hv = ux.HoverT("act:call:mute"), pr = ux.PressT("act:call:mute");
+            mic = mic.Scale(1 - 0.03f * pr);
+            c.Fill(mic, col.A((0.18f + 0.1f * hv) * t), mic.H / 2);
+        }
+        else c.Fill(mic, col.A(0.18f * t), mic.H / 2);
+        c.Icon(muted ? Glyph.MicOff : Glyph.Mic, mic.CX, mic.CY, 12, col.A(t));
+        string label = muted ? "Muted" : call.App;
+        c.Text(label, new Box(a.X + 38, a.Y, a.W - 38 - 70, a.H), 12.5f, (muted ? col : Col.White).A(0.8f * t), FontWeight.SemiBold);
+        c.Text(Paint.Time(now - call.Started), new Box(a.Right - 82, a.Y, 68, a.H), 14, Col.White.A(0.9f * t), FontWeight.SemiBold, HAlign.Right);
     }
 
     /// <summary>Running things as rows under a card, each in a soft lozenge.</summary>
@@ -1083,7 +1122,7 @@ public sealed class HudPage : Page
     public override (float, float, float) Size(Island isl)
     {
         kind = isl.CurrentHud.kind;
-        return kind is HudKind.CapsLock or HudKind.Layout ? (250, 34, 17) : (300, 34, 17);
+        return kind is HudKind.CapsLock or HudKind.Layout or HudKind.Mic ? (250, 34, 17) : (300, 34, 17);
     }
     public override void Draw(Island isl, Canvas c, Ux ux, Box a, float t)
     {
@@ -1095,6 +1134,15 @@ public sealed class HudPage : Page
             c.Icon(Glyph.CapsLock, a.X + 20, a.CY, 15, (on ? Col.Hex(0x34c759) : Col.White).A(t));
             c.Text(on ? "Caps Lock On" : "Caps Lock Off", new Box(a.X + 36, a.Y, a.W - 50, a.H), 13, Col.White.A(0.9f * t), FontWeight.SemiBold, HAlign.Left);
             c.Circle(a.Right - 18, a.CY, 4, (on ? Col.Hex(0x34c759) : Col.Gray(0.35f)).A(t));
+            return;
+        }
+        if (k is HudKind.Mic)
+        {
+            bool on = v > 0.5f;
+            var col = on ? Col.Hex(0x34c759) : Col.Hex(0xff453a);
+            c.Icon(on ? Glyph.Mic : Glyph.MicOff, a.X + 20, a.CY, 15, col.A(t));
+            c.Text(on ? "Microphone on" : "Microphone muted", new Box(a.X + 36, a.Y, a.W - 50, a.H), 13, Col.White.A(0.9f * t), FontWeight.SemiBold, HAlign.Left);
+            c.Circle(a.Right - 18, a.CY, 4, col.A(t));
             return;
         }
         if (k is HudKind.Layout)

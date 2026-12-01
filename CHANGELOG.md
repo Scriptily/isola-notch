@@ -16,6 +16,12 @@ release notes.
   reply reaches the app the same way it does from Windows' banner. Texts from
   Phone Link get a Reply button that opens the conversation instead, since
   Phone Link only takes replies from Windows' own banner.
+- Calls in apps show on the island: Discord, Teams, Zoom, Slack, WhatsApp
+  and other call apps, or a meeting in your browser. The island shows the
+  app, how long the call has gone and whether your microphone is on. Its
+  microphone button mutes you in every app at once, and Ctrl+Alt+M does the
+  same from anywhere, fullscreen games included. Settings -> Notifications &
+  Sounds -> Calls turns it off or changes the key.
 - More of what Windows notifications carry comes through: the sender's
   picture in place of the app's icon (round when the app asks for it), the
   line saying where a notification came from, progress bars, and green or red

@@ -222,6 +222,13 @@ public static class Alerts
     };
 
     /// <summary>The moment after copying: a check, briefly.</summary>
+    /// <summary>The mute key with no microphone to mute.</summary>
+    public static Alert NoMicrophone() => new()
+    {
+        Key = "mic", Kind = "info", Title = "No microphone", Subtitle = "There's nothing to mute", Glyph = Glyph.MicOff,
+        Accent = Col.Hex(0xff453a), Seconds = 2.5,
+    };
+
     public static Alert Copied() => new()
     {
         Key = "copied", Kind = "copied", Title = "Code copied", Subtitle = "Paste it where it's asked for",

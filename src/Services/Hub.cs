@@ -17,6 +17,10 @@ public sealed class Hub
 {
     public IMediaSourceEx Media;
     public CountdownTimer Timer;
+    /// <summary>Calls in apps on this computer (Discord, Teams, a meeting in a browser).</summary>
+    public CallWatch Calls;
+    /// <summary>Mutes (true) or unmutes the microphone for every app; false when it couldn't.</summary>
+    public Func<bool, bool> MuteMic;
     public WeatherService Weather;
     public BatteryService Battery;
     public ShelfStore Shelf;

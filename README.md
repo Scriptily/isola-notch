@@ -106,6 +106,12 @@ four folds into one summary. A call always goes first. With the island open,
 notices come in at its bottom instead of over what you're doing, buttons and
 all.
 
+Calls in apps show too. While Discord, Teams, Zoom or a meeting in your
+browser has your microphone, the island shows the app and how long the call
+has gone, with a microphone that turns red when you're muted. Press it, or
+Ctrl+Alt+M from anywhere (a fullscreen game too), to mute or unmute yourself
+in every app at once.
+
 Click a notification and it does what clicking Windows' own banner would: the
 chat, the download or the update it's about opens. Its buttons come along too,
 in a row under the text ("Stop reminders" on a Windows Security reminder, say),

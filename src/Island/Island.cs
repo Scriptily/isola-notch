@@ -1129,7 +1129,9 @@ public sealed partial class Island : ITouchTarget
             SetMode(Mode.Expanded, "showcase");
             if (t >= 0) Tab = t;
         }
-        else if (head == "hud") Hud(arg == "mute" ? HudKind.Mute : HudKind.Volume, 0.62f);
+        else if (head == "hud") Hud(arg switch { "mute" => HudKind.Mute, "mic" or "micoff" => HudKind.Mic, _ => HudKind.Volume }, arg == "micoff" ? 0 : arg == "mic" ? 1 : 0.62f);
+        // "call:Discord" or "call:Discord/muted": a call in that app, 4 minutes in (nothing is recorded)
+        else if (head == "call" && Svc?.Calls != null) { Svc.Calls.Showcase(arg.Split('/')[0], arg.EndsWith("/muted"), Clock.Now - 247); ActivityChanged(); }
         // "download:<link>": the Shelf, the link typed into its bar as if pasted, then downloaded (a real download)
         else if (head == "download" || head == "audio")
         {

@@ -16,7 +16,7 @@ public sealed unsafe partial class App
     public const uint WM_QUIT_ISLAND = Win32.WM_APP + 9;
     const uint WM_TRAY = Win32.WM_APP + 3;
     const uint WM_APPBAR = Win32.WM_APP + 4;
-    const int HK_SEARCH = 1, HK_TOGGLE = 2;
+    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3;
 
     readonly string[] args;
     Config cfg;
@@ -51,7 +51,7 @@ public sealed unsafe partial class App
     public static readonly string ZoneDir = Environment.GetEnvironmentVariable("ISOLA_ZONES") is { Length: > 0 } z ? Directory.CreateDirectory(z).FullName : null;
     FileSystemWatcher cfgWatch;
     double ignoreCfgUntil;
-    public string HotkeyProblem => hotkeyProblem;
+    public string HotkeyProblem => string.Join("; ", new[] { hotkeyProblem, gameKeyProblem }.Where(p => !string.IsNullOrEmpty(p)));
 
     public App(string[] a) { args = a; current = this; }
 
@@ -102,6 +102,7 @@ public sealed unsafe partial class App
         SyncAutostart();
         WatchConfig();
         UpdateHotkeys();
+        RegisterGameKeys();
         UpdateRawInput();
         Win32.AddClipboardFormatListener(host.Input);
         Win32.WTSRegisterSessionNotification(host.Input, 0);
@@ -179,6 +180,12 @@ public sealed unsafe partial class App
         svc.Timer.Changed += () => island.ActivityChanged();
         svc.Timer.Finished += TimerDone;
         svc.Timer.Load();
+
+        // calls in any app: what's recording from a microphone, read on a worker like the camera-and-microphone notices
+        svc.MuteMic = muted => svc.Audio.SetMicMuted(muted);
+        svc.Calls = new CallWatch(clock, () => CallWatch.Live(() => svc.Audio.RecordingPids()), () => svc.Audio.MicMuted(), background: true);
+        svc.Calls.Changed += () => island.ActivityChanged();
+        if (cfg.AppCalls) svc.Calls.Start();
 
         svc.Battery = new BatteryService { LowThreshold = () => cfg.LowBatteryPercent };
         svc.Battery.Refresh();
@@ -626,6 +633,32 @@ public sealed unsafe partial class App
     {
         Win32.UnregisterHotKey(host.Input, HK_SEARCH); Win32.UnregisterHotKey(host.Input, HK_TOGGLE);
         hotkeysOn = false; UpdateHotkeys();
+        RegisterGameKeys();
+    }
+
+    string gameKeyProblem = "";
+
+    /// <summary>
+    /// The keys that stay registered while a game is fullscreen (the others are let go so the game gets them): the
+    /// microphone's mute, which matters most mid-game on a call.
+    /// </summary>
+    void RegisterGameKeys()
+    {
+        Win32.UnregisterHotKey(host.Input, HK_MUTE);
+        gameKeyProblem = "";
+        if (!string.IsNullOrWhiteSpace(cfg.MuteHotkey) && Hotkey.TryParse(cfg.MuteHotkey, out uint m, out uint k) && !Win32.RegisterHotKey(host.Input, HK_MUTE, m | Win32.MOD_NOREPEAT, k))
+            gameKeyProblem = $"{cfg.MuteHotkey} is already used by another app";
+        if (gameKeyProblem.Length > 0) Log.W("keys", gameKeyProblem);
+    }
+
+    /// <summary>The mute key: the microphone muted or back on for every app, with a notice saying which.</summary>
+    void ToggleMic()
+    {
+        bool? now = svc.Audio.MicMuted();
+        if (now is not bool muted) { island.Alert(Alerts.NoMicrophone()); return; }
+        if (!svc.MuteMic(!muted)) return;
+        svc.Calls?.SetMutedNow(!muted);
+        island.Hud(HudKind.Mic, muted ? 1 : 0);
     }
 
     void UpdateRawInput()
@@ -697,6 +730,7 @@ public sealed unsafe partial class App
             case Win32.WM_HOTKEY:
                 if (w == HK_SEARCH) { Log.D("keys", "search hotkey"); island.OpenSearch(); }
                 else if (w == HK_TOGGLE) { Log.D("keys", "toggle hotkey"); island.Toggle(); }
+                else if (w == HK_MUTE) { Log.D("keys", "mute hotkey"); ToggleMic(); }
                 break;
             case Win32.WM_COPYDATA:
                 svc.Search?.OnCopyData((COPYDATASTRUCT*)l, w);   // wParam: the sending window
@@ -837,6 +871,7 @@ public sealed unsafe partial class App
         island.ApplyConfig(cfg);
         if (!cfg.DuckMedia || !cfg.Sounds) ducker?.RestoreAll("turned off");
         if (cfg.DeviceUseNotices) { if (!privacyOn) { sensors.Start(svc.Audio.Wrappers); privacy.Start(); } } else { privacy.Stop(); sensors.Dispose(); }
+        if (cfg.AppCalls) svc.Calls?.Start(); else svc.Calls?.Stop();
         privacyOn = cfg.DeviceUseNotices;
         if (cfg.ShowOn != showWas) displays.Refresh("screen setting"); else host.Place(displays.Laptop, cfg.Scale);
         svc.Clipboard.Max = cfg.ClipboardHistory;
@@ -1197,7 +1232,7 @@ public sealed unsafe partial class App
         Win32.SHAppBarMessage(Win32.ABM_REMOVE, ref abd);
         Tray(false);
         Win32.RemoveClipboardFormatListener(host.Input);
-        Win32.UnregisterHotKey(host.Input, HK_SEARCH); Win32.UnregisterHotKey(host.Input, HK_TOGGLE);
+        Win32.UnregisterHotKey(host.Input, HK_SEARCH); Win32.UnregisterHotKey(host.Input, HK_TOGGLE); Win32.UnregisterHotKey(host.Input, HK_MUTE);
         Win32.RevokeDragDrop(host.Input);
         settings?.Close();
         Win32.DestroyWindow(host.Input); Win32.DestroyWindow(host.Visual);

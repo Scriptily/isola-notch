@@ -112,6 +112,10 @@ public sealed class Config
     /// </summary>
     public List<string> LiveNotificationApps { get; set; } = new();
     public bool Calls { get; set; } = true;
+    /// <summary>A call in an app (Discord, Teams, Zoom, a meeting in a browser) shows on the island with its time and the microphone's mute.</summary>
+    public bool AppCalls { get; set; } = true;
+    /// <summary>Mutes and unmutes the microphone for every app; it works in fullscreen games too.</summary>
+    public string MuteHotkey { get; set; } = "Ctrl+Alt+M";
     public int AlertSeconds { get; set; } = 5;
 
     // ---- widgets ----------------------------------------------------------
