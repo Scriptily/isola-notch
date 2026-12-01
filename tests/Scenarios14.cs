@@ -653,7 +653,7 @@ public static partial class Scenarios
         void I32(int v) => dib.AddRange(BitConverter.GetBytes(v)); void I16(short v) => dib.AddRange(BitConverter.GetBytes(v));
         I32(40); I32(3); I32(2); I16(1); I16(24); I32(0); I32(0); I32(0); I32(0); I32(0); I32(0);
         dib.AddRange(new byte[] { 0, 0, 255, 0, 255, 0, 255, 0, 0, 0, 0, 0 });       // bottom row: red, green, blue, pad
-        dib.AddRange(new byte[] { 255, 255, 255, 0, 0, 0, 128, 128, 128, 0, 0, 0 });  // top row: white, black, gray, pad
+        dib.AddRange(new byte[] { 255, 255, 255, 0, 0, 0, 128, 128, 128, 0, 0, 0 });  // top row: white, black, grey, pad
         var bgra = Services.Png.DibToBgra(dib.ToArray(), out int w, out int h);
         True(bgra != null && w == 3 && h == 2, "read");
         True(bgra[0] == 255 && bgra[1] == 255 && bgra[2] == 255 && bgra[3] == 255, "top-left is the white of the top row");

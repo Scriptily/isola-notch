@@ -281,7 +281,7 @@ for (const c of CAPS) {
   const el = document.createElement('div'); el.className = 'caption'; el.style.left = c.x + 'px'; el.style.top = c.y + 'px';
   c.words = [];
   c.lines.forEach((line, li) => {
-    // a two-line caption: the first line leads in gray, the second lands in white
+    // a two-line caption: the first line leads in grey, the second lands in white
     const l = document.createElement('span'); l.className = 'line' + (c.lines.length > 1 && li === 0 ? ' lead' : '');
     line.split(' ').forEach((w, wi, arr) => {
       const s = document.createElement('span'); s.className = 'w'; s.textContent = w + (wi < arr.length - 1 ? ' ' : '');

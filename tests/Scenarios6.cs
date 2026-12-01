@@ -148,7 +148,7 @@ public static partial class Scenarios
         Eq((byte)8, ihdr[8], "8-bit"); Eq((byte)6, ihdr[9], "RGBA");
         using var z = new System.IO.Compression.ZLibStream(new MemoryStream(chunks[1].data), System.IO.Compression.CompressionMode.Decompress);
         var raw = new MemoryStream(); z.CopyTo(raw); var r = raw.ToArray();
-        Eq("0,255,136,0,255,255,255,255,128", string.Join(",", r), "filter byte, then RGBA: orange, and white at half alpha (not gray)");
+        Eq("0,255,136,0,255,255,255,255,128", string.Join(",", r), "filter byte, then RGBA: orange, and white at half alpha (not grey)");
     }
 
     [Scenario("a late second leave notice doesn't restart the collapse countdown")]

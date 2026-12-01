@@ -25,8 +25,15 @@ public sealed unsafe partial class App
     readonly Canvas canvas = new();
     readonly Hub svc = new();
     DisplayWatcher displays;
-    /// <summary>The computer, as feedback with the log attached describes it (SystemInfo).</summary>
-    internal string SystemDetails() => SystemInfo.Describe(displays?.Paths, displays?.Monitors);
+    /// <summary>
+    /// The computer, as feedback with the log attached describes it (SystemInfo). The screens are read afresh as it's
+    /// sent: the watcher's own lists only change when a screen comes or goes, so a scaling changed since read stale.
+    /// </summary>
+    internal string SystemDetails()
+    {
+        var now = new RealDisplays();
+        return SystemInfo.Describe(now.ActivePaths(), now.Monitors());
+    }
     FullscreenDetector fullscreen;
     readonly IClock clock = Ui.Clock;
     bool quit;

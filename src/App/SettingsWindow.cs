@@ -65,6 +65,7 @@ public sealed unsafe partial class SettingsWindow
     }
 
     [LibraryImport("dwmapi.dll")] private static partial int DwmExtendFrameIntoClientArea(nint h, int* margins);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetLayeredWindowAttributes(nint h, uint key, byte alpha, uint flags);
     [LibraryImport("user32.dll")] private static partial int GetSystemMetricsForDpi(int index, uint dpi);
 
     public void Show(Monitor m)
@@ -98,6 +99,12 @@ public sealed unsafe partial class SettingsWindow
         // Windows 11's acrylic: the blurred, tinted desktop shows through
         // (DWMSBT_TRANSIENTWINDOW), with the dark title bar to match.
         int dark = 1, acrylic = 3, round = 2;
+        // 254 of 255 opaque, which no one can see. Browsers stop drawing a window another window covers
+        // completely, and a fully opaque Settings, maximized over a video, left its glass blurring a window that
+        // had gone blank: flat grey where a normal-sized window showed the video. Browsers don't count a window
+        // that isn't fully opaque as covering them, so the video keeps playing behind the glass.
+        Win32.SetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE, Win32.GetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE) | (nint)Win32.WS_EX_LAYERED);
+        SetLayeredWindowAttributes(hwnd, 0, 254, 2 /*LWA_ALPHA*/);
         Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, 4);
         Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_SYSTEMBACKDROP_TYPE, &acrylic, 4);
         Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_WINDOW_CORNER_PREFERENCE, &round, 4);
@@ -111,6 +118,8 @@ public sealed unsafe partial class SettingsWindow
         if (small != 0) Win32.SendMessageW(hwnd, 0x80, 0, small);
         int* margins = stackalloc int[4] { -1, -1, -1, -1 };
         DwmExtendFrameIntoClientArea(hwnd, margins);
+        caption = new GlassCaption(hwnd, () => scale, () => dirty = true, "Isola Settings", canMaximize: true);
+        caption.Apply();
         Win32.GetClientRect(hwnd, out var rc);
         surface = new Surface(hwnd, rc.Width, rc.Height) { Dpi = 96 * scale };
         Log.I("settings", "settings window opened");
@@ -201,6 +210,10 @@ public sealed unsafe partial class SettingsWindow
         double took = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; drawSum += took; drawMax = Math.Max(drawMax, took); lastEnd = System.Diagnostics.Stopwatch.GetTimestamp(); endSum += surface.LastEndDrawMs; presentSum += surface.LastPresentMs;
     }
 
+
+    /// <summary>The title bar, drawn in the window's own glass (GlassCaption).</summary>
+    GlassCaption caption;
+
     [UnmanagedCallersOnly]
     static nint Proc(nint h, uint m, nint w, nint l)
     {
@@ -212,7 +225,8 @@ public sealed unsafe partial class SettingsWindow
     nint? Handle(uint m, nint w, nint l)
     {
         float X() => Win32.LoWord(l) / scale;
-        float Y() => Win32.HiWord(l) / scale;
+        float Y() => Win32.HiWord(l) / scale - GlassCaption.H;   // the page sits below the title bar
+        if (caption?.Handle(m, w, l) is nint byCaption) return byCaption;   // the title bar's own messages
         switch (m)
         {
             case Win32.WM_SIZE: if (surface != null) { surface.Resize(Win32.LoWord(l), Win32.HiWord(l)); dirty = true; } return 0;
@@ -242,12 +256,12 @@ public sealed unsafe partial class SettingsWindow
             {
                 helpOpen = null;
                 POINT p = new(Win32.LoWord(l), Win32.HiWord(l)); Win32.ScreenToClient(hwnd, ref p);
-                if (!ux.WheelAt(p.X / scale, p.Y / scale, Win32.HiWord(w), false))
+                if (!ux.WheelAt(p.X / scale, p.Y / scale - GlassCaption.H, Win32.HiWord(w), false))
                 {
                     Win32.GetClientRect(hwnd, out var rc);
                     // precision touchpads send small deltas; mouse wheels 120 per notch
                     choiceOpen = null;   // an open list stays with its row, so scrolling closes it
-                    scrollTarget = Math.Clamp(scrollTarget - Win32.HiWord(w) / 120f * 110, 0, Math.Max(0, contentH - rc.Height / scale));
+                    scrollTarget = Math.Clamp(scrollTarget - Win32.HiWord(w) / 120f * 110, 0, Math.Max(0, contentH - (rc.Height / scale - GlassCaption.H)));
                 }
                 dirty = true; return 0;
             }
@@ -283,7 +297,7 @@ public sealed unsafe partial class SettingsWindow
         uint id = (uint)(w & 0xFFFF);
         if (!Win32.GetPointerInfo(id, out var pi) || pi.pointerType == Win32.PT_MOUSE) return false;
         var p = pi.ptPixelLocation; Win32.ScreenToClient(hwnd, ref p);
-        float x = p.X / scale, y = p.Y / scale;
+        float x = p.X / scale, y = p.Y / scale - GlassCaption.H;   // the page sits below the title bar
         double now = Ui.Clock.Now;
         switch (m)
         {
@@ -319,7 +333,7 @@ public sealed unsafe partial class SettingsWindow
         return true;
     }
 
-    float MaxScroll() { Win32.GetClientRect(hwnd, out var rc); return Math.Max(0, contentH - rc.Height / scale); }
+    float MaxScroll() { Win32.GetClientRect(hwnd, out var rc); return Math.Max(0, contentH - (rc.Height / scale - GlassCaption.H)); }
 
     void Changed()
     {
@@ -339,22 +353,22 @@ public sealed unsafe partial class SettingsWindow
         var c = canvas;
         ux.BeginFrame(c);
         Win32.GetClientRect(hwnd, out var rc);
-        float W = rc.Width / scale, H = rc.Height / scale;
+        float W = rc.Width / scale, H = rc.Height / scale - GlassCaption.H;
         var accent = Col.Hex(0x7aa2ff);
         // Fluent acrylic is the blurred backdrop under a strong tint and a fine
         // grain. DWM supplies only the blur, so the tint and grain are ours:
         // the desktop now just colors the window faintly, and when the window is
-        // inactive (DWM shows plain gray underneath) it looks almost the same.
-        // Windows' acrylic is the blurred desktop behind the window; a light
-        // tint keeps text readable while it shows through. (The heavy tint and
-        // a drawn grain over it read as a flat, grainy gray: the glass never showed.)
-        // Maximized, the glass spans the whole screen: whatever is behind (the
-        // wallpaper, a page full of thumbnails) showed through as a wash of color
-        // across all of it, where the windowed glass mostly sits over dark app
-        // windows. A maximized window gets a stronger tint, as Windows' own do.
-        float max = ux.Anim("set:max", Win32.IsZoomed(hwnd) ? 1 : 0, SpringSpec.Smooth);
-        c.Fill(new Box(0, 0, 220, H), Col.Hex(0x202026, 0.42f + 0.30f * max));
-        c.Fill(new Box(220, 0, W - 220, H), Col.Hex(0x18181c, 0.58f + 0.26f * max));
+        // inactive (DWM shows plain grey underneath) it looks almost the same.
+        // Windows' acrylic is the blurred desktop behind the window; a tint keeps text readable while it shows
+        // through. One tint whatever the window's size: it used to be much heavier maximized, so the same page
+        // looked like two different windows (the flat grey that made it seem needed was a browser behind it no
+        // longer drawing, fixed where the window is made).
+        // the tint runs the window's whole height, the title bar's included: one glass from top to bottom
+        c.Fill(new Box(0, 0, 220, H + GlassCaption.H), Col.Hex(0x202026, 0.62f));
+        c.Fill(new Box(220, 0, W - 220, H + GlassCaption.H), Col.Hex(0x18181c, 0.74f));
+        caption.Draw(c, ux, W);
+        // the page below the title bar (pointer positions are moved up to match, in Handle and TouchPointer)
+        c.Transform = System.Numerics.Matrix3x2.CreateTranslation(0, GlassCaption.H) * c.Transform;
         // sidebar
         c.Text("Isola", new Box(24, 22, 190, 30), 18, Col.White, FontWeight.SemiBold);
         c.Text("Settings", new Box(24, 46, 190, 20), 12, Col.White.A(0.5f), FontWeight.Medium);

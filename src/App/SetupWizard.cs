@@ -22,7 +22,7 @@ public sealed class SetupStep
 /// The setup wizard: IsolaSetup.exe unpacks the island to a temporary
 /// folder and runs it with --setup-wizard, so the wizard is drawn by the
 /// island's own renderer and looks like its settings. Pages: what this computer has,
-/// the options (Everything and MagicPods off by default, and grayed out as
+/// the options (Everything and MagicPods off by default, and greyed out as
 /// "Already installed" when they are), the install with a line per step, and
 /// done. The island itself is installed by the setup program it came from
 /// (/silent /nolaunch), so there is one install path for the wizard, updates
@@ -38,6 +38,8 @@ public sealed class SetupStep
 public sealed unsafe partial class SetupWizard
 {
     nint hwnd;
+    /// <summary>The title bar, drawn in the window's own glass (GlassCaption).</summary>
+    GlassCaption caption;
     Surface surface;
     readonly Canvas canvas = new();
     readonly Ux ux = new();
@@ -185,6 +187,8 @@ public sealed unsafe partial class SetupWizard
         Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_WINDOW_CORNER_PREFERENCE, &round, 4);
         int* margins = stackalloc int[4] { -1, -1, -1, -1 };
         DwmExtendFrameIntoClientArea(hwnd, margins);
+        caption = new GlassCaption(hwnd, () => scale, () => dirty = true, StoreSide ? "Isola" : "Isola Setup", canMaximize: false);
+        caption.Apply();
         Win32.GetClientRect(hwnd, out var rc);
         surface = new Surface(hwnd, rc.Width, rc.Height) { Dpi = 96 * scale };
         ux.RequestFrame = () => dirty = true;
@@ -285,7 +289,8 @@ public sealed unsafe partial class SetupWizard
     nint? Handle(uint m, nint w, nint l)
     {
         float X() => Win32.LoWord(l) / scale;
-        float Y() => Win32.HiWord(l) / scale;
+        float Y() => Win32.HiWord(l) / scale - GlassCaption.H;   // the page sits below the title bar
+        if (caption?.Handle(m, w, l) is nint byCaption) return byCaption;   // the title bar's own messages
         switch (m)
         {
             case Win32.WM_SIZE: if (surface != null) { surface.Resize(Win32.LoWord(l), Win32.HiWord(l)); dirty = true; } return 0;
@@ -337,8 +342,12 @@ public sealed unsafe partial class SetupWizard
         var c = canvas;
         ux.BeginFrame(c);
         Win32.GetClientRect(hwnd, out var rc);
-        float W = rc.Width / scale, H = rc.Height / scale;
-        c.Fill(new Box(0, 0, W, H), Col.Hex(0x1c1c20, 0.9f));
+        float W = rc.Width / scale, H = rc.Height / scale - GlassCaption.H;
+        // one tint from top to bottom, the title bar's included
+        c.Fill(new Box(0, 0, W, H + GlassCaption.H), Col.Hex(0x1c1c20, 0.9f));
+        caption.Draw(c, ux, W);
+        // the page below the title bar (pointer positions are moved up to match, in Handle)
+        c.Transform = System.Numerics.Matrix3x2.CreateTranslation(0, GlassCaption.H) * c.Transform;
         // the island itself, as a small pill at the top: what is being installed
         var pill = Box.Centered(W / 2, 34, 120, 30);
         c.Fill(pill, Col.Black, 15);
@@ -477,7 +486,7 @@ public sealed unsafe partial class SetupWizard
         }
     }
 
-    // a selectable row (one of three); one that doesn't apply is grayed out
+    // a selectable row (one of three); one that doesn't apply is greyed out
     void Choice(Canvas c, Box a, ref float y, Action act, string title, string sub, bool enabled)
     {
         var row = new Box(a.X, y, a.W, 62);
@@ -516,7 +525,7 @@ public sealed unsafe partial class SetupWizard
 
     public const string PrivacyUrl = "https://github.com/Scriptily/isola-notch/blob/main/PRIVACY.md";
 
-    // a switch row; an installed helper's row is grayed out with a check instead of a switch
+    // a switch row; an installed helper's row is greyed out with a check instead of a switch
     void Option(Canvas c, Box a, ref float y, string id, string title, string sub, bool value, bool present, Action<bool> set)
     {
         var row = new Box(a.X, y, a.W, 62);

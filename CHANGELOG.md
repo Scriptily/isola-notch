@@ -7,6 +7,19 @@ the number of changes in a release that only fixes and adjusts things, so
 1.4.0 with two fixes is 1.4.2. Each release's section below is also its GitHub
 release notes.
 
+## [1.9.7] - 2026-12-01
+
+### Fixed
+
+- Settings looked like a different window when maximized: its tint was much
+  heavier there. It's now the same glass at any size.
+- Settings maximized over a browser playing a video showed flat grey glass.
+  A browser stops drawing a window that something fully opaque covers
+  completely, so the glass blurred a blank page. Settings is now 254 of 255
+  opaque, which you can't see, and the video keeps showing through.
+- The computer's details sent with feedback read the screens as it's sent,
+  so a screen's scaling changed since Isola started is reported as it is now.
+
 ## [1.9.4] - 2026-12-01
 
 ### Added
