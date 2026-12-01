@@ -38,6 +38,15 @@ release notes.
   Isola now notices such apps, leaves their banners alone, and a click on
   one in the island opens the notification center, where the real one is.
 
+### VirusTotal
+
+2 of 67 security vendors flagged `IsolaSetup.exe` on 2026-12-01. [Full report](https://www.virustotal.com/gui/file/bd8e0cc18970ed932c85eb8bd26fad76f63b939142702768ebf226957efa2eb8)
+
+- Bkav: W32.Malware.BE9088B9
+- Elastic: malicious (moderate confidence)
+
+The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
+
 ## [1.9.0] - 2026-11-29
 
 ### Added
