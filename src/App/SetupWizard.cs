@@ -179,7 +179,9 @@ public sealed unsafe partial class SetupWizard
         var wa = mi.rcWork;
         int w = (int)(720 * scale), h = (int)(560 * scale);
         hwnd = Win32.CreateWindowExW(Win32.WS_EX_NOREDIRECTIONBITMAP | Win32.WS_EX_APPWINDOW, "Isola.Setup", StoreSide ? "Isola" : "Isola Setup",
-            0x00CA0000 /*caption, sysmenu, minimize*/ | 0x00020000, wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - h) / 2, w, h, 0, 0, inst, 0);
+            // a caption and a minimize box, but no system menu: with WS_SYSMENU Windows draws its own minimize,
+            // maximize and close under the two the wizard draws, and its minimize shows through the glass
+            0x00C00000 /*caption*/ | 0x00020000 /*minimize*/, wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - h) / 2, w, h, 0, 0, inst, 0);
         if (hwnd == 0) return false;
         int dark = 1, acrylic = 3, round = 2;
         Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, 4);
@@ -249,6 +251,9 @@ public sealed unsafe partial class SetupWizard
     int Loop()
     {
         double lastStep = Ui.Clock.Now;
+        // the swap chain's frame-latency wait, taken while waiting for messages: the frame it signaled is drawn
+        // without waiting on it again (it counts down once per signal, so a second wait would miss that vsync)
+        bool vsyncTaken = false;
         while (!quit)
         {
             while (Win32.PeekMessageW(out var msg, 0, 0, 0, Win32.PM_REMOVE))
@@ -262,8 +267,9 @@ public sealed unsafe partial class SetupWizard
             bool spin = !checksDone || installing;
             if (dirty || ux.Step(0) || spin)
             {
-                if (surface.FrameWaitHandle == 0 || Win32.WaitForSingleObject(surface.FrameWaitHandle, 0) == 0)
+                if (surface.FrameWaitHandle == 0 || vsyncTaken || Win32.WaitForSingleObject(surface.FrameWaitHandle, 0) == 0)
                 {
+                    vsyncTaken = false;
                     ux.Step(Math.Clamp(now - lastStep, 0, 0.05)); lastStep = now; dirty = false;
                     var ctx = surface.Begin(); canvas.Begin(ctx);
                     try { Render(); } catch (Exception ex) { Log.E("wizard", "render failed", ex); }
@@ -271,7 +277,14 @@ public sealed unsafe partial class SetupWizard
                 }
             }
             else lastStep = now;
-            Win32.MsgWaitForMultipleObjectsEx(0, null, spin || dirty ? 16u : 200u, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
+            // while anything moves (a page sliding on its own, a spinner), wake on the next vsync, not after a fixed
+            // pause: a 200 ms wait between frames made page changes slow and choppy
+            bool moving = dirty || spin || ux.Step(0);
+            nint fw = surface.FrameWaitHandle;
+            if (moving && fw != 0 && !vsyncTaken)
+                vsyncTaken = Win32.MsgWaitForMultipleObjectsEx(1, &fw, 100, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE) == 0;
+            else if (!moving)
+                Win32.MsgWaitForMultipleObjectsEx(0, null, 200, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
         }
         Log.I("wizard", "setup wizard closed: " + exitCode);
         Log.Flush();

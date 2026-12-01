@@ -46,6 +46,9 @@ release notes.
 - Escape, pressed to close search, also reached the window behind the
   island: a video fullscreen on another screen left fullscreen. The window
   behind now gets the keyboard back only once Escape (or Enter) is let go.
+- The setup wizard's pages slid slowly and in jerks: between frames it paused
+  a fifth of a second. It now draws every frame while something moves. Windows'
+  own minimize button also showed through behind the wizard's.
 - Settings looked like a different window when maximized: its tint was much
   heavier there. It's now the same glass at any size.
 - Settings maximized over a browser playing a video showed flat grey glass.
