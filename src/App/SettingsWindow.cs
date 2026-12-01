@@ -813,6 +813,12 @@ public sealed unsafe partial class SettingsWindow
         using (When("stripcap", work.GameStrip))
             Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave it out. A capture card records the screen as it is",
                 work.StripInCaptures, v => work.StripInCaptures = v);
+        using (When("fps", work.GameStrip))
+        {
+            if (!FrameCounter.AllowedNow)
+                Button(L, "fps", "Frames per second", "Windows asks once for an administrator's OK, as the Game Bar's counter does. It applies from your next sign-in", "Allow", () => FrameCounter.Allow());
+            else Button(L, "fps", "Frames per second", FrameCounter.Running ? "Counting in the game in front" : FrameCounter.Denied ? "Allowed. Sign out and back in to start counting" : "Allowed: counted in DirectX games", "Allowed", () => { });
+        }
         Text(L, "hkstrip", "Show or hide the strip", "In a game or anywhere", work.StripHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.StripHotkey = v.Trim(); }, "Ctrl+Alt+F", false, 200);
         L.Header("Devices");
         Toggle(L, "bt", "Bluetooth alerts", "Devices connecting and disconnecting, and the radio turning on or off", work.BluetoothAlerts, v => work.BluetoothAlerts = v);

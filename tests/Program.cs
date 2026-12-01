@@ -7,7 +7,7 @@ namespace Isola.Tests;
 /// <summary>
 /// Runs every [Scenario] in the suite against the real island code and fakes.
 /// Exit code is the number of failures. Pass a word to run only matching scenarios,
-/// or --example-config PATH to regenerate isola.config.example.json, or --perf-probe to print the real performance counters.
+/// or --example-config PATH to regenerate isola.config.example.json, --perf-probe to print the real performance counters, or --frames-probe to try the frame counter.
 /// </summary>
 public static class Program
 {
@@ -30,6 +30,24 @@ public static class Program
                 Console.WriteLine($"cpu {s.Cpu * 100:0.0}%  gpu {s.Gpu * 100:0.0}% {s.GpuTemp:0.0}C  ram {s.Ram * 100:0}%  down {s.Down / 1024:0} KB/s  up {s.Up / 1024:0} KB/s  gpu users {s.GpuByPid.Count(p => p.Value > 0.005)}");
                 Thread.Sleep(1000);
             }
+            return 0;
+        }
+        // the frame counter on this computer: allowed?, and what starting it gives (5: not allowed yet)
+        if (args.Length == 1 && args[0] == "--frames-probe")
+        {
+            Console.WriteLine($"in Performance Log Users: {Services.FrameCounter.Allowed()}");
+            bool ok = Services.FrameCounter.Start();
+            Console.WriteLine($"started: {ok}, denied: {Services.FrameCounter.Denied}");
+            if (ok)
+            {
+                Thread.Sleep(3000);
+                foreach (var (pid, n) in Services.FrameCounter.Tally.Peek().OrderByDescending(x => x.Value).Take(6))
+                {
+                    string name; try { name = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { name = "?"; }
+                    Console.WriteLine($"  {name} ({pid}): {n / 3.0:0.0} frames a second");
+                }
+            }
+            Services.FrameCounter.Stop();
             return 0;
         }
         // every island sound exactly as Isola plays it, to listen to (and a page to play them)

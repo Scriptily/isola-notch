@@ -26,7 +26,12 @@ release notes.
   redraws once a second. Its window shrinks to just the strip, so Windows can
   keep sending the game straight to the screen. Screen recordings and
   screenshots leave it out unless you turn that on (a capture card still
-  records it). Ctrl+Alt+F shows or hides it, in a game or anywhere.
+  records it). Ctrl+Alt+F shows or hides it, in a game or anywhere. It also
+  shows the game's frames a second, counted from the frame events Windows
+  records for DirectX games, the same ones PresentMon and the Xbox Game Bar
+  read. Windows lets an account read them once it's in the Performance Log
+  Users group: Settings -> Live Activities -> Games -> Allow adds yours after
+  one administrator prompt.
 - Calls in apps show on the island: Discord, Teams, Zoom, Slack, WhatsApp
   and other call apps, or a meeting in your browser. The island shows the
   app, how long the call has gone and whether your microphone is on. Its

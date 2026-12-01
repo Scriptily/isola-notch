@@ -18,6 +18,9 @@ public static class Program
         }
         int gi = Array.IndexOf(args, "--banner-guard");
         if (gi >= 0 && gi + 1 < args.Length && int.TryParse(args[gi + 1], out int guarded)) return Services.WindowsBanners.Guard(guarded, Paths.BannerJournal);
+        // run elevated by Settings' "Allow" for the FPS counter: the account joins Performance Log Users, nothing else
+        int fi = Array.IndexOf(args, "--allow-frame-counting");
+        if (fi >= 0 && fi + 1 < args.Length) return Services.FrameCounter.AddToGroup(args[fi + 1]);
         if (args.Contains("--restore-banners")) { Services.WindowsBanners.RestoreJournal(new Services.RegistryBanners(), Paths.BannerJournal); return 0; }
 
         // The setup wizard: run by IsolaSetup.exe from a temporary copy,

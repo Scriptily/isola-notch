@@ -153,6 +153,10 @@ game by its folder (Steam, Epic, Xbox, Riot and other libraries) or by a
 fullscreen program keeping the graphics card busy. A video fullscreen in
 Chrome or Plex isn't a game, so the island still steps aside for it.
 
+With your permission once (an administrator's OK, the same one the Xbox Game
+Bar's counter asks for), the strip also shows the game's frames a second,
+counted from the frame events Windows itself records for DirectX games.
+
 The strip is a separate small window. Nothing is injected into the game, so
 anti-cheat and the NVIDIA, Steam or Ubisoft overlays aren't touched. It takes
 no clicks and redraws once a second, and screen recordings and screenshots
@@ -421,6 +425,14 @@ Settings -> Notifications -> Hide Windows' own popups.
 
 It also adds a sign-in task and a Run entry while "Start with Windows" is on.
 The uninstaller removes all of it and restores anything still in the journal.
+
+If you press Allow next to "Frames per second" (Settings -> Live Activities ->
+Games), Windows asks for an administrator's OK and adds your account to its
+Performance Log Users group, so Isola can read the frame events Windows
+records (the Xbox Game Bar's counter asks for the same). Isola never changes
+it otherwise, and uninstalling doesn't remove you from the group, since other
+tools may rely on it. Remove it in Computer Management -> Local Users and
+Groups if you want to.
 
 The Microsoft Store version doesn't change Windows' notification settings (the
 Store doesn't allow it). Its Settings link to Windows' own page instead, where

@@ -182,7 +182,7 @@ public sealed unsafe partial class App
         svc.Timer.Load();
 
         // the game strip: the counters read on a worker, once a second, only while needed
-        svc.Perf = new PerfService(new RealPerf(), background: true);
+        svc.Perf = new PerfService(new RealPerf(), background: true) { FramesNow = () => games.Game != 0 ? FrameCounter.Rate(games.Game) : double.NaN };
         svc.Perf.Sampled += () => { LookForGame(); if (island.StripOn) host.RequestFrame(); };
         island.ShowcaseStrip = () => { stripByKey = true; LookForGame(); };
 
@@ -663,6 +663,7 @@ public sealed unsafe partial class App
     // ---- the game strip ----------------------------------------------------------------------------------------
 
     readonly GameDetector games = new();
+    uint framesTriedFor;
     /// <summary>The strip's key: true shows it anywhere, false hides it for this game; null follows the setting.</summary>
     bool? stripByKey;
     uint stripKeyGame;
@@ -690,6 +691,9 @@ public sealed unsafe partial class App
         bool inGame = games.Game != 0;
         bool on = stripByKey ?? (cfg.GameStrip && inGame);
         island.SetStrip(on, on && inGame, inGame ? games.GameName : "");
+        // frames are counted only while the strip is over a game; a refusal (not allowed yet) is tried once a game
+        if (on && inGame) { if (!FrameCounter.Running && framesTriedFor != games.Game) { framesTriedFor = games.Game; FrameCounter.Start(); } }
+        else { framesTriedFor = 0; if (FrameCounter.Running) FrameCounter.Stop(); }
         host.ExcludeFromCapture(on && inGame && !cfg.StripInCaptures);
         bool sample = on || (cfg.GameStrip && (fs || pid != 0 && games.Watching));
         if (sample && !svc.Perf.Running) svc.Perf.Start();
@@ -1295,6 +1299,7 @@ public sealed unsafe partial class App
     void Shutdown()
     {
         Log.I("app", "shutting down");
+        FrameCounter.Stop();
         ducker?.RestoreAll("quitting");
         banners?.Restore("quitting");
         foreach (var h in hooks) Win32.UnhookWinEvent(h);

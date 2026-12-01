@@ -106,6 +106,21 @@ public static partial class Scenarios
         True(!i2.StripInGame, "not over a game");
     }
 
+    [Scenario("frames are counted per program and read as a rate since the last read, which starts the count again")]
+    public static void FramesCounted()
+    {
+        var t = new FrameTally();
+        t.Reset(100);
+        for (int i = 0; i < 144; i++) t.Add(7);
+        for (int i = 0; i < 30; i++) t.Add(9);
+        Eq(144.0, t.Rate(7, 101), "the game: 144 in a second");
+        Eq(0.0, t.Rate(7, 102), "nothing since: 0, the count started again");
+        for (int i = 0; i < 120; i++) t.Add(7);
+        Eq(60.0, t.Rate(7, 104), "120 over two seconds: 60");
+        True(double.IsNaN(t.Rate(7, 104.01)), "read twice at once: no rate, not a wild one");
+        True(double.IsNaN(FrameCounter.Running ? 0 : FrameCounter.Rate(7)), "not counting: unknown, so the strip has no FPS column");
+    }
+
     [Scenario("the strip keeps a minute of each number, the frames come from the frame counter, and its numbers read plainly")]
     public static void StripNumbers()
     {

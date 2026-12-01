@@ -1,0 +1,234 @@
+using System.Runtime.InteropServices;
+using Isola.App;
+
+namespace Isola.Services;
+
+/// <summary>
+/// Counts each program's frames from the events Windows records as it shows them (DXGI's and Direct3D 9's
+/// "present" events, the ones PresentMon and the Xbox Game Bar count). Nothing is injected into the game and
+/// nothing hooks it: anti-cheat sees no difference. Most DirectX games are covered; Vulkan and OpenGL games that
+/// don't present through DXGI aren't.
+///
+/// Reading those events needs the account to be in Windows' "Performance Log Users" group (or Isola to run as
+/// administrator, which it doesn't). <see cref="Allow"/> adds it once, after one administrator prompt, the same
+/// permission the Game Bar's counter asks for; it applies from the next sign-in. Without it, the strip simply
+/// has no FPS column.
+/// </summary>
+public static unsafe partial class FrameCounter
+{
+    const string Session = "Isola Frames";
+    static readonly Guid Dxgi = new("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9"), D3D9 = new("783ACA0A-790E-4D7F-8451-AA850511C6B9");
+    const ushort DxgiPresentStart = 42, D3D9PresentStart = 1;
+
+    static ulong session, trace = ulong.MaxValue;
+    static Thread reader;
+    /// <summary>Counting now.</summary>
+    public static bool Running { get; private set; }
+    /// <summary>The last start was refused: the account isn't allowed to read these events yet.</summary>
+    public static bool Denied { get; private set; }
+
+    internal static readonly FrameTally Tally = new();
+
+    /// <summary>Starts counting (once a game is in front). False when not allowed or it failed; never throws.</summary>
+    public static bool Start()
+    {
+        if (Running) return true;
+        try
+        {
+            StopSession();   // one left behind by a run that didn't end cleanly
+            int size = 120 + 2 * (Session.Length + 1);
+            byte* p = stackalloc byte[size];
+            Props(p, size);
+            ulong h;
+            uint r = StartTraceW(&h, Session, p);
+            if (r == 5) { Denied = true; Log.I("frames", "not allowed to read frame events (Performance Log Users)"); return false; }
+            if (r != 0) { Log.W("frames", $"couldn't start counting frames ({r})"); return false; }
+            Denied = false;
+            session = h;
+            Enable(Dxgi, DxgiPresentStart);
+            Enable(D3D9, D3D9PresentStart);
+            var lf = stackalloc byte[448];
+            fixed (char* name = Session)
+            {
+                *(char**)(lf + 8) = name;                                                       // LoggerName
+                *(uint*)(lf + 28) = 0x100 | 0x10000000;                                         // real time, event records
+                *(delegate* unmanaged<nint, void>*)(lf + 424) = &OnEvent;                       // EventRecordCallback
+                trace = OpenTraceW(lf);
+            }
+            if (trace == ulong.MaxValue) { Log.W("frames", "couldn't open the frame events"); StopSession(); return false; }
+            Running = true;
+            Tally.Reset(Environment.TickCount64 / 1000.0);
+            reader = new Thread(() =>
+            {
+                ulong t = trace;
+                try { ProcessTrace(&t, 1, 0, 0); } catch { }
+                Running = false;
+            }) { IsBackground = true, Name = "frame events" };
+            reader.Start();
+            Log.I("frames", "counting frames");
+            return true;
+        }
+        catch (Exception ex) { Log.W("frames", "counting frames failed: " + ex.Message); return false; }
+    }
+
+    /// <summary>Stops counting (no game in front, or Isola closing): the session goes, nothing is left running.</summary>
+    public static void Stop()
+    {
+        if (!Running && session == 0) return;
+        try
+        {
+            if (trace != ulong.MaxValue) { CloseTrace(trace); trace = ulong.MaxValue; }
+            StopSession();
+        }
+        catch { }
+        Running = false; session = 0;
+        Log.D("frames", "stopped counting frames");
+    }
+
+    /// <summary>The program's frames a second since the last time it was asked (NaN when not counting).</summary>
+    public static double Rate(uint pid) => Running ? Tally.Rate(pid, Environment.TickCount64 / 1000.0) : double.NaN;
+
+    static void StopSession()
+    {
+        int size = 120 + 2 * (Session.Length + 1);
+        byte* p = stackalloc byte[size];
+        Props(p, size);
+        ControlTraceW(0, Session, p, 1 /*stop*/);
+    }
+
+    /// <summary>EVENT_TRACE_PROPERTIES for a real-time session that flushes every second.</summary>
+    static void Props(byte* p, int size)
+    {
+        new Span<byte>(p, size).Clear();
+        *(uint*)(p + 0) = (uint)size;          // Wnode.BufferSize
+        *(uint*)(p + 40) = 1;                  // Wnode.ClientContext: the performance counter's clock
+        *(uint*)(p + 44) = 0x00020000;         // Wnode.Flags: WNODE_FLAG_TRACED_GUID
+        *(uint*)(p + 48) = 64;                 // BufferSize, KB
+        *(uint*)(p + 52) = 4;                  // MinimumBuffers
+        *(uint*)(p + 56) = 16;                 // MaximumBuffers
+        *(uint*)(p + 64) = 0x100;              // LogFileMode: real time
+        *(uint*)(p + 68) = 1;                  // FlushTimer, s
+        *(uint*)(p + 116) = 120;               // LoggerNameOffset
+    }
+
+    /// <summary>Turns a provider on for just its present event (filtered by Windows, so the rest cost nothing).</summary>
+    static void Enable(Guid provider, ushort eventId)
+    {
+        byte* ids = stackalloc byte[8];
+        ids[0] = 1; ids[1] = 0; *(ushort*)(ids + 2) = 1; *(ushort*)(ids + 4) = eventId;   // EVENT_FILTER_EVENT_ID: in, one id
+        byte* desc = stackalloc byte[16];
+        *(ulong*)desc = (ulong)ids; *(uint*)(desc + 8) = 6; *(uint*)(desc + 12) = 0x80000200;   // EVENT_FILTER_TYPE_EVENT_ID
+        byte* par = stackalloc byte[48];
+        new Span<byte>(par, 48).Clear();
+        *(uint*)par = 2;                        // ENABLE_TRACE_PARAMETERS_VERSION_2
+        *(byte**)(par + 32) = desc; *(uint*)(par + 40) = 1;
+        uint r = EnableTraceEx2(session, &provider, 1, 4, 0, 0, 0, par);
+        // an older Windows without the filter: every event of the provider, counted the same way
+        if (r != 0) EnableTraceEx2(session, &provider, 1, 4, 0, 0, 0, null);
+    }
+
+    [UnmanagedCallersOnly]
+    static void OnEvent(nint rec)
+    {
+        byte* e = (byte*)rec;
+        uint pid = *(uint*)(e + 12);
+        ushort id = *(ushort*)(e + 40);
+        var provider = *(Guid*)(e + 24);
+        if ((id == DxgiPresentStart && provider == Dxgi) || (id == D3D9PresentStart && provider == D3D9)) Tally.Add(pid);
+    }
+
+    // ---- the permission --------------------------------------------------------------------------------------
+
+    /// <summary>Whether the account is in Performance Log Users now (as Windows' accounts record it; it applies from the next sign-in).</summary>
+    public static bool Allowed()
+    {
+        try
+        {
+            if (NetUserGetLocalGroups(null, Environment.UserName, 0, 1 /*LG_INCLUDE_INDIRECT*/, out nint buf, uint.MaxValue, out uint n, out _) != 0) return false;
+            try
+            {
+                string group = GroupName();
+                for (int i = 0; i < n; i++)
+                    if (string.Equals(Marshal.PtrToStringUni(*(nint*)(buf + i * IntPtr.Size)), group, StringComparison.OrdinalIgnoreCase)) return true;
+                return false;
+            }
+            finally { NetApiBufferFree(buf); }
+        }
+        catch { return false; }
+    }
+
+    static bool allowedCache; static double allowedAt = double.NegativeInfinity;
+    /// <summary><see cref="Allowed"/>, looked up at most every few seconds (Settings asks on every frame it draws).</summary>
+    public static bool AllowedNow
+    {
+        get
+        {
+            double now = Environment.TickCount64 / 1000.0;
+            if (now - allowedAt > 3) { allowedCache = Allowed(); allowedAt = now; }
+            return allowedCache;
+        }
+    }
+
+    /// <summary>Asks once (Windows' administrator prompt) to add this account to Performance Log Users.</summary>
+    public static bool Allow() => Native.Win32.ShellExecute(Environment.ProcessPath, "--allow-frame-counting " + Environment.UserDomainName + "\\" + Environment.UserName, "runas");
+
+    /// <summary>Run elevated by <see cref="Allow"/>: adds the account to the group. 0 when done (or it was already in).</summary>
+    public static int AddToGroup(string account)
+    {
+        string group = GroupName();
+        if (group == null) return 2;
+        fixed (char* a = account)
+        {
+            nint name = (nint)a;
+            uint r = NetLocalGroupAddMembers(null, group, 3, &name, 1);
+            return r is 0 or 1378 /*already a member*/ ? 0 : (int)r;
+        }
+    }
+
+    /// <summary>The group's name in this Windows' language, from its fixed identity (S-1-5-32-559).</summary>
+    static string GroupName()
+    {
+        byte* sid = stackalloc byte[16];
+        sid[0] = 1; sid[1] = 2; sid[7] = 5;                         // revision 1, two parts, NT authority
+        *(uint*)(sid + 8) = 32; *(uint*)(sid + 12) = 559;           // builtin, Performance Log Users
+        char* name = stackalloc char[256]; char* dom = stackalloc char[256];
+        uint nl = 256, dl = 256;
+        return LookupAccountSidW(null, sid, name, &nl, dom, &dl, out _) ? new string(name) : null;
+    }
+
+    [LibraryImport("advapi32.dll", StringMarshalling = StringMarshalling.Utf16)] private static partial uint StartTraceW(ulong* handle, string name, byte* props);
+    [LibraryImport("advapi32.dll", StringMarshalling = StringMarshalling.Utf16)] private static partial uint ControlTraceW(ulong handle, string name, byte* props, uint code);
+    [LibraryImport("advapi32.dll")] private static partial uint EnableTraceEx2(ulong handle, Guid* provider, uint code, byte level, ulong any, ulong all, uint timeout, byte* parameters);
+    [LibraryImport("advapi32.dll")] private static partial ulong OpenTraceW(byte* logfile);
+    [LibraryImport("advapi32.dll")] private static partial uint ProcessTrace(ulong* handles, uint count, nint start, nint end);
+    [LibraryImport("advapi32.dll")] private static partial uint CloseTrace(ulong handle);
+    [LibraryImport("netapi32.dll", StringMarshalling = StringMarshalling.Utf16)] private static partial uint NetUserGetLocalGroups(string server, string user, uint level, uint flags, out nint buf, uint max, out uint read, out uint total);
+    [LibraryImport("netapi32.dll", StringMarshalling = StringMarshalling.Utf16)] private static partial uint NetLocalGroupAddMembers(string server, string group, uint level, nint* members, uint count);
+    [LibraryImport("netapi32.dll")] private static partial uint NetApiBufferFree(nint buf);
+    [LibraryImport("advapi32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool LookupAccountSidW(char* system, byte* sid, char* name, uint* nameLen, char* domain, uint* domainLen, out int use);
+}
+
+/// <summary>Frames counted per program between reads (the event thread adds, the strip reads once a second).</summary>
+public sealed class FrameTally
+{
+    readonly Dictionary<uint, int> counts = new();
+    double since;
+
+    /// <summary>Every program's count so far, without starting again (the probe).</summary>
+    public Dictionary<uint, int> Peek() { lock (counts) return new(counts); }
+
+    public void Reset(double now) { lock (counts) { counts.Clear(); since = now; } }
+    public void Add(uint pid) { lock (counts) counts[pid] = counts.GetValueOrDefault(pid) + 1; }
+
+    /// <summary>The program's frames a second since the last read; every count starts again.</summary>
+    public double Rate(uint pid, double now)
+    {
+        lock (counts)
+        {
+            double span = now - since;
+            int n = counts.GetValueOrDefault(pid);
+            counts.Clear(); since = now;
+            return span <= 0.05 ? double.NaN : n / span;
+        }
+    }
+}
