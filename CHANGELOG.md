@@ -11,6 +11,10 @@ release notes.
 
 ### Changed
 
+- A new install starts as the notch, which blends into the top edge of the
+  screen, instead of the floating pill. Settings -> Appearance switches it,
+  and anyone who already chose the pill keeps it.
+- The tray icon's menu follows Windows' dark mode, like Windows' own menus.
 - Settings and the setup wizard draw their title bar in the same glass as
   the rest of the window. Windows' own title bar was lighter, so over
   something bright it glowed above a tinted window. The minimize, maximize
@@ -19,6 +23,9 @@ release notes.
 
 ### Fixed
 
+- Escape, pressed to close search, also reached the window behind the
+  island: a video fullscreen on another screen left fullscreen. The window
+  behind now gets the keyboard back only once Escape (or Enter) is let go.
 - Settings looked like a different window when maximized: its tint was much
   heavier there. It's now the same glass at any size.
 - Settings maximized over a browser playing a video showed flat grey glass.

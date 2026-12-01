@@ -143,7 +143,7 @@ public static partial class Scenarios
     [Scenario("a HUD while hidden slides back up with its content, instead of vanishing")]
     public static void HudWhileHiddenSlidesBack()
     {
-        var (isl, host, clock) = NewIsland();
+        var (isl, host, clock) = NewIsland(new Config { Style = "pill" });   // the pill slides; the notch retracts (below)
         isl.SetMode(Mode.Hidden, "test"); clock.Advance(1, isl);
         isl.Hud(HudKind.CapsLock, 1);
         clock.Advance(0.6, isl);
@@ -156,6 +156,24 @@ public static partial class Scenarios
         True(isl.CurrentPage?.Key?.StartsWith("hud") == true, $"keeps the HUD content while sliding (the old code dropped it at once): page {isl.CurrentPage?.Key}");
         True(isl.Presence > 0.95, $"stays opaque while sliding (the old code faded it out): {isl.Presence:0.00}");
         True(isl.Shape.Bottom > shown * 0.2, "is still on its way up 0.1 s after the switch");
+        clock.Advance(1.5, isl);
+        True(isl.Shape.Bottom <= 0.5, $"ends fully above the screen edge: bottom {isl.Shape.Bottom:0.0}");
+    }
+
+    [Scenario("the notch, hidden, shows a HUD and retracts with it, content and all, until it's fully above the screen")]
+    public static void HudWhileHiddenRetractsNotch()
+    {
+        var (isl, host, clock) = NewIsland(new Config { Style = "notch" });
+        isl.SetMode(Mode.Hidden, "test"); clock.Advance(1, isl);
+        isl.Hud(HudKind.CapsLock, 1);
+        clock.Advance(0.6, isl);
+        Eq(Mode.Hud, isl.Mode, "HUD shows from hidden");
+        double t = 0;
+        while (isl.Mode == Mode.Hud && t < 3) { clock.Advance(1 / 60.0, isl); t += 1 / 60.0; }
+        Eq(Mode.Hidden, isl.Mode, "back to hidden");
+        clock.Advance(0.05, isl);
+        True(isl.CurrentPage?.Key?.StartsWith("hud") == true, $"keeps the HUD content while it goes: page {isl.CurrentPage?.Key}");
+        True(isl.Presence > 0.95, $"stays opaque while it goes: {isl.Presence:0.00}");
         clock.Advance(1.5, isl);
         True(isl.Shape.Bottom <= 0.5, $"ends fully above the screen edge: bottom {isl.Shape.Bottom:0.0}");
     }

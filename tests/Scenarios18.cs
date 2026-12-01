@@ -172,10 +172,10 @@ public static partial class Scenarios
     [Scenario("the clock face has room for the date and the weather beside the time; the eyes keep their small pill")]
     public static void ClockFaceIsWider()
     {
-        var (isl, _, clock) = NewIsland(new Config { IdleFace = "clock" });
+        var (isl, _, clock) = NewIsland(new Config { IdleFace = "clock", Style = "pill" });
         clock.Advance(1, isl);
         True(isl.TargetWidth >= IdlePage.ClockW - 0.5, $"wide enough ({isl.TargetWidth:0})");
-        var (eyes, _, c2) = NewIsland(new Config { IdleFace = "eyes" });
+        var (eyes, _, c2) = NewIsland(new Config { IdleFace = "eyes", Style = "pill" });
         c2.Advance(1, eyes);
         True(eyes.TargetWidth < 200, $"the eyes stay small ({eyes.TargetWidth:0})");
     }

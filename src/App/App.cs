@@ -55,11 +55,16 @@ public sealed unsafe partial class App
 
     public App(string[] a) { args = a; current = this; }
 
+    [LibraryImport("uxtheme.dll", EntryPoint = "#135")] private static partial int SetPreferredAppMode(int mode);
+    [LibraryImport("uxtheme.dll", EntryPoint = "#136")] private static partial void FlushMenuThemes();
+
     public int Run()
     {
         cfg = Config.Load(Paths.Config);
         Log.MinLevel = cfg.VerboseLog ? LogLevel.Debug : LogLevel.Info;
         Log.I("app", $"Isola {typeof(App).Assembly.GetName().Version} starting · home {Paths.Home} · {Environment.OSVersion.VersionString} · .NET {Environment.Version}");
+        // menus (the tray's) follow Windows' dark mode, as Windows' own do; they were always light
+        try { SetPreferredAppMode(1 /*AllowDark*/); FlushMenuThemes(); } catch { }
         if (cfg.LoadError != null) Log.W("config", "config file was unreadable, running on defaults (kept as .broken): " + cfg.LoadError);
         // Write it back normalized, so every setting (including ones added in a
         // newer version) is present in the file to read and hand-edit.
@@ -103,6 +108,8 @@ public sealed unsafe partial class App
         EvaluateFullscreen("startup");
 
         island.Start();
+        // the computer, in the detailed log, for diagnosing (off the UI thread: it reads DXGI and the registry)
+        if (cfg.VerboseLog) ThreadPool.QueueUserWorkItem(_ => { try { Log.D("app", "\n" + SystemDetails()); } catch (Exception ex) { Log.W("app", "couldn't describe the computer: " + ex.Message); } });
         // --settings [section]: open Settings at start (a shortcut, or for screenshots)
         int si = Array.IndexOf(args, "--settings");
         if (si >= 0) { string sec = si + 1 < args.Length && !args[si + 1].StartsWith("--") ? args[si + 1] : null; Ui.After(1.5, () => host.OpenSettings(sec)); }

@@ -257,9 +257,9 @@ public static partial class Scenarios
     {
         string dir = Path.Combine(Path.GetTempPath(), "di-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
         string f = Path.Combine(dir, "c.json");
-        File.WriteAllText(f, "{ \"Style\": \"notch\", oops }");
+        File.WriteAllText(f, "{ \"Style\": \"pill\", oops }");
         var c = Config.Load(f);
-        True(c.LoadError != null, "error reported"); Eq("pill", c.Style, "defaults used"); True(File.Exists(f + ".broken"), "broken file kept");
+        True(c.LoadError != null, "error reported"); Eq("notch", c.Style, "defaults used"); True(File.Exists(f + ".broken"), "broken file kept");
         File.WriteAllText(f, "{ \"Style\": \"notch\", \"Scale\": 9, \"AutoHideMinutes\": -4, \"FutureKey\": 1, // comment\n }");
         c = Config.Load(f);
         Eq(null, c.LoadError, "comments + unknown keys fine"); Eq("notch", c.Style, "style"); Eq(1.6, c.Scale, "scale clamped"); Eq(0.0, c.AutoHideMinutes, "negative clamped");

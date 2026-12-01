@@ -162,6 +162,7 @@ public sealed unsafe partial class Host : IIslandHost
         keyboard = on;
         if (on)
         {
+            focusReturn.Cancel();   // taken again before the last keys were let go: nothing goes back
             // drop NOACTIVATE so the window can hold the keyboard, then take it
             var fg = Win32.GetForegroundWindow();
             if (fg != Input) prevForeground = fg;
@@ -175,11 +176,16 @@ public sealed unsafe partial class Host : IIslandHost
         else
         {
             Win32.SetWindowLongPtr(Input, Win32.GWL_EXSTYLE, (nint)origEx);
-            // give focus back to whatever had it, so typing carries on where it was
-            if (Win32.GetForegroundWindow() == Input && prevForeground != 0 && Win32.IsWindow(prevForeground)) Win32.SetForegroundWindow(prevForeground);
-            prevForeground = 0;
+            // give focus back to whatever had it, so typing carries on where it was: once Escape and Enter are let
+            // go, or the window behind gets the rest of the press that closed the island (FocusReturn)
+            focusReturn.When(() =>
+            {
+                if (Win32.GetForegroundWindow() == Input && prevForeground != 0 && Win32.IsWindow(prevForeground)) Win32.SetForegroundWindow(prevForeground);
+                prevForeground = 0;
+            });
         }
     }
+    readonly FocusReturn focusReturn = new(() => Win32.GetAsyncKeyState(0x1B) < 0 || Win32.GetAsyncKeyState(0x0D) < 0);
     public nint prevForeground;
 
     /// <summary>

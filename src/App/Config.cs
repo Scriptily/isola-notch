@@ -13,7 +13,7 @@ namespace Isola.App;
 public sealed class Config
 {
     // ---- look -------------------------------------------------------------
-    public string Style { get; set; } = "pill";            // "pill" (a floating island) or "notch" (blends into the top edge)
+    public string Style { get; set; } = "notch";           // "notch" (blends into the top edge) or "pill" (a floating island)
     public string IdleFace { get; set; } = "eyes";         // "eyes", "clock" or "none"
     public bool EyesFollowCursor { get; set; } = true;
     public bool Glow { get; set; } = true;                 // colorful rim along the island's lower edge
@@ -202,7 +202,7 @@ public sealed class Config
             if (RevealZoneWidth == 420) RevealZoneWidth = 200;
             Revision = 1;
         }
-        Style = Style is "notch" ? "notch" : "pill";
+        Style = Style is "pill" ? "pill" : "notch";
         IdleFace = IdleFace is "clock" or "none" ? IdleFace : "eyes";
         SoundsWhilePlaying = SoundsWhilePlaying is "quiet" or "mute" ? SoundsWhilePlaying : "full";
         GlowIntensity = Math.Clamp(double.IsFinite(GlowIntensity) ? GlowIntensity : 0.75, 0, 1);
