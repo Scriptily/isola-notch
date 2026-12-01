@@ -49,6 +49,10 @@ release notes.
   Windows, and the paused tab inherited the closed one's end. Now a session
   that takes another's place starts fresh, and Isola follows its changes
   (it had kept listening to the closed tab).
+- A video that finished stayed on the island with its check for a minute
+  even after you closed its tab, opened another page or quit the browser. It
+  now goes as soon as it's closed. A video whose site closes it the moment it
+  ends (YouTube does) still shows the check for its minute.
 - Escape, pressed to close search, also reached the window behind the
   island: a video fullscreen on another screen left fullscreen. The window
   behind now gets the keyboard back only once Escape (or Enter) is let go.

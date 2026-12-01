@@ -251,4 +251,25 @@ public static partial class Scenarios
         ms3.Close(v3.SessionId);
         Eq(null, ms3.Current, "closed part way: gone");
     }
+
+    [Scenario("a video that ended, its check showing, then closed (the tab, another page, the browser): it goes at once, not a minute later")]
+    public static void EndedThenClosedGoesAtOnce()
+    {
+        var video = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Playing = true, Duration = 600, IsVideo = true };
+        var (ms, clock) = EndRig(video);
+        PauseAt(ms, video, 599.5);
+        Eq("Chrome", ms.Current?.AppName, "ended: the check shows");
+        True(video.Ended, "ended");
+        clock.Advance(12);
+        ms.Close(video.SessionId);
+        Eq(null, ms.Current, "closed after you saw it end: gone at once");
+
+        // closing just as it ends is the app tidying up (YouTube): the check stays its minute
+        var v2 = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "Another", Playing = true, Duration = 300, IsVideo = true };
+        var (ms2, clock2) = EndRig(v2);
+        PauseAt(ms2, v2, 299.5);
+        clock2.Advance(MediaService.ClosesWithItsEnd - 1);
+        ms2.Close(v2.SessionId);
+        Eq("Chrome", ms2.Current?.AppName, "closed as it ended: the check stays");
+    }
 }

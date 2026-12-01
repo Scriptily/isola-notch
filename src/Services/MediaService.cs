@@ -122,7 +122,7 @@ public sealed partial class MediaService : IMediaSourceEx
     internal void Track(MediaInfo i) { infos[i.SessionId] = i; Choose(); }
 
     /// <summary>Tests: a session closed, as Windows reports it.</summary>
-    internal void Close(string id) { infos.Remove(id); Choose(); }
+    internal void Close(string id) { if (infos.Remove(id, out var m)) Closed(m); Choose(); }
 
     /// <summary>Tests: the quarter-second watch that StartAsync starts.</summary>
     internal void StartWatching() { Ui.Cancel(ref heardTimer); WatchHeard(); }
@@ -299,6 +299,7 @@ public sealed partial class MediaService : IMediaSourceEx
             // A site's preview opens and closes a session every few hundred ms;
             // without this every one left three event subscriptions behind.
             if (unhook.Remove(gone, out var off)) { try { off(); } catch { } }
+            if (infos.TryGetValue(gone, out var closed)) Closed(closed);
             sessions.Remove(gone); infos.Remove(gone); pacers.Remove(gone); timelineStart.Remove(gone); sessionIdentity.Remove(gone);
             if (pinned == gone) pinned = null;
             Log.I("media", $"session closed: {gone}");
@@ -444,6 +445,21 @@ public sealed partial class MediaService : IMediaSourceEx
 
     /// <summary>What ended on the island, kept on it for a minute even once its session closes.</summary>
     MediaInfo endedShown;
+
+    /// <summary>A session that closes this soon after its media ended closed because it ended (YouTube does).</summary>
+    internal const double ClosesWithItsEnd = 5;
+
+    /// <summary>
+    /// A session closed. Media that ended and was then closed (the tab shut, another page opened, the browser quit)
+    /// goes at once instead of waiting out its minute with the check. A session closing as its media ends is the app
+    /// tidying up (a YouTube tab does), and the check still shows for its minute, as before.
+    /// </summary>
+    void Closed(MediaInfo m)
+    {
+        if (!ReferenceEquals(endedShown, m) || double.IsNaN(m.EndedAt) || clock.Now - m.EndedAt < ClosesWithItsEnd) return;
+        endedShown = null;
+        Log.D("media", $"{m.AppName}'s ended media was closed: it goes now");
+    }
 
     /// <summary>
     /// Whether the island keeps showing what just ended instead of <paramref name="pick"/>: for a minute, unless
