@@ -25,6 +25,8 @@ public sealed unsafe partial class App
     readonly Canvas canvas = new();
     readonly Hub svc = new();
     DisplayWatcher displays;
+    /// <summary>The computer, as feedback with the log attached describes it (SystemInfo).</summary>
+    internal string SystemDetails() => SystemInfo.Describe(displays?.Paths, displays?.Monitors);
     FullscreenDetector fullscreen;
     readonly IClock clock = Ui.Clock;
     bool quit;
@@ -288,12 +290,14 @@ public sealed unsafe partial class App
         // it and its watcher killed): put them back before anything else
         WindowsBanners.RestoreJournal(new RegistryBanners(), Paths.BannerJournal);
         banners = new WindowsBanners(new RegistryBanners(), Paths.BannerJournal) { Exempt = a => WindowsBanners.DefaultExempt(a) || bannerExempt.Contains(a) };
+        foreach (var app in cfg.LiveNotificationApps) bannerExempt.Add(app);   // their banners stay Windows' (OnNotification)
         Ui.After(1.0, BannerTick);
         // the watcher runs always: it also brings the island back after a crash
         Ui.After(2.0, StartBannerGuard);
 
         svc.Notifications = new NotificationFeed(clock);
         svc.Notifications.Arrived += OnNotification;
+        ToastActions.WarmShortcuts();   // which apps take a notification's click through a handler on their shortcut
         // gone from Windows (dismissed there, or the call ended): gone from the island too, queued or showing
         svc.Notifications.Removed += n => island.DismissAlert((n.IsCall ? "call:" : "notif:") + n.Id);
         island.OpenNotificationCenter = () => Win32.ShellExecute("ms-actioncenter:");
@@ -412,22 +416,50 @@ public sealed unsafe partial class App
             foreach (var key in BannerKeys(n)) { bannerExempt.Add(key); banners?.Release(key); }
             return;
         }
+        // An app whose notifications only it can act on, while it waits (Git's updater gives its Yes and No 15 s):
+        // nothing passed on from the island would reach it, so its banners stay Windows' own, where a click does.
+        // Its first one was already off Windows' screen: it shows here, and a click opens the notification center.
+        // (only once the Start menu's shortcuts are read: before, Chrome's handler, on its shortcut, isn't known yet)
+        bool live = ToastActions.Ready && ToastActions.LiveOnly(n.Toast, n.AppId, n.Toast != null ? ToastActions.ActivatorFor(n.AppId) : null);
+        if (live && !string.IsNullOrEmpty(n.AppId))
+        {
+            if (banners is { Active: true } && cfg.LiveNotificationApps.Contains(n.AppId, StringComparer.OrdinalIgnoreCase)) return;   // Windows shows it
+            if (!cfg.LiveNotificationApps.Contains(n.AppId, StringComparer.OrdinalIgnoreCase))
+            {
+                cfg.LiveNotificationApps.Add(n.AppId); SaveConfig();
+                Log.I("toast", $"{n.App}: only the app itself can act on its notifications; its banners stay Windows' own");
+            }
+            bannerExempt.Add(n.AppId); banners?.Release(n.AppId);
+        }
         // an app Windows hadn't seen before has a settings key only now
         if (banners is { Active: true } && BannerKeys(n).Any(k => !bannerExempt.Contains(k))) bannerRescan = true;
         // Phone Link's own notification with no phone app behind it is a text (a relayed app has its name)
         var alert = PhoneLink.Is(n.AppId) && n.Bundle == null && n.Lines.Count >= 2
             ? Alerts.Text(n.Id.ToString(), n.Title, cfg.NotificationPreviews ? n.Body : "", cfg.AlertSeconds)
             : Alerts.Notification(n.Id.ToString(), n.Via.Length > 0 ? $"{n.App} · {n.Via}" : n.App, n.Title, cfg.NotificationPreviews ? n.Body : "", n.Icon, cfg.AlertSeconds);
+        // a click does what Windows' banner would, and its buttons come along (Dismiss, Stop reminders, Yes)
+        alert.Opens = () => ActivateToast(n, null);
+        if (n.Toast != null)
+            foreach (var b in n.Toast.Buttons.Take(Alerts.MaxToastButtons))
+                alert.Actions.Add(new AlertAction { Label = b.Label, Run = () => ActivateToast(n, b), Tint = Col.Hex(0x0a84ff) });
+        alert.ButtonRow = alert.Actions.Count > 0;
         island.Alert(Alerts.OfferCode(alert, OneTimeCode.Find(n.Title, n.Body), cfg.NotificationPreviews, CopyCode));
         // an app's first notification ever: its banner couldn't be turned off beforehand (Windows makes an app's
         // settings only as it first notifies), so Windows showed it too. The island has it (and Recent keeps it):
         // it's taken off Windows' screen, and the app's banners are off from now on.
-        if (banners is { Active: true } && BannerKeys(n).Any(k => banners.WouldShow(k)))
+        // (never one only its app can act on: taking it away is what its app hears as "ignored")
+        if (!live && banners is { Active: true } && BannerKeys(n).Any(k => banners.WouldShow(k)))
         {
             Log.I("banners", $"{n.App}: its first notification showed in Windows too; taken off Windows' screen");
             svc.Notifications.Remove(n.Id);
         }
     }
+
+    /// <summary>A click on a notification (or one of its buttons) does what it would on Windows' own banner.</summary>
+    void ActivateToast(NotificationItem n, ToastButton button) =>
+        ToastActions.Run(n.Toast, button, n.AppId,
+            dismiss: () => svc.Notifications.Remove(n.Id),
+            whenLive: () => Win32.ShellExecute("ms-actioncenter:"));   // the real one is there, and its app may still be waiting
 
     /// <summary>Copies a one-time code, kept out of clipboard history (Isola's and Windows') and cloud sync.</summary>
     void CopyCode(string code)

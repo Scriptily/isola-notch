@@ -98,6 +98,8 @@ public sealed class Alert
     public double Seconds = 5;
     public int Priority;               // 3 = call, 2 = timer (both interrupt anything), 1 = high, 0 = normal
     public List<AlertAction> Actions = new();
+    /// <summary>Its actions are a row of labelled buttons under the text (a Windows notification's own buttons), not icons beside it.</summary>
+    public bool ButtonRow;
     public Action Clicked;
     /// <summary>A click on the notice does this as well as dismissing it (the Store's review page); most notices only go away.</summary>
     public Action Opens;

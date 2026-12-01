@@ -20,6 +20,8 @@ public sealed class NotificationItem
     public List<string> Lines = new();
     /// <summary>Who's calling, when it's a call: the line that isn't "Incoming call".</summary>
     public string Caller = "";
+    /// <summary>What a click on it does, and its buttons, from Windows' notification database (null if unknown).</summary>
+    public ToastInfo Toast;
 }
 
 /// <summary>
@@ -99,6 +101,7 @@ public sealed partial class NotificationFeed
                 }
                 catch { }
                 it.Caller = CallerOf(it) ?? "";
+                it.Toast = ToastActions.Read(n.Id);
                 it.IsCall = it.Caller.Length > 0;
                 // relayed phone apps all share Phone Link's id: their icons are keyed by app
                 string iconKey = it.Bundle != null ? "phone:" + it.Bundle : it.AppId;

@@ -74,6 +74,7 @@
   "DownloadAudioQuality": "best",
   "DownloadSubtitles": false,
   "NotificationMutedApps": [],
+  "LiveNotificationApps": [],
   "Calls": true,
   "AlertSeconds": 5,
   "Weather": true,

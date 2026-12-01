@@ -7,6 +7,34 @@ the number of changes in a release that only fixes and adjusts things, so
 1.4.0 with two fixes is 1.4.2. Each release's section below is also its GitHub
 release notes.
 
+## [Unreleased]
+
+### Added
+
+- Clicking a notification in the island does what clicking Windows' own banner
+  would: the chat, the download or the update it's about opens. Isola reads
+  what the click does from Windows' notification database on your computer,
+  then opens the link, calls the app's own handler the way Windows does, or
+  starts the Store app. Before, a click only closed the notice.
+- A notification's own buttons show in a row under its text and work as they
+  do on Windows' banner ("Stop reminders" on a Windows Security reminder,
+  "Dismiss", an app's "Reply" or "Open"). Windows' Snooze isn't offered, since
+  nothing outside Windows can bring another app's notification back later.
+- Feedback with the log attached starts with the computer's specs: the
+  Windows version, the maker and model, the processor, graphics, memory,
+  drives, the screens (resolution, refresh rate, scaling, HDR) and power. No
+  names or folders are in it, and it goes through the same redaction as the
+  log.
+
+### Changed
+
+- An app whose notifications only it can act on keeps Windows' own banner.
+  Git's updater shows its "install the update?" question for 15 seconds and
+  waits for a click on that banner; with the banner hidden and its first
+  notification taken off Windows' screen, the update was never offered.
+  Isola now notices such apps, leaves their banners alone, and a click on
+  one in the island opens the notification center, where the real one is.
+
 ## [1.9.0] - 2026-11-29
 
 ### Added

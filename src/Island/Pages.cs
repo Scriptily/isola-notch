@@ -877,7 +877,7 @@ public sealed class PeekPage : Page
 // Alerts
 // ============================================================================
 
-public sealed class AlertPage : Page
+public sealed partial class AlertPage : Page
 {
     public override string Key => "alert:" + (cur?.Key ?? "") + ":" + (cur?.Created ?? 0);
     Alert cur;
@@ -887,6 +887,8 @@ public sealed class AlertPage : Page
         if (cur == null) return (300, 40, 20);
         if (cur.Kind == "call") return (440, 80, 40);
         if (cur.Batteries.Count > 0) return (400, 70, 35);
+        // a notification's own buttons: a row under the text, as on Windows' banner
+        if (cur.ButtonRow) return (440, (string.IsNullOrEmpty(cur.Detail) ? 62 : 70 + 16 * DetailLines(cur.Detail)) + RowH, 32);
         if (!string.IsNullOrEmpty(cur.Detail)) return (440, 70 + 16 * DetailLines(cur.Detail, cur.Actions.Count), 32);
         return (Math.Clamp(140 + Math.Max(TextW(cur.Title, 14), TextW(cur.Subtitle, 12)), 290, 440), 62, 31);
     }
@@ -896,6 +898,8 @@ public sealed class AlertPage : Page
     // is sized before it is drawn, so the line count is estimated from the
     // text's length at the width it gets; the text itself wraps exactly.
     internal const float DetailWidth = 340;
+    /// <summary>The row a notification's own buttons take under its text: 32 DIP buttons, 14 from the bottom edge.</summary>
+    internal const float RowH = 44;
     // each action button to the right of the text takes 54 DIP of its width
     // Once drawn, the wrapped text's real line count is known and the popup re-sizes to it: the estimate counted
     // two lines for a text that wrapped to three, and its last line (the code) was cut off. More than
@@ -912,6 +916,9 @@ public sealed class AlertPage : Page
     {
         var al = cur ?? isl.CurrentAlert;   // its own notice: fading out, it keeps showing the old one
         if (al == null) return;
+        // the buttons' row along the bottom; the rest sits above it
+        var full = a;
+        if (al.ButtonRow) a = new Box(a.X, a.Y, a.W, a.H - RowH + 6);
         float bump = isl.Ux.Anim("alertbump", 0, SpringSpec.Wobbly);
         float iconS = al.Kind == "call" ? 48 : 40;
         var ib = new Box(a.X + 13, a.CY - iconS / 2, iconS, iconS).Scale(1 + 0.15f * bump);
@@ -943,7 +950,8 @@ public sealed class AlertPage : Page
             }
             right = rx + 16;
         }
-        if (al.Actions.Count > 0)
+        if (al.ButtonRow) DrawButtonRow(isl, c, ux, al, new Box(full.X + 13, full.Bottom - 14 - 32, full.W - 27, 32), t);
+        else if (al.Actions.Count > 0)
         {
             float bx = right - 22;
             for (int i = al.Actions.Count - 1; i >= 0; i--)
@@ -954,7 +962,7 @@ public sealed class AlertPage : Page
             }
             right = bx + 22;
         }
-        int dl = al.Kind == "call" ? 0 : DetailLines(al.Detail, al.Actions.Count);
+        int dl = al.Kind == "call" ? 0 : DetailLines(al.Detail, al.ButtonRow ? 0 : al.Actions.Count);
         float textH = 37 + (dl > 0 ? 16 * dl + 2 : 0);
         float ty = a.CY - textH / 2;
         // Text runs to 16 DIP from the edge when nothing sits to its right, about
@@ -964,11 +972,38 @@ public sealed class AlertPage : Page
         c.Marquee(al.Subtitle, new Box(tx, ty + 19, tw, 18), 12, (al.Kind == "call" ? Col.Hex(0x34c759) : Col.White).A(0.62f * t), FontWeight.Medium, isl.Clock.Now);
         if (dl > 0)
         {
-            string mk = al.Actions.Count + "|" + al.Detail;
+            string mk = (al.ButtonRow ? 0 : al.Actions.Count) + "|" + al.Detail;
             int real = (int)Math.Ceiling(c.Measure(al.Detail, 12, FontWeight.Normal, tw, true).h / 16f - 0.1f);
             if (!Measured.TryGetValue(mk, out int was) || was != real) { if (Measured.Count > 200) Measured.Clear(); Measured[mk] = real; }
             // longer than three lines: it scrolls up through the rest within the time it's on screen
             c.MarqueeV(al.Detail, new Box(tx, ty + 37, tw, 16 * dl + 2), 12, Col.White.A(0.8f * t), FontWeight.Normal, isl.Clock.Now, al.Seconds);
+        }
+    }
+}
+
+public sealed partial class AlertPage
+{
+    /// <summary>
+    /// A notification's own buttons ("Dismiss", "Stop reminders"), side by side across the bottom as on Windows'
+    /// banner: each does what it does there; the rest of the notice still opens the notification itself.
+    /// </summary>
+    static void DrawButtonRow(Island isl, Canvas c, Ux ux, Alert al, Box row, float t)
+    {
+        int n = al.Actions.Count;
+        if (n == 0) return;
+        const float gap = 8;
+        float w = (row.W - gap * (n - 1)) / n;
+        for (int i = 0; i < n; i++)
+        {
+            var act = al.Actions[i];
+            var b = new Box(row.X + i * (w + gap), row.Y, w, row.H);
+            string id = "alert:row" + i;
+            ux.Add(id, b, () => { Ui.Guard("alert action", act.Run); isl.EndTransient("action"); }, b.H / 2);
+            float h = ux.HoverT(id), p = ux.PressT(id);
+            var bb = b.Scale(1 - 0.03f * p);
+            var fill = act.Primary ? Col.Legible(act.Tint.A > 0 ? act.Tint : Col.Hex(0x0a84ff), 0.2f).A((0.85f + 0.15f * h) * t) : Col.White.A((0.12f + 0.08f * h) * t);
+            c.Fill(bb, fill, bb.H / 2);
+            c.Text(act.Label, bb.Inset(10, 0), 12.5f, Col.White.A(0.95f * t), FontWeight.SemiBold, HAlign.Center, VAlign.Middle);
         }
     }
 }

@@ -1,0 +1,347 @@
+using System.Runtime.InteropServices;
+using System.Xml.Linq;
+using Isola.App;
+using Isola.Native;
+
+namespace Isola.Services;
+
+/// <summary>A button on a Windows notification ("Dismiss", "Stop reminders", "Yes").</summary>
+public sealed class ToastButton
+{
+    public string Label = "", Arguments = "";
+    /// <summary>foreground, background, protocol or system (Windows' own Dismiss and Snooze).</summary>
+    public string Activation = "foreground";
+}
+
+/// <summary>What a Windows notification does when it's clicked, and its buttons.</summary>
+public sealed class ToastInfo
+{
+    /// <summary>The notification's own arguments (its "launch"): a link for protocol activation.</summary>
+    public string Launch = "";
+    public string Activation = "foreground";
+    public List<ToastButton> Buttons = new();
+}
+
+/// <summary>How a click reaches the app.</summary>
+public enum ToastRoute
+{
+    /// <summary>A link or an app's address: opened as Windows would.</summary>
+    Protocol,
+    /// <summary>The app registered a handler with Windows: it's called with the arguments, exactly as Windows does.</summary>
+    Activator,
+    /// <summary>A Store app: it's started with the arguments.</summary>
+    Packaged,
+    /// <summary>Windows' own buttons (Dismiss): handled by Isola.</summary>
+    System,
+    /// <summary>Only the process that showed it can take the click (Git's updater waits on its own toast): nothing outside can.</summary>
+    Live,
+    /// <summary>Nothing to do but open the app.</summary>
+    OpenApp,
+}
+
+/// <summary>
+/// Makes a click on a notification in the island do what a click on Windows' own banner does. Windows doesn't hand
+/// other apps a notification's actions (UserNotificationListener has its text and icon only), but keeps each one,
+/// whole, in its notification database: read-only, by the same id, the notification's arguments and its buttons
+/// come from there when it arrives. A click then goes the way Windows sends it: a link is opened; an app that
+/// registered a handler (its toast activator) has it called with the arguments; a Store app is started with them.
+/// </summary>
+public static partial class ToastActions
+{
+    // ---- what the notification says ------------------------------------------------------------------------
+
+    /// <summary>The click and the buttons from a toast's XML; null when it isn't one.</summary>
+    internal static ToastInfo Parse(string xml)
+    {
+        if (string.IsNullOrWhiteSpace(xml)) return null;
+        try
+        {
+            var toast = XDocument.Parse(xml).Root;
+            if (toast == null || toast.Name.LocalName != "toast") return null;
+            var info = new ToastInfo
+            {
+                Launch = (string)toast.Attribute("launch") ?? "",
+                Activation = ((string)toast.Attribute("activationType") ?? "foreground").ToLowerInvariant(),
+            };
+            foreach (var a in toast.Descendants().Where(e => e.Name.LocalName == "action"))
+            {
+                // buttons placed in a right-click menu aren't on the banner
+                if (((string)a.Attribute("placement") ?? "") == "contextMenu") continue;
+                string label = ((string)a.Attribute("content") ?? "").Trim();
+                string args = (string)a.Attribute("arguments") ?? "";
+                string act = ((string)a.Attribute("activationType") ?? "foreground").ToLowerInvariant();
+                // Windows' own Snooze can't be passed on (nothing outside Windows can bring another app's notification
+                // back later); its own Dismiss has no words until Windows supplies them
+                if (act == "system" && args != "dismiss") continue;
+                if (act == "system" && label.Length == 0) label = "Dismiss";
+                if (label.Length == 0) continue;
+                info.Buttons.Add(new ToastButton { Label = label, Arguments = args, Activation = act });
+            }
+            return info;
+        }
+        catch (Exception ex) { Log.D("toast", "unreadable toast: " + ex.Message); return null; }
+    }
+
+    /// <summary>
+    /// How a click with these arguments reaches the app. <paramref name="activator"/> is the app's registered
+    /// handler, if it has one; a Store app's id has a '!' (its family name and the app in it).
+    /// </summary>
+    internal static ToastRoute RouteFor(string activation, string args, string aumid, Guid? activator)
+    {
+        if (activation == "system") return ToastRoute.System;
+        if (activation == "protocol") return Uri.TryCreate(args, UriKind.Absolute, out _) ? ToastRoute.Protocol : ToastRoute.OpenApp;
+        if (activator is { } g && g != Guid.Empty) return ToastRoute.Activator;
+        if (!string.IsNullOrEmpty(aumid) && aumid.Contains('!')) return ToastRoute.Packaged;
+        // a desktop app with no handler: only its own process, while it's still waiting, can take a click that
+        // carries something (arguments, a button); one that carries nothing just opens the app
+        return string.IsNullOrEmpty(args) ? ToastRoute.OpenApp : ToastRoute.Live;
+    }
+
+    /// <summary>
+    /// Whether this app's notifications can only be answered by the app itself, while it waits (Git's updater
+    /// gives its toast 15 s): neither the click nor any of its buttons can be passed on from outside. Their
+    /// banners are left to Windows, so a click on the real one gets there in time.
+    /// </summary>
+    internal static bool LiveOnly(ToastInfo t, string aumid, Guid? activator)
+    {
+        if (t == null) return false;
+        bool body = RouteFor(t.Activation, t.Launch, aumid, activator) == ToastRoute.Live;
+        bool anyButtonLive = t.Buttons.Any(b => RouteFor(b.Activation, b.Arguments, aumid, activator) == ToastRoute.Live);
+        return body || anyButtonLive;
+    }
+
+    // ---- reading it from Windows' notification database -------------------------------------------------------
+
+    static string DbPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Notifications", "wpndatabase.db");
+
+    /// <summary>The notification with this id (UserNotification.Id), from Windows' notification database; null if it's gone or unreadable.</summary>
+    public static ToastInfo Read(uint id)
+    {
+        nint db = 0, st = 0;
+        try
+        {
+            if (!File.Exists(DbPath)) return null;
+            // read-only: Isola never writes there; Windows keeps it in WAL mode, which lets a reader in alongside it
+            if (sqlite3_open_v2(DbPath, out db, 1 /* SQLITE_OPEN_READONLY */, 0) != 0) return null;
+            sqlite3_busy_timeout(db, 250);
+            if (sqlite3_prepare_v2(db, "SELECT Payload FROM Notification WHERE Id = ?1 AND Type = 'toast'", -1, out st, 0) != 0) return null;
+            sqlite3_bind_int64(st, 1, id);
+            if (sqlite3_step(st) != 100 /* SQLITE_ROW */) return null;
+            int n = sqlite3_column_bytes(st, 0);
+            nint p = sqlite3_column_blob(st, 0);
+            if (p == 0 || n <= 0 || n > 1_000_000) return null;
+            var bytes = new byte[n];
+            Marshal.Copy(p, bytes, 0, n);
+            return Parse(System.Text.Encoding.UTF8.GetString(bytes).TrimEnd('\0'));
+        }
+        catch (Exception ex) { Log.D("toast", "couldn't read the notification's actions: " + ex.Message); return null; }
+        finally
+        {
+            if (st != 0) sqlite3_finalize(st);
+            if (db != 0) sqlite3_close_v2(db);
+        }
+    }
+
+    // winsqlite3 is part of Windows (10 and later): no SQLite to ship
+    [LibraryImport("winsqlite3.dll", StringMarshalling = StringMarshalling.Utf8)] private static partial int sqlite3_open_v2(string filename, out nint db, int flags, nint vfs);
+    [LibraryImport("winsqlite3.dll")] private static partial int sqlite3_busy_timeout(nint db, int ms);
+    [LibraryImport("winsqlite3.dll", StringMarshalling = StringMarshalling.Utf8)] private static partial int sqlite3_prepare_v2(nint db, string sql, int bytes, out nint stmt, nint tail);
+    [LibraryImport("winsqlite3.dll")] private static partial int sqlite3_bind_int64(nint stmt, int index, long value);
+    [LibraryImport("winsqlite3.dll")] private static partial int sqlite3_step(nint stmt);
+    [LibraryImport("winsqlite3.dll")] private static partial nint sqlite3_column_blob(nint stmt, int col);
+    [LibraryImport("winsqlite3.dll")] private static partial int sqlite3_column_bytes(nint stmt, int col);
+    [LibraryImport("winsqlite3.dll")] private static partial int sqlite3_finalize(nint stmt);
+    [LibraryImport("winsqlite3.dll")] private static partial int sqlite3_close_v2(nint db);
+
+    // ---- the app's handler ---------------------------------------------------------------------------------------
+
+    static readonly Dictionary<string, Guid?> activators = new();
+    static Dictionary<string, Guid> shortcuts;          // app id -> activator, from the Start menu's shortcuts
+    static double shortcutsAt = double.NegativeInfinity;
+    static int scanning;
+
+    /// <summary>Whether the Start menu's shortcuts have been read (until then, no app is taken for live-only).</summary>
+    public static bool Ready => Volatile.Read(ref shortcuts) != null;
+
+    /// <summary>
+    /// The toast activator the app registered with Windows (a COM class Windows calls with a notification's
+    /// arguments): in the registry for most (Windows' own, Spotify, PowerToys), on its Start menu shortcut for
+    /// others (Chrome, Edge, Discord). Null when it has none, or while the shortcuts are still being read.
+    /// </summary>
+    public static Guid? ActivatorFor(string aumid)
+    {
+        if (string.IsNullOrEmpty(aumid)) return null;
+        lock (activators)
+            if (activators.TryGetValue(aumid, out var known)) return known;
+        Guid? found = null;
+        foreach (var hive in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+        {
+            try
+            {
+                using var k = hive.OpenSubKey(@"SOFTWARE\Classes\AppUserModelId\" + aumid);
+                if (k?.GetValue("CustomActivator") is string s && Guid.TryParse(s, out var g) && g != Guid.Empty) { found = g; break; }
+            }
+            catch { }
+        }
+        var map = Volatile.Read(ref shortcuts);
+        if (found == null && map != null && map.TryGetValue(aumid, out var viaShortcut)) found = viaShortcut;
+        if (found == null && map == null) { WarmShortcuts(); return null; }   // not known yet: asked again later
+        // an app installed since the shortcuts were read: read them again (in the background), at most every few minutes
+        if (found == null && Ui.Clock.Now - shortcutsAt > 300) WarmShortcuts(force: true);
+        lock (activators) activators[aumid] = found;
+        return found;
+    }
+
+    /// <summary>Reads the Start menu's shortcuts for their apps' toast activators, in the background (once, or again when forced).</summary>
+    public static void WarmShortcuts(bool force = false)
+    {
+        if ((!force && shortcuts != null) || Interlocked.Exchange(ref scanning, 1) == 1) return;
+        OnComThread(() =>
+        {
+            try
+            {
+                var map = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+                foreach (var dir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.Programs), Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) })
+                {
+                    if (!Directory.Exists(dir)) continue;
+                    foreach (var lnk in Directory.EnumerateFiles(dir, "*.lnk", SearchOption.AllDirectories))
+                        if (ShortcutActivator(lnk) is var (id, clsid)) map.TryAdd(id, clsid);
+                }
+                Volatile.Write(ref shortcuts, map);
+                shortcutsAt = Ui.Clock.Now;
+                lock (activators) foreach (var k in activators.Where(kv => kv.Value == null).Select(kv => kv.Key).ToList()) activators.Remove(k);
+                Log.D("toast", $"{map.Count} app(s) with a notification handler on their shortcut");
+            }
+            finally { Volatile.Write(ref scanning, 0); }
+        });
+    }
+
+    // System.AppUserModel.ID (5) and System.AppUserModel.ToastActivatorCLSID (26)
+    static readonly Guid IID_IShellItem2 = new("7e9fb0d3-919f-4307-ab2e-9b1860310c93");
+    static readonly Guid PKEY_AppUserModel = new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
+
+    /// <summary>A shortcut's app id and toast activator, when it has both.</summary>
+    static unsafe (string, Guid)? ShortcutActivator(string lnk)
+    {
+        nint item = 0;
+        try
+        {
+            if (Win32.SHCreateItemFromParsingName(lnk, 0, IID_IShellItem2, out item) < 0 || item == 0) return null;
+            var vt = *(nint**)item;
+            // IShellItem2: GetCLSID is its 15th method, GetString its 18th (after IUnknown's 3 and IShellItem's 5)
+            var getClsid = (delegate* unmanaged[Stdcall]<nint, PropertyKey*, Guid*, int>)vt[14];
+            var getString = (delegate* unmanaged[Stdcall]<nint, PropertyKey*, char**, int>)vt[17];
+            var kClsid = new PropertyKey { Fmtid = PKEY_AppUserModel, Pid = 26 };
+            Guid clsid;
+            if (getClsid(item, &kClsid, &clsid) < 0 || clsid == Guid.Empty) return null;
+            var kId = new PropertyKey { Fmtid = PKEY_AppUserModel, Pid = 5 };
+            char* id = null;
+            if (getString(item, &kId, &id) < 0 || id == null) return null;
+            try { var s = new string(id); return s.Length > 0 ? (s, clsid) : null; }
+            finally { Marshal.FreeCoTaskMem((nint)id); }
+        }
+        catch { return null; }
+        finally { if (item != 0) Marshal.Release(item); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct PropertyKey { public Guid Fmtid; public uint Pid; }
+
+    // ---- doing it ------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Does what a click would: the whole notification when <paramref name="button"/> is null, else that button.
+    /// <paramref name="dismiss"/> takes it off Windows' list (for Windows' own Dismiss button);
+    /// <paramref name="whenLive"/> runs when only the app itself could have taken it (opens the notification
+    /// center, where the real one still is). Returns how it went, for the log.
+    /// </summary>
+    public static ToastRoute Run(ToastInfo t, ToastButton button, string aumid, Action dismiss, Action whenLive)
+    {
+        string activation = button?.Activation ?? t?.Activation ?? "foreground";
+        string args = button?.Arguments ?? t?.Launch ?? "";
+        var activator = ActivatorFor(aumid);
+        var route = t == null ? ToastRoute.OpenApp : RouteFor(activation, args, aumid, activator);
+        // a notification whose buttons only its app can take: a click on it is the app's to take too
+        if (route == ToastRoute.OpenApp && button == null && Ready && LiveOnly(t, aumid, activator)) route = ToastRoute.Live;
+        // shortcuts not read yet: a handler may still be there, so it isn't given up on as live-only
+        if (route == ToastRoute.Live && !Ready) route = ToastRoute.OpenApp;
+        Log.I("toast", $"{(button == null ? "notification" : "button")} clicked: {route}");
+        // what it opens may come to the front (a click on the island is what asked for it)
+        Win32.AllowSetForegroundWindow(-1);
+        switch (route)
+        {
+            case ToastRoute.Protocol: Win32.ShellExecute(args); break;
+            case ToastRoute.System: if (args == "dismiss" || args.Length == 0) dismiss?.Invoke(); break;
+            case ToastRoute.Activator: OnComThread(() => { if (!CallActivator(activator!.Value, aumid, args)) OpenApp(aumid); }); break;
+            case ToastRoute.Packaged: OnComThread(() => { if (!StartPackaged(aumid, args)) OpenApp(aumid); }); break;
+            case ToastRoute.Live: whenLive?.Invoke(); break;
+            case ToastRoute.OpenApp: OpenApp(aumid); break;
+        }
+        return route;
+    }
+
+    static void OpenApp(string aumid) { if (!string.IsNullOrEmpty(aumid)) Win32.ShellExecute(@"shell:AppsFolder\" + aumid); }
+
+    // COM on a thread of its own: starting the app's handler can take seconds, never the UI's
+    static void OnComThread(Action work)
+    {
+        var th = new Thread(() =>
+        {
+            int hr = CoInitializeEx(0, 0 /* COINIT_MULTITHREADED */);
+            try { work(); }
+            catch (Exception ex) { Log.W("toast", "activating failed: " + ex.Message); }
+            finally { if (hr >= 0) CoUninitialize(); }
+        }) { IsBackground = true, Name = "toast activation" };
+        th.Start();
+    }
+
+    static readonly Guid IID_INotificationActivationCallback = new("53E31837-6600-4A81-9395-75CFFE746F94");
+
+    /// <summary>Calls the app's toast activator as Windows does: its INotificationActivationCallback::Activate, with the arguments.</summary>
+    /// <summary>The last activation's result (HRESULT), for the log and checks.</summary>
+    internal static int LastResult;
+
+    internal static unsafe bool CallActivator(Guid clsid, string aumid, string args)
+    {
+        nint obj = 0;
+        try
+        {
+            // an app's handler is a program of its own (Chrome's notification_helper, Spotify, Discord); Windows' own are
+            // libraries its shell loads (Windows Security's reminders, Security and Maintenance): either is taken, as
+            // Windows takes them (out-of-process only, Windows' own all answered "class not registered")
+            int hr = CoCreateInstance(clsid, 0, 0x5 /* CLSCTX_INPROC_SERVER | CLSCTX_LOCAL_SERVER */, IID_INotificationActivationCallback, out obj);
+            LastResult = hr;
+            if (hr < 0 || obj == 0) { Log.D("toast", $"the app's handler didn't start (0x{hr:x8})"); return false; }
+            var activate = (delegate* unmanaged[Stdcall]<nint, char*, char*, nint, uint, int>)(*(nint**)obj)[3];
+            fixed (char* id = aumid ?? "") fixed (char* a = args ?? "")
+                hr = activate(obj, id, a, 0, 0);
+            LastResult = hr;
+            if (hr < 0) Log.D("toast", $"the app's handler declined it (0x{hr:x8})");
+            return hr >= 0;
+        }
+        finally { if (obj != 0) Marshal.Release(obj); }
+    }
+
+    static readonly Guid CLSID_ApplicationActivationManager = new("45BA127D-10A8-46EA-8AB7-56EA9078943C");
+    static readonly Guid IID_IApplicationActivationManager = new("2e941141-7f97-4756-ba1d-9decde894a3d");
+
+    /// <summary>Starts a Store app with the notification's arguments (as its launch arguments).</summary>
+    static unsafe bool StartPackaged(string aumid, string args)
+    {
+        nint obj = 0;
+        try
+        {
+            if (CoCreateInstance(CLSID_ApplicationActivationManager, 0, 0x17 /* CLSCTX_ALL */, IID_IApplicationActivationManager, out obj) < 0 || obj == 0) return false;
+            var activate = (delegate* unmanaged[Stdcall]<nint, char*, char*, int, uint*, int>)(*(nint**)obj)[3];
+            uint pid;
+            int hr;
+            fixed (char* id = aumid) fixed (char* a = args ?? "")
+                hr = activate(obj, id, a, 0, &pid);
+            return hr >= 0;
+        }
+        finally { if (obj != 0) Marshal.Release(obj); }
+    }
+
+    [LibraryImport("ole32.dll")] private static partial int CoCreateInstance(in Guid clsid, nint outer, uint ctx, in Guid iid, out nint obj);
+    [LibraryImport("ole32.dll")] private static partial int CoInitializeEx(nint reserved, uint coinit);
+    [LibraryImport("ole32.dll")] private static partial void CoUninitialize();
+}

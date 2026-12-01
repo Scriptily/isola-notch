@@ -1113,7 +1113,7 @@ public sealed unsafe partial class SettingsWindow
             // a bug report is only as useful as its steps: the hint shows the shape of one
             fbKind == FeedbackKind.Bug ? BugHint : "Tell us how you'd use it and why it would help.", 132,
             $"{text.Text.Length:N0} / {Feedback.TextMax:N0}");
-        Toggle(L, "fblogs", "Attach logs for diagnostics", "Isola's log, with your name, folders, addresses and tokens removed", fbLogs, v => fbLogs = v);
+        Toggle(L, "fblogs", "Attach logs for diagnostics", "Isola's log and your computer's specs, with your name, folders, addresses and tokens removed", fbLogs, v => fbLogs = v);
         var idRow = LabeledRow(L, "fbid", "Your feedback ID", "A one-way number made from this computer, so we can tell your reports apart", 290, 52);
         canvas.Text(Feedback.Handle(fb.UserId), new Box(idRow.Right - 290, idRow.Y, 210, idRow.H), 12.5f, Col.White.A(0.9f), FontWeight.SemiBold, HAlign.Right);
         bool copied = Ui.Clock.Now - fbCopiedAt < 1.6;
@@ -1189,7 +1189,9 @@ public sealed unsafe partial class SettingsWindow
             {
                 using var f = new FileStream(Paths.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 using var r = new StreamReader(f);
-                logs = Feedback.Redact(r.ReadToEnd(), Environment.UserName, Environment.MachineName,
+                string details = "";
+                try { details = app.SystemDetails(); } catch (Exception ex) { Log.W("feedback", "couldn't describe the computer: " + ex.Message); }
+                logs = Feedback.WithDetails(details, r.ReadToEnd(), Environment.UserName, Environment.MachineName,
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), new[] { work.HaBaseUrl, work.HaToken, work.SpotifyClientId, work.City });
             }
             catch (Exception ex) { Log.W("feedback", "couldn't read the log: " + ex.Message); }

@@ -106,6 +106,13 @@ four folds into one summary. A call always goes first. With the island open,
 notices come in at its bottom instead of over what you're doing, buttons and
 all.
 
+Click a notification and it does what clicking Windows' own banner would: the
+chat, the download or the update it's about opens. Its buttons come along too,
+in a row under the text ("Stop reminders" on a Windows Security reminder, say),
+and each one does its own thing. A few apps can only take a click on Windows'
+banner while they wait for it, such as Git's updater asking whether to install;
+for those, Isola leaves Windows' banner on so the click reaches them in time.
+
 A notification with a sign-in or verification code, a text from your phone or
 an email included, gets a Copy button and stays a little longer. When an app
 starts or stops using the camera or microphone, a short notice names it, so
@@ -346,8 +353,9 @@ one-click Renew link under the slider in the last two weeks.
 
 Found a bug or want something added? Use **Settings -> Feedback** in Isola
 rather than a GitHub issue. Pick Feature request or Bug or glitch, write a
-subject and what happened, and if you like, attach the log with your name,
-folders and addresses taken out. It reaches the developer privately and gets a
+subject and what happened, and if you like, attach the log, with your
+computer's specs (Windows, the processor, graphics, memory, drives and screens)
+at its top and your name, folders and addresses taken out. It reaches the developer privately and gets a
 report number. You can send one a day, so each one gets read.
 
 Security problems go through
@@ -384,8 +392,9 @@ and chime for each app while it's showing notifications itself. It writes the
 original values to a journal first and puts them back whenever it stops showing
 notifications: when you turn the setting off, when a fullscreen app is in front,
 on quit, on sign-out, and if Isola crashes or is ended from Task Manager. Apps
-you had already silenced stay silenced. You can turn this off in Settings ->
-Notifications -> Hide Windows' own popups.
+you had already silenced stay silenced, and an app whose notifications only it
+can act on (Git's updater) keeps Windows' banner. You can turn this off in
+Settings -> Notifications -> Hide Windows' own popups.
 
 It also adds a sign-in task and a Run entry while "Start with Windows" is on.
 The uninstaller removes all of it and restores anything still in the journal.

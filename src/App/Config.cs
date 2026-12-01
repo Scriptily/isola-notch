@@ -106,6 +106,11 @@ public sealed class Config
     public string DownloadAudioQuality { get; set; } = "best"; // "best", "320", "192" or "128" kbps (lossy formats)
     public bool DownloadSubtitles { get; set; } = false;          // English subtitles kept inside the video
     public List<string> NotificationMutedApps { get; set; } = new();
+    /// <summary>
+    /// Apps whose notifications only the app itself can act on, while it waits (Git's updater): their banners stay
+    /// Windows' own, so a click reaches them in time. Found by Isola as their notifications arrive.
+    /// </summary>
+    public List<string> LiveNotificationApps { get; set; } = new();
     public bool Calls { get; set; } = true;
     public int AlertSeconds { get; set; } = 5;
 
@@ -233,7 +238,7 @@ public sealed class Config
         HaBaseUrl = (HaBaseUrl ?? "").Trim().TrimEnd('/');
         HaToken = (HaToken ?? "").Trim();
         SpotifyClientId = (SpotifyClientId ?? "").Trim();
-        HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new();
+        HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();
         WeatherSource = WeatherSource is "homeassistant" or "openmeteo" ? WeatherSource : "auto";
     }
 

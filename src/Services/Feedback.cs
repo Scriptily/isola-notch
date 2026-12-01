@@ -175,6 +175,21 @@ public sealed partial class Feedback
     /// addresses, emails and tokens taken out. The log already leaves out who a
     /// notification is from and what it says.
     /// </summary>
+    /// <summary>
+    /// The computer's details first (what a problem often turns on), then the log: each through the same redaction,
+    /// and the log's oldest lines go first when it's long, never the details (Redact keeps a log's end).
+    /// </summary>
+    public static string WithDetails(string details, string log, string userName, string machineName, string profile, IEnumerable<string> secrets = null)
+    {
+        var keep = secrets?.ToList();
+        string head = Redact(details, userName, machineName, profile, keep);
+        if (head.Length > 0) head = head.TrimEnd() + "\n\n";
+        string body = Redact(log, userName, machineName, profile, keep);
+        int room = Math.Max(0, LogMaxChars - head.Length);
+        if (body.Length > room) body = body[^room..];
+        return head + body;
+    }
+
     public static string Redact(string log, string userName, string machineName, string profile, IEnumerable<string> secrets = null)
     {
         if (string.IsNullOrEmpty(log)) return "";

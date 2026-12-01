@@ -126,6 +126,17 @@ public static class Alerts
         Glyph = Glyph.Bell, Accent = Col.Hex(0x0a84ff), Seconds = seconds,
     };
 
+    /// <summary>A notification with its own buttons in a row under its text (the preview's sample).</summary>
+    internal static Alert WithButtons(Alert a, params string[] labels)
+    {
+        foreach (var l in labels) a.Actions.Add(new AlertAction { Label = l, Tint = Col.Hex(0x0a84ff) });
+        a.ButtonRow = true;
+        return a;
+    }
+
+    /// <summary>The most of a notification's own buttons shown (Windows shows up to five; three fit the notice).</summary>
+    internal const int MaxToastButtons = 3;
+
     /// <summary>How long a notification with a one-time code stays, to read or copy it.</summary>
     internal const double CodeSeconds = 20;
 
@@ -286,6 +297,7 @@ public static class Alerts
             DeviceUse("camera", "Microsoft Teams", true),
             Timer(600, false, () => dismiss("timer"), () => dismiss("timer"), null),
             Updated("1.0.0"),
+            WithButtons(Notification("preview-buttons", "Windows Security", "A scan is recommended", "It's been a while since your device was last scanned.", null, 3.5), "Scan now", "Stop reminders"),
         };
         // Unique keys: two display samples (or three battery ones) sharing a key
         // would replace each other in the queue and the preview would skip them.
