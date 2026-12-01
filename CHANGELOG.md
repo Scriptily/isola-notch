@@ -7,7 +7,7 @@ the number of changes in a release that only fixes and adjusts things, so
 1.4.0 with two fixes is 1.4.2. Each release's section below is also its GitHub
 release notes.
 
-## [Unreleased]
+## [1.9.4] - 2026-12-01
 
 ### Added
 
@@ -16,9 +16,12 @@ release notes.
   what the click does from Windows' notification database on your computer,
   then opens the link, calls the app's own handler the way Windows does, or
   starts the Store app. Before, a click only closed the notice.
-- A notification's own buttons show in a row under its text and work as they
-  do on Windows' banner ("Stop reminders" on a Windows Security reminder,
-  "Dismiss", an app's "Reply" or "Open"). Windows' Snooze isn't offered, since
+- A notification's own buttons show under its text and work as they do on
+  Windows' banner ("Stop reminders" on a Windows Security reminder, "Dismiss",
+  an app's "Open"): all of them, up to the five Windows allows, in one row or
+  two when their words don't fit one, on the notice and at the bottom of the
+  open island alike. A tap works the same as a click, and dragging a notice up
+  to send it away never presses a button. Windows' Snooze isn't offered, since
   nothing outside Windows can bring another app's notification back later.
 - Feedback with the log attached starts with the computer's specs: the
   Windows version, the maker and model, the processor, graphics, memory,

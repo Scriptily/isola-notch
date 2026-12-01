@@ -100,7 +100,7 @@ public sealed partial class DashboardPage : Page
         if (t[isl.Tab].Id == "media" && SpotifyRow()) h += SpotifyRowH;
         if (t[isl.Tab].Id == "media") h += LyricsRoom(isl.Svc?.Media?.Current);
         h += Extras(t[isl.Tab].Id).Count * CompactPage.ActivityRowH;
-        if (isl.InlineAlert != null) h += Island.InlineH;   // a notice came in: a row for it at the bottom
+        h += isl.InlineRoom;   // a notice came in: a row for it at the bottom (and its buttons' rows)
         if (t[isl.Tab].Id == "weather" && wxDetail >= 0) h += WxDetailH - 94;   // an hour or day opened into its details
         // never wider than its screen (a small screen at a large scale is narrower than 620)
         return (Math.Min(620, isl.Host.WindowWidth - 24), h, 40);
@@ -290,7 +290,7 @@ public sealed partial class DashboardPage : Page
         // a download, timer or update running: listed at the bottom, whatever the tab
         var extras = Extras(tl[isl.Tab].Id);
         // a notice in the open island takes the bottom row (Island draws it there)
-        if (isl.InlineAlert != null) panel = new Box(panel.X, panel.Y, panel.W, panel.H - Island.InlineH);
+        if (isl.InlineAlert != null) panel = new Box(panel.X, panel.Y, panel.W, panel.H - isl.InlineRoom);
         if (extras.Count > 0)
         {
             float rh = extras.Count * CompactPage.ActivityRowH;
@@ -450,7 +450,7 @@ public sealed partial class DashboardPage : Page
         // Spotify (lyrics, volume row) to a video, the video's controls landed on its seek bar. The lyrics get the
         // room between the card and the rows at the bottom, which grows or shrinks with the island.
         float lyrT = LyricsRoom(media.Current);
-        float around = isl.CurrentHeight - (p.H + Extras("media").Count * CompactPage.ActivityRowH + (isl.InlineAlert != null ? Island.InlineH : 0));
+        float around = isl.CurrentHeight - (p.H + Extras("media").Count * CompactPage.ActivityRowH + isl.InlineRoom);
         float cardH = Tabs()[isl.Tab].Height - around + 14;
         float lyrH = lyrT > 0 || npLyricsShowing ? Math.Max(0, p.H + 14 - rowH - pillsH - cardH) : 0;
         npLyricsShowing = lyrH > 1;

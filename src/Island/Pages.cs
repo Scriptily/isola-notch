@@ -888,7 +888,7 @@ public sealed partial class AlertPage : Page
         if (cur.Kind == "call") return (440, 80, 40);
         if (cur.Batteries.Count > 0) return (400, 70, 35);
         // a notification's own buttons: a row under the text, as on Windows' banner
-        if (cur.ButtonRow) return (440, (string.IsNullOrEmpty(cur.Detail) ? 62 : 70 + 16 * DetailLines(cur.Detail)) + RowH, 32);
+        if (cur.ButtonRow) return (440, (string.IsNullOrEmpty(cur.Detail) ? 62 : 70 + 16 * DetailLines(cur.Detail)) + RowH * ButtonRows(cur.Actions, 440 - 27).Count, 32);
         if (!string.IsNullOrEmpty(cur.Detail)) return (440, 70 + 16 * DetailLines(cur.Detail, cur.Actions.Count), 32);
         return (Math.Clamp(140 + Math.Max(TextW(cur.Title, 14), TextW(cur.Subtitle, 12)), 290, 440), 62, 31);
     }
@@ -918,7 +918,8 @@ public sealed partial class AlertPage : Page
         if (al == null) return;
         // the buttons' row along the bottom; the rest sits above it
         var full = a;
-        if (al.ButtonRow) a = new Box(a.X, a.Y, a.W, a.H - RowH + 6);
+        var rows = al.ButtonRow ? ButtonRows(al.Actions, a.W - 27) : null;
+        if (al.ButtonRow) a = new Box(a.X, a.Y, a.W, a.H - RowH * rows.Count + 6);
         float bump = isl.Ux.Anim("alertbump", 0, SpringSpec.Wobbly);
         float iconS = al.Kind == "call" ? 48 : 40;
         var ib = new Box(a.X + 13, a.CY - iconS / 2, iconS, iconS).Scale(1 + 0.15f * bump);
@@ -950,7 +951,8 @@ public sealed partial class AlertPage : Page
             }
             right = rx + 16;
         }
-        if (al.ButtonRow) DrawButtonRow(isl, c, ux, al, new Box(full.X + 13, full.Bottom - 14 - 32, full.W - 27, 32), t);
+        if (al.ButtonRow) DrawButtonRows(c, ux, al, rows, new Box(full.X + 13, full.Bottom - 14 - RowH * (rows.Count - 1) - 32, full.W - 27, RowH * (rows.Count - 1) + 32), t,
+            act => { Ui.Guard("alert action", act.Run); isl.EndTransient("action"); }, "alert:row");
         else if (al.Actions.Count > 0)
         {
             float bx = right - 22;
@@ -984,26 +986,43 @@ public sealed partial class AlertPage : Page
 public sealed partial class AlertPage
 {
     /// <summary>
-    /// A notification's own buttons ("Dismiss", "Stop reminders"), side by side across the bottom as on Windows'
-    /// banner: each does what it does there; the rest of the notice still opens the notification itself.
+    /// How a notification's buttons (Windows allows up to five) lie: all in one row when their words fit, as on
+    /// Windows' banner, else in two (the first one taking the extra one); the counts per row. Estimated from the
+    /// words' length, so a notice is sized before it's drawn.
     /// </summary>
-    static void DrawButtonRow(Island isl, Canvas c, Ux ux, Alert al, Box row, float t)
+    internal static List<int> ButtonRows(IReadOnlyList<AlertAction> acts, float width)
     {
-        int n = al.Actions.Count;
-        if (n == 0) return;
-        const float gap = 8;
-        float w = (row.W - gap * (n - 1)) / n;
-        for (int i = 0; i < n; i++)
+        int n = acts?.Count ?? 0;
+        if (n == 0) return new List<int>();
+        float need = acts.Sum(a => TextW(a.Label, 12.5f) + 28) + 8 * (n - 1);
+        return need <= width || n == 1 ? new List<int> { n } : new List<int> { (n + 1) / 2, n / 2 };
+    }
+
+    /// <summary>
+    /// A notification's own buttons ("Dismiss", "Stop reminders"), side by side across the bottom as on Windows'
+    /// banner, in the rows <see cref="ButtonRows"/> gives: each does what it does there; the rest of the notice still
+    /// opens the notification itself. Shared by the notice and the one at the bottom of the open island.
+    /// </summary>
+    internal static void DrawButtonRows(Canvas c, Ux ux, Alert al, List<int> rows, Box area, float t, Action<AlertAction> press, string ids)
+    {
+        const float gap = 8, bh = 32;
+        int k = 0;
+        for (int r = 0; r < rows.Count; r++)
         {
-            var act = al.Actions[i];
-            var b = new Box(row.X + i * (w + gap), row.Y, w, row.H);
-            string id = "alert:row" + i;
-            ux.Add(id, b, () => { Ui.Guard("alert action", act.Run); isl.EndTransient("action"); }, b.H / 2);
-            float h = ux.HoverT(id), p = ux.PressT(id);
-            var bb = b.Scale(1 - 0.03f * p);
-            var fill = act.Primary ? Col.Legible(act.Tint.A > 0 ? act.Tint : Col.Hex(0x0a84ff), 0.2f).A((0.85f + 0.15f * h) * t) : Col.White.A((0.12f + 0.08f * h) * t);
-            c.Fill(bb, fill, bb.H / 2);
-            c.Text(act.Label, bb.Inset(10, 0), 12.5f, Col.White.A(0.95f * t), FontWeight.SemiBold, HAlign.Center, VAlign.Middle);
+            int n = rows[r];
+            float w = (area.W - gap * (n - 1)) / n;
+            for (int i = 0; i < n; i++, k++)
+            {
+                var act = al.Actions[k];
+                var b = new Box(area.X + i * (w + gap), area.Y + r * RowH, w, bh);
+                string id = ids + k;
+                ux.Add(id, b, () => press(act), b.H / 2);
+                float hv = ux.HoverT(id), p = ux.PressT(id);
+                var bb = b.Scale(1 - 0.03f * p);   // pressed, it gives a little (0.97)
+                var fill = act.Primary ? Col.Legible(act.Tint.A > 0 ? act.Tint : Col.Hex(0x0a84ff), 0.2f).A((0.85f + 0.15f * hv) * t) : Col.White.A((0.12f + 0.08f * hv) * t);
+                c.Fill(bb, fill, bb.H / 2);
+                c.Text(act.Label, bb.Inset(10, 0), 12.5f, Col.White.A(0.95f * t), FontWeight.SemiBold, HAlign.Center, VAlign.Middle);
+            }
         }
     }
 }

@@ -612,6 +612,10 @@ public sealed partial class Island : ITouchTarget
     public Alert InlineAlert { get; private set; }
     /// <summary>The room the notice row takes at the bottom of the open island.</summary>
     public const float InlineH = 72;
+    /// <summary>The room the notice takes at the bottom of the open island: its row, and its own buttons' rows under it.</summary>
+    public float InlineRoom => InlineAlert == null ? 0 : InlineH + (InlineAlert.ButtonRow ? AlertPage.RowH * AlertPage.ButtonRows(InlineAlert.Actions, InlineButtonsW).Count : 0);
+    // the width its buttons get: the open island's (Dashboard.Size) less the card's insets (16 a side) and theirs (11)
+    float InlineButtonsW => Math.Min(620, Host.WindowWidth - 24) - 32 - 22;
     long inlineTimer;
     Box inlineBox;
 
@@ -660,13 +664,17 @@ public sealed partial class Island : ITouchTarget
         if (al == null || Mode is not Mode.Expanded) return;
         float a = Ux.AnimFrom("inline:in", 0, 1, SpringSpec.Content);
         // rises into the row the island grew for it at its bottom
-        var b = new Box(box.X + 16, box.Bottom - 14 - 58 + (1 - a) * 18, box.W - 32, 58);
+        // its own buttons (a Windows notification's) in rows under its text, as on the notice
+        var rows = al.ButtonRow ? AlertPage.ButtonRows(al.Actions, box.W - 32 - 22) : null;
+        float extra = rows == null ? 0 : AlertPage.RowH * rows.Count;
+        var b = new Box(box.X + 16, box.Bottom - 14 - 58 - extra + (1 - a) * 18, box.W - 32, 58 + extra);
         inlineBox = b;
         c.Push(null, a);
         // its corners follow the island's: 40 less the 16 it sits in from the edge
         c.Fill(b, Col.Hex(0x2c2c31), 24);   // a step lighter than the island: it sits on it
         c.Stroke(b, Col.White.A(0.1f), 24, 1);
-        var ib = new Box(b.X + 11, b.CY - 18, 36, 36);
+        var top = new Box(b.X, b.Y, b.W, 58);   // the icon and text, above any buttons' rows
+        var ib = new Box(b.X + 11, top.CY - 18, 36, 36);
         var img = Paint.Image(c, "inline:" + al.Key + al.Created, al.Image);
         if (img != null) c.Image(img, ib, 1, al.Kind == "call" ? 18 : 9);
         else
@@ -678,11 +686,11 @@ public sealed partial class Island : ITouchTarget
         // its buttons on the right (Copy, Answer and Decline, Again and Stop), as on the notice
         float right = b.Right - 12;
         var acts = new List<(Box box, AlertAction act)>();
-        for (int k = Math.Min(al.Actions.Count, 2) - 1; k >= 0; k--)
+        for (int k = al.ButtonRow ? -1 : Math.Min(al.Actions.Count, 2) - 1; k >= 0; k--)
         {
             var act = al.Actions[k];
             float bw = string.IsNullOrEmpty(act.Label) ? 34 : c.Measure(act.Label, 12.5f, Vortice.DirectWrite.FontWeight.SemiBold).w + 28;
-            var bb = new Box(right - bw, b.CY - 16, bw, 32);
+            var bb = new Box(right - bw, top.CY - 16, bw, 32);
             acts.Insert(0, (bb, act));
             right = bb.X - 8;
         }
@@ -692,6 +700,9 @@ public sealed partial class Island : ITouchTarget
         c.Marquee(sub?.Replace('\n', ' ') ?? "", new Box(tx, b.Y + 30, tw, 18), 12, Col.White.A(0.6f), Vortice.DirectWrite.FontWeight.Medium, Clock.Now);
         // a click dismisses it (and opens what it's for, if anything)
         Ux.Add("inline:alert", b, () => { var open = al.Opens; EndInline("dismissed"); open?.Invoke(); }, 24);
+        if (rows != null)
+            AlertPage.DrawButtonRows(c, Ux, al, rows, new Box(b.X + 11, top.Bottom - 4, b.W - 22, AlertPage.RowH * (rows.Count - 1) + 32), 1,
+                act => { Ui.Guard("alert action", act.Run); if (InlineAlert == al) EndInline("action"); }, "inline:row");
         for (int k = 0; k < acts.Count; k++)
         {
             var (bb, act) = acts[k];
@@ -845,7 +856,8 @@ public sealed partial class Island : ITouchTarget
     /// <summary>Folds stale notifications, and all but the newest few, into one summary.</summary>
     void Fold()
     {
-        var waiting = alertQueue.Where(q => q.Kind == "notification").ToList();
+        // (Preview popups' samples, all queued at once, show one by one: never folded for waiting their turn)
+        var waiting = alertQueue.Where(q => q.Kind == "notification" && !q.Key.StartsWith("preview:")).ToList();
         var stale = waiting.Where(q => Clock.Now - q.Created > StaleAfter).ToList();
         var fresh = waiting.Except(stale).ToList();
         var fold = stale.Concat(fresh.Take(Math.Max(0, fresh.Count - BacklogLimit))).ToList();

@@ -171,11 +171,6 @@ public sealed partial class Feedback
     // ---- logs: diagnostics without the person in them ------------------------
 
     /// <summary>
-    /// The end of the log, with the account name, the computer's name, profile paths,
-    /// addresses, emails and tokens taken out. The log already leaves out who a
-    /// notification is from and what it says.
-    /// </summary>
-    /// <summary>
     /// The computer's details first (what a problem often turns on), then the log: each through the same redaction,
     /// and the log's oldest lines go first when it's long, never the details (Redact keeps a log's end).
     /// </summary>
@@ -190,6 +185,11 @@ public sealed partial class Feedback
         return head + body;
     }
 
+    /// <summary>
+    /// The end of the log, with the account name, the computer's name, profile paths,
+    /// addresses, emails and tokens taken out. The log already leaves out who a
+    /// notification is from and what it says.
+    /// </summary>
     public static string Redact(string log, string userName, string machineName, string profile, IEnumerable<string> secrets = null)
     {
         if (string.IsNullOrEmpty(log)) return "";

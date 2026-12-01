@@ -134,8 +134,8 @@ public static class Alerts
         return a;
     }
 
-    /// <summary>The most of a notification's own buttons shown (Windows shows up to five; three fit the notice).</summary>
-    internal const int MaxToastButtons = 3;
+    /// <summary>The most of a notification's own buttons shown: Windows allows five, and the notice lays them in up to two rows.</summary>
+    internal const int MaxToastButtons = 5;
 
     /// <summary>How long a notification with a one-time code stays, to read or copy it.</summary>
     internal const double CodeSeconds = 20;
