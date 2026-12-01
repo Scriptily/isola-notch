@@ -7,7 +7,15 @@ the number of changes in a release that only fixes and adjusts things, so
 1.4.0 with two fixes is 1.4.2. Each release's section below is also its GitHub
 release notes.
 
-## [1.9.7] - 2026-12-01
+## [Unreleased]
+
+### Changed
+
+- Settings and the setup wizard draw their title bar in the same glass as
+  the rest of the window. Windows' own title bar was lighter, so over
+  something bright it glowed above a tinted window. The minimize, maximize
+  and close buttons, Snap Layouts, dragging and resizing from the top edge
+  all work as before.
 
 ### Fixed
 
