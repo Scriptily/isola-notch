@@ -25,6 +25,13 @@ public sealed partial class MediaService : IMediaSourceEx
     string pinned;          // user picked a session explicitly
     readonly Dictionary<string, Action> unhook = new();
     readonly Dictionary<string, TimelinePacer> pacers = new();
+    readonly Dictionary<string, nint> sessionIdentity = new();   // which of an app's sessions its entry is following
+
+    /// <summary>A session's native identity: the same for every handle to one session, different for another of the app's.</summary>
+    static nint Identity(GSession s)
+    {
+        try { return ((WinRT.IWinRTObject)s).NativeObject.ThisPtr; } catch { return 0; }
+    }
     readonly Dictionary<string, double> timelineStart = new();
     TimelinePacer Pacer(string id) => pacers.TryGetValue(id, out var p) ? p : pacers[id] = new TimelinePacer();
     long recheck;
@@ -264,6 +271,21 @@ public sealed partial class MediaService : IMediaSourceEx
                 infos[id] = new MediaInfo { SessionId = id, AppName = FriendlyApp(id) };
                 Hook(s, id);
                 Log.I("media", $"session appeared: {id}");
+                sessionIdentity[id] = Identity(s);
+                _ = RefreshProps(id);
+                RefreshTimeline(id);
+            }
+            else if (Identity(s) is var now && now != 0 && sessionIdentity.TryGetValue(id, out var was) && was != 0 && was != now)
+            {
+                // Another of this app's sessions took its place: every tab of a browser, private ones included, is
+                // one app here, so closing the tab whose video had ended left the paused one behind it showing that
+                // video's check, and going a minute later as "ended". It's that session's own state from here, and
+                // its own events (the closed one's were all that was being listened to).
+                if (unhook.Remove(id, out var off)) { try { off(); } catch { } }
+                sessions[id] = s; sessionIdentity[id] = now;
+                Hook(s, id);
+                if (infos.TryGetValue(id, out var m)) TookOver(m);
+                Log.I("media", $"another of {id}'s sessions took its place");
                 _ = RefreshProps(id);
                 RefreshTimeline(id);
             }
@@ -277,7 +299,7 @@ public sealed partial class MediaService : IMediaSourceEx
             // A site's preview opens and closes a session every few hundred ms;
             // without this every one left three event subscriptions behind.
             if (unhook.Remove(gone, out var off)) { try { off(); } catch { } }
-            sessions.Remove(gone); infos.Remove(gone); pacers.Remove(gone); timelineStart.Remove(gone);
+            sessions.Remove(gone); infos.Remove(gone); pacers.Remove(gone); timelineStart.Remove(gone); sessionIdentity.Remove(gone);
             if (pinned == gone) pinned = null;
             Log.I("media", $"session closed: {gone}");
         }
@@ -396,6 +418,13 @@ public sealed partial class MediaService : IMediaSourceEx
     /// </summary>
     /// <param name="before">its position just before this report (extrapolated while it played)</param>
     /// <param name="stopped">the app said Stopped rather than Paused</param>
+    /// <summary>Another session took this entry's place (a browser tab closed): nothing of the old one's end carries over.</summary>
+    internal void TookOver(MediaInfo m)
+    {
+        m.Ended = false; m.EndedAt = double.NaN;
+        if (ReferenceEquals(endedShown, m)) endedShown = null;
+    }
+
     internal void PlaybackChanged(MediaInfo m, bool was, double before, bool stopped)
     {
         if (m.Playing) { m.Ended = false; m.EndedAt = double.NaN; if (ReferenceEquals(endedShown, m)) endedShown = null; LastPlayingAt = clock.Now; return; }

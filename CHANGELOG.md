@@ -23,6 +23,12 @@ release notes.
 
 ### Fixed
 
+- A paused video showed a check and disappeared a minute later after a
+  video in another tab of the same browser played to its end and its tab
+  closed. Every tab of a browser, private windows included, is one app to
+  Windows, and the paused tab inherited the closed one's end. Now a session
+  that takes another's place starts fresh, and Isola follows its changes
+  (it had kept listening to the closed tab).
 - Escape, pressed to close search, also reached the window behind the
   island: a video fullscreen on another screen left fullscreen. The window
   behind now gets the keyboard back only once Escape (or Enter) is let go.
