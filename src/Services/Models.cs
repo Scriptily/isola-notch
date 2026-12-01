@@ -84,6 +84,14 @@ public sealed class AlertAction
     public string Label; public char Glyph; public Action Run; public Color4 Tint; public bool Primary;
 }
 
+/// <summary>A reply typed on a notice: what the box says before anything's typed, its button, and where the text goes.</summary>
+public sealed class ReplySpec
+{
+    public string Placeholder = "Type a reply";
+    public string SendLabel = "Send";
+    public Action<string> Send;
+}
+
 /// <summary>A transient banner: Bluetooth connect, a display plugged in, a notification, a call.</summary>
 public sealed class Alert
 {
@@ -100,6 +108,13 @@ public sealed class Alert
     public List<AlertAction> Actions = new();
     /// <summary>Its actions are a row of labelled buttons under the text (a Windows notification's own buttons), not icons beside it.</summary>
     public bool ButtonRow;
+    /// <summary>A box to type a reply in, with its Send beside it (a notification whose app can take the text).</summary>
+    public ReplySpec Reply;
+    /// <summary>A progress bar under the text (0..1), with its status; below 0 for none.</summary>
+    public float Progress = -1;
+    public string ProgressStatus = "";
+    /// <summary>Its picture is cut to a circle (a sender's avatar, as the app asked).</summary>
+    public bool ImageRound;
     public Action Clicked;
     /// <summary>A click on the notice does this as well as dismissing it (the Store's review page); most notices only go away.</summary>
     public Action Opens;

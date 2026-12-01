@@ -22,6 +22,8 @@ public sealed class NotificationItem
     public string Caller = "";
     /// <summary>What a click on it does, and its buttons, from Windows' notification database (null if unknown).</summary>
     public ToastInfo Toast;
+    /// <summary>The notification's own picture (a sender's avatar), when it has one on this computer.</summary>
+    public byte[] Avatar;
 }
 
 /// <summary>
@@ -102,6 +104,7 @@ public sealed partial class NotificationFeed
                 catch { }
                 it.Caller = CallerOf(it) ?? "";
                 it.Toast = ToastActions.Read(n.Id);
+                it.Avatar = ToastActions.LogoBytes(it.Toast, it.AppId);
                 it.IsCall = it.Caller.Length > 0;
                 // relayed phone apps all share Phone Link's id: their icons are keyed by app
                 string iconKey = it.Bundle != null ? "phone:" + it.Bundle : it.AppId;

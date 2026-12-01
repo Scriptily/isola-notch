@@ -109,7 +109,10 @@ all.
 Click a notification and it does what clicking Windows' own banner would: the
 chat, the download or the update it's about opens. Its buttons come along too,
 in a row under the text ("Stop reminders" on a Windows Security reminder, say),
-and each one does its own thing. A few apps can only take a click on Windows'
+and each one does its own thing. A message you can reply to gets a box to type
+in, with Send beside it, and the reply reaches the app as it would from
+Windows' banner (Phone Link's texts open their conversation instead). Progress
+bars, the sender's picture and green or red buttons come through as well. A few apps can only take a click on Windows'
 banner while they wait for it, such as Git's updater asking whether to install;
 for those, Isola leaves Windows' banner on so the click reaches them in time.
 

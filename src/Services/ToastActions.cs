@@ -11,6 +11,17 @@ public sealed class ToastButton
     public string Label = "", Arguments = "";
     /// <summary>foreground, background, protocol or system (Windows' own Dismiss and Snooze).</summary>
     public string Activation = "foreground";
+    /// <summary>The input it sends (hint-inputId): a reply's Send sits beside its box.</summary>
+    public string InputId = "";
+    /// <summary>Success (green) or Critical (red), as the app styled it (hint-buttonStyle); empty for plain.</summary>
+    public string Style = "";
+}
+
+/// <summary>A box to type in, or a list to pick from, on a Windows notification (a reply, a snooze time).</summary>
+public sealed class ToastInput
+{
+    public string Id = "", Type = "text", Placeholder = "", Title = "", Default = "";
+    public List<(string id, string content)> Choices = new();
 }
 
 /// <summary>What a Windows notification does when it's clicked, and its buttons.</summary>
@@ -20,6 +31,21 @@ public sealed class ToastInfo
     public string Launch = "";
     public string Activation = "foreground";
     public List<ToastButton> Buttons = new();
+    public List<ToastInput> Inputs = new();
+    /// <summary>reminder, alarm, incomingCall or urgent: Windows keeps the first two on screen until they're dealt with.</summary>
+    public string Scenario = "";
+    /// <summary>duration="long": Windows shows it for 25 s instead of about 7.</summary>
+    public bool Long;
+    /// <summary>The app asked for no sound.</summary>
+    public bool Silent;
+    /// <summary>The small line saying where it came from ("via a website").</summary>
+    public string Attribution = "";
+    /// <summary>The picture in place of the app's icon (often the sender's), and whether it's cut to a circle.</summary>
+    public string Logo = "";
+    public bool LogoCircle;
+    /// <summary>A progress bar's fill (0..1) and its status line; null when it has none (or it's bound to data Windows fills in).</summary>
+    public double? Progress;
+    public string ProgressStatus = "";
 }
 
 /// <summary>How a click reaches the app.</summary>
@@ -62,7 +88,33 @@ public static partial class ToastActions
             {
                 Launch = (string)toast.Attribute("launch") ?? "",
                 Activation = ((string)toast.Attribute("activationType") ?? "foreground").ToLowerInvariant(),
+                Scenario = ((string)toast.Attribute("scenario") ?? "").Trim(),
+                Long = ((string)toast.Attribute("duration") ?? "") == "long",
             };
+            var all = toast.Descendants().ToList();
+            info.Silent = all.Any(e => e.Name.LocalName == "audio" && ((string)e.Attribute("silent") ?? "") == "true");
+            info.Attribution = all.FirstOrDefault(e => e.Name.LocalName == "text" && ((string)e.Attribute("placement") ?? "") == "attribution")?.Value.Trim() ?? "";
+            var logo = all.FirstOrDefault(e => e.Name.LocalName == "image" && ((string)e.Attribute("placement") ?? "") == "appLogoOverride");
+            if (logo != null) { info.Logo = (string)logo.Attribute("src") ?? ""; info.LogoCircle = ((string)logo.Attribute("hint-crop") ?? "") == "circle"; }
+            var progress = all.FirstOrDefault(e => e.Name.LocalName == "progress");
+            if (progress != null && double.TryParse((string)progress.Attribute("value"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pv))
+            {
+                info.Progress = Math.Clamp(pv, 0, 1);
+                info.ProgressStatus = ((string)progress.Attribute("valueStringOverride") ?? (string)progress.Attribute("status") ?? "").Trim();
+                if (info.ProgressStatus.StartsWith('{')) info.ProgressStatus = "";   // bound to data the app fills in later
+            }
+            foreach (var i in all.Where(e => e.Name.LocalName == "input"))
+            {
+                var input = new ToastInput
+                {
+                    Id = (string)i.Attribute("id") ?? "", Type = ((string)i.Attribute("type") ?? "text").ToLowerInvariant(),
+                    Placeholder = ((string)i.Attribute("placeHolderContent") ?? "").Trim(), Title = ((string)i.Attribute("title") ?? "").Trim(),
+                    Default = (string)i.Attribute("defaultInput") ?? "",
+                };
+                foreach (var c in i.Elements().Where(e => e.Name.LocalName == "selection"))
+                    input.Choices.Add(((string)c.Attribute("id") ?? "", ((string)c.Attribute("content") ?? "").Trim()));
+                if (input.Id.Length > 0) info.Inputs.Add(input);
+            }
             foreach (var a in toast.Descendants().Where(e => e.Name.LocalName == "action"))
             {
                 // buttons placed in a right-click menu aren't on the banner
@@ -75,7 +127,8 @@ public static partial class ToastActions
                 if (act == "system" && args != "dismiss") continue;
                 if (act == "system" && label.Length == 0) label = "Dismiss";
                 if (label.Length == 0) continue;
-                info.Buttons.Add(new ToastButton { Label = label, Arguments = args, Activation = act });
+                info.Buttons.Add(new ToastButton { Label = label, Arguments = args, Activation = act,
+                    InputId = (string)a.Attribute("hint-inputId") ?? "", Style = (string)a.Attribute("hint-buttonStyle") ?? "" });
             }
             return info;
         }
@@ -254,7 +307,7 @@ public static partial class ToastActions
     /// <paramref name="whenLive"/> runs when only the app itself could have taken it (opens the notification
     /// center, where the real one still is). Returns how it went, for the log.
     /// </summary>
-    public static ToastRoute Run(ToastInfo t, ToastButton button, string aumid, Action dismiss, Action whenLive)
+    public static ToastRoute Run(ToastInfo t, ToastButton button, string aumid, Action dismiss, Action whenLive, IReadOnlyDictionary<string, string> inputs = null)
     {
         string activation = button?.Activation ?? t?.Activation ?? "foreground";
         string args = button?.Arguments ?? t?.Launch ?? "";
@@ -271,7 +324,7 @@ public static partial class ToastActions
         {
             case ToastRoute.Protocol: Win32.ShellExecute(args); break;
             case ToastRoute.System: if (args == "dismiss" || args.Length == 0) dismiss?.Invoke(); break;
-            case ToastRoute.Activator: OnComThread(() => { if (!CallActivator(activator!.Value, aumid, args)) OpenApp(aumid); }); break;
+            case ToastRoute.Activator: OnComThread(() => { if (!CallActivator(activator!.Value, aumid, args, inputs)) OpenApp(aumid); }); break;
             case ToastRoute.Packaged: OnComThread(() => { if (!StartPackaged(aumid, args)) OpenApp(aumid); }); break;
             case ToastRoute.Live: whenLive?.Invoke(); break;
             case ToastRoute.OpenApp: OpenApp(aumid); break;
@@ -300,11 +353,39 @@ public static partial class ToastActions
     /// <summary>The last activation's result (HRESULT), for the log and checks.</summary>
     internal static int LastResult;
 
-    internal static unsafe bool CallActivator(Guid clsid, string aumid, string args)
+    /// <summary>What was typed or picked (a reply), and their defaults: every input the notification has, by its id.</summary>
+    public static Dictionary<string, string> Inputs(ToastInfo t, string inputId = null, string typed = null)
+    {
+        var d = new Dictionary<string, string>();
+        foreach (var i in t?.Inputs ?? new())
+            d[i.Id] = i.Id == inputId && typed != null ? typed : i.Type == "selection" ? (i.Default.Length > 0 ? i.Default : i.Choices.FirstOrDefault().id ?? "") : i.Default;
+        return d;
+    }
+
+    /// <summary>Whether a reply typed in the island can reach the app: only through a handler it registered (Windows passes the text to it).</summary>
+    public static bool CanReply(string aumid) => ActivatorFor(aumid) != null;
+
+    internal static unsafe bool CallActivator(Guid clsid, string aumid, string args, IReadOnlyDictionary<string, string> inputs = null)
     {
         nint obj = 0;
+        // NOTIFICATION_USER_INPUT_DATA: a key and a value, both strings, for each of the notification's inputs
+        var strings = new List<nint>();
+        nint data = 0; int count = inputs?.Count ?? 0;
         try
         {
+            if (count > 0)
+            {
+                data = Marshal.AllocCoTaskMem(count * 2 * IntPtr.Size);
+                int k = 0;
+                foreach (var (key, value) in inputs!)
+                {
+                    nint kp = Marshal.StringToCoTaskMemUni(key), vp = Marshal.StringToCoTaskMemUni(value ?? "");
+                    strings.Add(kp); strings.Add(vp);
+                    Marshal.WriteIntPtr(data, (2 * k) * IntPtr.Size, kp);
+                    Marshal.WriteIntPtr(data, (2 * k + 1) * IntPtr.Size, vp);
+                    k++;
+                }
+            }
             // an app's handler is a program of its own (Chrome's notification_helper, Spotify, Discord); Windows' own are
             // libraries its shell loads (Windows Security's reminders, Security and Maintenance): either is taken, as
             // Windows takes them (out-of-process only, Windows' own all answered "class not registered")
@@ -313,12 +394,47 @@ public static partial class ToastActions
             if (hr < 0 || obj == 0) { Log.D("toast", $"the app's handler didn't start (0x{hr:x8})"); return false; }
             var activate = (delegate* unmanaged[Stdcall]<nint, char*, char*, nint, uint, int>)(*(nint**)obj)[3];
             fixed (char* id = aumid ?? "") fixed (char* a = args ?? "")
-                hr = activate(obj, id, a, 0, 0);
+                hr = activate(obj, id, a, data, (uint)count);
             LastResult = hr;
             if (hr < 0) Log.D("toast", $"the app's handler declined it (0x{hr:x8})");
             return hr >= 0;
         }
-        finally { if (obj != 0) Marshal.Release(obj); }
+        finally
+        {
+            if (obj != 0) Marshal.Release(obj);
+            foreach (var p in strings) Marshal.FreeCoTaskMem(p);
+            if (data != 0) Marshal.FreeCoTaskMem(data);
+        }
+    }
+
+    /// <summary>
+    /// The picture a notification shows in place of the app's icon (a sender's avatar), read from where the app put
+    /// it on this computer: a file, or the app's own data folder (ms-appdata). Never fetched from the internet.
+    /// </summary>
+    public static byte[] LogoBytes(ToastInfo t, string aumid)
+    {
+        if (t == null || string.IsNullOrWhiteSpace(t.Logo)) return null;
+        try
+        {
+            string src = t.Logo.Trim(), path = null;
+            if (src.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) path = new Uri(src).LocalPath;
+            else if (src.StartsWith("ms-appdata:///", StringComparison.OrdinalIgnoreCase) && aumid?.Contains('!') == true)
+            {
+                string rest = Uri.UnescapeDataString(src["ms-appdata:///".Length..]).Replace('/', '\\');
+                string family = aumid[..aumid.IndexOf('!')];
+                string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", family);
+                int slash = rest.IndexOf('\\');
+                if (slash > 0)
+                {
+                    string folder = rest[..slash].ToLowerInvariant() switch { "local" => "LocalState", "roaming" => "RoamingState", "temp" => "TempState", _ => null };
+                    if (folder != null) path = Path.Combine(root, folder, rest[(slash + 1)..]);
+                }
+            }
+            else if (Path.IsPathRooted(src)) path = src;
+            if (path == null || !File.Exists(path) || new FileInfo(path).Length > 4_000_000) return null;
+            return File.ReadAllBytes(path);
+        }
+        catch { return null; }
     }
 
     static readonly Guid CLSID_ApplicationActivationManager = new("45BA127D-10A8-46EA-8AB7-56EA9078943C");

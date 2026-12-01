@@ -453,10 +453,8 @@ public sealed unsafe partial class App
             : Alerts.Notification(n.Id.ToString(), n.Via.Length > 0 ? $"{n.App} · {n.Via}" : n.App, n.Title, cfg.NotificationPreviews ? n.Body : "", n.Icon, cfg.AlertSeconds);
         // a click does what Windows' banner would, and its buttons come along (Dismiss, Stop reminders, Yes)
         alert.Opens = () => ActivateToast(n, null);
-        if (n.Toast != null)
-            foreach (var b in n.Toast.Buttons.Take(Alerts.MaxToastButtons))
-                alert.Actions.Add(new AlertAction { Label = b.Label, Run = () => ActivateToast(n, b), Tint = Col.Hex(0x0a84ff) });
-        alert.ButtonRow = alert.Actions.Count > 0;
+        Alerts.FromToast(alert, n.Toast, n.Avatar, ToastActions.CanReply(n.AppId),
+            button => ActivateToast(n, button), (button, typed) => ActivateToast(n, button, typed));
         island.Alert(Alerts.OfferCode(alert, OneTimeCode.Find(n.Title, n.Body), cfg.NotificationPreviews, CopyCode));
         // an app's first notification ever: its banner couldn't be turned off beforehand (Windows makes an app's
         // settings only as it first notifies), so Windows showed it too. The island has it (and Recent keeps it):
@@ -470,10 +468,11 @@ public sealed unsafe partial class App
     }
 
     /// <summary>A click on a notification (or one of its buttons) does what it would on Windows' own banner.</summary>
-    void ActivateToast(NotificationItem n, ToastButton button) =>
+    void ActivateToast(NotificationItem n, ToastButton button, string typed = null) =>
         ToastActions.Run(n.Toast, button, n.AppId,
             dismiss: () => svc.Notifications.Remove(n.Id),
-            whenLive: () => Win32.ShellExecute("ms-actioncenter:"));   // the real one is there, and its app may still be waiting
+            whenLive: () => Win32.ShellExecute("ms-actioncenter:"),   // the real one is there, and its app may still be waiting
+            inputs: ToastActions.Inputs(n.Toast, button?.InputId, typed));
 
     /// <summary>Copies a one-time code, kept out of clipboard history (Isola's and Windows') and cloud sync.</summary>
     void CopyCode(string code)

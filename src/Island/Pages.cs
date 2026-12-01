@@ -888,7 +888,8 @@ public sealed partial class AlertPage : Page
         if (cur.Kind == "call") return (440, 80, 40);
         if (cur.Batteries.Count > 0) return (400, 70, 35);
         // a notification's own buttons: a row under the text, as on Windows' banner
-        if (cur.ButtonRow) return (440, (string.IsNullOrEmpty(cur.Detail) ? 62 : 70 + 16 * DetailLines(cur.Detail)) + RowH * ButtonRows(cur.Actions, 440 - 27).Count, 32);
+        if (cur.ButtonRow || cur.Reply != null || cur.Progress >= 0)
+            return (440, (string.IsNullOrEmpty(cur.Detail) ? 62 : 70 + 16 * DetailLines(cur.Detail)) + Under(cur), 32);
         if (!string.IsNullOrEmpty(cur.Detail)) return (440, 70 + 16 * DetailLines(cur.Detail, cur.Actions.Count), 32);
         return (Math.Clamp(140 + Math.Max(TextW(cur.Title, 14), TextW(cur.Subtitle, 12)), 290, 440), 62, 31);
     }
@@ -900,6 +901,12 @@ public sealed partial class AlertPage : Page
     internal const float DetailWidth = 340;
     /// <summary>The row a notification's own buttons take under its text: 32 DIP buttons, 14 from the bottom edge.</summary>
     internal const float RowH = 44;
+    /// <summary>A progress bar's room under the text: its status line and the bar.</summary>
+    internal const float ProgressH = 40;
+
+    /// <summary>What sits under a notification's text: its progress bar, its reply's box, its buttons' rows.</summary>
+    internal static float Under(Alert a) =>
+        (a.Progress >= 0 ? ProgressH : 0) + (a.Reply != null ? RowH : 0) + (a.ButtonRow ? RowH * ButtonRows(a.Actions, 440 - 27).Count : 0);
     // each action button to the right of the text takes 54 DIP of its width
     // Once drawn, the wrapped text's real line count is known and the popup re-sizes to it: the estimate counted
     // two lines for a text that wrapped to three, and its last line (the code) was cut off. More than
@@ -919,13 +926,14 @@ public sealed partial class AlertPage : Page
         // the buttons' row along the bottom; the rest sits above it
         var full = a;
         var rows = al.ButtonRow ? ButtonRows(al.Actions, a.W - 27) : null;
-        if (al.ButtonRow) a = new Box(a.X, a.Y, a.W, a.H - RowH * rows.Count + 6);
+        float under = Under(al);
+        if (under > 0) a = new Box(a.X, a.Y, a.W, a.H - under + 6);
         float bump = isl.Ux.Anim("alertbump", 0, SpringSpec.Wobbly);
         float iconS = al.Kind == "call" ? 48 : 40;
         var ib = new Box(a.X + 13, a.CY - iconS / 2, iconS, iconS).Scale(1 + 0.15f * bump);
         // icon: image if we have one, else a tinted glyph tile
         var img = Paint.Image(c, "alert:" + al.Key + al.Created, al.Image);
-        if (img != null) c.Image(img, ib, t, al.Kind == "call" ? ib.H / 2 : 10);
+        if (img != null) c.Image(img, ib, t, al.Kind == "call" || al.ImageRound ? ib.H / 2 : 10);
         else
         {
             var la = Col.Legible(al.Accent, 0.22f);
@@ -951,7 +959,10 @@ public sealed partial class AlertPage : Page
             }
             right = rx + 16;
         }
-        if (al.ButtonRow) DrawButtonRows(c, ux, al, rows, new Box(full.X + 13, full.Bottom - 14 - RowH * (rows.Count - 1) - 32, full.W - 27, RowH * (rows.Count - 1) + 32), t,
+        float y = a.Bottom - 6;   // under the text: the progress bar, the reply's box, then the buttons
+        if (al.Progress >= 0) { DrawProgress(c, al, new Box(full.X + 13, y, full.W - 27, ProgressH), t); y += ProgressH; }
+        if (al.Reply != null) { DrawReply(isl, c, ux, al, new Box(full.X + 13, y, full.W - 27, 32), t, "alert:reply"); y += RowH; }
+        if (al.ButtonRow) DrawButtonRows(c, ux, al, rows, new Box(full.X + 13, y, full.W - 27, RowH * (rows.Count - 1) + 32), t,
             act => { Ui.Guard("alert action", act.Run); isl.EndTransient("action"); }, "alert:row");
         else if (al.Actions.Count > 0)
         {
@@ -1003,6 +1014,40 @@ public sealed partial class AlertPage
     /// banner, in the rows <see cref="ButtonRows"/> gives: each does what it does there; the rest of the notice still
     /// opens the notification itself. Shared by the notice and the one at the bottom of the open island.
     /// </summary>
+    /// <summary>A notification's progress bar (a download, an install): its status line and the bar.</summary>
+    internal static void DrawProgress(Canvas c, Alert al, Box area, float t)
+    {
+        if (!string.IsNullOrEmpty(al.ProgressStatus))
+            c.Text(al.ProgressStatus, new Box(area.X, area.Y + 4, area.W, 16), 11.5f, Col.White.A(0.6f * t), FontWeight.Medium);
+        var bar = new Box(area.X, area.Y + 24, area.W, 4);
+        c.Fill(bar, Col.White.A(0.15f * t), 2);
+        if (al.Progress > 0) c.Fill(new Box(bar.X, bar.Y, Math.Max(4, bar.W * Math.Clamp(al.Progress, 0, 1)), bar.H), Col.Hex(0x0a84ff).A(t), 2);
+    }
+
+    /// <summary>
+    /// A reply's box and its Send, as on Windows' banner: a click on the box takes the keyboard, Enter or Send sends
+    /// what's typed to the app, Escape stops typing (the notice stays).
+    /// </summary>
+    internal static void DrawReply(Island isl, Canvas c, Ux ux, Alert al, Box row, float t, string ids)
+    {
+        string send = string.IsNullOrEmpty(al.Reply.SendLabel) ? "Send" : al.Reply.SendLabel;
+        float bw = Math.Max(64, TextW(send, 12.5f) + 30);
+        var field = new Box(row.X, row.Y, row.W - bw - 8, row.H);
+        bool mine = isl.ReplyFocused && ReferenceEquals(isl.ReplyFocusedOn, al);
+        c.Fill(field, Col.White.A((mine ? 0.14f : 0.08f) * t), field.H / 2);
+        if (mine) c.Stroke(field, Col.Hex(0x0a84ff).A(0.7f * t), field.H / 2, 1.2f);
+        if (mine || isl.ReplyText(al).Length > 0) isl.ReplyBox.Draw(c, field.Inset(14, 0), 13, mine, isl.Clock.Now, Col.Hex(0x0a84ff));
+        else c.Text(al.Reply.Placeholder, field.Inset(14, 0), 13, Col.White.A(0.4f * t), FontWeight.Normal);
+        ux.Add(ids + ":box", field, () => isl.FocusReply(al), field.H / 2, CursorKind.IBeam);
+        var sb = new Box(field.Right + 8, row.Y, bw, row.H);
+        bool can = isl.ReplyText(al).Trim().Length > 0;
+        ux.Add(ids + ":send", sb, () => { if (!ReferenceEquals(isl.ReplyFocusedOn, al)) isl.FocusReply(al); isl.SendReply(); }, sb.H / 2);
+        float hv = ux.HoverT(ids + ":send"), p = ux.PressT(ids + ":send");
+        var bb = sb.Scale(1 - 0.03f * p);
+        c.Fill(bb, Col.Hex(0x0a84ff).A((can ? 0.85f + 0.15f * hv : 0.3f) * t), bb.H / 2);
+        c.Text(send, bb, 12.5f, Col.White.A((can ? 0.95f : 0.6f) * t), FontWeight.SemiBold, HAlign.Center, VAlign.Middle);
+    }
+
     internal static void DrawButtonRows(Canvas c, Ux ux, Alert al, List<int> rows, Box area, float t, Action<AlertAction> press, string ids)
     {
         const float gap = 8, bh = 32;

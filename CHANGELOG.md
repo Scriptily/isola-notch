@@ -9,6 +9,20 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- A notification you can reply to gets a box to type in on the island, with
+  Send beside it. Enter sends too, and the notice waits while you type. The
+  reply reaches the app the same way it does from Windows' banner. Texts from
+  Phone Link get a Reply button that opens the conversation instead, since
+  Phone Link only takes replies from Windows' own banner.
+- More of what Windows notifications carry comes through: the sender's
+  picture in place of the app's icon (round when the app asks for it), the
+  line saying where a notification came from, progress bars, and green or red
+  buttons. A notification that asks for no sound gets none, a long one stays
+  25 seconds, and reminders and alarms stay until you deal with them (up to
+  ten minutes).
+
 ### Changed
 
 - A new install starts as the notch, which blends into the top edge of the

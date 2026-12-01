@@ -610,10 +610,60 @@ public sealed partial class Island : ITouchTarget
     // took the island over and closed what you had open. Now everything comes in at the bottom, the island grows
     // a row for it, and its buttons (Copy, Answer, Again) work there.
     public Alert InlineAlert { get; private set; }
+
+    // ---- a reply typed on a notice (a notification whose app takes the text) ----
+    /// <summary>The reply's box, shared by the notice and the row at the bottom of the open island.</summary>
+    public readonly TextBox ReplyBox = new() { MaxLength = 2000 };
+    /// <summary>The reply's box has the keyboard.</summary>
+    public bool ReplyFocused { get; private set; }
+    Alert replyFor;
+    /// <summary>The notice whose reply is being written (null when none).</summary>
+    public Alert ReplyFocusedOn => replyFor;
+    /// <summary>What's typed for this notice's reply so far.</summary>
+    public string ReplyText(Alert a) => ReferenceEquals(replyFor, a) ? ReplyBox.Text : "";
+    /// <summary>A reply is being written: the notice it's on waits (it doesn't time out mid-sentence).</summary>
+    bool Typing => replyFor != null && (ReplyFocused || ReplyBox.Text.Length > 0) && (ReferenceEquals(replyFor, CurrentAlert) || ReferenceEquals(replyFor, InlineAlert));
+
+    /// <summary>The reply's box takes the keyboard (a click on it).</summary>
+    public void FocusReply(Alert a)
+    {
+        if (a?.Reply == null) return;
+        if (!ReferenceEquals(replyFor, a)) { replyFor = a; ReplyBox.Set(""); }
+        ReplyBox.Placeholder = a.Reply.Placeholder;
+        ReplyBox.Submit = SendReply;
+        ReplyBox.Escape = () => { ReplyFocused = false; ReleaseKeyboard(); Host.RequestFrame(); };
+        ReplyFocused = true;
+        TakeKeyboard();
+        ReplyBox.Touch(Clock.Now);
+        Host.RequestFrame();
+    }
+
+    /// <summary>Sends what's typed (Enter, or the notice's Send) and lets the notice go.</summary>
+    public void SendReply()
+    {
+        var a = replyFor;
+        string text = ReplyBox.Text.Trim();
+        if (a?.Reply == null || text.Length == 0) return;
+        Ui.Guard("reply", () => a.Reply.Send(text));
+        ReplyBox.Set(""); ReplyFocused = false; replyFor = null;
+        ReleaseKeyboard();
+        if (ReferenceEquals(InlineAlert, a)) EndInline("replied");
+        else if (ReferenceEquals(CurrentAlert, a)) EndTransient("replied");
+    }
+
+    /// <summary>The notice the reply was for has gone: the box lets the keyboard go.</summary>
+    void ReplyGone(Alert a)
+    {
+        if (a == null || !ReferenceEquals(replyFor, a)) return;
+        bool had = ReplyFocused;
+        ReplyFocused = false; replyFor = null; ReplyBox.Set("");
+        if (had) ReleaseKeyboard();
+    }
     /// <summary>The room the notice row takes at the bottom of the open island.</summary>
     public const float InlineH = 72;
     /// <summary>The room the notice takes at the bottom of the open island: its row, and its own buttons' rows under it.</summary>
-    public float InlineRoom => InlineAlert == null ? 0 : InlineH + (InlineAlert.ButtonRow ? AlertPage.RowH * AlertPage.ButtonRows(InlineAlert.Actions, InlineButtonsW).Count : 0);
+    public float InlineRoom => InlineAlert == null ? 0 : InlineH + (InlineAlert.ButtonRow ? AlertPage.RowH * AlertPage.ButtonRows(InlineAlert.Actions, InlineButtonsW).Count : 0)
+        + (InlineAlert.Reply != null ? AlertPage.RowH : 0) + (InlineAlert.Progress >= 0 ? AlertPage.ProgressH : 0);
     // the width its buttons get: the open island's (Dashboard.Size) less the card's insets (16 a side) and theirs (11)
     float InlineButtonsW => Math.Min(620, Host.WindowWidth - 24) - 32 - 22;
     long inlineTimer;
@@ -639,7 +689,7 @@ public sealed partial class Island : ITouchTarget
     void ArmInline(double seconds)
     {
         Ui.Cancel(ref inlineTimer);
-        inlineTimer = Ui.After(seconds, () => { if (Ux.PointerIn(inlineBox)) ArmInline(1.5); else EndInline("timeout"); });
+        inlineTimer = Ui.After(seconds, () => { if (Ux.PointerIn(inlineBox) || Typing) ArmInline(1.5); else EndInline("timeout"); });
     }
 
     /// <param name="requeue">it isn't over (a call, an alarm, one stepping aside for a more urgent one): it waits to show again</param>
@@ -649,6 +699,7 @@ public sealed partial class Island : ITouchTarget
         if (a == null) return;
         InlineAlert = null;
         Ui.Cancel(ref inlineTimer);
+        ReplyGone(a);
         Log.D("alert", $"{a.Kind} gone from the open island ({why})");
         if (SoundOff != null) Ui.Guard("alert sound", () => SoundOff(a));
         if (requeue) { if (a.Suspended != null) Ui.Guard("alert suspended", a.Suspended); alertQueue.Insert(0, a); }
@@ -666,7 +717,8 @@ public sealed partial class Island : ITouchTarget
         // rises into the row the island grew for it at its bottom
         // its own buttons (a Windows notification's) in rows under its text, as on the notice
         var rows = al.ButtonRow ? AlertPage.ButtonRows(al.Actions, box.W - 32 - 22) : null;
-        float extra = rows == null ? 0 : AlertPage.RowH * rows.Count;
+        float progressH = al.Progress >= 0 ? AlertPage.ProgressH : 0, replyH = al.Reply != null ? AlertPage.RowH : 0;
+        float extra = (rows == null ? 0 : AlertPage.RowH * rows.Count) + progressH + replyH;
         var b = new Box(box.X + 16, box.Bottom - 14 - 58 - extra + (1 - a) * 18, box.W - 32, 58 + extra);
         inlineBox = b;
         c.Push(null, a);
@@ -700,8 +752,11 @@ public sealed partial class Island : ITouchTarget
         c.Marquee(sub?.Replace('\n', ' ') ?? "", new Box(tx, b.Y + 30, tw, 18), 12, Col.White.A(0.6f), Vortice.DirectWrite.FontWeight.Medium, Clock.Now);
         // a click dismisses it (and opens what it's for, if anything)
         Ux.Add("inline:alert", b, () => { var open = al.Opens; EndInline("dismissed"); open?.Invoke(); }, 24);
+        float under = top.Bottom - 4;
+        if (progressH > 0) { AlertPage.DrawProgress(c, al, new Box(b.X + 11, under, b.W - 22, AlertPage.ProgressH), 1); under += progressH; }
+        if (replyH > 0) { AlertPage.DrawReply(this, c, Ux, al, new Box(b.X + 11, under, b.W - 22, 32), 1, "inline:reply"); under += replyH; }
         if (rows != null)
-            AlertPage.DrawButtonRows(c, Ux, al, rows, new Box(b.X + 11, top.Bottom - 4, b.W - 22, AlertPage.RowH * (rows.Count - 1) + 32), 1,
+            AlertPage.DrawButtonRows(c, Ux, al, rows, new Box(b.X + 11, under, b.W - 22, AlertPage.RowH * (rows.Count - 1) + 32), 1,
                 act => { Ui.Guard("alert action", act.Run); if (InlineAlert == al) EndInline("action"); }, "inline:row");
         for (int k = 0; k < acts.Count; k++)
         {
@@ -988,11 +1043,12 @@ public sealed partial class Island : ITouchTarget
         Ui.Cancel(ref transientTimer);
         transientEndsAt = seconds > 0 ? Clock.Now + seconds : double.PositiveInfinity;
         if (seconds <= 0) return;
-        transientTimer = Ui.After(seconds, () => { if (!Hovering) EndTransient("timeout"); else ArmTransient(1.5); });
+        transientTimer = Ui.After(seconds, () => { if (!Hovering && !Typing) EndTransient("timeout"); else ArmTransient(1.5); });
     }
 
     public void EndTransient(string why)
     {
+        if (CurrentAlert != null) ReplyGone(CurrentAlert);
         if (Mode is not (Mode.Alert or Mode.Hud))
         {
             // the alert was already off screen (the island was opened over it):
@@ -1361,6 +1417,8 @@ public sealed partial class Island : ITouchTarget
     public bool KeyDown(int vk, bool ctrl, bool shift)
     {
         MarkActive();
+        // a reply being typed has the keys first (Enter sends it, Escape stops typing; the notice stays)
+        if (ReplyFocused) { ReplyBox.Key(vk, ctrl, shift, Clock.Now); Host.RequestFrame(); return true; }
         if (page != null && page.OnKey(this, vk, ctrl, shift)) { Host.RequestFrame(); return true; }
         if (vk == 0x1B) { CloseToRest("escape"); return true; }
         if (Mode == Mode.Expanded)
@@ -1372,6 +1430,7 @@ public sealed partial class Island : ITouchTarget
 
     public bool CharIn(char ch)
     {
+        if (ReplyFocused) { ReplyBox.Char(ch, Clock.Now); Host.RequestFrame(); return true; }
         if (page != null && page.OnChar(this, ch)) { Host.RequestFrame(); return true; }
         return false;
     }

@@ -126,6 +126,44 @@ public static class Alerts
         Glyph = Glyph.Bell, Accent = Col.Hex(0x0a84ff), Seconds = seconds,
     };
 
+    /// <summary>
+    /// What a Windows notification carries beyond its text, onto its notice: the sender's picture in place of the
+    /// app's icon (round when the app asked), the attribution line, a progress bar, its sound (or none), how long it
+    /// stays (long ones 25 s; reminders and alarms until dealt with, as Windows keeps them), and its buttons (green or
+    /// red where the app styled them). A reply box comes with its Send beside it when the app can take the text
+    /// (<paramref name="canReply"/>: it registered a handler); when it can't (Phone Link's texts, which Windows
+    /// delivers only from its own notification), the notice offers Reply instead, opening the conversation.
+    /// </summary>
+    internal static void FromToast(Alert a, ToastInfo t, byte[] avatar, bool canReply, Action<ToastButton> press, Action<ToastButton, string> reply)
+    {
+        if (t == null) return;
+        if (avatar != null) { a.Image = avatar; a.ImageRound = t.LogoCircle; }
+        if (t.Attribution.Length > 0) a.Subtitle = Cap(a.Subtitle.Length > 0 ? a.Subtitle + " · " + t.Attribution : t.Attribution, 80);
+        if (t.Progress is double pv) { a.Progress = (float)pv; a.ProgressStatus = t.ProgressStatus; }
+        if (t.Silent) a.Sound = null;
+        if (t.Long) a.Seconds = Math.Max(a.Seconds, 25);
+        if (t.Scenario is "reminder" or "alarm") { a.Sticky = true; a.MaxSeconds = 600; }
+        var box = t.Inputs.FirstOrDefault(i => i.Type == "text");
+        var send = box == null ? null : t.Buttons.FirstOrDefault(b => b.InputId == box.Id);
+        if (box != null && canReply)
+            a.Reply = new ReplySpec
+            {
+                Placeholder = box.Placeholder.Length > 0 ? box.Placeholder : box.Title.Length > 0 ? box.Title : "Type a reply",
+                SendLabel = send?.Label ?? "Send",
+                Send = typed => reply(send, typed),
+            };
+        foreach (var b in t.Buttons)
+        {
+            if (a.Actions.Count >= MaxToastButtons) break;
+            if (box != null && b.InputId == box.Id) continue;   // its Send sits beside the box (or, without one, Reply stands in)
+            var tint = b.Style.Equals("Success", StringComparison.OrdinalIgnoreCase) ? Col.Hex(0x34c759)
+                     : b.Style.Equals("Critical", StringComparison.OrdinalIgnoreCase) ? Col.Hex(0xff453a) : Col.Hex(0x0a84ff);
+            a.Actions.Add(new AlertAction { Label = b.Label, Run = () => press(b), Tint = tint, Primary = b.Style.Length > 0 });
+        }
+        if (box != null && !canReply) a.Actions.Insert(0, new AlertAction { Label = "Reply", Glyph = Glyph.Message, Run = () => press(null), Tint = Col.Hex(0x0a84ff) });
+        a.ButtonRow = a.Actions.Count > 0;
+    }
+
     /// <summary>A notification with its own buttons in a row under its text (the preview's sample).</summary>
     internal static Alert WithButtons(Alert a, params string[] labels)
     {
@@ -133,6 +171,12 @@ public static class Alerts
         a.ButtonRow = true;
         return a;
     }
+
+    /// <summary>A notification with a box to type a reply in (the preview's sample).</summary>
+    internal static Alert WithReply(Alert a) { a.Reply = new ReplySpec { Placeholder = "Type a reply", Send = _ => { } }; return a; }
+
+    /// <summary>A notification with a progress bar (the preview's sample).</summary>
+    internal static Alert WithProgress(Alert a, float progress, string status) { a.Progress = progress; a.ProgressStatus = status; return a; }
 
     /// <summary>The most of a notification's own buttons shown: Windows allows five, and the notice lays them in up to two rows.</summary>
     internal const int MaxToastButtons = 5;
@@ -298,6 +342,8 @@ public static class Alerts
             Timer(600, false, () => dismiss("timer"), () => dismiss("timer"), null),
             Updated("1.0.0"),
             WithButtons(Notification("preview-buttons", "Windows Security", "A scan is recommended", "It's been a while since your device was last scanned.", null, 3.5), "Scan now", "Stop reminders"),
+            WithReply(WithButtons(Notification("preview-reply", "Messages", "Sam", "Are you still coming tonight?", null, 3.5), "Mark as read")),
+            WithProgress(Notification("preview-progress", "Photos", "Backing up your library", "", null, 3.5), 0.62f, "412 of 664 photos"),
         };
         // Unique keys: two display samples (or three battery ones) sharing a key
         // would replace each other in the queue and the preview would skip them.
@@ -307,6 +353,7 @@ public static class Alerts
             a.Key = $"preview:{i}:{a.Key}"; a.Seconds = 3.5; a.Sticky = false; a.Priority = 0;
             a.Clicked = () => dismiss(a.Key);
             foreach (var act in a.Actions) act.Run = () => dismiss(a.Key);
+            if (a.Reply != null) a.Reply.Send = _ => dismiss(a.Key);
         }
         return list;
     }
