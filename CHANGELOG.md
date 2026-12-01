@@ -16,6 +16,17 @@ release notes.
   reply reaches the app the same way it does from Windows' banner. Texts from
   Phone Link get a Reply button that opens the conversation instead, since
   Phone Link only takes replies from Windows' own banner.
+- A performance strip for games. While a game is in front, the island
+  becomes one slim line at the top of the screen: CPU, graphics card use and
+  temperature, memory, download and upload speed, and the time, each over a
+  faint graph of its last minute. A game is a program in a game library's
+  folder (Steam, Epic, Xbox, Riot and others), or one running fullscreen that
+  keeps the graphics card busy. Videos in Chrome or Plex aren't games, so they
+  still step the island aside. Over a game the strip takes no clicks and
+  redraws once a second. Its window shrinks to just the strip, so Windows can
+  keep sending the game straight to the screen. Screen recordings and
+  screenshots leave it out unless you turn that on (a capture card still
+  records it). Ctrl+Alt+F shows or hides it, in a game or anywhere.
 - Calls in apps show on the island: Discord, Teams, Zoom, Slack, WhatsApp
   and other call apps, or a meeting in your browser. The island shows the
   app, how long the call has gone and whether your microphone is on. Its

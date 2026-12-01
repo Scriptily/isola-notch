@@ -144,6 +144,20 @@ fullscreen goes straight into Recent, then comes back as one summary when you
 stop. Their sounds can go quieter or silent too. A timer you set and low
 battery never wait.
 
+### While you play
+
+When a game is in front, the island turns into a slim strip at the top of the
+screen: CPU, graphics card use and temperature, memory, download and upload
+speed and the time, each over a faint graph of its last minute. Isola knows a
+game by its folder (Steam, Epic, Xbox, Riot and other libraries) or by a
+fullscreen program keeping the graphics card busy. A video fullscreen in
+Chrome or Plex isn't a game, so the island still steps aside for it.
+
+The strip is a separate small window. Nothing is injected into the game, so
+anti-cheat and the NVIDIA, Steam or Ubisoft overlays aren't touched. It takes
+no clicks and redraws once a second, and screen recordings and screenshots
+leave it out unless you ask for it. Ctrl+Alt+F shows or hides it anywhere.
+
 ### Search and quick answers
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/search-dark.webp"><img src="assets/readme/search-light.webp" alt="Typing who is ada lovelace into the launcher: a Wikipedia answer and Google suggestions appear as you type"></picture></p>

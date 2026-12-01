@@ -7,7 +7,7 @@ namespace Isola.Tests;
 /// <summary>
 /// Runs every [Scenario] in the suite against the real island code and fakes.
 /// Exit code is the number of failures. Pass a word to run only matching scenarios,
-/// or --example-config PATH to regenerate isola.config.example.json.
+/// or --example-config PATH to regenerate isola.config.example.json, or --perf-probe to print the real performance counters.
 /// </summary>
 public static class Program
 {
@@ -18,6 +18,18 @@ public static class Program
         {
             File.WriteAllText(args[1], System.Text.Json.JsonSerializer.Serialize(new App.Config(), App.ConfigJson.Default.Config) + Environment.NewLine);
             Console.WriteLine("wrote " + args[1]);
+            return 0;
+        }
+        // the real performance counters on this computer, a few samples (to check them against Task Manager)
+        if (args.Length == 1 && args[0] == "--perf-probe")
+        {
+            using var perf = new Services.RealPerf();
+            for (int i = 0; i < 4; i++)
+            {
+                var s = perf.Read();
+                Console.WriteLine($"cpu {s.Cpu * 100:0.0}%  gpu {s.Gpu * 100:0.0}% {s.GpuTemp:0.0}C  ram {s.Ram * 100:0}%  down {s.Down / 1024:0} KB/s  up {s.Up / 1024:0} KB/s  gpu users {s.GpuByPid.Count(p => p.Value > 0.005)}");
+                Thread.Sleep(1000);
+            }
             return 0;
         }
         // every island sound exactly as Isola plays it, to listen to (and a page to play them)

@@ -97,6 +97,7 @@ public sealed unsafe partial class Host : IIslandHost
     /// <summary>Put the windows at the top center of the laptop panel.</summary>
     public void Place(Monitor m, double islandScale)
     {
+        Slim = null;
         Monitor = m;
         if (m == null) { SetShown(false); return; }
         Scale = m.Dpi / 96f * (float)islandScale;
@@ -113,6 +114,53 @@ public sealed unsafe partial class Host : IIslandHost
         Log.I("host", $"placed on {m.GdiName} at ({x},{y}) {w}x{h}px, scale {Scale:0.##}");
         RequestFrame();
     }
+
+    /// <summary>
+    /// The window cut down to just the strip over a game (null: the whole island's room). A game in borderless
+    /// fullscreen goes straight to the screen only while nothing is drawn over it; Windows can keep that going
+    /// (or carry a small window on its own plane) for a window the size of the strip, where a 900 x 560 one,
+    /// even if see-through, makes it blend every frame of the game. The input window goes too: the strip takes no
+    /// clicks, so the game gets them all (a strategy game scrolls at the top edge).
+    /// </summary>
+    public Box? Slim { get; private set; }
+
+    public void SetSlim(Box? box)
+    {
+        if (Monitor == null) return;
+        if (box is null && Slim is null) return;
+        if (box is Box b && Slim is Box was && b.X == was.X && b.Y == was.Y && b.W == was.W && b.H == was.H) return;
+        int x, y, w, h;
+        if (box is Box s)
+        {
+            x = Left + (int)Math.Floor(s.X * Scale); y = Top + (int)Math.Floor(s.Y * Scale);
+            w = (int)Math.Ceiling(s.W * Scale); h = (int)Math.Ceiling(s.H * Scale);
+            // the box in DIPs as the pixels land, so drawing lines up with the window exactly
+            box = new Box((x - Left) / Scale, (y - Top) / Scale, w / Scale, h / Scale);
+        }
+        else { x = Left; y = Top; w = (int)Math.Ceiling(WindowWidth * Scale); h = (int)Math.Ceiling(WindowHeight * Scale); }
+        Slim = box;
+        placing = true;
+        Win32.SetWindowPos(Visual, Win32.HWND_TOPMOST, x, y, w, h, Win32.SWP_NOACTIVATE);
+        placing = false;
+        Surface.Resize(w, h);
+        if (shown) Win32.ShowWindow(Input, box is null ? Win32.SW_SHOWNA : Win32.SW_HIDE);
+        Log.D("host", box is null ? "the whole island's room again" : $"cut down to the strip: {w}x{h}px");
+        RequestFrame();
+    }
+
+    /// <summary>
+    /// Leaves the island out of screen captures (Windows' own exclusion: screenshots, OBS's display capture, Medal and
+    /// other recorders that capture the screen); a game captured on its own never had it. A capture card records the
+    /// screen's signal, which nothing can leave out.
+    /// </summary>
+    public void ExcludeFromCapture(bool on)
+    {
+        if (on == excluded) return;
+        excluded = on;
+        Win32.SetWindowDisplayAffinity(Visual, on ? 0x11u /*WDA_EXCLUDEFROMCAPTURE*/ : 0u);
+        Log.D("host", on ? "left out of screen captures" : "in screen captures again");
+    }
+    bool excluded;
 
     /// <summary>Bring both windows back to the top of the topmost band (another topmost window just came forward).</summary>
     public void Reassert()
@@ -131,7 +179,7 @@ public sealed unsafe partial class Host : IIslandHost
         if (on && Monitor == null) return;
         shown = on;
         Win32.ShowWindow(Visual, on ? Win32.SW_SHOWNA : Win32.SW_HIDE);
-        Win32.ShowWindow(Input, on ? Win32.SW_SHOWNA : Win32.SW_HIDE);
+        Win32.ShowWindow(Input, on && Slim is null ? Win32.SW_SHOWNA : Win32.SW_HIDE);
         if (on) Reassert();
         Log.D("host", on ? "shown" : "hidden (no composition work while off)");
         RequestFrame();

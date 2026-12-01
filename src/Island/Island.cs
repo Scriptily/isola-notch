@@ -316,6 +316,7 @@ public sealed partial class Island : ITouchTarget
     double GlowTarget()
     {
         if (!Cfg.Glow || Mode is Mode.Hidden or Mode.Off) return 0;
+        if (StripInGame && Mode == Mode.Rest) return 0;
         double k = Cfg.GlowIntensity;
         return Mode switch { Mode.Rest => 0.75 * k, Mode.Peek => 0.9 * k, Mode.Hello => 1.0 * k, Mode.Alert => 0.85 * k, Mode.Hud => 0.6 * k, _ => 0.55 * k };
     }
@@ -400,7 +401,7 @@ public sealed partial class Island : ITouchTarget
         Fullscreen = on;
         Log.I("island", on ? $"fullscreen on the laptop ({what}) - stepping aside" : $"fullscreen ended ({what})");
         if (!Cfg.HideInFullscreen) return;
-        if (on) { if (Mode != Mode.Off) { wasHiddenBeforeOff = Mode == Mode.Hidden; SetMode(Mode.Off, "fullscreen"); } }
+        if (on) { if (Mode != Mode.Off && !StripOn) { wasHiddenBeforeOff = Mode == Mode.Hidden; SetMode(Mode.Off, "fullscreen"); } }
         else if (Mode == Mode.Off && LaptopPresent) SetMode(wasHiddenBeforeOff ? Mode.Hidden : Mode.Rest, "fullscreen ended");
     }
     bool wasHiddenBeforeOff;
@@ -415,6 +416,34 @@ public sealed partial class Island : ITouchTarget
     }
 
     public bool Blocked => (Fullscreen && Cfg.HideInFullscreen) || !LaptopPresent;
+
+    // ---- the game strip ----
+    /// <summary>The performance strip is up (a game in front, or turned on with its key).</summary>
+    public bool StripOn { get; private set; }
+    /// <summary>The strip is over a game: nothing but the strip shows, and it takes no input (the game gets every click).</summary>
+    public bool StripInGame { get; private set; }
+    /// <summary>The game the strip is for ("" when it was turned on by hand).</summary>
+    public string StripGame { get; private set; } = "";
+
+    /// <summary>
+    /// The strip on or off. A game fullscreen on the island's screen keeps the island stepped aside (as for any
+    /// fullscreen app) except for the strip, which stays in its place; when the strip goes, so does the island.
+    /// </summary>
+    public void SetStrip(bool on, bool inGame, string game)
+    {
+        if (StripOn == on && StripInGame == inGame && StripGame == (game ?? "")) return;
+        StripOn = on; StripInGame = on && inGame; StripGame = game ?? "";
+        Log.I("island", on ? $"performance strip on{(inGame ? $" for {StripGame}" : "")}" : "performance strip off");
+        if (on && Mode == Mode.Off && LaptopPresent) SetMode(Mode.Rest, "game strip");
+        else if (!on && Blocked && Mode != Mode.Off && Mode is not (Mode.Alert or Mode.Hud)) SetMode(Mode.Off, "game strip off");
+        ActivityChanged();
+    }
+
+    /// <summary>Recordings: shows the strip as its key would (the app owns when it shows).</summary>
+    public Action ShowcaseStrip;
+
+    /// <summary>Where the island rests while something keeps it aside: the strip, if it's up, else nothing.</summary>
+    Mode AsideMode => StripOn && LaptopPresent ? Mode.Rest : Mode.Off;
     /// <summary>Whether a notification would actually appear (mirrors the check in Alert).</summary>
     public bool CanShowAlerts => !Blocked || (Cfg.AlertsOverFullscreen && Fullscreen && LaptopPresent);
 
@@ -1083,7 +1112,7 @@ public sealed partial class Island : ITouchTarget
             }
         }
         if (alertQueue.Count > 0) { Mode = Mode.Rest; PumpAlerts(); if (Mode == Mode.Alert) return; }
-        if (Blocked) { SetMode(Mode.Off, "transient over, still blocked"); UpdateGlowColors(); return; }
+        if (Blocked) { SetMode(AsideMode, "transient over, still blocked"); UpdateGlowColors(); return; }
         if (hiddenBeforeTransient && !Hovering) SetMode(Mode.Hidden, "back to hidden after " + why);
         else SetMode(Hovering && modeBeforeTransient == Mode.Peek ? Mode.Peek : Mode.Rest, "transient " + why);
         UpdateGlowColors();   // back to the music's colors (or the default)
@@ -1130,6 +1159,8 @@ public sealed partial class Island : ITouchTarget
             if (t >= 0) Tab = t;
         }
         else if (head == "hud") Hud(arg switch { "mute" => HudKind.Mute, "mic" or "micoff" => HudKind.Mic, _ => HudKind.Volume }, arg == "micoff" ? 0 : arg == "mic" ? 1 : 0.62f);
+        // "strip": the performance strip, as its key shows it (real numbers)
+        else if (head == "strip") ShowcaseStrip?.Invoke();
         // "call:Discord" or "call:Discord/muted": a call in that app, 4 minutes in (nothing is recorded)
         else if (head == "call" && Svc?.Calls != null) { Svc.Calls.Showcase(arg.Split('/')[0], arg.EndsWith("/muted"), Clock.Now - 247); ActivityChanged(); }
         // "download:<link>": the Shelf, the link typed into its bar as if pasted, then downloaded (a real download)
@@ -1171,7 +1202,7 @@ public sealed partial class Island : ITouchTarget
     public void CloseToRest(string why)
     {
         ReleaseKeyboard();
-        if (Blocked) { SetMode(Mode.Off, why); return; }
+        if (Blocked) { SetMode(AsideMode, why); return; }
         SetMode(Mode.Rest, why);
         PumpAlerts();
     }
@@ -1529,6 +1560,9 @@ public sealed partial class Island : ITouchTarget
             return a;
         }
     }
+
+    /// <summary>The strip is on screen over a game and settled (nothing about the island is moving).</summary>
+    public bool StripSettled(bool moving) => StripInGame && !moving && Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "perf";
 
     /// <summary>The island's current rectangle in window DIPs.</summary>
     public Box Shape

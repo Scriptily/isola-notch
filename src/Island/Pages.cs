@@ -491,6 +491,7 @@ public sealed class CompactPage : Page
     {
         var s = isl.Svc;
         if (s == null) return null;
+        if (isl.StripOn && s.Perf != null) return "perf";
         if (isl.Cfg.AppCalls && s.Calls?.Current != null) return "call";
         if (s.Timer != null && s.Timer.Running) return "timer";
         if (s.Updates?.Phase != null) return "update";
@@ -505,6 +506,7 @@ public sealed class CompactPage : Page
     {
         "timer" or "download" => (250, 34, 17),
         "call" => (270, 34, 17),
+        "perf" => (PerfStrip.Width(isl), PerfStrip.H, PerfStrip.H / 2),
         "update" or "tools" => (270, 34, 17),
         _ => (318, 34, 17),
     };
@@ -513,6 +515,7 @@ public sealed class CompactPage : Page
     public override double AmbientInterval(Island isl)
     {
         if (kind is "timer" or "call") return 0.5;
+        if (kind == "perf") return 0;   // drawn when a sample comes (once a second), nothing in between
         if (kind is "download" or "update" or "tools") return 1 / 30.0;
         var m = isl.Svc?.Media?.Current;
         return m != null && m.Playing && isl.Cfg.MediaWaveform ? 1 / 30.0 : 0;
@@ -521,6 +524,7 @@ public sealed class CompactPage : Page
     public override void Draw(Island isl, Canvas c, Ux ux, Box a, float t)
     {
         double now = isl.Clock.Now;
+        if (kind == "perf") { PerfStrip.Draw(isl, c, a, t); return; }
         if (kind != "media") { Activity(isl, c, kind, a, t, now); return; }
         var m = isl.Svc.Media.Current;
         if (m == null) return;

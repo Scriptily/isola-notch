@@ -805,6 +805,15 @@ public sealed unsafe partial class SettingsWindow
             Toggle(L, "lyrics", "Lyrics", "Timed lyrics for songs under Now Playing, from LRCLIB", work.Lyrics, v => work.Lyrics = v);
         using (When("track", work.Media))
             Toggle(L, "track", "Peek out when the track changes", "Even while the island is hidden", work.ShowOnTrackChange, v => work.ShowOnTrackChange = v);
+        L.Header("Games");
+        Toggle(L, "strip", "Performance strip in games", "FPS, CPU, GPU, memory and network in a slim strip while a game is in front. Videos and browsers don't count, and other fullscreen apps still step the island aside",
+            work.GameStrip, v => work.GameStrip = v);
+        using (When("stripgraph", work.GameStrip))
+            Toggle(L, "stripgraph", "Graphs in the strip", "The last minute of each number, faintly behind it", work.StripGraphs, v => work.StripGraphs = v);
+        using (When("stripcap", work.GameStrip))
+            Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave it out. A capture card records the screen as it is",
+                work.StripInCaptures, v => work.StripInCaptures = v);
+        Text(L, "hkstrip", "Show or hide the strip", "In a game or anywhere", work.StripHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.StripHotkey = v.Trim(); }, "Ctrl+Alt+F", false, 200);
         L.Header("Devices");
         Toggle(L, "bt", "Bluetooth alerts", "Devices connecting and disconnecting, and the radio turning on or off", work.BluetoothAlerts, v => work.BluetoothAlerts = v);
         Toggle(L, "pods", "AirPods detail", "Left, right and case battery, in-ear and lid", work.AirPods, v => work.AirPods = v);

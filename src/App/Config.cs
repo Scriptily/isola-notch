@@ -112,6 +112,14 @@ public sealed class Config
     /// </summary>
     public List<string> LiveNotificationApps { get; set; } = new();
     public bool Calls { get; set; } = true;
+    /// <summary>A game in front gets a slim strip at the top: FPS, CPU, GPU, memory and network.</summary>
+    public bool GameStrip { get; set; } = true;
+    /// <summary>The strip draws the last minute of each number as a small graph behind it.</summary>
+    public bool StripGraphs { get; set; } = true;
+    /// <summary>The strip shows in recordings and screenshots (off: screen captures leave it out).</summary>
+    public bool StripInCaptures { get; set; } = false;
+    /// <summary>Shows or hides the strip, in a game or anywhere.</summary>
+    public string StripHotkey { get; set; } = "Ctrl+Alt+F";
     /// <summary>A call in an app (Discord, Teams, Zoom, a meeting in a browser) shows on the island with its time and the microphone's mute.</summary>
     public bool AppCalls { get; set; } = true;
     /// <summary>Mutes and unmutes the microphone for every app; it works in fullscreen games too.</summary>

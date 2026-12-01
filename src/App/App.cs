@@ -16,7 +16,7 @@ public sealed unsafe partial class App
     public const uint WM_QUIT_ISLAND = Win32.WM_APP + 9;
     const uint WM_TRAY = Win32.WM_APP + 3;
     const uint WM_APPBAR = Win32.WM_APP + 4;
-    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3;
+    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3, HK_STRIP = 4;
 
     readonly string[] args;
     Config cfg;
@@ -180,6 +180,11 @@ public sealed unsafe partial class App
         svc.Timer.Changed += () => island.ActivityChanged();
         svc.Timer.Finished += TimerDone;
         svc.Timer.Load();
+
+        // the game strip: the counters read on a worker, once a second, only while needed
+        svc.Perf = new PerfService(new RealPerf(), background: true);
+        svc.Perf.Sampled += () => { LookForGame(); if (island.StripOn) host.RequestFrame(); };
+        island.ShowcaseStrip = () => { stripByKey = true; LookForGame(); };
 
         // calls in any app: what's recording from a microphone, read on a worker like the camera-and-microphone notices
         svc.MuteMic = muted => svc.Audio.SetMicMuted(muted);
@@ -590,6 +595,7 @@ public sealed unsafe partial class App
             string what = on ? $"{Win32.ClassName(fs)} '{Trim(Win32.WindowText(fs))}' (pid {Pid(fs)})" : why;
             island.RequestFullscreen(on, what);
         }
+        LookForGame();
         // a game or a video fullscreen on any screen counts as being focused (notices can wait for it)
         // (a recording looks at its own screen only: a video fullscreen on another screen held its notices)
         island.SetAnyFullscreen(on || (!Showcasing && displays.Monitors.Any(m => fullscreen.FullscreenOn(m.Bounds) != 0)));
@@ -648,7 +654,66 @@ public sealed unsafe partial class App
         gameKeyProblem = "";
         if (!string.IsNullOrWhiteSpace(cfg.MuteHotkey) && Hotkey.TryParse(cfg.MuteHotkey, out uint m, out uint k) && !Win32.RegisterHotKey(host.Input, HK_MUTE, m | Win32.MOD_NOREPEAT, k))
             gameKeyProblem = $"{cfg.MuteHotkey} is already used by another app";
+        Win32.UnregisterHotKey(host.Input, HK_STRIP);
+        if (!string.IsNullOrWhiteSpace(cfg.StripHotkey) && Hotkey.TryParse(cfg.StripHotkey, out uint m2, out uint k2) && !Win32.RegisterHotKey(host.Input, HK_STRIP, m2 | Win32.MOD_NOREPEAT, k2))
+            gameKeyProblem = (gameKeyProblem.Length > 0 ? gameKeyProblem + "; " : "") + $"{cfg.StripHotkey} is already used by another app";
         if (gameKeyProblem.Length > 0) Log.W("keys", gameKeyProblem);
+    }
+
+    // ---- the game strip ----------------------------------------------------------------------------------------
+
+    readonly GameDetector games = new();
+    /// <summary>The strip's key: true shows it anywhere, false hides it for this game; null follows the setting.</summary>
+    bool? stripByKey;
+    uint stripKeyGame;
+
+    /// <summary>
+    /// Is a game in front? Looks at the foreground window: a game fullscreen (any screen) or windowed, told from
+    /// videos, browsers and slideshows by <see cref="GameDetector"/>. The counters run while a fullscreen window is
+    /// in front (they decide whether it's a game) or the strip shows; otherwise nothing is sampled.
+    /// </summary>
+    void LookForGame()
+    {
+        if (svc.Perf == null || displays == null) return;
+        nint fg = Win32.GetForegroundWindow();
+        uint pid = 0; string path = null;
+        bool fs = cfg.GameStrip && fg != 0 && fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
+        if (cfg.GameStrip && fg != 0 && !fullscreen.Ours.Contains(fg))
+        {
+            Win32.GetWindowThreadProcessId(fg, out pid);
+            path = pid == Win32.GetCurrentProcessId() ? null : Win32.ProcessPath(pid);
+        }
+        if (path == null) pid = 0;
+        games.Look(pid, path, fs, svc.Perf.Now?.GpuByPid, clock.Now);
+        // the key's choice lasts for the game it was pressed in (or, pressed outside one, until pressed again)
+        if (stripByKey == false && games.Game != stripKeyGame) stripByKey = null;
+        bool inGame = games.Game != 0;
+        bool on = stripByKey ?? (cfg.GameStrip && inGame);
+        island.SetStrip(on, on && inGame, inGame ? games.GameName : "");
+        host.ExcludeFromCapture(on && inGame && !cfg.StripInCaptures);
+        bool sample = on || (cfg.GameStrip && (fs || pid != 0 && games.Watching));
+        if (sample && !svc.Perf.Running) svc.Perf.Start();
+        else if (!sample && svc.Perf.Running) svc.Perf.Stop();
+    }
+
+    /// <summary>The strip's key: shows the strip (anywhere), or hides it (for the game in front).</summary>
+    void ToggleStrip()
+    {
+        if (island.StripOn) { stripByKey = false; stripKeyGame = games.Game; }
+        else stripByKey = true;
+        LookForGame();
+    }
+
+    double slimSince = double.NaN;
+
+    /// <summary>The window cut down to the strip once it has settled over a game, and back to full size for anything else.</summary>
+    void UpdateSlim(bool moving)
+    {
+        if (!island.StripSettled(moving)) { slimSince = double.NaN; host.SetSlim(null); return; }
+        if (double.IsNaN(slimSince)) slimSince = clock.Now;
+        if (clock.Now - slimSince < 0.3) return;
+        var s = island.Shape;
+        host.SetSlim(new Box(s.X - 16, 0, s.W + 32, s.Bottom + 6));   // room for the notch's flared corners
     }
 
     /// <summary>The mute key: the microphone muted or back on for every app, with a notice saying which.</summary>
@@ -731,6 +796,7 @@ public sealed unsafe partial class App
                 if (w == HK_SEARCH) { Log.D("keys", "search hotkey"); island.OpenSearch(); }
                 else if (w == HK_TOGGLE) { Log.D("keys", "toggle hotkey"); island.Toggle(); }
                 else if (w == HK_MUTE) { Log.D("keys", "mute hotkey"); ToggleMic(); }
+                else if (w == HK_STRIP) { Log.D("keys", "strip hotkey"); ToggleStrip(); }
                 break;
             case Win32.WM_COPYDATA:
                 svc.Search?.OnCopyData((COPYDATASTRUCT*)l, w);   // wParam: the sending window
@@ -872,6 +938,7 @@ public sealed unsafe partial class App
         if (!cfg.DuckMedia || !cfg.Sounds) ducker?.RestoreAll("turned off");
         if (cfg.DeviceUseNotices) { if (!privacyOn) { sensors.Start(svc.Audio.Wrappers); privacy.Start(); } } else { privacy.Stop(); sensors.Dispose(); }
         if (cfg.AppCalls) svc.Calls?.Start(); else svc.Calls?.Stop();
+        LookForGame();
         privacyOn = cfg.DeviceUseNotices;
         if (cfg.ShowOn != showWas) displays.Refresh("screen setting"); else host.Place(displays.Laptop, cfg.Scale);
         svc.Clipboard.Max = cfg.ClipboardHistory;
@@ -1149,8 +1216,11 @@ public sealed unsafe partial class App
         host.FrameRequested = false;
         bool moving = island.Step(dt);
         long ft0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        UpdateSlim(moving);
         var ctx = host.Surface.Begin();
         canvas.Begin(ctx);
+        // cut down to the strip: the island draws where it always does, moved into the smaller window
+        if (host.Slim is Box sb) canvas.Transform = System.Numerics.Matrix3x2.CreateTranslation(-sb.X, -sb.Y) * canvas.Transform;
         try { island.Render(canvas); }
         catch (Exception ex) { Log.E("render", "frame failed", ex); }
         // while Settings is moving, the island's frame goes out only if that doesn't wait for the display: two
