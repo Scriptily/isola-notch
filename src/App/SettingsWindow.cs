@@ -810,6 +810,9 @@ public sealed unsafe partial class SettingsWindow
             work.GameStrip, v => work.GameStrip = v);
         using (When("stripgraph", work.GameStrip))
             Toggle(L, "stripgraph", "Graphs in the strip", "The last minute of each number, faintly behind it", work.StripGraphs, v => work.StripGraphs = v);
+        using (When("stripstack", work.GameStrip))
+            Toggle(L, "stripstack", "Show what else is on under the strip", "A song, the timer, or a notification in one line. Off, only the strip shows, and notifications come up as usual",
+                work.StripStacked, v => work.StripStacked = v);
         using (When("stripfollow", work.GameStrip))
             Toggle(L, "stripfollow", "Move the strip to the game's screen", "Off, a game on another screen leaves the island as it is. On, the strip goes to the game's screen while you play, and the island comes back after",
                 work.StripFollowsGame, v => work.StripFollowsGame = v);

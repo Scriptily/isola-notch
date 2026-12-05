@@ -21,8 +21,11 @@ release notes.
   and temperatures, memory, download and upload speed, and the time, each
   over a faint graph of its last minute. Settings -> Live Activities -> Games
   chooses what it shows. A song, the timer or a download sits in its own pill
-  under it, waveform and all, and a new song changes there instead of popping
-  up over the game.
+  under it (hanging from the strip in the notch style), and a new song changes
+  there instead of popping up over the game. A notification shows there too,
+  in one line, then the song comes back; a call still comes up in full. Turn
+  the pill off to see only the strip. The strip shows even if the island was
+  hidden, and the island doesn't hide while you play.
 - Isola tells a game by what it does: running fullscreen with the graphics
   card busy, drawing steady frames in a window, or being a known game (Roblox,
   Minecraft) or in a game library (Steam, Epic, Xbox, Riot) and drawing. A
@@ -33,9 +36,11 @@ release notes.
   island as it is there, unless "Move the strip to the game's screen" is on.
   Then the island slides over to the game's screen while you play, and slides
   back after.
-- Over a game the strip takes no clicks and redraws once a second, and its
-  window keeps one size, so the game isn't switched between modes as it comes
-  and goes (with G-Sync that flashed the screen black). Nothing is injected
+- Over a game the strip takes no clicks, redraws once a second and holds
+  everything else still (a song's waveform too), and its window keeps one
+  size, so the game isn't switched between modes as it comes and goes (with
+  G-Sync that flashed the screen black). Frames are counted for as long as the
+  game runs, not switched on each time you click into it. Nothing is injected
   into the game. Screen recordings and
   screenshots leave it out unless you turn that on (a capture card still
   records it). Ctrl+Alt+F shows or hides it anywhere.

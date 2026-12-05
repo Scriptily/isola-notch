@@ -49,4 +49,50 @@ public static partial class Scenarios
         isl.Cfg.StripItems = new();
         True(PerfStrip.Width(isl) > 0, "nothing chosen: the time, not an empty strip");
     }
+
+    [Scenario("the strip brings a hidden island back for the game, keeps it from hiding while you play, and it hides again after")]
+    public static void StripFromHidden()
+    {
+        var (isl, host, clock) = NewIsland(new Config { AutoHideMinutes = 1 });
+        isl.Svc.Perf = new PerfService(new FakePerf());
+        clock.Advance(1, isl);
+        isl.SetMode(Mode.Hidden, "test");
+        isl.SetStrip(true, true, "Some Game");
+        clock.Advance(0.6, isl);
+        Eq(Mode.Rest, isl.Mode, "the strip shows, though the island was hidden");
+        clock.Advance(180, isl);
+        Eq(Mode.Rest, isl.Mode, "three minutes of play: it didn't hide");
+        isl.SetStrip(false, false, "");
+        clock.Advance(0.6, isl);
+        Eq(Mode.Hidden, isl.Mode, "the game's over: hidden again, as it was");
+    }
+
+    [Scenario("over a game a notification is one line under the strip, then the song comes back; a call still comes up in full; with the pill off, as usual")]
+    public static void NotificationUnderStrip()
+    {
+        var (isl, host, clock) = NewIsland(new Config());
+        isl.Svc.Perf = new PerfService(new FakePerf());
+        isl.Svc.Media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Playing = true, Duration = 200 } };
+        isl.SetStrip(true, true, "Some Game");
+        clock.Advance(1, isl);
+        Eq("media", isl.UnderKind, "the song under the strip");
+        isl.Alert(Alerts.Notification("n1", "Example Chat", "Sam", "Are we still on?", null, 5));
+        clock.Advance(0.5, isl);
+        Eq(Mode.Rest, isl.Mode, "no notice over the game");
+        Eq("alert", isl.UnderKind, "it's the line under the strip");
+        True(isl.History.Count == 1, "and it's in Recent");
+        clock.Advance(9, isl);
+        Eq("media", isl.UnderKind, "then the song again");
+
+        isl.Alert(Alerts.Call("c1", "Sam", null, () => { }, () => { }, null));
+        clock.Advance(0.5, isl);
+        Eq(Mode.Alert, isl.Mode, "a call comes up in full");
+        isl.DismissAlert(isl.CurrentAlert.Key); clock.Advance(1, isl);
+
+        isl.Cfg.StripStacked = false;
+        Eq(null, isl.UnderKind, "the pill under the strip turned off: just the strip");
+        isl.Alert(Alerts.Notification("n2", "Example Chat", "Sam", "Hello?", null, 5));
+        clock.Advance(0.5, isl);
+        Eq(Mode.Alert, isl.Mode, "and notifications come up as usual");
+    }
 }

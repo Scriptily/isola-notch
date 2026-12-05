@@ -727,17 +727,22 @@ public sealed unsafe partial class App
         // it slides off there and down on its own screen (it jumped, showing the notch for a moment on the way)
         var home = displays.Laptop;
         var wantScreen = on && inGame && !here && gameScreen != null ? gameScreen : home;
+        // the strip comes on (or goes) once the island has arrived on the other screen: switched before the slide,
+        // it showed on the laptop for a moment as the island left for the TV
+        void Apply() { island.SetStrip(on, on && inGame, inGame ? games.Name : ""); host.SetPassThrough(island.StripInGame); }
         if (wantScreen != null && !SameScreen(host.Monitor, wantScreen) && !island.Traveling)
         {
             if (!SameScreen(wantScreen, home)) Log.I("perf", $"the strip follows {games.Name} to {wantScreen.GdiName}");
             var to = wantScreen;
-            island.Travel(() => { host.Place(to, cfg.Scale); EvaluateFullscreen("the island moved"); });
+            island.Travel(() => { host.Place(to, cfg.Scale); Apply(); EvaluateFullscreen("the island moved"); });
         }
-        island.SetStrip(on, on && inGame, inGame ? games.Name : "");
-        host.SetPassThrough(island.StripInGame);
+        else if (!island.Traveling) Apply();
         // frames: for the game in front, and for a program being judged (its frame rate tells a game in a window)
-        bool count = cfg.GameStrip && (game != 0 || (games.Watching && pid != 0));
-        if (count) { if (!FrameCounter.Running && framesTriedFor != (game != 0 ? game : pid)) { framesTriedFor = game != 0 ? game : pid; FrameCounter.Start(); } }
+        // counted for as long as a game runs: started and stopped with every look away and back, turning Windows'
+        // frame events on inside the game each time, it hitched the game for a frame when you clicked back into it
+        bool count = cfg.GameStrip && (games.Known.Count > 0 || (games.Watching && pid != 0));
+        uint countFor = game != 0 ? game : games.Known.FirstOrDefault() is var k && k != 0 ? k : pid;
+        if (count) { if (!FrameCounter.Running && framesTriedFor != countFor) { framesTriedFor = countFor; FrameCounter.Start(); } }
         else { framesTriedFor = 0; if (FrameCounter.Running) FrameCounter.Stop(); }
         // out of screen captures while a game runs (not switched with every look away and back)
         host.ExcludeFromCapture(cfg.GameStrip && !cfg.StripInCaptures && games.Known.Count > 0);

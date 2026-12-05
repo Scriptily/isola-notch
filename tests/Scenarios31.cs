@@ -110,6 +110,7 @@ public static partial class Scenarios
 
         // a notice allowed over fullscreen apps comes and goes: the strip comes back, not nothing
         isl.Cfg.AlertsOverFullscreen = true;
+        isl.Cfg.StripStacked = false;   // the full notice (with the pill under the strip, it's one line there)
         isl.Alert(Alerts.Notification("g1", "Example Chat", "Sam", "Ready?", null, 2));
         clock.Advance(0.5, isl);
         Eq(Mode.Alert, isl.Mode, "the notice shows over the game");

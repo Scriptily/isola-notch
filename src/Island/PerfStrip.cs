@@ -52,7 +52,8 @@ public static class PerfStrip
     public static string Stacked(Island isl)
     {
         var s = isl.Svc;
-        if (s == null) return null;
+        if (s == null || !isl.Cfg.StripStacked) return null;
+        if (isl.StripInGame && isl.UnderAlert != null) return "alert";
         if (s.Timer != null && s.Timer.Running) return "timer";
         if (s.Updates?.Phase != null) return "update";
         if (isl.Cfg.Downloads && s.Downloads?.ActiveCount > 0) return "download";

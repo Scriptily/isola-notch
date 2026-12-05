@@ -362,7 +362,7 @@ public sealed partial class Island : ITouchTarget
     void ScheduleAutoHide()
     {
         Ui.Cancel(ref autoHideTimer);
-        if (Cfg.AutoHideMinutes <= 0 || Mode != Mode.Rest) return;
+        if (Cfg.AutoHideMinutes <= 0 || Mode != Mode.Rest || StripOn) return;   // the strip stays while you play
         double due = lastActivity + Cfg.AutoHideMinutes * 60 - Clock.Now;
         // while media plays it stays (a setting): looked at again every few seconds, so the inactivity counts
         // from when the media stopped
@@ -423,6 +423,7 @@ public sealed partial class Island : ITouchTarget
     public bool StripOn { get; private set; }
     /// <summary>The strip is over a game: nothing but the strip shows, and it takes no input (the game gets every click).</summary>
     public bool StripInGame { get; private set; }
+    bool stripFromHidden;
     /// <summary>The game the strip is for ("" when it was turned on by hand).</summary>
     public string StripGame { get; private set; } = "";
 
@@ -435,13 +436,36 @@ public sealed partial class Island : ITouchTarget
         if (StripOn == on && StripInGame == inGame && StripGame == (game ?? "")) return;
         StripOn = on; StripInGame = on && inGame; StripGame = game ?? "";
         Log.I("island", on ? $"performance strip on{(inGame ? $" for {StripGame}" : "")}" : "performance strip off");
-        if (on && Mode == Mode.Off && LaptopPresent) SetMode(Mode.Rest, "game strip");
+        if (on && Mode is Mode.Off or Mode.Hidden && LaptopPresent) { stripFromHidden = Mode == Mode.Hidden; SetMode(Mode.Rest, "game strip"); }
         else if (!on && Blocked && Mode != Mode.Off && Mode is not (Mode.Alert or Mode.Hud)) SetMode(Mode.Off, "game strip off");
+        else if (!on && stripFromHidden && Mode == Mode.Rest) SetMode(Mode.Hidden, "game strip off: hidden again");
+        if (!on) { stripFromHidden = false; if (UnderAlert != null) { Ui.Cancel(ref underAlertTimer); UnderAlert = null; } }
         ActivityChanged();
     }
 
     /// <summary>Recordings: shows the strip as its key would (the app owns when it shows).</summary>
     public Action ShowcaseStrip;
+
+    /// <summary>A notification over a game, shown in one line in the pill under the strip instead of the notice.</summary>
+    public Alert UnderAlert { get; private set; }
+    long underAlertTimer;
+
+    void ShowUnderAlert(Alert a)
+    {
+        Ui.Cancel(ref underAlertTimer);
+        if (UnderAlert != null && SoundOff != null) Ui.Guard("alert sound", () => SoundOff(UnderAlert));
+        UnderAlert = a;
+        Log.D("alert", $"{a.Kind} in one line under the strip");
+        if (a.Shown != null) Ui.Guard("alert shown", a.Shown);
+        if (SoundOn != null) Ui.Guard("alert sound", () => SoundOn(a));
+        underAlertTimer = Ui.After(Math.Max(3, Math.Min(a.Seconds, 8)), () =>
+        {
+            var was = UnderAlert; UnderAlert = null;
+            if (was?.Ended != null) Ui.Guard("alert ended", was.Ended);
+            ActivityChanged();
+        });
+        ActivityChanged();
+    }
 
     /// <summary>What's shown in its own pill under the strip (a song, the timer, a download), or null.</summary>
     public string UnderKind => Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "perf" ? PerfStrip.Stacked(this) : null;
@@ -458,13 +482,30 @@ public sealed partial class Island : ITouchTarget
         if (kind != null) underShown = kind;
         if (k < 0.01f || underShown == null || vis < 0.01f) { underBox = default; if (k < 0.01f) underShown = null; return; }
         var (w, h, r) = CompactPage.SizeFor(underShown);
-        var b = new Box(CX - w / 2, box.Bottom + 6 - (1 - k) * 6, w, h).Scale(0.97f + 0.03f * k);
-        underBox = b;
-        c.Push(null, k * vis);
-        c.Fill(b, Col.Black, r);
-        if (styleT.Value < 0.5) c.Stroke(b, Col.White.A(0.08f), r, 1.5f);
-        P.Compact.DrawUnder(this, c, Ux, b, 1, underShown);
-        c.Pop();
+        if (styleT.Value >= 0.5)
+        {
+            // the notch: it hangs from the strip, one shape with it (its ears where they meet), and opens downward
+            var b = new Box(CX - w / 2, box.Bottom - 0.5f, w, h);
+            underBox = b;
+            using var geo = NotchGeometry(new Box(b.X, b.Y, b.W, Math.Max(1, h * k)), r, fromScreenEdge: false);
+            c.Push(null, vis);
+            c.C.FillGeometry(geo, c.Brush(Col.Black));
+            c.Pop();
+            c.Push(geo, k * vis);
+            P.Compact.DrawUnder(this, c, Ux, b, 1, underShown);
+            c.Pop();
+        }
+        else
+        {
+            // the pill: its own, a little below, growing in from 97% as it fades in
+            var b = new Box(CX - w / 2, box.Bottom + 6 - (1 - k) * 6, w, h).Scale(0.97f + 0.03f * k);
+            underBox = b;
+            c.Push(null, k * vis);
+            c.Fill(b, Col.Black, r);
+            c.Stroke(b, Col.White.A(0.08f), r, 1.5f);
+            P.Compact.DrawUnder(this, c, Ux, b, 1, underShown);
+            c.Pop();
+        }
     }
 
     bool traveling;
@@ -871,6 +912,8 @@ public sealed partial class Island : ITouchTarget
         // notifications and calls carry people's names and words: the log keeps only what kind and from which app
         Log.I("alert", a.Kind is "notification" or "call" or "summary" ? $"{a.Kind} from {a.Subtitle}" : $"{a.Kind}: {a.Title} | {a.Subtitle}");
         if (Hold(a)) return;
+        // over a game, a notification is one quiet line under the strip (a call still comes up in full)
+        if (StripInGame && Cfg.StripStacked && a.Kind is "notification" or "summary" && a.Priority < 2) { Remember(a); ShowUnderAlert(a); return; }
         if (!CanShowAlerts && a.Priority < 2) { Log.D("alert", "suppressed (island off)"); return; }
         Remember(a);
         alertQueue.RemoveAll(q => q.Key == a.Key && a.Key != "");
@@ -1905,13 +1948,13 @@ public sealed partial class Island : ITouchTarget
     /// corners, and concave "ears" where it meets the screen edge so it reads as
     /// part of the display rather than a box stuck on it.
     /// </summary>
-    public static ID2D1PathGeometry NotchGeometry(Box b, float r)
+    public static ID2D1PathGeometry NotchGeometry(Box b, float r, bool fromScreenEdge = true)
     {
         var g = Gfx.D2DFactory.CreatePathGeometry();
         using var s = g.Open();
         float ear = Math.Min(10, b.H * 0.35f);
         r = Math.Min(r, Math.Min(b.W / 2, b.H - ear));
-        float x0 = b.X, x1 = b.Right, y1 = b.Bottom, top = Math.Min(b.Y, 0) - 1;
+        float x0 = b.X, x1 = b.Right, y1 = b.Bottom, top = fromScreenEdge ? Math.Min(b.Y, 0) - 1 : b.Y - 1;
         float earTop = b.Y;   // ears hug the screen edge even while sliding
         s.BeginFigure(new Vector2(x0 - ear, top), FigureBegin.Filled);
         s.AddLine(new Vector2(x0 - ear, earTop));

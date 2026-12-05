@@ -508,6 +508,7 @@ public sealed class CompactPage : Page
         "timer" or "download" => (250, 34, 17),
         "call" => (270, 34, 17),
         "update" or "tools" => (270, 34, 17),
+        "alert" => (360, 34, 17),
         _ => (318, 34, 17),
     };
 
@@ -518,8 +519,29 @@ public sealed class CompactPage : Page
     public void DrawUnder(Island isl, Canvas c, Ux ux, Box a, float t, string under)
     {
         double now = isl.Clock.Now;
-        if (under == "media") { if (isl.Svc.Media?.Current is { } m) MediaRow(isl, c, ux, a, t, m, now, true); }
+        // over a game it's drawn still (its waveform held, its signs set): every frame Isola draws over a game can
+        // make a G-Sync screen flicker, and the song's pill redrew 40 times a second
+        if (under == "media") { if (isl.Svc.Media?.Current is { } m) MediaRow(isl, c, ux, a, t, m, now, !isl.StripInGame, signs: true); }
+        else if (under == "alert") AlertLine(isl, c, a, t, now);
         else Activity(isl, c, under, a, t, now);
+    }
+
+    /// <summary>A notification over a game, in one line: its picture, who or what it's from, and its message.</summary>
+    static void AlertLine(Island isl, Canvas c, Box a, float t, double now)
+    {
+        var al = isl.UnderAlert;
+        if (al == null) return;
+        var ib = Box.Centered(a.X + 19, a.CY, 22, 22);
+        var img = Paint.Image(c, "under:" + al.Key + al.Created, al.Image);
+        if (img != null) c.Image(img, ib, t, al.Kind == "call" || al.ImageRound ? 11 : 6);
+        else
+        {
+            c.Fill(ib, Col.Legible(al.Accent, 0.22f).A(t), 6);
+            c.Icon(al.Glyph == '\0' ? Glyph.Bell : al.Glyph, ib.CX, ib.CY, 11, Col.White.A(t));
+        }
+        string text = string.IsNullOrEmpty(al.Detail) ? al.Subtitle : al.Detail.Replace('\n', ' ');
+        c.Marquee(al.Title, new Box(a.X + 38, a.Y, a.W - 38 - 16, a.H), 12.5f, Col.White.A(0.92f * t), FontWeight.SemiBold, now,
+            tail: string.IsNullOrEmpty(text) ? null : "  " + text, tailColor: Col.White.A(0.55f * t));
     }
 
     public override (float, float, float) Size(Island isl) => kind switch
@@ -539,6 +561,7 @@ public sealed class CompactPage : Page
         {
             // the strip itself is drawn when a sample comes (once a second); the pill under it as it would be alone
             string under = PerfStrip.Stacked(isl);
+            if (isl.StripInGame) return under == "timer" ? 1.0 : 0;   // still over a game (see DrawUnder)
             if (under == "media") { var sm = isl.Svc?.Media?.Current; return sm != null && sm.Playing && isl.Cfg.MediaWaveform ? 1 / 30.0 : 0; }
             return under == "timer" ? 0.5 : under is "download" or "update" or "tools" ? 1 / 30.0 : 0;
         }
@@ -722,7 +745,7 @@ public sealed class CompactPage : Page
 
     string rowFor; MediaInfo rowLast, rowOld;
 
-    void MediaRow(Island isl, Canvas c, Ux ux, Box a, float t, MediaInfo m, double now, bool live)
+    void MediaRow(Island isl, Canvas c, Ux ux, Box a, float t, MediaInfo m, double now, bool live, bool signs = false)
     {
         // a track change gives the artwork a little hop
         float bump = isl.Ux.Anim("trackbump", 0, SpringSpec.Wobbly);
@@ -736,7 +759,7 @@ public sealed class CompactPage : Page
         float lvl = live ? md.Loudness : 0;   // read first: it notes whether sound is flowing (against the song's own peak)
         float alive = live ? ux.Anim("wave:compact", m.Playing && md.Sounding ? 1 : 0, SpringSpec.Smooth) : 0;
         Paint.Waveform(c, new Box(a.Right - 38, a.CY - 8, 22, 16), lvl, alive, now, accent.A(t), 5, live ? md.Spectrum : null);
-        if (live) PlaybackSign(isl, c, ux, a, m, t, now);
+        if (live || signs) PlaybackSign(isl, c, ux, a, m, t, now);
     }
 
     // ---- paused, playing again, ended: a faint sign over the pill ----
