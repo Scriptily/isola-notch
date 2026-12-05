@@ -195,4 +195,53 @@ public static partial class Scenarios
             True(Math.Abs(edge.r - inside.r) + Math.Abs(edge.g - inside.g) + Math.Abs(edge.b - inside.b) <= 6, $"{style}: the edge {edge} matches the inside {inside}");
         }
     }
+
+    [Scenario("the song's progress fill fades in from the left and feathers out at its head, with no hard edge")]
+    public static void FillFeathersOut()
+    {
+        foreach (var style in new[] { "notch", "pill" })
+        {
+            var (isl, _, clock) = NewIsland(new App.Config { Style = style, Glow = false });
+            var media = new FakeMedia(clock) { Current = new Services.MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Artist = "A band", Duration = 100, Position = 50, PositionStamp = clock.Now, Playing = true, Palette = new[] { Col.Hex(0x4f8cff) } } };
+            isl.Svc.Media = media; media.LastPlayingAt = clock.Now; isl.ActivityChanged();
+            using var off = new Offscreen(1000, 300);
+            for (int i = 0; i < 60; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+            var box = isl.Shape;
+            int y = (int)box.Bottom - 3;
+            // along the lower edge, under no text: the biggest step from one pixel to the next, and how it ends
+            int jump = 0, prev = -1, lit = 0, left = 0;
+            // inside the rounded corners, so only the fill changes along the line
+            int from = (int)(box.X + box.H / 2), to = (int)(box.Right - box.H / 2);
+            for (int x = from; x < to; x++)
+            {
+                var (_, _, b) = off.Pixel(x, y);
+                if (prev >= 0) jump = Math.Max(jump, Math.Abs(b - prev));
+                prev = b; lit = Math.Max(lit, b);
+                if (x == from) left = b;
+            }
+            True(lit > 30, $"{style}: the fill shows ({lit})");
+            True(jump <= 3, $"{style}: no hard edge where it ends (largest step {jump})");
+            True(left < lit - 6, $"{style}: fainter at the start ({left}) than near its head ({lit})");
+        }
+    }
+
+    [Scenario("the song's pill under the strip hangs below the strip's glow, not over it")]
+    public static void UnderPillBelowGlow()
+    {
+        var (isl, _, clock) = NewIsland(new App.Config { Style = "notch", Glow = true, GlowColors = "aurora" });
+        isl.Svc.Perf = new Services.PerfService(new FakePerf());
+        var media = new FakeMedia(clock) { Current = new Services.MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Duration = 200, Position = 20, PositionStamp = clock.Now, Playing = true } };
+        isl.Svc.Media = media; media.LastPlayingAt = clock.Now; isl.ActivityChanged();
+        isl.SetStrip(true, false, "");
+        using var off = new Offscreen(1200, 300);
+        for (int i = 0; i < 180; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+        Eq("media", isl.UnderKind, "the song under the strip");
+        var box = isl.Shape;
+        // the glow's line along the strip's lower edge, where the song's pill hangs and beside it
+        int Lum((int r, int g, int b) p) => p.r + p.g + p.b;
+        int under = Lum(off.Pixel((int)box.CX, (int)box.Bottom - 1));
+        int beside = Lum(off.Pixel((int)(box.X + box.W * 0.2f), (int)box.Bottom - 1));
+        True(beside > 60, $"the glow's line shows beside the pill ({beside})");
+        True(under > 60, $"and over the pill too ({under}); it was covered");
+    }
 }

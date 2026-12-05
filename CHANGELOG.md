@@ -130,6 +130,12 @@ release notes.
   - The alert time is dimmed with notifications off, since it only times
     notifications.
 - The README shows the performance strip, with a song under it.
+- The song's progress fill is a soft wash of the cover's color, faint at the
+  start and fading out where it's got to. A flat block with a hard edge made
+  the island look half filled and half broken.
+- "Show the island on" is a dropdown of the connected screens, so it has
+  room for several. A screen picked before and unplugged now stays listed as
+  not connected.
 - About & Logs names the apps Isola works with, MagicPods and Everything,
   with links to their websites.
 
@@ -144,6 +150,9 @@ release notes.
   all work as before.
 
 ### Fixed
+
+- The song's pill under the strip covered the strip's glow where it hung
+  from it. The glow's line now runs unbroken across.
 
 - With "Stay on top of other always-on-top windows" off, the strip went
   behind a borderless game and stayed there. It now always goes back above

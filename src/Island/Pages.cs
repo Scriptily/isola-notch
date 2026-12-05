@@ -800,6 +800,22 @@ public sealed class CompactPage : Page
     string underRowFor; MediaInfo underRowLast, underRowOld;
 
     string fillFor; double fillSince;
+
+    /// <summary>
+    /// How far along the song is, as a wash of its cover's color across the shape: faint at the start, strongest just
+    /// behind where it's got to, then feathered out over a few dozen pixels. A flat block with a hard edge read as the
+    /// island half filled and half left black, as if something had broken.
+    /// </summary>
+    internal static void ProgressFill(Canvas c, Box s, Box a, float f, Color4 tint, float t)
+    {
+        float x0 = s.X - 1, w = s.W + 2, head = x0 + w * f;
+        float feather = Math.Min(44, w * 0.16f);
+        float end = Math.Min(head + feather / 2, x0 + w + feather / 2), span = end - x0;
+        float full = Math.Clamp((head - feather / 2 - x0) / span, 0, 1);
+        using var br = c.Linear(new System.Numerics.Vector2(x0, 0), new System.Numerics.Vector2(end, 0),
+            (0, tint.A(0.11f * t)), (full, tint.A(0.19f * t)), (1, tint.A(0)));
+        c.Fill(new Box(x0, Math.Min(s.Y, a.Y) - 40, span, Math.Max(s.H, a.H) + 80), br);
+    }
     void MediaRow(Island isl, Canvas c, Ux ux, Box a, float t, MediaInfo m, double now, bool live, bool signs = false, bool wave = true)
     {
         // how far along it is: a faint fill in the cover's own color from the left, behind everything (the island's
@@ -813,7 +829,7 @@ public sealed class CompactPage : Page
             var tint = m.Palette is { Length: > 0 } ? Col.Legible(m.Palette[0]) : Col.Hex(0x7aa2ff);
             // edge to edge of the shape (its ears too), however much of it the row's own box covers
             var s = isl.RowShape.W > 1 ? isl.RowShape : a;
-            if (f > 0.002f) c.Fill(new Box(s.X - 1, Math.Min(s.Y, a.Y) - 40, (s.W + 2) * f, Math.Max(s.H, a.H) + 80), tint.A(0.16f * t));
+            if (f > 0.002f) ProgressFill(c, s, a, f, tint, t);
         }
         // a track change gives the artwork a little hop
         float bump = isl.Ux.Anim("trackbump", 0, SpringSpec.Wobbly);

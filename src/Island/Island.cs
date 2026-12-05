@@ -587,8 +587,12 @@ public sealed partial class Island : ITouchTarget
     /// The pill under the strip: the song (or the timer, a download) at its usual size, a little below the strip,
     /// in the notch style or the pill alike. It grows in from 97% as it fades in, and goes the same way.
     /// </summary>
-    void DrawUnder(Canvas c, Box box, float vis)
+    // the pill under the strip this frame: where, how far in (k), how far the crossfade between two contents (x)
+    Box underNow; float underK, underX, underR; bool underNotch;
+
+    void LayoutUnder(Box box, float vis)
     {
+        underK = 0;
         string kind = UnderKind;
         float k = Ux.Anim("under:on", kind != null ? 1 : 0, SpringSpec.Content);
         // something else comes under the strip (a notification over the song): the pill grows or shrinks to it, and
@@ -597,27 +601,43 @@ public sealed partial class Island : ITouchTarget
         if (k < 0.01f || underShown == null || vis < 0.01f) { underBox = default; if (k < 0.01f) { underShown = null; underFrom = null; } return; }
         var (tw, h, r) = CompactPage.SizeFor(underShown);
         float w = Ux.Anim("under:w", tw, SpringSpec.Content);
-        float x = underFrom == null ? 1 : Ux.AnimFrom("under:x", 0, 1, SpringSpec.Content);
-        if (x > 0.99f) underFrom = null;
-        if (styleT.Value >= 0.5)
+        underX = underFrom == null ? 1 : Ux.AnimFrom("under:x", 0, 1, SpringSpec.Content);
+        if (underX > 0.99f) underFrom = null;
+        underK = k; underR = r; underNotch = styleT.Value >= 0.5;
+        // the notch hangs from the strip, one shape with it (its ears where they meet), and opens downward; the pill
+        // is its own, a little below, growing in from 97% as it fades in
+        underNow = underNotch ? new Box(CX - w / 2, box.Bottom - 0.5f, w, h) : new Box(CX - w / 2, box.Bottom + 6 - (1 - k) * 6, w, h).Scale(0.97f + 0.03f * k);
+        underBox = underNow;
+    }
+
+    ID2D1PathGeometry UnderNotch() => NotchGeometry(new Box(underNow.X, underNow.Y, underNow.W, Math.Max(1, underNow.H * underK)), underR, fromScreenEdge: false);
+
+    void DrawUnderBody(Canvas c, float vis)
+    {
+        if (underK < 0.01f || !underNotch) return;
+        using var geo = UnderNotch();
+        c.Push(null, vis);
+        c.C.FillGeometry(geo, c.Brush(Col.Black));
+        c.Pop();
+    }
+
+    void DrawUnder(Canvas c, Box box, float vis)
+    {
+        if (underK < 0.01f) return;
+        var b = underNow; float k = underK, x = underX, r = underR;
+        if (underNotch)
         {
-            // the notch: it hangs from the strip, one shape with it (its ears where they meet), and opens downward
-            var b = new Box(CX - w / 2, box.Bottom - 0.5f, w, h);
-            underBox = b;
-            using var geo = NotchGeometry(new Box(b.X, b.Y, b.W, Math.Max(1, h * k)), r, fromScreenEdge: false);
-            c.Push(null, vis);
-            c.C.FillGeometry(geo, c.Brush(Col.Black));
-            c.Pop();
+            using var geo = UnderNotch();
+            // below the strip's edge only: the song's fill reaches up past the row, and over the seam it covered the glow
+            c.ClipRect(new Box(b.X - 20, box.Bottom, b.W + 40, b.H + 20));
             c.Push(geo, k * vis);
-            RowShape = ShapeWithEars(new Box(b.X, b.Y, b.W, Math.Max(1, h * k)), true);
+            RowShape = ShapeWithEars(new Box(b.X, b.Y, b.W, Math.Max(1, b.H * k)), true);
             DrawUnderContent(c, b, x);
             c.Pop();
+            c.Unclip();
         }
         else
         {
-            // the pill: its own, a little below, growing in from 97% as it fades in
-            var b = new Box(CX - w / 2, box.Bottom + 6 - (1 - k) * 6, w, h).Scale(0.97f + 0.03f * k);
-            underBox = b;
             c.Push(null, k * vis);
             c.Fill(b, Col.Black, r);
             c.Stroke(b, Col.White.A(0.08f), r, 1.5f);
@@ -1884,6 +1904,11 @@ public sealed partial class Island : ITouchTarget
         float ind = (float)indicator.Value;
         if (ind > 0.01f)
             c.Fill(Box.Centered(CX, 3.5f, 44, 5), Col.Gray(0.42f, 0.9f * ind), 2.5f);
+
+        // the pill under the strip goes in first, so the strip (its glow along the lower edge) is drawn over the seam
+        // where they meet: drawn after, its top edge covered the glow's line wherever it hung
+        LayoutUnder(box, vis);
+        DrawUnderBody(c, vis);
 
         if (box.Bottom > 0.5f && vis > 0.002f)
         {

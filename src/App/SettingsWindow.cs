@@ -877,8 +877,12 @@ public sealed unsafe partial class SettingsWindow
         Slider(L, "zone", "Reveal zone width", null, work.RevealZoneWidth, 120, 1200, v => $"{v:0}", v => work.RevealZoneWidth = (int)v, 20);
         L.Header("Screen");
         var choices = app.DisplayChoices();
-        Seg(L, "showon", "Show the island on", "Built-in follows the laptop panel wherever it is; on a desktop it is the main screen", choices.Select(x => x.label).ToArray(), choices.Select(x => x.value).ToArray(),
-            choices.Any(x => x.value == work.ShowOn) ? work.ShowOn : "laptop", v => work.ShowOn = v);
+        // a dropdown, not a segmented control: with several screens connected the segments ran out of room
+        var items = choices.Select(x => (x.label, x.value, true, "")).ToList();
+        // a screen picked before and unplugged now stays the choice (the island waits on the built-in one), and says so
+        if (!choices.Any(x => x.value == work.ShowOn) && work.ShowOn is not ("laptop" or "primary")) items.Add(("The screen picked before", work.ShowOn, false, "Not connected"));
+        Choice(L, "showon", "Show the island on", "Built-in follows the laptop panel wherever it is; on a desktop it is the main screen",
+            items.ToArray(), work.ShowOn, v => work.ShowOn = v);
         L.Header("Fullscreen and stacking");
         // two switches, the second only meaning anything with the first on, as one three-way choice
         Seg(L, "fs", "In fullscreen apps", "Videos and presentations on the island's own screen. A game with the performance strip keeps its strip either way",
