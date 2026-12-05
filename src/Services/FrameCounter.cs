@@ -175,7 +175,9 @@ public static unsafe partial class FrameCounter
         uint r = EnableTraceEx2(session, &provider, 1, 4, keywords, 0, 0, par);
         // an older Windows without the filter: DXGI and Direct3D 9 send little else, counted the same way; the
         // kernel sends thousands of other events a second, so it's left off there (OpenGL and Vulkan go uncounted)
-        if (r != 0 && provider != DxgKrnl) EnableTraceEx2(session, &provider, 1, 4, keywords, 0, 0, null);
+        if (r != 0 && provider != DxgKrnl) r = EnableTraceEx2(session, &provider, 1, 4, keywords, 0, 0, null);
+        // Windows lets only a few sessions watch one provider: with them taken (other apps' recorders), no frames come
+        if (r != 0) Log.W("frames", $"couldn't turn on {(provider == Dxgi ? "DXGI" : provider == D3D9 ? "Direct3D 9" : "the graphics kernel")}'s frame events ({r})");
     }
 
     [UnmanagedCallersOnly]

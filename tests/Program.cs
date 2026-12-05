@@ -54,6 +54,17 @@ public static class Program
             Services.FrameCounter.Stop();
             return 0;
         }
+        // the counter's clock against the performance counter's: the newest frame's time, now, and how many frames came
+        if (args.Length >= 1 && args[0] == "--frames-clock")
+        {
+            Services.FrameCounter.Session = "Isola Frames Clock";
+            if (!Services.FrameCounter.Start()) { Console.WriteLine("couldn't start"); return 1; }
+            Thread.Sleep(2500);
+            long newest = Services.FrameCounter.Tally.Newest(), now = System.Diagnostics.Stopwatch.GetTimestamp();
+            Console.WriteLine($"frames kept {Services.FrameCounter.Tally.Peek().Values.Sum()}, newest {newest}, now {now}, freq {System.Diagnostics.Stopwatch.Frequency}, apart {(now - newest) / (double)System.Diagnostics.Stopwatch.Frequency:0.000} s");
+            Services.FrameCounter.Stop();
+            return 0;
+        }
         // the real counter left running: each drawing program's frames a second, every two seconds, as the strip reads it
         if (args.Length >= 1 && args[0] == "--frames-watch")
         {
