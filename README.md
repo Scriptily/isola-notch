@@ -151,6 +151,8 @@ frames a second, CPU and graphics card use and temperatures, memory, download
 and upload speed and the time, each over a faint graph of its last minute.
 You choose what it shows. A song, the timer or a download stacks under it.
 
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/strip-dark.webp"><img src="assets/readme/strip-light.webp" alt="The performance strip across the top of the screen: frames a second, CPU and GPU use and temperature, memory, network speed and the time, each over a faint graph, with the playing song in a smaller notch under it"></picture></p>
+
 Isola tells a game by what it does: fullscreen with the graphics card busy,
 steady frames in a window, or a known game (Roblox, Minecraft) or one from a
 game library. A video fullscreen in Chrome or Plex isn't a game, so the island

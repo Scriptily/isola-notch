@@ -41,6 +41,8 @@ JOBS = [
     ("shelf", f"download:{VIDEO};audio:{VIDEO}@6;downloads@16", 22, 0, 5, True, [], "tools"),
     ("timer", "timer:754;expand:timer", 6, 0, 5, True, [], ""),
     ("commands", "search:help", 6, 0, 5, True, [], ""),
+    # the strip with a song under it, recorded after a minute so its graphs have filled
+    ("strip", "strip", 6, 61, 20, False, [], "music"),
 ]
 
 
@@ -65,6 +67,8 @@ def main(only):
                 env["ISOLA_SHOWCASE_DEVICES"] = "1"   # made-up Bluetooth devices (the sample config turns Bluetooth on)
                 # every take has a song (or the video) on, so Now Playing is among the tabs
                 env["ISOLA_SHOWCASE_MEDIA"] = str(sample_data.WORK / "media" / {"video": "tracks-video.json", "music": "tracks-music.json"}.get(needs, "tracks.json"))
+                if name == "strip":
+                    env["ISOLA_SHOWCASE_FPS"] = "141"
                 if needs == "tools":
                     env["ISOLA_TOOLS"] = str(sample_data.WORK / "tools")
                     env["ISOLA_DOWNLOAD_RATE"] = "40M"   # a 480p copy (about 55 MB); the take speeds through the wait

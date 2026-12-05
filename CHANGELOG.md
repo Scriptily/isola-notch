@@ -129,6 +129,7 @@ release notes.
     and the strip as well as the weather.
   - The alert time is dimmed with notifications off, since it only times
     notifications.
+- The README shows the performance strip, with a song under it.
 - About & Logs names the apps Isola works with, MagicPods and Everything,
   with links to their websites.
 

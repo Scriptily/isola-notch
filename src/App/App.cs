@@ -185,7 +185,14 @@ public sealed unsafe partial class App
         // the game strip: the counters read on a worker, once a second, only while needed
         svc.Perf = new PerfService(new RealPerf(), background: true) { FramesNow = () => games.Front != 0 ? FrameCounter.Rate(games.Front) : double.NaN };
         svc.Perf.Sampled += () => { LookForGame(); if (island.StripOn) host.RequestFrame(); };
-        island.ShowcaseStrip = () => { stripByKey = true; LookForGame(); };
+        island.ShowcaseStrip = () =>
+        {
+            stripByKey = true;
+            // the README's recording has no game in front to count: a made-up frame rate, like its sample songs
+            if (double.TryParse(Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_FPS"), out double fps))
+            { var rng = new Random(7); svc.Perf.FramesNow = () => fps - rng.Next(0, 5); }
+            LookForGame();
+        };
 
         // calls in any app: what's recording from a microphone, read on a worker like the camera-and-microphone notices
         svc.MuteMic = muted => svc.Audio.SetMicMuted(muted);
