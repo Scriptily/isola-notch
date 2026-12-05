@@ -62,6 +62,8 @@ public sealed class Ux
     /// page or tab changes, so the old page's buttons can't be pressed in the
     /// gap before the next frame is drawn.
     /// </summary>
+    /// <summary>Drops the zones added since <paramref name="from"/> (controls laid out off screen, to be measured).</summary>
+    public void DropZonesFrom(int from) { if (from < building.Count) building.RemoveRange(from, building.Count - from); }
     public void ClearZones() { live = new List<Zone>(); Pressed = null; Dragging = null; Hot = null; }
     /// <summary>
     /// Test harness only (ISOLA_ZONES): after each frame whose click

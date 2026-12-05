@@ -55,6 +55,12 @@ public sealed unsafe partial class SettingsWindow
     public SettingsWindow(App a, Hub s, Func<Config> cfg, Action<Config> onApply)
     {
         app = a; svc = s; getCfg = cfg; apply = onApply;
+        fields["search"] = searchBox;
+        searchBox.Changed = () => { scrollTarget = 0; ux.Forget("set:scroll"); dirty = true; };
+        searchBox.Escape = () => { searchBox.Set(""); focusField = null; dirty = true; };
+        searchBox.Submit = () => { if (lastHits.Count > 0 && lastHits[0].Tag is SettingEntry e) Reveal(e); };
+        // screenshots (development only): Settings opened with a search typed
+        if (Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SEARCH") is { Length: > 0 } q) searchBox.Set(q);
         ux.RequestFrame = () => dirty = true;
         ux.Now = () => Ui.Clock.Now;
         if (App.ZoneDir != null)
@@ -266,6 +272,7 @@ public sealed unsafe partial class SettingsWindow
                 dirty = true; return 0;
             }
             case Win32.WM_KEYDOWN:
+                if (w == 'F' && Win32.GetKeyState(0x11) < 0) { focusField = "search"; searchBox.Touch(Ui.Clock.Now); searchBox.Set(searchBox.Text, true); dirty = true; return 0; }
                 if (focusField != null && fields.TryGetValue(focusField, out var tb)) { tb.Key((int)w, Win32.GetKeyState(0x11) < 0, Win32.GetKeyState(0x10) < 0, Ui.Clock.Now); dirty = true; return 0; }
                 if (w == 0x1B) { if (helpOpen != null) { helpOpen = null; dirty = true; } else if (notesOpen) { notesOpen = false; dirty = true; } else Win32.ShowWindow(hwnd, Win32.SW_HIDE); return 0; }
                 return null;
@@ -337,6 +344,7 @@ public sealed unsafe partial class SettingsWindow
 
     void Changed()
     {
+        index = null;   // rows can come and go with a setting: the search looks again
         work.Normalize();
         apply(work.Clone());
         dirty = true;
@@ -372,15 +380,17 @@ public sealed unsafe partial class SettingsWindow
         // sidebar
         c.Text("Isola", new Box(24, 22, 190, 30), 18, Col.White, FontWeight.SemiBold);
         c.Text("Settings", new Box(24, 46, 190, 20), 12, Col.White.A(0.5f), FontWeight.Medium);
-        float sy = 86;
-        float selY = ux.Anim("set:sel", 86 + section * 40, SpringSpec.Snappy);
-        c.Fill(new Box(14, selY, 194, 34), Col.White.A(0.1f), 8);
-        c.Fill(new Box(14, selY + 9, 3, 16), accent, 1.5f);
+        SearchField(c, new Box(14, 76, 194, 32), accent);
+        float sy = 122;
+        float selY = ux.Anim("set:sel", 122 + section * 40, SpringSpec.Snappy);
+        float selA = Searching ? 0.4f : 1;   // while searching no section is the page: the marker dims
+        c.Fill(new Box(14, selY, 194, 34), Col.White.A(0.1f * selA), 8);
+        c.Fill(new Box(14, selY + 9, 3, 16), accent.A(selA), 1.5f);
         for (int i = 0; i < Sections.Length; i++)
         {
             int idx = i;
             var b = new Box(14, sy, 194, 34);
-            ux.Add("sec:" + i, b, () => { GoTo(Sections[idx].name); ux.Forget("set:scroll"); }, 8);
+            ux.Add("sec:" + i, b, () => { searchBox.Set(""); if (focusField == "search") focusField = null; GoTo(Sections[idx].name); ux.Forget("set:scroll"); }, 8);
             float h = ux.HoverT("sec:" + i);
             if (i != section && h > 0.01f) c.Fill(b, Col.White.A(0.05f * h), 8);
             c.Icon(Sections[i].glyph, b.X + 22, b.CY, 14, Col.White.A(i == section ? 1 : 0.7f));
@@ -408,11 +418,13 @@ public sealed unsafe partial class SettingsWindow
         float y = 24 - scrollY;
         // under the release notes the page, its title too, goes out of focus (its controls can't be reached then)
         float nt = Sections[section].name == "About & Logs" ? ux.AnimFrom("notes:in", 0, notesOpen ? 1 : 0, SpringSpec.Content) : 0;
-        string title = Sections[section].name; float ty = y;
+        if (Searching && index == null) BuildIndex(area.W);
+        string title = Searching ? "Search" : Sections[section].name; float ty = y;
         c.Blurred(7 * nt, () => c.Text(title, new Box(area.X, ty, area.W, 36), 26, Col.White, FontWeight.SemiBold));
         y += 52;
         var L = new Layout(this, c, area.X, y, area.W);
-        switch (Sections[section].name)
+        if (Searching) SearchResults(L);
+        else switch (Sections[section].name)
         {
             case "Appearance": Appearance(L); break;
             case "Behavior": Behavior(L); break;
@@ -461,7 +473,7 @@ public sealed unsafe partial class SettingsWindow
         readonly SettingsWindow s; readonly Canvas c; public float X, Y, W;
         bool inCard; float cardTop;
         public Layout(SettingsWindow s, Canvas c, float x, float y, float w) { this.s = s; this.c = c; X = x; Y = y; W = w; }
-        public void Header(string t) { End(); c.Text(t.ToUpperInvariant(), new Box(X + 4, Y, W, 18), 11, Col.White.A(0.5f), FontWeight.Bold); Y += 24; }
+        public void Header(string t) { End(); s.currentHeader = t; c.Text(t.ToUpperInvariant(), new Box(X + 4, Y, W, 18), 11, Col.White.A(0.5f), FontWeight.Bold); Y += 24; }
         void Begin() { if (!inCard) { inCard = true; cardTop = Y; } }
         public void End() { if (inCard) { inCard = false; Y += 14; } }
         public Box Row(float h = 52)
@@ -493,6 +505,13 @@ public sealed unsafe partial class SettingsWindow
         float subH = sub == null ? 0 : Math.Min(2 * SubLineH, canvas.Measure(sub, 11.5f, FontWeight.Normal, textW, true).h);
         float groupH = TitleH + (sub == null ? 0 : 2 + subH);
         var b = L.Row(Math.Max(minH, groupH + 26));
+        if (collecting != null) collecting.Add(new SettingEntry(indexingSection, id, title, sub ?? "", currentHeader ?? "", b.Y));
+        if (id == flashId)
+        {
+            // the setting a search led to, lit for a moment so the eye lands on it
+            float k = 1 - (float)Math.Clamp((Ui.Clock.Now - flashAt) / 1.8, 0, 1);
+            if (k > 0) { canvas.Fill(b, Col.Hex(0x0a84ff).A(0.22f * k), 8); dirty = true; } else flashId = null;
+        }
         float top = b.Y + (b.H - groupH) / 2;
         canvas.Text(title, new Box(b.X + 20, top, textW, TitleH), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
         if (sub != null) canvas.Text(sub, new Box(b.X + 20, top + TitleH + 2, textW, subH + 2), 11.5f, Col.White.A(0.5f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
@@ -1567,6 +1586,120 @@ public sealed unsafe partial class SettingsWindow
         canvas.Unfade();
         canvas.Pop();
         canvas.Transform = oldT;
+    }
+
+    // ---- searching the settings --------------------------------------------------------------------------
+
+    readonly TextBox searchBox = new() { Placeholder = "Search settings", MaxLength = 60 };
+    bool Searching => searchBox.Text.Trim().Length > 0;
+    sealed record SettingEntry(int Section, string Id, string Title, string Sub, string Group, float Y);
+    List<SettingEntry> index, collecting;
+    int indexingSection = -1;
+    string currentHeader, flashId;
+    double flashAt;
+    List<SettingsSearch.Item> lastHits = new();
+
+    /// <summary>The box at the top of the sidebar (Ctrl+F): typing shows matching settings from every section.</summary>
+    void SearchField(Canvas c, Box b, Color4 accent)
+    {
+        bool focused = focusField == "search";
+        c.Fill(b, Col.White.A(focused ? 0.1f : 0.06f + 0.03f * ux.HoverT("f:search")), 8);
+        if (focused) c.Stroke(b, accent, 8, 1.5f);
+        c.Icon(Glyph.Search, b.X + 16, b.CY, 12, Col.White.A(0.55f));
+        var tb = new Box(b.X + 30, b.Y, b.W - 30 - (Searching ? 28 : 10), b.H);
+        if (searchBox.Text.Length > 0 || focused) searchBox.Draw(c, tb, 13, focused, Ui.Clock.Now, accent);
+        else c.Text("Search settings", tb, 13, Col.White.A(0.4f));
+        ux.Add("f:search", b, () => { focusField = "search"; searchBox.Touch(Ui.Clock.Now); searchBox.ClickAt(searchBox.IndexAt(ux.MouseX, ux.MouseY), false); }, 8, CursorKind.IBeam);
+        if (Searching)
+        {
+            var x = Box.Centered(b.Right - 15, b.CY, 22, 22);
+            ux.Add("search:clear", x.Inset(-4), () => { searchBox.Set(""); dirty = true; }, 11).Tooltip = "Clear";
+            c.Icon(Glyph.Close, x.CX, x.CY, 9, Col.White.A(0.5f + 0.4f * ux.HoverT("search:clear")));
+        }
+    }
+
+    /// <summary>
+    /// Every section laid out once off screen, to know its settings: title, description, group and where it sits.
+    /// Nothing of it is drawn or clickable (its drawing is recorded and thrown away, its controls dropped).
+    /// </summary>
+    void BuildIndex(float width)
+    {
+        int z0 = ux.ZoneCount;
+        var (keepFocus, keepHelp, keepChoice) = (focusField, helpOpen, choiceOpen);
+        collecting = new();
+        for (int i = 0; i < Sections.Length; i++)
+        {
+            indexingSection = i; currentHeader = null;
+            var L = new Layout(this, canvas, 0, 0, width);
+            string name = Sections[i].name;
+            try { using var rec = canvas.Recording(() => DrawSection(L, name)); }
+            catch (Exception ex) { Log.D("settings", $"couldn't index {name}: {ex.Message}"); }
+        }
+        index = collecting; collecting = null; indexingSection = -1; currentHeader = null;
+        ux.DropZonesFrom(z0);
+        (focusField, helpOpen, choiceOpen) = (keepFocus, keepHelp, keepChoice);
+    }
+
+    /// <summary>A section's rows (the search's off-screen look at them; the page itself draws them in Render).</summary>
+    void DrawSection(Layout L, string name)
+    {
+        switch (name)
+        {
+            case "Appearance": Appearance(L); break;
+            case "Behavior": Behavior(L); break;
+            case "Live Activities": Activities(L); break;
+            case "Notifications & Sounds": Notifications(L); break;
+            case "Widgets": Widgets(L); break;
+            case "Downloads": DownloadsSection(L); break;
+            case "Search & Keys": Keys(L); break;
+            case "Home Assistant": HomeAssistantSection(L); break;
+            case "Spotify": SpotifySection(L); break;
+            case "About & Logs": About(L); break;
+            case "Feedback": FeedbackSection(L); break;
+        }
+    }
+
+    /// <summary>The settings matching the search, best first, each a card that opens its section at that row.</summary>
+    void SearchResults(Layout L)
+    {
+        var items = (index ?? new()).GroupBy(e => (e.Section, e.Id)).Select(g => g.First())
+            .Select(e => new SettingsSearch.Item(e.Title, e.Sub, e.Group, Sections[e.Section].name, e)).ToList();
+        lastHits = SettingsSearch.Rank(searchBox.Text, items);
+        if (lastHits.Count == 0)
+        {
+            L.Note($"Nothing matches \"{searchBox.Text.Trim()}\". Try a word like sound, game, shortcut or notifications.");
+            return;
+        }
+        L.Header(lastHits.Count == 1 ? "1 setting" : $"{lastHits.Count} settings");
+        int n = 0;
+        foreach (var hit in lastHits.Take(30))
+        {
+            var e = (SettingEntry)hit.Tag;
+            string where = Sections[e.Section].name + (string.IsNullOrEmpty(e.Group) ? "" : " -> " + Cap(e.Group));
+            float textW = L.W - 40;
+            var b = L.Row(string.IsNullOrEmpty(e.Sub) ? 52 : 70);
+            string id = "sr:" + n++;
+            ux.Add(id, b, () => Reveal(e), 8);
+            float h = ux.HoverT(id);
+            if (h > 0.01f) canvas.Fill(b, Col.White.A(0.05f * h), 8);
+            canvas.Text(e.Title, new Box(b.X + 20, b.Y + 9, textW - 200, 20), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
+            canvas.Text(where, new Box(b.Right - 20 - 220, b.Y + 9, 220, 20), 11.5f, Col.White.A(0.45f), FontWeight.Medium, HAlign.Right);
+            if (!string.IsNullOrEmpty(e.Sub)) canvas.Text(e.Sub, new Box(b.X + 20, b.Y + 31, textW, 32), 11.5f, Col.White.A(0.5f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+        }
+        L.End();
+    }
+
+    static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..].ToLowerInvariant();
+
+    /// <summary>Opens the setting's section scrolled to it, and lights it up for a moment.</summary>
+    void Reveal(SettingEntry e)
+    {
+        searchBox.Set(""); focusField = null;
+        GoTo(Sections[e.Section].name);
+        // the page's rows start 76 below its top (the title above them); the row lands a little below the top
+        scrollTarget = Math.Max(0, 76 + e.Y - 120);
+        flashId = e.Id; flashAt = Ui.Clock.Now;
+        dirty = true;
     }
 
     internal const string MagicPodsPage = "https://magicpods.app", EverythingPage = "https://www.voidtools.com";

@@ -269,7 +269,10 @@ on hover stay visible after a touch. Settings scrolls with a finger too.
 
 Notch or floating pill, which tabs show, what pops up and for how long, the
 sounds, the shortcuts, when it hides: it's all in Settings (the gear on the
-dashboard, or the tray icon), and every change applies as you make it. Click the version number in About & Logs to see what
+dashboard, or the tray icon), and every change applies as you make it. The
+search at the top of Settings (`Ctrl+F`) finds a setting by the words you'd
+use: "fps", "keybind", "startup" or "screenshot", typos too. Click the version
+number in About & Logs to see what
 changed in each release. Every option is listed with its default in
 [`isola.config.example.json`](isola.config.example.json).
 

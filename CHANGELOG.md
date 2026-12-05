@@ -60,6 +60,10 @@ release notes.
   that one shows in its own pill under the song (in the notch style the two
   are one shape). Only the call showed before, and each new song popped up
   over it.
+- Settings has a search (Ctrl+F): it finds a setting by the words you'd use
+  for it, not only the ones on the row ("fps", "keybind", "startup",
+  "screenshot"), typos too, best match first. A result opens its section with
+  the setting lit up for a moment.
 - The song's pill fills faintly from the left in its cover's color as it
   plays, in the notch and pill styles alike, YouTube and other players too.
 - Calls in apps show on the island: Discord, Teams, Zoom, Slack, WhatsApp
