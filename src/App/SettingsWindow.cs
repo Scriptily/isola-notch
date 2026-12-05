@@ -46,6 +46,21 @@ public sealed unsafe partial class SettingsWindow
     static readonly Dictionary<nint, SettingsWindow> byHwnd = new();
     public bool Alive => hwnd != 0 && Win32.IsWindow(hwnd);
 
+    bool gameRunning;
+    /// <summary>
+    /// While a game runs, the window is fully opaque: one 254 of 255 opaque (so a browser behind keeps drawing) is
+    /// blended over everything on every frame, and open beside a G-Sync game it switched the game in and out of
+    /// being sent straight to the screen as the focus moved, which flashed the screen. Set once as a game starts and
+    /// once as it ends, not on every look.
+    /// </summary>
+    public void SetGameRunning(bool on)
+    {
+        if (gameRunning == on) return;
+        gameRunning = on;
+        if (Alive) SetLayeredWindowAttributes(hwnd, 0, (byte)(on ? 255 : 254), 2 /*LWA_ALPHA*/);
+        Log.D("settings", on ? "fully opaque while a game runs" : "glass again: no game running");
+    }
+
     internal static readonly (string name, char glyph)[] Sections =
     {
         ("Appearance", ''), ("Behavior", ''), ("Live Activities", ''), ("Notifications & Sounds", Glyph.Bell),
@@ -110,7 +125,7 @@ public sealed unsafe partial class SettingsWindow
         // had gone blank: flat grey where a normal-sized window showed the video. Browsers don't count a window
         // that isn't fully opaque as covering them, so the video keeps playing behind the glass.
         Win32.SetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE, Win32.GetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE) | (nint)Win32.WS_EX_LAYERED);
-        SetLayeredWindowAttributes(hwnd, 0, 254, 2 /*LWA_ALPHA*/);
+        SetLayeredWindowAttributes(hwnd, 0, (byte)(gameRunning ? 255 : 254), 2 /*LWA_ALPHA*/);
         Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, 4);
         Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_SYSTEMBACKDROP_TYPE, &acrylic, 4);
         Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_WINDOW_CORNER_PREFERENCE, &round, 4);
@@ -829,6 +844,9 @@ public sealed unsafe partial class SettingsWindow
             work.GameStrip, v => work.GameStrip = v);
         using (When("stripgraph", work.GameStrip))
             Toggle(L, "stripgraph", "Graphs in the strip", "The last minute of each number, faintly behind it", work.StripGraphs, v => work.StripGraphs = v);
+        using (When("stripanim", work.GameStrip))
+            Toggle(L, "stripanim", "Smooth transitions over games", "Off, the island changes in a single frame while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",
+                work.AnimateOverGames, v => work.AnimateOverGames = v);
         using (When("stripstack", work.GameStrip))
             Toggle(L, "stripstack", "Show what else is on under the strip", "A song, the timer, or a notification in one line. Off, only the strip shows, and notifications come up as usual",
                 work.StripStacked, v => work.StripStacked = v);

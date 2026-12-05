@@ -272,4 +272,19 @@ public static partial class Scenarios
         clock.Advance(1 / 60.0, isl);
         True(isl.GlowNow < 0.001, $"gone at once in the game ({isl.GlowNow:0.000})");
     }
+
+    [Scenario("with smooth transitions over games off, the strip arrives in a single frame; on, it grows in")]
+    public static void InstantOverGames()
+    {
+        foreach (bool smooth in new[] { false, true })
+        {
+            var (isl, host, clock) = NewIsland(new Config { AnimateOverGames = smooth });
+            isl.Svc.Perf = new PerfService(new FakePerf());
+            clock.Advance(1, isl);
+            isl.SetStrip(true, true, "Some Game");
+            clock.Advance(1 / 60.0, isl); clock.Advance(1 / 60.0, isl);
+            bool there = Math.Abs(isl.Shape.W - PerfStrip.Width(isl)) < 1;
+            True(there != smooth, smooth ? "smooth: still growing two frames in" : "instant: the strip's there at once");
+        }
+    }
 }

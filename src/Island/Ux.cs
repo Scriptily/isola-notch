@@ -62,6 +62,9 @@ public sealed class Ux
     /// page or tab changes, so the old page's buttons can't be pressed in the
     /// gap before the next frame is drawn.
     /// </summary>
+    /// <summary>Every animation straight to where it's going (no frames in between).</summary>
+    public void SnapAll() { foreach (var s in springs.Values) s.Snap(s.Target); }
+
     /// <summary>Drops the zones added since <paramref name="from"/> (controls laid out off screen, to be measured).</summary>
     public void DropZonesFrom(int from) { if (from < building.Count) building.RemoveRange(from, building.Count - from); }
     public void ClearZones() { live = new List<Zone>(); Pressed = null; Dragging = null; Hot = null; }

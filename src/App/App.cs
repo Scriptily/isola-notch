@@ -749,6 +749,7 @@ public sealed unsafe partial class App
         uint countFor = game != 0 ? game : games.Known.FirstOrDefault() is var k && k != 0 ? k : pid;
         if (count) { if (!FrameCounter.Running && framesTriedFor != countFor) { framesTriedFor = countFor; FrameCounter.Start(); } }
         else { framesTriedFor = 0; if (FrameCounter.Running) FrameCounter.Stop(); }
+        settings?.SetGameRunning(games.Known.Count > 0);
         // out of screen captures while a game runs (not switched with every look away and back)
         host.ExcludeFromCapture(cfg.GameStrip && !cfg.StripInCaptures && games.Known.Count > 0);
         svc.Perf.Counting = FrameCounter.Running && game != 0;

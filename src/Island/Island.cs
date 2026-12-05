@@ -1733,6 +1733,14 @@ public sealed partial class Island : ITouchTarget
     /// <summary>Advance animations. Returns true while anything still moves.</summary>
     public bool Step(double dt)
     {
+        // over a game with transitions off, every change lands in one frame: each frame drawn over a G-Sync game
+        // can flicker it
+        if (StripInGame && !Cfg.AnimateOverGames)
+        {
+            foreach (var sp in new[] { W, H, R, Y, styleT, presence, indicator, glowAmt, squish, lean, pull, reactive, xfade, prevFade }) sp.Snap(sp.Target);
+            Ux.SnapAll();
+            incomingAt = 0;
+        }
         bool m = false;
         stepWhy = null;
         void S(Spring sp, string name) { if (sp.Step(dt)) { m = true; stepWhy ??= name; } }

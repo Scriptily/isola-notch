@@ -120,6 +120,8 @@ public sealed class Config
     public bool StripInCaptures { get; set; } = false;
     /// <summary>What the strip shows, left to right: fps, cpu, cputemp, gpu, gputemp, ram, down, up, time.</summary>
     public List<string> StripItems { get; set; } = new() { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram", "down", "up", "time" };
+    /// <summary>Over a game the island animates its changes (off: it changes in one frame, the fewest drawn over the game).</summary>
+    public bool AnimateOverGames { get; set; } = true;
     /// <summary>What else is on (a song, the timer, a notification) shows in its own pill under the strip.</summary>
     public bool StripStacked { get; set; } = true;
     /// <summary>The strip goes to whichever screen the game is on (the island comes back to its own screen after).</summary>

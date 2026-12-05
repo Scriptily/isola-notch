@@ -90,6 +90,7 @@
     "up",
     "time"
   ],
+  "AnimateOverGames": true,
   "StripStacked": true,
   "StripFollowsGame": false,
   "StripHotkey": "Ctrl\u002BAlt\u002BF",

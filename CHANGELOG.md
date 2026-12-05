@@ -50,7 +50,11 @@ release notes.
   game runs, not switched on each time you click into it. Nothing is injected
   into the game. Screen recordings and
   screenshots leave it out unless you turn that on (a capture card still
-  records it). Ctrl+Alt+F shows or hides it anywhere.
+  records it). Ctrl+Alt+F shows or hides it anywhere. With G-Sync or FreeSync,
+  each frame drawn over a game can make the screen flicker: turn off "Smooth
+  transitions over games" and the island changes in a single frame while you
+  play. Settings is fully opaque while a game runs, so it doesn't make
+  Windows blend it over the game on every frame.
 - Frames a second are counted from the frame events Windows records for
   DirectX games, by when each frame happened, so a game held at 140 reads 140.
   The same events PresentMon and the Xbox Game Bar read. Windows lets an
