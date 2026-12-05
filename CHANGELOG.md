@@ -56,9 +56,10 @@ release notes.
   The same events PresentMon and the Xbox Game Bar read. Windows lets an
   account read them once it's in the Performance Log Users group: the Allow
   button in Settings adds yours after one administrator prompt.
-- A call, the timer or a download in the pill with a song playing: the song
-  shows in its own pill under it, and a new song changes there instead of
-  popping up.
+- A song stays in the pill when a call, the timer or a download comes on:
+  that one shows in its own pill under the song (in the notch style the two
+  are one shape). Only the call showed before, and each new song popped up
+  over it.
 - The song's pill fills faintly from the left in its cover's color as it
   plays, in the notch and pill styles alike, YouTube and other players too.
 - Calls in apps show on the island: Discord, Teams, Zoom, Slack, WhatsApp
