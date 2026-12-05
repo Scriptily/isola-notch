@@ -19,7 +19,7 @@ public sealed class DownloadJob
     /// <summary>What it becomes: mp4, mp3, m4a, gif, wav, webm, or small (a smaller MP4).</summary>
     public string Format { get; set; } = "mp4";
     public string Title { get; set; } = "";
-    /// <summary>queued, starting, running, done, failed, cancelled.</summary>
+    /// <summary>queued, starting, running, done, failed, cancelled (the state's name as saved; "Canceled" on screen).</summary>
     public string State { get; set; } = "queued";
     /// <summary>What it's doing, in words: "Downloading video", "Merging", "Converting to MP3".</summary>
     public string Stage { get; set; } = "Waiting";
@@ -141,7 +141,7 @@ public sealed class Downloads
         {
             if (!job.Active) return;
             running.TryGetValue(job.Id, out p);
-            job.State = "cancelled"; job.Stage = "Cancelled"; job.Finished = DateTime.Now;
+            job.State = "cancelled"; job.Stage = "Canceled"; job.Finished = DateTime.Now;
         }
         try { p?.Kill(); } catch { }
         Save(); Pump();

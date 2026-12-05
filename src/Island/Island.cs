@@ -522,15 +522,7 @@ public sealed partial class Island : ITouchTarget
         ActivityChanged();
     }
 
-    /// <summary>The line under the strip has buttons to press (a call's answer and decline, the timer's).</summary>
-    public bool UnderInteractive => UnderAlert != null && !UnderAlert.ButtonRow && UnderAlert.Actions.Any(x => x.Glyph != '\0');
 
-    /// <summary>A button on the line under the strip pressed: its action, and the line goes.</summary>
-    internal void PressUnder(AlertAction act)
-    {
-        Ui.Guard("alert action", act.Run);
-        if (UnderAlert != null) EndUnderAlert("action");
-    }
 
     /// <summary>What's shown in its own pill under the strip (a song, the timer, a download), or null.</summary>
     public string UnderKind => Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "perf" ? PerfStrip.Stacked(this) : null;
@@ -2014,7 +2006,8 @@ public sealed partial class Island : ITouchTarget
     void UpdateHitArea(Box box, float r)
     {
         if (Mode == Mode.Off) { Host.SetHitArea(default, 0); return; }
-        if (StripInGame) { Host.SetHitArea(UnderInteractive && underBox.W > 0 ? underBox : default, 17); return; }
+        // over a game nothing on the island takes a click, not even a call's line: every click is the game's
+        if (StripInGame) { Host.SetHitArea(default, 0); return; }
         if (Mode == Mode.Hidden)
         {
             if (box.Bottom > 10) { Host.SetHitArea(default, 0); return; }   // still sliding away: not a target

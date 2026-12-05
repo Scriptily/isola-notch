@@ -1277,8 +1277,8 @@ public sealed unsafe partial class App
 
     void Frame()
     {
-        // over a game, the line under the strip with buttons (a call) takes clicks; the rest of the island doesn't
-        host.SetPassThrough(island.StripInGame && !island.UnderInteractive);
+        // over a game the island takes no input at all: every click is the game's
+        host.SetPassThrough(island.StripInGame);
         double now = clock.Now;
         double dt = Math.Clamp(now - lastFrame, 0, 0.1);
         lastFrame = now;

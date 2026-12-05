@@ -67,7 +67,7 @@ public static partial class Scenarios
         Eq(Mode.Hidden, isl.Mode, "the game's over: hidden again, as it was");
     }
 
-    [Scenario("with the strip up, notifications, calls and the volume come in the line under it, the strip staying; with the pill off, as usual")]
+    [Scenario("with the strip up, notifications, calls and the volume come in the line under it, with nothing to click, the strip staying; with the pill off, as usual")]
     public static void NotificationUnderStrip()
     {
         var (isl, host, clock) = NewIsland(new Config());
@@ -84,21 +84,17 @@ public static partial class Scenarios
         clock.Advance(9, isl);
         Eq("media", isl.UnderKind, "then the song again");
 
-        // a call: under the strip too, with its buttons, until it's answered or ends
-        bool answered = false;
-        var call = Alerts.Call("c1", "Sam", null, () => { }, () => answered = true, null);
+        // a call: under the strip too, a line without buttons (nothing takes a click over a game), until it ends
+        var call = Alerts.Call("c1", "Sam", null, () => { }, () => { }, null);
         isl.Alert(call);
         clock.Advance(0.5, isl);
         Eq(Mode.Rest, isl.Mode, "the strip stays for a call");
         Eq("alert", isl.UnderKind, "the call is the line under it");
-        True(isl.UnderInteractive, "with its buttons");
         clock.Advance(30, isl);
         Eq("alert", isl.UnderKind, "it stays while it rings");
-        var answer = call.Actions.First(x => x.Glyph == Isola.Render.Glyph.Phone);
-        isl.PressUnder(answer);
-        True(answered, "answer, from the line");
+        isl.DismissAlert(call.Key);
         clock.Advance(0.5, isl);
-        Eq("media", isl.UnderKind, "then the song again");
+        Eq("media", isl.UnderKind, "it ended: the song again");
 
         // the volume and Caps Lock: a line under the strip, then gone
         isl.Hud(HudKind.Volume, 0.4f);

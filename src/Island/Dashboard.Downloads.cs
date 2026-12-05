@@ -162,7 +162,7 @@ public sealed partial class DashboardPage
     static string Describe(DownloadJob j)
     {
         if (j.State == "failed") return j.Error;
-        if (j.State == "cancelled") return "Cancelled";
+        if (j.State == "cancelled") return "Canceled";
         if (j.State == "done")
         {
             string where = j.ToShelf ? "on the shelf" : Path.GetDirectoryName(j.Output) is { } d && string.Equals(d, KnownFolders.Downloads, StringComparison.OrdinalIgnoreCase) ? "in Downloads" : "in " + Path.GetFileName(Path.GetDirectoryName(j.Output));

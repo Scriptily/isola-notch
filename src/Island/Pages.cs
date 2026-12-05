@@ -534,21 +534,9 @@ public sealed class CompactPage : Page
     {
         var al = isl.UnderAlert;
         if (al == null) return;
-        // its buttons (a call's decline and answer, the timer's again and stop) on the right, as round icons
+        // just the line: nothing on the island takes a click while the strip is up (a call is answered on the phone,
+        // or once the strip has gone)
         float right = a.Right - 8;
-        if (isl.UnderInteractive)
-            for (int k = Math.Min(al.Actions.Count, 2) - 1; k >= 0; k--)
-            {
-                var act = al.Actions[k];
-                var bb = Box.Centered(right - 13, a.CY, 26, 26);
-                string id = "under:act" + k;
-                ux.Add(id, bb.Inset(-5), () => isl.PressUnder(act), 13).Tooltip = act.Label;
-                float hv = ux.HoverT(id), pr = ux.PressT(id);
-                var tint = act.Tint.A > 0 ? act.Tint : Col.Hex(0x0a84ff);
-                c.Fill(bb.Scale(1 - 0.03f * pr), tint.A((0.85f + 0.15f * hv) * t), 13);
-                c.Icon(act.Glyph, bb.CX, bb.CY, 11, Col.White.A(t));
-                right = bb.X - 6;
-            }
         var ib = Box.Centered(a.X + 19, a.CY, 22, 22);
         var img = Paint.Image(c, "under:" + al.Key + al.Created, al.Image);
         if (img != null) c.Image(img, ib, t, al.Kind == "call" || al.ImageRound ? 11 : 6);

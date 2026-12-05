@@ -1277,7 +1277,7 @@ public sealed unsafe partial class SettingsWindow
                     if (v == "folder")
                     {
                         string got = Native.FolderPicker.Pick(hwnd, "Save downloads to", string.IsNullOrEmpty(work.DownloadFolder) ? Services.KnownFolders.Downloads : work.DownloadFolder);
-                        if (got == null) return;   // cancelled: stays where it was
+                        if (got == null) return;   // canceled: stays where it was
                         work.DownloadFolder = got;
                     }
                     work.DownloadTo = v;

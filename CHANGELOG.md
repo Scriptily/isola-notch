@@ -23,8 +23,9 @@ release notes.
   chooses what it shows. A song, the timer or a download sits in its own pill
   under it (hanging from the strip in the notch style), and a new song changes
   there instead of popping up over the game. Nothing covers the strip:
-  notifications, calls (with answer and decline), the timer, the volume and
-  Caps Lock come in that pill as one line, then the song comes back. Turn the
+  notifications, calls, the timer, the volume and Caps Lock come in that pill
+  as one line, then the song comes back. Over a game nothing on the island
+  takes a click, so every click goes to the game. Turn the
   pill off to see only the strip. The strip shows even if the island was
   hidden, and the island doesn't hide while you play.
 - Isola tells a game by what it does: running fullscreen with the graphics

@@ -23,7 +23,7 @@ public static unsafe partial class FolderPicker
     static nint* V(nint o) => *(nint**)o;
     static void Release(nint o) { if (o != 0) ((delegate* unmanaged[Stdcall]<nint, uint>)V(o)[2])(o); }
 
-    /// <summary>The folder chosen, or null if cancelled (or the picker couldn't open).</summary>
+    /// <summary>The folder chosen, or null if canceled (or the picker couldn't open).</summary>
     public static string Pick(nint owner, string title, string startIn = null)
     {
         nint dlg = 0, start = 0, result = 0;
@@ -38,7 +38,7 @@ public static unsafe partial class FolderPicker
             if (!string.IsNullOrEmpty(startIn) && Directory.Exists(startIn) && SHCreateItemFromParsingName(startIn, 0, IID_IShellItem, out start) >= 0)
                 ((delegate* unmanaged[Stdcall]<nint, nint, int>)v[12])(dlg, start);                              // SetFolder
             int hr = ((delegate* unmanaged[Stdcall]<nint, nint, int>)v[3])(dlg, owner);                          // Show
-            if (hr < 0) return null;   // cancelled, or failed
+            if (hr < 0) return null;   // canceled, or failed
             if (((delegate* unmanaged[Stdcall]<nint, nint*, int>)v[20])(dlg, &result) < 0 || result == 0) return null;   // GetResult
             char* path = null;
             if (((delegate* unmanaged[Stdcall]<nint, uint, char**, int>)V(result)[5])(result, SIGDN_FILESYSPATH, &path) < 0 || path == null) return null;   // IShellItem.GetDisplayName
