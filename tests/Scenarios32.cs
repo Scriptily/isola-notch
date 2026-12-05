@@ -188,7 +188,7 @@ public static partial class Scenarios
         True(i2.Focused, "a game in a window, nothing playing: focused, as fullscreen is");
     }
 
-    [Scenario("a call with a song playing: the call in the pill and the song in its own pill under it, as wide; a new song changes there, no popup")]
+    [Scenario("a call with a song playing: the song stays in the pill and the call goes in its own pill under it; a new song changes in place, no popup")]
     public static void SongUnderCall()
     {
         var (isl, host, clock) = NewIsland(new Config { ShowOnTrackChange = true });
@@ -198,9 +198,13 @@ public static partial class Scenarios
         var discord = new List<(uint, string)> { (5, "Discord") };
         w.Apply(discord, false); clock.Now += 3; w.Apply(discord, false);
         isl.ActivityChanged(); clock.Advance(0.6, isl);
-        Eq("call", CompactPage.Pick(isl), "the call in the pill");
-        Eq("media", isl.UnderKind, "the song under it");
-        True(isl.TargetWidth >= CompactPage.SizeFor("media").w - 0.5, "the call's pill as wide as the song's under it");
+        Eq("media", CompactPage.Pick(isl), "the song stays in the pill");
+        Eq("call", isl.UnderKind, "the call in its own pill under it");
+        True(isl.VisualizerShowing, "the song with its visualizer, as always");
+        True(isl.TargetWidth >= CompactPage.SizeFor("call").w + 2 * (10 + 17) - 0.5, $"in the notch style, the song's pill wider than the call's, so its ears meet a flat edge ({isl.TargetWidth:0})");
+        isl.Cfg.Style = "pill"; isl.Retarget();
+        True(Math.Abs(isl.TargetWidth - CompactPage.SizeFor("media").w) < 0.5, "in the pill style, the song's usual width");
+        isl.Cfg.Style = "notch"; isl.Retarget();
         var next = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Next", Artist = "B", Playing = true };
         var old = media.Current; media.Current = next; isl.TrackChanged(old, next);
         int popups = 0;
@@ -226,7 +230,7 @@ public static partial class Scenarios
         True(isl.Mode != Mode.Alert, "for the rest of its time, then gone");
     }
 
-    [Scenario("shrinking, the island never dips below its new size (the bounce cut its text); clicking into a game, the strip is there at once")]
+    [Scenario("shrinking, the island never dips below its new size (the bounce cut its text); clicking into a game, it grows into the strip")]
     public static void ShapeSettlesCleanly()
     {
         var (isl, host, clock) = NewIsland(new Config());
@@ -239,8 +243,9 @@ public static partial class Scenarios
 
         isl.SetStrip(true, true, "Some Game");
         clock.Advance(1 / 60.0, isl);
-        clock.Advance(1 / 60.0, isl);
-        True(Math.Abs(isl.Shape.W - PerfStrip.Width(isl)) < 1, $"the strip at once, not animated over the game ({isl.Shape.W:0} of {PerfStrip.Width(isl):0})");
+        True(Math.Abs(isl.Shape.W - PerfStrip.Width(isl)) > 1, "clicking into a game, the island grows into the strip (a transition, not a jump)");
+        clock.Advance(1.5, isl);
+        True(Math.Abs(isl.Shape.W - PerfStrip.Width(isl)) < 1, "and settles as the strip");
     }
 
     [Scenario("with the strip taking alerts over a fullscreen game, Windows' own banners aren't handed back")]

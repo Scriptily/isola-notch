@@ -454,7 +454,6 @@ public sealed partial class Island : ITouchTarget
         else if (on && Mode is Mode.Off or Mode.Hidden && LaptopPresent) { stripFromHidden = Mode == Mode.Hidden; SetMode(Mode.Rest, "game strip"); }
         else if (!on && Blocked && Mode != Mode.Off && Mode is not (Mode.Alert or Mode.Hud)) SetMode(Mode.Off, "game strip off");
         else if (!on && stripFromHidden && Mode == Mode.Rest) SetMode(Mode.Hidden, "game strip off: hidden again");
-        if (enteringGame) Ui.Post(SnapShape);
         if (!on)
         {
             stripFromHidden = false;
@@ -557,9 +556,9 @@ public sealed partial class Island : ITouchTarget
             if (Mode != Mode.Rest || page != P.Compact) return null;
             string k = P.Compact.Kind;
             if (k == "perf") return PerfStrip.Stacked(this);
-            // a call, the timer or a download in the pill with a song playing: the song in its own pill under it
+            // the song in the pill with a call, the timer or a download on: that one in its own pill under it
             // (only the call showed, and the song popped up over it at each change)
-            if (k is "call" or "timer" or "download" or "update" or "tools" && Cfg.Media && MediaShown.Showing(Svc?.Media?.Current, Clock.Now)) return "media";
+            if (k == "media") return CompactPage.Running(this).FirstOrDefault();
             return null;
         }
     }
@@ -572,14 +571,14 @@ public sealed partial class Island : ITouchTarget
     void DrawUnder(Canvas c, Box box, float vis)
     {
         string kind = UnderKind;
-        float k = StripInGame ? (kind != null ? 1 : 0) : Ux.Anim("under:on", kind != null ? 1 : 0, SpringSpec.Content);
+        float k = Ux.Anim("under:on", kind != null ? 1 : 0, SpringSpec.Content);
         // something else comes under the strip (a notification over the song): the pill grows or shrinks to it, and
         // the new content fades in as it does (it swapped in a frame, and back)
         if (kind != null && kind != underShown) { if (underShown != null) { underFrom = underShown; Ux.Forget("under:x"); } underShown = kind; }
         if (k < 0.01f || underShown == null || vis < 0.01f) { underBox = default; if (k < 0.01f) { underShown = null; underFrom = null; } return; }
         var (tw, h, r) = CompactPage.SizeFor(underShown);
-        float w = StripInGame ? tw : Ux.Anim("under:w", tw, SpringSpec.Content);
-        float x = underFrom == null || StripInGame ? 1 : Ux.AnimFrom("under:x", 0, 1, SpringSpec.Content);
+        float w = Ux.Anim("under:w", tw, SpringSpec.Content);
+        float x = underFrom == null ? 1 : Ux.AnimFrom("under:x", 0, 1, SpringSpec.Content);
         if (x > 0.99f) underFrom = null;
         if (styleT.Value >= 0.5)
         {
@@ -616,18 +615,6 @@ public sealed partial class Island : ITouchTarget
     {
         if (underFrom != null && x < 0.99f) P.Compact.DrawUnder(this, c, Ux, b, 1 - x, underFrom);
         P.Compact.DrawUnder(this, c, Ux, b, x, underShown);
-    }
-
-    /// <summary>
-    /// The island straight to its new shape and content, no animation: over a game, where every frame drawn can make
-    /// a G-Sync screen flicker (the morph into the strip was 70 of them).
-    /// </summary>
-    void SnapShape()
-    {
-        Retarget();
-        W.Snap(W.Target); H.Snap(H.Target); R.Snap(R.Target); Y.Snap(Y.Target); presence.Snap(presence.Target);
-        xfade.Snap(1); prevFade.Snap(0); prevPage = null; squish.Snap(0);
-        Host.RequestFrame();
     }
 
     bool traveling;
@@ -716,7 +703,7 @@ public sealed partial class Island : ITouchTarget
         // the pill already showing this app's music: the next song (or a skip) changes the title in it; the
         // popup is for a listening session starting, or the island tucked away. It used to pop out at every
         // song, as if the music had only just started.
-        inPill = Mode == Mode.Rest && page == P.Compact && (P.Compact.Kind == "media" || UnderKind == "media") && old != null && now != null && old.AppName == now.AppName;
+        inPill = Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "media" && old != null && now != null && old.AppName == now.AppName;
         UpdateGlowColors();
         Ux.Kick("trackbump", 1);
         if (Blocked) return;
@@ -1755,6 +1742,7 @@ public sealed partial class Island : ITouchTarget
         if (m && stepWhy == null) stepWhy = "springs";
         if (Ux.Step(dt)) { m = true; stepWhy ??= "ux:" + Ux.MovingKeys(); }
         if (m && stepWhy == null) stepWhy = Clock.Now < incomingAt ? "incoming" : "fades";
+        bool before = m;
         // glow colors drift toward their targets
         float k = 1 - (float)Math.Exp(-dt * 5);
         for (int i = 0; i < 3; i++)
@@ -1763,12 +1751,15 @@ public sealed partial class Island : ITouchTarget
             if (Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 0.004f) { glow[i] = Col.Mix(a, b, k); m = true; }
             else glow[i] = b;
         }
+        if (m && !before) stepWhy = "glow colors";
+        if (m) { string why = stepWhy ?? "?"; stepReasons[why] = stepReasons.GetValueOrDefault(why) + 1; }
         if (Mode == Mode.Off && !m && presence.Value <= 0.001) Host.SetShown(false);
         return m;
     }
 
     /// <summary>Which springs are still moving (diagnostics).</summary>
     string stepWhy;
+    readonly Dictionary<string, int> stepReasons = new();
     public string MovingWhat()
     {
         var l = new List<string>();
@@ -1776,7 +1767,7 @@ public sealed partial class Island : ITouchTarget
         C("W", W); C("H", H); C("R", R); C("Y", Y); C("style", styleT); C("presence", presence); C("indicator", indicator);
         C("glow", glowAmt); C("squish", squish); C("lean", lean); C("pull", pull); C("xfade", xfade); C("prevFade", prevFade); C("reactive", reactive);
         if (Ux.Step(0)) l.Add("ux:" + Ux.MovingKeys());
-        if (l.Count == 0 && stepWhy != null) l.Add("last step: " + stepWhy);
+        if (stepReasons.Count > 0) { l.Add("steps: " + string.Join(", ", stepReasons.OrderByDescending(x => x.Value).Take(4).Select(x => $"{x.Key} {x.Value}"))); stepReasons.Clear(); }
         for (int i = 0; i < 3; i++) if (Math.Abs(glow[i].R - glowTarget[i].R) + Math.Abs(glow[i].G - glowTarget[i].G) + Math.Abs(glow[i].B - glowTarget[i].B) > 0.004f) l.Add("glowcolor" + i);
         return string.Join(" ", l);
     }
