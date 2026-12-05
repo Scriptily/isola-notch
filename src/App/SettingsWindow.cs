@@ -789,7 +789,7 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Fullscreen and stacking");
         Toggle(L, "fs", "Step aside for fullscreen apps", "Only on the island's own screen; fullscreen on another screen doesn't hide it", work.HideInFullscreen, v => work.HideInFullscreen = v);
         using (When("fsalert", work.HideInFullscreen))
-            Toggle(L, "fsalert", "Still show alerts over fullscreen", null, work.AlertsOverFullscreen, v => work.AlertsOverFullscreen = v);
+            Toggle(L, "fsalert", "Still show alerts over fullscreen", "In a game with the performance strip, they come under it instead", work.AlertsOverFullscreen, v => work.AlertsOverFullscreen = v);
         Toggle(L, "top", "Stay on top of other always-on-top windows", null, work.KeepOnTop, v => work.KeepOnTop = v);
         Toggle(L, "start", "Start with Windows", null, work.StartWithWindows, v => work.StartWithWindows = v);
         L.End();
@@ -828,7 +828,7 @@ public sealed unsafe partial class SettingsWindow
                     work.StripItems = PerfStrip.Items.Where(l.Contains).ToList();   // always in the strip's own order
                 });
         using (When("stripcap", work.GameStrip))
-            Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave it out. A capture card records the screen as it is",
+            Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave the island out while a game is running. A capture card records the screen as it is",
                 work.StripInCaptures, v => work.StripInCaptures = v);
         using (When("fps", work.GameStrip))
         {
@@ -881,13 +881,13 @@ public sealed unsafe partial class SettingsWindow
         L.End();
         L.Header("While you're focused");
         using (When("focussnd", work.Sounds))
-            Seg(L, "focussnd", "Sounds while media plays", (work.Sounds ? "For notifications, calls and notices" : "Island sounds are off"),
+            Seg(L, "focussnd", "Sounds while media plays", (work.Sounds ? "For notifications, calls and notices. While you play a game, the island is always silent" : "Island sounds are off"),
             new[] { "Full", "Quieter", "Muted" }, new[] { "full", "quiet", "mute" }, work.SoundsWhilePlaying, v => work.SoundsWhilePlaying = v);
         // muted while media plays: no sound to make room for
         using (When("focusduck", work.Sounds && work.SoundsWhilePlaying != "mute"))
             Toggle(L, "focusduck", "Lower the media for sounds", !work.Sounds ? "Island sounds are off" : work.SoundsWhilePlaying == "mute" ? "Sounds are muted while media plays" : "The playing app dips while a chime or ringtone plays, then comes back up",
             work.DuckMedia, v => work.DuckMedia = v);
-        Toggle(L, "focushold", "Hold notifications until you're done", "While media plays or a game or video is fullscreen on any screen, they wait and show as one summary when it stops, or when you open the island",
+        Toggle(L, "focushold", "Hold notifications until you're done", "While media plays, a game is in front, or a video is fullscreen on any screen, they wait and show as one summary when it stops, or when you open the island",
             work.HoldWhileFocused, v => work.HoldWhileFocused = v);
         L.End();
         L.Note("Timers and low battery always come through. Held ones are in Recent right away.");

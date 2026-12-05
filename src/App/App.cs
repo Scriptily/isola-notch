@@ -340,6 +340,9 @@ public sealed unsafe partial class App
         { var c0 = cfg; Task.Run(() => { foreach (var k in Sounds.All) Sounds.Warm(k, ToneFor(c0, k)); }); }
         var sounds = new AlertSounds(() => cfg, () => svc.Media?.Current is { Playing: true },
             () => svc.Media is MediaService ms ? ms.HeardWithin(MediaService.SilentAfter) : svc.Media?.Sounding ?? false, ducker);
+        // while you play (the strip over a game) the island makes no sound, whatever the setting for while media
+        // plays says: a chime or a ringtone over a game's own sound
+        sounds.Silenced = () => island.StripInGame;
         island.SoundOn = sounds.On;
         island.SoundOff = sounds.Off;
         if (FeedWanted(cfg)) _ = svc.Notifications.StartAsync();

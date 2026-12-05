@@ -144,4 +144,47 @@ public static partial class Scenarios
         for (int f = 0; f < 300; f++) { clock.Advance(1 / 60.0, isl); if (isl.Mode == Mode.Alert) popups++; }
         Eq(0, popups, "no song popup with the strip up");
     }
+
+    [Scenario("while you play, the island makes no sound at all (notifications, calls, the timer), whatever the setting for sounds while media plays")]
+    public static void SilentInGame()
+    {
+        foreach (var mode in new[] { "full", "quiet", "mute" })
+        {
+            var cfg = new Config { Sounds = true, SoundsWhilePlaying = mode };
+            bool inGame = true; int played = 0;
+            var snd = new AlertSounds(() => cfg, () => true, () => true, null) { Silenced = () => inGame, Play = (_, _, _) => played++ };
+            snd.On(Alerts.Notification("s1", "Example Chat", "Sam", "Hi", null, 4) is var n && (n.Sound = Isola.Services.Sounds.Notification) != null ? n : n);
+            snd.On(Alerts.Call("c1", "Sam", null, () => { }, () => { }, null));
+            Eq(0, played, $"in a game, '{mode}' while media plays: silent");
+            inGame = false;
+            snd.On(Alerts.Call("c2", "Sam", null, () => { }, () => { }, null));
+            True(played > 0 || mode == "mute", $"out of the game the ringtone plays again ('{mode}')");
+        }
+    }
+
+    [Scenario("a call ringing as you click into the game moves under the strip (quiet), and what was waiting goes there too; holding while focused counts the game")]
+    public static void NoticeMovesUnderStrip()
+    {
+        var (isl, host, clock) = NewIsland(new Config());
+        isl.Svc.Perf = new PerfService(new FakePerf());
+        int soundsOff = 0; isl.SoundOff = _ => soundsOff++;
+        isl.Alert(Alerts.Call("c1", "Sam", null, () => { }, () => { }, null));
+        isl.Alert(Alerts.Notification("n1", "Example Chat", "Sam", "Hi", null, 4));
+        clock.Advance(0.5, isl);
+        Eq(Mode.Alert, isl.Mode, "the call rings on the island");
+        isl.SetStrip(true, true, "Some Game");
+        clock.Advance(0.5, isl);
+        Eq(Mode.Rest, isl.Mode, "clicking into the game: the strip isn't covered");
+        Eq("alert", isl.UnderKind, "the call is under it");
+        True(soundsOff > 0, "and its ringtone stopped");
+        isl.DismissAlert("call:c1");
+        clock.Advance(0.5, isl);
+        Eq("alert", isl.UnderKind, "the notification that was waiting comes next");
+
+        var (i2, _, c2) = NewIsland(new Config { HoldWhileFocused = true });
+        i2.Svc.Perf = new PerfService(new FakePerf());
+        True(!i2.Focused, "nothing on: not focused");
+        i2.SetStrip(true, true, "Some Game");
+        True(i2.Focused, "a game in a window, nothing playing: focused, as fullscreen is");
+    }
 }

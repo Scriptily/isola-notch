@@ -24,8 +24,12 @@ release notes.
   under it (hanging from the strip in the notch style), and a new song changes
   there instead of popping up over the game. Nothing covers the strip:
   notifications, calls, the timer, the volume and Caps Lock come in that pill
-  as one line, then the song comes back. Over a game nothing on the island
-  takes a click, so every click goes to the game. Turn the
+  as one line, then the song comes back. A notice already up as you click into
+  the game moves there too. Over a game nothing on the island takes a click,
+  so every click goes to the game, and the island makes no sound (no chime,
+  no ringtone), whatever "Sounds while media plays" is set to. "Hold
+  notifications until you're done" counts a game as being focused, in a window
+  as well as fullscreen. Turn the
   pill off to see only the strip. The strip shows even if the island was
   hidden, and the island doesn't hide while you play.
 - Isola tells a game by what it does: running fullscreen with the graphics

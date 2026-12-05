@@ -22,10 +22,14 @@ internal sealed class AlertSounds
     public AlertSounds(Func<Config> cfg, Func<bool> playing, Func<bool> heard, Ducker ducker)
     { this.cfg = cfg; this.playing = playing; this.heard = heard; this.ducker = ducker; }
 
+    /// <summary>The island plays no sound at all now (a game is in front with the strip): no chime, no ringtone.</summary>
+    public Func<bool> Silenced;
+
     public void On(Alert a)
     {
         var c = cfg();
         if (!App.SoundAllowed(c, a)) return;
+        if (Silenced?.Invoke() == true) { Log.D("sound", $"{a.Sound} not played: a game is in front"); return; }
         // media that says it's playing but makes no sound (Spotify left "playing" at 0%, or paused without telling
         // Windows) isn't playing for this: the chime keeps its own volume, and there's nothing to dip
         bool media = playing() && heard();

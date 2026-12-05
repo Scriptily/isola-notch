@@ -436,7 +436,20 @@ public sealed partial class Island : ITouchTarget
         if (StripOn == on && StripInGame == inGame && StripGame == (game ?? "")) return;
         StripOn = on; StripInGame = on && inGame; StripGame = game ?? "";
         Log.I("island", on ? $"performance strip on{(inGame ? $" for {StripGame}" : "")}" : "performance strip off");
-        if (on && Mode is Mode.Off or Mode.Hidden && LaptopPresent) { stripFromHidden = Mode == Mode.Hidden; SetMode(Mode.Rest, "game strip"); }
+        if (on && StackUnder && Mode is Mode.Alert or Mode.Hud)
+        {
+            // a notice up as you click into the game (a call ringing): it moves under the strip, quiet, and the strip
+            // isn't covered; what was waiting to show goes there too
+            var cur = Mode == Mode.Alert ? CurrentAlert : null;
+            if (cur != null && SoundOff != null) Ui.Guard("alert sound", () => SoundOff(cur));
+            Ui.Cancel(ref transientTimer); CurrentAlert = null;
+            if (hiddenBeforeTransient) stripFromHidden = true;
+            SetMode(Mode.Rest, "game strip: the notice moves under it");
+            if (cur != null && cur.Kind != "track") EnqueueUnder(cur);
+            foreach (var q in alertQueue.ToList()) if (q.Kind != "track") EnqueueUnder(q);
+            alertQueue.Clear();
+        }
+        else if (on && Mode is Mode.Off or Mode.Hidden && LaptopPresent) { stripFromHidden = Mode == Mode.Hidden; SetMode(Mode.Rest, "game strip"); }
         else if (!on && Blocked && Mode != Mode.Off && Mode is not (Mode.Alert or Mode.Hud)) SetMode(Mode.Off, "game strip off");
         else if (!on && stripFromHidden && Mode == Mode.Rest) SetMode(Mode.Hidden, "game strip off: hidden again");
         if (!on)
@@ -1023,7 +1036,7 @@ public sealed partial class Island : ITouchTarget
     public IReadOnlyList<Alert> HeldAlerts => held;
 
     // focused until both are over: the media stopped and nothing fullscreen (a paused video left fullscreen still holds)
-    public bool Focused => Cfg.HoldWhileFocused && (Svc?.Media?.Current is { Playing: true } || AnyFullscreen);
+    public bool Focused => Cfg.HoldWhileFocused && (Svc?.Media?.Current is { Playing: true } || AnyFullscreen || StripInGame);
 
     static bool Holdable(Alert a) => a.Kind == "call" || (a.Priority < 2 && a.Kind is not ("track" or "hud") && a.Sound != Services.Sounds.Low);
 
