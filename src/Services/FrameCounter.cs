@@ -57,7 +57,7 @@ public static unsafe partial class FrameCounter
             }
             if (trace == ulong.MaxValue) { Log.W("frames", "couldn't open the frame events"); StopSession(); return false; }
             Running = true;
-            Tally.Reset(Environment.TickCount64 / 1000.0);
+            Tally.Reset();
             reader = new Thread(() =>
             {
                 ulong t = trace;
@@ -85,8 +85,8 @@ public static unsafe partial class FrameCounter
         Log.D("frames", "stopped counting frames");
     }
 
-    /// <summary>The program's frames a second since the last time it was asked (NaN when not counting).</summary>
-    public static double Rate(uint pid) => Running ? Tally.Rate(pid, Environment.TickCount64 / 1000.0) : double.NaN;
+    /// <summary>The program's frames a second over the last second it drew (NaN when not counting).</summary>
+    public static double Rate(uint pid) => Running ? Tally.Rate(pid, System.Diagnostics.Stopwatch.GetTimestamp(), System.Diagnostics.Stopwatch.Frequency) : double.NaN;
 
     static void StopSession()
     {
@@ -132,9 +132,22 @@ public static unsafe partial class FrameCounter
     {
         byte* e = (byte*)rec;
         uint pid = *(uint*)(e + 12);
+        long ts = *(long*)(e + 16);                // when it happened (the performance counter), not when it arrived
         ushort id = *(ushort*)(e + 40);
         var provider = *(Guid*)(e + 24);
-        if ((id == DxgiPresentStart && provider == Dxgi) || (id == D3D9PresentStart && provider == D3D9)) Tally.Add(pid);
+        bool dxgi = id == DxgiPresentStart && provider == Dxgi, d3d9 = id == D3D9PresentStart && provider == D3D9;
+        if (!dxgi && !d3d9) return;
+        // the swap chain it was for, and its flags: a "test" present (is the window visible?) draws nothing
+        int ptr = (*(ushort*)(e + 4) & 0x20) != 0 ? 4 : 8;   // EVENT_HEADER_FLAG_32_BIT_HEADER: a 32-bit game
+        byte* data = *(byte**)(e + 96); ushort len = *(ushort*)(e + 86);
+        ulong chain = 0; uint flags = 0;
+        if (data != null && len >= ptr + 4)
+        {
+            chain = ptr == 8 ? *(ulong*)data : *(uint*)data;
+            flags = *(uint*)(data + ptr);
+        }
+        if (dxgi && (flags & 1) != 0) return;     // DXGI_PRESENT_TEST
+        Tally.Add(pid, chain, ts);
     }
 
     // ---- the permission --------------------------------------------------------------------------------------
@@ -208,27 +221,55 @@ public static unsafe partial class FrameCounter
     [LibraryImport("advapi32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool LookupAccountSidW(char* system, byte* sid, char* name, uint* nameLen, char* domain, uint* domainLen, out int use);
 }
 
-/// <summary>Frames counted per program between reads (the event thread adds, the strip reads once a second).</summary>
+/// <summary>
+/// Each program's frames by when they happened (the event's own time, not when it arrived: Windows hands events
+/// over about once a second, in batches, so counting arrivals swung between none and two seconds' worth: 80 to 300
+/// for a game held at 140). A program drawing to more than one swap chain (a launcher's, an overlay's) is measured by
+/// its busiest one.
+/// </summary>
 public sealed class FrameTally
 {
-    readonly Dictionary<uint, int> counts = new();
-    double since;
+    readonly Dictionary<uint, Dictionary<ulong, Queue<long>>> frames = new();
+    long freq = System.Diagnostics.Stopwatch.Frequency;
 
-    /// <summary>Every program's count so far, without starting again (the probe).</summary>
-    public Dictionary<uint, int> Peek() { lock (counts) return new(counts); }
+    public void Reset() { lock (frames) frames.Clear(); }
 
-    public void Reset(double now) { lock (counts) { counts.Clear(); since = now; } }
-    public void Add(uint pid) { lock (counts) counts[pid] = counts.GetValueOrDefault(pid) + 1; }
-
-    /// <summary>The program's frames a second since the last read; every count starts again.</summary>
-    public double Rate(uint pid, double now)
+    public void Add(uint pid, ulong chain, long ts)
     {
-        lock (counts)
+        lock (frames)
         {
-            double span = now - since;
-            int n = counts.GetValueOrDefault(pid);
-            counts.Clear(); since = now;
-            return span <= 0.05 ? double.NaN : n / span;
+            if (!frames.TryGetValue(pid, out var chains)) frames[pid] = chains = new();
+            if (!chains.TryGetValue(chain, out var q)) chains[chain] = q = new();
+            q.Enqueue(ts);
+            while (q.Count > 0 && ts - q.Peek() > 2 * freq) q.Dequeue();   // two seconds kept
         }
     }
+
+    /// <summary>
+    /// The program's frames a second over the last second it drew (its busiest swap chain). 0 when it has drawn
+    /// nothing for a few seconds (paused, minimized), NaN before it has drawn at all.
+    /// </summary>
+    public double Rate(uint pid, long now, long frequency)
+    {
+        freq = frequency;
+        lock (frames)
+        {
+            if (!frames.TryGetValue(pid, out var chains) || chains.Count == 0) return double.NaN;
+            double best = double.NaN;
+            foreach (var (chain, q) in chains.ToList())
+            {
+                if (q.Count == 0) { chains.Remove(chain); continue; }
+                long last = q.Last();
+                if (now - last > 3 * frequency) { chains.Remove(chain); continue; }   // stopped drawing
+                long from = last - frequency;
+                int n = q.Count(t => t > from);
+                double rate = n;                       // frames in the second up to its newest one
+                if (double.IsNaN(best) || rate > best) best = rate;
+            }
+            return double.IsNaN(best) ? 0 : best;
+        }
+    }
+
+    /// <summary>Every program's frames kept now (the probe).</summary>
+    public Dictionary<uint, int> Peek() { lock (frames) return frames.ToDictionary(f => f.Key, f => f.Value.Values.Sum(q => q.Count)); }
 }

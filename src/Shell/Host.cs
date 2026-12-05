@@ -97,7 +97,7 @@ public sealed unsafe partial class Host : IIslandHost
     /// <summary>Put the windows at the top center of the laptop panel.</summary>
     public void Place(Monitor m, double islandScale)
     {
-        Slim = null;
+        Slim = null; slimPx = default;
         Monitor = m;
         if (m == null) { SetShown(false); return; }
         Scale = m.Dpi / 96f * (float)islandScale;
@@ -123,12 +123,12 @@ public sealed unsafe partial class Host : IIslandHost
     /// clicks, so the game gets them all (a strategy game scrolls at the top edge).
     /// </summary>
     public Box? Slim { get; private set; }
+    RECT slimPx;
 
     public void SetSlim(Box? box)
     {
         if (Monitor == null) return;
         if (box is null && Slim is null) return;
-        if (box is Box b && Slim is Box was && b.X == was.X && b.Y == was.Y && b.W == was.W && b.H == was.H) return;
         int x, y, w, h;
         if (box is Box s)
         {
@@ -138,6 +138,11 @@ public sealed unsafe partial class Host : IIslandHost
             box = new Box((x - Left) / Scale, (y - Top) / Scale, w / Scale, h / Scale);
         }
         else { x = Left; y = Top; w = (int)Math.Ceiling(WindowWidth * Scale); h = (int)Math.Ceiling(WindowHeight * Scale); }
+        // the same pixels as now: nothing to do (comparing the DIP boxes never matched, and the window was resized,
+        // and redrawn, on every frame)
+        var px = new RECT(x, y, x + w, y + h);
+        if (px.Equals(slimPx) && (box is null) == (Slim is null)) return;
+        slimPx = px;
         Slim = box;
         placing = true;
         Win32.SetWindowPos(Visual, Win32.HWND_TOPMOST, x, y, w, h, Win32.SWP_NOACTIVATE);

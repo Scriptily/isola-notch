@@ -222,6 +222,21 @@ public static class Alerts
     };
 
     /// <summary>The moment after copying: a check, briefly.</summary>
+    /// <summary>The Store version started next to a GitHub install: bring its settings over and remove it.</summary>
+    public static Alert GitHubCopy(Action bringOver)
+    {
+        var a = new Alert
+        {
+            Key = "github-copy", Kind = "info", Title = "The GitHub version is installed too",
+            Subtitle = "Bring its settings over and remove it", Glyph = Glyph.Download, Accent = Col.Hex(0x0a84ff),
+            Seconds = 14,
+        };
+        a.Actions.Add(new AlertAction { Label = "Bring over", Run = bringOver, Tint = Col.Hex(0x0a84ff), Primary = true });
+        a.Actions.Add(new AlertAction { Label = "Not now", Run = () => { }, Tint = Col.Hex(0x0a84ff) });
+        a.ButtonRow = true;
+        return a;
+    }
+
     /// <summary>The mute key with no microphone to mute.</summary>
     public static Alert NoMicrophone() => new()
     {

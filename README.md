@@ -146,16 +146,20 @@ battery never wait.
 
 ### While you play
 
-When a game is in front, the island turns into a slim strip at the top of the
-screen: CPU, graphics card use and temperature, memory, download and upload
-speed and the time, each over a faint graph of its last minute. Isola knows a
-game by its folder (Steam, Epic, Xbox, Riot and other libraries) or by a
-fullscreen program keeping the graphics card busy. A video fullscreen in
-Chrome or Plex isn't a game, so the island still steps aside for it.
+While you play, the island turns into a slim strip at the top of the screen:
+frames a second, CPU and graphics card use and temperatures, memory, download
+and upload speed and the time, each over a faint graph of its last minute.
+You choose what it shows. A song, the timer or a download stacks under it.
+
+Isola tells a game by what it does: fullscreen with the graphics card busy,
+steady frames in a window, or a known game (Roblox, Minecraft) or one from a
+game library. A video fullscreen in Chrome or Plex isn't a game, so the island
+still steps aside for it. The strip shows on the island's screen, or, if you
+like, moves to whichever screen the game is on and comes back after.
 
 With your permission once (an administrator's OK, the same one the Xbox Game
-Bar's counter asks for), the strip also shows the game's frames a second,
-counted from the frame events Windows itself records for DirectX games.
+Bar's counter asks for), it counts the game's frames from the frame events
+Windows itself records for DirectX games.
 
 The strip is a separate small window. Nothing is injected into the game, so
 anti-cheat and the NVIDIA, Steam or Ubisoft overlays aren't touched. It takes

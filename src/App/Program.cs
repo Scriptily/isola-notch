@@ -38,12 +38,22 @@ public static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.Crash("unhandled", e.ExceptionObject as Exception); Log.Flush(); };
         TaskScheduler.UnobservedTaskException += (_, e) => { Log.E("task", "unobserved task fault", e.Exception); e.SetObserved(); };
 
-        // The Store version next to a GitHub install: only one island can run,
-        // so ask first whether to replace the GitHub one. Not on the quiet
-        // sign-in start, and "Not now" carries on as before (the running island
-        // wins below).
+        // From the island's "Bring over" (the Store version next to a GitHub install): the question to replace the
+        // GitHub one, asked with the island closed so the settings it brings over aren't being written meanwhile;
+        // the island starts again after, whatever the answer
+        if (Packaging.IsPackaged && args.Contains("--replace-github"))
+        {
+            Log.I("app", "replace the GitHub install: " + SetupWizard.RunReplace() switch { 0 => "replaced", 2 => "not now", 3 => "couldn't ask", _ => "failed" });
+            Log.Flush();
+            Win32.StartDetached(Environment.ProcessPath, "");
+            return 0;
+        }
+
+        // The Store version next to a GitHub install: it starts as itself straight away, the first time too (it
+        // asked whether to replace the GitHub one first, in the setup wizard). Only one island runs, so a GitHub
+        // island that's running is asked to quit; the island then offers to bring the settings over and remove it.
         if (Packaging.IsPackaged && !args.Contains(Shared.Autostart.Arg) && Shared.Switchover.GitHubInstalled())
-            Log.I("app", "the GitHub install is here too; replace it: " + SetupWizard.RunReplace() switch { 0 => "replaced", 2 => "not now", 3 => "couldn't ask", _ => "failed" });
+            Shared.Switchover.QuitGitHubIsland(m => Log.I("app", m));
 
         // One island per user session. A second launch just wakes the first.
         nint mutex = Win32.CreateMutexW(0, true, "Local\\Isola-" + Environment.UserName);

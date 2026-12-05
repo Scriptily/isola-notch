@@ -14,44 +14,77 @@ public static partial class Scenarios
         public void Dispose() { }
     }
 
-    [Scenario("a game is told from a video: a game library's folder at once, else fullscreen and the GPU busy a few seconds; browsers and players never")]
+    [Scenario("a game is told from a video, a tool or a window: by what it does, not its folder alone; once known, it's back at once")]
     public static void GamesToldFromVideos()
     {
-        var d = new GameDetector();
-        var busy = new Dictionary<uint, double> { [10] = 0.6, [20] = 0.7, [30] = 0.5, [40] = 0.9 };
-        double now = 0;
-        d.Look(10, @"D:\SteamLibrary\steamapps\common\Some Game\game.exe", false, null, now);
-        Eq(10u, d.Game, "a game in Steam's folder: at once, even windowed");
+        var d = new GameWatch();
+        var busy = new Dictionary<uint, double> { [10] = 0.3, [20] = 0.7, [30] = 0.5, [40] = 0.9, [60] = 0.14 };
+        var running = new HashSet<uint> { 10, 11, 20, 30, 31, 40, 50, 60, 70 };
+        bool Alive(uint p) => running.Contains(p);
+        double now = 0, nf = double.NaN;
+        string steam = @"D:\SteamLibrary\steamapps\common\Some Game\game.exe";
 
-        d.Look(20, @"C:\Tools\Engine\shooter.exe", true, busy, now);
-        Eq(0u, d.Game, "fullscreen and busy, but not for long yet");
+        d.Look(10, steam, false, busy, nf, Alive, now);
+        Eq(0u, d.Front, "a Steam game: not on its folder alone");
+        d.Look(10, steam, false, busy, nf, Alive, now += 1.2);
+        Eq(10u, d.Front, "drawing a moment: a game");
+
+        // ShareX and Wallpaper Engine come from Steam too
+        var tools = new Dictionary<uint, double> { [11] = 0.0 };
+        d.Look(11, @"D:\SteamLibrary\steamapps\common\ShareX\ShareX.exe", true, tools, nf, Alive, now += 1);
+        d.Look(11, @"D:\SteamLibrary\steamapps\common\ShareX\ShareX.exe", true, tools, nf, Alive, now += 10);
+        Eq(0u, d.Front, "ShareX's image viewer, fullscreen, from Steam's folder: not a game");
+        var idle = new Dictionary<uint, double> { [12] = 0.0 };
+        running.Add(12);
+        d.Look(12, @"D:\SteamLibrary\steamapps\common\Some Tool\tool.exe", false, idle, nf, Alive, now += 1);
+        d.Look(12, @"D:\SteamLibrary\steamapps\common\Some Tool\tool.exe", false, idle, nf, Alive, now += 10);
+        Eq(0u, d.Front, "any other program in Steam's folder that draws nothing: not a game");
+
+        d.Look(20, @"C:\Tools\Engine\shooter.exe", true, busy, nf, Alive, now += 1);
+        Eq(0u, d.Front, "fullscreen and busy, but not for long yet");
         True(d.Watching, "being watched (the counters keep running)");
-        d.Look(20, @"C:\Tools\Engine\shooter.exe", true, busy, now += 1.5);
-        Eq(0u, d.Game, "a second and a half: not yet");
-        d.Look(20, @"C:\Tools\Engine\shooter.exe", true, busy, now += 2);
-        Eq(20u, d.Game, "busy for over three seconds, fullscreen: a game");
+        d.Look(20, @"C:\Tools\Engine\shooter.exe", true, busy, nf, Alive, now += 3.5);
+        Eq(20u, d.Front, "busy for over three seconds, fullscreen: a game");
 
-        d.Look(30, @"C:\Program Files\Google\Chrome\Application\chrome.exe", true, busy, now += 1);
-        d.Look(30, @"C:\Program Files\Google\Chrome\Application\chrome.exe", true, busy, now += 10);
-        Eq(0u, d.Game, "a video fullscreen in Chrome: never, however busy");
-        d.Look(31, @"C:\Program Files\Plex\Plex\Plex.exe", true, new Dictionary<uint, double> { [31] = 0.5 }, now += 1);
-        d.Look(31, @"C:\Program Files\Plex\Plex\Plex.exe", true, new Dictionary<uint, double> { [31] = 0.5 }, now += 10);
-        Eq(0u, d.Game, "Plex: never");
+        d.Look(30, @"C:\Program Files\Google\Chrome\Application\chrome.exe", true, busy, 60, Alive, now += 1);
+        d.Look(30, @"C:\Program Files\Google\Chrome\Application\chrome.exe", true, busy, 60, Alive, now += 10);
+        Eq(0u, d.Front, "a video fullscreen in Chrome: never, however busy");
+        d.Look(31, @"C:\Program Files\Plex\Plex\Plex.exe", true, new Dictionary<uint, double> { [31] = 0.5 }, 24, Alive, now += 1);
+        d.Look(31, @"C:\Program Files\Plex\Plex\Plex.exe", true, new Dictionary<uint, double> { [31] = 0.5 }, 24, Alive, now += 10);
+        Eq(0u, d.Front, "Plex: never");
 
-        d.Look(40, @"C:\Program Files\Blender\blender.exe", false, busy, now += 1);
-        d.Look(40, @"C:\Program Files\Blender\blender.exe", false, busy, now += 10);
-        Eq(0u, d.Game, "a 3D app in a window isn't a game");
-        True(!d.Watching, "and isn't watched");
+        d.Look(40, @"C:\Program Files\Blender\blender.exe", true, busy, 60, Alive, now += 1);
+        d.Look(40, @"C:\Program Files\Blender\blender.exe", true, busy, 60, Alive, now += 10);
+        Eq(0u, d.Front, "Blender: never");
+
+        // Roblox in a window: its folder and its frames
+        string roblox = @"C:\Users\x\AppData\Local\Roblox\Versions\version-1\RobloxPlayerBeta.exe";
+        d.Look(60, roblox, false, busy, 140, Alive, now += 1);
+        d.Look(60, roblox, false, busy, 140, Alive, now += 1.2);
+        Eq(60u, d.Front, "Roblox in a window: a game");
+
+        // an unknown program in a window: only with steady frames and a busy GPU
+        var w = new Dictionary<uint, double> { [70] = 0.2 };
+        d.Look(70, @"C:\Indie\windowed.exe", false, w, double.NaN, Alive, now += 1);
+        d.Look(70, @"C:\Indie\windowed.exe", false, w, double.NaN, Alive, now += 10);
+        Eq(0u, d.Front, "a busy window without counted frames: not judged a game");
+        d.Look(70, @"C:\Indie\windowed.exe", false, w, 75, Alive, now += 1);
+        d.Look(70, @"C:\Indie\windowed.exe", false, w, 75, Alive, now += 3.5);
+        Eq(70u, d.Front, "with 75 frames a second, steadily: a game");
 
         var quiet = new Dictionary<uint, double> { [50] = 0.02 };
-        d.Look(50, @"C:\Apps\slides.exe", true, quiet, now += 1);
-        d.Look(50, @"C:\Apps\slides.exe", true, quiet, now += 10);
-        Eq(0u, d.Game, "fullscreen but the GPU idle (a slideshow): not a game");
+        d.Look(50, @"C:\Apps\slides.exe", true, quiet, nf, Alive, now += 1);
+        d.Look(50, @"C:\Apps\slides.exe", true, quiet, nf, Alive, now += 10);
+        Eq(0u, d.Front, "fullscreen but the GPU idle (a slideshow): not a game");
 
-        d.Look(10, @"D:\SteamLibrary\steamapps\common\Some Game\game.exe", true, null, now += 1);
-        Eq(10u, d.Game, "back to the game");
-        d.Look(0, null, false, null, now += 1);
-        Eq(0u, d.Game, "nothing in front: no game");
+        // away and back: known, so at once (it was judged again for three seconds each time)
+        d.Look(0, null, false, null, nf, Alive, now += 1);
+        Eq(0u, d.Front, "nothing in front: no game");
+        d.Look(20, @"C:\Tools\Engine\shooter.exe", true, new Dictionary<uint, double>(), nf, Alive, now += 0.1);
+        Eq(20u, d.Front, "back to the shooter: at once, even idle for a moment");
+        running.Remove(20);
+        d.Look(0, null, false, null, nf, Alive, now += 1);
+        True(!d.Known.Contains(20u), "it closed: forgotten");
     }
 
     [Scenario("over a fullscreen game the island stays aside except for the strip; a video stays aside entirely; a notice over the game goes back to the strip")]
@@ -106,19 +139,73 @@ public static partial class Scenarios
         True(!i2.StripInGame, "not over a game");
     }
 
-    [Scenario("frames are counted per program and read as a rate since the last read, which starts the count again")]
+    [Scenario("frames are counted by when they happened, not when Windows hands them over in batches; the busiest swap chain; 0 once it stops")]
     public static void FramesCounted()
     {
+        long f = 1_000_000;   // a counter at a million ticks a second
         var t = new FrameTally();
-        t.Reset(100);
-        for (int i = 0; i < 144; i++) t.Add(7);
-        for (int i = 0; i < 30; i++) t.Add(9);
-        Eq(144.0, t.Rate(7, 101), "the game: 144 in a second");
-        Eq(0.0, t.Rate(7, 102), "nothing since: 0, the count started again");
-        for (int i = 0; i < 120; i++) t.Add(7);
-        Eq(60.0, t.Rate(7, 104), "120 over two seconds: 60");
-        True(double.IsNaN(t.Rate(7, 104.01)), "read twice at once: no rate, not a wild one");
+        // a game held at 140: Windows hands the events over about once a second, in batches
+        for (int s = 0; s < 4; s++)
+        {
+            for (int i = 0; i < 140; i++) t.Add(7, 0xA, s * f + i * f / 140);
+            // reading between batches, sometimes just after one, sometimes nearly two seconds' worth
+            double r = t.Rate(7, s * f + f + (s % 2 == 0 ? f / 10 : f * 9 / 10), f);
+            True(Math.Abs(r - 140) <= 1, $"steady at 140 (read {r:0}), not swinging between 80 and 300");
+        }
+        // a second swap chain (a launcher's, an overlay's) drawing slowly doesn't count against the game's
+        for (int i = 0; i < 10; i++) t.Add(7, 0xB, 4 * f + i * f / 10);
+        for (int i = 0; i < 144; i++) t.Add(7, 0xA, 4 * f + i * f / 144);
+        Eq(144.0, t.Rate(7, 5 * f, f), "the busiest swap chain: 144");
+        Eq(0.0, t.Rate(7, 9 * f, f), "nothing for a few seconds (paused, minimized): 0");
+        True(double.IsNaN(t.Rate(99, 9 * f, f)), "a program that never drew: unknown");
         True(double.IsNaN(FrameCounter.Running ? 0 : FrameCounter.Rate(7)), "not counting: unknown, so the strip has no FPS column");
+    }
+
+    [Scenario("over a game the song, timer or download stacks under the strip; a new song changes it in place, no popup over the game")]
+    public static void StripStacks()
+    {
+        var (isl, host, clock) = NewIsland(new Config { HideInFullscreen = true, ShowOnTrackChange = true });
+        isl.Svc.Perf = new PerfService(new FakePerf());
+        var media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Playing = true, Duration = 200 } };
+        isl.Svc.Media = media;
+        isl.SetStrip(true, true, "Some Game");
+        clock.Advance(1, isl);
+        Eq("perf", CompactPage.Pick(isl), "the strip");
+        Eq("media", PerfStrip.Stacked(isl), "the song under it");
+        float stacked = (float)isl.TargetHeight;
+        True(stacked >= PerfStrip.H + PerfStrip.RowH - 0.5, $"a row taller ({stacked:0})");
+
+        var next = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Next song", Artist = "Sample", Playing = true };
+        var old = media.Current; media.Current = next;
+        isl.TrackChanged(old, next);
+        int popups = 0;
+        for (int f = 0; f < 300; f++) { clock.Advance(1 / 60.0, isl); if (isl.Mode == Mode.Alert && isl.CurrentAlert?.Kind == "track") popups++; }
+        Eq(0, popups, "no popup over the game");
+        Eq(Mode.Rest, isl.Mode, "the strip stays");
+        Eq("perf", CompactPage.Pick(isl), "still the strip, the new song in its row");
+
+        // the strip turned off: back to the song in the pill
+        isl.SetStrip(false, false, "");
+        Eq("media", CompactPage.Pick(isl), "the pill shows the song again");
+
+        // the timer stacks too
+        media.Current = null;
+        isl.Svc.Timer = new CountdownTimer(clock); isl.Svc.Timer.Start(60);
+        isl.SetStrip(true, true, "Some Game");
+        Eq("timer", PerfStrip.Stacked(isl), "the timer under the strip");
+    }
+
+    [Scenario("the HUD for Caps Lock and the keyboard has the theme's glow; the volume HUD keeps the song's")]
+    public static void HudGlow()
+    {
+        var (isl, host, clock) = NewIsland(new Config());
+        isl.Svc.Media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Playing = true, Duration = 600 } };
+        isl.ActivityChanged(); clock.Advance(0.5, isl);
+        isl.Hud(HudKind.CapsLock, 1);
+        True(!isl.ShowsMedia(), "Caps Lock isn't the video: the theme's colors");
+        clock.Advance(3, isl);
+        isl.Hud(HudKind.Volume, 0.5f);
+        True(isl.ShowsMedia(), "the volume is about the sound: the video's colors stay");
     }
 
     [Scenario("the strip keeps a minute of each number, the frames come from the frame counter, and its numbers read plainly")]
@@ -131,6 +218,9 @@ public static partial class Scenarios
         Eq(0.74, perf.Cpu[^1], "newest last");
         Eq(144.0, perf.Now.Fps, "the frames from the counter");
         Eq("34%", PerfStrip.Pct(0.344), "a percentage");
+        Eq("68°C", PerfStrip.Degrees(67.6), "degrees Celsius");
+        Eq("10:30 PM", PerfStrip.StripClock(new DateTime(2026, 1, 1, 22, 30, 0), false), "the time, with AM or PM");
+        Eq("22:30", PerfStrip.StripClock(new DateTime(2026, 1, 1, 22, 30, 0), true), "or on a 24-hour clock");
         Eq("–", PerfStrip.Pct(double.NaN), "unknown: a dash");
         Eq("512 KB/s", PerfStrip.Rate(512 * 1024), "kilobytes");
         Eq("2.3 MB/s", PerfStrip.Rate(2.3 * 1024 * 1024), "megabytes, one decimal");

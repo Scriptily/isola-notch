@@ -142,6 +142,20 @@ public static unsafe partial class Switchover
         finally { CloseHandle(h); }
     }
 
+    /// <summary>The GitHub island, if it's running, asked to save and quit (the Store one is starting in its place).</summary>
+    public static void QuitGitHubIsland(Action<string> log)
+    {
+        nint h = 0;
+        var asked = new List<int>();
+        while ((h = FindWindowExW(0, h, "Isola.Input", null)) != 0)
+        {
+            GetWindowThreadProcessId(h, out uint pid);
+            if (pid != (uint)Environment.ProcessId && !IsStoreProcess(pid)) { PostMessageW(h, WM_QUIT_ISLAND, 0, 0); asked.Add((int)pid); }
+        }
+        foreach (int pid in asked) try { using var p = Process.GetProcessById(pid); p.WaitForExit(6000); } catch { }
+        if (asked.Count > 0) log?.Invoke("the GitHub island was running: asked it to quit");
+    }
+
     /// <summary>
     /// Asks the Store island to save and quit, then removes the package (which
     /// ends it if it didn't). A per-user package needs no administrator rights.

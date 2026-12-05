@@ -182,7 +182,7 @@ public sealed unsafe partial class App
         svc.Timer.Load();
 
         // the game strip: the counters read on a worker, once a second, only while needed
-        svc.Perf = new PerfService(new RealPerf(), background: true) { FramesNow = () => games.Game != 0 ? FrameCounter.Rate(games.Game) : double.NaN };
+        svc.Perf = new PerfService(new RealPerf(), background: true) { FramesNow = () => games.Front != 0 ? FrameCounter.Rate(games.Front) : double.NaN };
         svc.Perf.Sampled += () => { LookForGame(); if (island.StripOn) host.RequestFrame(); };
         island.ShowcaseStrip = () => { stripByKey = true; LookForGame(); };
 
@@ -305,6 +305,13 @@ public sealed unsafe partial class App
         svc.Updates.Installing += v => { Log.I("update", "handing over to the installer"); island.Host.RequestFrame(); Ui.After(Updater.ShowInstallingFor, () => { Log.Flush(); quit = true; }); };
         svc.Updates.Start();
         // the Store version asks for a review once a month (the GitHub version never does)
+        if (Packaging.IsStore && Shared.Switchover.GitHubInstalled())
+            Ui.After(6, () => island.Alert(Alerts.GitHubCopy(() =>
+            {
+                Log.I("app", "bringing the GitHub install's settings over");
+                Win32.StartDetached(Environment.ProcessPath, "--replace-github");
+                Log.Flush(); quit = true;
+            })));
         if (Packaging.IsStore)
         {
             var review = new ReviewAsk(Paths.ReviewState);
@@ -483,7 +490,16 @@ public sealed unsafe partial class App
     void ActivateToast(NotificationItem n, ToastButton button, string typed = null) =>
         ToastActions.Run(n.Toast, button, n.AppId,
             dismiss: () => svc.Notifications.Remove(n.Id),
-            whenLive: () => Win32.ShellExecute("ms-actioncenter:"),   // the real one is there, and its app may still be waiting
+            // only the app can take it, from Windows' own notification while it waits: press the same button there (in
+            // the banner, or in the notification center, opened for it); it opened the center and left the rest to you
+            whenLive: () => Task.Run(() =>
+            {
+                string label = button?.Label;
+                if (PhoneLink.PressToast(n.Title, label)) return;
+                Win32.ShellExecute("ms-actioncenter:");
+                for (int i = 0; i < 8; i++) { Thread.Sleep(250); if (PhoneLink.PressToast(n.Title, label)) return; }
+                Log.W("toast", $"couldn't find \"{label ?? n.Title}\" on Windows' notification: left the notification center open");
+            }),
             inputs: ToastActions.Inputs(n.Toast, button?.InputId, typed));
 
     /// <summary>Copies a one-time code, kept out of clipboard history (Isola's and Windows') and cloud sync.</summary>
@@ -585,7 +601,8 @@ public sealed unsafe partial class App
 
     void EvaluateFullscreen(string why)
     {
-        var lap = displays?.Laptop;
+        // the island's screen: its own, or the game's while the strip follows a game there
+        var lap = host.Monitor ?? displays?.Laptop;
         if (lap == null) return;
         nint fs = fullscreen.FullscreenOn(lap.Bounds);
         bool on = fs != 0;
@@ -662,62 +679,93 @@ public sealed unsafe partial class App
 
     // ---- the game strip ----------------------------------------------------------------------------------------
 
-    readonly GameDetector games = new();
+    readonly GameWatch games = new();
     uint framesTriedFor;
     /// <summary>The strip's key: true shows it anywhere, false hides it for this game; null follows the setting.</summary>
     bool? stripByKey;
     uint stripKeyGame;
+    long moveBack;
+
+    /// <summary>The screen a window is on, as one of the screens Isola knows.</summary>
+    Isola.Shell.Monitor MonitorOf(nint hwnd)
+    {
+        nint m = Win32.MonitorFromWindow(hwnd, Win32.MONITOR_DEFAULTTONEAREST);
+        return displays.Monitors.FirstOrDefault(x => x.Handle == m) ?? displays.Monitors.FirstOrDefault(x => x.Bounds.Equals(Win32.MonitorRect(m)));
+    }
+
+    static bool SameScreen(Isola.Shell.Monitor a, Isola.Shell.Monitor b) => a != null && b != null && a.Bounds.Equals(b.Bounds);
 
     /// <summary>
-    /// Is a game in front? Looks at the foreground window: a game fullscreen (any screen) or windowed, told from
-    /// videos, browsers and slideshows by <see cref="GameDetector"/>. The counters run while a fullscreen window is
-    /// in front (they decide whether it's a game) or the strip shows; otherwise nothing is sampled.
+    /// Is a game in front, and where? Games are told from videos, browsers and tools by <see cref="GameWatch"/>, and
+    /// stay known while they run: coming back to one shows the strip at once. The strip shows while the game is in
+    /// front on the island's screen; on another screen, the island stays itself there, unless the strip is set to
+    /// follow the game, when the island moves to the game's screen for as long as it's in front, and comes back after.
+    /// The counters run while a game runs or a program in front is being judged; frames are counted then too.
     /// </summary>
     void LookForGame()
     {
         if (svc.Perf == null || displays == null) return;
         nint fg = Win32.GetForegroundWindow();
         uint pid = 0; string path = null;
-        bool fs = cfg.GameStrip && fg != 0 && fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
         if (cfg.GameStrip && fg != 0 && !fullscreen.Ours.Contains(fg))
         {
             Win32.GetWindowThreadProcessId(fg, out pid);
             path = pid == Win32.GetCurrentProcessId() ? null : Win32.ProcessPath(pid);
         }
         if (path == null) pid = 0;
-        games.Look(pid, path, fs, svc.Perf.Now?.GpuByPid, clock.Now);
+        bool fs = pid != 0 && fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
+        double fps = pid != 0 && FrameCounter.Running ? FrameCounter.Rate(pid) : double.NaN;
+        games.Look(pid, path, fs, svc.Perf.Now?.GpuByPid, fps, p => Win32.ProcessPath(p) != null, clock.Now);
+        uint game = games.Front;
         // the key's choice lasts for the game it was pressed in (or, pressed outside one, until pressed again)
-        if (stripByKey == false && games.Game != stripKeyGame) stripByKey = null;
-        bool inGame = games.Game != 0;
+        if (stripByKey == false && game != stripKeyGame) stripByKey = null;
+        var gameScreen = game != 0 ? MonitorOf(fg) : null;
+        bool here = game != 0 && SameScreen(gameScreen, displays.Laptop);
+        bool inGame = game != 0 && (here || cfg.StripFollowsGame);
         bool on = stripByKey ?? (cfg.GameStrip && inGame);
-        island.SetStrip(on, on && inGame, inGame ? games.GameName : "");
-        // frames are counted only while the strip is over a game; a refusal (not allowed yet) is tried once a game
-        if (on && inGame) { if (!FrameCounter.Running && framesTriedFor != games.Game) { framesTriedFor = games.Game; FrameCounter.Start(); } }
+        // following the game: the island goes to its screen first, then becomes the strip there; going back, it stops
+        // being the strip where it is, then comes home a moment later (each screen sees a transition, not a jump)
+        var home = displays.Laptop;
+        if (on && inGame && !here && gameScreen != null)
+        {
+            Ui.Cancel(ref moveBack);
+            if (!SameScreen(host.Monitor, gameScreen)) { Log.I("perf", $"the strip follows {games.Name} to {gameScreen.GdiName}"); host.Place(gameScreen, cfg.Scale); }
+        }
+        else if (home != null && !SameScreen(host.Monitor, home) && moveBack == 0)
+            moveBack = Ui.After(0.4, () => { moveBack = 0; if (!island.StripInGame && displays.Laptop is { } h) { host.Place(h, cfg.Scale); EvaluateFullscreen("strip came home"); } });
+        island.SetStrip(on, on && inGame, inGame ? games.Name : "");
+        // frames: for the game in front, and for a program being judged (its frame rate tells a game in a window)
+        bool count = cfg.GameStrip && (game != 0 || (games.Watching && pid != 0));
+        if (count) { if (!FrameCounter.Running && framesTriedFor != (game != 0 ? game : pid)) { framesTriedFor = game != 0 ? game : pid; FrameCounter.Start(); } }
         else { framesTriedFor = 0; if (FrameCounter.Running) FrameCounter.Stop(); }
         host.ExcludeFromCapture(on && inGame && !cfg.StripInCaptures);
-        bool sample = on || (cfg.GameStrip && (fs || pid != 0 && games.Watching));
+        bool sample = cfg.GameStrip && (on || games.Watching || games.Known.Count > 0) || on;
         if (sample && !svc.Perf.Running) svc.Perf.Start();
         else if (!sample && svc.Perf.Running) svc.Perf.Stop();
+        UpdateRawInput();
     }
 
     /// <summary>The strip's key: shows the strip (anywhere), or hides it (for the game in front).</summary>
     void ToggleStrip()
     {
-        if (island.StripOn) { stripByKey = false; stripKeyGame = games.Game; }
+        if (island.StripOn) { stripByKey = false; stripKeyGame = games.Front; }
         else stripByKey = true;
         LookForGame();
     }
 
     double slimSince = double.NaN;
 
-    /// <summary>The window cut down to the strip once it has settled over a game, and back to full size for anything else.</summary>
+    /// <summary>
+    /// The window cut down to the strip once it has settled over a game (its resting size, set once), and back to
+    /// full size for anything else.
+    /// </summary>
     void UpdateSlim(bool moving)
     {
         if (!island.StripSettled(moving)) { slimSince = double.NaN; host.SetSlim(null); return; }
         if (double.IsNaN(slimSince)) slimSince = clock.Now;
         if (clock.Now - slimSince < 0.3) return;
-        var s = island.Shape;
-        host.SetSlim(new Box(s.X - 16, 0, s.W + 32, s.Bottom + 6));   // room for the notch's flared corners
+        var r = island.RestingBox;
+        host.SetSlim(new Box(r.X - 16, 0, r.W + 32, r.Bottom + 6));   // room for the notch's flared corners
     }
 
     /// <summary>The mute key: the microphone muted or back on for every app, with a notice saying which.</summary>
@@ -735,7 +783,9 @@ public sealed unsafe partial class App
         // Caps Lock / layout HUDs need to see keystrokes. Raw input is async
         // (never delays a key, unlike a keyboard hook) and is switched off
         // entirely while a fullscreen app is in front.
-        bool want = (cfg.CapsLockHud || cfg.KeyboardLayoutHud) && !(island?.Fullscreen ?? false) && !fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
+        // off while the island's own screen has a fullscreen app or a game is in front; a video fullscreen on another
+        // screen (the TV) doesn't stop it: Caps Lock pressed there still shows (it showed only on the island's screen)
+        bool want = (cfg.CapsLockHud || cfg.KeyboardLayoutHud) && !(island?.Fullscreen ?? false) && games.Front == 0;
         if (want == rawOn) return;
         var dev = new RAWINPUTDEVICE { usUsagePage = 1, usUsage = 6, dwFlags = want ? Win32.RIDEV_INPUTSINK : Win32.RIDEV_REMOVE, hwndTarget = want ? host.Input : 0 };
         if (Win32.RegisterRawInputDevices(&dev, 1, (uint)sizeof(RAWINPUTDEVICE))) rawOn = want;

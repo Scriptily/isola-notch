@@ -118,6 +118,10 @@ public sealed class Config
     public bool StripGraphs { get; set; } = true;
     /// <summary>The strip shows in recordings and screenshots (off: screen captures leave it out).</summary>
     public bool StripInCaptures { get; set; } = false;
+    /// <summary>What the strip shows, left to right: fps, cpu, cputemp, gpu, gputemp, ram, down, up, time.</summary>
+    public List<string> StripItems { get; set; } = new() { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram", "down", "up", "time" };
+    /// <summary>The strip goes to whichever screen the game is on (the island comes back to its own screen after).</summary>
+    public bool StripFollowsGame { get; set; } = false;
     /// <summary>Shows or hides the strip, in a game or anywhere.</summary>
     public string StripHotkey { get; set; } = "Ctrl+Alt+F";
     /// <summary>A call in an app (Discord, Teams, Zoom, a meeting in a browser) shows on the island with its time and the microphone's mute.</summary>

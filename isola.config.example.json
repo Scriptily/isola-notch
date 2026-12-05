@@ -79,6 +79,18 @@
   "GameStrip": true,
   "StripGraphs": true,
   "StripInCaptures": false,
+  "StripItems": [
+    "fps",
+    "cpu",
+    "cputemp",
+    "gpu",
+    "gputemp",
+    "ram",
+    "down",
+    "up",
+    "time"
+  ],
+  "StripFollowsGame": false,
   "StripHotkey": "Ctrl\u002BAlt\u002BF",
   "AppCalls": true,
   "MuteHotkey": "Ctrl\u002BAlt\u002BM",

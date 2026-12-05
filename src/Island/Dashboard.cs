@@ -367,7 +367,8 @@ public sealed partial class DashboardPage : Page
         float rw = list.W - (lane ? Paint.ScrollLane : 0), tw = rw - 9 - 30 - 11 - 70;
         var heights = new float[h.Count];
         float total = 0;
-        for (int i = 0; i < h.Count; i++) { heights[i] = RecentRowH(c, h[h.Count - 1 - i].alert, tw); total += heights[i]; }
+        float uw = rw - 9 - 30 - 11 - 12;   // the reply box and buttons: under the text, to the row's right edge
+        for (int i = 0; i < h.Count; i++) { var ra = h[h.Count - 1 - i].alert; heights[i] = RecentRowH(c, ra, tw) + RecentUnder(ra, uw); total += heights[i]; }
         if (Math.Abs(total - recentH) > 0.5f) isl.Host.RequestFrame();
         recentH = total;
         float sc = ux.Anim("scroll:recent", scroll.GetValueOrDefault("recent"), ScrollSpring, 0.05);
@@ -406,6 +407,19 @@ public sealed partial class DashboardPage : Page
                 else c.Text(al.Detail, body, 11.5f, Col.White.A(0.7f * t), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
             }
             c.Text(at.ToString(isl.Cfg.Use24Hour ? "HH:mm" : "h:mm tt"), new Box(row.Right - 66, row.Y + 8, 56, 18), 11, Col.White.A(0.45f * t), FontWeight.SemiBold, HAlign.Right);
+            // a notification's reply box and buttons come along, as on its notice: still usable after it has gone
+            float uy = row.Y + RecentRowH(c, al, tw) - 6;
+            if (al.Reply != null)
+            {
+                AlertPage.DrawReply(isl, c, ux, al, new Box(tx, uy, uw, 30), t, "recent:reply:" + i);
+                uy += RecentReplyH;
+            }
+            if (al.ButtonRow && al.Actions.Count > 0)
+            {
+                var rows = AlertPage.ButtonRows(al.Actions, uw);
+                AlertPage.DrawButtonRows(c, ux, al, rows, new Box(tx, uy, uw, AlertPage.RowH * (rows.Count - 1) + 32), t,
+                    act => Ui.Guard("recent action", act.Run), "recent:btn:" + i);
+            }
         }
         c.Unfade();
     }
@@ -413,6 +427,11 @@ public sealed partial class DashboardPage : Page
     const float RecentLineH = 15.5f;
     static int RecentLines(Canvas c, Alert al, float w) =>
         string.IsNullOrEmpty(al.Detail) ? 0 : Math.Clamp((int)Math.Ceiling(c.Measure(al.Detail, 11.5f, FontWeight.Normal, w, true).h / RecentLineH - 0.1f), 1, 3);
+    const float RecentReplyH = 38;
+    /// <summary>The room a Recent row's reply box and buttons take under its text.</summary>
+    internal static float RecentUnder(Alert al, float w) =>
+        (al.Reply != null ? RecentReplyH : 0) + (al.ButtonRow && al.Actions.Count > 0 ? AlertPage.RowH * (AlertPage.ButtonRows(al.Actions, w).Count - 1) + 32 + 10 : 0);
+
     /// <summary>A Recent row's height: title and app, then the message's lines (three at most), with even padding.</summary>
     static float RecentRowH(Canvas c, Alert al, float w) => string.IsNullOrEmpty(al.Detail) ? 56 : 44 + RecentLines(c, al, w) * RecentLineH + 10 + 6;
 

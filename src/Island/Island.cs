@@ -553,6 +553,7 @@ public sealed partial class Island : ITouchTarget
         // open or hovered, the track is already on screen
         if (Mode is not (Mode.Hidden or Mode.Rest) || Blocked) return;
         if (Mode == Mode.Rest && inPill) return;
+        if (StripInGame) return;   // over a game the strip's media row shows the new song in place
         // music you can't hear (Spotify playing at 0% in its own app) isn't announced: a video ending switched the
         // island to it, and every song after that popped out
         if (Svc?.Media is { } src && !src.Audible(m)) return;
@@ -595,7 +596,10 @@ public sealed partial class Island : ITouchTarget
         Mode.Peek or Mode.Expanded or Mode.Search => true,
         // a volume HUD over the rest keeps what the rest would have; a notice or a call is its own moment: its
         // app's colors if it brings them, the theme's if not (it had the song's), then back to the song when it goes
-        Mode.Rest or Mode.Hud => P.Compact.HasActivity(this) && P.Compact.Kind == "media",
+        // a volume HUD (the sound) keeps the song's colors; Caps Lock, the keyboard, the microphone and brightness
+        // aren't about the song, and take the theme's, as the timer does
+        Mode.Rest => P.Compact.HasActivity(this) && P.Compact.Kind == "media",
+        Mode.Hud => CurrentHud.kind is HudKind.Volume or HudKind.Mute && P.Compact.HasActivity(this) && P.Compact.Kind == "media",
         Mode.Alert => CurrentAlert?.Kind == "track",   // a new song's popup is the media: its colors stay
         _ => false,
     };
@@ -1050,7 +1054,7 @@ public sealed partial class Island : ITouchTarget
         if (Mode == Mode.Alert) return;          // an alert outranks a volume tick
         bool already = Mode == Mode.Hud && CurrentHud.kind == kind;
         CurrentHud = (kind, value, label);
-        if (!already) { EnterTransient(); SetMode(Mode.Hud, "hud " + kind); }
+        if (!already) { EnterTransient(); SetMode(Mode.Hud, "hud " + kind); UpdateGlowColors(); }
         else Host.RequestFrame();
         ArmTransient(kind is HudKind.CapsLock or HudKind.Layout ? 1.6 : 1.8);
     }
@@ -1563,6 +1567,20 @@ public sealed partial class Island : ITouchTarget
 
     /// <summary>The strip is on screen over a game and settled (nothing about the island is moving).</summary>
     public bool StripSettled(bool moving) => StripInGame && !moving && Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "perf";
+
+    /// <summary>
+    /// Where the island comes to rest, in window DIPs: its springs' targets, not where they are now. The window is cut
+    /// down to this once (a box from the moving shape changed on every frame, and the window was resized each time).
+    /// </summary>
+    public Box RestingBox
+    {
+        get
+        {
+            float w = (float)W.Target, h = (float)H.Target;
+            float top = (float)Ease.Lerp(PillGap, 0, styleT.Target) + (float)Y.Target;
+            return new Box(CX - w / 2, top, Math.Max(1, w), Math.Max(1, h));
+        }
+    }
 
     /// <summary>The island's current rectangle in window DIPs.</summary>
     public Box Shape

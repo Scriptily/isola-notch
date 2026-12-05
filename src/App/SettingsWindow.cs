@@ -810,6 +810,20 @@ public sealed unsafe partial class SettingsWindow
             work.GameStrip, v => work.GameStrip = v);
         using (When("stripgraph", work.GameStrip))
             Toggle(L, "stripgraph", "Graphs in the strip", "The last minute of each number, faintly behind it", work.StripGraphs, v => work.StripGraphs = v);
+        using (When("stripfollow", work.GameStrip))
+            Toggle(L, "stripfollow", "Move the strip to the game's screen", "Off, a game on another screen leaves the island as it is. On, the strip goes to the game's screen while you play, and the island comes back after",
+                work.StripFollowsGame, v => work.StripFollowsGame = v);
+        foreach (var (id, name, sub) in new[] {
+            ("fps", "Frames per second", (string)null), ("cpu", "CPU use", null), ("cputemp", "CPU temperature", "From the computer's thermal sensor, where it has one"),
+            ("gpu", "GPU use", null), ("gputemp", "GPU temperature", null), ("ram", "Memory", null),
+            ("down", "Download speed", null), ("up", "Upload speed", null), ("time", "Time", null) })
+            using (When("si:" + id, work.GameStrip))
+                Toggle(L, "si:" + id, "Show " + name.ToLowerInvariant(), sub, work.StripItems.Contains(id), v =>
+                {
+                    var l = work.StripItems.Where(x => x != id).ToList();
+                    if (v) l.Add(id);
+                    work.StripItems = PerfStrip.Items.Where(l.Contains).ToList();   // always in the strip's own order
+                });
         using (When("stripcap", work.GameStrip))
             Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave it out. A capture card records the screen as it is",
                 work.StripInCaptures, v => work.StripInCaptures = v);
@@ -1338,6 +1352,7 @@ public sealed unsafe partial class SettingsWindow
         canvas.Text($"GPU: {Gfx.AdapterName}  ·  Memory: {proc.WorkingSet64 / 1048576.0:0} MB working set, {proc.PrivateMemorySize64 / 1048576.0:0} MB private", new Box(b.X + 20, b.Y + 58, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
         canvas.Text($"Data folder: {Paths.Home}", new Box(b.X + 20, b.Y + 78, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
         Button(L, "sponsor", "Support Isola", "It's free and open source. A one-time or monthly sponsorship on GitHub keeps it going", "Sponsor", () => Win32.ShellExecute(SponsorPage));
+        Credits(L);
         L.Header("Updates");
         if (Packaging.IsStore)
             Button(L, "updstore", "Updates", "The Microsoft Store keeps Isola up to date", "Open Store", () => Win32.ShellExecute("ms-windows-store://downloadsandupdates"));
@@ -1549,6 +1564,43 @@ public sealed unsafe partial class SettingsWindow
         canvas.Unfade();
         canvas.Pop();
         canvas.Transform = oldT;
+    }
+
+    internal const string MagicPodsPage = "https://magicpods.app", EverythingPage = "https://www.voidtools.com";
+
+    /// <summary>The apps Isola works with, each name a link to its website, wrapped to the row's width.</summary>
+    void Credits(Layout L)
+    {
+        var parts = new (string text, string url)[]
+        {
+            ("Although we provide seamless integration support for ", null), ("MagicPods", MagicPodsPage), (" and ", null),
+            ("Everything", EverythingPage), (" when detected, we are not affiliated with them. Be sure to check out their projects and support them! :)", null),
+        };
+        const float size = 12f, line = 18;
+        float width = L.W - 40;
+        // lay the words out first, to know how tall the row is
+        var words = new List<(string w, string url, float x, float y, float wd)>();
+        float x = 0, y = 0;
+        foreach (var (text, url) in parts)
+            foreach (var w in System.Text.RegularExpressions.Regex.Split(text, @"(?<= )"))
+            {
+                if (w.Length == 0) continue;
+                float wd = canvas.Measure(w, size, url != null ? FontWeight.SemiBold : FontWeight.Normal).w;
+                if (x > 0 && x + wd > width && !w.StartsWith(' ')) { x = 0; y += line; }
+                words.Add((w, url, x, y, wd)); x += wd;
+            }
+        var b = L.Row(y + line + 24);
+        foreach (var (w, url, wx, wy, wd) in words)
+        {
+            var box = new Box(b.X + 20 + wx, b.Y + 12 + wy, wd + 2, line);
+            if (url == null) { canvas.Text(w, box, size, Col.White.A(0.62f)); continue; }
+            string id = "credit:" + url;
+            ux.Add(id + ":" + wx + ":" + wy, box.Inset(-4, -3), () => Win32.ShellExecute(url), 4).Tooltip = url.Replace("https://", "");
+            float h = Math.Max(ux.HoverT(id + ":" + wx + ":" + wy), 0);
+            var color = Col.Mix(Col.Hex(0x0a84ff), Col.Hex(0x64b5ff), h);
+            canvas.Text(w, box, size, color, FontWeight.SemiBold);
+            if (h > 0.01f) canvas.Fill(new Box(box.X, box.Bottom - 2.5f, (wd - (w.EndsWith(' ') ? 4 : 0)) * h, 1.25f), color, 0.6f);
+        }
     }
 
     /// <summary>"Created by Scriptily", the name a link to the project's page.</summary>

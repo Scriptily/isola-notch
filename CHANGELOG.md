@@ -16,22 +16,32 @@ release notes.
   reply reaches the app the same way it does from Windows' banner. Texts from
   Phone Link get a Reply button that opens the conversation instead, since
   Phone Link only takes replies from Windows' own banner.
-- A performance strip for games. While a game is in front, the island
-  becomes one slim line at the top of the screen: CPU, graphics card use and
-  temperature, memory, download and upload speed, and the time, each over a
-  faint graph of its last minute. A game is a program in a game library's
-  folder (Steam, Epic, Xbox, Riot and others), or one running fullscreen that
-  keeps the graphics card busy. Videos in Chrome or Plex aren't games, so they
-  still step the island aside. Over a game the strip takes no clicks and
-  redraws once a second. Its window shrinks to just the strip, so Windows can
-  keep sending the game straight to the screen. Screen recordings and
+- A performance strip for games. While you play, the island becomes one slim
+  line at the top of the screen: frames a second, CPU and graphics card use
+  and temperatures, memory, download and upload speed, and the time, each
+  over a faint graph of its last minute. Settings -> Live Activities -> Games
+  chooses what it shows. A song, the timer or a download stacks under it, and
+  a new song changes there instead of popping up over the game.
+- Isola tells a game by what it does: running fullscreen with the graphics
+  card busy, drawing steady frames in a window, or being a known game (Roblox,
+  Minecraft) or in a game library (Steam, Epic, Xbox, Riot) and drawing. A
+  video in Chrome or Plex, ShareX or Wallpaper Engine from Steam, Blender or
+  OBS never count. Once known, a game gets its strip back the moment you
+  return to it.
+- The strip shows on the island's screen. A game on another screen leaves the
+  island as it is there, unless "Move the strip to the game's screen" is on.
+  Then the strip goes to the game's screen while you play, and the island
+  comes back after.
+- Over a game the strip takes no clicks, redraws once a second, and its window
+  shrinks to just the strip, so Windows can keep sending the game straight to
+  the screen. Nothing is injected into the game. Screen recordings and
   screenshots leave it out unless you turn that on (a capture card still
-  records it). Ctrl+Alt+F shows or hides it, in a game or anywhere. It also
-  shows the game's frames a second, counted from the frame events Windows
-  records for DirectX games, the same ones PresentMon and the Xbox Game Bar
-  read. Windows lets an account read them once it's in the Performance Log
-  Users group: Settings -> Live Activities -> Games -> Allow adds yours after
-  one administrator prompt.
+  records it). Ctrl+Alt+F shows or hides it anywhere.
+- Frames a second are counted from the frame events Windows records for
+  DirectX games, by when each frame happened, so a game held at 140 reads 140.
+  The same events PresentMon and the Xbox Game Bar read. Windows lets an
+  account read them once it's in the Performance Log Users group: the Allow
+  button in Settings adds yours after one administrator prompt.
 - Calls in apps show on the island: Discord, Teams, Zoom, Slack, WhatsApp
   and other call apps, or a meeting in your browser. The island shows the
   app, how long the call has gone and whether your microphone is on. Its
@@ -47,6 +57,9 @@ release notes.
 
 ### Changed
 
+- About & Logs names the apps Isola works with, MagicPods and Everything,
+  with links to their websites.
+
 - A new install starts as the notch, which blends into the top edge of the
   screen, instead of the floating pill. Settings -> Appearance switches it,
   and anyone who already chose the pill keeps it.
@@ -58,6 +71,22 @@ release notes.
   all work as before.
 
 ### Fixed
+
+- A button on the notice of an app that only takes a click on Windows' own
+  banner (Yes on Git's update question) opened the notification center and
+  did nothing. It now presses that same button on Windows' notification.
+- Recent showed a notification's text but not its buttons or reply box. They
+  come along now, and still work after the notice has gone.
+- Caps Lock pressed while a video was fullscreen on another screen showed
+  nothing. It shows now, unless a game or a fullscreen app is on the island's
+  own screen.
+- The Caps Lock, keyboard and microphone notices took the colors of the music
+  or video playing. They use the theme's, like the timer. The volume notice
+  keeps the song's.
+- The Microsoft Store version next to the GitHub one opened the setup wizard
+  before starting. It now starts straight away (asking a running GitHub island
+  to quit) and offers to bring the settings over and remove the GitHub
+  version.
 
 - A paused video showed a check and disappeared a minute later after a
   video in another tab of the same browser played to its end and its tab

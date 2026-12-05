@@ -10,6 +10,8 @@ public sealed class PerfSample
     public double Cpu = double.NaN, Gpu = double.NaN, Ram = double.NaN;
     /// <summary>The busiest graphics card's temperature, °C (NaN when the driver doesn't say).</summary>
     public double GpuTemp = double.NaN;
+    /// <summary>The processor's temperature, °C, from the hottest of the computer's thermal zones (NaN when it has none).</summary>
+    public double CpuTemp = double.NaN;
     /// <summary>Bytes a second, all network adapters together.</summary>
     public double Down = double.NaN, Up = double.NaN;
     /// <summary>Frames a second of the game in front (NaN when not counted).</summary>
@@ -77,70 +79,88 @@ public sealed class PerfService
 }
 
 /// <summary>
-/// Tells a game from everything else that runs fullscreen (a video, a slideshow, a remote desktop): a program in
-/// a game library's folder (Steam, Epic, Xbox, Riot, Battle.net, GOG, EA, Ubisoft), or one that keeps the
-/// graphics card's 3D engine busy for a few seconds. Browsers and video players never count, however busy.
+/// Which program is a game, and whether one is in front. A game is told from everything else that runs fullscreen
+/// (a video, a slideshow, a remote desktop) or in a window by what it does: it keeps the graphics card's 3D engine
+/// busy, fullscreen, for a few seconds; or, in a window, it also draws a steady 30 frames a second or more; or it's
+/// a known game (Roblox, Minecraft) or in a game library's folder (Steam, Epic, Xbox, Riot) and draws at all. A
+/// folder alone isn't enough: Steam also ships ShareX, Wallpaper Engine and OBS. Browsers, video players, creative
+/// tools and launchers never count.
+///
+/// Once known, a game stays known while it runs, so coming back to it is instant (it isn't judged again).
 /// </summary>
-public sealed class GameDetector
+public sealed class GameWatch
 {
-    /// <summary>A program's 3D use counts from this much, once it has lasted <see cref="Hold"/> seconds.</summary>
-    public const double GpuFloor = 0.08, Hold = 3;
-    uint pid; double busySince = double.NaN;
+    public const double GpuFloor = 0.08, WindowGpuFloor = 0.05, KnownGpuFloor = 0.03, WindowFps = 30, KnownFps = 20, Hold = 3, KnownHold = 1;
+    readonly Dictionary<uint, string> known = new();
+    uint candidate; double busySince = double.NaN;
     /// <summary>The game in front (its process), or 0.</summary>
-    public uint Game { get; private set; }
-    public string GameName { get; private set; } = "";
+    public uint Front { get; private set; }
+    public string Name => Front != 0 && known.TryGetValue(Front, out var n) ? n : "";
+    /// <summary>A program in front is being judged (the counters and the frame count keep running for it).</summary>
+    public bool Watching { get; private set; }
+    /// <summary>Games running now, in front or not.</summary>
+    public IReadOnlyCollection<uint> Known => known.Keys;
 
-    static readonly string[] Libraries =
+    internal static readonly string[] Libraries =
     {
         @"\steamapps\common\", @"\epic games\", @"\xboxgames\", @"\riot games\", @"\battle.net\", @"\blizzard\",
         @"\gog galaxy\games\", @"\gog games\", @"\ea games\", @"\ubisoft game launcher\games\", @"\rockstar games\",
-        @"\windowsapps\microsoft.minecraft", @"\minecraft launcher\", @"\itch\apps\", @"\games\",
+        @"\itch\apps\", @"\roblox\versions\", @"\bloxstrap\versions\", @"\fishstrap\versions\", @"minecraft",
     };
 
-    static readonly HashSet<string> NeverGames = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> NeverGames = new(StringComparer.OrdinalIgnoreCase)
     {
+        // browsers and players
         "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "zen", "iexplore",
         "vlc", "mpc-hc64", "mpc-hc", "mpc-be64", "mpv", "potplayermini64", "potplayer", "wmplayer", "video.ui",
-        "microsoft.media.player", "netflix", "spotify", "kodi", "plex", "stremio", "powerpnt", "acrord32", "acrobat",
-        "mstsc", "msrdc", "vmconnect", "vmware", "virtualbox", "explorer", "applicationframehost", "isola",
-        "obs64", "photos", "microsoft.photos", "dwm", "plex htpc", "plexamp", "wwahost", "jellyfin media player",
-        "jellyfinmediaplayer", "emby theater", "disney+", "primevideo", "hulu", "crunchyroll", "twitch", "youtube",
+        "microsoft.media.player", "netflix", "spotify", "kodi", "plex", "plex htpc", "plexamp", "stremio", "wwahost",
+        "jellyfin media player", "jellyfinmediaplayer", "emby theater", "disney+", "primevideo", "hulu", "crunchyroll", "twitch", "youtube",
+        // tools that live in a game library's folder or keep the GPU busy
+        "sharex", "wallpaper32", "wallpaper64", "wallpaperengine", "obs32", "obs64", "streamlabs obs", "medal", "nvidia share",
+        "steam", "steamwebhelper", "epicgameslauncher", "battle.net", "riotclientservices", "riotclientux", "galaxyclient",
+        "eadesktop", "upc", "ubisoftconnect", "playnite.desktopapp", "playnite.fullscreenapp", "robloxstudiobeta",
+        "blender", "unity", "unrealeditor", "photoshop", "afterfx", "adobe premiere pro", "resolve", "davinci resolve",
+        "obs", "discord", "slack", "ms-teams", "teams", "zoom", "code", "devenv", "rider64", "idea64",
+        // Windows and remote screens
+        "powerpnt", "acrord32", "acrobat", "mstsc", "msrdc", "vmconnect", "vmware", "virtualbox", "explorer",
+        "applicationframehost", "isola", "photos", "microsoft.photos", "dwm", "searchhost", "startmenuexperiencehost",
     };
 
-    /// <summary>A fullscreen window in front is being watched (its 3D use decides whether it's a game).</summary>
-    public bool Watching { get; private set; }
-
     /// <summary>
-    /// One look at the window in front: its process and program (0 and null for none or one of Isola's), whether it's
-    /// fullscreen, and each process's 3D use. A game in a library's folder counts at once, fullscreen or windowed;
-    /// anything else only fullscreen, once its 3D use has held (a windowed 3D app, Blender say, isn't a game).
+    /// One look at the program in front: its process and program (0 and null for none or one of Isola's), whether its
+    /// window is fullscreen, each process's 3D use, its frames a second (NaN when not counted), and which processes are
+    /// still running (games that ended are forgotten).
     /// </summary>
-    /// <returns>whether the game changed</returns>
-    public bool Look(uint fgPid, string exePath, bool fullscreen, IReadOnlyDictionary<uint, double> gpuByPid, double now)
+    /// <returns>whether the game in front changed</returns>
+    public bool Look(uint fgPid, string exePath, bool fullscreen, IReadOnlyDictionary<uint, double> gpuByPid, double fps, Func<uint, bool> alive, double now)
     {
-        uint was = Game;
+        uint was = Front;
+        foreach (var gone in known.Keys.Where(p => alive != null && !alive(p)).ToList()) { Log.D("perf", $"{known[gone]} ended"); known.Remove(gone); }
         Watching = false;
-        if (fgPid == 0) { Reset(); return was != 0; }
-        if (fgPid != pid) { pid = fgPid; busySince = double.NaN; Game = 0; GameName = ""; }
-        if (Game != 0) return false;
+        if (fgPid == 0) { Front = 0; candidate = 0; return was != 0; }
+        if (known.ContainsKey(fgPid)) { Front = fgPid; return Front != was; }
+        Front = 0;
+        if (fgPid != candidate) { candidate = fgPid; busySince = double.NaN; }
         string path = (exePath ?? "").ToLowerInvariant();
         string exe = Path.GetFileNameWithoutExtension(path);
         if (exe.Length == 0 || NeverGames.Contains(exe)) return was != 0;
         bool library = Libraries.Any(l => path.Contains(l));
-        Watching = fullscreen && !library;
         double gpu = gpuByPid != null && gpuByPid.TryGetValue(fgPid, out var g) ? g : 0;
-        if (fullscreen && gpu >= GpuFloor) { if (double.IsNaN(busySince)) busySince = now; }
+        bool frames = !double.IsNaN(fps);
+        bool busy = library ? gpu >= KnownGpuFloor || (frames && fps >= KnownFps)
+                  : fullscreen ? gpu >= GpuFloor
+                  : gpu >= WindowGpuFloor && frames && fps >= WindowFps;
+        Watching = library || fullscreen || gpu >= WindowGpuFloor;
+        if (busy) { if (double.IsNaN(busySince)) busySince = now; }
         else busySince = double.NaN;
-        if (library || (!double.IsNaN(busySince) && now - busySince >= Hold))
+        if (!double.IsNaN(busySince) && now - busySince >= (library ? KnownHold : Hold))
         {
-            Game = fgPid; Watching = false;
-            GameName = PrivacyWatch.NameOf(exePath.Replace('\\', '#'), true);
-            Log.I("perf", $"a game in front: {GameName}" + (library ? " (in a game library)" : $" (the GPU {gpu * 100:0}% busy)"));
+            string name = PrivacyWatch.NameOf((exePath ?? "").Replace('\\', '#'), true);
+            known[fgPid] = name; Front = fgPid; Watching = false;
+            Log.I("perf", $"a game: {name}" + (library ? " (a known game or library)" : fullscreen ? $" (fullscreen, the GPU {gpu * 100:0}% busy)" : $" (in a window, {fps:0} frames a second)"));
         }
-        return Game != was;
+        return Front != was;
     }
-
-    public void Reset() { pid = 0; busySince = double.NaN; Game = 0; GameName = ""; }
 }
 
 /// <summary>
@@ -151,7 +171,7 @@ public sealed class GameDetector
 /// </summary>
 public sealed unsafe partial class RealPerf : IPerfSource
 {
-    nint query, cpu, gpu, down, up;
+    nint query, cpu, gpu, down, up, zones;
     bool primed;
 
     public RealPerf()
@@ -161,6 +181,8 @@ public sealed unsafe partial class RealPerf : IPerfSource
         PdhAddEnglishCounterW(query, @"\GPU Engine(*engtype_3D)\Utilization Percentage", 0, out gpu);
         PdhAddEnglishCounterW(query, @"\Network Interface(*)\Bytes Received/sec", 0, out down);
         PdhAddEnglishCounterW(query, @"\Network Interface(*)\Bytes Sent/sec", 0, out up);
+        // the computer's thermal zones (tenths of a kelvin): the hottest is the processor's on most computers
+        PdhAddEnglishCounterW(query, @"\Thermal Zone Information(*)\High Precision Temperature", 0, out zones);
     }
 
     public PerfSample Read()
@@ -187,6 +209,8 @@ public sealed unsafe partial class RealPerf : IPerfSource
             s.Gpu = Math.Clamp(busiest.Value, 0, 1);
             s.GpuTemp = Temperature(busiest.Key);
         }
+        var hot = Array(zones).Select(z => z.value / 10 - 273.15).Where(c => c is > 5 and < 125).DefaultIfEmpty(double.NaN).Max();
+        s.CpuTemp = hot;
         s.Down = Array(down).Sum(x => x.value);
         s.Up = Array(up).Sum(x => x.value);
         return s;

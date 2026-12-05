@@ -27,6 +27,10 @@ public static class Program
             for (int i = 0; i < 4; i++)
             {
                 var s = perf.Read();
+                var rsw = System.Diagnostics.Stopwatch.StartNew(); var cpu0 = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime;
+                perf.Read();
+                Console.WriteLine($"  a read took {rsw.Elapsed.TotalMilliseconds:0.0} ms, {(System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime - cpu0).TotalMilliseconds:0.0} ms of CPU");
+                Thread.Sleep(1000);
                 Console.WriteLine($"cpu {s.Cpu * 100:0.0}%  gpu {s.Gpu * 100:0.0}% {s.GpuTemp:0.0}C  ram {s.Ram * 100:0}%  down {s.Down / 1024:0} KB/s  up {s.Up / 1024:0} KB/s  gpu users {s.GpuByPid.Count(p => p.Value > 0.005)}");
                 Thread.Sleep(1000);
             }
@@ -48,6 +52,12 @@ public static class Program
                 }
             }
             Services.FrameCounter.Stop();
+            return 0;
+        }
+        // presses a button on Windows' own notification by its title (the live-only apps' route)
+        if (args.Length == 3 && args[0] == "--press-toast")
+        {
+            Console.WriteLine($"pressed: {Services.PhoneLink.PressToast(args[1], args[2])}");
             return 0;
         }
         // every island sound exactly as Isola plays it, to listen to (and a page to play them)
