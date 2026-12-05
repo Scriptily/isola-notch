@@ -519,7 +519,23 @@ public sealed class CompactPage : Page
         // over a game it's drawn still (its waveform held, its signs set): every frame Isola draws over a game can
         // make a G-Sync screen flicker, and the song's pill redrew 40 times a second
         // over a game the song's waveform isn't there at all (held still, it read as stopped)
-        if (under == "media") { if (isl.Svc.Media?.Current is { } m) MediaRow(isl, c, ux, a, t, m, now, !isl.StripInGame, signs: true, wave: !isl.StripInGame); }
+        if (under == "media")
+        {
+            if (isl.Svc.Media?.Current is not { } m) return;
+            // a new song: the old one rises out as the new one rises in, as in the pill
+            if (m.TrackKey != underRowFor) { if (underRowFor != null && underRowLast != null) { underRowOld = underRowLast; ux.Forget("under:swap"); } underRowFor = m.TrackKey; underRowLast = m.Snapshot(); }
+            float sw = underRowOld == null ? 1 : ux.AnimFrom("under:swap", 0, 1, SpringSpec.Content);
+            if (underRowOld != null && sw < 0.985f)
+            {
+                c.Push(null, (1 - sw) * t);
+                MediaRow(isl, c, ux, a.Offset(0, -6 * sw), 1, underRowOld, now, false, signs: false, wave: false);
+                c.Pop();
+            }
+            else underRowOld = null;
+            if (sw < 0.985f) c.Push(null, sw);
+            MediaRow(isl, c, ux, a.Offset(0, 6 * (1 - sw)), t, m, now, !isl.StripInGame, signs: true, wave: !isl.StripInGame);
+            if (sw < 0.985f) c.Pop();
+        }
         else if (under == "alert") AlertLine(isl, c, ux, a, t, now);
         else if (under == "hud") HudLine(isl, c, a, t);
         else Activity(isl, c, under, a, t, now);
@@ -747,7 +763,7 @@ public sealed class CompactPage : Page
 
     static void CallRow(Island isl, Canvas c, Box a, float t, double now, Ux ux)
     {
-        var call = isl.Svc.Calls.Current;
+        var call = isl.Svc.Calls.Current ?? isl.Svc.Calls.Last;   // just ended: still drawn as it slides away
         if (call == null) return;
         bool muted = isl.Svc.Calls.MicMuted;
         var col = muted ? Col.Hex(0xff453a) : Col.Hex(0x34c759);
@@ -781,6 +797,7 @@ public sealed class CompactPage : Page
     public const float ActivityRowH = 40;
 
     string rowFor; MediaInfo rowLast, rowOld;
+    string underRowFor; MediaInfo underRowLast, underRowOld;
 
     string fillFor; double fillSince;
     void MediaRow(Island isl, Canvas c, Ux ux, Box a, float t, MediaInfo m, double now, bool live, bool signs = false, bool wave = true)

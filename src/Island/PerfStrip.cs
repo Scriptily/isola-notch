@@ -30,7 +30,7 @@ public static class PerfStrip
         var s = isl.Svc?.Perf?.Now;
         // kept while frames are being counted, so the strip doesn't widen a second in, when the first count comes
         var perf = isl.Svc?.Perf;
-        if (On("fps") && s != null && (perf.SeenFps || perf.Counting)) cols.Add(("fps", 58));
+        if (On("fps") && s != null && perf.SeenFps) cols.Add(("fps", 58));
         bool cpuTemp = On("cputemp") && perf != null && perf.SeenCpuTemp, gpuTemp = On("gputemp") && perf != null && perf.SeenGpuTemp;
         if (On("cpu") || cpuTemp) cols.Add(("cpu", 30 + (On("cpu") ? 36 : 0) + (cpuTemp ? 44 : 0)));
         if (On("gpu") || gpuTemp) cols.Add(("gpu", 30 + (On("gpu") ? 36 : 0) + (gpuTemp ? 44 : 0)));

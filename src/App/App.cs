@@ -685,6 +685,7 @@ public sealed unsafe partial class App
     // ---- the game strip ----------------------------------------------------------------------------------------
 
     readonly GameWatch games = new();
+    uint fpsFor;
     /// <summary>Each running game's window, as last seen in front (to know whether it's on the island's screen).</summary>
     readonly Dictionary<uint, nint> gameWindows = new();
     uint framesTriedFor;
@@ -721,9 +722,11 @@ public sealed unsafe partial class App
         if (path == null) pid = 0;
         bool fs = pid != 0 && fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
         double fps = pid != 0 && FrameCounter.Running ? FrameCounter.Rate(pid) : double.NaN;
-        games.Look(pid, path, fs, svc.Perf.Now?.GpuByPid, fps, p => Win32.ProcessPath(p) != null, clock.Now);
+        games.Look(pid, path, fs, svc.Perf.Now?.GpuByPid, fps, p => Win32.ProcessPath(p) != null, clock.Now, pid != 0 ? Win32.WindowText(fg) : null);
         uint game = games.Front;
         if (game != 0) gameWindows[game] = fg;
+        // the FPS column is per game: shown once this game's frames have been counted (an OpenGL game's never are)
+        if (game != 0 && game != fpsFor) { fpsFor = game; svc.Perf.SeenFps = false; }
         foreach (var gone in gameWindows.Keys.Where(p => !games.Known.Contains(p)).ToList()) gameWindows.Remove(gone);
         var islandScreen = host.Monitor ?? displays.Laptop;
         island.GameOnScreen = gameWindows.Values.Any(h => Win32.IsWindow(h) && Win32.IsWindowVisible(h) && !Win32.IsIconic(h) && SameScreen(MonitorOf(h), islandScreen));

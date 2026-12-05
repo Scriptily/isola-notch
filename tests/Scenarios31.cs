@@ -223,7 +223,7 @@ public static partial class Scenarios
         True(isl.Shape.Y >= -0.5 && !isl.Traveling, "and down into place");
     }
 
-    [Scenario("the strip keeps its FPS column from the start while frames are counted, so it doesn't widen a second in")]
+    [Scenario("the strip shows its FPS column once the game's frames have been counted, and keeps it; never a dash for a game they can't be")]
     public static void FpsColumnKept()
     {
         var (isl, host, clock) = NewIsland(new Config());
@@ -231,11 +231,14 @@ public static partial class Scenarios
         isl.Svc.Perf = new PerfService(src); isl.Svc.Perf.Apply(src.Read());
         float before = PerfStrip.Width(isl);
         isl.Svc.Perf.Counting = true;
-        float counting = PerfStrip.Width(isl);
-        True(counting > before + 40, "counting, before the first count: the column's there");
+        Eq(before, PerfStrip.Width(isl), "counting, nothing counted yet (an OpenGL game's frames never are): no column, no dash");
         src.Next = new PerfSample { Cpu = 0.3, Gpu = 0.4, Ram = 0.5, Fps = 140 };
         isl.Svc.Perf.Apply(src.Read());
-        Eq(counting, PerfStrip.Width(isl), "the first count changes nothing in the width");
+        float with = PerfStrip.Width(isl);
+        True(with > before + 40, "frames counted: the column");
+        src.Next = new PerfSample { Cpu = 0.3, Gpu = 0.4, Ram = 0.5 };
+        isl.Svc.Perf.Apply(src.Read());
+        Eq(with, PerfStrip.Width(isl), "a count missed after that: the column stays");
     }
 
     [Scenario("the HUD for Caps Lock and the keyboard has the theme's glow; the volume HUD keeps the song's")]

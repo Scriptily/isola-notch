@@ -36,6 +36,8 @@ public sealed class CallWatch
     public event Action Changed;
     /// <summary>The call going on now, or null.</summary>
     public CallInfo Current { get; private set; }
+    /// <summary>The call that just ended (its line slides away showing it).</summary>
+    public CallInfo Last { get; private set; }
     /// <summary>The microphone is muted (for every app: Windows' own mute on the default microphone).</summary>
     public bool MicMuted { get; private set; }
 
@@ -139,7 +141,7 @@ public sealed class CallWatch
             if (double.IsNaN(goneSince)) goneSince = now;
             if (now - goneSince < StopHold) return;
             Log.I("call", $"{Current.App}'s call ended after {Paint.Time(now - Current.Started)}");
-            Current = null; goneSince = double.NaN;
+            Last = Current; Current = null; goneSince = double.NaN;
             Changed?.Invoke();
             // another app's call already going: it's picked up on the next look
             return;

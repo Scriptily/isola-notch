@@ -327,4 +327,43 @@ public static partial class Scenarios
         clock.Advance(1 / 60.0, isl);
         True(!isl.MovingWhat().Contains("glowcolor"), $"the colors set at once, no frames drifting toward them ({isl.MovingWhat()})");
     }
+
+    [Scenario("a game on Java is known by its window's title (Minecraft, in a window) and named by it; a library's game fullscreen counts at once")]
+    public static void JavaAndFullscreenGames()
+    {
+        var d = new GameWatch();
+        var busy = new Dictionary<uint, double> { [8] = 0.12, [9] = 0.2 };
+        bool Alive(uint p) => true;
+        string java = @"C:\Users\x\AppData\Roaming\PrismLauncher\java\java-runtime-delta\bin\javaw.exe";
+        d.Look(8, java, false, busy, double.NaN, Alive, 0, "Minecraft* 26.1.2");
+        d.Look(8, java, false, busy, double.NaN, Alive, 1.2, "Minecraft* 26.1.2");
+        Eq(8u, d.Front, "Minecraft in a window: a game");
+        Eq("Minecraft", d.Name, "named by its title, not \"OpenJDK Platform binary\"");
+        var other = new GameWatch();
+        other.Look(8, java, false, busy, double.NaN, Alive, 0, "Some Java tool");
+        other.Look(8, java, false, busy, double.NaN, Alive, 10, "Some Java tool");
+        Eq(0u, other.Front, "another Java program: not a game");
+        var f = new GameWatch();
+        f.Look(9, @"D:\SteamLibrary\steamapps\common\Some Racer\racer.exe", true, busy, double.NaN, Alive, 0);
+        Eq(9u, f.Front, "a library's game fullscreen and drawing: at once");
+    }
+
+    [Scenario("the mute key's notice goes under the strip with a fullscreen game too; a call that ends is still drawn as its line slides away")]
+    public static void MuteUnderFullscreenStrip()
+    {
+        var (isl, host, clock) = NewIsland(new Config { HideInFullscreen = true });
+        isl.Svc.Perf = new PerfService(new FakePerf());
+        isl.SetFullscreen(true, "a game");
+        isl.SetStrip(true, true, "Some Game");
+        clock.Advance(0.5, isl);
+        isl.Hud(HudKind.Mic, 0);
+        Eq("hud", isl.UnderKind, "the microphone's notice under the strip");
+
+        var clock2 = new FakeClock();
+        var w = new CallWatch(clock2, null);
+        var discord = new List<(uint, string)> { (5, "Discord") };
+        w.Apply(discord, false); clock2.Now += 3; w.Apply(discord, false);
+        clock2.Now += 1; w.Apply(new(), false); clock2.Now += 5; w.Apply(new(), false);
+        True(w.Current == null && w.Last?.App == "Discord", "ended: kept as the last one, to draw as it goes");
+    }
 }

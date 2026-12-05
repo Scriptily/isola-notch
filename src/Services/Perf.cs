@@ -117,6 +117,9 @@ public sealed class GameWatch
         @"\itch\apps\", @"\roblox\versions\", @"\bloxstrap\versions\", @"\fishstrap\versions\", @"minecraft",
     };
 
+    /// <summary>Games known by their window's title (they run on Java, from wherever their launcher keeps it).</summary>
+    internal static readonly string[] KnownTitles = { "Minecraft" };
+
     internal static readonly HashSet<string> NeverGames = new(StringComparer.OrdinalIgnoreCase)
     {
         // browsers and players
@@ -141,7 +144,7 @@ public sealed class GameWatch
     /// still running (games that ended are forgotten).
     /// </summary>
     /// <returns>whether the game in front changed</returns>
-    public bool Look(uint fgPid, string exePath, bool fullscreen, IReadOnlyDictionary<uint, double> gpuByPid, double fps, Func<uint, bool> alive, double now)
+    public bool Look(uint fgPid, string exePath, bool fullscreen, IReadOnlyDictionary<uint, double> gpuByPid, double fps, Func<uint, bool> alive, double now, string title = null)
     {
         uint was = Front;
         foreach (var gone in known.Keys.Where(p => alive != null && !alive(p)).ToList()) { Log.D("perf", $"{known[gone]} ended"); known.Remove(gone); }
@@ -153,7 +156,10 @@ public sealed class GameWatch
         string path = (exePath ?? "").ToLowerInvariant();
         string exe = Path.GetFileNameWithoutExtension(path);
         if (exe.Length == 0 || NeverGames.Contains(exe)) return was != 0;
-        bool library = Libraries.Any(l => path.Contains(l));
+        // a game on Java runs as java(w).exe from wherever its launcher keeps Java: its window's title says what it is
+        bool java = exe is "java" or "javaw";
+        string titled = KnownTitles.FirstOrDefault(k => (title ?? "").StartsWith(k, StringComparison.OrdinalIgnoreCase));
+        bool library = Libraries.Any(l => path.Contains(l)) || (java && titled != null);
         double gpu = gpuByPid != null && gpuByPid.TryGetValue(fgPid, out var g) ? g : 0;
         bool frames = !double.IsNaN(fps);
         bool busy = library ? gpu >= KnownGpuFloor || (frames && fps >= KnownFps)
@@ -162,9 +168,10 @@ public sealed class GameWatch
         Watching = library || fullscreen || gpu >= WindowGpuFloor;
         if (busy) { if (double.IsNaN(busySince)) busySince = now; }
         else busySince = double.NaN;
-        if (!double.IsNaN(busySince) && now - busySince >= (library ? KnownHold : Hold))
+        // a library's game fullscreen and drawing is a game at once (it took seconds while it loaded)
+        if (!double.IsNaN(busySince) && now - busySince >= (library ? (fullscreen ? 0 : KnownHold) : Hold))
         {
-            string name = PrivacyWatch.NameOf((exePath ?? "").Replace('\\', '#'), true);
+            string name = java && titled != null ? titled : PrivacyWatch.NameOf((exePath ?? "").Replace('\\', '#'), true);
             known[fgPid] = name; Front = fgPid; Watching = false;
             Log.I("perf", $"a game: {name}" + (library ? " (a known game or library)" : fullscreen ? $" (fullscreen, the GPU {gpu * 100:0}% busy)" : $" (in a window, {fps:0} frames a second)"));
         }

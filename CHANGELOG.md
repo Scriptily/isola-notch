@@ -58,6 +58,10 @@ release notes.
   Windows blend it over the game on every frame.
 - Frames a second are counted from the frame events Windows records for
   DirectX games, by when each frame happened, so a game held at 140 reads 140.
+  Games that draw with OpenGL or Vulkan (Minecraft: Java Edition) have no FPS
+  column, rather than a dash. In exclusive fullscreen (Minecraft's F11)
+  Windows draws nothing over a game, the strip included: borderless or
+  windowed shows it.
   The same events PresentMon and the Xbox Game Bar read. Windows lets an
   account read them once it's in the Performance Log Users group: the Allow
   button in Settings adds yours after one administrator prompt.

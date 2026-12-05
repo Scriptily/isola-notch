@@ -1263,7 +1263,7 @@ public sealed partial class Island : ITouchTarget
 
     public void Hud(HudKind kind, float value, string label = null)
     {
-        if (Blocked) return;
+        if (!StackUnder && Blocked) return;   // with the strip up it goes under the strip (fullscreen or not)
         if (Mode is Mode.Expanded or Mode.Search or Mode.Hello) return;
         if (Mode == Mode.Alert) return;          // an alert outranks a volume tick
         if (StackUnder)
