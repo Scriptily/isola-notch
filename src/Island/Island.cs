@@ -1759,12 +1759,14 @@ public sealed partial class Island : ITouchTarget
         if (prevPage != null && prevFade.Settled && prevFade.Value <= 0.001) prevPage = null;
         if (Ux.Step(dt)) { m = true; stepWhy ??= "ux:" + Ux.MovingKeys(); }
         bool before = m;
-        // glow colors drift toward their targets
-        float k = 1 - (float)Math.Exp(-dt * 5);
+        // glow colors drift toward their targets; with the glow off (over a game) they're set at once: drifting, they
+        // asked for frames that showed nothing, drawn over the game all the same
+        float k = glowAmt.Value < 0.001 && glowAmt.Target < 0.001 ? 1 : 1 - (float)Math.Exp(-dt * 5);
         for (int i = 0; i < 3; i++)
         {
             var a = glow[i]; var b = glowTarget[i];
-            if (Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 0.004f) { glow[i] = Col.Mix(a, b, k); m = true; }
+            if (k >= 1) glow[i] = b;
+            else if (Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 0.004f) { glow[i] = Col.Mix(a, b, k); m = true; }
             else glow[i] = b;
         }
         if (m && !before) stepWhy = "glow colors";

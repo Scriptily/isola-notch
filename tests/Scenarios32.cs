@@ -314,4 +314,17 @@ public static partial class Scenarios
         clock.Advance(1 / 60.0, isl); clock.Advance(1 / 60.0, isl);
         True(Math.Abs(isl.Shape.H - isl.TargetHeight) > 0.5, "no game showing: it animates as usual");
     }
+
+    [Scenario("with the glow off (over a game), its colors changing ask for no frames")]
+    public static void NoGlowNoFrames()
+    {
+        var (isl, host, clock) = NewIsland(new Config { Glow = true, GlowColors = "ocean" });
+        isl.Svc.Perf = new PerfService(new FakePerf());
+        isl.SetStrip(true, true, "Some Game");
+        clock.Advance(2, isl);
+        isl.Cfg.GlowColors = "sunset";   // the glow's colors change while it's off
+        isl.UpdateGlowColors();
+        clock.Advance(1 / 60.0, isl);
+        True(!isl.MovingWhat().Contains("glowcolor"), $"the colors set at once, no frames drifting toward them ({isl.MovingWhat()})");
+    }
 }
