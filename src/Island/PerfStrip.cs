@@ -53,7 +53,8 @@ public static class PerfStrip
     {
         var s = isl.Svc;
         if (s == null || !isl.Cfg.StripStacked) return null;
-        if (isl.StripInGame && isl.UnderAlert != null) return "alert";
+        if (isl.UnderHud != null) return "hud";
+        if (isl.UnderAlert != null) return "alert";
         if (s.Timer != null && s.Timer.Running) return "timer";
         if (s.Updates?.Phase != null) return "update";
         if (isl.Cfg.Downloads && s.Downloads?.ActiveCount > 0) return "download";

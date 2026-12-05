@@ -153,7 +153,28 @@ public sealed unsafe partial class Host : IIslandHost
     }
 
     // ---- IIslandHost ---------------------------------------------------------
-    public void RequestFrame() => frameRequested = true;
+    public void RequestFrame() { frameRequested = true; if (TraceRequests) Tally(); }
+
+    /// <summary>Counts who asks for frames (the verbose log, when the island won't rest).</summary>
+    public bool TraceRequests;
+    readonly Dictionary<string, int> requesters = new();
+    void Tally()
+    {
+        try
+        {
+            var lines = new System.Diagnostics.StackTrace(2, false).ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            string who = string.Join(" < ", lines.Take(2).Select(l => l.Trim().Replace("at ", "")));
+            requesters[who] = requesters.GetValueOrDefault(who) + 1;
+        }
+        catch { }
+    }
+    /// <summary>The most frequent askers since the last call, and the count starts again.</summary>
+    public string TopRequesters()
+    {
+        string s = string.Join("; ", requesters.OrderByDescending(x => x.Value).Take(4).Select(x => $"{x.Value}x {x.Key}"));
+        requesters.Clear();
+        return s;
+    }
 
     public void SetShown(bool on)
     {

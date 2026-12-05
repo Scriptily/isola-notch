@@ -195,7 +195,7 @@ public static partial class Scenarios
         Eq("timer", PerfStrip.Stacked(isl), "the timer under the strip");
     }
 
-    [Scenario("the strip's key: hides or shows it for the game it was pressed in, until that game closes; pressed outside a game, anywhere")]
+    [Scenario("the strip's key: hides or shows it for the game it was pressed in, until that game closes; pressed outside a game, outside games only")]
     public static void StripKey()
     {
         True(App.App.StripWanted(null, 0, 7, true, true), "a game, the setting on: shown");
@@ -203,8 +203,8 @@ public static partial class Scenarios
         True(!App.App.StripWanted(false, 7, 7, true, true), "hidden by its key in this game");
         True(App.App.StripWanted(false, 7, 9, true, true), "another game: its own strip");
         True(App.App.StripWanted(true, 7, 7, true, false), "shown by its key in a game, the setting off");
-        True(!App.App.StripWanted(true, 7, 0, false, false), "that game not in front: not everywhere");
-        True(App.App.StripWanted(true, 0, 0, false, false), "shown by its key outside a game: anywhere");
+        True(App.App.StripWanted(true, 0, 0, false, false), "shown by its key outside a game: there");
+        True(App.App.StripWanted(false, 0, 7, true, true), "hidden by its key on the laptop: the game's own strip still shows");
     }
 
     [Scenario("moving to another screen, the island slides up off this one, is placed, and slides down onto the other")]

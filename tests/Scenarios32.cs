@@ -67,7 +67,7 @@ public static partial class Scenarios
         Eq(Mode.Hidden, isl.Mode, "the game's over: hidden again, as it was");
     }
 
-    [Scenario("over a game a notification is one line under the strip, then the song comes back; a call still comes up in full; with the pill off, as usual")]
+    [Scenario("with the strip up, notifications, calls and the volume come in the line under it, the strip staying; with the pill off, as usual")]
     public static void NotificationUnderStrip()
     {
         var (isl, host, clock) = NewIsland(new Config());
@@ -84,15 +84,68 @@ public static partial class Scenarios
         clock.Advance(9, isl);
         Eq("media", isl.UnderKind, "then the song again");
 
-        isl.Alert(Alerts.Call("c1", "Sam", null, () => { }, () => { }, null));
+        // a call: under the strip too, with its buttons, until it's answered or ends
+        bool answered = false;
+        var call = Alerts.Call("c1", "Sam", null, () => { }, () => answered = true, null);
+        isl.Alert(call);
         clock.Advance(0.5, isl);
-        Eq(Mode.Alert, isl.Mode, "a call comes up in full");
+        Eq(Mode.Rest, isl.Mode, "the strip stays for a call");
+        Eq("alert", isl.UnderKind, "the call is the line under it");
+        True(isl.UnderInteractive, "with its buttons");
+        clock.Advance(30, isl);
+        Eq("alert", isl.UnderKind, "it stays while it rings");
+        var answer = call.Actions.First(x => x.Glyph == Isola.Render.Glyph.Phone);
+        isl.PressUnder(answer);
+        True(answered, "answer, from the line");
+        clock.Advance(0.5, isl);
+        Eq("media", isl.UnderKind, "then the song again");
+
+        // the volume and Caps Lock: a line under the strip, then gone
+        isl.Hud(HudKind.Volume, 0.4f);
+        clock.Advance(0.3, isl);
+        Eq(Mode.Rest, isl.Mode, "no HUD over the strip");
+        Eq("hud", isl.UnderKind, "the volume under it");
+        clock.Advance(2.5, isl);
+        Eq("media", isl.UnderKind, "and gone");
+
+        // a call ringing when the strip goes (the game closed): it comes up in full
+        isl.Alert(Alerts.Call("c2", "Sam", null, () => { }, () => { }, null));
+        clock.Advance(0.3, isl);
+        isl.SetStrip(false, false, "");
+        clock.Advance(0.6, isl);
+        Eq(Mode.Alert, isl.Mode, "the call comes up in full once the strip has gone");
         isl.DismissAlert(isl.CurrentAlert.Key); clock.Advance(1, isl);
+        isl.SetStrip(true, true, "Some Game"); clock.Advance(1, isl);
 
         isl.Cfg.StripStacked = false;
         Eq(null, isl.UnderKind, "the pill under the strip turned off: just the strip");
         isl.Alert(Alerts.Notification("n2", "Example Chat", "Sam", "Hello?", null, 5));
         clock.Advance(0.5, isl);
         Eq(Mode.Alert, isl.Mode, "and notifications come up as usual");
+    }
+
+    [Scenario("a notice showing as the strip comes on (a game clicked) ends back on the strip, not hidden; no song popups while the strip shows")]
+    public static void NoticeEndsOnStrip()
+    {
+        var (isl, host, clock) = NewIsland(new Config { ShowOnTrackChange = true });
+        isl.Svc.Perf = new PerfService(new FakePerf());
+        clock.Advance(1, isl);
+        isl.SetMode(Mode.Hidden, "test");
+        isl.Alert(Alerts.Notification("n1", "Example Chat", "Sam", "Hi", null, 3));
+        clock.Advance(0.5, isl);
+        Eq(Mode.Alert, isl.Mode, "a notice while hidden");
+        isl.SetStrip(true, true, "Some Game");
+        clock.Advance(5, isl);
+        Eq(Mode.Rest, isl.Mode, "it ends on the strip, not hidden");
+        Eq("perf", CompactPage.Pick(isl), "the strip");
+
+        isl.SetStrip(true, false, "");   // shown by its key, outside a game
+        clock.Advance(0.5, isl);
+        var media = new FakeMedia(clock); isl.Svc.Media = media;
+        var next = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Next", Artist = "Sample", Playing = true };
+        media.Current = next; isl.TrackChanged(null, next);
+        int popups = 0;
+        for (int f = 0; f < 300; f++) { clock.Advance(1 / 60.0, isl); if (isl.Mode == Mode.Alert) popups++; }
+        Eq(0, popups, "no song popup with the strip up");
     }
 }

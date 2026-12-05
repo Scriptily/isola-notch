@@ -74,6 +74,7 @@ public sealed unsafe partial class App
         Gfx.Init(args.Contains("--warp"));
 
         host = new Host();
+        host.TraceRequests = cfg.VerboseLog;
         host.Create();
         Ui.Init(host.Input);
         host.SystemMessage = OnSystemMessage;
@@ -729,7 +730,7 @@ public sealed unsafe partial class App
         var wantScreen = on && inGame && !here && gameScreen != null ? gameScreen : home;
         // the strip comes on (or goes) once the island has arrived on the other screen: switched before the slide,
         // it showed on the laptop for a moment as the island left for the TV
-        void Apply() { island.SetStrip(on, on && inGame, inGame ? games.Name : ""); host.SetPassThrough(island.StripInGame); }
+        void Apply() => island.SetStrip(on, on && inGame, inGame ? games.Name : "");
         if (wantScreen != null && !SameScreen(host.Monitor, wantScreen) && !island.Traveling)
         {
             if (!SameScreen(wantScreen, home)) Log.I("perf", $"the strip follows {games.Name} to {wantScreen.GdiName}");
@@ -766,7 +767,9 @@ public sealed unsafe partial class App
     /// </summary>
     internal static bool StripWanted(bool? byKey, uint keyGame, uint front, bool inGame, bool setting)
     {
-        bool keyApplies = byKey != null && (keyGame == 0 || keyGame == front);
+        // pressed in a game: for that game; pressed outside one: outside games only (hiding it on the laptop hid
+        // the game's own strip too)
+        bool keyApplies = byKey != null && keyGame == front;
         return keyApplies ? byKey.Value : setting && inGame;
     }
 
@@ -990,6 +993,7 @@ public sealed unsafe partial class App
         cfg = c;
         SaveConfig();
         Log.MinLevel = cfg.VerboseLog ? LogLevel.Debug : LogLevel.Info;
+        host.TraceRequests = cfg.VerboseLog;
         island.ApplyConfig(cfg);
         if (!cfg.DuckMedia || !cfg.Sounds) ducker?.RestoreAll("turned off");
         if (cfg.DeviceUseNotices) { if (!privacyOn) { sensors.Start(svc.Audio.Wrappers); privacy.Start(); } } else { privacy.Stop(); sensors.Dispose(); }
@@ -1169,6 +1173,9 @@ public sealed unsafe partial class App
             double now = clock.Now;
             bool req = host.FrameRequested, cont = island.NeedsContinuousFrames, anim = AnythingMoving();
             bool moving = host.Shown && (req || cont || anim);
+            // over a game, at most two frames a second unless the island is changing (a transition): every frame drawn
+            // over a G-Sync game can make it flicker, and something asked for a frame on every pass
+            if (moving && island.StripInGame && !island.Transitioning && now - lastGameFrame < 0.5) moving = false;
             double amb = island.AmbientInterval;
             bool ambientDue = host.Shown && amb > 0 && now >= nextAmbient;
             if (moving || ambientDue)
@@ -1182,7 +1189,8 @@ public sealed unsafe partial class App
                 if (now - fSince > 10)
                 {
                     if (fAnim > 400 && island.Mode is Mode.Rest or Mode.Hidden)
-                        Log.W("perf", $"still animating at rest: {fAnim} frames in {now - fSince:0}s ({island.MovingWhat()}); requested {fReq}, continuous {fCont}, ambient {fAmb}");
+                        Log.W("perf", $"still animating at rest: {fAnim} frames in {now - fSince:0}s ({island.MovingWhat()}); requested {fReq}, continuous {fCont}, ambient {fAmb}" + (host.TraceRequests ? $"; asked by {host.TopRequesters()}" : ""));
+                    else if (host.TraceRequests) host.TopRequesters();
                     fReq = fCont = fAnim = fAmb = 0; fSince = now;
                 }
                 // pace to the display: wait on the swap chain, but wake for input (where Present waits for the
@@ -1203,6 +1211,7 @@ public sealed unsafe partial class App
                     lastActive = clock.Now; trimmed = false;   // blinks and the waveform don't count as activity
                 }
                 Frame();
+                lastGameFrame = clock.Now;
                 if (amb > 0) nextAmbient = clock.Now + island.AmbientInterval;
                 continue;
             }
@@ -1264,8 +1273,12 @@ public sealed unsafe partial class App
         diagTimer = Ui.After(600, Diagnostics);
     }
 
+    double lastGameFrame = double.NegativeInfinity;
+
     void Frame()
     {
+        // over a game, the line under the strip with buttons (a call) takes clicks; the rest of the island doesn't
+        host.SetPassThrough(island.StripInGame && !island.UnderInteractive);
         double now = clock.Now;
         double dt = Math.Clamp(now - lastFrame, 0, 0.1);
         lastFrame = now;

@@ -439,7 +439,17 @@ public sealed partial class Island : ITouchTarget
         if (on && Mode is Mode.Off or Mode.Hidden && LaptopPresent) { stripFromHidden = Mode == Mode.Hidden; SetMode(Mode.Rest, "game strip"); }
         else if (!on && Blocked && Mode != Mode.Off && Mode is not (Mode.Alert or Mode.Hud)) SetMode(Mode.Off, "game strip off");
         else if (!on && stripFromHidden && Mode == Mode.Rest) SetMode(Mode.Hidden, "game strip off: hidden again");
-        if (!on) { stripFromHidden = false; if (UnderAlert != null) { Ui.Cancel(ref underAlertTimer); UnderAlert = null; } }
+        if (!on)
+        {
+            stripFromHidden = false;
+            UnderHud = null; Ui.Cancel(ref underHudTimer);
+            // what has to stay (a call, a timer's alarm) comes up as usual once the strip has gone
+            var keep = new List<Alert>();
+            if (UnderAlert is { Sticky: true } ua) keep.Add(ua);
+            keep.AddRange(underQueue.Where(q => q.Sticky));
+            Ui.Cancel(ref underAlertTimer); UnderAlert = null; underQueue.Clear();
+            foreach (var k in keep) Alert(k);
+        }
         ActivityChanged();
     }
 
@@ -450,21 +460,76 @@ public sealed partial class Island : ITouchTarget
     public Alert UnderAlert { get; private set; }
     long underAlertTimer;
 
+    /// <summary>The strip is up and what else is on goes under it (the setting), instead of covering it.</summary>
+    bool StackUnder => StripOn && Cfg.StripStacked;
+    readonly List<Alert> underQueue = new();
+    /// <summary>The volume, Caps Lock or microphone notice, as a line under the strip for a moment.</summary>
+    public (HudKind kind, float value, string label)? UnderHud { get; private set; }
+    long underHudTimer;
+
+    /// <summary>One more for under the strip: shown now if it's more urgent than what's there, else after it.</summary>
+    void EnqueueUnder(Alert a)
+    {
+        underQueue.RemoveAll(q => q.Key == a.Key && a.Key != "");
+        if (UnderAlert != null && UnderAlert.Key == a.Key && a.Key != "") { UnderAlert = a; ArmUnder(a); ActivityChanged(); return; }
+        if (UnderAlert == null) { ShowUnderAlert(a); return; }
+        if (a.Priority > UnderAlert.Priority)
+        {
+            // more urgent (a call): the one showing waits its turn again if it must stay (a timer), else it's done
+            if (UnderAlert.Sticky) underQueue.Insert(0, UnderAlert);
+            ShowUnderAlert(a);
+            return;
+        }
+        underQueue.Add(a);
+    }
+
     void ShowUnderAlert(Alert a)
     {
-        Ui.Cancel(ref underAlertTimer);
         if (UnderAlert != null && SoundOff != null) Ui.Guard("alert sound", () => SoundOff(UnderAlert));
         UnderAlert = a;
         Log.D("alert", $"{a.Kind} in one line under the strip");
         if (a.Shown != null) Ui.Guard("alert shown", a.Shown);
         if (SoundOn != null) Ui.Guard("alert sound", () => SoundOn(a));
-        underAlertTimer = Ui.After(Math.Max(3, Math.Min(a.Seconds, 8)), () =>
-        {
-            var was = UnderAlert; UnderAlert = null;
-            if (was?.Ended != null) Ui.Guard("alert ended", was.Ended);
-            ActivityChanged();
-        });
+        ArmUnder(a);
         ActivityChanged();
+    }
+
+    void ArmUnder(Alert a)
+    {
+        Ui.Cancel(ref underAlertTimer);
+        // a call stays until it's answered or ends (or gives up); anything else for its usual few seconds
+        double secs = a.Sticky ? a.MaxSeconds : Math.Max(3, Math.Min(a.Seconds, 8));
+        if (secs > 0) underAlertTimer = Ui.After(secs, () => EndUnderAlert("timeout"));
+    }
+
+    void EndUnderAlert(string why)
+    {
+        Ui.Cancel(ref underAlertTimer);
+        var was = UnderAlert; UnderAlert = null;
+        if (was != null)
+        {
+            Log.D("alert", $"{was.Kind} under the strip gone ({why})");
+            if (SoundOff != null) Ui.Guard("alert sound", () => SoundOff(was));
+            if (was.Ended != null) Ui.Guard("alert ended", was.Ended);
+        }
+        if (underQueue.Count > 0)
+        {
+            var next = underQueue.OrderByDescending(q => q.Priority).First();
+            underQueue.Remove(next);
+            ShowUnderAlert(next);
+            return;
+        }
+        ActivityChanged();
+    }
+
+    /// <summary>The line under the strip has buttons to press (a call's answer and decline, the timer's).</summary>
+    public bool UnderInteractive => UnderAlert != null && !UnderAlert.ButtonRow && UnderAlert.Actions.Any(x => x.Glyph != '\0');
+
+    /// <summary>A button on the line under the strip pressed: its action, and the line goes.</summary>
+    internal void PressUnder(AlertAction act)
+    {
+        Ui.Guard("alert action", act.Run);
+        if (UnderAlert != null) EndUnderAlert("action");
     }
 
     /// <summary>What's shown in its own pill under the strip (a song, the timer, a download), or null.</summary>
@@ -479,9 +544,14 @@ public sealed partial class Island : ITouchTarget
     {
         string kind = UnderKind;
         float k = Ux.Anim("under:on", kind != null ? 1 : 0, SpringSpec.Content);
-        if (kind != null) underShown = kind;
-        if (k < 0.01f || underShown == null || vis < 0.01f) { underBox = default; if (k < 0.01f) underShown = null; return; }
-        var (w, h, r) = CompactPage.SizeFor(underShown);
+        // something else comes under the strip (a notification over the song): the pill grows or shrinks to it, and
+        // the new content fades in as it does (it swapped in a frame, and back)
+        if (kind != null && kind != underShown) { if (underShown != null) { underFrom = underShown; Ux.Forget("under:x"); } underShown = kind; }
+        if (k < 0.01f || underShown == null || vis < 0.01f) { underBox = default; if (k < 0.01f) { underShown = null; underFrom = null; } return; }
+        var (tw, h, r) = CompactPage.SizeFor(underShown);
+        float w = Ux.Anim("under:w", tw, SpringSpec.Content);
+        float x = underFrom == null ? 1 : Ux.AnimFrom("under:x", 0, 1, SpringSpec.Content);
+        if (x > 0.99f) underFrom = null;
         if (styleT.Value >= 0.5)
         {
             // the notch: it hangs from the strip, one shape with it (its ears where they meet), and opens downward
@@ -492,7 +562,7 @@ public sealed partial class Island : ITouchTarget
             c.C.FillGeometry(geo, c.Brush(Col.Black));
             c.Pop();
             c.Push(geo, k * vis);
-            P.Compact.DrawUnder(this, c, Ux, b, 1, underShown);
+            DrawUnderContent(c, b, x);
             c.Pop();
         }
         else
@@ -503,9 +573,20 @@ public sealed partial class Island : ITouchTarget
             c.Push(null, k * vis);
             c.Fill(b, Col.Black, r);
             c.Stroke(b, Col.White.A(0.08f), r, 1.5f);
-            P.Compact.DrawUnder(this, c, Ux, b, 1, underShown);
+            c.Pop();
+            using var pill = PillGeometry(b, r);
+            c.Push(pill, k * vis);
+            DrawUnderContent(c, b, x);
             c.Pop();
         }
+    }
+
+    string underFrom;
+    /// <summary>The pill's content, crossfading from what it showed before (<paramref name="x"/> 0 to 1).</summary>
+    void DrawUnderContent(Canvas c, Box b, float x)
+    {
+        if (underFrom != null && x < 0.99f) P.Compact.DrawUnder(this, c, Ux, b, 1 - x, underFrom);
+        P.Compact.DrawUnder(this, c, Ux, b, x, underShown);
     }
 
     bool traveling;
@@ -554,6 +635,7 @@ public sealed partial class Island : ITouchTarget
     /// </summary>
     public void ActivityChanged()
     {
+        lastChangeAt = Clock.Now;
         CheckHeld();
         // media starting brings back an island that tucked itself away after inactivity (and "Stay while media
         // plays" keeps it, or with that off it hides again after the inactivity time); one hidden by hand stays hidden
@@ -636,7 +718,7 @@ public sealed partial class Island : ITouchTarget
         // open or hovered, the track is already on screen
         if (Mode is not (Mode.Hidden or Mode.Rest) || Blocked) return;
         if (Mode == Mode.Rest && inPill) return;
-        if (StripInGame) return;   // over a game the strip's media row shows the new song in place
+        if (StripOn) return;   // with the strip up, the song in its pill changes in place
         // music you can't hear (Spotify playing at 0% in its own app) isn't announced: a video ending switched the
         // island to it, and every song after that popped out
         if (Svc?.Media is { } src && !src.Audible(m)) return;
@@ -912,8 +994,15 @@ public sealed partial class Island : ITouchTarget
         // notifications and calls carry people's names and words: the log keeps only what kind and from which app
         Log.I("alert", a.Kind is "notification" or "call" or "summary" ? $"{a.Kind} from {a.Subtitle}" : $"{a.Kind}: {a.Title} | {a.Subtitle}");
         if (Hold(a)) return;
-        // over a game, a notification is one quiet line under the strip (a call still comes up in full)
-        if (StripInGame && Cfg.StripStacked && a.Kind is "notification" or "summary" && a.Priority < 2) { Remember(a); ShowUnderAlert(a); return; }
+        // with the strip up, nothing covers it: a notification, a call, the timer, a device all come in the pill
+        // under it, one line each, and the strip stays (a new song's popup isn't needed: its pill changes in place)
+        if (StackUnder)
+        {
+            if (a.Kind == "track") return;
+            Remember(a);
+            EnqueueUnder(a);
+            return;
+        }
         if (!CanShowAlerts && a.Priority < 2) { Log.D("alert", "suppressed (island off)"); return; }
         Remember(a);
         alertQueue.RemoveAll(q => q.Key == a.Key && a.Key != "");
@@ -1064,6 +1153,8 @@ public sealed partial class Island : ITouchTarget
 
     public void DismissAlert(string key)
     {
+        underQueue.RemoveAll(q => q.Key == key);
+        if (UnderAlert?.Key == key) EndUnderAlert("dismissed");
         alertQueue.RemoveAll(q => q.Key == key);
         foreach (var h in held) if (h.Key == key) heldOver.Add(h);
         // also when the island was opened over it: the call ended, so it's gone
@@ -1137,6 +1228,15 @@ public sealed partial class Island : ITouchTarget
         if (Blocked) return;
         if (Mode is Mode.Expanded or Mode.Search or Mode.Hello) return;
         if (Mode == Mode.Alert) return;          // an alert outranks a volume tick
+        if (StackUnder)
+        {
+            // the volume, Caps Lock, the microphone: a line under the strip for a moment, the strip staying
+            UnderHud = (kind, value, label);
+            Ui.Cancel(ref underHudTimer);
+            underHudTimer = Ui.After(kind is HudKind.CapsLock or HudKind.Layout ? 1.6 : 1.8, () => { UnderHud = null; ActivityChanged(); });
+            ActivityChanged();
+            return;
+        }
         bool already = Mode == Mode.Hud && CurrentHud.kind == kind;
         CurrentHud = (kind, value, label);
         if (!already) { EnterTransient(); SetMode(Mode.Hud, "hud " + kind); UpdateGlowColors(); }
@@ -1202,7 +1302,10 @@ public sealed partial class Island : ITouchTarget
         }
         if (alertQueue.Count > 0) { Mode = Mode.Rest; PumpAlerts(); if (Mode == Mode.Alert) return; }
         if (Blocked) { SetMode(AsideMode, "transient over, still blocked"); UpdateGlowColors(); return; }
-        if (hiddenBeforeTransient && !Hovering) SetMode(Mode.Hidden, "back to hidden after " + why);
+        // the strip came on while a notice showed (a game came to the front): back to the strip, not to hidden; it
+        // went back to hidden, and the strip stayed out of sight until the game was clicked again
+        if (StripOn) { if (hiddenBeforeTransient) stripFromHidden = true; SetMode(Mode.Rest, "back to the strip after " + why); }
+        else if (hiddenBeforeTransient && !Hovering) SetMode(Mode.Hidden, "back to hidden after " + why);
         else SetMode(Hovering && modeBeforeTransient == Mode.Peek ? Mode.Peek : Mode.Rest, "transient " + why);
         UpdateGlowColors();   // back to the music's colors (or the default)
     }
@@ -1328,7 +1431,7 @@ public sealed partial class Island : ITouchTarget
     void ArmPeek()
     {
         Ui.Cancel(ref hoverTimer);
-        hoverTimer = Ui.After(Cfg.HoverDelayMs / 1000.0, () => { if (Hovering && Mode == Mode.Rest && !Busy()) SetMode(Mode.Peek, "hover"); });
+        hoverTimer = Ui.After(Cfg.HoverDelayMs / 1000.0, () => { if (Hovering && Mode == Mode.Rest && !Busy() && !StripInGame) SetMode(Mode.Peek, "hover"); });
     }
 
     /// <summary>The hidden island comes back for a pointer resting on its sliver this long, not for one passing over it.</summary>
@@ -1650,6 +1753,10 @@ public sealed partial class Island : ITouchTarget
         }
     }
 
+    /// <summary>Its shape is still moving, or something changed a moment ago (a transition is under way).</summary>
+    public bool Transitioning => !(W.Settled && H.Settled && R.Settled && Y.Settled && presence.Settled && xfade.Settled) || Clock.Now - lastChangeAt < 0.8;
+    double lastChangeAt = double.NegativeInfinity;
+
     /// <summary>The island's current rectangle in window DIPs.</summary>
     public Box Shape
     {
@@ -1907,6 +2014,7 @@ public sealed partial class Island : ITouchTarget
     void UpdateHitArea(Box box, float r)
     {
         if (Mode == Mode.Off) { Host.SetHitArea(default, 0); return; }
+        if (StripInGame) { Host.SetHitArea(UnderInteractive && underBox.W > 0 ? underBox : default, 17); return; }
         if (Mode == Mode.Hidden)
         {
             if (box.Bottom > 10) { Host.SetHitArea(default, 0); return; }   // still sliding away: not a target

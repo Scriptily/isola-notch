@@ -509,6 +509,7 @@ public sealed class CompactPage : Page
         "call" => (270, 34, 17),
         "update" or "tools" => (270, 34, 17),
         "alert" => (360, 34, 17),
+        "hud" => (250, 34, 17),
         _ => (318, 34, 17),
     };
 
@@ -521,16 +522,33 @@ public sealed class CompactPage : Page
         double now = isl.Clock.Now;
         // over a game it's drawn still (its waveform held, its signs set): every frame Isola draws over a game can
         // make a G-Sync screen flicker, and the song's pill redrew 40 times a second
-        if (under == "media") { if (isl.Svc.Media?.Current is { } m) MediaRow(isl, c, ux, a, t, m, now, !isl.StripInGame, signs: true); }
-        else if (under == "alert") AlertLine(isl, c, a, t, now);
+        // over a game the song's waveform isn't there at all (held still, it read as stopped)
+        if (under == "media") { if (isl.Svc.Media?.Current is { } m) MediaRow(isl, c, ux, a, t, m, now, !isl.StripInGame, signs: true, wave: !isl.StripInGame); }
+        else if (under == "alert") AlertLine(isl, c, ux, a, t, now);
+        else if (under == "hud") HudLine(isl, c, a, t);
         else Activity(isl, c, under, a, t, now);
     }
 
     /// <summary>A notification over a game, in one line: its picture, who or what it's from, and its message.</summary>
-    static void AlertLine(Island isl, Canvas c, Box a, float t, double now)
+    static void AlertLine(Island isl, Canvas c, Ux ux, Box a, float t, double now)
     {
         var al = isl.UnderAlert;
         if (al == null) return;
+        // its buttons (a call's decline and answer, the timer's again and stop) on the right, as round icons
+        float right = a.Right - 8;
+        if (isl.UnderInteractive)
+            for (int k = Math.Min(al.Actions.Count, 2) - 1; k >= 0; k--)
+            {
+                var act = al.Actions[k];
+                var bb = Box.Centered(right - 13, a.CY, 26, 26);
+                string id = "under:act" + k;
+                ux.Add(id, bb.Inset(-5), () => isl.PressUnder(act), 13).Tooltip = act.Label;
+                float hv = ux.HoverT(id), pr = ux.PressT(id);
+                var tint = act.Tint.A > 0 ? act.Tint : Col.Hex(0x0a84ff);
+                c.Fill(bb.Scale(1 - 0.03f * pr), tint.A((0.85f + 0.15f * hv) * t), 13);
+                c.Icon(act.Glyph, bb.CX, bb.CY, 11, Col.White.A(t));
+                right = bb.X - 6;
+            }
         var ib = Box.Centered(a.X + 19, a.CY, 22, 22);
         var img = Paint.Image(c, "under:" + al.Key + al.Created, al.Image);
         if (img != null) c.Image(img, ib, t, al.Kind == "call" || al.ImageRound ? 11 : 6);
@@ -540,8 +558,33 @@ public sealed class CompactPage : Page
             c.Icon(al.Glyph == '\0' ? Glyph.Bell : al.Glyph, ib.CX, ib.CY, 11, Col.White.A(t));
         }
         string text = string.IsNullOrEmpty(al.Detail) ? al.Subtitle : al.Detail.Replace('\n', ' ');
-        c.Marquee(al.Title, new Box(a.X + 38, a.Y, a.W - 38 - 16, a.H), 12.5f, Col.White.A(0.92f * t), FontWeight.SemiBold, now,
+        c.Marquee(al.Title, new Box(a.X + 38, a.Y, right - 8 - (a.X + 38), a.H), 12.5f, Col.White.A(0.92f * t), FontWeight.SemiBold, now,
             tail: string.IsNullOrEmpty(text) ? null : "  " + text, tailColor: Col.White.A(0.55f * t));
+    }
+
+    /// <summary>The volume, Caps Lock or microphone, in one line under the strip.</summary>
+    static void HudLine(Island isl, Canvas c, Box a, float t)
+    {
+        if (isl.UnderHud is not { } hud) return;
+        var (k, v, label) = hud;
+        string text; char g; var col = Col.White;
+        switch (k)
+        {
+            case HudKind.CapsLock: text = v > 0.5f ? "Caps Lock On" : "Caps Lock Off"; g = Glyph.CapsLock; col = v > 0.5f ? Col.Hex(0x34c759) : Col.White; break;
+            case HudKind.Layout: text = label ?? ""; g = Glyph.Keyboard; break;
+            case HudKind.Mic: text = v > 0.5f ? "Microphone on" : "Microphone muted"; g = v > 0.5f ? Glyph.Mic : Glyph.MicOff; col = v > 0.5f ? Col.Hex(0x34c759) : Col.Hex(0xff453a); break;
+            case HudKind.Mute: text = "Muted"; g = Glyph.Mute; break;
+            case HudKind.Brightness: text = $"Brightness {Math.Round(v * 100)}%"; g = Glyph.Brightness; break;
+            default: text = $"Volume {Math.Round(v * 100)}%"; g = v <= 0.001f ? Glyph.Mute : v < 0.34f ? Glyph.Volume1 : v < 0.67f ? Glyph.Volume2 : Glyph.Volume3; break;
+        }
+        c.Icon(g, a.X + 20, a.CY, 13, col.A(t));
+        c.Text(text, new Box(a.X + 38, a.Y, a.W - 50, a.H), 12.5f, Col.White.A(0.9f * t), FontWeight.SemiBold);
+        if (k is HudKind.Volume or HudKind.Brightness)
+        {
+            var track = new Box(a.Right - 74, a.CY - 2, 58, 4);
+            c.Fill(track, Col.White.A(0.18f * t), 2);
+            c.Fill(new Box(track.X, track.Y, Math.Max(4, track.W * v), 4), Col.White.A(t), 2);
+        }
     }
 
     public override (float, float, float) Size(Island isl) => kind switch
@@ -561,13 +604,13 @@ public sealed class CompactPage : Page
         {
             // the strip itself is drawn when a sample comes (once a second); the pill under it as it would be alone
             string under = PerfStrip.Stacked(isl);
-            if (isl.StripInGame) return under == "timer" ? 1.0 : 0;   // still over a game (see DrawUnder)
+            if (isl.StripInGame) return under is "timer" or "media" ? 1.0 : 0;   // once a second over a game (see DrawUnder)
             if (under == "media") { var sm = isl.Svc?.Media?.Current; return sm != null && sm.Playing && isl.Cfg.MediaWaveform ? 1 / 30.0 : 0; }
             return under == "timer" ? 0.5 : under is "download" or "update" or "tools" ? 1 / 30.0 : 0;
         }
         if (kind is "download" or "update" or "tools") return 1 / 30.0;
         var m = isl.Svc?.Media?.Current;
-        return m != null && m.Playing && isl.Cfg.MediaWaveform ? 1 / 30.0 : 0;
+        return m != null && m.Playing ? (isl.Cfg.MediaWaveform ? 1 / 30.0 : 1.0) : 0;   // the waveform, or the fill's progress
     }
 
     public override void Draw(Island isl, Canvas c, Ux ux, Box a, float t)
@@ -745,16 +788,25 @@ public sealed class CompactPage : Page
 
     string rowFor; MediaInfo rowLast, rowOld;
 
-    void MediaRow(Island isl, Canvas c, Ux ux, Box a, float t, MediaInfo m, double now, bool live, bool signs = false)
+    void MediaRow(Island isl, Canvas c, Ux ux, Box a, float t, MediaInfo m, double now, bool live, bool signs = false, bool wave = true)
     {
+        // how far along it is: a faint fill in the cover's own color from the left, behind everything (the island's
+        // shape clips it, so it follows the notch's or the pill's corners)
+        if (m.Duration > 1)
+        {
+            float f = (float)Math.Clamp(m.LivePosition(now) / m.Duration, 0, 1);
+            var tint = m.Palette is { Length: > 0 } ? Col.Legible(m.Palette[0]) : Col.Hex(0x7aa2ff);
+            if (f > 0.002f) c.Fill(new Box(a.X - 2, a.Y - 40, (a.W + 4) * f, a.H + 42), tint.A(0.16f * t));
+        }
         // a track change gives the artwork a little hop
         float bump = isl.Ux.Anim("trackbump", 0, SpringSpec.Wobbly);
         var art = Box.Centered(a.X + 19, a.CY, 22, 22).Scale(1 + 0.25f * bump);
         Paint.Art(c, m, art, 6, t);
         var accent = m.Palette is { Length: > 0 } ? Col.Legible(m.Palette[0]) : Col.Hex(0x7aa2ff);
         string artist = MediaInfo.MainArtist(m.Artist);
-        c.Marquee(m.Title, new Box(a.X + 38, a.Y, a.W - 38 - 48, a.H), 12.5f, Col.White.A(0.9f * t), FontWeight.Medium, now,
+        c.Marquee(m.Title, new Box(a.X + 38, a.Y, a.W - 38 - (wave ? 48 : 16), a.H), 12.5f, Col.White.A(0.9f * t), FontWeight.Medium, now,
             tail: string.IsNullOrEmpty(artist) ? null : " - " + artist, tailColor: Col.White.A(0.48f * t));
+        if (!wave) { if (live || signs) PlaybackSign(isl, c, ux, a, m, t, now); return; }
         var md = isl.Svc.Media;
         float lvl = live ? md.Loudness : 0;   // read first: it notes whether sound is flowing (against the song's own peak)
         float alive = live ? ux.Anim("wave:compact", m.Playing && md.Sounding ? 1 : 0, SpringSpec.Smooth) : 0;

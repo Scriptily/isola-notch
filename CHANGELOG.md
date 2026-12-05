@@ -22,9 +22,10 @@ release notes.
   over a faint graph of its last minute. Settings -> Live Activities -> Games
   chooses what it shows. A song, the timer or a download sits in its own pill
   under it (hanging from the strip in the notch style), and a new song changes
-  there instead of popping up over the game. A notification shows there too,
-  in one line, then the song comes back; a call still comes up in full. Turn
-  the pill off to see only the strip. The strip shows even if the island was
+  there instead of popping up over the game. Nothing covers the strip:
+  notifications, calls (with answer and decline), the timer, the volume and
+  Caps Lock come in that pill as one line, then the song comes back. Turn the
+  pill off to see only the strip. The strip shows even if the island was
   hidden, and the island doesn't hide while you play.
 - Isola tells a game by what it does: running fullscreen with the graphics
   card busy, drawing steady frames in a window, or being a known game (Roblox,
@@ -36,8 +37,9 @@ release notes.
   island as it is there, unless "Move the strip to the game's screen" is on.
   Then the island slides over to the game's screen while you play, and slides
   back after.
-- Over a game the strip takes no clicks, redraws once a second and holds
-  everything else still (a song's waveform too), and its window keeps one
+- Over a game the strip takes no clicks, redraws at most twice a second
+  (each frame drawn over a G-Sync game can make it flicker), shows a song
+  without its waveform, and its window keeps one
   size, so the game isn't switched between modes as it comes and goes (with
   G-Sync that flashed the screen black). Frames are counted for as long as the
   game runs, not switched on each time you click into it. Nothing is injected
@@ -49,6 +51,8 @@ release notes.
   The same events PresentMon and the Xbox Game Bar read. Windows lets an
   account read them once it's in the Performance Log Users group: the Allow
   button in Settings adds yours after one administrator prompt.
+- The song's pill fills faintly from the left in its cover's color as it
+  plays, in the notch and pill styles alike, YouTube and other players too.
 - Calls in apps show on the island: Discord, Teams, Zoom, Slack, WhatsApp
   and other call apps, or a meeting in your browser. The island shows the
   app, how long the call has gone and whether your microphone is on. Its
