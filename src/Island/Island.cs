@@ -164,7 +164,11 @@ public sealed partial class Island : ITouchTarget
             // start as a tiny dot just below the top edge, then bloom
             W.Snap(10); H.Snap(10); R.Snap(5); Y.Snap(0);
             SetMode(Mode.Hello, "launch");
-            helloTimer = Ui.After(3.4, () => { if (Mode == Mode.Hello) SetMode(Mode.Rest, "hello done"); });
+            helloTimer = Ui.After(3.4, () =>
+            {
+                if (Mode == Mode.Hello) SetMode(Mode.Rest, "hello done");
+                if (pendingStrip is var (on, inGame, game)) { pendingStrip = null; SetStrip(on, inGame, game); }
+            });
         }
         else SetMode(Mode.Rest, "launch");
     }
@@ -431,6 +435,7 @@ public sealed partial class Island : ITouchTarget
 
     /// <summary>The performance strip is up (a game in front, or turned on with its key).</summary>
     public bool StripOn { get; private set; }
+    (bool on, bool inGame, string game)? pendingStrip;
     /// <summary>The strip is over a game: nothing but the strip shows, and it takes no input (the game gets every click).</summary>
     public bool StripInGame { get; private set; }
     bool stripFromHidden;
@@ -443,6 +448,10 @@ public sealed partial class Island : ITouchTarget
     /// </summary>
     public void SetStrip(bool on, bool inGame, string game)
     {
+        // started with a game in front: the hello plays out, glow and all, and the strip comes after it (its glow went
+        // out mid-bloom and the strip cut in)
+        if (Mode == Mode.Hello && on) { pendingStrip = (on, inGame, game); return; }
+        pendingStrip = null;
         if (StripOn == on && StripInGame == inGame && StripGame == (game ?? "")) return;
         bool enteringGame = on && inGame && !StripInGame;
         StripOn = on; StripInGame = on && inGame; StripGame = game ?? "";

@@ -39,6 +39,14 @@ public static unsafe partial class FrameCounter
 
     internal static readonly FrameTally Tally = new();
 
+    /// <summary>
+    /// Real time, event records and raw timestamps: the performance counter's own ticks, as the session records them.
+    /// Without the last, Windows turns them into the time of day, which never compared with the counter's "now", so a
+    /// swap chain a game had stopped using (Doom re-makes its own on every display mode change) never counted as
+    /// stopped, and its last rate stayed on the strip (29 while the game ran at 20).
+    /// </summary>
+    internal const uint TraceMode = 0x100 | 0x10000000 | 0x1000;
+
     /// <summary>Starts counting (once a game is in front). False when not allowed or it failed; never throws.</summary>
     /// <summary>
     /// The graphics kernel's events, for finding which mark a frame for games that don't draw through DirectX (OpenGL,
@@ -91,7 +99,7 @@ public static unsafe partial class FrameCounter
             fixed (char* name = Session)
             {
                 *(char**)(lf + 8) = name;                                                       // LoggerName
-                *(uint*)(lf + 28) = 0x100 | 0x10000000;                                         // real time, event records
+                *(uint*)(lf + 28) = TraceMode;
                 *(delegate* unmanaged<nint, void>*)(lf + 424) = &OnEvent;                       // EventRecordCallback
                 trace = OpenTraceW(lf);
             }
@@ -339,6 +347,9 @@ public sealed class FrameTally
             return chains.Where(c => c.Value.Count > 0).Select(c => (c.Key, c.Value.Count(t => t > c.Value.Last() - freq))).ToList();
         }
     }
+
+    /// <summary>The newest frame's time kept, of any program (0: none yet).</summary>
+    public long Newest() { lock (frames) return frames.Values.SelectMany(c => c.Values).Where(q => q.Count > 0).Select(q => q.Last()).DefaultIfEmpty(0).Max(); }
 
     /// <summary>Every program's frames kept now (the probe).</summary>
     public Dictionary<uint, int> Peek() { lock (frames) return frames.ToDictionary(f => f.Key, f => f.Value.Values.Sum(q => q.Count)); }

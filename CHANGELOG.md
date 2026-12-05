@@ -59,7 +59,14 @@ release notes.
 - A game switching to borderless or fullscreen (Doom: The Dark Ages) could
   place its window above the strip without coming to the front, which Isola
   only watched for. The strip now goes back above a fullscreen game that
-  covers it.
+  covers it, looking ten times a second, since some games take the top back on
+  every click.
+- The FPS could stay stuck on an old number after a game changed display
+  mode (29 while Doom ran at 20). Windows was giving frame times on a
+  different clock than the one Isola compared them with, so a swap chain the
+  game had stopped using never counted as stopped.
+- Starting Isola with a game in front, the hello now plays out with its glow
+  and the strip comes after it, instead of cutting in halfway.
 - Frames a second are counted from the frame events Windows records, by when
   each frame happened, so a game held at 140 reads 140. DirectX games are
   counted from DirectX's events. OpenGL and Vulkan games (Minecraft: Java

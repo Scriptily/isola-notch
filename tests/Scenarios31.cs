@@ -181,6 +181,40 @@ public static partial class Scenarios
         True(FrameCounter.KernelFrames.Contains((ushort)166) && FrameCounter.KernelFrames.Contains((ushort)215), "the copy and hand-over events are watched");
     }
 
+    [Scenario("frame events carry the performance counter's own time, so a swap chain a game stopped using counts as stopped (live, where allowed)")]
+    public static void FrameTimesComparable()
+    {
+        string was = FrameCounter.Session;
+        FrameCounter.Session = "Isola Frames Test";
+        try
+        {
+            if (!FrameCounter.Start()) return;   // not allowed here (a build machine): nothing to check
+            Thread.Sleep(2500);
+            long newest = FrameCounter.Tally.Newest(), now = System.Diagnostics.Stopwatch.GetTimestamp();
+            FrameCounter.Stop();
+            if (newest == 0) return;             // nothing drew meanwhile
+            double ago = (now - newest) / (double)System.Diagnostics.Stopwatch.Frequency;
+            True(ago >= -1 && ago < 5, $"the newest frame was {ago:0.0} s ago by the counter's clock (the time of day instead: years off)");
+        }
+        finally { FrameCounter.Stop(); FrameCounter.Session = was; }
+    }
+
+    [Scenario("started with a game in front, the hello plays out with its glow and the strip comes after it")]
+    public static void HelloBeforeStrip()
+    {
+        var (isl, host, clock) = NewIsland(new Config(), hello: true);
+        isl.Svc.Perf = new PerfService(new FakePerf());
+        clock.Advance(1.5, isl);
+        isl.SetStrip(true, true, "Some Game");
+        clock.Advance(0.3, isl);
+        Eq(Mode.Hello, isl.Mode, "the hello goes on");
+        True(!isl.StripOn, "no strip mid-hello");
+        True(isl.GlowNow > 0.05, $"its glow stays ({isl.GlowNow:0.00})");
+        clock.Advance(2, isl);
+        True(isl.StripOn && isl.StripInGame, "the strip once the hello is done");
+        Eq("perf", CompactPage.Pick(isl), "showing the strip");
+    }
+
     [Scenario("over a game the song, timer or download stacks under the strip; a new song changes it in place, no popup over the game")]
     public static void StripStacks()
     {

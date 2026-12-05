@@ -621,6 +621,7 @@ public sealed unsafe partial class App
         // a game switching to borderless or fullscreen re-creates or re-places its window, often in the topmost band,
         // without coming forward (no event for it): over the island's screen, the strip goes back above it
         if (on && cfg.KeepOnTop && island.StripOn) host.Reassert(fs);
+        WatchCover(on ? fs : 0);
         // a game or a video fullscreen on any screen counts as being focused (notices can wait for it)
         // (a recording looks at its own screen only: a video fullscreen on another screen held its notices)
         island.SetAnyFullscreen(on || (!Showcasing && displays.Monitors.Any(m => fullscreen.FullscreenOn(m.Bounds) != 0)));
@@ -628,6 +629,26 @@ public sealed unsafe partial class App
         Ui.Cancel(ref fsPoll);
         fsPoll = Ui.After(on ? 1.5 : 2.5, () => EvaluateFullscreen("poll"));
     }
+
+    /// <summary>
+    /// While the strip is over a fullscreen game, a quick look ten times a second at whether the game went back above
+    /// it: some put themselves on top again on every click (Doom: The Dark Ages, borderless), with no event to say so,
+    /// and the strip blinked out until the next check, every 1.5 s. A look is a walk over the few windows above the
+    /// island; nothing moves unless the game really is over it.
+    /// </summary>
+    void WatchCover(nint fs)
+    {
+        Ui.Cancel(ref coverTimer);
+        if (fs == 0 || !cfg.KeepOnTop || !island.StripOn) return;
+        coverTimer = Ui.After(0.1, () =>
+        {
+            coverTimer = 0;
+            if (!Win32.IsWindow(fs) || !island.StripOn) return;
+            host.Reassert(fs);
+            WatchCover(fs);
+        });
+    }
+    long coverTimer;
 
     static string Trim(string s) => s.Length > 40 ? s[..40] + "…" : s;
     static uint Pid(nint h) { Win32.GetWindowThreadProcessId(h, out uint p); return p; }

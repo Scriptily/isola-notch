@@ -160,10 +160,18 @@ public sealed unsafe partial class Host : IIslandHost
         // put back above them did nothing but move the island's windows over a game again
         if (cover != 0 && Win32.ClassName(cover) is "XamlExplorerHostIslandWindow" or "MultitaskingViewFrame" or "TaskSwitcherWnd" or "ForegroundStaging" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return;
         if (cover != 0 && !CoveredBy(cover)) return;
-        if (cover != 0) Log.D("host", $"back above {Win32.ClassName(cover)}, which came forward over the island");
+        if (cover != 0)
+        {
+            // a game that takes the top back on every click would fill the log: once every few seconds, with a count
+            coverCount++;
+            double t = Environment.TickCount64 / 1000.0;
+            if (t - coverLogged > 5) { Log.D("host", $"back above {Win32.ClassName(cover)}, which came forward over the island" + (coverCount > 1 ? $" ({coverCount}x)" : "")); coverLogged = t; coverCount = 0; }
+        }
         Win32.SetWindowPos(Visual, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER);
         Win32.SetWindowPos(Input, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER);
     }
+
+    int coverCount; double coverLogged = double.NegativeInfinity;
 
     /// <summary>Whether <paramref name="h"/> is above the island in the topmost band and overlaps its window.</summary>
     bool CoveredBy(nint h)
