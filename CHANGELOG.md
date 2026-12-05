@@ -92,6 +92,12 @@ release notes.
 
 ### Fixed
 
+- Clicking into or out of a game flashed the screen black with G-Sync. Every
+  time any window came to the front, Isola put its windows back on top of
+  the always-on-top layer, and re-placing a window over the game made
+  Windows recompose it. Isola now steps back on top only when a window
+  actually covers the island.
+
 - Hovering the island while a song had lyrics and something else was running
   (a call, the timer) drew the lyrics over that row. The row now sits under
   the lyrics.

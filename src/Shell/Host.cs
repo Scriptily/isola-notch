@@ -126,7 +126,10 @@ public sealed unsafe partial class Host : IIslandHost
     {
         if (PassThrough == on) return;
         PassThrough = on;
-        if (shown) Win32.ShowWindow(Input, on ? Win32.SW_HIDE : Win32.SW_SHOWNA);
+        // the input window stays where it is: clicks pass through its empty region (the island sets it so over a
+        // game). Hiding and showing it at each look in and out of the game changed a window over the game, and with
+        // G-Sync the screen flashed black each time.
+        if (on) { Win32.SetWindowRgn(Input, Win32.CreateRectRgn(0, 0, 0, 0), false); lastRgn = default; lastRadius = -1; }
         Log.D("host", on ? "takes no input (a game is in front)" : "takes input again");
     }
 
@@ -144,12 +147,30 @@ public sealed unsafe partial class Host : IIslandHost
     }
     bool excluded;
 
-    /// <summary>Bring both windows back to the top of the topmost band (another topmost window just came forward).</summary>
-    public void Reassert()
+    /// <summary>
+    /// Bring both windows back to the top of the topmost band, if <paramref name="cover"/> (a window that just came
+    /// forward) went above them where they are. They were put back on top every time any window came forward:
+    /// re-placing a window over a game made Windows recompose it, and with G-Sync each click into or out of the game
+    /// flashed the screen black.
+    /// </summary>
+    public void Reassert(nint cover = 0)
     {
         if (!shown) return;
+        if (cover != 0 && !CoveredBy(cover)) return;
+        if (cover != 0) Log.D("host", $"back above {Win32.ClassName(cover)}, which came forward over the island");
         Win32.SetWindowPos(Visual, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER);
         Win32.SetWindowPos(Input, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER);
+    }
+
+    /// <summary>Whether <paramref name="h"/> is above the island in the topmost band and overlaps its window.</summary>
+    bool CoveredBy(nint h)
+    {
+        bool above = false;
+        for (nint w = Win32.GetWindow(Visual, 3 /*GW_HWNDPREV: the window above*/); w != 0; w = Win32.GetWindow(w, 3))
+            if (w == h) { above = true; break; }
+        if (!above) return false;
+        if (!Win32.GetWindowRect(h, out var r) || !Win32.GetWindowRect(Visual, out var me)) return true;
+        return r.Left < me.Right && me.Left < r.Right && r.Top < me.Bottom && me.Top < r.Bottom;
     }
 
     // ---- IIslandHost ---------------------------------------------------------
@@ -182,7 +203,7 @@ public sealed unsafe partial class Host : IIslandHost
         if (on && Monitor == null) return;
         shown = on;
         Win32.ShowWindow(Visual, on ? Win32.SW_SHOWNA : Win32.SW_HIDE);
-        Win32.ShowWindow(Input, on && !PassThrough ? Win32.SW_SHOWNA : Win32.SW_HIDE);
+        Win32.ShowWindow(Input, on ? Win32.SW_SHOWNA : Win32.SW_HIDE);
         if (on) Reassert();
         Log.D("host", on ? "shown" : "hidden (no composition work while off)");
         RequestFrame();

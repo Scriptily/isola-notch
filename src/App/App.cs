@@ -582,8 +582,9 @@ public sealed unsafe partial class App
     {
         if (ev == Win32.EVENT_SYSTEM_FOREGROUND)
         {
-            // something else came forward: if it is topmost too, step back in front of it
-            if (cfg.KeepOnTop && hwnd != host.Input) host.Reassert();
+            // something else came forward: only if it went above the island (a topmost window over it), step back in
+            // front of it; otherwise the island's windows are left exactly as they are
+            if (cfg.KeepOnTop && hwnd != host.Input) host.Reassert(hwnd);
             UpdateHotkeys();
             UpdateRawInput();
             CheckLayout();
