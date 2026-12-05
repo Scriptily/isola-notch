@@ -57,6 +57,7 @@ public static class Program
         // the real counter left running: each drawing program's frames a second, every two seconds, as the strip reads it
         if (args.Length >= 1 && args[0] == "--frames-watch")
         {
+            Services.FrameCounter.Session = "Isola Frames Watch";
             int secs = args.Length > 1 ? int.Parse(args[1]) : 60;
             if (!Services.FrameCounter.Start()) { Console.WriteLine("couldn't start"); return 1; }
             var me = System.Diagnostics.Process.GetCurrentProcess();
@@ -67,6 +68,14 @@ public static class Program
                     .Select(r => { string n; try { n = System.Diagnostics.Process.GetProcessById((int)r.pid).ProcessName; } catch { n = "?"; } return $"{n} {r.rate:0}"; });
                 me.Refresh();
                 Console.WriteLine($"{DateTime.Now:HH:mm:ss} cpu {me.TotalProcessorTime.TotalSeconds:0.00}s  " + string.Join(", ", rows));
+                // a game's breakdown: each swap chain, and each kernel frame event, on its own
+                if (args.Length > 2)
+                    foreach (var pid in Services.FrameCounter.Tally.Peek().Keys)
+                    {
+                        string n; try { n = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { continue; }
+                        if (!n.Contains(args[2], StringComparison.OrdinalIgnoreCase)) continue;
+                        Console.WriteLine("    " + string.Join(", ", Services.FrameCounter.Tally.Chains(pid).Select(c => ((c.chain & Services.FrameTally.Kernel) != 0 ? $"kernel#{c.chain & 0xffff}" : $"chain {c.chain:x}") + $"={c.frames}")));
+                    }
             }
             Services.FrameCounter.Stop();
             return 0;
@@ -88,13 +97,14 @@ public static class Program
         // the same, over and over for one program: its busiest frame-ish events every few seconds (to line up with a game's own counter while it's played)
         if (args.Length >= 2 && args[0] == "--frames-kernel-watch")
         {
+            Services.FrameCounter.Session = "Isola Frames Probe";
             int rounds = args.Length > 2 ? int.Parse(args[2]) : 20;
             for (int r = 0; r < rounds; r++)
             {
                 var counts = Services.FrameCounter.Probe(3, 0x8000001UL);
                 if (counts == null) { Console.WriteLine("couldn't start (not allowed?)"); return 1; }
-                var mine = counts.Where(c => { try { return System.Diagnostics.Process.GetProcessById((int)c.Key.pid).ProcessName.Equals(args[1], StringComparison.OrdinalIgnoreCase); } catch { return false; } });
-                Console.WriteLine($"{DateTime.Now:HH:mm:ss} " + string.Join(", ", mine.OrderByDescending(x => x.Value).Take(12).Select(x => $"{x.Key.provider}#{x.Key.id}={x.Value / 3.0:0.#}")));
+                var mine = counts.Where(c => { try { return System.Diagnostics.Process.GetProcessById((int)c.Key.pid).ProcessName.Contains(args[1], StringComparison.OrdinalIgnoreCase); } catch { return false; } });
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss} " + string.Join(", ", mine.Where(x => x.Key.provider != "dxgkrnl" || Services.FrameCounter.KernelFrames.Contains(x.Key.id)).OrderBy(x => x.Key.provider).ThenBy(x => x.Key.id).Select(x => $"{x.Key.provider}#{x.Key.id}={x.Value / 3.0:0.#}")));
             }
             return 0;
         }

@@ -618,6 +618,9 @@ public sealed unsafe partial class App
             island.RequestFullscreen(on, what);
         }
         LookForGame();
+        // a game switching to borderless or fullscreen re-creates or re-places its window, often in the topmost band,
+        // without coming forward (no event for it): over the island's screen, the strip goes back above it
+        if (on && cfg.KeepOnTop && island.StripOn) host.Reassert(fs);
         // a game or a video fullscreen on any screen counts as being focused (notices can wait for it)
         // (a recording looks at its own screen only: a video fullscreen on another screen held its notices)
         island.SetAnyFullscreen(on || (!Showcasing && displays.Monitors.Any(m => fullscreen.FullscreenOn(m.Bounds) != 0)));

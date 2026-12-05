@@ -17,7 +17,8 @@ namespace Isola.Services;
 /// </summary>
 public static unsafe partial class FrameCounter
 {
-    const string Session = "Isola Frames";
+    // the test runner's probes use their own, so they run beside a running island without stopping its count
+    internal static string Session = "Isola Frames";
     static readonly Guid Dxgi = new("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9"), D3D9 = new("783ACA0A-790E-4D7F-8451-AA850511C6B9"),
         DxgKrnl = new("802EC45A-1E99-4B83-9920-87C98277BA9D");
     const ushort DxgiPresentStart = 42, D3D9PresentStart = 1;
@@ -326,6 +327,16 @@ public sealed class FrameTally
             }
             if (double.IsNaN(best)) best = kernel;
             return double.IsNaN(best) ? 0 : best;
+        }
+    }
+
+    /// <summary>A program's swap chains (and kernel events) with each one's frames in its last second (the probe).</summary>
+    public List<(ulong chain, int frames)> Chains(uint pid)
+    {
+        lock (frames)
+        {
+            if (!frames.TryGetValue(pid, out var chains)) return new();
+            return chains.Where(c => c.Value.Count > 0).Select(c => (c.Key, c.Value.Count(t => t > c.Value.Last() - freq))).ToList();
         }
     }
 
