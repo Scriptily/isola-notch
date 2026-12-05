@@ -162,6 +162,25 @@ public static partial class Scenarios
         True(double.IsNaN(FrameCounter.Running ? 0 : FrameCounter.Rate(7)), "not counting: unknown, so the strip has no FPS column");
     }
 
+    [Scenario("an OpenGL or Vulkan game is counted from the kernel's frame events; a DirectX game keeps its own count; one frame's two kernel events count once")]
+    public static void KernelFramesCounted()
+    {
+        long f = 1_000_000;
+        var t = new FrameTally();
+        // Minecraft on Java (OpenGL) at 138: each frame is copied into its window and handed to the desktop, two events
+        for (int i = 0; i < 138; i++)
+        {
+            t.Add(11, FrameTally.Kernel | 166, i * f / 138);
+            t.Add(11, FrameTally.Kernel | 215, i * f / 138 + 50);
+        }
+        Eq(138.0, t.Rate(11, f, f), "138, not 276: one frame's copy and hand-over are one frame");
+        // a DirectX game at 140 with a launcher's swap chain at 20: the kernel sees both (160), its own count says 140
+        for (int i = 0; i < 140; i++) { t.Add(12, 0xA, i * f / 140); t.Add(12, FrameTally.Kernel | 215, i * f / 140 + 10); }
+        for (int i = 0; i < 20; i++) { t.Add(12, 0xB, i * f / 20); t.Add(12, FrameTally.Kernel | 215, i * f / 20 + 20); }
+        Eq(140.0, t.Rate(12, f, f), "a DirectX game's own count, not the kernel's sum of its swap chains");
+        True(FrameCounter.KernelFrames.Contains((ushort)166) && FrameCounter.KernelFrames.Contains((ushort)215), "the copy and hand-over events are watched");
+    }
+
     [Scenario("over a game the song, timer or download stacks under the strip; a new song changes it in place, no popup over the game")]
     public static void StripStacks()
     {

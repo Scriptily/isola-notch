@@ -159,7 +159,8 @@ like, moves to whichever screen the game is on and comes back after.
 
 With your permission once (an administrator's OK, the same one the Xbox Game
 Bar's counter asks for), it counts the game's frames from the frame events
-Windows itself records for DirectX games.
+Windows itself records: DirectX's for DirectX games, and the graphics kernel's
+for OpenGL and Vulkan games such as Minecraft: Java Edition.
 
 The strip is a separate small window. Nothing is injected into the game, so
 anti-cheat and the NVIDIA, Steam or Ubisoft overlays aren't touched. It takes

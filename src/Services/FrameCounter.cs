@@ -6,8 +6,9 @@ namespace Isola.Services;
 /// <summary>
 /// Counts each program's frames from the events Windows records as it shows them (DXGI's and Direct3D 9's
 /// "present" events, the ones PresentMon and the Xbox Game Bar count). Nothing is injected into the game and
-/// nothing hooks it: anti-cheat sees no difference. Most DirectX games are covered; Vulkan and OpenGL games that
-/// don't present through DXGI aren't.
+/// nothing hooks it: anti-cheat sees no difference. Games that don't draw through DirectX (OpenGL, like Minecraft on
+/// Java, and Vulkan) are counted from the graphics kernel's own record of each frame it puts up (a copy into the
+/// window, a flip, a frame handed to the desktop), which every program's frames pass through.
 ///
 /// Reading those events needs the account to be in Windows' "Performance Log Users" group (or Isola to run as
 /// administrator, which it doesn't). <see cref="Allow"/> adds it once, after one administrator prompt, the same
@@ -17,8 +18,16 @@ namespace Isola.Services;
 public static unsafe partial class FrameCounter
 {
     const string Session = "Isola Frames";
-    static readonly Guid Dxgi = new("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9"), D3D9 = new("783ACA0A-790E-4D7F-8451-AA850511C6B9");
+    static readonly Guid Dxgi = new("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9"), D3D9 = new("783ACA0A-790E-4D7F-8451-AA850511C6B9"),
+        DxgKrnl = new("802EC45A-1E99-4B83-9920-87C98277BA9D");
     const ushort DxgiPresentStart = 42, D3D9PresentStart = 1;
+    /// <summary>
+    /// The graphics kernel's frame events: Blit_Info (a frame copied into its window), Flip_Info (flipped onto the
+    /// screen), PresentHistoryDetailed_Start (handed to the desktop to compose) and FlipMultiPlaneOverlay_Info. One
+    /// frame can log two of them (a copy and its hand-over), so each is counted on its own and the busiest wins.
+    /// </summary>
+    internal static readonly ushort[] KernelFrames = { 166, 168, 215, 252 };
+    const ulong KernelKeywords = 0x8000001;   // Base | Present
 
     static ulong session, trace = ulong.MaxValue;
     static Thread reader;
@@ -30,6 +39,27 @@ public static unsafe partial class FrameCounter
     internal static readonly FrameTally Tally = new();
 
     /// <summary>Starts counting (once a game is in front). False when not allowed or it failed; never throws.</summary>
+    /// <summary>
+    /// The graphics kernel's events, for finding which mark a frame for games that don't draw through DirectX (OpenGL,
+    /// Vulkan): every event of DXGI, Direct3D 9 and the kernel counted by program and number for a few seconds.
+    /// Development only (the test runner's --frames-kernel-probe).
+    /// </summary>
+    public static Dictionary<(uint pid, string provider, ushort id), int> Probe(double seconds, ulong kernelKeywords)
+    {
+        probeCounts = new();
+        probeKeywords = kernelKeywords;
+        try
+        {
+            if (!Start()) return null;
+            Thread.Sleep(TimeSpan.FromSeconds(seconds));
+            Stop();
+            return probeCounts;
+        }
+        finally { probeCounts = null; }
+    }
+    static Dictionary<(uint, string, ushort), int> probeCounts;
+    static ulong probeKeywords;
+
     public static bool Start()
     {
         if (Running) return true;
@@ -45,8 +75,17 @@ public static unsafe partial class FrameCounter
             if (r != 0) { Log.W("frames", $"couldn't start counting frames ({r})"); return false; }
             Denied = false;
             session = h;
-            Enable(Dxgi, DxgiPresentStart);
-            Enable(D3D9, D3D9PresentStart);
+            if (probeCounts != null)
+            {
+                foreach (var pv in new[] { Dxgi, D3D9 }) { var g = pv; EnableTraceEx2(session, &g, 1, 5, 0, 0, 0, null); }
+                var k = DxgKrnl; EnableTraceEx2(session, &k, 1, 5, probeKeywords, 0, 0, null);
+            }
+            else
+            {
+                Enable(Dxgi, 0, DxgiPresentStart);
+                Enable(D3D9, 0, D3D9PresentStart);
+                Enable(DxgKrnl, KernelKeywords, KernelFrames);
+            }
             var lf = stackalloc byte[448];
             fixed (char* name = Session)
             {
@@ -111,20 +150,23 @@ public static unsafe partial class FrameCounter
         *(uint*)(p + 116) = 120;               // LoggerNameOffset
     }
 
-    /// <summary>Turns a provider on for just its present event (filtered by Windows, so the rest cost nothing).</summary>
-    static void Enable(Guid provider, ushort eventId)
+    /// <summary>Turns a provider on for just its frame events (filtered by Windows, so the rest cost nothing).</summary>
+    static void Enable(Guid provider, ulong keywords, params ushort[] eventIds)
     {
-        byte* ids = stackalloc byte[8];
-        ids[0] = 1; ids[1] = 0; *(ushort*)(ids + 2) = 1; *(ushort*)(ids + 4) = eventId;   // EVENT_FILTER_EVENT_ID: in, one id
+        int n = eventIds.Length, size = 4 + 2 * n;
+        byte* ids = stackalloc byte[size];
+        ids[0] = 1; ids[1] = 0; *(ushort*)(ids + 2) = (ushort)n;                           // EVENT_FILTER_EVENT_ID: in, n ids
+        for (int i = 0; i < n; i++) *(ushort*)(ids + 4 + 2 * i) = eventIds[i];
         byte* desc = stackalloc byte[16];
-        *(ulong*)desc = (ulong)ids; *(uint*)(desc + 8) = 6; *(uint*)(desc + 12) = 0x80000200;   // EVENT_FILTER_TYPE_EVENT_ID
+        *(ulong*)desc = (ulong)ids; *(uint*)(desc + 8) = (uint)size; *(uint*)(desc + 12) = 0x80000200;   // EVENT_FILTER_TYPE_EVENT_ID
         byte* par = stackalloc byte[48];
         new Span<byte>(par, 48).Clear();
         *(uint*)par = 2;                        // ENABLE_TRACE_PARAMETERS_VERSION_2
         *(byte**)(par + 32) = desc; *(uint*)(par + 40) = 1;
-        uint r = EnableTraceEx2(session, &provider, 1, 4, 0, 0, 0, par);
-        // an older Windows without the filter: every event of the provider, counted the same way
-        if (r != 0) EnableTraceEx2(session, &provider, 1, 4, 0, 0, 0, null);
+        uint r = EnableTraceEx2(session, &provider, 1, 4, keywords, 0, 0, par);
+        // an older Windows without the filter: DXGI and Direct3D 9 send little else, counted the same way; the
+        // kernel sends thousands of other events a second, so it's left off there (OpenGL and Vulkan go uncounted)
+        if (r != 0 && provider != DxgKrnl) EnableTraceEx2(session, &provider, 1, 4, keywords, 0, 0, null);
     }
 
     [UnmanagedCallersOnly]
@@ -135,6 +177,17 @@ public static unsafe partial class FrameCounter
         long ts = *(long*)(e + 16);                // when it happened (the performance counter), not when it arrived
         ushort id = *(ushort*)(e + 40);
         var provider = *(Guid*)(e + 24);
+        if (probeCounts is { } pc)
+        {
+            string name = provider == Dxgi ? "dxgi" : provider == D3D9 ? "d3d9" : provider == DxgKrnl ? "dxgkrnl" : provider.ToString()[..8];
+            lock (pc) pc[(pid, name, id)] = pc.GetValueOrDefault((pid, name, id)) + 1;
+            return;
+        }
+        if (provider == DxgKrnl)
+        {
+            if (pid > 4 && Array.IndexOf(KernelFrames, id) >= 0) Tally.Add(pid, FrameTally.Kernel | id, ts);
+            return;
+        }
         bool dxgi = id == DxgiPresentStart && provider == Dxgi, d3d9 = id == D3D9PresentStart && provider == D3D9;
         if (!dxgi && !d3d9) return;
         // the swap chain it was for, and its flags: a "test" present (is the window visible?) draws nothing
@@ -225,10 +278,14 @@ public static unsafe partial class FrameCounter
 /// Each program's frames by when they happened (the event's own time, not when it arrived: Windows hands events
 /// over about once a second, in batches, so counting arrivals swung between none and two seconds' worth: 80 to 300
 /// for a game held at 140). A program drawing to more than one swap chain (a launcher's, an overlay's) is measured by
-/// its busiest one.
+/// its busiest one. The graphics kernel's frame events count only for a program with no DirectX ones (an OpenGL or
+/// Vulkan game): a DirectX game's kernel events would add its other swap chains' frames to the game's.
 /// </summary>
 public sealed class FrameTally
 {
+    /// <summary>Marks a "swap chain" that is one of the kernel's frame events (DXGI's are addresses, far below it).</summary>
+    public const ulong Kernel = 1UL << 63;
+
     readonly Dictionary<uint, Dictionary<ulong, Queue<long>>> frames = new();
     long freq = System.Diagnostics.Stopwatch.Frequency;
 
@@ -255,7 +312,7 @@ public sealed class FrameTally
         lock (frames)
         {
             if (!frames.TryGetValue(pid, out var chains) || chains.Count == 0) return double.NaN;
-            double best = double.NaN;
+            double best = double.NaN, kernel = double.NaN;
             foreach (var (chain, q) in chains.ToList())
             {
                 if (q.Count == 0) { chains.Remove(chain); continue; }
@@ -264,8 +321,10 @@ public sealed class FrameTally
                 long from = last - frequency;
                 int n = q.Count(t => t > from);
                 double rate = n;                       // frames in the second up to its newest one
-                if (double.IsNaN(best) || rate > best) best = rate;
+                if ((chain & Kernel) != 0) { if (double.IsNaN(kernel) || rate > kernel) kernel = rate; }
+                else if (double.IsNaN(best) || rate > best) best = rate;
             }
+            if (double.IsNaN(best)) best = kernel;
             return double.IsNaN(best) ? 0 : best;
         }
     }

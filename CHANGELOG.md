@@ -56,10 +56,12 @@ release notes.
   game is on its screen, in front or not. A temperature or frame count the
   sensors miss for a moment shows a dash, so the strip keeps its width. Settings is fully opaque while a game runs, so it doesn't make
   Windows blend it over the game on every frame.
-- Frames a second are counted from the frame events Windows records for
-  DirectX games, by when each frame happened, so a game held at 140 reads 140.
-  Games that draw with OpenGL or Vulkan (Minecraft: Java Edition) have no FPS
-  column, rather than a dash. In exclusive fullscreen (Minecraft's F11)
+- Frames a second are counted from the frame events Windows records, by when
+  each frame happened, so a game held at 140 reads 140. DirectX games are
+  counted from DirectX's events. OpenGL and Vulkan games (Minecraft: Java
+  Edition) are counted from the graphics kernel's record of each frame it puts
+  up, used only for a game with no DirectX frames, so a DirectX game's other
+  windows never add to its count. In exclusive fullscreen (Minecraft's F11)
   Windows draws nothing over a game, the strip included: borderless or
   windowed shows it.
   The same events PresentMon and the Xbox Game Bar read. Windows lets an
