@@ -260,4 +260,16 @@ public static partial class Scenarios
         isl.Cfg.StripStacked = false;
         True(!isl.CanShowAlerts, "the pill under the strip off: it can't");
     }
+
+    [Scenario("clicking into a game, the glow goes at once: no frames of it fading over the game")]
+    public static void GlowOffInGame()
+    {
+        var (isl, host, clock) = NewIsland(new Config { Glow = true });
+        isl.Svc.Perf = new PerfService(new FakePerf());
+        clock.Advance(2, isl);
+        True(isl.GlowNow > 0.1, $"the glow, at rest ({isl.GlowNow:0.00})");
+        isl.SetStrip(true, true, "Some Game");
+        clock.Advance(1 / 60.0, isl);
+        True(isl.GlowNow < 0.001, $"gone at once in the game ({isl.GlowNow:0.000})");
+    }
 }

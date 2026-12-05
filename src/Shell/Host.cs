@@ -156,6 +156,9 @@ public sealed unsafe partial class Host : IIslandHost
     public void Reassert(nint cover = 0)
     {
         if (!shown) return;
+        // Windows' own passing overlays (Alt+Tab's switcher, Task View) cover the island for a moment and go: being
+        // put back above them did nothing but move the island's windows over a game again
+        if (cover != 0 && Win32.ClassName(cover) is "XamlExplorerHostIslandWindow" or "MultitaskingViewFrame" or "TaskSwitcherWnd" or "ForegroundStaging" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return;
         if (cover != 0 && !CoveredBy(cover)) return;
         if (cover != 0) Log.D("host", $"back above {Win32.ClassName(cover)}, which came forward over the island");
         Win32.SetWindowPos(Visual, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER);

@@ -315,6 +315,9 @@ public sealed partial class Island : ITouchTarget
         Host.RequestFrame();
     }
 
+    /// <summary>How strong the glow is right now (tests).</summary>
+    internal double GlowNow => glowAmt.Value;
+
     double GlowTarget()
     {
         if (!Cfg.Glow || Mode is Mode.Hidden or Mode.Off) return 0;
@@ -437,6 +440,7 @@ public sealed partial class Island : ITouchTarget
         if (StripOn == on && StripInGame == inGame && StripGame == (game ?? "")) return;
         bool enteringGame = on && inGame && !StripInGame;
         StripOn = on; StripInGame = on && inGame; StripGame = game ?? "";
+        if (enteringGame) { glowAmt.Snap(0); reactive.Snap(0); }
         Log.I("island", on ? $"performance strip on{(inGame ? $" for {StripGame}" : "")}" : "performance strip off");
         if (on && StackUnder && Mode is Mode.Alert or Mode.Hud)
         {
@@ -1731,17 +1735,15 @@ public sealed partial class Island : ITouchTarget
     {
         bool m = false;
         stepWhy = null;
-        m |= W.Step(dt); m |= H.Step(dt); m |= R.Step(dt); m |= Y.Step(dt);
-        if (m) stepWhy = "shape";
-        m |= styleT.Step(dt); m |= presence.Step(dt); m |= indicator.Step(dt); m |= glowAmt.Step(dt);
-        m |= squish.Step(dt); m |= lean.Step(dt); m |= pull.Step(dt);
-        reactive.To(ReactiveShowing() ? 1 : 0); m |= reactive.Step(dt);
-        if (Clock.Now >= incomingAt) m |= xfade.Step(dt); else m = true;
-        m |= prevFade.Step(dt);
+        void S(Spring sp, string name) { if (sp.Step(dt)) { m = true; stepWhy ??= name; } }
+        S(W, "W"); S(H, "H"); S(R, "R"); S(Y, "Y");
+        S(styleT, "style"); S(presence, "presence"); S(indicator, "indicator"); S(glowAmt, "glow");
+        S(squish, "squish"); S(lean, "lean"); S(pull, "pull");
+        reactive.To(ReactiveShowing() ? 1 : 0); S(reactive, "reactive");
+        if (Clock.Now >= incomingAt) S(xfade, "xfade"); else { m = true; stepWhy ??= "incoming"; }
+        S(prevFade, "prevFade");
         if (prevPage != null && prevFade.Settled && prevFade.Value <= 0.001) prevPage = null;
-        if (m && stepWhy == null) stepWhy = "springs";
         if (Ux.Step(dt)) { m = true; stepWhy ??= "ux:" + Ux.MovingKeys(); }
-        if (m && stepWhy == null) stepWhy = Clock.Now < incomingAt ? "incoming" : "fades";
         bool before = m;
         // glow colors drift toward their targets
         float k = 1 - (float)Math.Exp(-dt * 5);
@@ -1858,7 +1860,7 @@ public sealed partial class Island : ITouchTarget
             {
                 // depth: a soft shadow once the island is large enough to float over content
                 float shadowAmt = Ease.Clamp01((box.H - 60) / 80) is var sa ? (float)sa : 0;
-                if (shadowAmt > 0.01f)
+                if (shadowAmt > 0.01f && !StripInGame)
                     c.DropShadow(16, new Color4(0, 0, 0, 0.55f * shadowAmt * vis), 6, () => c.C.FillGeometry(pill, c.Brush(Col.Black)));
                 // the body: pure black, so on the OLED it is simply pixels switched off
                 if (notch < 0.999f) { c.Push(null, (1 - notch) * vis); c.C.FillGeometry(pill, c.Brush(Col.Black)); c.Pop(); }
