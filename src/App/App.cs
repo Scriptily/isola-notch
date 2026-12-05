@@ -684,7 +684,6 @@ public sealed unsafe partial class App
     /// <summary>The strip's key: true shows it anywhere, false hides it for this game; null follows the setting.</summary>
     bool? stripByKey;
     uint stripKeyGame;
-    long moveBack;
 
     /// <summary>The screen a window is on, as one of the screens Isola knows.</summary>
     Isola.Shell.Monitor MonitorOf(nint hwnd)
@@ -717,55 +716,53 @@ public sealed unsafe partial class App
         double fps = pid != 0 && FrameCounter.Running ? FrameCounter.Rate(pid) : double.NaN;
         games.Look(pid, path, fs, svc.Perf.Now?.GpuByPid, fps, p => Win32.ProcessPath(p) != null, clock.Now);
         uint game = games.Front;
-        // the key's choice lasts for the game it was pressed in (or, pressed outside one, until pressed again)
-        if (stripByKey == false && game != stripKeyGame) stripByKey = null;
+        // the key's choice lasts for the game it was pressed in, until it closes (pressed outside a game, until it's
+        // pressed again); it showed the strip everywhere after the game had closed
+        if (stripKeyGame != 0 && !games.Known.Contains(stripKeyGame)) { stripByKey = null; stripKeyGame = 0; }
         var gameScreen = game != 0 ? MonitorOf(fg) : null;
         bool here = game != 0 && SameScreen(gameScreen, displays.Laptop);
         bool inGame = game != 0 && (here || cfg.StripFollowsGame);
-        bool on = stripByKey ?? (cfg.GameStrip && inGame);
-        // following the game: the island goes to its screen first, then becomes the strip there; going back, it stops
-        // being the strip where it is, then comes home a moment later (each screen sees a transition, not a jump)
+        bool on = StripWanted(stripByKey, stripKeyGame, game, inGame, cfg.GameStrip);
+        // following the game: the island slides off its screen and down onto the game's, as the strip; going back,
+        // it slides off there and down on its own screen (it jumped, showing the notch for a moment on the way)
         var home = displays.Laptop;
-        if (on && inGame && !here && gameScreen != null)
+        var wantScreen = on && inGame && !here && gameScreen != null ? gameScreen : home;
+        if (wantScreen != null && !SameScreen(host.Monitor, wantScreen) && !island.Traveling)
         {
-            Ui.Cancel(ref moveBack);
-            if (!SameScreen(host.Monitor, gameScreen)) { Log.I("perf", $"the strip follows {games.Name} to {gameScreen.GdiName}"); host.Place(gameScreen, cfg.Scale); }
+            if (!SameScreen(wantScreen, home)) Log.I("perf", $"the strip follows {games.Name} to {wantScreen.GdiName}");
+            var to = wantScreen;
+            island.Travel(() => { host.Place(to, cfg.Scale); EvaluateFullscreen("the island moved"); });
         }
-        else if (home != null && !SameScreen(host.Monitor, home) && moveBack == 0)
-            moveBack = Ui.After(0.4, () => { moveBack = 0; if (!island.StripInGame && displays.Laptop is { } h) { host.Place(h, cfg.Scale); EvaluateFullscreen("strip came home"); } });
         island.SetStrip(on, on && inGame, inGame ? games.Name : "");
+        host.SetPassThrough(island.StripInGame);
         // frames: for the game in front, and for a program being judged (its frame rate tells a game in a window)
         bool count = cfg.GameStrip && (game != 0 || (games.Watching && pid != 0));
         if (count) { if (!FrameCounter.Running && framesTriedFor != (game != 0 ? game : pid)) { framesTriedFor = game != 0 ? game : pid; FrameCounter.Start(); } }
         else { framesTriedFor = 0; if (FrameCounter.Running) FrameCounter.Stop(); }
-        host.ExcludeFromCapture(on && inGame && !cfg.StripInCaptures);
+        // out of screen captures while a game runs (not switched with every look away and back)
+        host.ExcludeFromCapture(cfg.GameStrip && !cfg.StripInCaptures && games.Known.Count > 0);
+        svc.Perf.Counting = FrameCounter.Running && game != 0;
         bool sample = cfg.GameStrip && (on || games.Watching || games.Known.Count > 0) || on;
         if (sample && !svc.Perf.Running) svc.Perf.Start();
         else if (!sample && svc.Perf.Running) svc.Perf.Stop();
         UpdateRawInput();
     }
 
-    /// <summary>The strip's key: shows the strip (anywhere), or hides it (for the game in front).</summary>
+    /// <summary>The strip's key: hides it (or shows it), for the game in front until it closes, or anywhere outside one.</summary>
     void ToggleStrip()
     {
-        if (island.StripOn) { stripByKey = false; stripKeyGame = games.Front; }
-        else stripByKey = true;
+        stripByKey = !island.StripOn; stripKeyGame = games.Front;
         LookForGame();
     }
 
-    double slimSince = double.NaN;
-
     /// <summary>
-    /// The window cut down to the strip once it has settled over a game (its resting size, set once), and back to
-    /// full size for anything else.
+    /// Whether the strip shows: as its key last said (for the game it was pressed in, while that game is in front;
+    /// pressed outside a game, anywhere), otherwise in a game when the setting is on.
     /// </summary>
-    void UpdateSlim(bool moving)
+    internal static bool StripWanted(bool? byKey, uint keyGame, uint front, bool inGame, bool setting)
     {
-        if (!island.StripSettled(moving)) { slimSince = double.NaN; host.SetSlim(null); return; }
-        if (double.IsNaN(slimSince)) slimSince = clock.Now;
-        if (clock.Now - slimSince < 0.3) return;
-        var r = island.RestingBox;
-        host.SetSlim(new Box(r.X - 16, 0, r.W + 32, r.Bottom + 6));   // room for the notch's flared corners
+        bool keyApplies = byKey != null && (keyGame == 0 || keyGame == front);
+        return keyApplies ? byKey.Value : setting && inGame;
     }
 
     /// <summary>The mute key: the microphone muted or back on for every app, with a notice saying which.</summary>
@@ -1270,11 +1267,8 @@ public sealed unsafe partial class App
         host.FrameRequested = false;
         bool moving = island.Step(dt);
         long ft0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        UpdateSlim(moving);
         var ctx = host.Surface.Begin();
         canvas.Begin(ctx);
-        // cut down to the strip: the island draws where it always does, moved into the smaller window
-        if (host.Slim is Box sb) canvas.Transform = System.Numerics.Matrix3x2.CreateTranslation(-sb.X, -sb.Y) * canvas.Transform;
         try { island.Render(canvas); }
         catch (Exception ex) { Log.E("render", "frame failed", ex); }
         // while Settings is moving, the island's frame goes out only if that doesn't wait for the display: two

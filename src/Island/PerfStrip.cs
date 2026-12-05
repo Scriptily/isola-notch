@@ -28,7 +28,8 @@ public static class PerfStrip
         var calls = isl.Svc?.Calls;
         if (isl.Cfg.AppCalls && calls?.Current != null) cols.Add(("mic", 16));
         var s = isl.Svc?.Perf?.Now;
-        if (On("fps") && s != null && !double.IsNaN(s.Fps)) cols.Add(("fps", 58));
+        // kept while frames are being counted, so the strip doesn't widen a second in, when the first count comes
+        if (On("fps") && s != null && (!double.IsNaN(s.Fps) || isl.Svc.Perf.Counting)) cols.Add(("fps", 58));
         bool cpuTemp = On("cputemp") && s != null && !double.IsNaN(s.CpuTemp), gpuTemp = On("gputemp") && s != null && !double.IsNaN(s.GpuTemp);
         if (On("cpu") || cpuTemp) cols.Add(("cpu", 30 + (On("cpu") ? 36 : 0) + (cpuTemp ? 44 : 0)));
         if (On("gpu") || gpuTemp) cols.Add(("gpu", 30 + (On("gpu") ? 36 : 0) + (gpuTemp ? 44 : 0)));
@@ -44,7 +45,7 @@ public static class PerfStrip
     {
         var cols = Columns(isl);
         float w = Pad * 2 + cols.Sum(c => c.w) + Gap * (cols.Count - 1);
-        return Stacked(isl) != null ? Math.Max(w, 340) : w;   // a song under it needs room for its title
+        return w;
     }
 
     /// <summary>What's stacked under the strip: a song or video, a call isn't (its microphone is in the strip), the timer, a download.</summary>
@@ -98,7 +99,7 @@ public static class PerfStrip
                     break;
                 case "fps":
                     Graph(isl, c, col, perf.Fps, 0, Math.Max(60, perf.Fps.Where(v => !double.IsNaN(v)).DefaultIfEmpty(60).Max()), Frames(s.Fps), t);
-                    Cell(c, col, "FPS", $"{Math.Round(s.Fps):0}", Frames(s.Fps), label, t);
+                    Cell(c, col, "FPS", double.IsNaN(s.Fps) ? "–" : $"{Math.Round(s.Fps):0}", double.IsNaN(s.Fps) ? Col.White : Frames(s.Fps), label, t);
                     break;
                 case "cpu":
                 case "gpu":

@@ -97,7 +97,6 @@ public sealed unsafe partial class Host : IIslandHost
     /// <summary>Put the windows at the top center of the laptop panel.</summary>
     public void Place(Monitor m, double islandScale)
     {
-        Slim = null; slimPx = default;
         Monitor = m;
         if (m == null) { SetShown(false); return; }
         Scale = m.Dpi / 96f * (float)islandScale;
@@ -116,41 +115,19 @@ public sealed unsafe partial class Host : IIslandHost
     }
 
     /// <summary>
-    /// The window cut down to just the strip over a game (null: the whole island's room). A game in borderless
-    /// fullscreen goes straight to the screen only while nothing is drawn over it; Windows can keep that going
-    /// (or carry a small window on its own plane) for a window the size of the strip, where a 900 x 560 one,
-    /// even if see-through, makes it blend every frame of the game. The input window goes too: the strip takes no
-    /// clicks, so the game gets them all (a strategy game scrolls at the top edge).
+    /// Over a game the island takes no input: its input window steps out, so every click (a strategy game scrolling
+    /// at the top edge) reaches the game. Its own window stays the size it always is: cutting it down to the strip
+    /// (to let Windows send the game straight to the screen) switched the game between that and being composed each
+    /// time the strip came and went, and with G-Sync the screen flashed black at each switch.
     /// </summary>
-    public Box? Slim { get; private set; }
-    RECT slimPx;
+    public bool PassThrough { get; private set; }
 
-    public void SetSlim(Box? box)
+    public void SetPassThrough(bool on)
     {
-        if (Monitor == null) return;
-        if (box is null && Slim is null) return;
-        int x, y, w, h;
-        if (box is Box s)
-        {
-            x = Left + (int)Math.Floor(s.X * Scale); y = Top + (int)Math.Floor(s.Y * Scale);
-            w = (int)Math.Ceiling(s.W * Scale); h = (int)Math.Ceiling(s.H * Scale);
-            // the box in DIPs as the pixels land, so drawing lines up with the window exactly
-            box = new Box((x - Left) / Scale, (y - Top) / Scale, w / Scale, h / Scale);
-        }
-        else { x = Left; y = Top; w = (int)Math.Ceiling(WindowWidth * Scale); h = (int)Math.Ceiling(WindowHeight * Scale); }
-        // the same pixels as now: nothing to do (comparing the DIP boxes never matched, and the window was resized,
-        // and redrawn, on every frame)
-        var px = new RECT(x, y, x + w, y + h);
-        if (px.Equals(slimPx) && (box is null) == (Slim is null)) return;
-        slimPx = px;
-        Slim = box;
-        placing = true;
-        Win32.SetWindowPos(Visual, Win32.HWND_TOPMOST, x, y, w, h, Win32.SWP_NOACTIVATE);
-        placing = false;
-        Surface.Resize(w, h);
-        if (shown) Win32.ShowWindow(Input, box is null ? Win32.SW_SHOWNA : Win32.SW_HIDE);
-        Log.D("host", box is null ? "the whole island's room again" : $"cut down to the strip: {w}x{h}px");
-        RequestFrame();
+        if (PassThrough == on) return;
+        PassThrough = on;
+        if (shown) Win32.ShowWindow(Input, on ? Win32.SW_HIDE : Win32.SW_SHOWNA);
+        Log.D("host", on ? "takes no input (a game is in front)" : "takes input again");
     }
 
     /// <summary>
@@ -184,7 +161,7 @@ public sealed unsafe partial class Host : IIslandHost
         if (on && Monitor == null) return;
         shown = on;
         Win32.ShowWindow(Visual, on ? Win32.SW_SHOWNA : Win32.SW_HIDE);
-        Win32.ShowWindow(Input, on && Slim is null ? Win32.SW_SHOWNA : Win32.SW_HIDE);
+        Win32.ShowWindow(Input, on && !PassThrough ? Win32.SW_SHOWNA : Win32.SW_HIDE);
         if (on) Reassert();
         Log.D("host", on ? "shown" : "hidden (no composition work while off)");
         RequestFrame();

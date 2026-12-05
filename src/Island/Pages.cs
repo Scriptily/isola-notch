@@ -502,11 +502,31 @@ public sealed class CompactPage : Page
         return null;
     }
 
+    /// <summary>The pill's size for what it shows, as when it's alone (the strip's pill under it uses it too).</summary>
+    public static (float w, float h, float r) SizeFor(string kind) => kind switch
+    {
+        "timer" or "download" => (250, 34, 17),
+        "call" => (270, 34, 17),
+        "update" or "tools" => (270, 34, 17),
+        _ => (318, 34, 17),
+    };
+
+    /// <summary>
+    /// What's on besides the strip (a song, the timer, a download), drawn in its own pill under it exactly as the
+    /// pill would draw it alone: the song's waveform, its pause and end signs, the timer's ring.
+    /// </summary>
+    public void DrawUnder(Island isl, Canvas c, Ux ux, Box a, float t, string under)
+    {
+        double now = isl.Clock.Now;
+        if (under == "media") { if (isl.Svc.Media?.Current is { } m) MediaRow(isl, c, ux, a, t, m, now, true); }
+        else Activity(isl, c, under, a, t, now);
+    }
+
     public override (float, float, float) Size(Island isl) => kind switch
     {
         "timer" or "download" => (250, 34, 17),
         "call" => (270, 34, 17),
-        "perf" => (PerfStrip.Width(isl), PerfStrip.H + (PerfStrip.Stacked(isl) != null ? PerfStrip.RowH : 0), PerfStrip.H / 2),
+        "perf" => (PerfStrip.Width(isl), PerfStrip.H, PerfStrip.H / 2),
         "update" or "tools" => (270, 34, 17),
         _ => (318, 34, 17),
     };
@@ -515,7 +535,13 @@ public sealed class CompactPage : Page
     public override double AmbientInterval(Island isl)
     {
         if (kind is "timer" or "call") return 0.5;
-        if (kind == "perf") return 0;   // drawn when a sample comes (once a second), nothing in between
+        if (kind == "perf")
+        {
+            // the strip itself is drawn when a sample comes (once a second); the pill under it as it would be alone
+            string under = PerfStrip.Stacked(isl);
+            if (under == "media") { var sm = isl.Svc?.Media?.Current; return sm != null && sm.Playing && isl.Cfg.MediaWaveform ? 1 / 30.0 : 0; }
+            return under == "timer" ? 0.5 : under is "download" or "update" or "tools" ? 1 / 30.0 : 0;
+        }
         if (kind is "download" or "update" or "tools") return 1 / 30.0;
         var m = isl.Svc?.Media?.Current;
         return m != null && m.Playing && isl.Cfg.MediaWaveform ? 1 / 30.0 : 0;
@@ -524,19 +550,7 @@ public sealed class CompactPage : Page
     public override void Draw(Island isl, Canvas c, Ux ux, Box a, float t)
     {
         double now = isl.Clock.Now;
-        if (kind == "perf")
-        {
-            PerfStrip.Draw(isl, c, new Box(a.X, a.Y, a.W, PerfStrip.H), t);
-            // what else is going on (a song, a call, the timer), stacked under the strip instead of taking its place
-            if (PerfStrip.Stacked(isl) is string under)
-            {
-                var row = new Box(a.X + 6, a.Y + PerfStrip.H, a.W - 12, PerfStrip.RowH - 4);
-                c.Fill(new Box(a.X + 16, a.Y + PerfStrip.H - 0.5f, a.W - 32, 1), Col.White.A(0.07f * t));
-                if (under == "media" && isl.Svc.Media?.Current is { } sm) MediaRow(isl, c, ux, row, t, sm, now, live: !isl.StripInGame);
-                else Activity(isl, c, under, row, t, now);
-            }
-            return;
-        }
+        if (kind == "perf") { PerfStrip.Draw(isl, c, a, t); return; }
         if (kind != "media") { Activity(isl, c, kind, a, t, now); return; }
         var m = isl.Svc.Media.Current;
         if (m == null) return;

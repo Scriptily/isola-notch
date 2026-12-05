@@ -171,9 +171,8 @@ public static partial class Scenarios
         isl.SetStrip(true, true, "Some Game");
         clock.Advance(1, isl);
         Eq("perf", CompactPage.Pick(isl), "the strip");
-        Eq("media", PerfStrip.Stacked(isl), "the song under it");
-        float stacked = (float)isl.TargetHeight;
-        True(stacked >= PerfStrip.H + PerfStrip.RowH - 0.5, $"a row taller ({stacked:0})");
+        Eq("media", isl.UnderKind, "the song in its own pill under it");
+        True(Math.Abs(isl.TargetHeight - PerfStrip.H) < 0.5, "the strip stays one line; the song's pill is its usual size, under it");
 
         var next = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Next song", Artist = "Sample", Playing = true };
         var old = media.Current; media.Current = next;
@@ -193,6 +192,49 @@ public static partial class Scenarios
         isl.Svc.Timer = new CountdownTimer(clock); isl.Svc.Timer.Start(60);
         isl.SetStrip(true, true, "Some Game");
         Eq("timer", PerfStrip.Stacked(isl), "the timer under the strip");
+    }
+
+    [Scenario("the strip's key: hides or shows it for the game it was pressed in, until that game closes; pressed outside a game, anywhere")]
+    public static void StripKey()
+    {
+        True(App.App.StripWanted(null, 0, 7, true, true), "a game, the setting on: shown");
+        True(!App.App.StripWanted(null, 0, 7, true, false), "the setting off: not");
+        True(!App.App.StripWanted(false, 7, 7, true, true), "hidden by its key in this game");
+        True(App.App.StripWanted(false, 7, 9, true, true), "another game: its own strip");
+        True(App.App.StripWanted(true, 7, 7, true, false), "shown by its key in a game, the setting off");
+        True(!App.App.StripWanted(true, 7, 0, false, false), "that game not in front: not everywhere");
+        True(App.App.StripWanted(true, 0, 0, false, false), "shown by its key outside a game: anywhere");
+    }
+
+    [Scenario("moving to another screen, the island slides up off this one, is placed, and slides down onto the other")]
+    public static void IslandTravels()
+    {
+        var (isl, host, clock) = NewIsland(new Config());
+        clock.Advance(1, isl);
+        bool moved = false;
+        isl.Travel(() => moved = true);
+        clock.Advance(0.15, isl);
+        True(isl.Shape.Bottom < 30, $"sliding up off the screen ({isl.Shape.Bottom:0})");
+        True(!moved, "not moved yet");
+        clock.Advance(0.3, isl);
+        True(moved, "placed on the other screen");
+        clock.Advance(1, isl);
+        True(isl.Shape.Y >= -0.5 && !isl.Traveling, "and down into place");
+    }
+
+    [Scenario("the strip keeps its FPS column from the start while frames are counted, so it doesn't widen a second in")]
+    public static void FpsColumnKept()
+    {
+        var (isl, host, clock) = NewIsland(new Config());
+        var src = new FakePerf { Next = new PerfSample { Cpu = 0.3, Gpu = 0.4, Ram = 0.5 } };
+        isl.Svc.Perf = new PerfService(src); isl.Svc.Perf.Apply(src.Read());
+        float before = PerfStrip.Width(isl);
+        isl.Svc.Perf.Counting = true;
+        float counting = PerfStrip.Width(isl);
+        True(counting > before + 40, "counting, before the first count: the column's there");
+        src.Next = new PerfSample { Cpu = 0.3, Gpu = 0.4, Ram = 0.5, Fps = 140 };
+        isl.Svc.Perf.Apply(src.Read());
+        Eq(counting, PerfStrip.Width(isl), "the first count changes nothing in the width");
     }
 
     [Scenario("the HUD for Caps Lock and the keyboard has the theme's glow; the volume HUD keeps the song's")]

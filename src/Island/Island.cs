@@ -305,7 +305,8 @@ public sealed partial class Island : ITouchTarget
             if (Cfg.ReduceMotion) spec = SpringSpec.Reduced;
             W.To(w, spec); H.To(h, HeightSpec(spec, h - H.Value)); R.To(r, spec);
         }
-        float hiddenY = -(float)(H.Target + PillGap + 14);
+        float hiddenY = -(float)(H.Target + PillGap + 14 + (UnderKind != null ? 40 : 0));
+        if (traveling) shown = false;   // sliding off this screen, to come down on another
         Y.To(shown ? 0 : hiddenY, shown ? (Cfg.ReduceMotion ? SpringSpec.Reduced : new SpringSpec(0.5, 0.74)) : new SpringSpec(0.42, 1.0));
         presence.To(Mode == Mode.Off ? 0 : 1);
         indicator.To(Mode == Mode.Hidden && Cfg.ShowIndicatorWhenHidden ? 1 : 0);
@@ -441,6 +442,47 @@ public sealed partial class Island : ITouchTarget
 
     /// <summary>Recordings: shows the strip as its key would (the app owns when it shows).</summary>
     public Action ShowcaseStrip;
+
+    /// <summary>What's shown in its own pill under the strip (a song, the timer, a download), or null.</summary>
+    public string UnderKind => Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "perf" ? PerfStrip.Stacked(this) : null;
+    string underShown; Box underBox;
+
+    /// <summary>
+    /// The pill under the strip: the song (or the timer, a download) at its usual size, a little below the strip,
+    /// in the notch style or the pill alike. It grows in from 97% as it fades in, and goes the same way.
+    /// </summary>
+    void DrawUnder(Canvas c, Box box, float vis)
+    {
+        string kind = UnderKind;
+        float k = Ux.Anim("under:on", kind != null ? 1 : 0, SpringSpec.Content);
+        if (kind != null) underShown = kind;
+        if (k < 0.01f || underShown == null || vis < 0.01f) { underBox = default; if (k < 0.01f) underShown = null; return; }
+        var (w, h, r) = CompactPage.SizeFor(underShown);
+        var b = new Box(CX - w / 2, box.Bottom + 6 - (1 - k) * 6, w, h).Scale(0.97f + 0.03f * k);
+        underBox = b;
+        c.Push(null, k * vis);
+        c.Fill(b, Col.Black, r);
+        if (styleT.Value < 0.5) c.Stroke(b, Col.White.A(0.08f), r, 1.5f);
+        P.Compact.DrawUnder(this, c, Ux, b, 1, underShown);
+        c.Pop();
+    }
+
+    bool traveling;
+    /// <summary>
+    /// Moves the island to another screen with a slide: up and off this one, then <paramref name="move"/> (the window
+    /// placed there), then down into place, as when it shows again after hiding. It used to jump.
+    /// </summary>
+    public void Travel(Action move)
+    {
+        if (traveling) return;
+        traveling = true; Retarget();
+        Ui.After(Cfg.ReduceMotion ? 0.05 : 0.3, () =>
+        {
+            Ui.Guard("travel", move);
+            traveling = false; Retarget();
+        });
+    }
+    public bool Traveling => traveling;
 
     /// <summary>Where the island rests while something keeps it aside: the strip, if it's up, else nothing.</summary>
     Mode AsideMode => StripOn && LaptopPresent ? Mode.Rest : Mode.Off;
@@ -1565,23 +1607,6 @@ public sealed partial class Island : ITouchTarget
         }
     }
 
-    /// <summary>The strip is on screen over a game and settled (nothing about the island is moving).</summary>
-    public bool StripSettled(bool moving) => StripInGame && !moving && Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "perf";
-
-    /// <summary>
-    /// Where the island comes to rest, in window DIPs: its springs' targets, not where they are now. The window is cut
-    /// down to this once (a box from the moving shape changed on every frame, and the window was resized each time).
-    /// </summary>
-    public Box RestingBox
-    {
-        get
-        {
-            float w = (float)W.Target, h = (float)H.Target;
-            float top = (float)Ease.Lerp(PillGap, 0, styleT.Target) + (float)Y.Target;
-            return new Box(CX - w / 2, top, Math.Max(1, w), Math.Max(1, h));
-        }
-    }
-
     /// <summary>The island's current rectangle in window DIPs.</summary>
     public Box Shape
     {
@@ -1678,6 +1703,7 @@ public sealed partial class Island : ITouchTarget
             if (page != null) DrawPage(c, page, area, t, true);
             c.Pop();
         }
+        DrawUnder(c, box, vis);
         DrawInline(c, box);
         Ux.EndFrame();
         UpdateHitArea(box, r);
@@ -1845,8 +1871,10 @@ public sealed partial class Island : ITouchTarget
             Host.SetHitArea(Box.Centered(CX, 4, 64, 8), 4);
             return;
         }
-        // include the gap above the pill so throwing the cursor to the top edge lands on it
-        var hit = new Box(box.X, 0, box.W, Math.Max(4, box.Bottom));
+        // include the gap above the pill so throwing the cursor to the top edge lands on it (and the pill under
+        // the strip, when there is one)
+        float bottom = underBox.W > 0 ? Math.Max(box.Bottom, underBox.Bottom) : box.Bottom;
+        var hit = new Box(Math.Min(box.X, underBox.W > 0 ? underBox.X : box.X), 0, Math.Max(box.W, underBox.W), Math.Max(4, bottom));
         Host.SetHitArea(hit, r);
     }
 

@@ -45,6 +45,8 @@ public sealed class PerfService
     /// <summary>Frames a second for the game in front, from <see cref="FrameCounter"/> (null: not counted).</summary>
     public Func<double> FramesNow;
     public event Action Sampled;
+    /// <summary>Frames are being counted for the game in front (the strip keeps its FPS column while the first count comes).</summary>
+    public bool Counting;
     public bool Running => timer != 0;
 
     public PerfService(IPerfSource source, bool background = false) { this.source = source; this.background = background; }

@@ -20,8 +20,9 @@ release notes.
   line at the top of the screen: frames a second, CPU and graphics card use
   and temperatures, memory, download and upload speed, and the time, each
   over a faint graph of its last minute. Settings -> Live Activities -> Games
-  chooses what it shows. A song, the timer or a download stacks under it, and
-  a new song changes there instead of popping up over the game.
+  chooses what it shows. A song, the timer or a download sits in its own pill
+  under it, waveform and all, and a new song changes there instead of popping
+  up over the game.
 - Isola tells a game by what it does: running fullscreen with the graphics
   card busy, drawing steady frames in a window, or being a known game (Roblox,
   Minecraft) or in a game library (Steam, Epic, Xbox, Riot) and drawing. A
@@ -30,11 +31,12 @@ release notes.
   return to it.
 - The strip shows on the island's screen. A game on another screen leaves the
   island as it is there, unless "Move the strip to the game's screen" is on.
-  Then the strip goes to the game's screen while you play, and the island
-  comes back after.
-- Over a game the strip takes no clicks, redraws once a second, and its window
-  shrinks to just the strip, so Windows can keep sending the game straight to
-  the screen. Nothing is injected into the game. Screen recordings and
+  Then the island slides over to the game's screen while you play, and slides
+  back after.
+- Over a game the strip takes no clicks and redraws once a second, and its
+  window keeps one size, so the game isn't switched between modes as it comes
+  and goes (with G-Sync that flashed the screen black). Nothing is injected
+  into the game. Screen recordings and
   screenshots leave it out unless you turn that on (a capture card still
   records it). Ctrl+Alt+F shows or hides it anywhere.
 - Frames a second are counted from the frame events Windows records for
