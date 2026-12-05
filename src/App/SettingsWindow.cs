@@ -520,6 +520,17 @@ public sealed unsafe partial class SettingsWindow
         float subH = sub == null ? 0 : Math.Min(2 * SubLineH, canvas.Measure(sub, 11.5f, FontWeight.Normal, textW, true).h);
         float groupH = TitleH + (sub == null ? 0 : 2 + subH);
         var b = L.Row(Math.Max(minH, groupH + 26));
+        Indexed(id, title, sub, b);
+        float top = b.Y + (b.H - groupH) / 2;
+        canvas.Text(title, new Box(b.X + 20, top, textW, TitleH), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
+        if (sub != null) canvas.Text(sub, new Box(b.X + 20, top + TitleH + 2, textW, subH + 2), 11.5f, Col.White.A(0.5f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+        if (help != null) HelpDot(id, b.X + 20 + Math.Min(textW - 10, canvas.Measure(title, 13.5f, FontWeight.Medium).w) + 14, top + TitleH / 2, title, help);
+        return b;
+    }
+
+    /// <summary>A row as the settings search knows it, and lit for a moment when a search led to it.</summary>
+    void Indexed(string id, string title, string sub, Box b)
+    {
         if (collecting != null) collecting.Add(new SettingEntry(indexingSection, id, title, sub ?? "", currentHeader ?? "", b.Y));
         if (id == flashId)
         {
@@ -527,11 +538,52 @@ public sealed unsafe partial class SettingsWindow
             float k = 1 - (float)Math.Clamp((Ui.Clock.Now - flashAt) / 1.8, 0, 1);
             if (k > 0) { canvas.Fill(b, Col.Hex(0x0a84ff).A(0.22f * k), 8); dirty = true; } else flashId = null;
         }
-        float top = b.Y + (b.H - groupH) / 2;
-        canvas.Text(title, new Box(b.X + 20, top, textW, TitleH), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
-        if (sub != null) canvas.Text(sub, new Box(b.X + 20, top + TitleH + 2, textW, subH + 2), 11.5f, Col.White.A(0.5f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
-        if (help != null) HelpDot(id, b.X + 20 + Math.Min(textW - 10, canvas.Measure(title, 13.5f, FontWeight.Medium).w) + 14, top + TitleH / 2, title, help);
-        return b;
+    }
+
+    /// <summary>
+    /// A set of on/off choices that belong together (what the strip shows, which indicators appear), as chips under
+    /// one title instead of a switch row each: nine rows for the strip's numbers were most of the Games group.
+    /// A chip that's on is filled, with a check that comes in with it; the chips wrap to as many lines as they need.
+    /// </summary>
+    void Chips(Layout L, string id, string title, string sub, string find, (string key, string label, bool on, Action<bool> set)[] items)
+    {
+        const float ChipH = 30, Gap = 8, Pad = 20;
+        float inner = L.W - 2 * Pad;
+        var widths = items.Select(i => canvas.Measure(i.label, 12.5f, FontWeight.SemiBold).w + 46).ToArray();
+        // lay the chips out first: the row is as tall as their lines
+        var at = new (float x, int line)[items.Length];
+        float x = 0; int line = 0;
+        for (int i = 0; i < items.Length; i++)
+        {
+            if (x > 0 && x + widths[i] > inner) { line++; x = 0; }
+            at[i] = (x, line); x += widths[i] + Gap;
+        }
+        float chipsH = (line + 1) * ChipH + line * Gap;
+        float subH = sub == null ? 0 : canvas.Measure(sub, 11.5f, FontWeight.Normal, inner, true).h;
+        float head = TitleH + (sub == null ? 0 : 2 + subH);
+        var b = L.Row(16 + head + 12 + chipsH + 16);
+        Indexed(id, title, (sub + " " + find + " " + string.Join(" ", items.Select(i => i.label))).Trim(), b);
+        canvas.Text(title, new Box(b.X + Pad, b.Y + 16, inner, TitleH), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
+        if (sub != null) canvas.Text(sub, new Box(b.X + Pad, b.Y + 16 + TitleH + 2, inner, subH + 2), 11.5f, Col.White.A(0.5f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+        float top = b.Y + 16 + head + 12;
+        for (int i = 0; i < items.Length; i++)
+        {
+            var (key, label, on, set) = items[i];
+            var chip = new Box(b.X + Pad + at[i].x, top + at[i].line * (ChipH + Gap), widths[i], ChipH);
+            string zid = "chip:" + id + ":" + key;
+            // a 30 px chip answers a little beyond its edge
+            ux.Add(zid, chip.Inset(-2, -3), () => { set(!on); Changed(); }, ChipH / 2);
+            float hv = ux.HoverT(zid), pr = ux.PressT(zid);
+            float t = ux.Anim(zid + ":on", on ? 1 : 0, SpringSpec.Snappy);
+            var cb = chip.Scale(1 - 0.03f * pr);
+            canvas.Fill(cb, Col.White.A((0.07f + 0.05f * hv) * (1 - t)), ChipH / 2);
+            if (t > 0.01f) canvas.Fill(cb, Col.Hex(0x0a84ff).A((0.9f + 0.1f * hv) * t), ChipH / 2);
+            else canvas.Stroke(cb, Col.White.A(0.1f), ChipH / 2, 1);
+            // the check grows in from 97% with the fill; off, a hollow ring keeps the same spot so the label never moves
+            canvas.Ring(cb.X + 17, cb.CY, 6.5f, Col.White.A(0.35f * (1 - t)), 1.4f);
+            if (t > 0.01f) { canvas.Push(null, t); canvas.Icon(Glyph.Check, cb.X + 17, cb.CY, 10 * (0.97f + 0.03f * t), Col.White); canvas.Pop(); }
+            canvas.Text(label, new Box(cb.X + 30, cb.Y, cb.W - 38, cb.H), 12.5f, Col.White.A(0.72f + 0.28f * t), FontWeight.SemiBold);
+        }
     }
 
     // ---- "?" help: the details that don't fit as a footnote, in a small popover ----
@@ -602,6 +654,10 @@ public sealed unsafe partial class SettingsWindow
     /// (fading between the two), so what has no effect doesn't look like it does. Use: using (When("id", on)) { rows }
     /// </summary>
     IDisposable When(string id, bool on) => new Gate(this, id, on);
+
+    /// <summary>The hover choice a config is on: off, or the nearest of the three delays (a hand-set 300 ms reads as Quick).</summary>
+    internal static string HoverChoice(Config c) => !c.HoverToExpand ? "off"
+        : new[] { 250, 450, 700 }.OrderBy(d => Math.Abs(d - c.HoverDelayMs)).First().ToString();
 
     sealed class Gate : IDisposable
     {
@@ -722,12 +778,14 @@ public sealed unsafe partial class SettingsWindow
         }
     }
 
-    // a sound choice: the segmented control, and picking (or re-picking) one plays it
-    void Tone(Layout L, string id, string title, string kind, string value, Action<string> set)
+    // a sound choice: the segmented control, Off first, and picking (or re-picking) a sound plays it. Off used to be a
+    // switch row of its own above each picker, so every kind of sound took two rows
+    void Tone(Layout L, string id, string title, string kind, bool on, string value, Action<bool> setOn, Action<string> set)
     {
         var ch = Sounds.Choices(kind);
-        Seg(L, id, title, null, ch.Select(c => c.label).ToArray(), ch.Select(c => c.id).ToArray(), Sounds.Valid(kind, value),
-            v => { set(v); app.PreviewSound(kind, v); });
+        Seg(L, id, title, null, ch.Select(c => c.label).Prepend("Off").ToArray(), ch.Select(c => c.id).Prepend("off").ToArray(),
+            on && value != "off" ? Sounds.Valid(kind, value) : "off",
+            v => { if (v == "off") { setOn(false); return; } setOn(true); set(v); app.PreviewSound(kind, v); });
     }
 
     void Slider(Layout L, string id, string title, string sub, double value, double min, double max, Func<double, string> fmt, Action<double> set, double step = 0, string help = null)
@@ -788,11 +846,12 @@ public sealed unsafe partial class SettingsWindow
         Seg(L, "face", "When idle, show", null, new[] { "Eyes", "Clock", "Nothing" }, new[] { "eyes", "clock", "none" }, work.IdleFace, v => work.IdleFace = v);
         using (When("eyes", work.IdleFace == "eyes"))
             Toggle(L, "eyes", "Eyes follow the pointer", (work.IdleFace == "eyes" ? "They look toward the cursor when it's near" : "When idle shows the eyes"), work.EyesFollowCursor, v => work.EyesFollowCursor = v);
+        Toggle(L, "24h", "24-hour clock", "The idle clock, the strip and times across the island", work.Use24Hour, v => work.Use24Hour = v);
         Slider(L, "scale", "Size", "Scales the whole island on top of Windows' display scaling", work.Scale, 0.8, 1.4, v => $"{v * 100:0}%", v => work.Scale = v, 0.05);
         L.Header("Glow");
-        Toggle(L, "glow", "Colorful rim", "A soft gradient along the island's edge", work.Glow, v => work.Glow = v);
-        using (When("glow1", work.Glow))
-            Slider(L, "glow", "Glow strength", null, work.GlowIntensity, 0, 1, v => $"{v * 100:0}%", v => work.GlowIntensity = v, 0.05);
+        // one slider for the rim, all the way down is off (a switch and a strength slider were two rows for one thing)
+        Slider(L, "glow", "Colorful rim", "A soft gradient along the island's edge", work.Glow ? work.GlowIntensity : 0, 0, 1, v => v <= 0.001 ? "Off" : $"{v * 100:0}%",
+            v => { work.Glow = v > 0.001; if (work.Glow) work.GlowIntensity = v; }, 0.05);
         using (When("glow2", work.Glow))
             Seg(L, "glowc", "Glow colors", "Auto follows the album art of what's playing", new[] { "Auto", "Aurora", "Sunset", "Ocean", "Mono" }, new[] { "auto", "aurora", "sunset", "ocean", "mono" }, work.GlowColors, v => work.GlowColors = v);
         using (When("glow3", work.Glow))
@@ -806,9 +865,9 @@ public sealed unsafe partial class SettingsWindow
     void Behavior(Layout L)
     {
         L.Header("Hover and click");
-        Toggle(L, "hover", "Expand on hover", "Hovering shows controls; clicking opens the full island", work.HoverToExpand, v => work.HoverToExpand = v);
-        using (When("hdelay", work.HoverToExpand))
-            Slider(L, "hdelay", "Hover delay", null, work.HoverDelayMs, 0, 800, v => $"{v:0} ms", v => work.HoverDelayMs = (int)v, 10);
+        // a switch and a millisecond slider became one choice: how soon it peeks, or not at all
+        Seg(L, "hover", "Peek on hover", "Hovering shows controls; clicking opens the full island", new[] { "Off", "Quick", "Normal", "Relaxed" }, new[] { "off", "250", "450", "700" },
+            HoverChoice(work), v => { work.HoverToExpand = v != "off"; if (v != "off") work.HoverDelayMs = int.Parse(v); });
         Slider(L, "cdelay", "Collapse delay", "How long it waits after the pointer leaves", work.CollapseDelayMs, 0, 2000, v => $"{v:0} ms", v => work.CollapseDelayMs = (int)v, 50);
         L.Header("Auto-hide");
         Slider(L, "autohide", "Hide after inactivity", "0 keeps it visible", work.AutoHideMinutes, 0, 30, v => v <= 0 ? "Never" : $"{v:0.#} min", v => work.AutoHideMinutes = v, 0.5);
@@ -821,9 +880,11 @@ public sealed unsafe partial class SettingsWindow
         Seg(L, "showon", "Show the island on", "Built-in follows the laptop panel wherever it is; on a desktop it is the main screen", choices.Select(x => x.label).ToArray(), choices.Select(x => x.value).ToArray(),
             choices.Any(x => x.value == work.ShowOn) ? work.ShowOn : "laptop", v => work.ShowOn = v);
         L.Header("Fullscreen and stacking");
-        Toggle(L, "fs", "Step aside for fullscreen apps", "Only on the island's own screen; fullscreen on another screen doesn't hide it", work.HideInFullscreen, v => work.HideInFullscreen = v);
-        using (When("fsalert", work.HideInFullscreen))
-            Toggle(L, "fsalert", "Still show alerts over fullscreen", "In a game with the performance strip, they come under it instead", work.AlertsOverFullscreen, v => work.AlertsOverFullscreen = v);
+        // two switches, the second only meaning anything with the first on, as one three-way choice
+        Seg(L, "fs", "In fullscreen apps", "Videos and presentations on the island's own screen. A game with the performance strip keeps its strip either way",
+            new[] { "Stay", "Step aside", "Only alerts" }, new[] { "stay", "aside", "alerts" },
+            !work.HideInFullscreen ? "stay" : work.AlertsOverFullscreen ? "alerts" : "aside",
+            v => { work.HideInFullscreen = v != "stay"; work.AlertsOverFullscreen = v == "alerts"; });
         Toggle(L, "top", "Stay on top of other always-on-top windows", null, work.KeepOnTop, v => work.KeepOnTop = v);
         Toggle(L, "start", "Start with Windows", null, work.StartWithWindows, v => work.StartWithWindows = v);
         L.End();
@@ -842,51 +903,50 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Games");
         Toggle(L, "strip", "Performance strip in games", "FPS, CPU, GPU, memory and network in a slim strip while a game is in front. Videos and browsers don't count, and other fullscreen apps still step the island aside",
             work.GameStrip, v => work.GameStrip = v);
+        using (When("stripitems", work.GameStrip))
+            Chips(L, "stripitems", "In the strip", "With none picked, it shows the time", "frames per second, CPU and GPU use and temperature, memory, network speed",
+                new[] { ("fps", "FPS"), ("cpu", "CPU"), ("cputemp", "CPU temp"), ("gpu", "GPU"), ("gputemp", "GPU temp"), ("ram", "Memory"), ("down", "Download"), ("up", "Upload"), ("time", "Time") }
+                .Select(p => (p.Item1, p.Item2, work.StripItems.Contains(p.Item1), (Action<bool>)(v =>
+                {
+                    var l = work.StripItems.Where(x => x != p.Item1).ToList();
+                    if (v) l.Add(p.Item1);
+                    work.StripItems = PerfStrip.Items.Where(l.Contains).ToList();   // always in the strip's own order
+                }))).ToArray());
         using (When("stripgraph", work.GameStrip))
             Toggle(L, "stripgraph", "Graphs in the strip", "The last minute of each number, faintly behind it", work.StripGraphs, v => work.StripGraphs = v);
-        using (When("stripanim", work.GameStrip))
-            Toggle(L, "stripanim", "Smooth transitions over games", "Off, the island changes in a single frame while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",
-                work.AnimateOverGames, v => work.AnimateOverGames = v);
         using (When("stripstack", work.GameStrip))
             Toggle(L, "stripstack", "Show what else is on under the strip", "A song, the timer, or a notification in one line. Off, only the strip shows, and notifications come up as usual",
                 work.StripStacked, v => work.StripStacked = v);
         using (When("stripfollow", work.GameStrip))
             Toggle(L, "stripfollow", "Move the strip to the game's screen", "Off, a game on another screen leaves the island as it is. On, the strip goes to the game's screen while you play, and the island comes back after",
                 work.StripFollowsGame, v => work.StripFollowsGame = v);
-        foreach (var (id, name, sub) in new[] {
-            ("fps", "Frames per second", (string)null), ("cpu", "CPU use", null), ("cputemp", "CPU temperature", "From the computer's thermal sensor, where it has one"),
-            ("gpu", "GPU use", null), ("gputemp", "GPU temperature", null), ("ram", "Memory", null),
-            ("down", "Download speed", null), ("up", "Upload speed", null), ("time", "Time", null) })
-            using (When("si:" + id, work.GameStrip))
-                Toggle(L, "si:" + id, "Show " + name.ToLowerInvariant(), sub, work.StripItems.Contains(id), v =>
-                {
-                    var l = work.StripItems.Where(x => x != id).ToList();
-                    if (v) l.Add(id);
-                    work.StripItems = PerfStrip.Items.Where(l.Contains).ToList();   // always in the strip's own order
-                });
         using (When("stripcap", work.GameStrip))
             Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave the island out while a game is running. A capture card records the screen as it is",
                 work.StripInCaptures, v => work.StripInCaptures = v);
-        using (When("fps", work.GameStrip))
-        {
-            if (!FrameCounter.AllowedNow)
-                Button(L, "fps", "Frames per second", "Windows asks once for an administrator's OK, as the Game Bar's counter does. It applies from your next sign-in", "Allow", () => FrameCounter.Allow());
-            else Button(L, "fps", "Frames per second", FrameCounter.Running ? "Counting in the game in front" : FrameCounter.Denied ? "Allowed. Sign out and back in to start counting" : "Allowed: counted in DirectX games", "Allowed", () => { });
-        }
-        Text(L, "hkstrip", "Show or hide the strip", "In a game or anywhere", work.StripHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.StripHotkey = v.Trim(); }, "Ctrl+Alt+F", false, 200);
+        using (When("stripanim", work.GameStrip))
+            Toggle(L, "stripanim", "Smooth transitions over games", "Off, the island changes in a single frame while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",
+                work.AnimateOverGames, v => work.AnimateOverGames = v);
+        // the frame counter's permission is asked for once; once it's given there's nothing to set, so no row
+        if (!FrameCounter.AllowedNow || FrameCounter.Denied)
+            using (When("fps", work.GameStrip && !FrameCounter.AllowedNow))
+                Button(L, "fps", "Count frames per second", !FrameCounter.AllowedNow ? "Windows asks once for an administrator's OK, as the Game Bar's counter does. It applies from your next sign-in" : "Allowed. Sign out and back in to start counting",
+                    !FrameCounter.AllowedNow ? "Allow" : "Allowed", () => { if (!FrameCounter.AllowedNow) FrameCounter.Allow(); });
         L.Header("Devices");
         Toggle(L, "bt", "Bluetooth alerts", "Devices connecting and disconnecting, and the radio turning on or off", work.BluetoothAlerts, v => work.BluetoothAlerts = v);
         Toggle(L, "pods", "AirPods detail", "Left, right and case battery, in-ear and lid", work.AirPods, v => work.AirPods = v);
-        using (When("magic", work.AirPods))
-            Toggle(L, "magic", "Read live AirPods data from MagicPods", svc.AirPods?.MagicPodsFound == true ? "MagicPods found" : "MagicPods not found - using Bluetooth broadcasts", work.UseMagicPods, v => work.UseMagicPods = v);
+        // only where MagicPods is installed: everywhere else the row could only say it wasn't found
+        if (svc.AirPods?.MagicPodsFound == true)
+            using (When("magic", work.AirPods))
+                Toggle(L, "magic", "Read live AirPods data from MagicPods", "Off, Isola reads the AirPods' own Bluetooth broadcasts", work.UseMagicPods, v => work.UseMagicPods = v);
         Toggle(L, "disp", "Display alerts", "When a screen connects or disconnects", work.DisplayAlerts, v => work.DisplayAlerts = v);
         L.Header("System");
         Toggle(L, "bat", "Battery alerts", "Charger connected, unplugged, low and full", work.BatteryAlerts, v => work.BatteryAlerts = v);
         using (When("low", work.BatteryAlerts))
             Slider(L, "low", "Low battery at", null, work.LowBatteryPercent, 5, 50, v => $"{v:0}%", v => work.LowBatteryPercent = (int)v, 1);
-        Toggle(L, "vol", "Volume HUD", null, work.VolumeHud, v => work.VolumeHud = v);
-        Toggle(L, "caps", "Caps Lock HUD", null, work.CapsLockHud, v => work.CapsLockHud = v);
-        Toggle(L, "lay", "Keyboard language HUD", null, work.KeyboardLayoutHud, v => work.KeyboardLayoutHud = v);
+        Chips(L, "huds", "Indicators", "A moment on the island when the volume, Caps Lock or keyboard language changes", "hud", new[] {
+            ("vol", "Volume", work.VolumeHud, (Action<bool>)(v => work.VolumeHud = v)),
+            ("caps", "Caps Lock", work.CapsLockHud, v => work.CapsLockHud = v),
+            ("lay", "Keyboard language", work.KeyboardLayoutHud, v => work.KeyboardLayoutHud = v) });
         L.End();
     }
 
@@ -902,7 +962,8 @@ public sealed unsafe partial class SettingsWindow
                 () => Win32.ShellExecute("ms-settings:notifications"));
         else
             Toggle(L, "winbanners", "Hide Windows' own popups and chime", "Changes each app's Windows notification setting while the island shows them, and puts it back when it stops", work.HideWindowsBanners, v => work.HideWindowsBanners = v);
-        Slider(L, "alertsec", "Keep alerts on screen for", null, work.AlertSeconds, 2, 15, v => $"{v:0} s", v => work.AlertSeconds = (int)v, 1);
+        using (When("alertsec", work.Notifications))
+            Slider(L, "alertsec", "Keep notifications on screen for", null, work.AlertSeconds, 2, 15, v => $"{v:0} s", v => work.AlertSeconds = (int)v, 1);
         using (When("muted", work.Notifications))
             Text(L, "muted", "Don't show these apps", "Comma separated, e.g. Discord, Teams", string.Join(", ", work.NotificationMutedApps), v => work.NotificationMutedApps = v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(), "App names");
         L.End();
@@ -910,7 +971,6 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Calls");
         Toggle(L, "calls", "Phone calls", "Incoming calls from Phone Link, with answer and decline", work.Calls, v => work.Calls = v);
         Toggle(L, "appcalls", "Calls in apps", "Discord, Teams, Zoom or a meeting in your browser: how long it's gone, and the microphone's mute", work.AppCalls, v => work.AppCalls = v);
-        Text(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.MuteHotkey = v.Trim(); }, "Ctrl+Alt+M", false, 200);
         L.End();
         L.Header("Privacy");
         Toggle(L, "devuse", "Show when the camera or microphone is used", "Names the app as it starts and stops. Apps that use them all day only show once in a while",
@@ -932,28 +992,20 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "snd", "Island sounds", Packaging.IsStore ? "Its own chimes and ringtone" : "Its own chimes and ringtone; Windows' chime is off while the island shows notifications", work.Sounds, v => work.Sounds = v);
         using (When("sndvol", work.Sounds))
             Slider(L, "sndvol", "Sound volume", "100% is the level they were tuned at; Windows' volume applies too", work.SoundLevel, 0.5, 1.5, v => $"{v * 100:0}%", v => work.SoundLevel = v, 0.05);
-        using (When("sndnotif", work.Sounds))
-            Toggle(L, "sndnotif", "Chime for notifications", null, work.NotificationSound, v => work.NotificationSound = v);
-        using (When("tone:n", work.Sounds && work.NotificationSound))
-            Tone(L, "tone:n", "Notification sound", Sounds.Notification, work.NotificationTone, v => work.NotificationTone = v);
-        using (When("sndcall", work.Sounds && work.Calls))
-            Toggle(L, "sndcall", "Ringtone for calls", null, work.CallRingtone, v => work.CallRingtone = v);
-        using (When("tone:c", work.Sounds && work.Calls && work.CallRingtone))
-            Tone(L, "tone:c", "Ringtone", Sounds.Call, work.Ringtone, v => work.Ringtone = v);
-        using (When("tone:t", work.Sounds))
-            Tone(L, "tone:t", "Timer sound", Sounds.Timer, work.TimerTone, v => work.TimerTone = v);
-        using (When("snddev", work.Sounds))
-            Toggle(L, "snddev", "Sounds for devices and the charger", "Connecting, disconnecting, plugging in, low battery", work.DeviceSounds, v => work.DeviceSounds = v);
-        using (When("tone:d", work.Sounds && work.DeviceSounds))
-            Tone(L, "tone:d", "Devices connecting", Sounds.Connect, work.DeviceTone, v => work.DeviceTone = v);
-        using (When("tone:g", work.Sounds && work.DeviceSounds))
-            Tone(L, "tone:g", "Charger plugged in", Sounds.Charge, work.ChargeTone, v => work.ChargeTone = v);
-        using (When("tone:l", work.Sounds && work.DeviceSounds))
-            Tone(L, "tone:l", "Low battery", Sounds.Low, work.LowTone, v => work.LowTone = v);
-        using (When("sndnotice", work.Sounds))
-            Toggle(L, "sndnotice", "Sounds for notices", "Fully charged, displays, sound output, updates and downloads", work.NoticeSound, v => work.NoticeSound = v);
-        using (When("tone:i", work.Sounds && work.NoticeSound))
-            Tone(L, "tone:i", "Notice sound", Sounds.Notice, work.NoticeTone, v => work.NoticeTone = v);
+        using (When("tone:n", work.Sounds))
+            Tone(L, "tone:n", "Notifications", Sounds.Notification, work.NotificationSound, work.NotificationTone, v => work.NotificationSound = v, v => work.NotificationTone = v);
+        using (When("tone:c", work.Sounds && work.Calls))
+            Tone(L, "tone:c", "Calls", Sounds.Call, work.CallRingtone, work.Ringtone, v => work.CallRingtone = v, v => work.Ringtone = v);
+        using (When("tone:t", work.Sounds && work.Timer))
+            Tone(L, "tone:t", "Timer ending", Sounds.Timer, work.TimerSound, work.TimerTone, v => work.TimerSound = v, v => work.TimerTone = v);
+        using (When("tone:d", work.Sounds))
+            Tone(L, "tone:d", "Devices connecting", Sounds.Connect, true, work.DeviceTone, v => { if (!v) work.DeviceTone = "off"; }, v => work.DeviceTone = v);
+        using (When("tone:g", work.Sounds))
+            Tone(L, "tone:g", "Charger plugged in", Sounds.Charge, true, work.ChargeTone, v => { if (!v) work.ChargeTone = "off"; }, v => work.ChargeTone = v);
+        using (When("tone:l", work.Sounds))
+            Tone(L, "tone:l", "Low battery", Sounds.Low, true, work.LowTone, v => { if (!v) work.LowTone = "off"; }, v => work.LowTone = v);
+        using (When("tone:i", work.Sounds))
+            Tone(L, "tone:i", "Notices", Sounds.Notice, work.NoticeSound, work.NoticeTone, v => work.NoticeSound = v, v => work.NoticeTone = v);
         L.End();
         L.Note("Picking a sound plays it; pick it again to hear it again.");
         Button(L, "preview", "Preview popups", "Shows one of each kind the island can show, in turn, with its sound", "Preview", () => app.PreviewPopups());
@@ -971,14 +1023,11 @@ public sealed unsafe partial class SettingsWindow
             Text(L, "wxent", "Weather entity (Home Assistant)", "Leave empty for the first weather.* entity", work.WeatherEntity, v => work.WeatherEntity = v, "weather.home");
         using (When("f", work.Weather))
             Toggle(L, "f", "Fahrenheit", null, work.Fahrenheit, v => work.Fahrenheit = v);
-        Toggle(L, "24h", "24-hour clock", null, work.Use24Hour, v => work.Use24Hour = v);
         L.Header("Tools");
         Toggle(L, "notes", "Notes and to-dos", null, work.Notes, v => work.Notes = v);
         Toggle(L, "shelf", "File shelf", "Drop files on the island to park them", work.Shelf, v => work.Shelf = v);
         Toggle(L, "clip", "Clipboard history", "Kept in memory only, never written to disk", work.Clipboard, v => work.Clipboard = v);
-        Toggle(L, "timer", "Timer", "A countdown of any length; also \"timer 10m\" in search", work.Timer, v => work.Timer = v);
-        using (When("tsound", work.Timer))
-            Toggle(L, "tsound", "Ring when a timer ends", "Windows' alarm, until you dismiss it (a minute at most)", work.TimerSound, v => work.TimerSound = v);
+        Toggle(L, "timer", "Timer", "A countdown of any length; also \"timer 10m\" in search. Its sound is under Notifications & Sounds", work.Timer, v => work.Timer = v);
         L.End();
     }
 
@@ -994,7 +1043,10 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Shortcuts");
         Text(L, "hks", "Open search", "e.g. Alt+Space, Ctrl+Shift+Space", work.SearchHotkey, v => { if (Hotkey.TryParse(v, out _, out _)) work.SearchHotkey = v; }, "Alt+Space", false, 200);
         Text(L, "hkt", "Show / hide the island", null, work.ToggleHotkey, v => { if (Hotkey.TryParse(v, out _, out _)) work.ToggleHotkey = v; }, "Ctrl+Alt+I", false, 200);
-        Toggle(L, "release", "Release shortcuts while a game or video is fullscreen", "So the shortcut keys reach the game, on any screen", work.ReleaseHotkeysInFullscreen, v => work.ReleaseHotkeysInFullscreen = v);
+        using (When("hkstrip", work.GameStrip))
+            Text(L, "hkstrip", "Show or hide the strip", "In a game or anywhere", work.StripHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.StripHotkey = v.Trim(); }, "Ctrl+Alt+F", false, 200);
+        Text(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.MuteHotkey = v.Trim(); }, "Ctrl+Alt+M", false, 200);
+        Toggle(L, "release", "Free the first two in fullscreen", "While a game or video is fullscreen on any screen, these keys reach it instead. The strip and microphone shortcuts keep working", work.ReleaseHotkeysInFullscreen, v => work.ReleaseHotkeysInFullscreen = v);
         L.End();
         if (!string.IsNullOrEmpty(app.HotkeyProblem)) L.Note(app.HotkeyProblem, 34);
     }

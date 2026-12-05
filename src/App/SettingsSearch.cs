@@ -48,7 +48,7 @@ public static class SettingsSearch
         (new[] { "clock", "time", "24h", "ampm" }, new[] { "time", "clock" }),
         (new[] { "eyes", "face", "idle" }, new[] { "when idle" }),
         (new[] { "caps", "capslock", "layout", "language" }, new[] { "caps lock", "keyboard language" }),
-        (new[] { "volume", "brightness" }, new[] { "volume hud" }),
+        (new[] { "volume", "hud", "huds", "indicator", "indicators" }, new[] { "indicators" }),
         (new[] { "hover", "peek" }, new[] { "hover" }),
         (new[] { "focus", "dnd", "disturb" }, new[] { "while you're focused", "hold notifications" }),
     });

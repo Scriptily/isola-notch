@@ -11,14 +11,14 @@ public static partial class Scenarios
         new("Colorful rim", "A soft gradient along the island's edge", "Glow", "Appearance", "glow"),
         new("Size", "Scales the whole island on top of Windows' display scaling", "Style", "Appearance", "scale"),
         new("Start with Windows", "", "Fullscreen and stacking", "Behavior", "start"),
-        new("Step aside for fullscreen apps", "Only on the island's own screen", "Fullscreen and stacking", "Behavior", "fs"),
+        new("In fullscreen apps", "Videos and presentations on the island's own screen", "Fullscreen and stacking", "Behavior", "fs"),
         new("Performance strip in games", "FPS, CPU, GPU, memory and network in a slim strip while a game is in front", "Games", "Live Activities", "strip"),
-        new("Frames per second", "Windows asks once for an administrator's OK", "Games", "Live Activities", "fps"),
+        new("In the strip", "Frames per second, CPU and GPU use and temperature, memory, network speed and the time", "Games", "Live Activities", "stripitems"),
         new("Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave the island out", "Games", "Live Activities", "stripcap"),
-        new("Show or hide the strip", "In a game or anywhere", "Games", "Live Activities", "hkstrip"),
+        new("Show or hide the strip", "In a game or anywhere", "Shortcuts", "Search & Keys", "hkstrip"),
         new("Show notifications in the island", "Including iPhone messages through Phone Link", "Windows notifications", "Notifications & Sounds", "notif"),
         new("Calls in apps", "Discord, Teams, Zoom or a meeting in your browser", "Calls", "Notifications & Sounds", "appcalls"),
-        new("Mute the microphone", "In every app at once, in games too", "Calls", "Notifications & Sounds", "hkmute"),
+        new("Mute the microphone", "In every app at once, in games too", "Shortcuts", "Search & Keys", "hkmute"),
         new("Island sounds", "Its own chimes and ringtone", "Sounds", "Notifications & Sounds", "snd"),
         new("Live waveform", "Bars that move with the actual sound", "Media", "Live Activities", "wave"),
         new("Open search", "e.g. Alt+Space", "Shortcuts", "Search & Keys", "hks"),
@@ -29,7 +29,8 @@ public static partial class Scenarios
     [Scenario("settings search: the words people use find the right setting first, typos and all")]
     public static void SettingsFound()
     {
-        Eq("fps", Top("fps"), "fps: the frames a second");
+        Eq("strip", Top("fps"), "fps: the performance strip it's shown in");
+        True(SettingsSearch.Rank("fps", SampleSettings).Take(3).Any(r => r.Tag as string == "stripitems"), "and what the strip shows, close behind");
         Eq("strip", Top("performance overlay"), "an overlay: the strip");
         Eq("hkmute", Top("mute keybind"), "a keybind to mute: the microphone's shortcut");
         Eq("start", Top("startup"), "startup: Start with Windows");

@@ -272,7 +272,9 @@ Notch or floating pill, which tabs show, what pops up and for how long, the
 sounds, the shortcuts, when it hides: it's all in Settings (the gear on the
 dashboard, or the tray icon), and every change applies as you make it. The
 search at the top of Settings (`Ctrl+F`) finds a setting by the words you'd
-use: "fps", "keybind", "startup" or "screenshot", typos too. Click the version
+use: "fps", "keybind", "startup" or "screenshot", typos too. Related choices
+share a row: what the strip shows is a set of chips, each sound picker starts
+with Off, and every shortcut is under Search & Keys. Click the version
 number in About & Logs to see what
 changed in each release. Every option is listed with its default in
 [`isola.config.example.json`](isola.config.example.json).
@@ -434,8 +436,8 @@ Settings -> Notifications -> Hide Windows' own popups.
 It also adds a sign-in task and a Run entry while "Start with Windows" is on.
 The uninstaller removes all of it and restores anything still in the journal.
 
-If you press Allow next to "Frames per second" (Settings -> Live Activities ->
-Games), Windows asks for an administrator's OK and adds your account to its
+If you press Allow next to "Count frames per second" (Settings -> Live
+Activities -> Games), Windows asks for an administrator's OK and adds your account to its
 Performance Log Users group, so Isola can read the frame events Windows
 records (the Xbox Game Bar's counter asks for the same). Isola never changes
 it otherwise, and uninstalling doesn't remove you from the group, since other

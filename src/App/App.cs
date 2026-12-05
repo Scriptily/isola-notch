@@ -620,7 +620,7 @@ public sealed unsafe partial class App
         LookForGame();
         // a game switching to borderless or fullscreen re-creates or re-places its window, often in the topmost band,
         // without coming forward (no event for it): over the island's screen, the strip goes back above it
-        if (on && cfg.KeepOnTop && island.StripOn) host.Reassert(fs);
+        if (on && KeepStripOver(cfg, island.StripOn)) host.Reassert(fs);
         WatchCover(on ? fs : 0);
         // a game or a video fullscreen on any screen counts as being focused (notices can wait for it)
         // (a recording looks at its own screen only: a video fullscreen on another screen held its notices)
@@ -639,7 +639,7 @@ public sealed unsafe partial class App
     void WatchCover(nint fs)
     {
         Ui.Cancel(ref coverTimer);
-        if (fs == 0 || !cfg.KeepOnTop || !island.StripOn) return;
+        if (fs == 0 || !KeepStripOver(cfg, island.StripOn)) return;
         coverTimer = Ui.After(0.1, () =>
         {
             coverTimer = 0;
@@ -1116,8 +1116,15 @@ public sealed unsafe partial class App
         Sounds.Call => c.CallRingtone,
         Sounds.Notification => c.NotificationSound,
         Sounds.Notice => c.NoticeSound,
-        _ => c.DeviceSounds,
+        _ => ToneFor(c, a.Sound) != "off",   // devices and the charger: each kind's picker has its own Off
     };
+
+    /// <summary>
+    /// Whether the strip steps back above a game that covered it. Always, while it's up: "stay on top of other
+    /// always-on-top windows" is about the island and someone's own pinned windows, and with it off the strip went
+    /// behind every borderless game and stayed there.
+    /// </summary>
+    internal static bool KeepStripOver(Config c, bool stripOn) => stripOn;
 
     void SaveConfig()
     {

@@ -640,7 +640,7 @@ public static partial class Scenarios
         Eq(false, Isola.App.App.SoundAllowed(new Config { CallRingtone = false }, Ring("a", "x")), "ringtone off");
         Eq(false, Isola.App.App.SoundAllowed(new Config { TimerSound = false }, Alerts.Timer(60, false, () => { }, () => { }, null)), "timer sound off");
         Eq(false, Isola.App.App.SoundAllowed(c, Alerts.Timer(60, true, () => { }, () => { }, null)), "a timer that ended while closed is quiet");
-        Eq(false, Isola.App.App.SoundAllowed(new Config { DeviceSounds = false }, Alerts.Device("x", "AirPods", 'x', true, -1, null)), "device sounds off");
+        Eq(false, Isola.App.App.SoundAllowed(new Config { DeviceTone = "off" }, Alerts.Device("x", "AirPods", 'x', true, -1, null)), "device sounds off");
     }
 
     [Scenario("apps whose ids hold backslashes (PowerShell's) are found at their nested settings key, not the empty parent")]

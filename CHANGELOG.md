@@ -109,6 +109,26 @@ release notes.
 
 ### Changed
 
+- Settings is 18 rows shorter, with every choice still there:
+  - What the strip shows is one row of chips instead of nine switches, and
+    the indicators (volume, Caps Lock, keyboard language) are one row too.
+  - Each sound picker starts with Off, so a sound and its switch are one row.
+    The three device sounds (connecting, charger, low battery) can each be
+    off on their own, and the timer's sound moved from Widgets to the
+    other sounds.
+  - Peek on hover is one choice: Off, Quick, Normal or Relaxed. It replaces
+    a switch and a millisecond slider.
+  - "In fullscreen apps" is one choice: Stay, Step aside, or Only alerts.
+    It replaces two switches, the second of which only did anything with
+    the first on.
+  - The rim's strength slider turns it off at 0%, replacing its own switch.
+  - All four shortcuts are under Search & Keys.
+  - The frame counter's row only shows while it still needs your OK, and
+    the MagicPods row only where MagicPods is installed.
+  - The 24-hour clock moved to Appearance, since it changes the idle clock
+    and the strip as well as the weather.
+  - The alert time is dimmed with notifications off, since it only times
+    notifications.
 - About & Logs names the apps Isola works with, MagicPods and Everything,
   with links to their websites.
 
@@ -123,6 +143,12 @@ release notes.
   all work as before.
 
 ### Fixed
+
+- With "Stay on top of other always-on-top windows" off, the strip went
+  behind a borderless game and stayed there. It now always goes back above
+  the game; the setting only covers your own pinned windows.
+- Settings had a brightness indicator setting with nothing behind it; it's
+  gone.
 
 - Clicking into or out of a game flashed the screen black with G-Sync. Every
   time any window came to the front, Isola put its windows back on top of

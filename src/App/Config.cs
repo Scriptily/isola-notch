@@ -59,7 +59,6 @@ public sealed class Config
     public bool BatteryAlerts { get; set; } = true;
     public int LowBatteryPercent { get; set; } = 20;
     public bool VolumeHud { get; set; } = true;
-    public bool BrightnessHud { get; set; } = false;       // off by default: screen-dimming tools would trip it on every fade
     public bool CapsLockHud { get; set; } = true;
     public bool KeyboardLayoutHud { get; set; } = true;
     public bool Notifications { get; set; } = false;
@@ -74,12 +73,16 @@ public sealed class Config
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? SoundVolume { get; set; }
     public bool NotificationSound { get; set; } = true;
     public bool CallRingtone { get; set; } = true;
-    public bool DeviceSounds { get; set; } = true;
+    /// <summary>
+    /// The one switch for every device sound before 1.10: read once, and off becomes "off" in each of the three
+    /// pickers (each kind can be off on its own now).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? DeviceSounds { get; set; }
     /// <summary>Which of each kind's sounds (Sounds.Choices).</summary>
     public string NotificationTone { get; set; } = "bloom";
     public string Ringtone { get; set; } = "classic-warm";
     public string TimerTone { get; set; } = "sweep-triple";
-    /// <summary>Connecting and disconnecting (one choice: each sound has a rising and a falling form).</summary>
+    /// <summary>Connecting and disconnecting (one choice: each sound has a rising and a falling form). "off" for none, as for the two below.</summary>
     public string DeviceTone { get; set; } = "bubble";
     public string ChargeTone { get; set; } = "energy";
     public string LowTone { get; set; } = "sink";
@@ -234,9 +237,11 @@ public sealed class Config
         NotificationTone = Services.Sounds.Valid(Services.Sounds.Notification, NotificationTone);
         Ringtone = Services.Sounds.Valid(Services.Sounds.Call, Ringtone);
         TimerTone = Services.Sounds.Valid(Services.Sounds.Timer, TimerTone);
-        DeviceTone = Services.Sounds.Valid(Services.Sounds.Connect, DeviceTone);
-        ChargeTone = Services.Sounds.Valid(Services.Sounds.Charge, ChargeTone);
-        LowTone = Services.Sounds.Valid(Services.Sounds.Low, LowTone);
+        if (DeviceSounds == false) DeviceTone = ChargeTone = LowTone = "off";
+        DeviceSounds = null;
+        DeviceTone = DeviceTone == "off" ? "off" : Services.Sounds.Valid(Services.Sounds.Connect, DeviceTone);
+        ChargeTone = ChargeTone == "off" ? "off" : Services.Sounds.Valid(Services.Sounds.Charge, ChargeTone);
+        LowTone = LowTone == "off" ? "off" : Services.Sounds.Valid(Services.Sounds.Low, LowTone);
         DownloadTo = DownloadTo is "shelf" or "folder" ? DownloadTo : "downloads";
         DownloadFolder = string.IsNullOrWhiteSpace(DownloadFolder) || !Path.IsPathFullyQualified(DownloadFolder) ? "" : DownloadFolder.Trim();
         if (DownloadTo == "folder" && DownloadFolder.Length == 0) DownloadTo = "downloads";
