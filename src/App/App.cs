@@ -685,6 +685,8 @@ public sealed unsafe partial class App
     // ---- the game strip ----------------------------------------------------------------------------------------
 
     readonly GameWatch games = new();
+    /// <summary>Each running game's window, as last seen in front (to know whether it's on the island's screen).</summary>
+    readonly Dictionary<uint, nint> gameWindows = new();
     uint framesTriedFor;
     /// <summary>The strip's key: true shows it anywhere, false hides it for this game; null follows the setting.</summary>
     bool? stripByKey;
@@ -721,6 +723,10 @@ public sealed unsafe partial class App
         double fps = pid != 0 && FrameCounter.Running ? FrameCounter.Rate(pid) : double.NaN;
         games.Look(pid, path, fs, svc.Perf.Now?.GpuByPid, fps, p => Win32.ProcessPath(p) != null, clock.Now);
         uint game = games.Front;
+        if (game != 0) gameWindows[game] = fg;
+        foreach (var gone in gameWindows.Keys.Where(p => !games.Known.Contains(p)).ToList()) gameWindows.Remove(gone);
+        var islandScreen = host.Monitor ?? displays.Laptop;
+        island.GameOnScreen = gameWindows.Values.Any(h => Win32.IsWindow(h) && Win32.IsWindowVisible(h) && !Win32.IsIconic(h) && SameScreen(MonitorOf(h), islandScreen));
         // the key's choice lasts for the game it was pressed in, until it closes (pressed outside a game, until it's
         // pressed again); it showed the strip everywhere after the game had closed
         if (stripKeyGame != 0 && !games.Known.Contains(stripKeyGame)) { stripByKey = null; stripKeyGame = 0; }

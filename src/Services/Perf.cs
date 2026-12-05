@@ -47,6 +47,12 @@ public sealed class PerfService
     public event Action Sampled;
     /// <summary>Frames are being counted for the game in front (the strip keeps its FPS column while the first count comes).</summary>
     public bool Counting;
+    /// <summary>
+    /// A temperature (or the frames) has been read at least once: its column stays from then on. A sensor that skips
+    /// a reading dropped the column and widened the strip again on the next, an animation over the game every few
+    /// seconds.
+    /// </summary>
+    public bool SeenCpuTemp, SeenGpuTemp, SeenFps;
     public bool Running => timer != 0;
 
     public PerfService(IPerfSource source, bool background = false) { this.source = source; this.background = background; }
@@ -73,6 +79,7 @@ public sealed class PerfService
         if (s == null) return;
         if (FramesNow != null) { try { s.Fps = FramesNow(); } catch { } }
         Now = s;
+        SeenCpuTemp |= !double.IsNaN(s.CpuTemp); SeenGpuTemp |= !double.IsNaN(s.GpuTemp); SeenFps |= !double.IsNaN(s.Fps);
         Push(Cpu, s.Cpu); Push(Gpu, s.Gpu); Push(Ram, s.Ram); Push(Fps, s.Fps);
         Sampled?.Invoke();
     }

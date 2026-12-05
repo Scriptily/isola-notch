@@ -29,8 +29,9 @@ public static class PerfStrip
         if (isl.Cfg.AppCalls && calls?.Current != null) cols.Add(("mic", 16));
         var s = isl.Svc?.Perf?.Now;
         // kept while frames are being counted, so the strip doesn't widen a second in, when the first count comes
-        if (On("fps") && s != null && (!double.IsNaN(s.Fps) || isl.Svc.Perf.Counting)) cols.Add(("fps", 58));
-        bool cpuTemp = On("cputemp") && s != null && !double.IsNaN(s.CpuTemp), gpuTemp = On("gputemp") && s != null && !double.IsNaN(s.GpuTemp);
+        var perf = isl.Svc?.Perf;
+        if (On("fps") && s != null && (perf.SeenFps || perf.Counting)) cols.Add(("fps", 58));
+        bool cpuTemp = On("cputemp") && perf != null && perf.SeenCpuTemp, gpuTemp = On("gputemp") && perf != null && perf.SeenGpuTemp;
         if (On("cpu") || cpuTemp) cols.Add(("cpu", 30 + (On("cpu") ? 36 : 0) + (cpuTemp ? 44 : 0)));
         if (On("gpu") || gpuTemp) cols.Add(("gpu", 30 + (On("gpu") ? 36 : 0) + (gpuTemp ? 44 : 0)));
         if (On("ram")) cols.Add(("ram", 70));
@@ -108,7 +109,7 @@ public static class PerfStrip
                 {
                     bool cpu = id == "cpu";
                     double use = cpu ? s?.Cpu ?? double.NaN : s?.Gpu ?? double.NaN, temp = cpu ? s?.CpuTemp ?? double.NaN : s?.GpuTemp ?? double.NaN;
-                    bool showUse = isl.Cfg.StripItems.Contains(id), showTemp = isl.Cfg.StripItems.Contains(id + "temp") && !double.IsNaN(temp);
+                    bool showUse = isl.Cfg.StripItems.Contains(id), showTemp = isl.Cfg.StripItems.Contains(id + "temp") && (cpu ? perf.SeenCpuTemp : perf.SeenGpuTemp);
                     var tint = showUse ? Load(use) : Heat(temp);
                     if (showUse) Graph(isl, c, col, cpu ? perf?.Cpu : perf?.Gpu, 0, 1, tint, t);
                     string v = string.Join(" ", new[] { showUse ? Pct(use) : null, showTemp ? Degrees(temp) : null }.Where(x => x != null));

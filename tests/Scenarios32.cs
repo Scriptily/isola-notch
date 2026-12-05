@@ -287,4 +287,31 @@ public static partial class Scenarios
             True(there != smooth, smooth ? "smooth: still growing two frames in" : "instant: the strip's there at once");
         }
     }
+
+    [Scenario("a sensor skipping a reading doesn't change the strip's width (it animated over the game every few seconds)")]
+    public static void StripWidthSteady()
+    {
+        var (isl, host, clock) = NewIsland(new Config());
+        var src = new FakePerf { Next = new PerfSample { Cpu = 0.3, Gpu = 0.4, Ram = 0.5, CpuTemp = 60, GpuTemp = 55, Fps = 120 } };
+        isl.Svc.Perf = new PerfService(src); isl.Svc.Perf.Apply(src.Read());
+        float w = PerfStrip.Width(isl);
+        src.Next = new PerfSample { Cpu = 0.3, Gpu = 0.4, Ram = 0.5 };   // no temperatures, no frames this time
+        isl.Svc.Perf.Apply(src.Read());
+        Eq(w, PerfStrip.Width(isl), "the same width: the columns stay, showing a dash");
+    }
+
+    [Scenario("with transitions over games off, a game showing on the island's screen (not in front) still gets changes in one frame")]
+    public static void InstantWhileGameShows()
+    {
+        var (isl, host, clock) = NewIsland(new Config { AnimateOverGames = false });
+        clock.Advance(1, isl);
+        isl.GameOnScreen = true;
+        isl.Alert(Alerts.Notification("n1", "Example Chat", "Sam", "Hi", null, 4));
+        clock.Advance(1 / 60.0, isl); clock.Advance(1 / 60.0, isl);
+        True(Math.Abs(isl.Shape.H - isl.TargetHeight) < 0.5, $"the notice in one frame over the game showing ({isl.Shape.H:0} of {isl.TargetHeight:0})");
+        isl.GameOnScreen = false;
+        isl.DismissAlert("notif:n1");
+        clock.Advance(1 / 60.0, isl); clock.Advance(1 / 60.0, isl);
+        True(Math.Abs(isl.Shape.H - isl.TargetHeight) > 0.5, "no game showing: it animates as usual");
+    }
 }

@@ -423,6 +423,12 @@ public sealed partial class Island : ITouchTarget
     public bool Blocked => (Fullscreen && Cfg.HideInFullscreen) || !LaptopPresent;
 
     // ---- the game strip ----
+    /// <summary>
+    /// A game's window is on the island's screen (in front or not): with transitions over games off, the island
+    /// changes in one frame then too. It animated back as you clicked out of the game, over the game still showing.
+    /// </summary>
+    public bool GameOnScreen { get; set; }
+
     /// <summary>The performance strip is up (a game in front, or turned on with its key).</summary>
     public bool StripOn { get; private set; }
     /// <summary>The strip is over a game: nothing but the strip shows, and it takes no input (the game gets every click).</summary>
@@ -1735,7 +1741,7 @@ public sealed partial class Island : ITouchTarget
     {
         // over a game with transitions off, every change lands in one frame: each frame drawn over a G-Sync game
         // can flicker it
-        if (StripInGame && !Cfg.AnimateOverGames)
+        if ((StripInGame || GameOnScreen) && !Cfg.AnimateOverGames)
         {
             foreach (var sp in new[] { W, H, R, Y, styleT, presence, indicator, glowAmt, squish, lean, pull, reactive, xfade, prevFade }) sp.Snap(sp.Target);
             Ux.SnapAll();
