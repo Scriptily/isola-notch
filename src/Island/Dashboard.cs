@@ -469,9 +469,14 @@ public sealed partial class DashboardPage : Page
         // Spotify (lyrics, volume row) to a video, the video's controls landed on its seek bar. The lyrics get the
         // room between the card and the rows at the bottom, which grows or shrinks with the island.
         float lyrT = LyricsRoom(media.Current);
-        float around = isl.CurrentHeight - (p.H + Extras("media").Count * CompactPage.ActivityRowH + isl.InlineRoom);
+        // what's around the panel, from the size it's laid out at (the island's target): measured against the moving
+        // height, the card shrank as the island did and the buttons rose 36 px and came back down with every song
+        // that had no lyrics after one that did
+        float around = isl.CurrentHeight + isl.HeightToGo - (p.H + Extras("media").Count * CompactPage.ActivityRowH + isl.InlineRoom);
         float cardH = Tabs()[isl.Tab].Height - around + 14;
-        float lyrH = lyrT > 0 || npLyricsShowing ? Math.Max(0, p.H + 14 - rowH - pillsH - cardH) : 0;
+        // the lyrics take what the island has grown into so far: the panel as tall as the island is right now
+        float panelNow = p.H - isl.HeightToGo;
+        float lyrH = lyrT > 0 || npLyricsShowing ? Math.Max(0, panelNow + 14 - rowH - pillsH - cardH) : 0;
         npLyricsShowing = lyrH > 1;
         var card = new Box(p.X - 22, p.Y - 14, p.W + 44, Math.Min(cardH, p.H + 14 - rowH - pillsH));
         // another app's media crossfades in: the old card fades out (drawn, not live) as the new one fades in

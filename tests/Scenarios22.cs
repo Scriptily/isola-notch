@@ -148,6 +148,51 @@ public static partial class Scenarios
         Eq(0f, view.Target(isl, song, true), "lyrics off: none");
     }
 
+    [Scenario("skipping to a song without lyrics on Now Playing, the play button holds still while the lyrics go and the island shrinks")]
+    public static void TransportHoldsStillAsLyricsGo()
+    {
+        var (isl, _, clock) = NewIsland();
+        var song = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Test Song", Artist = "Test Band", Album = "Test Album", Duration = 180, Playing = true, CanNext = true, CanPrev = true };
+        var lib = new FakeLrcLib { Answer = u => u.Contains("/api/get") ? (HttpStatusCode.OK, Record("Test Song", "Test Band", "Test Album", 180, Lrc, LyricsFile)) : (HttpStatusCode.OK, "[]") };
+        isl.Svc.Lyrics = new LyricsService(clock, lib);
+        var media = new FakeMedia(clock) { Current = song };
+        isl.Svc.Media = media;
+        for (int i = 0; i < 200 && isl.Svc.Lyrics.For(song).state == LyricsService.State.Loading; i++) Thread.Sleep(10);
+        Eq(LyricsService.State.Ready, isl.Svc.Lyrics.For(song).state, "the first song's lyrics found");
+        isl.Expand(isl.P.Dashboard.TabIndex("media"));
+        using var off = new Offscreen(1000, 700);
+        float PlayY() { off.Draw(c => isl.Render(c)); return isl.Ux.Find("play")?.Box.CY ?? float.NaN; }
+        for (int i = 0; i < 180; i++) { clock.Advance(1 / 60.0, isl); PlayY(); }
+        float y0 = PlayY();
+        True(!float.IsNaN(y0), "the play button is there");
+        // the next song: looked up (the room kept), then none found (the lyrics go and the island shrinks)
+        media.Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Unknown", Artist = "Nobody", Album = "None", Duration = 100, Playing = true, CanNext = true, CanPrev = true };
+        float lo = y0, hi = y0;
+        for (int i = 0; i < 240; i++)
+        {
+            clock.Advance(1 / 60.0, isl);
+            float y = PlayY();
+            if (!float.IsNaN(y)) { lo = Math.Min(lo, y); hi = Math.Max(hi, y); }
+            if (i == 20) for (int k = 0; k < 200 && isl.Svc.Lyrics.For(media.Current).state == LyricsService.State.Loading; k++) Thread.Sleep(10);
+        }
+        True(hi - lo < 1, $"the play button moved {hi - lo:0.0} px as the lyrics went (from {lo:0.0} to {hi:0.0}; {y0:0.0} with lyrics, {PlayY():0.0} without)");
+        // and back to the song with lyrics: the island grows, the buttons stay
+        media.Current = song;
+        lo = hi = PlayY();
+        for (int i = 0; i < 240; i++) { clock.Advance(1 / 60.0, isl); float y = PlayY(); if (!float.IsNaN(y)) { lo = Math.Min(lo, y); hi = Math.Max(hi, y); } }
+        True(hi - lo < 1, $"the play button moved {hi - lo:0.0} px as the lyrics came");
+        // hovering (the peek's card) the same: skip to the song without lyrics and back
+        isl.CloseToRest("test"); clock.Advance(1, isl);
+        isl.SetMode(Mode.Peek, "test");
+        for (int i = 0; i < 120; i++) { clock.Advance(1 / 60.0, isl); PlayY(); }
+        float p0 = PlayY();
+        True(!float.IsNaN(p0), "the peek's play button is there");
+        media.Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Unknown", Artist = "Nobody", Album = "None", Duration = 100, Playing = true, CanNext = true, CanPrev = true };
+        lo = hi = p0;
+        for (int i = 0; i < 240; i++) { clock.Advance(1 / 60.0, isl); float y = PlayY(); if (!float.IsNaN(y)) { lo = Math.Min(lo, y); hi = Math.Max(hi, y); } }
+        True(hi - lo < 1, $"the peek's play button moved {hi - lo:0.0} px as the lyrics went");
+    }
+
     [Scenario("the lyrics' room follows the island's height: the card above holds still while the island grows or shrinks")]
     public static void LyricsRoomFollowsTheIsland()
     {

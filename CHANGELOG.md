@@ -65,6 +65,12 @@ release notes.
   mode (29 while Doom ran at 20). Windows was giving frame times on a
   different clock than the one Isola compared them with, so a swap chain the
   game had stopped using never counted as stopped.
+- The song's progress fill now reaches the edges of the island: the notch's
+  curved ears and the pill's rounded ends were left black. Paused, the whole
+  shape dims evenly instead of a rounded box inside it.
+- On Now Playing and in the hover card, the playback buttons no longer jump
+  36 to 56 px when you skip between songs with and without lyrics. The card
+  was sized from the island's moving height instead of its final one.
 - Starting Isola with a game in front, the hello now plays out with its glow
   and the strip comes after it, instead of cutting in halfway.
 - Frames a second are counted from the frame events Windows records, by when

@@ -45,6 +45,16 @@ public static partial class Scenarios
             try { return Enumerable.Range(0, h).Select(y => Marshal.ReadByte(m.Bits, y * (int)m.Pitch + x * 4 + 3)).ToArray(); }
             finally { read.Unmap(); }
         }
+        /// <summary>One pixel's color (premultiplied, 0..255 each).</summary>
+        public (int r, int g, int b) Pixel(int x, int y)
+        {
+            using var read = Ctx.CreateBitmap(new SizeI(w, h), IntPtr.Zero, 0,
+                new BitmapProperties1(new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, BitmapOptions.CpuRead | BitmapOptions.CannotDraw));
+            read.CopyFromBitmap(Target);
+            var m = read.Map(MapOptions.Read);
+            try { nint p = m.Bits + y * (int)m.Pitch + x * 4; return (Marshal.ReadByte(p, 2), Marshal.ReadByte(p, 1), Marshal.ReadByte(p, 0)); }
+            finally { read.Unmap(); }
+        }
         /// <summary>Alpha (0..255) of each pixel along one row.</summary>
         public byte[] AlphaRow(int y)
         {
@@ -160,5 +170,29 @@ public static partial class Scenarios
         Eq("Scriptily", App.SettingsWindow.Author, "the name shown");
         Eq("https://github.com/Scriptily/isola-notch", App.SettingsWindow.RepoPage, "where it goes");
         Eq("https://github.com/sponsors/Scriptily?frequency=one-time&sponsor=Scriptily", App.SettingsWindow.SponsorPage, "Support Isola opens the GitHub Sponsors page, one-time first");
+    }
+
+    [Scenario("the song's progress fill and its pause dimming cover the whole shape: the notch's ears and the pill's rounded ends too")]
+    public static void FillReachesTheEdges()
+    {
+        foreach (var style in new[] { "notch", "pill" })
+        {
+            var (isl, _, clock) = NewIsland(new App.Config { Style = style, Glow = false });
+            var media = new FakeMedia(clock) { Current = new Services.MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Artist = "A band", Duration = 100, Position = 60, PositionStamp = clock.Now, Playing = true, Palette = new[] { Col.Hex(0x4f8cff) } } };
+            isl.Svc.Media = media; media.LastPlayingAt = clock.Now; isl.ActivityChanged();
+            using var off = new Offscreen(1000, 300);
+            for (int i = 0; i < 60; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+            // paused: the pill dims under its pause sign
+            media.Current.Position = media.Current.LivePosition(clock.Now); media.Current.PositionStamp = clock.Now; media.Current.Playing = false;
+            media.LastPlayingAt = clock.Now; isl.ActivityChanged();
+            for (int i = 0; i < 60; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+            var box = isl.Shape;
+            // a spot on the shape's very edge (in the ear where the notch meets the screen's edge; at the pill's
+            // rounded left end), and one well inside, both under the fill and the dimming: the same color
+            var edge = style == "notch" ? off.Pixel((int)box.X - 2, (int)box.Y + 1) : off.Pixel((int)box.X + 3, (int)box.CY);
+            var inside = off.Pixel((int)box.X + 14, (int)box.Bottom - 3);
+            True(edge.b > 8, $"{style}: the edge is lit by the fill ({edge})");
+            True(Math.Abs(edge.r - inside.r) + Math.Abs(edge.g - inside.g) + Math.Abs(edge.b - inside.b) <= 6, $"{style}: the edge {edge} matches the inside {inside}");
+        }
     }
 }

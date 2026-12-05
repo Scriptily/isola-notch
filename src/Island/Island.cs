@@ -609,6 +609,7 @@ public sealed partial class Island : ITouchTarget
             c.C.FillGeometry(geo, c.Brush(Col.Black));
             c.Pop();
             c.Push(geo, k * vis);
+            RowShape = ShapeWithEars(new Box(b.X, b.Y, b.W, Math.Max(1, h * k)), true);
             DrawUnderContent(c, b, x);
             c.Pop();
         }
@@ -623,9 +624,23 @@ public sealed partial class Island : ITouchTarget
             c.Pop();
             using var pill = PillGeometry(b, r);
             c.Push(pill, k * vis);
+            RowShape = b;
             DrawUnderContent(c, b, x);
             c.Pop();
         }
+    }
+
+    /// <summary>
+    /// The whole shape a row is drawn in, edge to edge: in the notch style its ears too (they curve out past its sides
+    /// where it meets the screen's edge). The song's progress fill and its pause dimming cover all of it; they stopped
+    /// at the content's edge, which left the ears and the corners black.
+    /// </summary>
+    internal Box RowShape { get; private set; }
+    static Box ShapeWithEars(Box b, bool notch)
+    {
+        if (!notch) return b;
+        float ear = Math.Min(10, b.H * 0.35f);
+        return new Box(b.X - ear, b.Y, b.W + 2 * ear, b.H);
     }
 
     string underFrom;
@@ -1906,6 +1921,7 @@ public sealed partial class Island : ITouchTarget
             if (notch < 0.5f) { c.Push(pill, 1); c.C.DrawGeometry(pill, c.Brush(Col.White.A(0.08f * vis * (1 - notch))), 1.5f); c.Pop(); }
 
             // content
+            RowShape = ShapeWithEars(box, notch > 0.5f);
             c.Push(clip, vis);
             // laid out at the size the island is heading for, and revealed by its shape as it grows: laid out
             // at the moving size, Home's tiles re-flowed (and re-measured their text) every frame of the

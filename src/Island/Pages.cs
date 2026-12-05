@@ -811,7 +811,9 @@ public sealed class CompactPage : Page
             // a new song's position comes a moment after its title: until then it still says the last one's end
             if (now - fillSince < 2 && f > 0.9f) f = 0;
             var tint = m.Palette is { Length: > 0 } ? Col.Legible(m.Palette[0]) : Col.Hex(0x7aa2ff);
-            if (f > 0.002f) c.Fill(new Box(a.X - 2, a.Y - 40, (a.W + 4) * f, a.H + 42), tint.A(0.16f * t));
+            // edge to edge of the shape (its ears too), however much of it the row's own box covers
+            var s = isl.RowShape.W > 1 ? isl.RowShape : a;
+            if (f > 0.002f) c.Fill(new Box(s.X - 1, Math.Min(s.Y, a.Y) - 40, (s.W + 2) * f, Math.Max(s.H, a.H) + 80), tint.A(0.16f * t));
         }
         // a track change gives the artwork a little hop
         float bump = isl.Ux.Anim("trackbump", 0, SpringSpec.Wobbly);
@@ -857,8 +859,10 @@ public sealed class CompactPage : Page
         float PauseSign = ux.Anim("sign:pause", pause, SpringSpec.Smooth), EndSign = ux.Anim("sign:end", end, SpringSpec.Smooth), PlaySign = play;
         float dim = Math.Max(Math.Max(PauseSign, EndSign), PlaySign * 0.75f);
         if (dim < 0.01f) return;
-        // the pill dims, and a soft dark disc keeps the sign apart from the title under it
-        c.Fill(a, Col.Black.A(0.55f * dim * t), a.H / 2);
+        // the pill dims, all of it (its shape clips the dimming: a rounded box of its own left the edges and the
+        // notch's ears lit around it), and a soft dark disc keeps the sign apart from the title under it
+        var s = isl.RowShape.W > 1 ? isl.RowShape : a;
+        c.Fill(new Box(s.X - 1, Math.Min(s.Y, a.Y) - 40, s.W + 2, Math.Max(s.H, a.H) + 80), Col.Black.A(0.55f * dim * t));
         c.Blurred(6, () => c.Fill(Box.Centered(a.CX, a.CY, 30, 30), Col.Black.A(0.55f * dim * t), 15));
         var grey = Col.Hex(0xd1d1d6).A(0.8f * t);
         float cx = a.CX, cy = a.CY;
@@ -906,8 +910,10 @@ public sealed class PeekPage : Page
         float rows = running.Count * CompactPage.ActivityRowH;
         // the card at its natural height (186 less what's around it right now); the lyrics get the rest above the rows
         float lyrT = HasMedia(isl) ? PeekLyricsRoom(isl) : 0;
-        float topH = HasMedia(isl) ? 186 - (isl.CurrentHeight - a.H) : a.H - rows;
-        float lyrH = HasMedia(isl) && (lyrT > 0 || peekShowing) ? Math.Max(0, a.H - rows - topH) : 0;
+        // (around it as laid out, at the island's target: against its moving height the card shrank as the island did,
+        // and the buttons rose and came back down on every skip to a song without lyrics)
+        float topH = HasMedia(isl) ? 186 - (isl.CurrentHeight + isl.HeightToGo - a.H) : a.H - rows;
+        float lyrH = HasMedia(isl) && (lyrT > 0 || peekShowing) ? Math.Max(0, a.H - isl.HeightToGo - rows - topH) : 0;
         peekShowing = lyrH > 1;
         var top = new Box(a.X, a.Y, a.W, Math.Min(a.H - rows, HasMedia(isl) ? topH : a.H - rows));
         if (HasMedia(isl)) MediaCard(isl, c, ux, top, t, false);
