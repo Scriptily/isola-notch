@@ -187,4 +187,72 @@ public static partial class Scenarios
         i2.SetStrip(true, true, "Some Game");
         True(i2.Focused, "a game in a window, nothing playing: focused, as fullscreen is");
     }
+
+    [Scenario("a call with a song playing: the call in the pill and the song in its own pill under it, as wide; a new song changes there, no popup")]
+    public static void SongUnderCall()
+    {
+        var (isl, host, clock) = NewIsland(new Config { ShowOnTrackChange = true });
+        var media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Artist = "A", Playing = true } };
+        isl.Svc.Media = media;
+        var w = new CallWatch(clock, null); isl.Svc.Calls = w;
+        var discord = new List<(uint, string)> { (5, "Discord") };
+        w.Apply(discord, false); clock.Now += 3; w.Apply(discord, false);
+        isl.ActivityChanged(); clock.Advance(0.6, isl);
+        Eq("call", CompactPage.Pick(isl), "the call in the pill");
+        Eq("media", isl.UnderKind, "the song under it");
+        True(isl.TargetWidth >= CompactPage.SizeFor("media").w - 0.5, "the call's pill as wide as the song's under it");
+        var next = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Next", Artist = "B", Playing = true };
+        var old = media.Current; media.Current = next; isl.TrackChanged(old, next);
+        int popups = 0;
+        for (int f = 0; f < 300; f++) { clock.Advance(1 / 60.0, isl); if (isl.Mode == Mode.Alert) popups++; }
+        Eq(0, popups, "a new song changes in its pill, no popup");
+    }
+
+    [Scenario("a notification under the strip as you click out of the game carries on as the usual notice for the rest of its time")]
+    public static void UnderAlertCarriesOver()
+    {
+        var (isl, host, clock) = NewIsland(new Config());
+        isl.Svc.Perf = new PerfService(new FakePerf());
+        isl.SetStrip(true, true, "Some Game"); clock.Advance(0.5, isl);
+        isl.Alert(Alerts.Notification("n1", "Example Chat", "Sam", "Hi", null, 6));
+        clock.Advance(1, isl);
+        Eq("alert", isl.UnderKind, "under the strip");
+        isl.SetStrip(false, false, "");
+        clock.Advance(0.5, isl);
+        Eq(Mode.Alert, isl.Mode, "out of the game: the usual notice");
+        Eq("Sam", isl.CurrentAlert?.Title, "the same one");
+        Eq(1, isl.History.Count, "listed once in Recent");
+        clock.Advance(8, isl);
+        True(isl.Mode != Mode.Alert, "for the rest of its time, then gone");
+    }
+
+    [Scenario("shrinking, the island never dips below its new size (the bounce cut its text); clicking into a game, the strip is there at once")]
+    public static void ShapeSettlesCleanly()
+    {
+        var (isl, host, clock) = NewIsland(new Config());
+        isl.Svc.Perf = new PerfService(new FakePerf());
+        isl.Expand(); clock.Advance(1, isl);
+        isl.CloseToRest("test");
+        float min = float.MaxValue;
+        for (int f = 0; f < 120; f++) { clock.Advance(1 / 60.0, isl); min = Math.Min(min, isl.Shape.H); }
+        True(min >= isl.TargetHeight - 0.5, $"never below its size ({min:0.0} for {isl.TargetHeight:0})");
+
+        isl.SetStrip(true, true, "Some Game");
+        clock.Advance(1 / 60.0, isl);
+        clock.Advance(1 / 60.0, isl);
+        True(Math.Abs(isl.Shape.W - PerfStrip.Width(isl)) < 1, $"the strip at once, not animated over the game ({isl.Shape.W:0} of {PerfStrip.Width(isl):0})");
+    }
+
+    [Scenario("with the strip taking alerts over a fullscreen game, Windows' own banners aren't handed back")]
+    public static void StripKeepsAlerts()
+    {
+        var (isl, host, clock) = NewIsland(new Config { HideInFullscreen = true, AlertsOverFullscreen = false });
+        isl.Svc.Perf = new PerfService(new FakePerf());
+        isl.SetFullscreen(true, "a game");
+        True(!isl.CanShowAlerts, "a fullscreen app, alerts not over it: the island can't show them");
+        isl.SetStrip(true, true, "Some Game");
+        True(isl.CanShowAlerts, "with the strip, it can (under it)");
+        isl.Cfg.StripStacked = false;
+        True(!isl.CanShowAlerts, "the pill under the strip off: it can't");
+    }
 }

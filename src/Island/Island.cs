@@ -303,6 +303,7 @@ public sealed partial class Island : ITouchTarget
             // shrinking uses the calmer collapse spring, as in Apple's footage
             spec = (w * h < W.Target * H.Target) ? SpringSpec.Collapse : SpringSpec.Expand;
             if (Cfg.ReduceMotion) spec = SpringSpec.Reduced;
+            shrinkW = w < W.Value; shrinkH = h < H.Value;
             W.To(w, spec); H.To(h, HeightSpec(spec, h - H.Value)); R.To(r, spec);
         }
         float hiddenY = -(float)(H.Target + PillGap + 14 + (UnderKind != null ? 40 : 0));
@@ -434,6 +435,7 @@ public sealed partial class Island : ITouchTarget
     public void SetStrip(bool on, bool inGame, string game)
     {
         if (StripOn == on && StripInGame == inGame && StripGame == (game ?? "")) return;
+        bool enteringGame = on && inGame && !StripInGame;
         StripOn = on; StripInGame = on && inGame; StripGame = game ?? "";
         Log.I("island", on ? $"performance strip on{(inGame ? $" for {StripGame}" : "")}" : "performance strip off");
         if (on && StackUnder && Mode is Mode.Alert or Mode.Hud)
@@ -452,16 +454,24 @@ public sealed partial class Island : ITouchTarget
         else if (on && Mode is Mode.Off or Mode.Hidden && LaptopPresent) { stripFromHidden = Mode == Mode.Hidden; SetMode(Mode.Rest, "game strip"); }
         else if (!on && Blocked && Mode != Mode.Off && Mode is not (Mode.Alert or Mode.Hud)) SetMode(Mode.Off, "game strip off");
         else if (!on && stripFromHidden && Mode == Mode.Rest) SetMode(Mode.Hidden, "game strip off: hidden again");
+        if (enteringGame) Ui.Post(SnapShape);
         if (!on)
         {
             stripFromHidden = false;
             UnderHud = null; Ui.Cancel(ref underHudTimer);
+            // a notification still showing under the strip carries on as the usual notice for the rest of its time
+            if (UnderAlert is { Sticky: false } still && underAlertEnds - Clock.Now > 1)
+            {
+                still.Seconds = underAlertEnds - Clock.Now;
+                Enqueue(still);
+            }
             // what has to stay (a call, a timer's alarm) comes up as usual once the strip has gone
             var keep = new List<Alert>();
             if (UnderAlert is { Sticky: true } ua) keep.Add(ua);
             keep.AddRange(underQueue.Where(q => q.Sticky));
             Ui.Cancel(ref underAlertTimer); UnderAlert = null; underQueue.Clear();
             foreach (var k in keep) Alert(k);
+            PumpAlerts();   // the notification carried over shows now
         }
         ActivityChanged();
     }
@@ -507,11 +517,13 @@ public sealed partial class Island : ITouchTarget
         ActivityChanged();
     }
 
+    double underAlertEnds;
     void ArmUnder(Alert a)
     {
         Ui.Cancel(ref underAlertTimer);
         // a call stays until it's answered or ends (or gives up); anything else for its usual few seconds
         double secs = a.Sticky ? a.MaxSeconds : Math.Max(3, Math.Min(a.Seconds, 8));
+        underAlertEnds = Clock.Now + secs;
         if (secs > 0) underAlertTimer = Ui.After(secs, () => EndUnderAlert("timeout"));
     }
 
@@ -538,7 +550,19 @@ public sealed partial class Island : ITouchTarget
 
 
     /// <summary>What's shown in its own pill under the strip (a song, the timer, a download), or null.</summary>
-    public string UnderKind => Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "perf" ? PerfStrip.Stacked(this) : null;
+    public string UnderKind
+    {
+        get
+        {
+            if (Mode != Mode.Rest || page != P.Compact) return null;
+            string k = P.Compact.Kind;
+            if (k == "perf") return PerfStrip.Stacked(this);
+            // a call, the timer or a download in the pill with a song playing: the song in its own pill under it
+            // (only the call showed, and the song popped up over it at each change)
+            if (k is "call" or "timer" or "download" or "update" or "tools" && Cfg.Media && MediaShown.Showing(Svc?.Media?.Current, Clock.Now)) return "media";
+            return null;
+        }
+    }
     string underShown; Box underBox;
 
     /// <summary>
@@ -548,14 +572,14 @@ public sealed partial class Island : ITouchTarget
     void DrawUnder(Canvas c, Box box, float vis)
     {
         string kind = UnderKind;
-        float k = Ux.Anim("under:on", kind != null ? 1 : 0, SpringSpec.Content);
+        float k = StripInGame ? (kind != null ? 1 : 0) : Ux.Anim("under:on", kind != null ? 1 : 0, SpringSpec.Content);
         // something else comes under the strip (a notification over the song): the pill grows or shrinks to it, and
         // the new content fades in as it does (it swapped in a frame, and back)
         if (kind != null && kind != underShown) { if (underShown != null) { underFrom = underShown; Ux.Forget("under:x"); } underShown = kind; }
         if (k < 0.01f || underShown == null || vis < 0.01f) { underBox = default; if (k < 0.01f) { underShown = null; underFrom = null; } return; }
         var (tw, h, r) = CompactPage.SizeFor(underShown);
-        float w = Ux.Anim("under:w", tw, SpringSpec.Content);
-        float x = underFrom == null ? 1 : Ux.AnimFrom("under:x", 0, 1, SpringSpec.Content);
+        float w = StripInGame ? tw : Ux.Anim("under:w", tw, SpringSpec.Content);
+        float x = underFrom == null || StripInGame ? 1 : Ux.AnimFrom("under:x", 0, 1, SpringSpec.Content);
         if (x > 0.99f) underFrom = null;
         if (styleT.Value >= 0.5)
         {
@@ -594,6 +618,18 @@ public sealed partial class Island : ITouchTarget
         P.Compact.DrawUnder(this, c, Ux, b, x, underShown);
     }
 
+    /// <summary>
+    /// The island straight to its new shape and content, no animation: over a game, where every frame drawn can make
+    /// a G-Sync screen flicker (the morph into the strip was 70 of them).
+    /// </summary>
+    void SnapShape()
+    {
+        Retarget();
+        W.Snap(W.Target); H.Snap(H.Target); R.Snap(R.Target); Y.Snap(Y.Target); presence.Snap(presence.Target);
+        xfade.Snap(1); prevFade.Snap(0); prevPage = null; squish.Snap(0);
+        Host.RequestFrame();
+    }
+
     bool traveling;
     /// <summary>
     /// Moves the island to another screen with a slide: up and off this one, then <paramref name="move"/> (the window
@@ -614,7 +650,7 @@ public sealed partial class Island : ITouchTarget
     /// <summary>Where the island rests while something keeps it aside: the strip, if it's up, else nothing.</summary>
     Mode AsideMode => StripOn && LaptopPresent ? Mode.Rest : Mode.Off;
     /// <summary>Whether a notification would actually appear (mirrors the check in Alert).</summary>
-    public bool CanShowAlerts => !Blocked || (Cfg.AlertsOverFullscreen && Fullscreen && LaptopPresent);
+    public bool CanShowAlerts => !Blocked || (Cfg.AlertsOverFullscreen && Fullscreen && LaptopPresent) || (StackUnder && LaptopPresent);
 
     /// <summary>Hotkey: show if hidden, hide if shown.</summary>
     public void Toggle()
@@ -680,7 +716,7 @@ public sealed partial class Island : ITouchTarget
         // the pill already showing this app's music: the next song (or a skip) changes the title in it; the
         // popup is for a listening session starting, or the island tucked away. It used to pop out at every
         // song, as if the music had only just started.
-        inPill = Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "media" && old != null && now != null && old.AppName == now.AppName;
+        inPill = Mode == Mode.Rest && page == P.Compact && (P.Compact.Kind == "media" || UnderKind == "media") && old != null && now != null && old.AppName == now.AppName;
         UpdateGlowColors();
         Ux.Kick("trackbump", 1);
         if (Blocked) return;
@@ -1707,14 +1743,18 @@ public sealed partial class Island : ITouchTarget
     public bool Step(double dt)
     {
         bool m = false;
+        stepWhy = null;
         m |= W.Step(dt); m |= H.Step(dt); m |= R.Step(dt); m |= Y.Step(dt);
+        if (m) stepWhy = "shape";
         m |= styleT.Step(dt); m |= presence.Step(dt); m |= indicator.Step(dt); m |= glowAmt.Step(dt);
         m |= squish.Step(dt); m |= lean.Step(dt); m |= pull.Step(dt);
         reactive.To(ReactiveShowing() ? 1 : 0); m |= reactive.Step(dt);
         if (Clock.Now >= incomingAt) m |= xfade.Step(dt); else m = true;
         m |= prevFade.Step(dt);
         if (prevPage != null && prevFade.Settled && prevFade.Value <= 0.001) prevPage = null;
-        m |= Ux.Step(dt);
+        if (m && stepWhy == null) stepWhy = "springs";
+        if (Ux.Step(dt)) { m = true; stepWhy ??= "ux:" + Ux.MovingKeys(); }
+        if (m && stepWhy == null) stepWhy = Clock.Now < incomingAt ? "incoming" : "fades";
         // glow colors drift toward their targets
         float k = 1 - (float)Math.Exp(-dt * 5);
         for (int i = 0; i < 3; i++)
@@ -1728,6 +1768,7 @@ public sealed partial class Island : ITouchTarget
     }
 
     /// <summary>Which springs are still moving (diagnostics).</summary>
+    string stepWhy;
     public string MovingWhat()
     {
         var l = new List<string>();
@@ -1735,6 +1776,7 @@ public sealed partial class Island : ITouchTarget
         C("W", W); C("H", H); C("R", R); C("Y", Y); C("style", styleT); C("presence", presence); C("indicator", indicator);
         C("glow", glowAmt); C("squish", squish); C("lean", lean); C("pull", pull); C("xfade", xfade); C("prevFade", prevFade); C("reactive", reactive);
         if (Ux.Step(0)) l.Add("ux:" + Ux.MovingKeys());
+        if (l.Count == 0 && stepWhy != null) l.Add("last step: " + stepWhy);
         for (int i = 0; i < 3; i++) if (Math.Abs(glow[i].R - glowTarget[i].R) + Math.Abs(glow[i].G - glowTarget[i].G) + Math.Abs(glow[i].B - glowTarget[i].B) > 0.004f) l.Add("glowcolor" + i);
         return string.Join(" ", l);
     }
@@ -1762,6 +1804,8 @@ public sealed partial class Island : ITouchTarget
     public bool Transitioning => !(W.Settled && H.Settled && R.Settled && Y.Settled && presence.Settled && xfade.Settled) || Clock.Now - lastChangeAt < 0.8;
     double lastChangeAt = double.NegativeInfinity;
 
+    bool shrinkW, shrinkH;
+
     /// <summary>The island's current rectangle in window DIPs.</summary>
     public Box Shape
     {
@@ -1769,7 +1813,9 @@ public sealed partial class Island : ITouchTarget
         {
             float notch = (float)styleT.Value;
             float sq = (float)squish.Value;           // press/bump: a quick breath of the whole shape
-            float w = (float)W.Value + sq * 6, h = (float)H.Value + sq * 2;
+            // shrinking, the spring's bounce past its size isn't drawn: it dipped below what its text needs
+            float ww = shrinkW ? (float)Math.Max(W.Value, W.Target) : (float)W.Value, hh = shrinkH ? (float)Math.Max(H.Value, H.Target) : (float)H.Value;
+            float w = ww + sq * 6, h = hh + sq * 2;
             float top = Ease.Lerp(PillGap, 0, notch) is var t ? (float)t : 0;
             // dragging down stretches the island toward the pointer; dragging up lifts it
             float pl = (float)pull.Value;

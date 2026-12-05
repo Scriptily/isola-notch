@@ -56,6 +56,9 @@ release notes.
   The same events PresentMon and the Xbox Game Bar read. Windows lets an
   account read them once it's in the Performance Log Users group: the Allow
   button in Settings adds yours after one administrator prompt.
+- A call, the timer or a download in the pill with a song playing: the song
+  shows in its own pill under it, and a new song changes there instead of
+  popping up.
 - The song's pill fills faintly from the left in its cover's color as it
   plays, in the notch and pill styles alike, YouTube and other players too.
 - Calls in apps show on the island: Discord, Teams, Zoom, Slack, WhatsApp
@@ -87,6 +90,12 @@ release notes.
   all work as before.
 
 ### Fixed
+
+- Hovering the island while a song had lyrics and something else was running
+  (a call, the timer) drew the lyrics over that row. The row now sits under
+  the lyrics.
+- The island's bounce as it shrank dipped below its new size for a moment
+  and cut its text off.
 
 - A button on the notice of an app that only takes a click on Windows' own
   banner (Yes on Git's update question) opened the notification center and

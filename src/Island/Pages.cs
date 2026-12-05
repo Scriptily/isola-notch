@@ -575,14 +575,18 @@ public sealed class CompactPage : Page
         }
     }
 
-    public override (float, float, float) Size(Island isl) => kind switch
+    public override (float, float, float) Size(Island isl) => WithUnder(isl, kind switch
     {
         "timer" or "download" => (250, 34, 17),
         "call" => (270, 34, 17),
         "perf" => (PerfStrip.Width(isl), PerfStrip.H, PerfStrip.H / 2),
         "update" or "tools" => (270, 34, 17),
         _ => (318, 34, 17),
-    };
+    });
+
+    /// <summary>With a song in its own pill under it, the pill above is at least as wide (it looked like a pyramid).</summary>
+    static (float, float, float) WithUnder(Island isl, (float w, float h, float r) s) =>
+        s.w > 0 && isl.UnderKind == "media" && isl.StripOn == false ? (Math.Max(s.w, SizeFor("media").w), s.h, s.r) : s;
     // the play sign fades on a clock, not a spring: frames until it's gone
     public override bool WantsContinuousFrames(Island isl) => isl.Clock.Now - isl.PlaySignAt < PlaySignFor + 0.1;
     public override double AmbientInterval(Island isl)
@@ -776,13 +780,17 @@ public sealed class CompactPage : Page
 
     string rowFor; MediaInfo rowLast, rowOld;
 
+    string fillFor; double fillSince;
     void MediaRow(Island isl, Canvas c, Ux ux, Box a, float t, MediaInfo m, double now, bool live, bool signs = false, bool wave = true)
     {
         // how far along it is: a faint fill in the cover's own color from the left, behind everything (the island's
         // shape clips it, so it follows the notch's or the pill's corners)
+        if (m.TrackKey != fillFor) { fillFor = m.TrackKey; fillSince = now; }
         if (m.Duration > 1)
         {
             float f = (float)Math.Clamp(m.LivePosition(now) / m.Duration, 0, 1);
+            // a new song's position comes a moment after its title: until then it still says the last one's end
+            if (now - fillSince < 2 && f > 0.9f) f = 0;
             var tint = m.Palette is { Length: > 0 } ? Col.Legible(m.Palette[0]) : Col.Hex(0x7aa2ff);
             if (f > 0.002f) c.Fill(new Box(a.X - 2, a.Y - 40, (a.W + 4) * f, a.H + 42), tint.A(0.16f * t));
         }
@@ -888,7 +896,7 @@ public sealed class PeekPage : Page
         // the lyrics under the card's buttons, above what's running
         float pad = lyrT > 0 && running.Count == 0 && isl.VisualizerShowing ? LyricsView.BarsPad : 0;
         if (HasMedia(isl)) peekLyrics.Draw(isl, c, ux, new Box(a.X + 24, top.Bottom - 8, a.W - 48, Math.Max(0, lyrH - 4 - pad)), isl.Svc.Media.Current, t, false);
-        if (rows > 0) CompactPage.ActivityRows(isl, c, ux, running, new Box(a.X + 16, top.Bottom - 4, a.W - 32, rows), t);
+        if (rows > 0) CompactPage.ActivityRows(isl, c, ux, running, new Box(a.X + 16, top.Bottom - 4 + lyrH, a.W - 32, rows), t);
     }
 
     static void Glance(Island isl, Canvas c, Box a, float t)
