@@ -176,6 +176,15 @@ release notes.
 - The computer's details sent with feedback read the screens as it's sent, so
   a screen's scaling changed since Isola started is reported as it is now.
 
+### VirusTotal
+
+2 of 69 security vendors flagged `IsolaSetup.exe` on 2026-12-06. [Full report](https://www.virustotal.com/gui/file/7a1fa9e35b08bcf4b11d874669ecf7017595b3dd6a112bec5f5e64a2b07c4df8)
+
+- Bkav: W32.Malware.1AF908BC
+- Elastic: malicious (moderate confidence)
+
+The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
+
 ## [1.9.4] - 2026-12-01
 
 ### Added
