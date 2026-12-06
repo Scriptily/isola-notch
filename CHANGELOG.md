@@ -9,212 +9,172 @@ release notes.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-06
+
 ### Added
 
+- A performance strip for games. While you play, the island becomes one slim
+  line at the top of the screen: frames a second, CPU and graphics card use
+  and temperatures, memory, download and upload speed, and the time, each
+  over a faint graph of its last minute. Settings -> Live Activities -> Games
+  chooses what it shows, and Ctrl+Alt+F shows or hides it anywhere.
+- Under the strip, a song, the timer or a download sits in its own pill
+  (hanging from the strip in the notch style). Nothing covers the strip:
+  notifications, calls, the volume and Caps Lock come in that pill as one
+  line, then the song comes back, and a new song changes there instead of
+  popping up over the game. Turn the pill off to see only the strip.
+- Over a game the island takes no clicks, so every click goes to the game,
+  and it makes no sound, whatever "Sounds while media plays" is set to. It
+  doesn't hide while you play, and the strip shows even if the island was
+  hidden. "Hold notifications until you're done" counts a game as focused,
+  in a window as well as fullscreen.
+- The strip is light on the game. Nothing is injected into it, the window
+  keeps one size, and it redraws at most twice a second. Screen recordings
+  and screenshots leave it out unless you turn that on (a capture card still
+  records it). With G-Sync or FreeSync any frame drawn over a game can make
+  the screen flicker, so "Smooth transitions over games" can be turned off to
+  make every change in a single frame. Settings goes fully opaque while a
+  game runs, so Windows doesn't blend it over the game.
+- Isola tells a game by what it does: fullscreen with the graphics card busy,
+  steady frames in a window, or a known game (Roblox, Minecraft) or one from a
+  game library (Steam, Epic, Xbox, Riot) that's drawing. A video in Chrome or
+  Plex, ShareX or Wallpaper Engine from Steam, Blender and OBS don't count.
+  Once a game is known, its strip comes back the moment you return to it.
+- The strip shows on the island's screen. With "Move the strip to the game's
+  screen" on, the island slides over to the screen the game is on while you
+  play, and back after.
+- Frames a second are counted from the frame events Windows records, the ones
+  PresentMon and the Xbox Game Bar read, by when each frame happened, so a
+  game held at 140 reads 140. DirectX games are counted from DirectX's events;
+  OpenGL and Vulkan games (Minecraft: Java Edition) from the graphics kernel's.
+  Windows lets an account read them once it's in the Performance Log Users
+  group, and the Allow button in Settings adds yours after one administrator
+  prompt. In exclusive fullscreen (Minecraft's F11) Windows draws nothing over
+  a game, the strip included; borderless or windowed shows it.
+- Calls in apps show on the island: Discord, Teams, Zoom, Slack, WhatsApp and
+  other call apps, or a meeting in your browser, with how long the call has
+  gone and whether your microphone is on. The microphone button mutes you in
+  every app at once, and Ctrl+Alt+M does the same from anywhere, fullscreen
+  games included. Settings -> Notifications & Sounds -> Calls turns it off or
+  changes the key.
+- A song stays in the pill when a call, the timer or a download comes on, and
+  that one shows in its own pill under the song (one shape in the notch
+  style). Before, only the call showed, and each new song popped up over it.
 - A notification you can reply to gets a box to type in on the island, with
   Send beside it. Enter sends too, and the notice waits while you type. The
   reply reaches the app the same way it does from Windows' banner. Texts from
   Phone Link get a Reply button that opens the conversation instead, since
   Phone Link only takes replies from Windows' own banner.
-- A performance strip for games. While you play, the island becomes one slim
-  line at the top of the screen: frames a second, CPU and graphics card use
-  and temperatures, memory, download and upload speed, and the time, each
-  over a faint graph of its last minute. Settings -> Live Activities -> Games
-  chooses what it shows. A song, the timer or a download sits in its own pill
-  under it (hanging from the strip in the notch style), and a new song changes
-  there instead of popping up over the game. Nothing covers the strip:
-  notifications, calls, the timer, the volume and Caps Lock come in that pill
-  as one line, then the song comes back. A notice already up as you click into
-  the game moves there too. Over a game nothing on the island takes a click,
-  so every click goes to the game, and the island makes no sound (no chime,
-  no ringtone), whatever "Sounds while media plays" is set to. "Hold
-  notifications until you're done" counts a game as being focused, in a window
-  as well as fullscreen. Turn the
-  pill off to see only the strip. The strip shows even if the island was
-  hidden, and the island doesn't hide while you play.
-- Isola tells a game by what it does: running fullscreen with the graphics
-  card busy, drawing steady frames in a window, or being a known game (Roblox,
-  Minecraft) or in a game library (Steam, Epic, Xbox, Riot) and drawing. A
-  video in Chrome or Plex, ShareX or Wallpaper Engine from Steam, Blender or
-  OBS never count. Once known, a game gets its strip back the moment you
-  return to it.
-- The strip shows on the island's screen. A game on another screen leaves the
-  island as it is there, unless "Move the strip to the game's screen" is on.
-  Then the island slides over to the game's screen while you play, and slides
-  back after.
-- Over a game the strip takes no clicks, redraws at most twice a second
-  (each frame drawn over a G-Sync game can make it flicker), shows a song
-  without its waveform, and its window keeps one
-  size, so the game isn't switched between modes as it comes and goes (with
-  G-Sync that flashed the screen black). Frames are counted for as long as the
-  game runs, not switched on each time you click into it. Nothing is injected
-  into the game. Screen recordings and
-  screenshots leave it out unless you turn that on (a capture card still
-  records it). Ctrl+Alt+F shows or hides it anywhere. With G-Sync or FreeSync,
-  each frame drawn over a game can make the screen flicker: turn off "Smooth
-  transitions over games" and the island changes in a single frame while a
-  game is on its screen, in front or not. A temperature or frame count the
-  sensors miss for a moment shows a dash, so the strip keeps its width. Settings is fully opaque while a game runs, so it doesn't make
-  Windows blend it over the game on every frame.
-- A game switching to borderless or fullscreen (Doom: The Dark Ages) could
-  place its window above the strip without coming to the front, which Isola
-  only watched for. The strip now goes back above a fullscreen game that
-  covers it, looking ten times a second, since some games take the top back on
-  every click.
-- The FPS could stay stuck on an old number after a game changed display
-  mode (29 while Doom ran at 20). Windows was giving frame times on a
-  different clock than the one Isola compared them with, so a swap chain the
-  game had stopped using never counted as stopped.
-- The song's progress fill now reaches the edges of the island: the notch's
-  curved ears and the pill's rounded ends were left black. Paused, the whole
-  shape dims evenly instead of a rounded box inside it.
-- On Now Playing and in the hover card, the playback buttons no longer jump
-  36 to 56 px when you skip between songs with and without lyrics. The card
-  was sized from the island's moving height instead of its final one.
-- Starting Isola with a game in front, the hello now plays out with its glow
-  and the strip comes after it, instead of cutting in halfway.
-- Frames a second are counted from the frame events Windows records, by when
-  each frame happened, so a game held at 140 reads 140. DirectX games are
-  counted from DirectX's events. OpenGL and Vulkan games (Minecraft: Java
-  Edition) are counted from the graphics kernel's record of each frame it puts
-  up, used only for a game with no DirectX frames, so a DirectX game's other
-  windows never add to its count. In exclusive fullscreen (Minecraft's F11)
-  Windows draws nothing over a game, the strip included: borderless or
-  windowed shows it.
-  The same events PresentMon and the Xbox Game Bar read. Windows lets an
-  account read them once it's in the Performance Log Users group: the Allow
-  button in Settings adds yours after one administrator prompt.
-- A song stays in the pill when a call, the timer or a download comes on:
-  that one shows in its own pill under the song (in the notch style the two
-  are one shape). Only the call showed before, and each new song popped up
-  over it.
-- Settings has a search (Ctrl+F): it finds a setting by the words you'd use
-  for it, not only the ones on the row ("fps", "keybind", "startup",
-  "screenshot"), typos too, best match first. A result opens its section with
-  the setting lit up for a moment.
-- The song's pill fills faintly from the left in its cover's color as it
-  plays, in the notch and pill styles alike, YouTube and other players too.
-- Calls in apps show on the island: Discord, Teams, Zoom, Slack, WhatsApp
-  and other call apps, or a meeting in your browser. The island shows the
-  app, how long the call has gone and whether your microphone is on. Its
-  microphone button mutes you in every app at once, and Ctrl+Alt+M does the
-  same from anywhere, fullscreen games included. Settings -> Notifications &
-  Sounds -> Calls turns it off or changes the key.
 - More of what Windows notifications carry comes through: the sender's
   picture in place of the app's icon (round when the app asks for it), the
   line saying where a notification came from, progress bars, and green or red
   buttons. A notification that asks for no sound gets none, a long one stays
   25 seconds, and reminders and alarms stay until you deal with them (up to
   ten minutes).
+- Settings has a search (Ctrl+F). It finds a setting by the words you'd use
+  for it, not only the ones on the row ("fps", "keybind", "startup",
+  "screenshot"), typos too, best match first. A result opens its section with
+  the setting lit up for a moment.
+- The song's pill shows how far along it is: a soft wash of the cover's color
+  across the whole shape, fading out where the song has got to. YouTube and
+  other players get it too.
 
 ### Changed
 
 - Settings is 18 rows shorter, with every choice still there:
-  - What the strip shows is one row of chips instead of nine switches, and
-    the indicators (volume, Caps Lock, keyboard language) are one row too.
+  - What the strip shows is one row of chips, and so are the indicators
+    (volume, Caps Lock, keyboard language).
   - Each sound picker starts with Off, so a sound and its switch are one row.
     The three device sounds (connecting, charger, low battery) can each be
-    off on their own, and the timer's sound moved from Widgets to the
-    other sounds.
-  - Peek on hover is one choice: Off, Quick, Normal or Relaxed. It replaces
-    a switch and a millisecond slider.
-  - "In fullscreen apps" is one choice: Stay, Step aside, or Only alerts.
-    It replaces two switches, the second of which only did anything with
-    the first on.
+    off on their own, and the timer's sound moved from Widgets to the other
+    sounds.
+  - Peek on hover is one choice (Off, Quick, Normal or Relaxed) instead of a
+    switch and a millisecond slider.
+  - "In fullscreen apps" is one choice (Stay, Step aside or Only alerts)
+    instead of two switches, the second of which only worked with the first
+    on.
   - The rim's strength slider turns it off at 0%, replacing its own switch.
   - All four shortcuts are under Search & Keys.
-  - The frame counter's row only shows while it still needs your OK, and
-    the MagicPods row only where MagicPods is installed.
   - The 24-hour clock moved to Appearance, since it changes the idle clock
     and the strip as well as the weather.
+  - The frame counter's row only shows while it still needs your OK, and the
+    MagicPods row only where MagicPods is installed.
   - The alert time is dimmed with notifications off, since it only times
     notifications.
-- The README shows the performance strip, with a song under it.
-- The song's progress fill is a soft wash of the cover's color, faint at the
-  start and fading out where it's got to. A flat block with a hard edge made
-  the island look half filled and half broken.
-- "Show the island on" is a dropdown of the connected screens, so it has
-  room for several. A screen picked before and unplugged now stays listed as
-  not connected.
-- About & Logs names the apps Isola works with, MagicPods and Everything,
-  with links to their websites.
-
+- "Show the island on" is a dropdown of the connected screens, so it has room
+  for several. A screen picked before and since unplugged stays listed as not
+  connected.
 - A new install starts as the notch, which blends into the top edge of the
-  screen, instead of the floating pill. Settings -> Appearance switches it,
-  and anyone who already chose the pill keeps it.
-- The tray icon's menu follows Windows' dark mode, like Windows' own menus.
-- Settings and the setup wizard draw their title bar in the same glass as
-  the rest of the window. Windows' own title bar was lighter, so over
-  something bright it glowed above a tinted window. The minimize, maximize
-  and close buttons, Snap Layouts, dragging and resizing from the top edge
-  all work as before.
+  screen, instead of the floating pill. Anyone who already chose the pill
+  keeps it.
+- The tray icon's menu follows Windows' dark mode.
+- Settings and the setup wizard draw their title bar in the same glass as the
+  rest of the window. Windows' own title bar was lighter, so over something
+  bright it glowed above a tinted window. The window buttons, Snap Layouts,
+  dragging and resizing work as before.
+- About & Logs names the apps Isola works with, MagicPods and Everything, with
+  links to their websites.
+- The README shows the performance strip, with a song under it.
+
+### Removed
+
+- The brightness indicator setting, which had nothing behind it.
 
 ### Fixed
-- Esc with a dropdown open in Settings closes the dropdown instead of the whole window.
-- The Sound tab no longer lists an app as "PID 1234": an app whose file Windows won't show is named by its process, and one that has quit is left out.
-- Settings search results show each row's own description, without the names of its chips run on after it, and "colour" no longer turns up every Style row.
-
-- The song's pill under the strip covered the strip's glow where it hung
-  from it. The glow's line now runs unbroken across.
-
-- With "Stay on top of other always-on-top windows" off, the strip went
-  behind a borderless game and stayed there. It now always goes back above
-  the game; the setting only covers your own pinned windows.
-- Settings had a brightness indicator setting with nothing behind it; it's
-  gone.
 
 - Clicking into or out of a game flashed the screen black with G-Sync. Every
-  time any window came to the front, Isola put its windows back on top of
-  the always-on-top layer, and re-placing a window over the game made
-  Windows recompose it. Isola now steps back on top only when a window
-  actually covers the island.
-
-- Hovering the island while a song had lyrics and something else was running
-  (a call, the timer) drew the lyrics over that row. The row now sits under
-  the lyrics.
-- The island's bounce as it shrank dipped below its new size for a moment
-  and cut its text off.
-
+  time any window came to the front, Isola put its windows back on top, and
+  moving a window over the game made Windows recompose it. Isola now steps
+  back on top only when a window actually covers the island, and Alt+Tab no
+  longer counts.
+- On Now Playing and in the hover card, the playback buttons jumped 36 to
+  56 px when you skipped between songs with and without lyrics. The card was
+  sized from the island's moving height instead of its final one.
+- Hovering the island while a song had lyrics and a call or the timer was
+  running drew the lyrics over that row. The row now sits under them.
+- The island's bounce as it shrank dipped below its new size for a moment and
+  cut its text off.
 - A button on the notice of an app that only takes a click on Windows' own
   banner (Yes on Git's update question) opened the notification center and
   did nothing. It now presses that same button on Windows' notification.
 - Recent showed a notification's text but not its buttons or reply box. They
-  come along now, and still work after the notice has gone.
+  come along now and still work after the notice has gone.
 - Caps Lock pressed while a video was fullscreen on another screen showed
-  nothing. It shows now, unless a game or a fullscreen app is on the island's
+  nothing. It shows now, unless a game or fullscreen app is on the island's
   own screen.
 - The Caps Lock, keyboard and microphone notices took the colors of the music
-  or video playing. They use the theme's, like the timer. The volume notice
+  or video playing. They use the theme's, like the timer; the volume notice
   keeps the song's.
-- The Microsoft Store version next to the GitHub one opened the setup wizard
-  before starting. It now starts straight away (asking a running GitHub island
-  to quit) and offers to bring the settings over and remove the GitHub
-  version.
-
-- A paused video showed a check and disappeared a minute later after a
-  video in another tab of the same browser played to its end and its tab
-  closed. Every tab of a browser, private windows included, is one app to
-  Windows, and the paused tab inherited the closed one's end. Now a session
-  that takes another's place starts fresh, and Isola follows its changes
-  (it had kept listening to the closed tab).
-- A video that finished stayed on the island with its check for a minute
-  even after you closed its tab, opened another page or quit the browser. It
-  now goes as soon as it's closed. A video whose site closes it the moment it
+- The Microsoft Store version installed next to the GitHub one opened the
+  setup wizard. It now starts straight away (asking a running GitHub island to
+  quit) and offers to bring the settings over and remove the GitHub version.
+- A paused video showed a check and disappeared a minute later after a video
+  in another tab of the same browser played to its end and its tab closed.
+  Every tab of a browser is one app to Windows, and the paused tab inherited
+  the closed one's end. A session that takes another's place now starts
+  fresh, and Isola follows its own changes.
+- A video that finished stayed on the island with its check for a minute even
+  after you closed its tab, opened another page or quit the browser. It now
+  goes as soon as it's closed. A video whose site closes it the moment it
   ends (YouTube does) still shows the check for its minute.
-- Escape, pressed to close search, also reached the window behind the
-  island: a video fullscreen on another screen left fullscreen. The window
-  behind now gets the keyboard back only once Escape (or Enter) is let go.
-- The setup wizard's pages slid slowly and in jerks: between frames it paused
-  a fifth of a second. It now draws every frame while something moves. Windows'
-  own minimize button also showed through behind the wizard's.
-- Settings looked like a different window when maximized: its tint was much
-  heavier there. It's now the same glass at any size.
-- Settings maximized over a browser playing a video showed flat grey glass.
-  A browser stops drawing a window that something fully opaque covers
-  completely, so the glass blurred a blank page. Settings is now 254 of 255
-  opaque, which you can't see, and the video keeps showing through.
-- The computer's details sent with feedback read the screens as it's sent,
-  so a screen's scaling changed since Isola started is reported as it is now.
+- Escape, pressed to close search, also reached the window behind the island,
+  so a video fullscreen on another screen left fullscreen. The window behind
+  gets the keyboard back only once Escape (or Enter) is let go.
+- Esc with a dropdown open in Settings closed the whole window instead of the
+  dropdown.
+- The Sound tab could list an app as "PID 1234". An app whose file Windows
+  won't show is now named by its process, and one that has quit is left out.
+- The setup wizard's pages slid slowly and in jerks, because it paused a fifth
+  of a second between frames. It now draws every frame while something moves,
+  and Windows' own minimize button no longer shows through behind its own.
+- Settings looked like a different window when maximized, with a much heavier
+  tint. It's now the same glass at any size.
+- Settings maximized over a browser playing a video showed flat grey glass. A
+  browser stops drawing a window that something fully opaque covers, so the
+  glass blurred a blank page. Settings is now 254 of 255 opaque, which you
+  can't see, and the video keeps showing through.
+- The computer's details sent with feedback read the screens as it's sent, so
+  a screen's scaling changed since Isola started is reported as it is now.
 
 ## [1.9.4] - 2026-12-01
 
