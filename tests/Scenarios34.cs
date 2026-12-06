@@ -46,4 +46,21 @@ public static partial class Scenarios
         True(App.App.KeepStripOver(new Config { KeepOnTop = false }, true), "keep-on-top off: the strip still goes back above the game");
         False(App.App.KeepStripOver(new Config(), false), "no strip: nothing to keep above");
     }
+
+    [Scenario("the mixer names an app it can't read the path of by its process name, and leaves out one that has exited")]
+    public static void MixerNames()
+    {
+        Eq("Spotify", Isola.Services.AudioService.NameFor(@"C:\x\Spotify.exe", "Spotify", () => "x"), "the description");
+        Eq("game", Isola.Services.AudioService.NameFor(@"C:\x\game.exe", "", () => "x"), "else the file's name");
+        Eq("audiodg", Isola.Services.AudioService.NameFor("", "", () => "audiodg"), "a protected process: the name Windows lists it under");
+        Eq("", Isola.Services.AudioService.NameFor("", "", () => null), "gone: left out, not \"PID 17228\"");
+    }
+
+    [Scenario("settings: Esc closes an open dropdown, not the window")]
+    public static void EscapeClosesTheDropdown()
+    {
+        Eq("choice", SettingsWindow.EscapeCloses(false, true, false), "a dropdown open: it closes");
+        Eq("help", SettingsWindow.EscapeCloses(true, true, false), "a help bubble over it goes first");
+        Eq("window", SettingsWindow.EscapeCloses(false, false, false), "nothing open: the window");
+    }
 }

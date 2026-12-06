@@ -150,6 +150,9 @@ release notes.
   all work as before.
 
 ### Fixed
+- Esc with a dropdown open in Settings closes the dropdown instead of the whole window.
+- The Sound tab no longer lists an app as "PID 1234": an app whose file Windows won't show is named by its process, and one that has quit is left out.
+- Settings search results show each row's own description, without the names of its chips run on after it, and "colour" no longer turns up every Style row.
 
 - The song's pill under the strip covered the strip's glow where it hung
   from it. The glow's line now runs unbroken across.

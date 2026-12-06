@@ -22,7 +22,7 @@ public static class SettingsSearch
         (new[] { "keybind", "keybinds", "hotkey", "hotkeys", "shortcut", "shortcuts", "bind", "binding", "keyboard", "key", "keys" }, new[] { "shortcut", "keys", "show or hide", "mute the microphone", "open search" }),
         (new[] { "mute", "mic", "microphone", "unmute" }, new[] { "mute the microphone", "microphone" }),
         (new[] { "startup", "boot", "login", "logon", "autostart", "launch", "signin" }, new[] { "start with windows" }),
-        (new[] { "dark", "theme", "color", "colour", "colors", "colours", "rgb", "rim" }, new[] { "glow", "colorful rim", "style" }),
+        (new[] { "dark", "theme", "color", "colour", "colors", "colours", "rgb", "rim" }, new[] { "glow", "colorful rim" }),
         (new[] { "notch", "pill", "island", "shape", "look" }, new[] { "island style", "style" }),
         (new[] { "size", "scale", "bigger", "smaller", "zoom", "large", "small" }, new[] { "size" }),
         (new[] { "screen", "monitor", "display", "tv", "screens", "monitors", "displays" }, new[] { "show on", "screen", "display" }),

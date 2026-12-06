@@ -81,7 +81,8 @@ public sealed unsafe partial class SettingsWindow
         if (App.ZoneDir != null)
         {
             ux.DumpFile = Path.Combine(App.ZoneDir, "settings.txt");
-            ux.Origin = () => { var p = new POINT(0, 0); Win32.ClientToScreen(hwnd, ref p); return (p.X, p.Y, scale); };
+            // the page is drawn below the title bar (see Y() in the window procedure)
+            ux.Origin = () => { var p = new POINT(0, 0); Win32.ClientToScreen(hwnd, ref p); return (p.X, p.Y + GlassCaption.H * scale, scale); };
         }
     }
 
@@ -289,7 +290,17 @@ public sealed unsafe partial class SettingsWindow
             case Win32.WM_KEYDOWN:
                 if (w == 'F' && Win32.GetKeyState(0x11) < 0) { focusField = "search"; searchBox.Touch(Ui.Clock.Now); searchBox.Set(searchBox.Text, true); dirty = true; return 0; }
                 if (focusField != null && fields.TryGetValue(focusField, out var tb)) { tb.Key((int)w, Win32.GetKeyState(0x11) < 0, Win32.GetKeyState(0x10) < 0, Ui.Clock.Now); dirty = true; return 0; }
-                if (w == 0x1B) { if (helpOpen != null) { helpOpen = null; dirty = true; } else if (notesOpen) { notesOpen = false; dirty = true; } else Win32.ShowWindow(hwnd, Win32.SW_HIDE); return 0; }
+                if (w == 0x1B)
+                {
+                    switch (EscapeCloses(helpOpen != null, choiceOpen != null, notesOpen))
+                    {
+                        case "help": helpOpen = null; break;
+                        case "choice": choiceOpen = null; break;
+                        case "notes": notesOpen = false; break;
+                        default: Win32.ShowWindow(hwnd, Win32.SW_HIDE); break;
+                    }
+                    dirty = true; return 0;
+                }
                 return null;
             case Win32.WM_CHAR:
                 if (focusField != null && fields.TryGetValue(focusField, out var tb2)) { tb2.Char((char)w, Ui.Clock.Now); dirty = true; return 0; }
@@ -529,9 +540,9 @@ public sealed unsafe partial class SettingsWindow
     }
 
     /// <summary>A row as the settings search knows it, and lit for a moment when a search led to it.</summary>
-    void Indexed(string id, string title, string sub, Box b)
+    void Indexed(string id, string title, string sub, Box b, string find = "")
     {
-        if (collecting != null) collecting.Add(new SettingEntry(indexingSection, id, title, sub ?? "", currentHeader ?? "", b.Y));
+        if (collecting != null) collecting.Add(new SettingEntry(indexingSection, id, title, sub ?? "", currentHeader ?? "", b.Y, find));
         if (id == flashId)
         {
             // the setting a search led to, lit for a moment so the eye lands on it
@@ -562,7 +573,8 @@ public sealed unsafe partial class SettingsWindow
         float subH = sub == null ? 0 : canvas.Measure(sub, 11.5f, FontWeight.Normal, inner, true).h;
         float head = TitleH + (sub == null ? 0 : 2 + subH);
         var b = L.Row(16 + head + 12 + chipsH + 16);
-        Indexed(id, title, (sub + " " + find + " " + string.Join(" ", items.Select(i => i.label))).Trim(), b);
+        // the chips' own words find the row too (its results showed them run on after the description)
+        Indexed(id, title, sub, b, (find + " " + string.Join(" ", items.Select(i => i.label))).Trim());
         canvas.Text(title, new Box(b.X + Pad, b.Y + 16, inner, TitleH), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
         if (sub != null) canvas.Text(sub, new Box(b.X + Pad, b.Y + 16 + TitleH + 2, inner, subH + 2), 11.5f, Col.White.A(0.5f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
         float top = b.Y + 16 + head + 12;
@@ -688,6 +700,12 @@ public sealed unsafe partial class SettingsWindow
 
     // ---- a dropdown: the choice on a pill, its list opening over the page (like the Home tab's mode list) ----
     string forcedChoice = Environment.GetEnvironmentVariable("ISOLA_SETTINGS_CHOICE");
+    /// <summary>
+    /// What Esc closes: the innermost thing open, and the window only when nothing is. An open dropdown wasn't on the
+    /// list, so Esc to dismiss one closed Settings instead.
+    /// </summary>
+    internal static string EscapeCloses(bool help, bool choice, bool notes) => help ? "help" : choice ? "choice" : notes ? "notes" : "window";
+
     string choiceOpen; Box choiceAnchor; List<(string label, string value, bool ok, string why)> choiceItems = new(); string choiceValue; Action<string> choicePick;
 
     void Choice(Layout L, string id, string title, string sub, (string label, string value, bool ok, string why)[] items, string value, Action<string> set, string help = null)
@@ -1666,7 +1684,8 @@ public sealed unsafe partial class SettingsWindow
 
     readonly TextBox searchBox = new() { Placeholder = "Search settings", MaxLength = 60 };
     bool Searching => searchBox.Text.Trim().Length > 0;
-    sealed record SettingEntry(int Section, string Id, string Title, string Sub, string Group, float Y);
+    /// <summary>A row for the search: Find is more words it's known by, searched but never shown.</summary>
+    sealed record SettingEntry(int Section, string Id, string Title, string Sub, string Group, float Y, string Find = "");
     List<SettingEntry> index, collecting;
     int indexingSection = -1;
     string currentHeader, flashId;
@@ -1737,7 +1756,7 @@ public sealed unsafe partial class SettingsWindow
     void SearchResults(Layout L)
     {
         var items = (index ?? new()).GroupBy(e => (e.Section, e.Id)).Select(g => g.First())
-            .Select(e => new SettingsSearch.Item(e.Title, e.Sub, e.Group, Sections[e.Section].name, e)).ToList();
+            .Select(e => new SettingsSearch.Item(e.Title, (e.Sub + " " + e.Find).Trim(), e.Group, Sections[e.Section].name, e)).ToList();
         lastHits = SettingsSearch.Rank(searchBox.Text, items);
         if (lastHits.Count == 0)
         {

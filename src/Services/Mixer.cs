@@ -167,6 +167,7 @@ public sealed partial class AudioService
                         var vol = s as ISimpleAudioVolume;
                         if (vol == null) continue;
                         var (name, exe) = ProcName(pid);
+                        if (name.Length == 0) continue;                    // its app has exited
                         s.GetDisplayName(out string dn);
                         if (!string.IsNullOrWhiteSpace(dn) && !dn.StartsWith('@')) name = dn;
                         // one row per app: several sessions (Chrome tabs) share the exe
@@ -190,11 +191,23 @@ public sealed partial class AudioService
     (string, string) ProcNameLocked(uint pid)
     {
         if (procCache.TryGetValue(pid, out var c)) return c;
-        string exe = Native.Win32.ProcessPath(pid) ?? "", name = "";
-        try { if (exe.Length > 0) name = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch { }
-        if (string.IsNullOrWhiteSpace(name)) name = exe.Length > 0 ? Path.GetFileNameWithoutExtension(exe) : "PID " + pid;
-        if (name.Length > 28) name = name[..28];
-        return procCache[pid] = (name.Trim(), exe);
+        string exe = Native.Win32.ProcessPath(pid) ?? "", desc = "";
+        try { if (exe.Length > 0) desc = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch { }
+        string name = NameFor(exe, desc, () => { try { using var p = Process.GetProcessById((int)pid); return p.ProcessName; } catch { return null; } });
+        // a process that's gone isn't cached: its number can come back as another app
+        return name.Length == 0 ? (name, exe) : procCache[pid] = (name, exe);
+    }
+
+    /// <summary>
+    /// An app's name in the mixer: its description, else its file name, else (a process whose path can't be read: an
+    /// elevated or protected one) the name Windows lists it under. Empty for a process that has exited, whose session
+    /// lingers until Windows lets it go: it's left out. It showed as "PID 17228".
+    /// </summary>
+    internal static string NameFor(string exe, string description, Func<string> liveName)
+    {
+        string name = !string.IsNullOrWhiteSpace(description) ? description : exe.Length > 0 ? Path.GetFileNameWithoutExtension(exe) : liveName() ?? "";
+        name = name.Trim();
+        return name.Length > 28 ? name[..28].Trim() : name;
     }
 
     public void SetDeviceVolume(OutputDevice d, float v) { try { d.Vol?.SetMasterVolumeLevelScalar(Math.Clamp(v, 0, 1), volCb.Ours); d.Volume = v; if (d.Default) Volume = v; } catch { } }

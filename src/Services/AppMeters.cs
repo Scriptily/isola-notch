@@ -64,6 +64,7 @@ public sealed partial class AudioService
             s.GetProcessId(out uint pid);
             if (pid == 0 || s is not IAudioMeterInformation meter) continue;
             var (name, exe) = ProcName(pid);
+            if (name.Length == 0) continue;   // its app has exited
             s.GetSessionInstanceIdentifier(out string sid);
             list.Add(new MeteredSession { Exe = exe, Name = name, Pid = pid, Meter = meter, Vol = s as ISimpleAudioVolume, Channels = s as IChannelAudioVolume, State = state, Id = sid ?? "" });
         }
