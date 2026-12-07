@@ -114,7 +114,11 @@ static unsafe partial class CaptureShots
 
     static void Save(CaptureOverlay o, int w, int h, string file) => Save(o.Render, w, h, file);
 
-    static void Save(Action<ID2D1DeviceContext> draw, int w, int h, string file)
+    static void Save(Action<ID2D1DeviceContext> draw, int w, int h, string file) => File.WriteAllBytes(file, ScreenGrab.Png(w, h, Pixels(draw, w, h, false)));
+
+    /// <summary>What's drawn, as BGRA: opaque for a whole screen, or with its alpha kept (straight, not premultiplied)
+    /// for something drawn over the screen in its own see-through window, like the recording's bar.</summary>
+    static byte[] Pixels(Action<ID2D1DeviceContext> draw, int w, int h, bool alpha)
     {
         var pf = new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied);
         using var ctx = Gfx.D2DDevice.CreateDeviceContext(DeviceContextOptions.None);
@@ -129,8 +133,13 @@ static unsafe partial class CaptureShots
         var px = new byte[w * h * 4];
         for (int y = 0; y < h; y++) new ReadOnlySpan<byte>((byte*)map.Bits + y * map.Pitch, w * 4).CopyTo(px.AsSpan(y * w * 4));
         cpu.Unmap();
-        for (int i = 3; i < px.Length; i += 4) px[i] = 255;
-        File.WriteAllBytes(file, ScreenGrab.Png(w, h, px));
-        Console.WriteLine("wrote " + file);
+        for (int i = 0; i < px.Length; i += 4)
+        {
+            if (!alpha) { px[i + 3] = 255; continue; }
+            int a = px[i + 3];
+            if (a is 0 or 255) continue;
+            for (int c = 0; c < 3; c++) px[i + c] = (byte)Math.Min(255, px[i + c] * 255 / a);
+        }
+        return px;
     }
 }

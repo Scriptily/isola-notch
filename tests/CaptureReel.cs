@@ -75,8 +75,10 @@ static partial class CaptureShots
         void Glide(POINT to, double s, string phase = null)
         {
             var from = cur;
-            int n = Math.Max(1, (int)Math.Round(s * Fps));
             float dx = to.X - from.X, dy = to.Y - from.Y, len = MathF.Sqrt(dx * dx + dy * dy);
+            // an unhurried hand: about half the screen's width a second, so the eye can follow each move
+            s = Math.Max(s, len / (W * 0.55));
+            int n = Math.Max(1, (int)Math.Round(s * Fps));
             float bow = Math.Min(40, len * 0.12f);
             for (int i = 1; i <= n; i++)
             {
@@ -91,9 +93,12 @@ static partial class CaptureShots
         // a drag is a straighter line, at an even pace with eased ends
         void Drag(POINT from, POINT to, double s)
         {
-            Glide(from, 0.28);
+            Glide(from, 0.5);
+            Hold(0.15);
             o.LeftDown(cur); click = "down";
             Snap();
+            float ddx = to.X - from.X, ddy = to.Y - from.Y;
+            s = Math.Max(s, MathF.Sqrt(ddx * ddx + ddy * ddy) / (W * 0.45));
             int n = Math.Max(1, (int)Math.Round(s * Fps));
             for (int i = 1; i <= n; i++)
             {
@@ -103,16 +108,17 @@ static partial class CaptureShots
                 Snap();
             }
             o.LeftUp(cur);
+            Hold(0.25);
         }
-        void ClickButton(string id, double glide = 0.32)
+        void ClickButton(string id, double glide = 0.6)
         {
             Snap();   // drawn once, so the bars' boxes are known
             var b = o.ButtonRect(id) ?? throw new Exception("no button " + id);
             Glide(new POINT((b.Left + b.Right) / 2, (b.Top + b.Bottom) / 2), glide);
-            Hold(0.05);
+            Hold(0.18);
             o.LeftDown(cur); o.LeftUp(cur); click = "click";
             o.Moved(cur, false);
-            Hold(0.12);
+            Hold(0.35);
         }
         void Open(CaptureOverlay.Kind kind)
         {
@@ -133,9 +139,6 @@ static partial class CaptureShots
         int pad = (int)(8 * k);
         Drag(new POINT(L.Chart[0] - pad, L.Chart[1] - pad), new POINT(L.Chart[2] + pad, L.Chart[3] + pad), 0.5);
         Hold(0.1);
-        ClickButton("tool:" + Tool.Arrow);
-        Drag(new POINT(L.Note[0], L.Note[1]), new POINT(L.Chart[0] - 2 * pad, (L.Chart[1] + L.Chart[3]) / 2 + 20), 0.4);
-        Hold(0.1);
         ClickButton("tool:" + Tool.Text);
         Glide(new POINT(L.Note[0] - (int)(60 * k), L.Note[1] + (int)(8 * k)), 0.3);
         o.LeftDown(cur); o.LeftUp(cur); click = "click";
@@ -143,7 +146,7 @@ static partial class CaptureShots
         foreach (char ch in "Best week yet")
         {
             o.Marks.Char(ch, false);
-            Hold(0.05);
+            Hold(0.08);
         }
         Hold(0.2);
         ClickButton("tool:" + Tool.Blur);
@@ -200,16 +203,17 @@ static partial class CaptureShots
         for (int s = 0; s <= 4; s++)
         {
             var rc = RecordingControls.ForTest(L.Dpi, "Video", TimeSpan.FromSeconds(s));
-            Save(ctx => { ctx.Clear(new Vortice.Mathematics.Color4(0, 0, 0, 0)); rc.Render(ctx); }, pw, ph, Path.Combine(dir, $"pill{s}.png"));
+            // its window is see-through around the rounded bar, so its corners are kept transparent
+            File.WriteAllBytes(Path.Combine(dir, $"pill{s}.bgra"), Pixels(ctx => { ctx.Clear(new Vortice.Mathematics.Color4(0, 0, 0, 0)); rc.Render(ctx); }, pw, ph, true));
         }
         // Stop is the bar's second-to-last button, right of center
         var stop = new POINT(pill.Left + (int)(pw * 0.74), pill.Top + ph / 2);
-        for (int s = 0; s < 4; s++)
+        for (int s = 0; s < 3; s++)
         {
-            if (s == 2) { Glide(stop, 0.55, "rec:" + s); Hold(0.45, "rec:" + s); }
+            if (s == 1) { Glide(stop, 0.55, "rec:" + s); Hold(0.45, "rec:" + s); }
             else Hold(1, "rec:" + s);
         }
-        click = "click"; Snap("rec:3");
+        click = "click"; Snap("rec:2");
         Hold(0.8, "plain");
 
         File.WriteAllLines(Path.Combine(dir, "frames.txt"), log);

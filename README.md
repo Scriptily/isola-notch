@@ -173,7 +173,7 @@ leave it out unless you ask for it. Ctrl+Alt+F shows or hides it anywhere.
 
 ### Screenshots, recordings, text and colors
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/capture-dark.webp"><img src="assets/readme/capture-light.webp" alt="Capture mode over a window: an area dragged out, a box, an arrow and a note drawn on it, an email address pixelated, the box moved and recolored, then the screenshot taken; then copying a paragraph's text, picking a color from a chart, and recording part of the window with its red frame and Stop bar"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/capture-dark.webp"><img src="assets/readme/capture-light.webp" alt="Capture mode over a window: an area dragged out, a box and a note drawn on it, an email address pixelated, the box moved and recolored, then the screenshot taken; then copying a paragraph's text, picking a color from a chart, and recording part of the window with its red frame and Stop bar"></picture></p>
 
 Press **Alt+Shift+S** to open capture mode on the screen the pointer is on.
 The screen freezes, and the pointer stays on it until you're done. The bar

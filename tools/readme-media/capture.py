@@ -223,7 +223,8 @@ def build(theme):
     print(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr[-2000:])
     if r.returncode != 0: sys.exit(r.stderr[-2000:])
     rec = json.loads((frames_dir / 'rec.json').read_text())
-    pills = {s: Image.open(frames_dir / f'pill{s}.png').convert('RGBA') for s in range(5)}
+    pw, ph = rec['pill'][2] - rec['pill'][0], rec['pill'][3] - rec['pill'][1]
+    pills = {s: Image.frombytes('RGBA', (pw, ph), (frames_dir / f'pill{s}.bgra').read_bytes(), 'raw', 'BGRA') for s in range(5)}
     back = back.convert('RGBA')
     rows = [ln.split() for ln in (frames_dir / 'frames.txt').read_text().splitlines()]
     clicks = []   # (frame, x, y)
@@ -257,7 +258,7 @@ def build(theme):
             durs[-1] += 1000 / fps; continue
         kept.append(f); durs.append(1000 / fps)
     dst = ROOT / 'assets' / 'readme' / f'capture-{theme}.webp'
-    kept[0].save(dst, save_all=True, append_images=kept[1:], duration=[int(d) for d in durs], loop=0, quality=86, method=5)
+    kept[0].save(dst, save_all=True, append_images=kept[1:], duration=[int(d) for d in durs], loop=0, quality=82, method=6)
     print(f'{len(out)} frames -> {len(kept)} kept, {dst.stat().st_size // 1024} KB -> {dst}')
     return kept
 
