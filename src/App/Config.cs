@@ -152,6 +152,8 @@ public sealed class Config
     public string RecordQuality { get; set; } = "balanced";
     /// <summary>Video recordings' frames per second: 30 or 60.</summary>
     public int RecordFps { get; set; } = 30;
+    /// <summary>Whether video recordings have the computer's sound (every app's but Isola's own).</summary>
+    public bool RecordSound { get; set; } = true;
     /// <summary>Capture's sounds: a shutter for a screenshot, a tone as a recording starts and stops, a tap when text is copied, a droplet for a color.</summary>
     public bool CaptureSounds { get; set; } = true;
     public int AlertSeconds { get; set; } = 5;
@@ -206,7 +208,8 @@ public sealed class Config
         string err = null;
         try
         {
-            c = File.Exists(file) ? JsonSerializer.Deserialize(File.ReadAllText(file), ConfigJson.Default.Config) ?? new Config() : new Config();
+            // sealed for this Windows user (see Vault); an older plain file still reads
+            c = Isola.Shared.Vault.ReadText(file) is { } text ? JsonSerializer.Deserialize(text, ConfigJson.Default.Config) ?? new Config() : new Config();
         }
         catch (Exception ex)
         {
@@ -217,10 +220,10 @@ public sealed class Config
             try { File.Copy(file, file + ".broken", true); } catch { }
         }
         c.LoadError = err;
-        bool plain = !string.IsNullOrWhiteSpace(c.HaToken) && !Secret.IsProtected(c.HaToken);
+        bool plain = File.Exists(file) && !Isola.Shared.Vault.IsSealed(file) || !string.IsNullOrWhiteSpace(c.HaToken) && !Secret.IsProtected(c.HaToken);
         c.HaToken = Secret.Unprotect(c.HaToken);   // stored encrypted (see Secret)
         c.Normalize();
-        // A token saved before encryption (or typed into the file) is encrypted
+        // A file saved before encryption (or a token typed into it) is encrypted
         // now, not whenever a setting next changes, which could be never.
         if (plain && err == null) { try { c.Save(file); } catch (Exception ex) { Log.W("config", "couldn't re-save the config encrypted: " + ex.Message); } }
         string envToken = Environment.GetEnvironmentVariable("ISOLA_HA_TOKEN");
@@ -289,12 +292,12 @@ public sealed class Config
     public void Save(string file)
     {
         Normalize();
-        string tmp = file + ".tmp";
         // the token goes to disk encrypted for this Windows user; in memory it stays plain
         var disk = Clone();
         disk.HaToken = Secret.Protect(HaToken);
-        File.WriteAllText(tmp, JsonSerializer.Serialize(disk, ConfigJson.Default.Config));
-        File.Move(tmp, file, true);   // atomic: a crash mid-save never leaves half a config
+        // the whole file sealed for this Windows user (the Home Assistant address, the entities, everything), written
+        // through a temporary file so a crash mid-save never leaves half a config
+        Isola.Shared.Vault.WriteText(file, JsonSerializer.Serialize(disk, ConfigJson.Default.Config));
     }
 }
 

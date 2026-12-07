@@ -254,8 +254,11 @@ icon's menu too. Picking the area works like ShareX's region capture:
 * Right-click the area to clear it. Right-click anywhere else, or press Esc,
   to close.
 * Draw on it before you take it with the tools along the top: pen, arrow,
-  box, ellipse, text and blur, in seven colors, with undo (Ctrl+Z) and redo
-  (Ctrl+Y). Right-click a drawing to remove it.
+  box, ellipse, text, pixelate and blur, in seven colors, with undo (Ctrl+Z)
+  and redo (Ctrl+Y). Boxes and ellipses can be filled (the Fill button, or
+  F). Click a drawing to select it, then drag it, resize it by its handles,
+  recolor it or change its size with the mouse wheel; double-click a text to
+  edit it. Delete or a right-click removes it.
 
 A screenshot is copied, saved in Isola's `Captures` folder, and shown on
 the island with a button to keep it on the shelf.
@@ -267,9 +270,11 @@ without the pause. Settings -> Capture sets the quality (Smaller, Balanced or
 Best) and the frame rate (30 or 60). The recording is copied as a file, ready
 to paste into a chat, and saved in the same folder. Isola records with your
 graphics chip's own video encoder (NVIDIA, AMD, Intel, or Windows' own on
-Snapdragon), and with the processor when there's none. It uses its own copy of
-FFmpeg, fetched from GitHub the first time you record, never another one on
-your PC.
+Snapdragon), and with the processor when there's none. Videos have the
+computer's sound, every app's but Isola's own, in step with the picture (turn
+it off under Settings -> Capture). It uses its own copy of FFmpeg, never
+another one on your PC: the first time, capture mode offers to download it
+from GitHub, with its progress.
 
 Text is copied from the area even off a picture or a paused video, read by
 Windows on your PC, offline; a picture on the shelf has a button that copies
@@ -472,10 +477,13 @@ Isola has no account, no telemetry and no analytics. It talks only to:
 | Isola's feedback service | when you open Settings -> Feedback, to see whether it's open (nothing about you); and when you press Send feedback | what you wrote, a one-way ID made from your computer, the app and Windows versions, and the log if you attach it |
 
 Notifications, media, the clipboard and Bluetooth are read on your computer and stay
-there. The Home Assistant token and the Spotify sign-in are encrypted with
-Windows' data protection for your account, so a copied config file is useless
-anywhere else. The log records which app a notification came from, never who
-sent it or what it said, and the detailed log is off unless you turn it on.
+there. Your settings, notes, the shelf's list, the Spotify sign-in and Isola's
+other files are encrypted with Windows' data protection for your account, so a
+copy is useless anywhere else, and a file changed outside Isola isn't trusted.
+The log records which app a notification came from, never who sent it or what
+it said; it leaves out your account and computer names, your folders and the
+Home Assistant address, and names songs and searches only by a fingerprint.
+The detailed log is off unless you turn it on.
 
 Your settings, notes and shelf live in `%LOCALAPPDATA%\Isola`. The full
 [privacy policy](PRIVACY.md) lists everything and how to turn each part off.

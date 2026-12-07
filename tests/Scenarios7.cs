@@ -227,7 +227,8 @@ public static partial class Scenarios
         public void Set(string app, int value)
         {
             // every change must already be in the journal when it is made
-            if (value == 0 && (Journal == null || !File.Exists(Journal) || !File.ReadAllText(Journal).Contains(app + "\t"))) SetWithoutJournal.Add(app);
+            // the journal is sealed on disk (Vault): read the way Isola reads it
+            if (value == 0 && (Journal == null || !File.Exists(Journal) || !(Isola.Shared.Vault.ReadText(Journal) ?? "").Contains(app + "\t"))) SetWithoutJournal.Add(app);
             Values[app] = value;
         }
         public void Delete(string app) => Values[app] = null;
@@ -882,7 +883,8 @@ public static partial class Scenarios
             new Config { HaToken = "eyJhbGciOi-secret-token" }.Save(f);
             string onDisk = File.ReadAllText(f);
             True(!onDisk.Contains("eyJhbGciOi-secret-token"), "the token isn't on disk in plain text");
-            True(onDisk.Contains("dpapi:"), "it's there encrypted");
+            True(Isola.Shared.Vault.IsSealed(f), "the whole file is sealed");
+            True(Isola.Shared.Vault.ReadText(f).Contains("dpapi:"), "and the token inside it encrypted again on its own");
             Eq("eyJhbGciOi-secret-token", Config.Load(f).HaToken, "and reads back");
             File.WriteAllText(f, "{ \"HaToken\": \"plain-old-token\" }");
             Eq("plain-old-token", Config.Load(f).HaToken, "an older plain token still works");

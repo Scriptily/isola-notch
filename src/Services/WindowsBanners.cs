@@ -186,9 +186,7 @@ public sealed class WindowsBanners
     {
         // one app per line, "app<TAB>hadBanner<TAB>banner<TAB>hadSound<TAB>sound":
         // nothing a reflection-free build can't read (a sound path has no tabs)
-        var tmp = journal + ".tmp";
-        File.WriteAllLines(tmp, taken.Select(kv => $"{kv.Key}\t{(kv.Value.HadBanner ? 1 : 0)}\t{kv.Value.Banner}\t{(kv.Value.HadSound ? 1 : 0)}\t{kv.Value.Sound}"));
-        File.Move(tmp, journal, true);
+        Isola.Shared.Vault.WriteLines(journal, taken.Select(kv => $"{kv.Key}\t{(kv.Value.HadBanner ? 1 : 0)}\t{kv.Value.Banner}\t{(kv.Value.HadSound ? 1 : 0)}\t{kv.Value.Sound}"));
     }
 
     /// <summary>Restores whatever a journal holds (a previous run that never got to). Returns how many apps.</summary>
@@ -198,7 +196,7 @@ public sealed class WindowsBanners
         int n = 0;
         try
         {
-            foreach (var line in File.ReadAllLines(path))
+            foreach (var line in Isola.Shared.Vault.ReadLines(path))
             {
                 var p = line.Split('\t');
                 if (p.Length < 3 || !int.TryParse(p[2], out int v)) continue;
@@ -245,12 +243,12 @@ public sealed class WindowsBanners
     {
         try
         {
-            var recent = (File.Exists(file) ? File.ReadAllLines(file) : Array.Empty<string>())
+            var recent = Isola.Shared.Vault.ReadLines(file)
                 .Select(l => DateTime.TryParse(l, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var t) ? t : DateTime.MinValue)
                 .Where(t => now - t < TimeSpan.FromMinutes(10)).ToList();
             if (recent.Count >= 3) return false;
             recent.Add(now);
-            File.WriteAllLines(file, recent.Select(t => t.ToString("o", System.Globalization.CultureInfo.InvariantCulture)));
+            Isola.Shared.Vault.WriteLines(file, recent.Select(t => t.ToString("o", System.Globalization.CultureInfo.InvariantCulture)));
             return true;
         }
         catch { return false; }

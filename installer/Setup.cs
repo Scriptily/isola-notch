@@ -167,10 +167,11 @@ public static unsafe partial class Setup
     // too, or its first start would turn autostart straight back on.
     static void MarkAutostart(bool on)
     {
+        Isola.Shared.Vault.Warn = Log;
         try
         {
             var cfg = Path.Combine(Data, "isola.config.json");
-            File.WriteAllText(cfg, Isola.Shared.Autostart.WithSetting(File.Exists(cfg) ? File.ReadAllText(cfg) : "", on));
+            Isola.Shared.Vault.WriteText(cfg, Isola.Shared.Autostart.WithSetting(Isola.Shared.Vault.ReadText(cfg) ?? "", on));
         }
         catch (Exception ex) { Log("couldn't record the autostart choice: " + ex.Message); }
     }
@@ -180,7 +181,7 @@ public static unsafe partial class Setup
         try
         {
             var cfg = Path.Combine(Data, "isola.config.json");
-            return File.Exists(cfg) && System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(cfg), "\"StartWithWindows\"\\s*:\\s*false");
+            return Isola.Shared.Vault.ReadText(cfg) is { } text && System.Text.RegularExpressions.Regex.IsMatch(text, "\"StartWithWindows\"\\s*:\\s*false");
         }
         catch { return false; }
     }

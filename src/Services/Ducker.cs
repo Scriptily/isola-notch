@@ -156,7 +156,7 @@ public sealed class Ducker
     {
         if (stateFile == null) return;
         // once, as it goes down: the original and how low it goes (written per frame it would be a disk write 60 times a second)
-        try { File.WriteAllLines(stateFile, held.Select(h => $"{h.Original.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}\t{h.S.Exe}\t{h.S.Id}")); }
+        try { Isola.Shared.Vault.WriteLines(stateFile, held.Select(h => $"{h.Original.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}\t{h.S.Exe}\t{h.S.Id}")); }
         catch (Exception ex) { Log.D("duck", "couldn't note what's down: " + ex.Message); }
     }
 
@@ -172,7 +172,7 @@ public sealed class Ducker
         int n = 0;
         try
         {
-            foreach (var line in File.ReadAllLines(stateFile))
+            foreach (var line in Isola.Shared.Vault.ReadLines(stateFile))
             {
                 var p = line.Split('\t');
                 if (p.Length < 3 || !float.TryParse(p[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float orig)) continue;

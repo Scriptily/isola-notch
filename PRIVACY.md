@@ -26,6 +26,10 @@ anywhere:
   clipboard and Isola's `Captures` folder, and a recording is made by
   Isola's own copy of FFmpeg on your PC. Text is read by Windows' own text
   recognition on your PC. Nothing is sent anywhere
+- The computer's sound, only while you record a video with "Record the
+  computer's sound" on (Settings -> Capture): every app's but Isola's own,
+  written to a temporary file on your PC, joined into the recording and then
+  deleted. Nothing is sent anywhere
 - Search results from your apps and folders, or from Everything if it's running
 - Which apps are using a camera or recording from a microphone (as Windows
   reports it, the same as its own in-use indicators), to name them as they
@@ -34,11 +38,20 @@ anywhere:
 - MagicPods' log file, if MagicPods is installed, to read AirPods battery levels
 
 Your settings, notes, shelf and log are stored in `%LOCALAPPDATA%\Isola` for
-your Windows account only. The Home Assistant token and the Spotify sign-in are
-encrypted with Windows' data protection for your account, so a copy of the file
-can't be used anywhere else. The log records which app a notification came
-from, never who sent it or what it said, and the detailed log is off unless you
-turn it on in Settings -> About & Logs.
+your Windows account only. Everything Isola keeps there for itself (the
+settings, notes, the shelf's list, the Spotify sign-in, the timer, the download
+history and its smaller state files) is encrypted with Windows' data protection
+for your account, so a copy can't be read on another account or PC, and a file
+changed outside Isola is set aside rather than trusted. The Home Assistant
+token and the Spotify sign-in are encrypted once more on their own inside it.
+Your screenshots, recordings and the files you put on the shelf stay ordinary
+files, so other apps can open them. The log stays readable, so it can be
+attached to a report, but it leaves private things out: your account and
+computer names, your user folder, the Home Assistant address, an owner's name
+in a device's name, and the Spotify account; song and video titles and search
+queries appear only as their length and a short fingerprint. It records which
+app a notification came from, never who sent it or what it said, and the
+detailed log is off unless you turn it on in Settings -> About & Logs.
 
 ## What it sends, and where
 

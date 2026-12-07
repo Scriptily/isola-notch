@@ -41,6 +41,18 @@ public sealed unsafe partial class CaptureOverlay
     /// <summary>The modes that take an area to record.</summary>
     public static bool Records(Kind k) => k is Kind.Video or Kind.Gif;
 
+    /// <summary>
+    /// What a mode needs before it can be used (recording needs FFmpeg; copying text needs a language Windows can read),
+    /// with a button that gets it and how that's going. Shown in place of the area picker until it's there.
+    /// </summary>
+    public sealed record Need(string Title, string Detail, string Button, Action Get, Func<bool> Busy = null, Func<double> Progress = null, Func<string> Note = null);
+    /// <summary>Set by the app: the mode's missing piece, or null when it's ready.</summary>
+    public static Func<Kind, Need> Needs;
+    Need NeedNow => Needs?.Invoke(kind);
+
+    /// <summary>Redraws the open overlay (a download it waits on moved on).</summary>
+    public static void Redraw() { if (current is { closed: false, ending: false } o) o.Draw(); }
+
     public sealed class Result
     {
         public Kind Kind;
@@ -253,7 +265,7 @@ public sealed unsafe partial class CaptureOverlay
     internal static Shot Compose(Shot src, RECT area, Annotations a)
     {
         var crop = src.Crop(area.Left, area.Top, area.Width, area.Height);
-        if (crop == null || a == null || !a.Marks.Any(m => m.Kind != Tool.Blur)) return crop;
+        if (crop == null || a == null || !a.Marks.Any(m => !Annotations.Hides(m.Kind))) return crop;
         var pf = new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied);
         using var ctx = Gfx.D2DDevice.CreateDeviceContext(DeviceContextOptions.None);
         ctx.UnitMode = UnitMode.Pixels;
@@ -291,17 +303,20 @@ public sealed unsafe partial class CaptureOverlay
     internal void UndoRedo(bool redo)
     {
         var m = redo ? marks.Redo() : marks.Undo();
-        if (m?.Kind == Tool.Blur) Reblur();
+        if (m != null && Annotations.Hides(m.Kind)) Reblur();
     }
 
     void Reblur()
     {
-        var blurs = marks.Marks.Where(m => m.Kind == Tool.Blur && m != marks.Drawing).ToList();
+        // one being drawn or dragged shows as its outline until it's let go
+        var blurs = marks.Marks.Where(m => Annotations.Hides(m.Kind) && m != marks.Drawing && m != marks.Editing).ToList();
         if (blurs.Count == 0) view = desk;
         else
         {
             var px = (byte[])desk.Bgra.Clone();
-            foreach (var b in blurs) Annotations.Pixelate(px, desk.W, desk.H, desk.X, desk.Y, Annotations.PatchOf(b), (int)b.Size);
+            foreach (var b in blurs)
+                if (b.Kind == Tool.Soften) Annotations.Soften(px, desk.W, desk.H, desk.X, desk.Y, Annotations.PatchOf(b), (int)b.Size);
+                else Annotations.Pixelate(px, desk.W, desk.H, desk.X, desk.Y, Annotations.PatchOf(b), (int)b.Size);
             view = new Shot(desk.X, desk.Y, desk.W, desk.H, px);
         }
         pictureStale = true;
@@ -316,10 +331,10 @@ public sealed unsafe partial class CaptureOverlay
         round ??= Gfx.D2DFactory.CreateStrokeStyle(new StrokeStyleProperties { StartCap = CapStyle.Round, EndCap = CapStyle.Round, LineJoin = LineJoin.Round, DashCap = CapStyle.Round });
         foreach (var m in a.Marks)
         {
-            if (m.Kind == Tool.Blur)
+            if (Annotations.Hides(m.Kind))
             {
-                // one being dragged out: its patch, until it's let go and blurred
-                if (editing && m == a.Drawing)
+                // one being dragged out or moved: its patch, until it's let go and blurred
+                if (editing && (m == a.Drawing || m == a.Editing))
                 {
                     var s = m.Span;
                     using var fill = ctx.CreateSolidColorBrush(new Color4(1, 1, 1, 0.18f));
@@ -373,13 +388,17 @@ public sealed unsafe partial class CaptureOverlay
                 case Tool.Rect:
                 {
                     var s = m.Span;
-                    ctx.DrawRoundedRectangle(new RoundedRectangle(new Box(s.X, s.Y, s.Width, s.Height).Raw, w / 2, w / 2), brush, w);
+                    var rr = new RoundedRectangle(new Box(s.X, s.Y, s.Width, s.Height).Raw, w / 2, w / 2);
+                    if (m.Filled) ctx.FillRoundedRectangle(rr, brush);
+                    ctx.DrawRoundedRectangle(rr, brush, w);
                     break;
                 }
                 case Tool.Ellipse:
                 {
                     var s = m.Span;
-                    ctx.DrawEllipse(new Ellipse(new Vector2(s.X + s.Width / 2, s.Y + s.Height / 2), s.Width / 2, s.Height / 2), brush, w);
+                    var el = new Ellipse(new Vector2(s.X + s.Width / 2, s.Y + s.Height / 2), s.Width / 2, s.Height / 2);
+                    if (m.Filled) ctx.FillEllipse(el, brush);
+                    ctx.DrawEllipse(el, brush, w);
                     break;
                 }
                 case Tool.Text:
@@ -430,12 +449,13 @@ public sealed unsafe partial class CaptureOverlay
     internal void NextMode(int dir)
     {
         marks.CommitText();
+        marks.Selected = null;
         int i = Array.FindIndex(Modes, m => m.kind == kind);
         kind = Modes[(i + dir + Modes.Length) % Modes.Length].kind;
         hoverButton = null;
     }
 
-    internal void SetMode(Kind k) { marks.CommitText(); kind = k; }
+    internal void SetMode(Kind k) { marks.CommitText(); marks.Selected = null; kind = k; }
 
     /// <summary>
     /// Another capture key pressed while capture mode is open: it switches to that key's mode in place, the area and
@@ -492,6 +512,17 @@ public sealed unsafe partial class CaptureOverlay
                 ctx.Transform = Matrix3x2.CreateTranslation(-ox, -oy) * t;
                 PaintMarks(ctx, marks, true);
                 ctx.Transform = t;
+                if (marks.Selected is { } sel && marks.Typing == null) Selection(c, sel, ox, oy);
+            }
+
+            var need = NeedNow;
+            if (need != null)
+            {
+                c.Fill(full, Col.Black.A(0.42f));
+                buttons.Clear();
+                ModeBar(c, full);
+                NeedCard(c, full, need);
+                return;
             }
 
             if (kind != Kind.Color)
@@ -569,8 +600,67 @@ public sealed unsafe partial class CaptureOverlay
     static readonly (Tool tool, string name, string key)[] Tools =
     {
         (Tool.Region, "Select an area", "S"), (Tool.Pen, "Pen", "P"), (Tool.Arrow, "Arrow", "A"), (Tool.Rect, "Box", "R"),
-        (Tool.Ellipse, "Ellipse", "E"), (Tool.Text, "Text", "T"), (Tool.Blur, "Blur", "B"),
+        (Tool.Ellipse, "Ellipse", "E"), (Tool.Text, "Text", "T"), (Tool.Blur, "Pixelate", "B"), (Tool.Soften, "Blur", "U"),
     };
+
+    /// <summary>The card a mode shows while it can't be used yet: what's missing, and a button that gets it (a progress bar while it does).</summary>
+    void NeedCard(Canvas c, Box full, Need need)
+    {
+        float w = 420 * k, pad = 22 * k;
+        bool busy = need.Busy?.Invoke() == true;
+        string note = need.Note?.Invoke();
+        var (_, th) = c.Measure(need.Detail, 13 * k, FontWeight.Normal, w - 2 * pad, wrap: true);
+        // while it downloads, the bar takes only its own height where the button was, close under the note
+        float before = busy ? 12 * k : 18 * k, slot = busy ? 6 * k : 40 * k;
+        float h = pad + 24 * k + 8 * k + th + (note != null ? 26 * k : 0) + before + slot + pad;
+        var card = Box.Centered(full.W / 2, full.H / 2, w, h);
+        float r = 22 * k;
+        c.Fill(card, Col.Gray(0.13f, 0.96f), r);
+        c.Stroke(card, Col.White.A(0.12f), r, 1);
+        float y = card.Y + pad;
+        c.Text(need.Title, new Box(card.X + pad, y, w - 2 * pad, 24 * k), 17 * k, Col.White, FontWeight.SemiBold);
+        y += 32 * k;
+        c.Text(need.Detail, new Box(card.X + pad, y, w - 2 * pad, th + 2), 13 * k, Col.White.A(0.7f), FontWeight.Normal, HAlign.Left, VAlign.Top, wrap: true);
+        y += th;
+        if (note != null) { c.Text(note, new Box(card.X + pad, y + 6 * k, w - 2 * pad, 20 * k), 12 * k, Col.White.A(busy ? 0.6f : 0.85f), FontWeight.Medium); y += 26 * k; }
+        y += before;
+        var bb = new Box(card.X + pad, y, w - 2 * pad, slot);
+        float br = r - pad > 0 ? Math.Min(r - pad, bb.H / 2) : bb.H / 2;
+        if (busy)
+        {
+            // a progress bar where the button was
+            double p = need.Progress?.Invoke() ?? -1;
+            var track = Box.Centered(bb.CX, bb.CY, bb.W, 6 * k);
+            c.Fill(track, Col.White.A(0.1f), 3 * k);
+            if (p >= 0) c.Fill(new Box(track.X, track.Y, Math.Max(6 * k, track.W * (float)Math.Clamp(p, 0, 1)), track.H), Accent, 3 * k);
+        }
+        else
+        {
+            Button(c, bb, "need", need.Button, need.Get, false, br);
+            c.Fill(bb, Accent.A(hoverButton == "need" ? 1f : 0.9f), br);
+            c.Text(need.Button, bb, 13.5f * k, Col.White, FontWeight.SemiBold, HAlign.Center);
+        }
+    }
+
+    /// <summary>The selected drawing's outline and handles, as the region's are drawn (white with a dark edge).</summary>
+    void Selection(Canvas c, Annotations.Mark m, float ox, float oy)
+    {
+        var b = m.Bounds;
+        var box = new Box(b.X - ox - 3 * k, b.Y - oy - 3 * k, b.Width + 6 * k, b.Height + 6 * k);
+        if (m.Kind is Tool.Pen or Tool.Text)
+        {
+            c.Stroke(box, Col.White, 0, 1);
+            c.Line(box.X, box.Y, box.Right, box.Y, Col.Black, 1, dashes); c.Line(box.Right, box.Y, box.Right, box.Bottom, Col.Black, 1, dashes);
+            c.Line(box.Right, box.Bottom, box.X, box.Bottom, Col.Black, 1, dashes); c.Line(box.X, box.Bottom, box.X, box.Y, Col.Black, 1, dashes);
+        }
+        foreach (var h in Annotations.Handles(m))
+        {
+            var hb = Box.Centered(h.X - ox, h.Y - oy, 8 * k, 8 * k);
+            float r = m.Kind == Tool.Arrow ? hb.W / 2 : 1.5f * k;
+            c.Fill(hb, Col.White, r);
+            c.Stroke(hb, Accent, r, 1.5f * k);
+        }
+    }
 
     /// <summary>The modes, along the top: one segment each, the current one filled. Returns the bar's bottom edge.</summary>
     float ModeBar(Canvas c, Box full)
@@ -611,7 +701,7 @@ public sealed unsafe partial class CaptureOverlay
     {
         float bs = 34 * k, gap = 2 * k, pad = 5 * k, dot = 22 * k, sep = 13 * k;
         int nt = Tools.Length, nc = Annotations.Palette.Length;
-        float w = pad * 2 + nt * bs + (nt - 1) * gap + sep + nc * (dot + 6 * k) + sep + 4 * bs + 3 * gap;
+        float w = pad * 2 + (nt + 2) * bs + (nt + 1) * gap + sep + nc * (dot + 6 * k) + sep + 4 * bs + 3 * gap;
         var bar = Box.Centered(full.W / 2, top + 8 * k + (bs + 2 * pad) / 2, w, bs + 2 * pad);
         float r = bar.H / 2;
         c.Fill(bar, Col.Gray(0.13f, 0.94f), r);
@@ -627,6 +717,25 @@ public sealed unsafe partial class CaptureOverlay
             ToolIcon(c, t, b, on ? Col.White : Col.White.A(0.85f));
             x += bs + gap;
         }
+        {
+            // the size: for what's drawn next, and the selected drawing
+            var sb = new Box(x, y, bs, bs);
+            int step = marks.SizeStep;
+            Button(c, sb, "size", $"Size: {Annotations.Sizes[step].name} (the wheel over a drawing changes it)", NextSize, false, ir);
+            float d = (4 + step * 3.2f) * k;
+            c.Fill(Box.Centered(sb.CX, sb.CY, d, d), Col.White.A(0.9f), d / 2);
+            x += bs + gap;
+        }
+        {
+            // fill: boxes and ellipses drawn filled in (and the selected one changed), as in ShareX
+            var fb = new Box(x, y, bs, bs);
+            bool on = marks.Selected is { } sm && Annotations.Mark.Fillable(sm.Kind) ? sm.Filled : marks.FillShapes;
+            Button(c, fb, "fill", on ? "Fill: on (F)" : "Fill: off (F)", ToggleFill, on, ir);
+            var sq = Box.Centered(fb.CX, fb.CY, 16 * k, 16 * k);
+            if (on) c.Fill(sq, Col.White, 3 * k);
+            else c.Stroke(sq, Col.White.A(0.85f), 3 * k, 2 * k);
+            x += bs + gap;
+        }
         x += sep - gap;
         c.Fill(new Box(x - sep / 2, y + 7 * k, 1, bs - 14 * k), Col.White.A(0.14f));
         for (int i = 0; i < nc; i++)
@@ -634,7 +743,12 @@ public sealed unsafe partial class CaptureOverlay
             var col = Annotations.Palette[i];
             var b = new Box(x, y, dot + 6 * k, bs);
             var cc = col;
-            buttons.Add((b, "color:" + i, "Color", () => { marks.Color = cc; if (marks.Typing != null) marks.Typing.Color = cc; }));
+            buttons.Add((b, "color:" + i, "Color", () =>
+            {
+                marks.Color = cc;
+                if (marks.Typing != null) marks.Typing.Color = cc;
+                else if (marks.Selected != null) marks.Recolor(marks.Selected, cc);
+            }));
             bool on = ColorEq(marks.Color, col);
             float d = hoverButton == "color:" + i ? dot + 2 * k : dot;
             if (on) c.Ring(b.CX, b.CY, dot / 2 + 3 * k, Col.White, 2 * k);
@@ -704,6 +818,12 @@ public sealed unsafe partial class CaptureOverlay
                     for (int i = 0; i < 3; i++)
                         if ((i + j) % 2 == 0) c.Fill(new Box(cx - s + i * q, cy - s + j * q, q, q), col.A(col.A * ((i + j) == 2 ? 1 : 0.55f)), 1);
                 break;
+            case Tool.Soften:
+                // a dot going soft at its edge
+                c.Fill(Box.Centered(cx, cy, 2 * s, 2 * s), col.A(col.A * 0.22f), s);
+                c.Fill(Box.Centered(cx, cy, 1.45f * s, 1.45f * s), col.A(col.A * 0.45f), 0.725f * s);
+                c.Fill(Box.Centered(cx, cy, 0.9f * s, 0.9f * s), col, 0.45f * s);
+                break;
         }
     }
 
@@ -711,6 +831,22 @@ public sealed unsafe partial class CaptureOverlay
     {
         marks.CommitText();
         marks.Current = t;
+    }
+
+    /// <summary>Fill on or off: for boxes and ellipses drawn next, and the selected one.</summary>
+    internal void ToggleFill()
+    {
+        if (marks.Selected is { } m && Annotations.Mark.Fillable(m.Kind)) { marks.SetFilled(m, !m.Filled); marks.FillShapes = m.Filled; return; }
+        marks.FillShapes = !marks.FillShapes;
+        // a fill only means something for a box or ellipse: picking it with another tool picks the box
+        if (marks.FillShapes && !Annotations.Mark.Fillable(marks.Current)) Pick(Tool.Rect);
+    }
+
+    /// <summary>The size button: the next size, for new drawings and the selected one.</summary>
+    void NextSize()
+    {
+        marks.SizeStep = (marks.SizeStep + 1) % Annotations.Sizes.Length;
+        if (marks.Selected is { } m) { marks.SetSize(m, marks.SizeStep); if (Annotations.Hides(m.Kind)) Reblur(); }
     }
 
     /// <summary>The toolbar's check: the region, or the whole screen when there's none.</summary>
@@ -731,7 +867,9 @@ public sealed unsafe partial class CaptureOverlay
             Kind.Text when ed.Region != null => "Double-click the area to copy its text   ·   Right-click it to clear   ·   Esc to cancel",
             Kind.Text => "Drag over the text   ·   Click a window   ·   Esc to cancel",
             _ when marks.Typing != null => "Type the text   ·   Enter to finish   ·   Shift+Enter for a new line",
-            _ when marks.Draws => "Draw on the picture   ·   Right-click a drawing to remove it   ·   Ctrl+Z to undo   ·   Double-click the area to capture",
+            _ when marks.Selected != null => "Drag to move   ·   Drag a handle to resize   ·   Wheel for its size   ·   Delete to remove" +
+                (marks.Selected.Kind == Tool.Text ? "   ·   Double-click to change the text" : "   ·   Esc to let go"),
+            _ when marks.Draws => "Draw on the picture   ·   Click a drawing to change it   ·   Right-click it to remove it   ·   Double-click the area to capture",
             _ when ed.Region != null => "Double-click the area to capture it   ·   Drag to move or resize   ·   Right-click to clear",
             _ => "Drag an area   ·   Click a window   ·   Space for the whole screen   ·   Tab for another mode   ·   Esc to cancel",
         };
@@ -795,6 +933,116 @@ public sealed unsafe partial class CaptureOverlay
 
     // ---- input -----------------------------------------------------------------------------------------------
 
+    // The pointer's handlers, apart from the window's messages so a test can drive them (points in screen pixels).
+
+    internal void Moved(POINT p, bool shift)
+    {
+        ed.MoveTo(p, shift);
+        if (marks.Editing != null) marks.Drag(V(ed.Cursor), shift);
+        else if (marks.Drawing != null) marks.Move(V(ed.Cursor), shift);
+        hoverButton = marks.Drawing == null && marks.Editing == null && !ed.Dragging ? ButtonAt(ed.Cursor) : null;
+    }
+
+    internal void LeftDown(POINT p)
+    {
+        // the bars first: in every mode, a click on them is never a pick
+        if (ButtonAt(p) is string id) { buttons.First(b => b.id == id).act(); return; }
+        if (kind == Kind.Color) { ed.MoveTo(p); Finish(new Result { Kind = kind, Color = desk.At(ed.Cursor.X, ed.Cursor.Y) }); return; }
+        if (NeedNow != null) return;
+        if (hwnd != 0) Win32.SetCapture(hwnd);
+        ed.MoveTo(p);
+        var v = V(ed.Cursor);
+        if (kind == Kind.Screenshot)
+        {
+            // a click in the text being typed carries on typing; anywhere else ends it first
+            if (marks.Typing != null) { if (marks.At(v) == marks.Typing) return; marks.CommitText(); }
+            // what's drawn comes before drawing more, as in ShareX: a handle of the selected drawing resizes it, a
+            // drawing picks it up to move (and selects it)
+            int h = marks.HandleAt(v, 7 * k);
+            if (h >= 0) { marks.Grab(marks.Selected, h, v); return; }
+            if (marks.At(v) is { } hit) { marks.Grab(hit, -1, v); if (Annotations.Hides(hit.Kind)) Reblur(); return; }
+            marks.Selected = null;
+        }
+        if (Drawing) marks.Down(v);
+        else ed.Down(p);
+    }
+
+    internal void LeftUp(POINT p)
+    {
+        if (kind == Kind.Color) return;
+        if (marks.Editing != null)
+        {
+            var m = marks.EndEdit();
+            if (Annotations.Hides(m.Kind)) Reblur();
+        }
+        else if (marks.Drawing != null)
+        {
+            bool blur = Annotations.Hides(marks.Drawing.Kind);
+            marks.Up();
+            if (blur) Reblur();
+        }
+        else if (!Drawing) ed.Up(p);
+    }
+
+    internal void DoubleClicked(POINT p)
+    {
+        if (kind == Kind.Color || ButtonAt(p) != null || NeedNow != null) return;
+        // a text on the picture: typed into again, not the area taken
+        if (kind == Kind.Screenshot && marks.At(V(p)) is { Kind: Tool.Text } t) { marks.EditText(t); return; }
+        marks.CommitText();
+        ed.DoubleClick(p);
+    }
+
+    internal void RightDown(POINT p)
+    {
+        if (kind == Kind.Color) { Finish(null); return; }
+        ed.MoveTo(p);
+        // ShareX: a right-click on a drawing removes it; on the region clears it; anywhere else closes
+        if (marks.Typing != null) { marks.Remove(marks.Typing); marks.CommitText(); return; }
+        if (marks.Drawing != null) { marks.Remove(marks.Drawing); marks.Up(); return; }
+        if (marks.Editing != null) { marks.EndEdit(); return; }
+        if (kind == Kind.Screenshot && marks.At(V(ed.Cursor)) is { } hit)
+        {
+            bool blur = Annotations.Hides(hit.Kind);
+            marks.Delete(hit);
+            if (blur) Reblur();
+            return;
+        }
+        ed.RightDown(p);
+    }
+
+    /// <summary>The wheel: over a selected drawing, its size; with Ctrl, the size for what's drawn next; else the magnifier's zoom, as in ShareX.</summary>
+    internal void Wheel(int delta, bool ctrl)
+    {
+        int dir = delta > 0 ? 1 : -1;
+        if (kind == Kind.Screenshot && marks.Selected is { } m && marks.Typing == null)
+        {
+            marks.Grow(m, dir);
+            if (Annotations.Hides(m.Kind)) Reblur();
+            return;
+        }
+        if (kind == Kind.Screenshot && ctrl) { marks.SizeStep = Math.Clamp(marks.SizeStep + dir, 0, Annotations.Sizes.Length - 1); return; }
+        // the magnifier: wheel up shows fewer pixels, bigger
+        cells = Math.Clamp(cells - 2 * dir, 7, 31);
+    }
+
+    /// <summary>A key with a drawing selected: Delete removes it, Esc lets go of it, the arrow keys move it (Shift: 10 px). True when the key was for it.</summary>
+    internal bool SelectionKey(Annotations.Mark m, int vk, bool shift, bool ctrl, bool alt)
+    {
+        if (ctrl || alt) return false;
+        if (vk is 0x2E or 0x08) { bool blur = Annotations.Hides(m.Kind); marks.Delete(m); if (blur) Reblur(); return true; }
+        if (vk == 0x1B) { marks.Selected = null; return true; }
+        if (vk is >= 0x25 and <= 0x28)
+        {
+            float step = shift ? 10 : 1;
+            var by = vk switch { 0x25 => new Vector2(-step, 0), 0x26 => new Vector2(0, -step), 0x27 => new Vector2(step, 0), _ => new Vector2(0, step) };
+            marks.Nudge(m, by);
+            if (Annotations.Hides(m.Kind)) Reblur();
+            return true;
+        }
+        return false;
+    }
+
     [UnmanagedCallersOnly]
     static nint Proc(nint h, uint m, nint w, nint l)
     {
@@ -832,7 +1080,12 @@ public sealed unsafe partial class CaptureOverlay
             case Win32.WM_SETCURSOR:
             {
                 int id;
+                int mh = kind == Kind.Screenshot && marks.Typing == null && marks.Drawing == null ? marks.HandleAt(V(ed.Cursor), 7 * k) : -1;
                 if (hoverButton != null) id = Win32.IDC_HAND;
+                else if (mh >= 0 && marks.Selected?.Kind != Tool.Arrow)
+                    id = (mh % 4) switch { 0 => IDC_SIZENWSE, 1 => IDC_SIZENS, 2 => IDC_SIZENESW, _ => IDC_SIZEWE };
+                else if (mh >= 0 || marks.Editing != null) id = IDC_SIZEALL;
+                else if (kind == Kind.Screenshot && marks.Typing == null && marks.Drawing == null && marks.At(V(ed.Cursor)) != null) id = IDC_SIZEALL;
                 else if (Drawing && marks.Current == Tool.Text) id = Win32.IDC_IBEAM;
                 else if (kind == Kind.Color || Drawing || ed.Creating) id = IDC_CROSS;
                 else id = ed.EdgesAt(ed.Cursor) switch
@@ -851,69 +1104,32 @@ public sealed unsafe partial class CaptureOverlay
             {
                 var p = Pointer();
                 if (p.X == ed.Cursor.X && p.Y == ed.Cursor.Y) return 0;
-                bool shift = Held(0x10);
-                ed.MoveTo(p, shift);
-                if (marks.Drawing != null) marks.Move(V(ed.Cursor), shift);
-                hoverButton = marks.Drawing == null && !ed.Dragging ? ButtonAt(ed.Cursor) : null;
+                Moved(p, Held(0x10));
                 Settle();
                 return 0;
             }
             case Win32.WM_LBUTTONDOWN:
-            {
                 endKey = 0;
-                var p = Pointer();
-                // the bars first: in every mode, a click on them is never a pick
-                if (ButtonAt(p) is string id) { buttons.First(b => b.id == id).act(); Settle(); return 0; }
-                if (kind == Kind.Color) { ed.MoveTo(p); Finish(new Result { Kind = kind, Color = desk.At(ed.Cursor.X, ed.Cursor.Y) }); return 0; }
-                Win32.SetCapture(hwnd);
-                if (Drawing) { ed.MoveTo(p); marks.Down(V(ed.Cursor)); }
-                else ed.Down(p);
-                Settle();
+                LeftDown(Pointer());
+                if (!closed && !ending) Settle();
                 return 0;
-            }
             case Win32.WM_LBUTTONUP:
                 Win32.ReleaseCapture();
-                if (kind == Kind.Color) return 0;
-                if (marks.Drawing != null)
-                {
-                    bool blur = marks.Drawing.Kind == Tool.Blur;
-                    marks.Up();
-                    if (blur) Reblur();
-                }
-                else if (!Drawing) ed.Up(Pointer());
-                Settle();
+                LeftUp(Pointer());
+                if (!closed && !ending) Settle();
                 return 0;
             case Win32.WM_LBUTTONDBLCLK:
-                if (kind == Kind.Color || ButtonAt(Pointer()) != null) return 0;
-                marks.CommitText();
-                ed.DoubleClick(Pointer());
-                Settle();
+                DoubleClicked(Pointer());
+                if (!closed && !ending) Settle();
                 return 0;
             case Win32.WM_RBUTTONDOWN:
-            {
                 endKey = 0;
                 Win32.ReleaseCapture();
-                if (kind == Kind.Color) { Finish(null); return 0; }
-                var p = Pointer();
-                ed.MoveTo(p);
-                // ShareX: a right-click on a drawing removes it; on the region clears it; anywhere else closes
-                if (marks.Typing != null) { marks.Remove(marks.Typing); marks.CommitText(); Settle(); return 0; }
-                if (marks.Drawing != null) { marks.Remove(marks.Drawing); marks.Up(); Settle(); return 0; }
-                if (kind == Kind.Screenshot && marks.At(V(ed.Cursor)) is { } hit)
-                {
-                    bool blur = hit.Kind == Tool.Blur;
-                    marks.Delete(hit);
-                    if (blur) Reblur();
-                    Settle();
-                    return 0;
-                }
-                ed.RightDown(p);
-                Settle();
+                RightDown(Pointer());
+                if (!closed && !ending) Settle();
                 return 0;
-            }
             case Win32.WM_MOUSEWHEEL:
-                // the magnifier's size, as in ShareX: wheel up shows fewer pixels, bigger
-                cells = Math.Clamp(cells + ((short)((long)w >> 16) > 0 ? -2 : 2), 7, 31);
+                Wheel((short)((long)w >> 16), Held(0x11));
                 Settle();
                 return 0;
             case Win32.WM_CHAR:
@@ -939,12 +1155,22 @@ public sealed unsafe partial class CaptureOverlay
                     return 0;
                 }
                 bool ctrl = Held(0x11), alt = Held(0x12);
+                // a mode that can't be used yet: Enter gets what it needs, Esc closes, nothing picks an area
+                if (NeedNow is { } nd)
+                {
+                    if (vk == 0x1B) { Finish(null); return 0; }
+                    if (vk == 0x0D && nd.Busy?.Invoke() != true) nd.Get();
+                    Settle();
+                    return 0;
+                }
+                if (kind == Kind.Screenshot && marks.Selected is { } sel && SelectionKey(sel, vk, Held(0x10), ctrl, alt)) { Settle(); return 0; }
                 if (kind == Kind.Screenshot)
                 {
                     // Ctrl+Z undoes; Ctrl+Y and Ctrl+Shift+Z redo, as in every editor
                     if (ctrl && vk == 'Z' && !Held(0x10)) { UndoRedo(false); Settle(); return 0; }
                     if (ctrl && (vk == 'Y' || vk == 'Z')) { UndoRedo(true); Settle(); return 0; }
                     if (!ctrl && !alt && Tools.FirstOrDefault(t => t.key[0] == vk) is { name: not null } pick) { Pick(pick.tool); Settle(); return 0; }
+                    if (!ctrl && !alt && vk == 'F' && marks.Typing == null) { ToggleFill(); Settle(); return 0; }
                 }
                 ed.Key(vk, Held(0x10), ctrl, alt);
                 Settle();

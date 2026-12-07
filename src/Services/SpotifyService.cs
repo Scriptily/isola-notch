@@ -75,12 +75,13 @@ public sealed class SpotifyService
     {
         try
         {
-            if (TokenFile != null && File.Exists(TokenFile))
+            if (TokenFile != null && Isola.Shared.Vault.ReadText(TokenFile) is { } text)
             {
-                var js = JsonNode.Parse(File.ReadAllText(TokenFile));
+                var js = JsonNode.Parse(text);
                 refresh = Secret.Unprotect(js?["refresh_token"]?.ToString());   // stored encrypted (see Secret)
                 if (refresh?.Length == 0) refresh = null;
                 AccountName = js?["account"]?.ToString() ?? "";
+                Log.Hide(AccountName, "<spotify account>");
                 Expired = js?["expired"]?.GetValue<bool>() == true;
                 if (DateTime.TryParse(js?["authorized_at"]?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var at)) AuthorizedAt = at.ToLocalTime();
             }
@@ -103,9 +104,7 @@ public sealed class SpotifyService
             if (AuthorizedAt is DateTime at) js["authorized_at"] = at.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture);
             if (AccountName.Length > 0) js["account"] = AccountName;
             if (Expired) js["expired"] = true;
-            string tmp = TokenFile + ".tmp";
-            File.WriteAllText(tmp, js.ToJsonString());
-            File.Move(tmp, TokenFile, true);
+            Isola.Shared.Vault.WriteText(TokenFile, js.ToJsonString());
         }
         catch (Exception ex) { Log.W("spotify", "couldn't save the sign-in: " + ex.Message); }
     }
@@ -286,6 +285,7 @@ public sealed class SpotifyService
             using var resp = await Call(HttpMethod.Get, "/me").ConfigureAwait(false);
             if (resp?.IsSuccessStatusCode == true)
                 AccountName = JsonNode.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false))?["display_name"]?.ToString() ?? "";
+                Log.Hide(AccountName, "<spotify account>");
         }
         catch (Exception ex) { Log.D("spotify", "profile read failed: " + ex.Message); }
     }

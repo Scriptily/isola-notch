@@ -23,18 +23,36 @@ release notes.
   keys sit under the left hand. Closed with a click or a key, it waits for
   the release before going, so the release never reaches the app under it.
 - Screenshots: the tools under the bar draw on the area first (pen, arrow,
-  box, ellipse, text and blur, in seven colors), with undo (Ctrl+Z) and redo
-  (Ctrl+Y). Undo also brings back a drawing removed with a right-click. The
-  picture is copied and saved in Isola's Captures folder, and the island
-  offers to keep it on the shelf.
+  box, ellipse, text, pixelate and blur, in seven colors), with undo (Ctrl+Z)
+  and redo (Ctrl+Y). Undo also brings back a drawing removed with a
+  right-click. The picture is copied and saved in Isola's Captures folder,
+  and the island offers to keep it on the shelf.
+- Drawings can be changed before the screenshot is taken, as in ShareX: click
+  one to select it, then drag it, pull its handles to resize it, pick a color
+  to recolor it, or change its size with the mouse wheel or the size button.
+  Double-click a text to edit it, and Delete removes what's selected. Undo
+  and redo cover all of it. A box or ellipse without a fill is picked by its
+  line, so drawing inside one doesn't grab it.
+- Boxes and ellipses can be drawn filled: the Fill button next to the size
+  button, or F. With one selected, Fill fills or empties it.
+- Blur next to Pixelate: a soft blur that hides what's under it without
+  blocks.
 - Screen recording, as a video or a GIF (Alt+Shift+R): a thin red frame marks
   the area, and a small bar beside it shows the time with Pause, Stop and
   Discard (the tray menu has Pause and Stop too). A paused recording comes
   out as one file without the pause. The file is copied, ready to paste into
   a chat, and saved in the Captures folder. Settings -> Capture picks its
-  quality (Smaller, Balanced or Best) and frame rate (30 or 60). It uses the graphics chip's own encoder (NVIDIA, AMD, Intel, or
-  Windows' own on Snapdragon) and falls back to the processor, with Isola's
-  own FFmpeg, fetched the first time you record.
+  quality (Smaller, Balanced or Best) and frame rate (30 or 60). It uses the
+  graphics chip's own encoder (NVIDIA, AMD, Intel, or Windows' own on
+  Snapdragon) and falls back to the processor, with Isola's own FFmpeg.
+- Videos record the computer's sound: every app's but Isola's own (its
+  capture sounds stay out), within about 30 ms of the picture, measured on
+  both ways Isola records the screen and on every encoder. Settings ->
+  Capture -> "Record the computer's sound" turns it off. GIFs have none.
+- Capture mode says what a mode is missing instead of failing: video and GIF
+  need FFmpeg, offered with a Download button and its progress, and Text
+  needs a text recognition language, with a button to Windows' language
+  settings. Settings -> Capture shows FFmpeg's version, or a Download button.
 - Isola leaves itself out of what you capture: the island and the strip are
   hidden from captures while capture mode is open or a recording is going,
   and capture mode and the recording frame never show up in any recording,
@@ -59,6 +77,20 @@ release notes.
 
 ### Changed
 
+- Isola encrypts what it keeps on disk: the settings, notes, the shelf's
+  list, the Spotify sign-in, the timer, the download history and its other
+  small files are sealed with Windows' data protection for your account. A
+  copy is useless on another account or PC, and a file changed outside Isola
+  is set aside (as `.unreadable`) instead of being trusted. Files from
+  earlier versions are sealed the first time this version starts. The
+  settings file can't be edited by hand anymore. Screenshots, recordings and
+  the files on the shelf stay ordinary files, since other apps open them.
+- The log leaves private things out: your account and computer names, your
+  user folder, the Home Assistant address, an owner's name in a device's
+  name ("Alex's AirPods"), and the Spotify account. Song and video titles
+  and search queries are logged only as their length and a short
+  fingerprint, so a report can still tell two apart without saying what
+  they were.
 - Settings has three new tabs, so no tab is crowded: Games (the performance
   strip and its shortcut, out of Live Activities), Sounds (out of
   Notifications & Sounds, which is now Notifications) and Capture. In a short
@@ -111,6 +143,15 @@ release notes.
 - A notification cleared from Windows' notification center kept its buttons
   and reply box in Recent, and pressing them did nothing. Recent still lists
   it, without them.
+- The red frame around a recording of a maximized window ran off the screen
+  on one side and onto the next screen (a TV beside the laptop) on the
+  other. Against a screen's edge it's now drawn just inside, which no
+  recording shows.
+- The island put itself back on top whenever any ordinary window sat above
+  it in Windows' order, even one on another screen that hid nothing, and
+  each time it changed the window order while you were switching windows.
+  It now only does so when a window really covers it, and the log notes
+  which window was in front when it did.
 - An automatic update showed two notices for the same version: "is
   available, downloading" and, seconds later after the restart, "Updated to".
   The first now only shows when the download is still going after a few

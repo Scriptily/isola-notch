@@ -155,8 +155,7 @@ public sealed class CountdownTimer
             var js = new System.Text.Json.Nodes.JsonObject { ["length"] = Length, ["last"] = Last };
             if (Running && Paused) js["paused_left"] = pausedLeft;
             else if (Running) js["ends_at"] = Wall().AddSeconds(endsAt - clock.Now).ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture);
-            System.IO.File.WriteAllText(File + ".tmp", js.ToJsonString());
-            System.IO.File.Move(File + ".tmp", File, true);
+            Isola.Shared.Vault.WriteText(File, js.ToJsonString());
         }
         catch (Exception ex) { Log.W("timer", "couldn't save: " + ex.Message); }
     }
@@ -167,7 +166,8 @@ public sealed class CountdownTimer
         if (File == null || !System.IO.File.Exists(File)) return;
         try
         {
-            var js = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(File));
+            if (Isola.Shared.Vault.ReadText(File) is not { } text) return;
+            var js = System.Text.Json.Nodes.JsonNode.Parse(text);
             Length = js?["length"]?.GetValue<double>() ?? 0;
             Last = js?["last"]?.GetValue<double>() ?? Length;
             if (js?["paused_left"] is { } pl) { pausedLeft = pl.GetValue<double>(); Running = Paused = true; Log.I("timer", $"restored paused, {Describe(pausedLeft)} left"); }
@@ -249,7 +249,7 @@ public sealed class NotesStore
     public NotesStore(string path)
     {
         file = path;
-        try { if (File.Exists(file)) Items = JsonSerializer.Deserialize(File.ReadAllText(file), StoreJson.Default.ListNote) ?? new(); }
+        try { if (Isola.Shared.Vault.ReadText(file) is { } text) Items = JsonSerializer.Deserialize(text, StoreJson.Default.ListNote) ?? new(); }
         catch (Exception ex) { Log.W("notes", "notes.json unreadable, starting empty (kept as .broken): " + ex.Message); try { File.Copy(file, file + ".broken", true); } catch { } }
     }
     public void Add(string text) { text = text?.Trim(); if (string.IsNullOrEmpty(text)) return; Items.Insert(0, new Note { Text = text }); Save(); }
@@ -258,7 +258,7 @@ public sealed class NotesStore
     public void ClearDone() { Items.RemoveAll(n => n.Done); Save(); }
     void Save()
     {
-        try { var tmp = file + ".tmp"; File.WriteAllText(tmp, JsonSerializer.Serialize(Items, StoreJson.Default.ListNote)); File.Move(tmp, file, true); }
+        try { Isola.Shared.Vault.WriteText(file, JsonSerializer.Serialize(Items, StoreJson.Default.ListNote)); }
         catch (Exception ex) { Log.W("notes", "save failed: " + ex.Message); }
         Changed?.Invoke();
     }
@@ -303,7 +303,7 @@ public sealed class ShelfStore
     {
         file = path;
         imageDir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, "shelf");
-        try { if (File.Exists(file)) Items = JsonSerializer.Deserialize(File.ReadAllText(file), StoreJson.Default.ListShelfItem) ?? new(); }
+        try { if (Isola.Shared.Vault.ReadText(file) is { } text) Items = JsonSerializer.Deserialize(text, StoreJson.Default.ListShelfItem) ?? new(); }
         catch (Exception ex) { Log.W("shelf", "shelf.json unreadable (kept as .broken): " + ex.Message); try { File.Copy(file, file + ".broken", true); } catch { } }
     }
     public void Add(IReadOnlyList<string> paths)
@@ -378,7 +378,7 @@ public sealed class ShelfStore
     }
     void Save()
     {
-        try { var tmp = file + ".tmp"; File.WriteAllText(tmp, JsonSerializer.Serialize(Items, StoreJson.Default.ListShelfItem)); File.Move(tmp, file, true); }
+        try { Isola.Shared.Vault.WriteText(file, JsonSerializer.Serialize(Items, StoreJson.Default.ListShelfItem)); }
         catch (Exception ex) { Log.W("shelf", "save failed: " + ex.Message); }
         Changed?.Invoke();
     }

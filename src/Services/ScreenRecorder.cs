@@ -128,17 +128,59 @@ public sealed class ScreenRecorder
     /// (its handle and bounds) into <paramref name="file"/>.
     /// </summary>
     public static string RecordArgs(Plan p, nint mon, RECT monRect, RECT area, bool pointer, string file,
-                                    Quality q = Quality.Balanced, int fps = Fps, int seconds = 0)
+                                    Quality q = Quality.Balanced, int fps = Fps, int seconds = 0, string firstFrame = null)
     {
         if (seconds <= 0) seconds = (int)Longest.TotalSeconds;
-        string input = p.Source == Source.WindowsCapture
+        bool wgc = p.Source == Source.WindowsCapture;
+        // with sound, the first frames' moments are written down (the picture's own times start at 0 on its first
+        // frame), so the sound, recorded on its own, can be placed against it afterwards; a path FFmpeg's filter text
+        // can't hold safely goes without
+        string first = FirstFrameFilter(firstFrame);
+        string input = wgc
             // the screen by its handle, cropped to the area (counted from the screen's own edges), frames made steady
             // (Windows sends one only when something changes), then off the graphics chip for the encoder
             ? $"-filter_complex \"gfxcapture=hmonitor={(ulong)mon}:capture_cursor={(pointer ? 1 : 0)}:display_border=0:max_framerate={fps}" +
               $":crop_left={area.Left - monRect.Left}:crop_top={area.Top - monRect.Top}:crop_right={monRect.Right - area.Right}:crop_bottom={monRect.Bottom - area.Bottom}" +
-              $",hwdownload,format=bgra,fps={fps}\""
-            : $"-f gdigrab -framerate {fps} -draw_mouse {(pointer ? 1 : 0)} -offset_x {area.Left} -offset_y {area.Top} -video_size {area.Width}x{area.Height} -i desktop";
+              (first != null
+                // the first frames' moments taken as they come off the graphics chip, before the frame rate is
+                // evened out (that holds frames back while the encoder starts)
+                ? $",hwdownload,format=bgra,split[a][t];{first};[a]fps={fps}[v]\" -map \"[v]\""
+                : $",hwdownload,format=bgra,fps={fps}\"")
+            : $"-f gdigrab -framerate {fps} -draw_mouse {(pointer ? 1 : 0)} -offset_x {area.Left} -offset_y {area.Top} -video_size {area.Width}x{area.Height} -i desktop" +
+              (first != null ? $" -filter_complex \"[0:v]split[a][t];{first};[a]null[v]\" -map \"[v]\"" : "");
         return $"-hide_banner -loglevel error -y {input} -t {seconds} {EncoderArgs(p.Encoder, area.Width, area.Height, q, fps)} \"{file}\"";
+    }
+
+    /// <summary>
+    /// The branch of the filter that writes, for each of the first 30 frames, the moment it arrived less its own
+    /// time in the recording (seconds since 1970) to <paramref name="file"/>, then ends. The smallest is when the
+    /// first frame was taken: a frame or two can arrive late while an encoder starts. Null if there's no file or its
+    /// path has a character the filter text can't hold safely.
+    /// </summary>
+    public static string FirstFrameFilter(string file)
+    {
+        if (string.IsNullOrEmpty(file) || file.IndexOfAny(new[] { '\'', '"', '[', ']', ';', ',', '%' }) >= 0) return null;
+        string path = file.Replace('\\', '/').Replace(":", "\\:");
+        return $"[t]trim=end_frame=30,settb=AVTB,setpts=RTCTIME-PTS,metadata=mode=add:key=isola:value=1,metadata=mode=print:file='{path}',nullsink";
+    }
+
+    /// <summary>The first-frame notes of pieces that won't be lined up after all, deleted.</summary>
+    void ForgetSync()
+    {
+        foreach (var sync in pieceSync.Values) sync.Delete();
+        pieceSync.Clear();
+    }
+
+    /// <summary>The first frame's moment from the file <see cref="FirstFrameFilter"/> wrote, or 0.</summary>
+    public static double FirstFrameAt(string file)
+    {
+        try
+        {
+            var times = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), @"pts_time:([\d.]+)")
+                .Select(m => double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            return times.Count > 0 ? times.Min() : 0;
+        }
+        catch { return 0; }
     }
 
     /// <summary>
@@ -217,6 +259,17 @@ public sealed class ScreenRecorder
     /// <summary>For tests: only these ways of recording, in this order.</summary>
     internal List<Plan> Only;
 
+    /// <summary>Whether a video records the computer's sound too (a GIF never has any).</summary>
+    public bool Sound;
+    /// <summary>The process whose sound is left out, with every process it started: Isola's own, normally.</summary>
+    public uint LeaveOut = (uint)Environment.ProcessId;
+    AudioTap tap;
+    bool withSound;
+    // each piece's sound, joined to it once the recording is finished
+    readonly Dictionary<string, Sync> pieceSync = new();
+    /// <summary>The sound of the piece being recorded, for tests; null without sound.</summary>
+    internal AudioTap Tap => tap;
+
     /// <summary>For tests: as if these encoders had been tried and worked.</summary>
     internal static void AssumeEncoders(List<string> enc) { lock (probeLock) { working = enc; probing = null; } }
 
@@ -258,6 +311,7 @@ public sealed class ScreenRecorder
             cancelled = stopping = pausing = false;
             Paused = false;
             pieces.Clear();
+            ForgetSync();
             before = TimeSpan.Zero;
             Output = NameFor(folder, f, DateTime.Now);
             temp = NewPiece();
@@ -304,7 +358,16 @@ public sealed class ScreenRecorder
             {
                 // after a pause, the time limit counts what's already recorded
                 int left = Math.Max(1, (int)(Longest - before).TotalSeconds);
-                var psi = new ProcessStartInfo(ffmpeg(), RecordArgs(plan, monitor, monitorRect, Area, pointer, temp, Look, FrameRate, left))
+                // the sound, when wanted and Windows allows it: each piece its own (a new pipe each time FFmpeg starts)
+                tap?.Dispose(); tap = null;
+                string first = null;
+                if (Sound && Kind == Format.Video)
+                {
+                    tap = AudioTap.Start(LeaveOut, temp + ".wav");
+                    if (tap != null) { first = temp + ".first.txt"; pieceSync[temp] = new Sync(tap, tap.Path, first, plan.Source); }
+                }
+                if (pieces.Count == 0) withSound = tap != null;
+                var psi = new ProcessStartInfo(ffmpeg(), RecordArgs(plan, monitor, monitorRect, Area, pointer, temp, Look, FrameRate, left, first))
                 {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true,
                 };
@@ -323,12 +386,13 @@ public sealed class ScreenRecorder
                 p.Exited += (_, _) => Gone();
                 p.EnableRaisingEvents = true;
                 if (p.HasExited) Gone();
-                if (pieces.Count == 0) Log.I("record", $"{Kind} of {Area.Width}x{Area.Height} at ({Area.Left},{Area.Top}): {plan.Source}, {plan.Encoder}, {Look}, {FrameRate} fps");
+                if (pieces.Count == 0) Log.I("record", $"{Kind} of {Area.Width}x{Area.Height} at ({Area.Left},{Area.Top}): {plan.Source}, {plan.Encoder}, {Look}, {FrameRate} fps{(tap != null ? ", with sound" : "")}");
                 Began?.Invoke();
                 return true;
             }
             catch (Exception ex) { Log.W("record", $"{plan.Source}/{plan.Encoder} couldn't start: {ex.Message}"); planAt++; }
         }
+        tap?.Dispose(); tap = null;
         Log.W("record", "no way of recording worked");
         return false;
     }
@@ -364,6 +428,7 @@ public sealed class ScreenRecorder
             try { if (!p.WaitForExit(4000)) p.Kill(); p.WaitForExit(1000); } catch { }
             KeepPiece(temp);
         }
+        tap?.Dispose(); tap = null;
         try
         {
             // each piece kept as it is (joining them takes FFmpeg longer than quitting should)
@@ -374,6 +439,7 @@ public sealed class ScreenRecorder
                 Log.I("record", $"Isola quit mid-recording: kept {Path.GetFileName(keep)}");
             }
             pieces.Clear();
+            ForgetSync();
         }
         catch (Exception ex) { Log.W("record", "keeping the recording on quit failed: " + ex.Message); }
     }
@@ -383,6 +449,7 @@ public sealed class ScreenRecorder
         if (p != proc) return;
         int code = -1;
         try { code = p.ExitCode; } catch { }
+        tap?.Dispose(); tap = null;
         double ran = (DateTime.Now - Started).TotalSeconds;
         p.Dispose();
         proc = null;
@@ -427,18 +494,22 @@ public sealed class ScreenRecorder
         stopping = cancelled = pausing = false;
         Paused = false;
         var parts = pieces.ToList(); pieces.Clear();
+        var syncOf = new Dictionary<string, Sync>(pieceSync); pieceSync.Clear();
         string output = Output, exe = ffmpeg();
         bool gif = Kind == Format.Gif;
+        bool sound = withSound && !gif;
         var q = Look;
         if (cancel)
         {
             foreach (var f in parts) try { File.Delete(f); } catch { }
+            foreach (var sync in syncOf.Values) sync.Delete();
             Log.I("record", "cancelled");
             Finished?.Invoke(null, null);
             return;
         }
         if (parts.Count == 0)
         {
+            foreach (var sync in syncOf.Values) sync.Delete();
             Finished?.Invoke(null, "The recording couldn't be saved");
             return;
         }
@@ -448,6 +519,15 @@ public sealed class ScreenRecorder
         Task.Run(() =>
         {
             string why = null, src = parts[0], list = null;
+            // each piece's sound joined to its picture before the pieces are joined
+            foreach (var piece in parts)
+                if (syncOf.TryGetValue(piece, out var sync))
+                {
+                    if (sound) JoinSound(exe, piece, sync, q);
+                    sync.Delete();
+                }
+            // pieces that failed to start had a sound file too
+            foreach (var (piece, sync) in syncOf) if (!parts.Contains(piece)) sync.Delete();
             if (parts.Count > 1)
             {
                 // the pieces joined into one, in order; if they won't join, the first is kept rather than nothing
@@ -470,6 +550,87 @@ public sealed class ScreenRecorder
             if (list != null) try { File.Delete(list); } catch { }
             Ui.Post(() => Finished?.Invoke(why == null ? output : null, why));
         });
+    }
+
+    /// <summary>Where a stream of a recording ends (its last timestamp, seconds), read without decoding it; -1 if it has none.</summary>
+    static double EndOf(string exe, string file, char stream)
+    {
+        var (code, err) = RunErr(exe, $"-hide_banner -nostdin -i \"{file}\" -map 0:{stream} -c copy -f null -", 60_000);
+        if (code != 0) return -1;
+        var m = System.Text.RegularExpressions.Regex.Matches(err, @"time=(\d+):(\d+):([\d.]+)");
+        if (m.Count == 0) return -1;
+        var g = m[^1].Groups;
+        return int.Parse(g[1].Value) * 3600 + int.Parse(g[2].Value) * 60 + double.Parse(g[3].Value, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Where the sound goes against the picture, in seconds of the picture's own time: its file began at
+    /// <paramref name="soundStarted"/>, the picture's first frame was stamped at <paramref name="pictureStamped"/>
+    /// (seconds since 1970). The stamp comes a little after the frame was taken (measured: about 30 ms through Windows
+    /// Graphics Capture, 35 ms through GDI, which grabs on a 30 fps beat), and that's taken off. Positive: the sound
+    /// starts that much into the picture; negative: its start is cut. Missing times or odd ones (over 5 s) leave it
+    /// at 0.
+    /// </summary>
+    public static double SoundAt(double soundStarted, double pictureStamped, Source source)
+    {
+        if (soundStarted <= 0 || pictureStamped <= 0) return 0;
+        double d = soundStarted - (pictureStamped - StampDelay(source));
+        return Math.Abs(d) > 5 ? 0 : d;
+    }
+
+    /// <summary>How long after a frame is taken its stamp is written (see <see cref="SoundAt"/>).</summary>
+    public static double StampDelay(Source source) => source == Source.WindowsCapture ? 0.030 : 0.035;
+
+    /// <summary>
+    /// FFmpeg's arguments to join a piece's picture (as it is) and its sound (encoded), the sound starting
+    /// <paramref name="at"/> seconds into the picture (cut when negative), the whole as long as the picture.
+    /// </summary>
+    public static string JoinSoundArgs(string piece, string wav, string dst, double at, double length, Quality q)
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        string place = at >= 0 ? $"-itsoffset {at.ToString("0.000", c)}" : $"-ss {(-at).ToString("0.000", c)}";
+        string len = length > 0 ? $"-t {length.ToString("0.000", c)} " : "";
+        return $"-hide_banner -loglevel error -y -i \"{piece}\" {place} -i \"{wav}\" -map 0:v -map 1:a {len}-c:v copy {AudioTap.EncoderArgs(q)} \"{dst}\"";
+    }
+
+    /// <summary>
+    /// A piece's sound joined to its picture. The piece is replaced by the joined copy, or kept as it was (without
+    /// sound) if anything fails.
+    /// </summary>
+    static void JoinSound(string exe, string piece, Sync sync, Quality q)
+    {
+        sync.Tap.Dispose();
+        double at = SoundAt(sync.Tap.StartedAt, FirstFrameAt(sync.First), sync.Source);
+        Log.D("record", $"first frame stamped {(FirstFrameAt(sync.First) - sync.Tap.StartedAt) * 1000:+0;-0} ms after the sound began: the sound starts {at * 1000:+0;-0} ms into the picture");
+        string joined = NewPiece();
+        if (File.Exists(sync.Wav) && Run(exe, JoinSoundArgs(piece, sync.Wav, joined, at, EndOf(exe, piece, 'v'), q), 120_000) == 0
+            && File.Exists(joined) && new FileInfo(joined).Length >= 1024)
+            try { File.Move(joined, piece, true); return; } catch { }
+        try { File.Delete(joined); } catch { }
+        Log.W("record", "joining the sound failed: kept without it");
+    }
+
+    /// <summary>A piece's sound: its tap, its file, and where its first frames' moments were written.</summary>
+    sealed record Sync(AudioTap Tap, string Wav, string First, Source Source)
+    {
+        public void Delete() { Tap.Dispose(); try { File.Delete(Wav); } catch { } try { File.Delete(First); } catch { } }
+    }
+
+    static (int code, string err) RunErr(string exe, string args, int ms)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true });
+            if (p == null) return (-1, "");
+            var err = new System.Text.StringBuilder();
+            p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (err) err.AppendLine(e.Data); };
+            p.OutputDataReceived += (_, _) => { };
+            p.BeginErrorReadLine(); p.BeginOutputReadLine();
+            if (!p.WaitForExit(ms)) { try { p.Kill(); } catch { } return (-2, ""); }
+            p.WaitForExit();
+            lock (err) return (p.ExitCode, err.ToString());
+        }
+        catch { return (-1, ""); }
     }
 
     /// <summary>A small picture from a finished recording (PNG bytes), or null.</summary>

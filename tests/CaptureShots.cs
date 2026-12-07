@@ -69,6 +69,40 @@ static unsafe partial class CaptureShots
         o.Editor.MoveTo(P(0.4f, 0.4f));
         Save(o, W, H, Path.Combine(dir, "6-gif.png"));
 
+        // 9: editing what's drawn: a filled box, a filled ellipse, the soft blur, and a selected box with its handles
+        o = CaptureOverlay.ForTest(CaptureOverlay.Kind.Screenshot, m, desk, ScreenGrab.Windows());
+        o.Editor.Down(P(0.22f, 0.24f)); o.Editor.MoveTo(P(0.5f, 0.5f)); o.Editor.MoveTo(P(0.74f, 0.72f)); o.Editor.Up(P(0.74f, 0.72f));
+        a = o.Marks;
+        a.Current = Tool.Soften; a.Down(V(0.27f, 0.3f)); a.Move(V(0.42f, 0.38f), false); a.Up(); o.Blurred();
+        a.FillShapes = true;
+        a.Current = Tool.Rect; a.Color = Annotations.Palette[4]; a.Down(V(0.26f, 0.5f)); a.Move(V(0.36f, 0.62f), false); a.Up();
+        a.Current = Tool.Ellipse; a.Color = Annotations.Palette[1]; a.Down(V(0.4f, 0.52f)); a.Move(V(0.47f, 0.64f), false); a.Up();
+        a.FillShapes = false;
+        a.Current = Tool.Rect; a.Color = Annotations.Palette[0]; a.Down(V(0.5f, 0.32f)); a.Move(V(0.7f, 0.56f), false); a.Up();
+        a.Selected = a.Marks[^1];
+        o.Editor.MoveTo(P(0.6f, 0.44f));
+        Save(o, W, H, Path.Combine(dir, "9-editing.png"));
+
+        // 10: a recording mode before FFmpeg is here: what's missing and the button that gets it, mid-download
+        double got = 0.42;
+        CaptureOverlay.Needs = k => CaptureOverlay.Records(k)
+            ? new CaptureOverlay.Need("Recording needs FFmpeg",
+                "Isola downloads its own copy once, about 100 MB from FFmpeg's builds on GitHub, and records only with that one. Screenshots, text and colors work without it.",
+                "Download FFmpeg", () => { }, () => true, () => got, () => "Downloading FFmpeg")
+            : null;
+        o = CaptureOverlay.ForTest(CaptureOverlay.Kind.Video, m, desk, ScreenGrab.Windows());
+        o.Editor.MoveTo(P(0.5f, 0.6f));
+        Save(o, W, H, Path.Combine(dir, "10-needs-ffmpeg.png"));
+        CaptureOverlay.Needs = k => CaptureOverlay.Records(k)
+            ? new CaptureOverlay.Need("Recording needs FFmpeg",
+                "Isola downloads its own copy once, about 100 MB from FFmpeg's builds on GitHub, and records only with that one. Screenshots, text and colors work without it.",
+                "Download FFmpeg", () => { })
+            : null;
+        o = CaptureOverlay.ForTest(CaptureOverlay.Kind.Gif, m, desk, ScreenGrab.Windows());
+        o.Editor.MoveTo(P(0.5f, 0.6f));
+        Save(o, W, H, Path.Combine(dir, "11-needs-ffmpeg-start.png"));
+        CaptureOverlay.Needs = null;
+
         // 7: the recording controls at this screen's scale, on a patch of the screen
         var (pw, ph) = RecordingControls.PillSize(k);
         var rc = RecordingControls.ForTest(m.Dpi, "Video", TimeSpan.FromSeconds(83));

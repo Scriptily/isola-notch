@@ -13,6 +13,12 @@ namespace Isola.Services;
 /// </summary>
 public static class TextRecognition
 {
+    /// <summary>Whether Windows has a language it can read text in (each comes with a language's optional features).</summary>
+    public static bool CanRead
+    {
+        get { try { return OcrEngine.AvailableRecognizerLanguages.Count > 0; } catch { return false; } }
+    }
+
     /// <summary>Why the last read found nothing to read with (no recognition language installed), or null.</summary>
     public static string Unavailable { get; private set; }
 

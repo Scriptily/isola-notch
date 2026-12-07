@@ -150,7 +150,8 @@ public static partial class Scenarios
             True(opened.Contains("redirect_uri=" + Uri.EscapeDataString(SpotifyService.RedirectUri)) && opened.Contains("code_challenge_method=S256"), "with the loopback redirect and S256");
             True(sp.Connected, "connected: " + sp.Status);
             True(fake.Log.Any(l => l.StartsWith("browser got: HTTP/1.1 200")), "the browser got a page saying it worked");
-            True(File.ReadAllText(sp.TokenFile).Contains("dpapi:") && !File.ReadAllText(sp.TokenFile).Contains("refresh-1"), "the refresh token is in spotify.json, encrypted");
+            True(Isola.Shared.Vault.IsSealed(sp.TokenFile) && !File.ReadAllText(sp.TokenFile).Contains("refresh-1"), "spotify.json is sealed: no token in it as text");
+            True(Isola.Shared.Vault.ReadText(sp.TokenFile).Contains("dpapi:") && !Isola.Shared.Vault.ReadText(sp.TokenFile).Contains("refresh-1"), "and inside, the refresh token encrypted on its own");
             Eq("Sample User", sp.AccountName, "signed in as the account's display name");
             True(sp.AuthorizedAt is DateTime at && Math.Abs((at - DateTime.Now).TotalMinutes) < 1, "the sign-in time is recorded (Spotify's tokens carry none)");
             Eq(sp.AuthorizedAt.Value.AddMonths(6), sp.ReauthBy, "sign in again six months later");
@@ -250,12 +251,12 @@ public static partial class Scenarios
             var c = Config.Load(f);
             Eq(null, c.LoadError, "loads"); Eq("notch", c.Style, "known setting read");
             c.Scale = 1.2; c.Save(f);
-            var js = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject();
+            var js = System.Text.Json.Nodes.JsonNode.Parse(Isola.Shared.Vault.ReadText(f))!.AsObject();
             Eq("abc123", (string)js["FutureClientId"], "an unknown string setting survives a save");
             Eq("{\"a\":1,\"b\":[true,null]}", js["FutureOptions"]?.ToJsonString(), "and an unknown object, as it was");
             Eq(1.2, (double)js["Scale"], "while the known ones save normally");
             var clone = Config.Load(f).Clone(); clone.Save(f);
-            True(File.ReadAllText(f).Contains("abc123"), "the settings window's working copy (a clone) keeps them too");
+            True(Isola.Shared.Vault.ReadText(f).Contains("abc123"), "the settings window's working copy (a clone) keeps them too");
         }
         finally { Directory.Delete(dir, true); }
     }

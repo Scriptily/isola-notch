@@ -189,16 +189,27 @@ public sealed unsafe partial class Host : IIslandHost
     }
 
     /// <summary>
-    /// A visible ordinary window (not always-on-top) above <paramref name="h"/>, or 0. Above an always-on-top window
-    /// there should never be one; when there is, the island has sunk, and it shows behind the apps.
+    /// A visible ordinary window (not always-on-top) above <paramref name="h"/> and over it, or 0. Above an
+    /// always-on-top window there should never be one; when there is, the island has sunk, and it shows behind the
+    /// apps. One that doesn't overlap the island (a window on the other screen) hides nothing, and the island is left
+    /// alone: each re-pin is a change to the window order while someone is switching windows.
     /// </summary>
-    internal static nint SunkUnder(nint h)
+    internal static nint SunkUnder(nint h, nint partner = 0)
     {
+        Win32.GetWindowRect(h, out var me);
         for (nint w = Win32.GetWindow(h, 3 /*GW_HWNDPREV*/); w != 0; w = Win32.GetWindow(w, 3))
-            if (Win32.IsWindowVisible(w) && (Win32.GetWindowLongPtr(w, Win32.GWL_EXSTYLE) & Win32.WS_EX_TOPMOST) == 0 && !Win32.IsCloaked(w))
-                return w;
+        {
+            // the island's other window isn't an app over it
+            if (w == partner || !Win32.IsWindowVisible(w) || (Win32.GetWindowLongPtr(w, Win32.GWL_EXSTYLE) & Win32.WS_EX_TOPMOST) != 0 || Win32.IsCloaked(w)) continue;
+            if (!Win32.GetWindowRect(w, out var r) || r.Left >= me.Right || r.Right <= me.Left || r.Top >= me.Bottom || r.Bottom <= me.Top) continue;
+            return w;
+        }
         return 0;
     }
+
+    /// <summary>When the island last put itself back on top (Ui time), to tell whether a window that comes forward
+    /// right after had anything to do with it.</summary>
+    public double LastRepinned = double.NegativeInfinity;
 
     /// <summary>
     /// Brings the island back on top if it sank under an ordinary window, whatever "Stay on top of other
@@ -212,17 +223,22 @@ public sealed unsafe partial class Host : IIslandHost
     {
         if (!shown) return false;
         return Resurface(Visual, Input, (under, fixedIt) =>
-            Log.I("host", $"the island had sunk under {Win32.ClassName(under)}; " + (fixedIt ? "back on top" : "couldn't get it back on top")));
+        {
+            LastRepinned = Ui.Clock.Now;
+            var fg = Win32.GetForegroundWindow();
+            Log.I("host", $"the island had sunk under {Win32.ClassName(under)}; " + (fixedIt ? "back on top" : "couldn't get it back on top") +
+                $" (in front: {Win32.ClassName(fg)})");
+        });
     }
 
     internal static bool Resurface(nint visual, nint input, Action<nint, bool> report)
     {
-        nint under = SunkUnder(visual);
-        if (under == 0) under = SunkUnder(input);
+        nint under = SunkUnder(visual, input);
+        if (under == 0) under = SunkUnder(input, visual);
         if (under == 0) return false;
         Pin(visual, input, toggle: false);
-        if (SunkUnder(visual) != 0 || SunkUnder(input) != 0) Pin(visual, input, toggle: true);
-        report?.Invoke(under, SunkUnder(visual) == 0 && SunkUnder(input) == 0);
+        if (SunkUnder(visual, input) != 0 || SunkUnder(input, visual) != 0) Pin(visual, input, toggle: true);
+        report?.Invoke(under, SunkUnder(visual, input) == 0 && SunkUnder(input, visual) == 0);
         return true;
     }
 

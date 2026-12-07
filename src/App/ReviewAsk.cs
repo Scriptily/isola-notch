@@ -79,8 +79,8 @@ public sealed class ReviewAsk
         loaded = true;
         try
         {
-            if (!File.Exists(file)) return;
-            var o = JsonNode.Parse(File.ReadAllText(file));
+            if (Isola.Shared.Vault.ReadText(file) is not { } text) return;
+            var o = JsonNode.Parse(text);
             firstSeen = DateTime.TryParse((string)o?["firstSeen"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var f) ? f : default;
             at = DateTime.TryParse((string)o?["at"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var a) ? a : default;
             askedMonth = (string)o?["askedMonth"] ?? "";
@@ -93,7 +93,7 @@ public sealed class ReviewAsk
         try
         {
             var o = new JsonObject { ["firstSeen"] = firstSeen.ToString("o"), ["at"] = at.ToString("o"), ["askedMonth"] = askedMonth };
-            File.WriteAllText(file, o.ToJsonString());
+            Isola.Shared.Vault.WriteText(file, o.ToJsonString());
         }
         catch (Exception ex) { Log.W("review", "couldn't save review.json: " + ex.Message); }
     }

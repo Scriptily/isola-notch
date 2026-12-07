@@ -15,8 +15,13 @@ Only the latest release gets fixes.
   profile.
 - Updates come only from this repository's releases. A download runs only if
   its SHA-256 matches both the release notes and GitHub's digest for the file.
-- Tokens (Home Assistant, Spotify) are encrypted with Windows' data protection
-  for your account.
+- Everything it keeps for itself in `%LOCALAPPDATA%\Isola` (settings, notes,
+  the shelf's list, the Spotify sign-in, its state files) is encrypted with
+  Windows' data protection for your account, and tokens (Home Assistant,
+  Spotify) once more on their own. A file changed outside Isola fails the
+  data protection's own check and is set aside instead of being read. The log
+  stays plain for bug reports, with names, folders, addresses, titles and
+  queries left out.
 - It listens on the network only while you connect Spotify: a one-time
   listener on `127.0.0.1:4381` for the sign-in reply, checked against a random
   state value, closed as soon as the reply arrives or after three minutes.

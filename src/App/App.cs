@@ -55,20 +55,43 @@ public sealed unsafe partial class App
 
     public App(string[] a) { args = a; current = this; }
 
+    /// <summary>
+    /// Everything Isola keeps that an older version wrote plain (settings, the Spotify sign-in, notes, the shelf's
+    /// list, downloads, the timer, the notification and volume journals, feedback state), sealed for this Windows
+    /// user now, not whenever each is next saved, which for some is never. Copies set aside as .broken too.
+    /// </summary>
+    internal static int SealOldFiles()
+    {
+        var files = new List<string>
+        {
+            Paths.Config, Paths.Notes, Paths.Shelf, Paths.SpotifyToken, Paths.TimerFile, Paths.BannerJournal, Paths.State,
+            Paths.FeedbackState, Paths.ReviewState, Paths.DownloadsHistory,
+            Path.Combine(Paths.Home, "feedback.id"), Path.Combine(Paths.Home, "ducked.txt"), Path.Combine(Paths.Home, "restarts.txt"),
+        };
+        try { files.AddRange(Directory.GetFiles(Paths.Home, "*.broken")); } catch { }
+        int n = 0;
+        foreach (var f in files) if (Isola.Shared.Vault.SealInPlace(f)) n++;
+        if (n > 0) Log.I("vault", $"encrypted {n} file(s) an older Isola saved unencrypted");
+        return n;
+    }
+
     [LibraryImport("uxtheme.dll", EntryPoint = "#135")] private static partial int SetPreferredAppMode(int mode);
     [LibraryImport("uxtheme.dll", EntryPoint = "#136")] private static partial void FlushMenuThemes();
 
     public int Run()
     {
+        Isola.Shared.Vault.Warn = m => Log.W("vault", m);
         cfg = Config.Load(Paths.Config);
+        HideFromLog(cfg);
         Log.MinLevel = cfg.VerboseLog ? LogLevel.Debug : LogLevel.Info;
         Log.I("app", $"Isola {typeof(App).Assembly.GetName().Version} starting · home {Paths.Home} · {Environment.OSVersion.VersionString} · .NET {Environment.Version}");
         // menus (the tray's) follow Windows' dark mode, as Windows' own do; they were always light
         try { SetPreferredAppMode(1 /*AllowDark*/); FlushMenuThemes(); } catch { }
         if (cfg.LoadError != null) Log.W("config", "config file was unreadable, running on defaults (kept as .broken): " + cfg.LoadError);
         // Write it back normalized, so every setting (including ones added in a
-        // newer version) is present in the file to read and hand-edit.
+        // newer version) is in the file.
         if (cfg.LoadError == null) { try { bool had = File.Exists(Paths.Config); cfg.Save(Paths.Config); if (!had) Log.I("config", "wrote default config to " + Paths.Config); } catch (Exception ex) { Log.W("config", "couldn't write config: " + ex.Message); } }
+        SealOldFiles();
 
         Win32.OleInitialize(0);
         Gfx.Init(args.Contains("--warp"));
@@ -297,7 +320,24 @@ public sealed unsafe partial class App
             if ((now > 0) != (downloading > 0)) island.ActivityChanged();
             downloading = now;
         };
-        svc.Tools.Changed += () => { island.Host.RequestFrame(); settings?.Invalidate(); };
+        svc.Tools.Changed += () => { island.Host.RequestFrame(); settings?.Invalidate(); CaptureOverlay.Redraw(); };
+        // capture mode's modes that need something first: recording needs Isola's own FFmpeg, copying text a language
+        // Windows can read. Until it's there the mode shows what's missing and a button that gets it, instead of an
+        // area picker that would only fail at the end
+        CaptureOverlay.Needs = k =>
+        {
+            if (CaptureOverlay.Records(k) && !svc.Tools.Has(DownloadTools.All.First(t => t.Id == "ffmpeg")))
+                return new CaptureOverlay.Need("Recording needs FFmpeg",
+                    "Isola downloads its own copy once, about 100 MB from FFmpeg's builds on GitHub, and records only with that one. Screenshots, text and colors work without it.",
+                    "Download FFmpeg", () => { _ = svc.Tools.EnsureAsync("ffmpeg"); CaptureOverlay.Redraw(); },
+                    () => svc.Tools.Busy, () => svc.Tools.Progress,
+                    () => svc.Tools.Busy ? svc.Tools.Status : svc.Tools.Status.StartsWith("Couldn't") ? svc.Tools.Status : null);
+            if (k == CaptureOverlay.Kind.Text && !TextRecognition.CanRead)
+                return new CaptureOverlay.Need("Windows can't read text yet",
+                    "Copying text uses Windows' own text recognition, which comes with a language. Add one in Settings -> Time & language -> Language & region, with its optional features.",
+                    "Open language settings", () => Win32.ShellExecute("ms-settings:regionlanguage"));
+            return null;
+        };
         svc.Downloads.Finished += job => island.Alert(job.State == "done"
             ? Alerts.DownloadDone(job, () => Win32.ShellExecute(job.Output), () => Services.Shell.RevealInExplorer(job.Output))
             : Alerts.DownloadFailed(job, () => { try { svc.Downloads.Retry(job); } catch (Exception ex) { Log.W("downloads", ex.Message); } }));
@@ -622,6 +662,11 @@ public sealed unsafe partial class App
             // something else came forward: only if it went above the island (a topmost window over it), step back in
             // front of it; otherwise the island's windows are left exactly as they are
             if (cfg.KeepOnTop && hwnd != host.Input) host.Reassert(hwnd);
+            // which window comes forward, for the log: on 2026-12-07 a game came forward by itself a moment after
+            // the island put itself back on top, and nothing said which window, or why
+            double since = Ui.Clock.Now - host.LastRepinned;
+            if (since < 3) Log.I("focus", $"{Win32.ClassName(hwnd)} (pid {Pid(hwnd)}) came forward {since * 1000:0} ms after the island put itself back on top");
+            else Log.D("focus", $"{Win32.ClassName(hwnd)} (pid {Pid(hwnd)}) in front");
             host.Resurface();
             UpdateHotkeys();
             UpdateRawInput();
@@ -943,10 +988,11 @@ public sealed unsafe partial class App
     {
         var m = r.Screen;
         // the tone answers the double-click at once; it waited for FFmpeg to be going and the controls to be up, half
-        // a second and more. The recording is video only, so it never ends up in it.
+        // a second and more. Isola's own sounds are left out of a recording's sound, so it never ends up in it.
         CaptureSound(Sounds.RecordStart);
         recorder.Look = ScreenRecorder.ParseQuality(cfg.RecordQuality);
         recorder.FrameRate = cfg.RecordFps >= 60 ? 60 : ScreenRecorder.Fps;
+        recorder.Sound = cfg.RecordSound;
         var go = recorder.StartAsync(m.Handle, m.Bounds, r.Area, fmt, cfg.RecordPointer, Paths.Captures);
         UpdateCaptureExclusion();
         go.ContinueWith(t => Ui.Post(() =>
@@ -1326,8 +1372,16 @@ public sealed unsafe partial class App
         settings.Show(displays.Laptop);
     }
 
+    /// <summary>The Home Assistant address (and its host alone), never written into the log as it is.</summary>
+    static void HideFromLog(Config c)
+    {
+        Log.Hide(c.HaBaseUrl?.TrimEnd('/'), "<home assistant>");
+        if (Uri.TryCreate(c.HaBaseUrl, UriKind.Absolute, out var u)) Log.Hide(u.Host, "<home assistant>");
+    }
+
     public void ApplySettings(Config c)
     {
+        HideFromLog(c);
         bool mediaWas = cfg.Media, feedWas = FeedWanted(cfg), weatherWas = cfg.Weather;
         string showWas = cfg.ShowOn;
         cfg = c;

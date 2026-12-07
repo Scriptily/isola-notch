@@ -125,7 +125,7 @@ public sealed unsafe class EverythingSearch
             inflight[id] = (query, false, done);
             nint ok = Win32.SendMessageTimeoutW(ev, Win32.WM_COPYDATA, replyHwnd, (nint)(&cds), 0x2 /*ABORTIFHUNG*/, 1500, out var res);
             if (ok == 0 || res == 0) { inflight.Remove(id); Log.W("search", $"Everything refused the query (ok={ok}, res={res}, err={Marshal.GetLastPInvokeError()})"); done(new()); return true; }
-            Log.D("search", $"query #{id} sent to 0x{ev:X} ({max} max): {query}");
+            Log.D("search", $"query #{id} sent to 0x{ev:X} ({max} max): {Log.Private(query)}");
         }
         finally { Marshal.FreeHGlobal(buf); }
         return true;

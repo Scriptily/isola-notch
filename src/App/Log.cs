@@ -26,9 +26,48 @@ public static class Log
 
     public static string FilePath => path;
 
+    // ---- keeping private things out ------------------------------------------------------------------------
+    // The log is what gets attached to a bug report, so it holds how Isola behaved, not what's yours: the Windows
+    // account and computer names, the Home Assistant address and the Spotify account are replaced wherever they'd
+    // appear, a phone's owner is taken off its Bluetooth name, and song titles and searches are written as
+    // fingerprints (the same title, the same fingerprint, so a log can still be followed).
+
+    static readonly ConcurrentDictionary<string, string> hidden = new(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex owner = new(
+        @"\b[\p{L}\p{N}][\p{L}\p{N} .\-]{0,30}['’]s (?=(iPhone|iPad|Mac|MacBook|iMac|Watch|AirPods|Galaxy|Pixel|Phone|Buds|PC|Laptop|Desktop|Surface|Tablet|Headphones|Speaker)\b)",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>A value never to be written as it is (an address, an account): <paramref name="placeholder"/> instead.</summary>
+    public static void Hide(string value, string placeholder)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Trim().Length < 3) return;
+        hidden[value.Trim()] = placeholder;
+    }
+
+    /// <summary>A private text (a song title, a search) as a fingerprint: its length and a short hash, never the words.</summary>
+    public static string Private(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "\"\"";
+        var h = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(s));
+        return $"<{s.Length} chars #{Convert.ToHexString(h, 0, 3).ToLowerInvariant()}>";
+    }
+
+    /// <summary>The line with everything registered with <see cref="Hide"/> replaced, and owners taken off device names.</summary>
+    public static string Scrub(string msg)
+    {
+        if (string.IsNullOrEmpty(msg)) return msg;
+        // longest first: an address before the host inside it
+        foreach (var kv in hidden.OrderByDescending(k => k.Key.Length))
+            if (msg.Contains(kv.Key, StringComparison.OrdinalIgnoreCase)) msg = msg.Replace(kv.Key, kv.Value, StringComparison.OrdinalIgnoreCase);
+        if (msg.Contains("s ", StringComparison.Ordinal)) msg = owner.Replace(msg, "<owner>'s ");
+        return msg;
+    }
+
     public static void Init(string file)
     {
         path = file;
+        Hide(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "%USERPROFILE%");
+        Hide(Environment.MachineName, "<pc>");
         writer = new Thread(Pump) { IsBackground = true, Name = "log", Priority = ThreadPriority.BelowNormal };
         writer.Start();
     }
@@ -54,7 +93,7 @@ public static class Log
     {
         if (level < MinLevel) return;
         string tag = level switch { LogLevel.Debug => "DBG", LogLevel.Info => "INF", LogLevel.Warn => "WRN", _ => "ERR" };
-        string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {tag} [{area,-10}] {msg}";
+        string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {tag} [{area,-10}] {Scrub(msg)}";
         Sink?.Invoke(line);
         if (Echo) Console.WriteLine(line);
         if (path == null) return;
@@ -65,7 +104,7 @@ public static class Log
     /// <summary>Synchronous write for crash handlers, where the writer thread may never run again.</summary>
     public static void Crash(string what, Exception ex)
     {
-        string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} ERR [crash     ] {what}: {(ex == null ? "(no exception)" : Describe(ex))}";
+        string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} ERR [crash     ] {Scrub($"{what}: {(ex == null ? "(no exception)" : Describe(ex))}")}";
         Sink?.Invoke(line);
         if (Echo) Console.WriteLine(line);
         if (path != null) { Flush(); AppendNow(line); }

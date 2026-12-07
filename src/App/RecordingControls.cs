@@ -66,13 +66,24 @@ public sealed unsafe partial class RecordingControls
     }
 
     /// <summary>The frame's four strips (top, bottom, left, right), each <paramref name="t"/> thick, just outside the area.</summary>
-    public static RECT[] Edges(RECT a, int t, int gap) => new[]
+    /// <summary>
+    /// The frame's four strips: just outside the area, but never past the edge of its screen. An area against an
+    /// edge (a maximized window) gets that side drawn just inside it instead: outside, it was off screen on one side
+    /// and on the next screen (a TV beside the laptop) on the other. Inside is safe, since the frame is left out of
+    /// every capture.
+    /// </summary>
+    public static RECT[] Edges(RECT a, int t, int gap, RECT screen)
     {
-        new RECT(a.Left - gap - t, a.Top - gap - t, a.Right + gap + t, a.Top - gap),
-        new RECT(a.Left - gap - t, a.Bottom + gap, a.Right + gap + t, a.Bottom + gap + t),
-        new RECT(a.Left - gap - t, a.Top - gap, a.Left - gap, a.Bottom + gap),
-        new RECT(a.Right + gap, a.Top - gap, a.Right + gap + t, a.Bottom + gap),
-    };
+        var o = new RECT(Math.Max(a.Left - gap - t, screen.Left), Math.Max(a.Top - gap - t, screen.Top),
+                         Math.Min(a.Right + gap + t, screen.Right), Math.Min(a.Bottom + gap + t, screen.Bottom));
+        return new[]
+        {
+            new RECT(o.Left, o.Top, o.Right, o.Top + t),
+            new RECT(o.Left, o.Bottom - t, o.Right, o.Bottom),
+            new RECT(o.Left, o.Top + t, o.Left + t, o.Bottom - t),
+            new RECT(o.Right - t, o.Top + t, o.Right, o.Bottom - t),
+        };
+    }
 
     public void Show()
     {
@@ -97,7 +108,7 @@ public sealed unsafe partial class RecordingControls
         bool full = area.Left <= screen.Left && area.Top <= screen.Top && area.Right >= screen.Right && area.Bottom >= screen.Bottom;
         if (!full)
         {
-            var e = Edges(area, t, gap);
+            var e = Edges(area, t, gap, screen);
             for (int i = 0; i < 4; i++)
             {
                 edges[i] = Win32.CreateWindowExW(Win32.WS_EX_LAYERED | Win32.WS_EX_TRANSPARENT | Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE,

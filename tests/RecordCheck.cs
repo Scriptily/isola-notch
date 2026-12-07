@@ -34,10 +34,12 @@ public static unsafe partial class RecordCheck
         // two squares: red, left out of captures; green, not
         var (red, green) = (Square(monRect.Left + 120, monRect.Top + 120, 0x0000FF), Square(monRect.Left + 280, monRect.Top + 120, 0x00FF00));
         Win32.SetWindowDisplayAffinity(red, 0x11);
+        Log.Echo = Environment.GetEnvironmentVariable("ISOLA_RECORD_LOG") == "1";
         Pump(0.6);
         var area = new RECT(monRect.Left + 80, monRect.Top + 80, monRect.Left + 480, monRect.Top + 300);
 
-        foreach (var plan in ScreenRecorder.PlansFor(enc, true))
+        bool soundOnly = Environment.GetEnvironmentVariable("ISOLA_RECORD_ONLY") == "sound";
+        foreach (var plan in soundOnly ? new List<ScreenRecorder.Plan>() : ScreenRecorder.PlansFor(enc, true))
         {
             string name = $"{(plan.Source == ScreenRecorder.Source.WindowsCapture ? "wgc" : "gdi")}-{plan.Encoder}";
             var (file, why, used, sec) = Record(ff, dir, name, mon, monRect, area, ScreenRecorder.Format.Video, new() { plan });
@@ -57,7 +59,7 @@ public static unsafe partial class RecordCheck
         }
 
         // a way that fails as it starts (a graphics chip's encoder this PC doesn't have): the next one takes over
-        if (ScreenRecorder.HardwareEncoders.FirstOrDefault(e => !enc.Contains(e)) is string missing)
+        if (!soundOnly && ScreenRecorder.HardwareEncoders.FirstOrDefault(e => !enc.Contains(e)) is string missing)
         {
             var (file, why, used, _) = Record(ff, dir, "fallback", mon, monRect, area, ScreenRecorder.Format.Video,
                 new() { new(ScreenRecorder.Source.WindowsCapture, missing), new(ScreenRecorder.Source.WindowsCapture, ScreenRecorder.Software) });
@@ -73,9 +75,9 @@ public static unsafe partial class RecordCheck
             if (file != null) { var (w, h, _) = Probe(ff, file); Check(w == 400 && h == 220, $"GIF: 400 x 220 ({w} x {h})"); }
         }
 
-        // paused in the middle: two pieces joined into one recording, the pause left out
+        // paused in the middle: two pieces joined into one recording, the pause left out, with its sound
         {
-            var rec = new ScreenRecorder(() => ff);
+            var rec = new ScreenRecorder(() => ff) { Sound = true, LeaveOut = (uint)Environment.ProcessId };
             string file = null, why = null; bool done = false;
             rec.Finished += (f, w) => { file = f; why = w; done = true; };
             var t = rec.StartAsync(mon, monRect, area, ScreenRecorder.Format.Video, true, Path.Combine(dir, "paused"));
@@ -98,6 +100,8 @@ public static unsafe partial class RecordCheck
             {
                 var (w, h, dur) = Probe(ff, file);
                 Check(w == 400 && dur > 2.4 && dur < 4.0, $"one recording of both pieces, without the pause ({w} x {h}, {dur:0.00} s; 3.2 recorded, 1.5 paused)");
+                var (audio, ad, vd) = Streams(ff, file);
+                Check(audio && ad > 2.2, $"its sound through both pieces ({ad:0.00} s of sound, {vd:0.00} s of picture)");
             }
             Check(Directory.GetFiles(Path.GetTempPath(), "isola-recording-*.mkv").Length == 0 && Directory.GetFiles(Path.GetTempPath(), "isola-pieces-*.txt").Length == 0, "no pieces left behind");
         }
@@ -116,6 +120,41 @@ public static unsafe partial class RecordCheck
             rec.Stop(cancel: true);
             while (!done && sw.Elapsed.TotalSeconds < 20) Pump(0.05);
             Check(done && got == null && Directory.GetFiles(Path.Combine(dir, "paused2")).Length == before, "paused, then discarded: nothing saved");
+        }
+
+        // the computer's sound: a tone and a white square at the same moment land together in the recording; Isola's
+        // own sounds (here, this process's) are left out. Windows plays a sound a little after it's asked to, so that
+        // delay is measured first, from the computer's sound itself, and taken off
+        var soundPlans = new List<ScreenRecorder.Plan> { new(ScreenRecorder.Source.WindowsCapture, ScreenRecorder.Software), new(ScreenRecorder.Source.Gdi, ScreenRecorder.Software) };
+        if (enc.Count > 0) { soundPlans.Add(new(ScreenRecorder.Source.WindowsCapture, enc[0])); soundPlans.Add(new(ScreenRecorder.Source.Gdi, enc[0])); }
+        foreach (var plan in soundPlans)
+        {
+            string name = (plan.Source == ScreenRecorder.Source.WindowsCapture ? "wgc-" : "gdi-") + plan.Encoder;
+            uint other = (uint)(Process.GetProcessesByName("explorer").FirstOrDefault()?.Id ?? 4);
+            var (file, toneLate) = RecordWithTone(ff, dir, "sound-" + name, mon, monRect, area, plan, leaveOut: other);
+            Check(file != null, $"{name} with sound: recorded");
+            if (file == null) continue;
+            var (hasAudio, audioDur, videoDur) = Streams(ff, file);
+            Check(hasAudio, $"{name}: has a sound track");
+            // Windows Graphics Capture's picture runs on a moment past the stop; the sound ends at it
+            Check(Math.Abs(audioDur - videoDur) < 0.4, $"{name}: sound as long as the picture, give or take the picture's last moment ({audioDur:0.00} s, {videoDur:0.00} s)");
+            var (tone, white) = Onsets(ff, file, 300 - 80, 200 - 80);
+            Console.WriteLine($"  ({name}: tone at {tone:0.000} s, square at {white:0.000} s in the file; the tone really started {toneLate * 1000:0} ms after the square)");
+            Console.WriteLine($"  ({name}: the sound's 0 was {(lastHeardAt - tone - lastTapStart) * 1000:+0;-0} ms after the tap started, the picture's 0 {(lastShownAt - white - lastTapStart) * 1000:+0;-0} ms)");
+            Check(tone > 0 && white > 0, $"{name}: the tone and the square both in it");
+            // the tone, heard live beside the recording, came that much after the square: the file should say the same
+            double off = tone - white - toneLate;
+            if (tone > 0 && white > 0) Check(Math.Abs(off) < 0.08, $"{name}: in step ({off * 1000:+0;-0} ms between sound and picture, the tone's own delay taken off)");
+        }
+        {
+            // leaving out this process: its tone isn't in the recording
+            var plan = new ScreenRecorder.Plan(ScreenRecorder.Source.WindowsCapture, ScreenRecorder.Software);
+            var (file, _) = RecordWithTone(ff, dir, "sound-own", mon, monRect, area, plan, leaveOut: (uint)Environment.ProcessId);
+            if (file != null)
+            {
+                var (tone, _) = Onsets(ff, file, 300 - 80, 200 - 80);
+                Check(tone < 0, $"Isola's own sound left out (tone found at {tone:0.000})");
+            }
         }
 
         // a cancelled one leaves nothing
@@ -160,6 +199,142 @@ public static unsafe partial class RecordCheck
         while (!done && sw.Elapsed.TotalSeconds < 60) Pump(0.05);
         return (file, why, used, sec);
     }
+
+    /// <summary>
+    /// Records about 3.5 s with sound; 1.5 s in, a white square shows and a tone is played. Windows starts a sound a
+    /// while after it's asked to (half a second, the first time), so when it really started is heard live, beside the
+    /// recording: how long after the square it came.
+    /// </summary>
+    static double lastShownAt, lastHeardAt, lastTapStart;
+    static (string file, double toneLate) RecordWithTone(string ff, string dir, string name, nint mon, RECT monRect, RECT area, ScreenRecorder.Plan plan, uint leaveOut)
+    {
+        uint other = (uint)(Process.GetProcessesByName("explorer").FirstOrDefault()?.Id ?? 4);
+        using var ear = Listener.Start(other);
+        var rec = new ScreenRecorder(() => ff) { Only = new() { plan }, Sound = true, LeaveOut = leaveOut };
+        string file = null; bool done = false;
+        rec.Finished += (f, why) => { file = f; done = true; if (f == null) Console.WriteLine("  (" + name + ": " + why + ")"); };
+        var sw = Stopwatch.StartNew();
+        var t = rec.StartAsync(mon, monRect, area, ScreenRecorder.Format.Video, false, Path.Combine(dir, name));
+        while (!t.IsCompleted) Pump(0.05);
+        if (!t.Result) return (null, 0);
+        while (rec.Tap is { Reading: false } && sw.Elapsed.TotalSeconds < 10) Pump(0.02);
+        Pump(1.5);
+        var white = Square(monRect.Left + 300, monRect.Top + 200, 0xFFFFFF);
+        double shown = ear?.Now ?? 0;
+        lastShownAt = (DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds;
+        var recTap = rec.Tap;
+        PlayTone();
+        Pump(2.0);
+        double toneLate = ear?.Heard is double h ? h - shown : 0;
+        lastHeardAt = lastShownAt + toneLate;
+        lastTapStart = recTap?.StartedAt ?? 0;
+        rec.Stop();
+        while (!done && sw.Elapsed.TotalSeconds < 60) Pump(0.05);
+        Win32.DestroyWindow(white);
+        Pump(0.3);
+        return (file, toneLate);
+    }
+
+    /// <summary>The computer's sound read live (through the same tap a recording uses), to tell when a sound really started.</summary>
+    sealed class Listener : Stream
+    {
+        AudioTap tap;
+        long frames;
+        readonly byte[] carry = new byte[8];
+        int carried;
+        /// <summary>When the first loud sample came, in seconds on <see cref="Now"/>'s clock; null until then.</summary>
+        public double? Heard;
+        /// <summary>Seconds since the sound began.</summary>
+        public double Now => (DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds - tap.StartedAt;
+
+        public static Listener Start(uint leaveOut)
+        {
+            var l = new Listener();
+            l.tap = AudioTap.Start(leaveOut, l);
+            if (l.tap == null) return null;
+            Thread.Sleep(200);
+            return l;
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                carry[carried++] = buffer[offset + i];
+                if (carried < 8) continue;
+                carried = 0;
+                if (Heard == null && Math.Abs(BitConverter.ToSingle(carry, 0)) > 0.05) Heard = frames / (double)AudioTap.Rate;
+                frames++;
+            }
+        }
+
+        protected override void Dispose(bool disposing) { if (disposing) { var t = tap; tap = null; t?.Dispose(); } base.Dispose(disposing); }
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => frames * 8;
+        public override long Position { get => frames * 8; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
+    static GCHandle toneHandle;
+    /// <summary>A 0.4 s 1 kHz tone, through Windows' own sound playing (it reaches the speakers like any app's).</summary>
+    static void PlayTone()
+    {
+        if (!toneHandle.IsAllocated)
+        {
+            int rate = 48000, n = rate * 4 / 10;
+            var ms = new MemoryStream();
+            var bw = new BinaryWriter(ms);
+            bw.Write("RIFF"u8); bw.Write(36 + n * 2); bw.Write("WAVE"u8); bw.Write("fmt "u8); bw.Write(16); bw.Write((short)1); bw.Write((short)1);
+            bw.Write(rate); bw.Write(rate * 2); bw.Write((short)2); bw.Write((short)16); bw.Write("data"u8); bw.Write(n * 2);
+            for (int i = 0; i < n; i++) bw.Write((short)(Math.Sin(2 * Math.PI * 1000 * i / rate) * 9000));
+            toneHandle = GCHandle.Alloc(ms.ToArray(), GCHandleType.Pinned);
+        }
+        PlaySoundW(toneHandle.AddrOfPinnedObject(), 0, 0x0004 /* memory */ | 0x0001 /* async */);
+    }
+
+    static (bool audio, double audioDur, double videoDur) Streams(string ff, string file)
+    {
+        var p = Process.Start(new ProcessStartInfo(ff, $"-hide_banner -i \"{file}\" -f null -") { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true })!;
+        string e = p.StandardError.ReadToEnd(); p.WaitForExit();
+        bool audio = e.Contains("Audio: aac");
+        // the last progress line counts the picture; the sound's length from its own decode below
+        double vd = Probe(ff, file).dur;
+        var q = Process.Start(new ProcessStartInfo(ff, $"-hide_banner -i \"{file}\" -map 0:a -f null -") { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true })!;
+        string ae = q.StandardError.ReadToEnd(); q.WaitForExit();
+        var m = System.Text.RegularExpressions.Regex.Matches(ae, @"time=(\d+):(\d+):([\d.]+)");
+        double ad = m.Count == 0 ? -1 : int.Parse(m[^1].Groups[1].Value) * 3600 + int.Parse(m[^1].Groups[2].Value) * 60 + double.Parse(m[^1].Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture);
+        return (audio, ad, vd);
+    }
+
+    /// <summary>When, in the file's own time, the sound first gets loud and the square at (x, y) first turns white; -1 if never.</summary>
+    static (double tone, double white) Onsets(string ff, string file, int x, int y)
+    {
+        var p = Process.Start(new ProcessStartInfo(ff,
+            x < 0 ? $"-hide_banner -i \"{file}\" -af astats=metadata=1:reset=1,ametadata=mode=print:key=lavfi.astats.Overall.Peak_level -f null -" :
+            $"-hide_banner -i \"{file}\" -filter_complex \"[0:a]astats=metadata=1:reset=1,ametadata=mode=print:key=lavfi.astats.Overall.Peak_level[a];" +
+            $"[0:v]crop=20:20:{x + 30}:{y + 30},signalstats,metadata=mode=print:key=lavfi.signalstats.YAVG[v]\" -map \"[a]\" -map \"[v]\" -f null -")
+            { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true })!;
+        string e = p.StandardError.ReadToEnd(); p.WaitForExit();
+        double tone = -1, white = -1, t = 0;
+        bool audioBlock = false;
+        foreach (var line in e.Split('\n'))
+        {
+            var pts = System.Text.RegularExpressions.Regex.Match(line, @"pts_time:([\d.]+)");
+            if (pts.Success) { t = double.Parse(pts.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture); audioBlock = line.Contains("ametadata") || line.Contains("Parsed_ametadata"); continue; }
+            var peak = System.Text.RegularExpressions.Regex.Match(line, @"Peak_level=(-?[\d.]+|-inf)");
+            if (peak.Success && tone < 0 && peak.Groups[1].Value != "-inf" && double.Parse(peak.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) > -24) tone = t;
+            var yavg = System.Text.RegularExpressions.Regex.Match(line, @"YAVG=([\d.]+)");
+            if (yavg.Success && white < 0 && double.Parse(yavg.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) > 200) white = t;
+        }
+        return (tone, white);
+    }
+
+    [LibraryImport("winmm.dll", EntryPoint = "PlaySoundW")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PlaySoundW(nint sound, nint module, uint flags);
 
     static (int w, int h, double dur) Probe(string ff, string file)
     {

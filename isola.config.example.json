@@ -102,6 +102,7 @@
   "RecordPointer": true,
   "RecordQuality": "balanced",
   "RecordFps": 30,
+  "RecordSound": true,
   "CaptureSounds": true,
   "AlertSeconds": 5,
   "Weather": true,

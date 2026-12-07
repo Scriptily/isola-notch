@@ -154,11 +154,21 @@ public static partial class Scenarios
         Eq("810,1016,300,44", S(RecordingControls.PlacePill(scr, scr, 300, 44, 10)), "the whole screen: inside its bottom edge");
         Eq("10,520,300,44", S(RecordingControls.PlacePill(new RECT(0, 200, 100, 510), scr, 300, 44, 10)), "near the left edge: kept on screen");
         var area = new RECT(500, 300, 900, 600);
-        foreach (var e in RecordingControls.Edges(area, 3, 1))
+        foreach (var e in RecordingControls.Edges(area, 3, 1, scr))
         {
             bool overlaps = e.Left < area.Right && e.Right > area.Left && e.Top < area.Bottom && e.Bottom > area.Top;
-            False(overlaps, $"a frame strip ({S(e)}) never covers what's recorded");
+            False(overlaps, $"a frame strip ({S(e)}) stays outside an area with room around it");
         }
+        // a maximized window: against the left, top and right edges. Every strip stays on this screen (the TV to its
+        // right got the right-hand one) and none is off it (the left one was), each still 3 px wide
+        var max = new RECT(0, 0, 1920, 1040);
+        var me = RecordingControls.Edges(max, 3, 1, scr);
+        foreach (var e in me)
+            True(e.Left >= scr.Left && e.Top >= scr.Top && e.Right <= scr.Right && e.Bottom <= scr.Bottom && e.Width > 0 && e.Height > 0, $"on its own screen ({S(e)})");
+        Eq("0,0,1920,3", S(me[0]), "top: just inside the top edge");
+        Eq("0,1041,1920,3", S(me[1]), "bottom: outside, where there's room");
+        Eq("0,3,3,1038", S(me[2]), "left: just inside the left edge");
+        Eq("1917,3,3,1038", S(me[3]), "right: just inside the right edge, not on the next screen");
         Eq("0:07", RecordingControls.Clock(TimeSpan.FromSeconds(7.9)), "under a minute");
         Eq("12:05", RecordingControls.Clock(TimeSpan.FromSeconds(725)), "minutes");
         Eq("1:00:03", RecordingControls.Clock(TimeSpan.FromSeconds(3603)), "an hour");
@@ -384,6 +394,11 @@ public static partial class Scenarios
             Win32.SetWindowPos(input, Win32.HWND_NOTOPMOST, 0, 0, 0, 0, f);
             Win32.SetWindowPos(app, 0 /*HWND_TOP*/, 0, 0, 0, 0, f);
             Eq(app, Isola.Shell.Host.SunkUnder(input), "the app's window is above the island");
+            // above it, but somewhere else (the other screen): it hides nothing, so the window order is left alone
+            Win32.SetWindowPos(app, 0, -3000, -3000, 20, 20, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+            Eq((nint)0, Isola.Shell.Host.SunkUnder(input), "a window above that doesn't cover the island doesn't count");
+            False(Isola.Shell.Host.Resurface(visual, input, null), "and the island isn't moved for it");
+            Win32.SetWindowPos(app, 0, -4000, -4000, 20, 20, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
             bool? fixedIt = null;
             True(Isola.Shell.Host.Resurface(visual, input, (_, ok) => fixedIt = ok), "noticed it had sunk");
             True(fixedIt == true, "and said it's back on top");

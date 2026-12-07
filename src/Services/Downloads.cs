@@ -77,7 +77,7 @@ public sealed class Downloads
         string home = Path.GetDirectoryName(historyFile)!;
         TempDir = Path.Combine(home, "download-temp");
         ShelfDir = Path.Combine(home, "shelf", "downloads");
-        try { if (File.Exists(file)) Jobs = JsonSerializer.Deserialize(File.ReadAllText(file), DownloadsJson.Default.ListDownloadJob) ?? new(); }
+        try { if (Isola.Shared.Vault.ReadText(file) is { } text) Jobs = JsonSerializer.Deserialize(text, DownloadsJson.Default.ListDownloadJob) ?? new(); }
         catch (Exception ex) { Log.W("downloads", "history unreadable: " + ex.Message); }
         // anything that was running when Isola last closed didn't finish
         foreach (var j in Jobs.Where(j => j.Active)) { j.State = "failed"; j.Error = "Isola closed before it finished"; j.Finished ??= DateTime.Now; }
@@ -417,7 +417,7 @@ public sealed class Downloads
         {
             string json;
             lock (gate) json = JsonSerializer.Serialize(Jobs, DownloadsJson.Default.ListDownloadJob);
-            var tmp = file + ".tmp"; File.WriteAllText(tmp, json); File.Move(tmp, file, true);
+            Isola.Shared.Vault.WriteText(file, json);
         }
         catch (Exception ex) { Log.W("downloads", "history save failed: " + ex.Message); }
         Ui.Post(() => Changed?.Invoke());

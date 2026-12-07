@@ -359,7 +359,7 @@ public sealed partial class MediaService : IMediaSourceEx
                     if (key != m.ArtKey) { m.Art = art; m.ArtKey = key; m.Palette = PaletteOf(art); }
                 }
                 else if (oldKey != m.TrackKey) { m.Art = null; m.ArtKey = ""; m.Palette = null; }
-                Log.D("media", $"[{m.AppName}] \"{m.Title}\" - {m.Artist} art={(m.Art?.Length ?? 0)}B");
+                Log.D("media", $"[{m.AppName}] {Log.Private(m.Title)} - {Log.Private(m.Artist)} art={(m.Art?.Length ?? 0)}B");
                 if (Current?.SessionId == id && oldKey != m.TrackKey && !string.IsNullOrEmpty(m.Title)) TrackChanged?.Invoke(before, m);
                 Choose();
                 Changed?.Invoke();
@@ -530,7 +530,7 @@ public sealed partial class MediaService : IMediaSourceEx
         {
             var old = Current;
             Current = pick;
-            Log.D("media", $"showing {(pick == null ? "nothing" : pick.AppName + ": " + pick.Title)}");
+            Log.D("media", $"showing {(pick == null ? "nothing" : pick.AppName + ": " + Log.Private(pick.Title))}");
             if (pick != null && !string.IsNullOrEmpty(pick.Title) && old?.TrackKey != pick.TrackKey) TrackChanged?.Invoke(old, pick);
         }
         Changed?.Invoke();

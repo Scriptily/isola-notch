@@ -1104,6 +1104,8 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Screenshots and recordings");
         Toggle(L, "savecap", "Save screenshots", "Besides copying them, keep each one in Isola's Captures folder", work.SaveScreenshots, v => work.SaveScreenshots = v);
         Toggle(L, "recpointer", "Show the pointer in recordings", null, work.RecordPointer, v => work.RecordPointer = v);
+        Toggle(L, "recsound", "Record the computer's sound", "In videos, every app's sound but Isola's own. GIFs have none",
+            work.RecordSound, v => work.RecordSound = v);
         // two choices, not FFmpeg's dozens: how good against how big, and how smooth
         Choice(L, "recq", "Recording quality", work.RecordQuality switch
             {
@@ -1120,6 +1122,26 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "capsound", "Capture sounds", "A shutter, a tone as a recording starts and stops", work.CaptureSounds,
             v => { work.CaptureSounds = v; if (v) app.PreviewSound(Sounds.Capture, Sounds.Shutter); });
         Button(L, "capfolder", "Captures folder", "Recordings are always kept here, and copied ready to paste", "Open folder", () => { Directory.CreateDirectory(Paths.Captures); Win32.ShellExecute(Paths.Captures); });
+        // recording needs Isola's own FFmpeg: whether it's here, and a button that gets it
+        if (svc.Tools is { } tools)
+        {
+            var ff = Services.DownloadTools.All.First(t => t.Id == "ffmpeg");
+            bool fetchingIt = tools.Busy && tools.Fetching == ff.Name;
+            if (tools.Has(ff) && !fetchingIt)
+                LabeledRow(L, "capff", "FFmpeg", $"Version {tools.VersionOf("ffmpeg") ?? "?"}, Isola's own copy, used for video and GIF recordings", 20, 52);
+            else
+            {
+                Button(L, "capff", "FFmpeg", tools.Busy ? tools.Status : "Needed for video and GIF recordings: a one-time download of about 100 MB", "Download",
+                    () => { _ = tools.EnsureAsync("ffmpeg"); dirty = true; }, tools.Busy);
+                if (tools.Busy && tools.Progress >= 0)
+                {
+                    var bar = new Box(L.X + 4, L.Y - 6, L.W - 8, 3);
+                    canvas.Fill(bar, Col.White.A(0.08f), 1.5f);
+                    canvas.Fill(new Box(bar.X, bar.Y, bar.W * (float)tools.Progress, bar.H), Col.Hex(0x0a84ff), 1.5f);
+                    L.Y += 4;
+                }
+            }
+        }
         L.End();
         if (!string.IsNullOrEmpty(app.HotkeyProblem)) L.Note(app.HotkeyProblem, 34);
         L.Note("Text is read on this PC by Windows, nothing is sent anywhere. Recording uses the graphics card's encoder when it has one, with Isola's own FFmpeg. The island stays out of every capture.");

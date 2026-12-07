@@ -105,12 +105,14 @@ public static partial class Scenarios
         Stroke(a, (100, 100), (300, 300));
         a.Current = Tool.Ellipse;
         Stroke(a, (150, 150), (250, 250));
-        Eq(Tool.Ellipse, a.At(new Vector2(200, 200)).Kind, "where both are: the later one, on top");
-        Eq(Tool.Rect, a.At(new Vector2(110, 290)).Kind, "only the box there");
+        // hollow shapes are picked by their outline (so drawing inside a box doesn't grab the box)
+        Eq(Tool.Ellipse, a.At(new Vector2(250, 200))?.Kind, "on the ellipse's line, inside the box: the ellipse, on top");
+        Eq(Tool.Rect, a.At(new Vector2(102, 290))?.Kind, "on the box's line: the box");
+        True(a.At(new Vector2(200, 200)) == null, "inside both, on neither line: nothing");
         True(a.At(new Vector2(600, 600)) == null, "nothing there");
         Eq(Tool.Ellipse, a.Undo()?.Kind, "undo takes the ellipse");
         Eq(Tool.Rect, a.Marks.Single().Kind, "the ellipse went");
-        True(a.Delete(a.At(new Vector2(110, 110))), "right-click removes the box");
+        True(a.Delete(a.At(new Vector2(102, 110))), "right-click removes the box");
         Eq(0, a.Marks.Count, "removed with a right-click");
         // undo goes back through what was done: the box comes back, then the box's own drawing goes
         Eq(Tool.Rect, a.Undo()?.Kind, "undo brings back the removed box");

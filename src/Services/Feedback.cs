@@ -108,7 +108,7 @@ public sealed partial class Feedback
         }
         catch { }
         string f = Path.Combine(App.Paths.Home, "feedback.id");
-        try { if (File.Exists(f)) return File.ReadAllText(f).Trim(); var id = Guid.NewGuid().ToString(); File.WriteAllText(f, id); return id; }
+        try { if (Isola.Shared.Vault.ReadText(f) is { Length: > 0 } have) return have.Trim(); var id = Guid.NewGuid().ToString(); Isola.Shared.Vault.WriteText(f, id); return id; }
         catch { return Environment.MachineName + Environment.UserName; }
     }
 
@@ -142,8 +142,8 @@ public sealed partial class Feedback
     {
         try
         {
-            if (!File.Exists(stateFile)) return;
-            var o = JsonNode.Parse(File.ReadAllText(stateFile));
+            if (Isola.Shared.Vault.ReadText(stateFile) is not { } text) return;
+            var o = JsonNode.Parse(text);
             if (DateTime.TryParse((string)o?["LastSent"], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var t)) lastSent = t.ToUniversalTime();
             if (o?["Sent"] is JsonArray a) foreach (var h in a) if ((string)h is { Length: 64 } s) sent.Add(s);
             if ((string)o?["User"] is { } u && ValidUserId(u)) assignedId = u;
@@ -163,7 +163,7 @@ public sealed partial class Feedback
                 ["User"] = assignedId,
                 ["Reports"] = new JsonArray(reports.Select(n => (JsonNode)n).ToArray()),
             };
-            File.WriteAllText(stateFile, o.ToJsonString());
+            Isola.Shared.Vault.WriteText(stateFile, o.ToJsonString());
         }
         catch { }
     }
