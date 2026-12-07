@@ -1078,7 +1078,9 @@ public sealed class PeekPage : Page
         float ty = art.Y + (artS - blockH) / 2;
         c.Marquee(m.Title, new Box(tx, ty, tw, 22), large ? 17 : 15, Col.White.A(t), FontWeight.SemiBold, isl.Clock.Now, VAlign.Top);
         c.Marquee(artist, new Box(tx, ty + s1, tw, 20), large ? 13.5f : 12.5f, Col.White.A(0.6f * t), FontWeight.Medium, isl.Clock.Now, VAlign.Top);
-        if (third.Length > 0) c.Text(third, new Box(tx, ty + s1 + s2, tw, 18), large ? 11.5f : 11, Col.White.A(0.38f * t), FontWeight.Medium, HAlign.Left, VAlign.Top);
+        // a long album slides like the title instead of ending in "..." (keyed by its width, so while the card grows
+        // or shrinks it rests at the start, and only slides once the card has settled)
+        if (third.Length > 0) c.Marquee(third, new Box(tx, ty + s1 + s2, tw, 18), large ? 11.5f : 11, Col.White.A(0.38f * t), FontWeight.Medium, isl.Clock.Now, VAlign.Top);
         {
             // only a picture of the sound: it used to light up on hover like a
             // button, and read as a "more" menu

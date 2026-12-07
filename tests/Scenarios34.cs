@@ -187,4 +187,19 @@ public static partial class Scenarios
         False(broken.CheckAsync().Result, "a check that fails says nothing and doesn't throw");
         True(StoreUpdates.ProductPage.StartsWith("ms-windows-store://pdp/?ProductId=") && StoreUpdates.ProductPage.EndsWith(ReviewAsk.StoreId), "the notice opens Isola's own Store page");
     }
+
+    [Scenario("the hover card's third line (the app and a long album) slides like the title instead of being cut off")]
+    public static void LongAlbumSlides()
+    {
+        var (isl, _, clock) = NewIsland(new App.Config { Glow = false });
+        var media = new FakeMedia(clock) { Current = new Services.MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Song", Artist = "Band", Album = "The Complete Recordings, Deluxe Anniversary Edition (Remastered with Bonus Tracks and Live Sessions)", Duration = 200, Position = 20, PositionStamp = clock.Now, Playing = true } };
+        isl.Svc.Media = media; media.LastPlayingAt = clock.Now; isl.ActivityChanged();
+        isl.MouseMove(450, 20); clock.Advance(0.6, isl);
+        Eq(Mode.Peek, isl.Mode, "the hover card is open");
+        using var off = new Offscreen(1000, 500);
+        bool moved = false;
+        // through the card growing in and the hold at the start, into the slide
+        for (int i = 0; i < 300; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); moved |= off.Canvas.MarqueeGliding; }
+        True(moved, "the album slides (the title and artist fit, so only it can)");
+    }
 }
