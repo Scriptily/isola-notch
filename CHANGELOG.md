@@ -17,8 +17,10 @@ release notes.
   island, and a new song's fill waits for its own position. With "Smooth
   transitions over games" off, it moves in one frame while a game is on
   screen.
-- The hover card shows the third line Now Playing has (the app and album),
-  and its time and seek bar sit further from the cover.
+- The hover card shows the third line Now Playing has (the app and album).
+  In both, the title, artist and that line are centered against the cover,
+  instead of sitting at its top with a gap under them, and the time and seek
+  bar sit further from it. A video with no album shows its browser there.
 
 ### Fixed
 

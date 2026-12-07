@@ -1069,9 +1069,16 @@ public sealed class PeekPage : Page
         }
         Paint.Art(c, m, art.Scale(1 + 0.12f * bump), large ? 16 : 13, t);
         float tx = art.Right + 16, tw = a.Right - pad - tx - 34;   // leave the waveform its corner
-        c.Marquee(m.Title, new Box(tx, art.Y + (large ? 6 : 3), tw, 22), large ? 17 : 15, Col.White.A(t), FontWeight.SemiBold, isl.Clock.Now, VAlign.Top);
-        c.Marquee(string.IsNullOrEmpty(m.Artist) ? m.AppName : m.Artist, new Box(tx, art.Y + (large ? 30 : 24), tw, 20), large ? 13.5f : 12.5f, Col.White.A(0.6f * t), FontWeight.Medium, isl.Clock.Now, VAlign.Top);
-        c.Text(m.AppName + (string.IsNullOrEmpty(m.Album) ? "" : "  ·  " + m.Album), new Box(tx, art.Y + (large ? 52 : 43), tw, 18), large ? 11.5f : 11, Col.White.A(0.38f * t), FontWeight.Medium, HAlign.Left, VAlign.Top);
+        // the title, artist and the app (with the album) as one block, centered against the cover in both sizes: in
+        // Now Playing it sat at the cover's top with a gap under the album; with no app to name, the two lines center
+        string artist = string.IsNullOrEmpty(m.Artist) ? m.AppName : m.Artist;
+        string third = string.IsNullOrEmpty(m.Artist) ? m.Album ?? "" : (m.AppName ?? "") + (string.IsNullOrEmpty(m.Album) ? "" : "  ·  " + m.Album);
+        third = third.Trim().Trim('·').Trim();
+        float s1 = large ? 24 : 21, s2 = large ? 22 : 19, blockH = s1 + (third.Length > 0 ? s2 : 0) + 18;
+        float ty = art.Y + (artS - blockH) / 2;
+        c.Marquee(m.Title, new Box(tx, ty, tw, 22), large ? 17 : 15, Col.White.A(t), FontWeight.SemiBold, isl.Clock.Now, VAlign.Top);
+        c.Marquee(artist, new Box(tx, ty + s1, tw, 20), large ? 13.5f : 12.5f, Col.White.A(0.6f * t), FontWeight.Medium, isl.Clock.Now, VAlign.Top);
+        if (third.Length > 0) c.Text(third, new Box(tx, ty + s1 + s2, tw, 18), large ? 11.5f : 11, Col.White.A(0.38f * t), FontWeight.Medium, HAlign.Left, VAlign.Top);
         {
             // only a picture of the sound: it used to light up on hover like a
             // button, and read as a "more" menu
@@ -1083,7 +1090,7 @@ public sealed class PeekPage : Page
 
         // scrubber: drag to seek; shows the drag position while held
         // (in the hover card it sat 7 px under the cover: it read as stuck to it)
-        float by = art.Bottom + (large ? 22 : 24);
+        float by = art.Bottom + (large ? 28 : 24);
         var track = new Box(a.X + pad + 46, by - 6, a.W - 2 * pad - 92, 12);
         double pos = m.LivePosition(now);
         float frac = m.Duration > 0 ? (float)(pos / m.Duration) : 0;
