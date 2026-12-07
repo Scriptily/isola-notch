@@ -77,7 +77,9 @@ off.
 
 The visualizer follows that app's own sound, its volume control included, not
 everything your speakers play. Its bars show the sound's frequencies the way a
-real visualizer does: the kick drum moves the bass, the cymbals the treble.
+real visualizer does, bass on the left and treble on the right: the kick drum
+moves the left bars, the cymbals the right ones, and every bar has its own
+slice of the sound.
 While the song is on the island, the glow along the bottom takes its colors
 from the cover. A title too long for the pill slides slowly so you can read
 all of it.

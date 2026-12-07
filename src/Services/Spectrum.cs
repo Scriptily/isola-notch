@@ -1,32 +1,42 @@
 namespace Isola.Services;
 
 /// <summary>
-/// The frequencies in an app's sound, for the visualizer: the last 43 ms of it through an FFT, summed into
-/// <see cref="Bands"/> bands spaced evenly in pitch (40 Hz to 16 kHz), each 0 (silent) to 1 (as loud as it
-/// has recently been). The bars used to be one loudness level with made-up wobble on top, so a kick drum
-/// and a cymbal moved them the same way.
+/// The frequencies in an app's sound, for the visualizer: summed into <see cref="Bands"/> bands from the bass
+/// (40 Hz) to the treble (16 kHz), each 0 (silent) to 1 (as loud as the loudest band has recently been). The
+/// bars used to be one loudness level with made-up wobble on top, so a kick drum and a cymbal moved them the
+/// same way.
 /// <para>
-/// Each band is measured against its own recent peak (with limited gain, so a band that's barely there
-/// stays low): music has far less energy in the treble than the bass, and on one shared scale the high
-/// bars hardly moved.
+/// Two FFTs: the last 43 ms for the mids and treble, so they follow the beat closely, and the last 85 ms for
+/// the bass, whose notes are only a few Hz apart: in the short one a whole bass band was less than one of its
+/// bins, so neighboring bars were copies of each other. Bands are spaced evenly in pitch, but never narrower
+/// than a bin of the FFT that reads them, so every band has frequencies of its own.
+/// </para>
+/// <para>
+/// All bands share one scale (the loudest band's recent peak), with the treble lifted the way music tilts
+/// (it has far less energy up there; without the lift the right side hardly moved). Each band used to be
+/// measured against its own recent peak, which made any band with a little sound in it, such as the
+/// neighbors of a single note, read as full: the bars around a note rose with it, copies again.
 /// </para>
 /// </summary>
 public sealed class SpectrumAnalyzer
 {
-    public const int Size = 2048, Bands = 32;
+    public const int Size = 2048, LongSize = 4096, Bands = 48;
     public const float LowHz = 40, HighHz = 16000;
-    /// <summary>How many dB below a band's recent peak reads as 0.</summary>
-    public const float RangeDb = 34;
-    /// <summary>How far below the loudest band a band's own peak may sit (its most gain).</summary>
-    const float MostGainDb = 22;
-    /// <summary>Quieter than this (dB below full scale) is silence, whatever the gain.</summary>
+    /// <summary>How many dB below the loudest band's recent peak reads as 0.</summary>
+    public const float RangeDb = 40;
+    /// <summary>The treble's lift, dB an octave above <see cref="TiltFromHz"/>: music's average spectrum falls about this fast.</summary>
+    public const float TiltDbPerOctave = 4.5f, TiltFromHz = 150;
+    /// <summary>Quieter than this (dB below full scale, before the lift) is silence.</summary>
     const float FloorDb = -78;
 
-    readonly float[] ring = new float[Size];
+    readonly float[] ring = new float[LongSize];
     readonly float[] re = new float[Size], im = new float[Size], window = new float[Size];
-    readonly float[] edges = new float[Bands + 1];   // in bins
-    readonly float[] bandTop = new float[Bands];
+    readonly float[] lre = new float[LongSize], lim = new float[LongSize], lwindow = new float[LongSize];
+    readonly float[] edgesHz = new float[Bands + 1];
+    readonly bool[] useLong = new bool[Bands];
+    readonly float[] tilt = new float[Bands];
     readonly int rate;
+    readonly float full, longFull;
     int write;
     float top = -40;
 
@@ -34,66 +44,96 @@ public sealed class SpectrumAnalyzer
     {
         this.rate = rate;
         for (int i = 0; i < Size; i++) window[i] = 0.5f - 0.5f * MathF.Cos(2 * MathF.PI * i / (Size - 1));
-        float binHz = (float)rate / Size;
-        for (int k = 0; k <= Bands; k++) edges[k] = Center(k - 0.5f) / binHz;
-        Array.Fill(bandTop, -60);
+        // the long one leans toward the newest sound: a slow rise over its first 80%, a quick fall over the rest.
+        // A Hann window weighs its newest samples near zero, so in 85 ms a kick drum showed some 40 ms late.
+        int rise = LongSize * 4 / 5;
+        for (int i = 0; i < LongSize; i++)
+            lwindow[i] = i < rise ? 0.5f - 0.5f * MathF.Cos(MathF.PI * i / rise) : 0.5f + 0.5f * MathF.Cos(MathF.PI * (i - rise) / (LongSize - rise));
+        // a full-scale sine sums to this over its bins: a quarter of the size times the window's energy
+        full = Size * window.Sum(w => w * w) / 4; longFull = LongSize * lwindow.Sum(w => w * w) / 4;
+        var e = Edges(rate);
+        Array.Copy(e, edgesHz, e.Length);
+        float shortBin = (float)rate / Size;
+        for (int k = 0; k < Bands; k++)
+        {
+            // the short FFT only where a band spans at least two of its bins
+            useLong[k] = edgesHz[k + 1] - edgesHz[k] < 2 * shortBin;
+            float center = MathF.Sqrt(edgesHz[k] * edgesHz[k + 1]);
+            tilt[k] = TiltDbPerOctave * MathF.Log2(Math.Max(center, TiltFromHz) / TiltFromHz);
+        }
     }
 
-    /// <summary>The middle of band <paramref name="k"/> in Hz (fractions for its edges).</summary>
-    public static float Center(float k) => LowHz * MathF.Pow(HighHz / LowHz, (k + 0.5f) / Bands);
+    /// <summary>
+    /// The bands' edges in Hz, <see cref="LowHz"/> to <see cref="HighHz"/>: each band the same step in pitch as the
+    /// next, but at least one bin of the long FFT wide (so the bass is spaced evenly in Hz, then in pitch).
+    /// </summary>
+    public static float[] Edges(int rate = 48000)
+    {
+        float minW = (float)rate / LongSize;
+        float[] Walk(double r)
+        {
+            var e = new float[Bands + 1];
+            e[0] = LowHz;
+            for (int k = 1; k <= Bands; k++) e[k] = (float)Math.Max(e[k - 1] * r, e[k - 1] + minW);
+            return e;
+        }
+        // the step that lands the last edge on HighHz
+        double lo = 1.0001, hi = 2;
+        for (int i = 0; i < 60; i++) { double mid = (lo + hi) / 2; if (Walk(mid)[Bands] > HighHz) hi = mid; else lo = mid; }
+        var edges = Walk(lo);
+        edges[Bands] = HighHz;
+        return edges;
+    }
 
     /// <summary>Adds sound, one mono sample at a time.</summary>
-    public void Push(float sample) { ring[write] = sample; write = (write + 1) % Size; }
+    public void Push(float sample) { ring[write] = sample; write = (write + 1) % LongSize; }
 
     public void Push(ReadOnlySpan<float> mono) { foreach (var s in mono) Push(s); }
 
-    /// <summary>Forgets the sound so far (it stopped), keeping how loud each band has been.</summary>
+    /// <summary>Forgets the sound so far (it stopped), keeping how loud it has been.</summary>
     public void Clear() { Array.Clear(ring); }
 
     /// <summary>
     /// The bands now, 0..1 each, into <paramref name="into"/>. <paramref name="dt"/> is the time since the
-    /// last call: the peaks each band is measured against fall back by 6 dB a second.
+    /// last call: the peak they're measured against falls back by 6 dB a second.
     /// </summary>
     public void Analyze(float[] into, double dt)
     {
-        for (int i = 0; i < Size; i++) { re[i] = ring[(write + i) % Size] * window[i]; im[i] = 0; }
+        // the newest Size samples for the short FFT, the newest LongSize for the long one
+        for (int i = 0; i < Size; i++) { re[i] = ring[(write + LongSize - Size + i) % LongSize] * window[i]; im[i] = 0; }
+        for (int i = 0; i < LongSize; i++) { lre[i] = ring[(write + i) % LongSize] * lwindow[i]; lim[i] = 0; }
         Fft(re, im);
-        // a full-scale sine sums to this over its bins (Hann window, one side)
-        const float Full = 3f * Size * Size / 32f;
+        Fft(lre, lim);
         Span<float> db = stackalloc float[Bands];
         float loudest = FloorDb;
         for (int k = 0; k < Bands; k++)
         {
-            float a = edges[k], b = edges[k + 1], p = 0;
-            if (b - a < 1)
+            bool l = useLong[k];
+            int n = l ? LongSize : Size;
+            float binHz = (float)rate / n;
+            // bin i is centered on i * binHz, so it covers i - 0.5 to i + 0.5: shifted by half a bin, measured from
+            // its lower edge (it was read as starting at its center, so every band was half a bin too high)
+            float a = edgesHz[k] / binHz + 0.5f, b = edgesHz[k + 1] / binHz + 0.5f, p = 0;
+            int i0 = (int)a, i1 = Math.Min((int)b, n / 2 - 1);
+            for (int i = i0; i <= i1; i++)
             {
-                // narrower than a bin (the bass): the power there, interpolated, for its share of a bin
-                float m = (a + b) / 2; int i0 = (int)m; float f = m - i0;
-                p = (Pow(i0) * (1 - f) + Pow(i0 + 1) * f) * (b - a);
+                float w = Math.Min(i + 1, b) - Math.Max(i, a);
+                if (w > 0) p += (l ? LongPow(i) : Pow(i)) * w;   // index i here is bin i (its span i..i+1 after the shift)
             }
-            else
-            {
-                int i0 = (int)a, i1 = Math.Min((int)b, Size / 2 - 1);
-                for (int i = i0; i <= i1; i++)
-                {
-                    float w = Math.Min(i + 1, b) - Math.Max(i, a);
-                    if (w > 0) p += Pow(i) * w;
-                }
-            }
-            db[k] = 10 * MathF.Log10(p / Full + 1e-12f);
-            loudest = Math.Max(loudest, db[k]);
+            db[k] = 10 * MathF.Log10(p / (l ? longFull : full) + 1e-12f);
+            if (db[k] > FloorDb) loudest = Math.Max(loudest, db[k] + tilt[k]);
         }
         float fall = (float)(6 * Math.Clamp(dt, 0, 0.5));
-        top = Math.Max(loudest, top - fall);
+        top = Math.Max(Math.Max(loudest, top - fall), FloorDb + RangeDb);
         for (int k = 0; k < Bands; k++)
         {
-            bandTop[k] = Math.Clamp(Math.Max(db[k], bandTop[k] - fall), Math.Max(top - MostGainDb, FloorDb + RangeDb), Math.Max(top, FloorDb + RangeDb));
-            float v = (db[k] - (bandTop[k] - RangeDb)) / RangeDb;
+            float v = (db[k] + tilt[k] - (top - RangeDb)) / RangeDb;
             into[k] = db[k] <= FloorDb ? 0 : MathF.Pow(Math.Clamp(v, 0, 1), 1.6f);
         }
     }
 
     float Pow(int i) => i <= 0 || i >= Size / 2 ? 0 : re[i] * re[i] + im[i] * im[i];
+    float LongPow(int i) => i <= 0 || i >= LongSize / 2 ? 0 : lre[i] * lre[i] + lim[i] * lim[i];
 
     /// <summary>In-place radix-2 FFT.</summary>
     static void Fft(float[] re, float[] im)
@@ -127,24 +167,15 @@ public sealed class SpectrumAnalyzer
 
     /// <summary>
     /// What one of <paramref name="bars"/> bars shows, from the bands under it (low to high, left to right):
-    /// mostly its loudest band, so a single note still lifts it.
+    /// mostly its loudest band, so a single note still lifts it. Each bar has bands of its own; with more bars
+    /// than bands, bars would have to share (callers draw at most <see cref="Bands"/>).
     /// </summary>
     public static float Bar(float[] bands, int i, int bars)
     {
         if (bands == null || bands.Length == 0) return 0;
-        float a = (float)i / bars * bands.Length, b = (float)(i + 1) / bars * bands.Length;
-        int i0 = (int)a, i1 = Math.Max(i0, Math.Min(bands.Length - 1, (int)MathF.Ceiling(b) - 1));
+        int i0 = (int)((long)i * bands.Length / bars), i1 = Math.Max(i0, Math.Min(bands.Length, (int)((long)(i + 1) * bands.Length / bars)) - 1);
         float max = 0, sum = 0;
         for (int k = i0; k <= i1; k++) { max = Math.Max(max, bands[k]); sum += bands[k]; }
         return 0.65f * max + 0.35f * sum / (i1 - i0 + 1);
-    }
-
-    /// <summary>The spectrum at <paramref name="p"/> (0 the bass, 1 the treble), between bands.</summary>
-    public static float At(float[] bands, float p)
-    {
-        if (bands == null || bands.Length == 0) return 0;
-        float x = Math.Clamp(p, 0, 1) * (bands.Length - 1);
-        int i = (int)x; float f = x - i;
-        return i >= bands.Length - 1 ? bands[^1] : bands[i] * (1 - f) + bands[i + 1] * f;
     }
 }

@@ -122,7 +122,7 @@ public static partial class Scenarios
     public static void WaveformBarsFromSpectrum()
     {
         var bands = new float[SpectrumAnalyzer.Bands];
-        for (int k = 0; k < 7; k++) bands[k] = 1;   // only the bass
+        for (int k = 0; k < SpectrumAnalyzer.Bands / 5; k++) bands[k] = 1;   // only the bass (the first bar's bands)
         var box = new Box(0, 0, 22, 16);
         float left = Paint.SpectrumBarHeight(box, SpectrumAnalyzer.Bar(bands, 0, 5)), right = Paint.SpectrumBarHeight(box, SpectrumAnalyzer.Bar(bands, 4, 5));
         True(left > 15 && right < 4, $"the bass bar full ({left:0.0}), the treble a dot ({right:0.0})");

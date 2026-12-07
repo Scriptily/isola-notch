@@ -202,4 +202,59 @@ public static partial class Scenarios
         for (int i = 0; i < 300; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); moved |= off.Canvas.MarqueeGliding; }
         True(moved, "the album slides (the title and artist fit, so only it can)");
     }
+
+    static float[] Tone(double hz, double amp = 0.4, double seconds = 0.5)
+    {
+        var a = new SpectrumAnalyzer();
+        var bands = new float[SpectrumAnalyzer.Bands];
+        int n = (int)(seconds * 48000), packet = 480;
+        for (int i = 0; i < n; i += packet)
+        {
+            for (int j = 0; j < packet; j++) a.Push((float)(amp * Math.Sin(2 * Math.PI * hz * (i + j) / 48000.0)));
+            a.Analyze(bands, packet / 48000.0);
+        }
+        return bands;
+    }
+
+    [Scenario("visualizer: every band reads frequencies of its own, so a note at a band's middle lifts that band above its neighbors, bass to treble")]
+    public static void EveryBandIsItsOwn()
+    {
+        var e = SpectrumAnalyzer.Edges();
+        for (int k = 0; k < SpectrumAnalyzer.Bands; k++)
+            True(e[k + 1] - e[k] >= 48000f / SpectrumAnalyzer.LongSize - 0.01f, $"band {k} ({e[k]:0}-{e[k + 1]:0} Hz) is at least a bin wide");
+        for (int k = 0; k < SpectrumAnalyzer.Bands; k++)
+        {
+            var b = Tone(Math.Sqrt(e[k] * e[k + 1]));
+            int top = Array.IndexOf(b, b.Max());
+            Eq(k, top, $"a note at {Math.Sqrt(e[k] * e[k + 1]):0} Hz peaks in its own band");
+            if (k > 0) True(b[k - 1] < b[k] - 0.05f, $"band {k}: the one below ({b[k - 1]:0.00}) is lower than it ({b[k]:0.00})");
+            if (k < SpectrumAnalyzer.Bands - 1) True(b[k + 1] < b[k] - 0.05f, $"band {k}: the one above ({b[k + 1]:0.00}) is lower than it ({b[k]:0.00})");
+        }
+    }
+
+    [Scenario("visualizer: a single note lifts only the bars around it, not a wide stretch of copies")]
+    public static void ANoteStaysNarrow()
+    {
+        foreach (var hz in new[] { 70.0, 440, 2500, 9000 })
+        {
+            var b = Tone(hz);
+            int lit = b.Count(v => v > 0.5f);
+            True(lit >= 1 && lit <= 3, $"{hz} Hz lights {lit} band(s) over half height ({string.Join(" ", b.Select(v => v.ToString("0.0")))})");
+        }
+    }
+
+    [Scenario("visualizer along the edge: bass on the left, treble on the right, not mirrored, and no two bars share their bands")]
+    public static void EdgeBarsRunLeftToRight()
+    {
+        var ramp = Enumerable.Range(0, SpectrumAnalyzer.Bands).Select(k => (float)k / (SpectrumAnalyzer.Bands - 1)).ToArray();
+        foreach (var w in new[] { 200f, 440f, 680f })
+        {
+            var l = Isola.Island.Island.EdgeLevels(ramp, w);
+            True(l.Length <= SpectrumAnalyzer.Bands, $"{w} wide: no more bars ({l.Length}) than bands");
+            for (int i = 1; i < l.Length; i++) True(l[i] > l[i - 1], $"{w} wide: bar {i} ({l[i]:0.000}) is higher in pitch than bar {i - 1} ({l[i - 1]:0.000}), never a copy");
+        }
+        var bass = new float[SpectrumAnalyzer.Bands]; for (int k = 0; k < 6; k++) bass[k] = 1;
+        var lb = Isola.Island.Island.EdgeLevels(bass, 440);
+        True(lb[0] > 0.9f && lb[^1] < 0.01f, $"the bass lifts the left end only ({lb[0]:0.00} left, {lb[^1]:0.00} right)");
+    }
 }

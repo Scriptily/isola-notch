@@ -2098,21 +2098,19 @@ public sealed partial class Island : ITouchTarget
         if (beat > 0.01f)
         {
             // a little visualizer: thin bars rising from the lower edge in the artwork's colors. With the
-            // spectrum, mirrored from the middle: the bass under the island's center, the treble out at
-            // its ends. Without it, each bar has its own lively rhythm around the level.
+            // spectrum, the bass on the left and the treble on the right, each bar its own range of frequencies
+            // (it used to be mirrored from the middle, and spread 32 bands over up to 85 bars, so bars were
+            // copies of their neighbors and of the other half). Without it, each bar has its own rhythm.
             double now = Clock.Now;
             var spectrum = Svc?.Media?.Spectrum;
             float shown = Math.Clamp(beat / 0.12f, 0, 1);   // fades with the pulse when the media stops or leaves
-            int n = Math.Max(8, (int)(box.W / 7));
+            var levels = spectrum != null ? EdgeLevels(spectrum, box.W) : null;
+            int n = levels?.Length ?? Math.Max(8, (int)(box.W / 7));
             float bw = box.W / n, scale = Math.Min(1, box.H / 60f);
             for (int i = 0; i < n; i++)
             {
                 float bh;
-                if (spectrum != null)
-                {
-                    float from = Math.Abs(i - (n - 1) / 2f) / ((n - 1) / 2f);
-                    bh = (3 + 28 * shown * SpectrumAnalyzer.At(spectrum, from)) * scale;
-                }
+                if (levels != null) bh = (3 + 28 * shown * levels[i]) * scale;
                 else
                 {
                     double ph = i * 2.399;   // golden-angle spread keeps neighbors out of step
@@ -2127,6 +2125,18 @@ public sealed partial class Island : ITouchTarget
         // Everything above is drawn inside the island's shape. There used to be
         // an "outer halo" here too, the pools again just past the lower edge,
         // which left a colored haze hanging under the island on any wallpaper.
+    }
+
+    /// <summary>
+    /// The edge visualizer's bars for an island <paramref name="width"/> wide: about one every 7 DIPs but never
+    /// more than there are bands, bass first, each from bands of its own.
+    /// </summary>
+    internal static float[] EdgeLevels(float[] spectrum, float width)
+    {
+        int n = Math.Clamp((int)(width / 7), 8, Math.Max(8, spectrum.Length));
+        var l = new float[n];
+        for (int i = 0; i < n; i++) l[i] = SpectrumAnalyzer.Bar(spectrum, i, n);
+        return l;
     }
 
     void UpdateHitArea(Box box, float r)
