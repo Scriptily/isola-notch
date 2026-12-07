@@ -1469,8 +1469,10 @@ public sealed unsafe partial class SettingsWindow
         Button(L, "sponsor", "Support Isola", "It's free and open source. A one-time or monthly sponsorship on GitHub keeps it going", "Sponsor", () => Win32.ShellExecute(SponsorPage));
         Credits(L);
         L.Header("Updates");
-        if (Packaging.IsStore)
-            Button(L, "updstore", "Updates", "The Microsoft Store keeps Isola up to date", "Open Store", () => Win32.ShellExecute("ms-windows-store://downloadsandupdates"));
+        if (Packaging.IsStore && svc.StoreUpdates?.Available == true)
+            Button(L, "updstore", "Update available", (svc.StoreUpdates.AvailableVersion is { } sv ? $"Isola {Updater.Short(sv)}" : "A new version") + " is ready in the Microsoft Store", "Update", () => Win32.ShellExecute(StoreUpdates.ProductPage));
+        else if (Packaging.IsStore)
+            Button(L, "updstore", "Updates", "The Microsoft Store keeps Isola up to date", "Open Store", () => Win32.ShellExecute(StoreUpdates.ProductPage));
         else
         {
             Toggle(L, "autoupd", "Update automatically", svc.Updates?.Status ?? "", work.AutoUpdate, v => work.AutoUpdate = v);

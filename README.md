@@ -330,7 +330,8 @@ There are two ways to get Isola, both free and updated with every release.
 
 **From the Microsoft Store.** [Get Isola Notch](https://apps.microsoft.com/detail/9NW22R7PVDQT?mode=direct)
 (the Store name; "Isola" was taken), or run `winget install 9NW22R7PVDQT`. The
-Store signs and updates it. It doesn't hide Windows' own notification popups,
+Store signs and updates it, and when an update is waiting in the Store, the
+island says so; click the notice to open Isola's Store page. It doesn't hide Windows' own notification popups,
 because the Store doesn't allow apps to change those settings; Settings ->
 Notifications opens Windows' page where you can turn them off yourself. About
 once a month a notice asks whether you'd leave a review; ignore it and it goes

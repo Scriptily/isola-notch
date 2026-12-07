@@ -160,4 +160,31 @@ public static partial class Scenarios
         False(Alerts.StillDownloading("downloading", new Version(1, 12, 0), v), "a newer one took over: not this one");
         True(Alerts.AnnounceUpdateAfter >= 4, "a quick download (2 s here) finishes before the notice would show");
     }
+
+    [Scenario("Store version: an update waiting in the Store is announced once per version, never for the running one, and a failed check is quiet")]
+    public static void StoreUpdateAnnouncedOnce()
+    {
+        var current = new Version(1, 10, 0);
+        (bool, Version) answer = (true, new Version(1, 11, 0));
+        bool fail = false;
+        var su = new StoreUpdates(current, () => fail ? throw new InvalidOperationException("no package identity") : Task.FromResult(answer));
+        True(su.CheckAsync().Result, "a new version in the Store: say so");
+        Eq(new Version(1, 11, 0), su.AvailableVersion, "with its version");
+        False(su.CheckAsync().Result, "the next day's check, same version: not again");
+        answer = (true, new Version(1, 12, 0));
+        True(su.CheckAsync().Result, "a newer one since: say so");
+        answer = (false, null);
+        var fresh = new StoreUpdates(current, () => Task.FromResult(answer));
+        False(fresh.CheckAsync().Result, "nothing in the Store: nothing");
+        False(fresh.Available, "and Settings shows no update");
+        answer = (true, new Version(1, 10, 0));
+        fresh = new StoreUpdates(current, () => Task.FromResult(answer));
+        True(fresh.CheckAsync().Result, "the Store has an update but names this version: still an update, version not shown");
+        Eq(null, fresh.AvailableVersion, "the version isn't claimed");
+        False(fresh.CheckAsync().Result, "and only once");
+        fail = true;
+        var broken = new StoreUpdates(current, () => throw new InvalidOperationException("no package identity"));
+        False(broken.CheckAsync().Result, "a check that fails says nothing and doesn't throw");
+        True(StoreUpdates.ProductPage.StartsWith("ms-windows-store://pdp/?ProductId=") && StoreUpdates.ProductPage.EndsWith(ReviewAsk.StoreId), "the notice opens Isola's own Store page");
+    }
 }

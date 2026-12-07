@@ -338,6 +338,13 @@ public static class Alerts
         Glyph = Glyph.Delete, Accent = Col.Gray(0.6f), Sound = Sounds.Notice, Seconds = 2.5,
     };
 
+    /// <summary>The Store version: an update is waiting in the Store. A click opens Isola's Store page, where its Update button is.</summary>
+    public static Alert StoreUpdate(string version, Action open) => new()
+    {
+        Key = "store-update", Kind = "info", Title = version == null ? "An update for Isola is ready" : $"Isola {version} is ready",
+        Subtitle = "Click to update it in the Microsoft Store", Glyph = Glyph.Download, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 8, Opens = open,
+    };
+
     public static Alert Updated(string version) => new()
     {
         Key = "updated", Kind = "info", Title = $"Updated to v{version}", Subtitle = "Isola", Glyph = Glyph.Check, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3.5,
@@ -372,6 +379,8 @@ public static class Alerts
             WithReply(WithButtons(Notification("preview-reply", "Messages", "Sam", "Are you still coming tonight?", null, 3.5), "Mark as read")),
             WithProgress(Notification("preview-progress", "Photos", "Backing up your library", "", null, 3.5), 0.62f, "412 of 664 photos"),
         };
+        // the Store version's own: an update waiting in the Store (the GitHub version updates itself instead)
+        if (Packaging.IsStore) list.Insert(list.FindIndex(x => x.Key == "updated") + 1, StoreUpdate("1.0.0", null));
         // Unique keys: two display samples (or three battery ones) sharing a key
         // would replace each other in the queue and the preview would skip them.
         for (int i = 0; i < list.Count; i++)

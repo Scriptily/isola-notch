@@ -9,6 +9,13 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- The Store version says when an update is waiting in the Microsoft Store,
+  once per version, and a click opens Isola's Store page to update it. It
+  asks the Store, not GitHub, so it only speaks up once the Store has the
+  update. Settings -> About & Logs shows it too.
+
 ### Changed
 
 - The song's progress fill slides quickly to where you skip to instead of

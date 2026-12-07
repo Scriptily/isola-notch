@@ -35,6 +35,8 @@ public sealed class Hub
     public NotificationFeed Notifications;
     public AudioService Audio;
     public Updater Updates;
+    /// <summary>The Store version's check for an update waiting in the Store (null on the GitHub version).</summary>
+    public StoreUpdates StoreUpdates;
     public SpotifyService Spotify;
     public Feedback Feedback;
     public ReleaseNotes Releases;
