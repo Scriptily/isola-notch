@@ -46,7 +46,9 @@ if ($Release) {
 
 if (-not $SkipTests) { Step "tests" { dotnet run -c Release --project tests\Isola.Tests.csproj } }
 
-# Fresh output folders each time: nothing from an older build can end up in the payload.
+# Fresh output folders each time: nothing from an older build can end up in the payload. Older builds' folders
+# go first (a few hundred MB each, never used again), and the Store layout the next package rebuilds anyway.
+Get-ChildItem (Join-Path $PSScriptRoot 'publish') -Directory -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
 $out = Join-Path $PSScriptRoot "publish\$version-$(Get-Date -Format yyyyMMddHHmmss)"
 $app = Join-Path $out 'app'
 $payload = Join-Path $out 'payload.zip'

@@ -30,7 +30,8 @@ if ((Test-Path $vsInstaller) -and ($env:PATH -notlike "*$vsInstaller*")) { $env:
 
 $layout = Join-Path $root "publish\msix-$version"
 if (-not $SkipBuild) {
-    if (Test-Path $layout) { Remove-Item -Recurse -Force $layout }
+    # older versions' layouts are never used again
+    Get-ChildItem (Join-Path $root 'publish') -Directory -Filter 'msix-*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
     & { $ErrorActionPreference = 'Continue'; dotnet publish Isola.csproj -c Release -p:Aot=true -p:Version=$version -o $layout -nologo -v q }
     if ($LASTEXITCODE) { throw "dotnet publish failed ($LASTEXITCODE)" }
     Get-ChildItem $layout -Recurse -Include *.pdb, *.dbg | Remove-Item
@@ -73,6 +74,8 @@ if ($Register) {
 }
 
 New-Item -ItemType Directory -Force dist | Out-Null
+# only this version's package is kept: an older one is already in the Store or in its release run's artifacts
+Get-ChildItem (Join-Path $root 'dist') -Filter 'Isola-*.msix' -ErrorAction SilentlyContinue | Remove-Item -Force
 $msix = Join-Path $root "dist\Isola-$version.msix"
 & $makeappx pack /d $layout /p $msix /o | Out-Null
 if ($LASTEXITCODE) { throw "makeappx failed ($LASTEXITCODE)" }
