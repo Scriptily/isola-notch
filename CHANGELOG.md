@@ -33,8 +33,9 @@ release notes.
   the right, instead of mirroring from the middle, with no more bars than
   there are bands. The bass is read over a longer stretch of sound, so its
   low notes no longer blur into one. All bands share one scale, so a single
-  note lifts its own bar instead of a whole stretch of them. Bands also read
-  half a bin too high before.
+  note lifts its own bar instead of a whole stretch of them. The treble is
+  lifted less, so the mids (voices and most instruments) move again instead
+  of sitting near the floor. Bands also read half a bin too high before.
 - A long album name in the hover card and Now Playing slides back and forth
   like a long title, instead of ending in "...". While the card grows or
   shrinks it waits at the start.

@@ -243,6 +243,46 @@ public static partial class Scenarios
         }
     }
 
+    [Scenario("visualizer: sound shaped like music's average (4.5 dB less an octave up) reads about level from bass to treble, the mids included")]
+    public static void MidsHoldTheirOwn()
+    {
+        // noise as many sines spread evenly in Hz, each octave 4.5 dB quieter: the long-run shape of most music.
+        // The treble used to be lifted 4.5 dB an octave on top of the widening bands, so it set the scale and the
+        // mids (voices, most instruments) sat near the floor.
+        var rnd = new Random(7);
+        int count = 1500;
+        var hz = new double[count]; var amp = new double[count]; var ph = new double[count];
+        for (int i = 0; i < count; i++)
+        {
+            hz[i] = 30 + rnd.NextDouble() * 17000;
+            amp[i] = 0.004 * Math.Pow(10, -4.5 / 20 * Math.Log2(hz[i] / 1000));
+            ph[i] = rnd.NextDouble() * 2 * Math.PI;
+        }
+        var a = new SpectrumAnalyzer();
+        var bands = new float[SpectrumAnalyzer.Bands];
+        var mean = new double[SpectrumAnalyzer.Bands];
+        int packet = 480, frames = 0;
+        var buf = new float[packet];
+        for (int t = 0; t < 48000 * 6 / 10; t += packet)
+        {
+            Array.Clear(buf);
+            for (int i = 0; i < count; i++)
+            {
+                double w = 2 * Math.PI * hz[i] / 48000, p0 = ph[i] + w * t;
+                for (int j = 0; j < packet; j++) buf[j] += (float)(amp[i] * Math.Sin(p0 + w * j));
+            }
+            a.Push(buf);
+            a.Analyze(bands, packet / 48000.0);
+            if (t >= 48000 / 5) { frames++; for (int k = 0; k < bands.Length; k++) mean[k] += bands[k]; }
+        }
+        for (int k = 0; k < mean.Length; k++) mean[k] /= frames;
+        double Avg(int from, int to) => mean.Skip(from).Take(to - from).Average();
+        double low = Avg(0, 12), mid = Avg(12, 32), high = Avg(32, 48);
+        string all = string.Join(" ", mean.Select(v => v.ToString("0.00")));
+        True(mid > 0.3, $"the mids read {mid:0.00}, not near the floor ({all})");
+        True(Math.Abs(high - mid) < 0.25 && Math.Abs(low - mid) < 0.3, $"bass {low:0.00}, mids {mid:0.00} and treble {high:0.00} about level ({all})");
+    }
+
     [Scenario("visualizer along the edge: bass on the left, treble on the right, not mirrored, and no two bars share their bands")]
     public static void EdgeBarsRunLeftToRight()
     {

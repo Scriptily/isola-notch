@@ -119,6 +119,32 @@ public static class Program
             }
             return 0;
         }
+        // a recording (raw 32-bit float, mono, 48 kHz) through the visualizer's analyzer and its easing, one row of
+        // bands per 60th of a second, to judge the bars against the sound without playing it aloud
+        if (args.Length == 3 && args[0] == "--spectrum-dump")
+        {
+            var raw = File.ReadAllBytes(args[1]);
+            var samples = new float[raw.Length / 4];
+            Buffer.BlockCopy(raw, 0, samples, 0, samples.Length * 4);
+            var a = new Services.SpectrumAnalyzer();
+            var clock = new FakeClock();
+            var bands = new float[Services.SpectrumAnalyzer.Bands];
+            var ms = new Services.MediaService(clock, null) { AppPeak = _ => 0.5f, OutputPeak = () => 0.5f, AppSpectrum = _ => bands, Ducked = () => 1 };
+            ms.Current = new Services.MediaInfo { Title = "x", Playing = true, SessionId = "x" };
+            using var w = new StreamWriter(args[2]);
+            int step = 800;   // a 60th of a second
+            for (int i = 0; i + step <= samples.Length; i += step)
+            {
+                a.Push(samples.AsSpan(i, step));
+                a.Analyze(bands, step / 48000.0);
+                clock.Now += step / 48000.0;
+                var shown = ms.Spectrum;
+                w.WriteLine(string.Join(",", bands.Select(v => v.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture))) + ";" +
+                    string.Join(",", (shown ?? bands).Select(v => v.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture))));
+            }
+            Console.WriteLine("edges " + string.Join(" ", Services.SpectrumAnalyzer.Edges().Select(e => e.ToString("0"))));
+            return 0;
+        }
         // presses a button on Windows' own notification by its title (the live-only apps' route)
         if (args.Length == 3 && args[0] == "--press-toast")
         {

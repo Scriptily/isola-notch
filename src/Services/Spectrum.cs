@@ -12,9 +12,12 @@ namespace Isola.Services;
 /// than a bin of the FFT that reads them, so every band has frequencies of its own.
 /// </para>
 /// <para>
-/// All bands share one scale (the loudest band's recent peak), with the treble lifted the way music tilts
-/// (it has far less energy up there; without the lift the right side hardly moved). Each band used to be
-/// measured against its own recent peak, which made any band with a little sound in it, such as the
+/// All bands share one scale (the loudest band's recent peak), with the treble lifted a little: music has far
+/// less energy up there. Only a little, because the bands widen with pitch and so already gather more of the
+/// treble; at 4.5 dB an octave the treble set the scale and pushed the mids (voices, most instruments) down
+/// to the floor. 2 dB followed two songs' real spectra best (checked band by band against an 8192-point FFT of
+/// the same sound). The range stays 40 dB: a wider one shows a single note's spill into its neighbors.
+/// Each band used to be measured against its own recent peak, which made any band with a little sound in it, such as the
 /// neighbors of a single note, read as full: the bars around a note rose with it, copies again.
 /// </para>
 /// </summary>
@@ -24,8 +27,8 @@ public sealed class SpectrumAnalyzer
     public const float LowHz = 40, HighHz = 16000;
     /// <summary>How many dB below the loudest band's recent peak reads as 0.</summary>
     public const float RangeDb = 40;
-    /// <summary>The treble's lift, dB an octave above <see cref="TiltFromHz"/>: music's average spectrum falls about this fast.</summary>
-    public const float TiltDbPerOctave = 4.5f, TiltFromHz = 150;
+    /// <summary>The treble's lift, dB an octave above <see cref="TiltFromHz"/> (on top of what the widening bands gather).</summary>
+    public const float TiltDbPerOctave = 2f, TiltFromHz = 150;
     /// <summary>Quieter than this (dB below full scale, before the lift) is silence.</summary>
     const float FloorDb = -78;
 
