@@ -9,6 +9,17 @@ release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- The song's progress fill slides quickly to where you skip to instead of
+  jumping there. A restart or a new song fades its fill in from the start
+  (the old one fading out where it stood) instead of sweeping back across the
+  island, and a new song's fill waits for its own position. With "Smooth
+  transitions over games" off, it moves in one frame while a game is on
+  screen.
+- The hover card shows the third line Now Playing has (the app and album),
+  and its time and seek bar sit further from the cover.
+
 ### Fixed
 
 - A notification cleared from Windows' notification center kept its buttons

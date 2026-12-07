@@ -528,7 +528,7 @@ public sealed class CompactPage : Page
             if (underRowOld != null && sw < 0.985f)
             {
                 c.Push(null, (1 - sw) * t);
-                MediaRow(isl, c, ux, a.Offset(0, -6 * sw), 1, underRowOld, now, false, signs: false, wave: false);
+                MediaRow(isl, c, ux, a.Offset(0, -6 * sw), 1, underRowOld, now, false, signs: false, wave: false, current: false);
                 c.Pop();
             }
             else underRowOld = null;
@@ -637,7 +637,7 @@ public sealed class CompactPage : Page
         if (rowOld != null && sw < 0.985f)
         {
             c.Push(null, (1 - sw) * t);
-            MediaRow(isl, c, ux, a.Offset(0, -6 * sw), 1, rowOld, now, false);
+            MediaRow(isl, c, ux, a.Offset(0, -6 * sw), 1, rowOld, now, false, current: false);
             c.Pop();
         }
         else rowOld = null;
@@ -799,7 +799,55 @@ public sealed class CompactPage : Page
     string rowFor; MediaInfo rowLast, rowOld;
     string underRowFor; MediaInfo underRowLast, underRowOld;
 
-    string fillFor; double fillSince;
+    string fillFor; double fillSince, fillStamp;
+    // the fill as last drawn: where the song was (fillPrev, at fillPrevAt) and where the fill stood (fillShown); a
+    // seek eases from there (fillOff, the gap closing), a restart fades the old fill out where it stood (fillGhost)
+    float fillPrev = -1, fillShown, fillOff, fillGhost = -1; double fillPrevAt;
+
+    /// <summary>
+    /// What the progress fill shows this frame: where the song is, except that a seek slides there (the gap closes
+    /// on a spring) instead of jumping, and a new song or a restart fades in from the start (the old fill fading out
+    /// where it stood) instead of sweeping back across the island. Playing on, it follows the song exactly, so it
+    /// asks for no frames of its own. Over a game with transitions off, Ux snaps every spring: it jumps.
+    /// </summary>
+    internal (float at, float alpha, float ghost, float ghostAlpha) FillMotion(Ux ux, MediaInfo m, float f, double now)
+    {
+        if (m.TrackKey != fillFor)
+        {
+            // a new song: its fill fades in from the start, once its own position has come (until then the
+            // session still reports the last song's)
+            bool first = fillFor == null;
+            // (the first song seen has nothing before it to be confused with)
+            fillFor = m.TrackKey; fillSince = now; fillStamp = first ? double.MinValue : m.PositionStamp;
+            fillPrev = -1; fillOff = 0; ux.Forget("fill:off"); ux.Forget("fill:ghost"); fillGhost = -1;
+            if (!first) ux.Forget("fill:in");
+        }
+        bool fresh = m.PositionStamp > fillStamp || m.Position < 3 || now - fillSince > 2;
+        if (!fresh) { fillPrev = -1; return (0, 0, -1, 0); }
+        if (fillPrev >= 0)
+        {
+            float expect = m.Playing ? (float)((now - fillPrevAt) / m.Duration) : 0;
+            float jump = f - fillPrev - expect;
+            if (Math.Abs(jump) > Math.Max(0.004f, 0.75f / (float)m.Duration))
+            {
+                if (f < 0.03f && fillShown > 0.06f)
+                {
+                    // back to the start (restart, or the next play of the same song): no sweep back
+                    fillGhost = fillShown; ux.Forget("fill:ghost"); ux.Forget("fill:in");
+                    fillOff = 0; ux.Forget("fill:off");
+                }
+                else { fillOff = fillShown - f; ux.Forget("fill:off"); }
+            }
+        }
+        fillPrev = f; fillPrevAt = now;
+        float off = fillOff == 0 ? 0 : ux.AnimFrom("fill:off", fillOff, 0, SpringSpec.Content);
+        if (Math.Abs(off) < 0.0005f) fillOff = 0;
+        fillShown = Math.Clamp(f + off, 0, 1);
+        float alpha = ux.AnimFrom("fill:in", 0, 1, SpringSpec.Content);
+        float ga = 0;
+        if (fillGhost >= 0) { ga = ux.AnimFrom("fill:ghost", 1, 0, SpringSpec.Content); if (ga < 0.01f) fillGhost = -1; }
+        return (fillShown, alpha, fillGhost, ga);
+    }
 
     /// <summary>
     /// How far along the song is, as a wash of its cover's color across the shape: faint at the start, strongest just
@@ -816,20 +864,24 @@ public sealed class CompactPage : Page
             (0, tint.A(0.11f * t)), (full, tint.A(0.19f * t)), (1, tint.A(0)));
         c.Fill(new Box(x0, Math.Min(s.Y, a.Y) - 40, span, Math.Max(s.H, a.H) + 80), br);
     }
-    void MediaRow(Island isl, Canvas c, Ux ux, Box a, float t, MediaInfo m, double now, bool live, bool signs = false, bool wave = true)
+    void MediaRow(Island isl, Canvas c, Ux ux, Box a, float t, MediaInfo m, double now, bool live, bool signs = false, bool wave = true, bool current = true)
     {
         // how far along it is: a faint fill in the cover's own color from the left, behind everything (the island's
         // shape clips it, so it follows the notch's or the pill's corners)
-        if (m.TrackKey != fillFor) { fillFor = m.TrackKey; fillSince = now; }
         if (m.Duration > 1)
         {
             float f = (float)Math.Clamp(m.LivePosition(now) / m.Duration, 0, 1);
-            // a new song's position comes a moment after its title: until then it still says the last one's end
-            if (now - fillSince < 2 && f > 0.9f) f = 0;
             var tint = m.Palette is { Length: > 0 } ? Col.Legible(m.Palette[0]) : Col.Hex(0x7aa2ff);
             // edge to edge of the shape (its ears too), however much of it the row's own box covers
             var s = isl.RowShape.W > 1 ? isl.RowShape : a;
-            if (f > 0.002f) ProgressFill(c, s, a, f, tint, t);
+            // the last song's row, rising out as the new one comes in, keeps its own fill as it was
+            if (!current) { if (f > 0.002f) ProgressFill(c, s, a, f, tint, t); }
+            else
+            {
+                var (at, alpha, ghost, ga) = FillMotion(ux, m, f, now);
+                if (ghost > 0.002f && ga > 0.01f) ProgressFill(c, s, a, ghost, tint, t * ga);
+                if (at > 0.002f && alpha > 0.01f) ProgressFill(c, s, a, at, tint, t * alpha);
+            }
         }
         // a track change gives the artwork a little hop
         float bump = isl.Ux.Anim("trackbump", 0, SpringSpec.Wobbly);
@@ -910,11 +962,14 @@ public sealed class PeekPage : Page
         var m = isl?.Svc?.Media?.Current;
         return isl != null && isl.Cfg.Media && m != null && !string.IsNullOrEmpty(m.Title);
     }
+    /// <summary>The media card's height in the hover view: the cover, a gap, the seek bar, the buttons.</summary>
+    internal const float CardH = 194;
+
     public override (float, float, float) Size(Island isl)
     {
         last = isl;
         float rows = CompactPage.Running(isl).Count * CompactPage.ActivityRowH;   // what's running, under the card
-        return HasMedia(isl) ? (440, 186 + rows + PeekLyricsRoom(isl), 40) : (380, 96 + rows, 34);
+        return HasMedia(isl) ? (440, CardH + rows + PeekLyricsRoom(isl), 40) : (380, 96 + rows, 34);
     }
     public override double AmbientInterval(Island isl) => CompactPage.Running(isl).Count > 0 ? 1 / 30.0 : HasMedia(isl) ? (isl.Svc.Media.Current.Playing ? 1 / 30.0 : 0.5) : 1.0;
 
@@ -924,11 +979,11 @@ public sealed class PeekPage : Page
         // a download, timer, update or tools running shows here too, under the song (it was only in the pill)
         var running = CompactPage.Running(isl);
         float rows = running.Count * CompactPage.ActivityRowH;
-        // the card at its natural height (186 less what's around it right now); the lyrics get the rest above the rows
+        // the card at its natural height (CardH less what's around it right now); the lyrics get the rest above the rows
         float lyrT = HasMedia(isl) ? PeekLyricsRoom(isl) : 0;
         // (around it as laid out, at the island's target: against its moving height the card shrank as the island did,
         // and the buttons rose and came back down on every skip to a song without lyrics)
-        float topH = HasMedia(isl) ? 186 - (isl.CurrentHeight + isl.HeightToGo - a.H) : a.H - rows;
+        float topH = HasMedia(isl) ? CardH - (isl.CurrentHeight + isl.HeightToGo - a.H) : a.H - rows;
         float lyrH = HasMedia(isl) && (lyrT > 0 || peekShowing) ? Math.Max(0, a.H - isl.HeightToGo - rows - topH) : 0;
         peekShowing = lyrH > 1;
         var top = new Box(a.X, a.Y, a.W, Math.Min(a.H - rows, HasMedia(isl) ? topH : a.H - rows));
@@ -1016,7 +1071,7 @@ public sealed class PeekPage : Page
         float tx = art.Right + 16, tw = a.Right - pad - tx - 34;   // leave the waveform its corner
         c.Marquee(m.Title, new Box(tx, art.Y + (large ? 6 : 3), tw, 22), large ? 17 : 15, Col.White.A(t), FontWeight.SemiBold, isl.Clock.Now, VAlign.Top);
         c.Marquee(string.IsNullOrEmpty(m.Artist) ? m.AppName : m.Artist, new Box(tx, art.Y + (large ? 30 : 24), tw, 20), large ? 13.5f : 12.5f, Col.White.A(0.6f * t), FontWeight.Medium, isl.Clock.Now, VAlign.Top);
-        if (large) c.Text(m.AppName + (string.IsNullOrEmpty(m.Album) ? "" : "  ·  " + m.Album), new Box(tx, art.Y + 52, tw, 18), 11.5f, Col.White.A(0.38f * t), FontWeight.Medium, HAlign.Left, VAlign.Top);
+        c.Text(m.AppName + (string.IsNullOrEmpty(m.Album) ? "" : "  ·  " + m.Album), new Box(tx, art.Y + (large ? 52 : 43), tw, 18), large ? 11.5f : 11, Col.White.A(0.38f * t), FontWeight.Medium, HAlign.Left, VAlign.Top);
         {
             // only a picture of the sound: it used to light up on hover like a
             // button, and read as a "more" menu
@@ -1027,7 +1082,8 @@ public sealed class PeekPage : Page
         }
 
         // scrubber: drag to seek; shows the drag position while held
-        float by = art.Bottom + (large ? 22 : 16);
+        // (in the hover card it sat 7 px under the cover: it read as stuck to it)
+        float by = art.Bottom + (large ? 22 : 24);
         var track = new Box(a.X + pad + 46, by - 6, a.W - 2 * pad - 92, 12);
         double pos = m.LivePosition(now);
         float frac = m.Duration > 0 ? (float)(pos / m.Duration) : 0;

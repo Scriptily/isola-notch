@@ -80,4 +80,43 @@ public static partial class Scenarios
         True(DashboardPage.RecentUnder(isl.History[1].alert, 300) > 0, "another notification keeps its own");
         True(isl.CurrentAlert?.Key != "notif:7", "and it's off the island");
     }
+
+    [Scenario("the song's progress fill slides to a seek instead of jumping, and a restart or new song fades in from the start instead of sweeping back")]
+    public static void FillSlidesAndFades()
+    {
+        var page = new CompactPage(); var ux = new Ux();
+        var m = new MediaInfo { SessionId = "s", Title = "One", Artist = "A", Duration = 200, Position = 40, PositionStamp = 0, Playing = true, Rate = 1 };
+        double now = 0;
+        (float at, float alpha, float ghost, float ga) Frame(double dt) { now += dt; ux.Step(dt); return page.FillMotion(ux, m, (float)(m.LivePosition(now) / m.Duration), now); }
+        for (int k = 0; k < 40; k++) Frame(1 / 60.0);
+        var r = Frame(1 / 60.0);
+        True(Math.Abs(r.at - m.LivePosition(now) / 200) < 0.001 && r.alpha > 0.99f, $"playing on, it follows the song exactly ({r.at:0.000})");
+        // a seek ahead to 150 s: it eases there
+        m.Position = 150; m.PositionStamp = now;
+        r = Frame(1 / 60.0);
+        True(r.at < 0.5f, $"a frame after the seek it's still on its way ({r.at:0.000}), not at 0.75");
+        for (int k = 0; k < 60; k++) r = Frame(1 / 60.0);
+        True(Math.Abs(r.at - m.LivePosition(now) / 200) < 0.002, $"and arrives within a second ({r.at:0.000})");
+        // a restart: the old fill fades where it stood, the new one fades in from the start
+        float before = r.at;
+        m.Position = 0; m.PositionStamp = now;
+        r = Frame(1 / 60.0);
+        True(r.at < 0.02f, $"the new fill is at the start at once ({r.at:0.000}), no sweep back");
+        True(Math.Abs(r.ghost - before) < 0.01f && r.ga > 0.8f, "the old one fades out where it was");
+        True(r.alpha < 0.3f, "the new one fades in");
+        for (int k = 0; k < 60; k++) r = Frame(1 / 60.0);
+        True(r.ga < 0.02f && r.alpha > 0.98f, "and they settle");
+        // a new song whose session still reports the last one's position: nothing until its own comes
+        m.Title = "Two"; m.Position = 150;
+        r = Frame(1 / 60.0);
+        Eq(0f, r.alpha, "the last song's position isn't drawn for the new one");
+        m.Position = 0.4; m.PositionStamp = now;
+        for (int k = 0; k < 40; k++) r = Frame(1 / 60.0);
+        True(r.at < 0.02f && r.alpha > 0.9f, $"its own position: in from the start ({r.at:0.000})");
+        // over a game with transitions off every spring snaps: the seek lands in one frame
+        m.Position = 100; m.PositionStamp = now;
+        now += 1 / 60.0; page.FillMotion(ux, m, (float)(m.LivePosition(now) / m.Duration), now); ux.SnapAll();
+        r = page.FillMotion(ux, m, (float)(m.LivePosition(now) / m.Duration), now);
+        True(Math.Abs(r.at - 0.5f) < 0.002f, $"snapped: there at once ({r.at:0.000})");
+    }
 }
