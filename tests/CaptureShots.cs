@@ -73,6 +73,8 @@ static unsafe partial class CaptureShots
         var (pw, ph) = RecordingControls.PillSize(k);
         var rc = RecordingControls.ForTest(m.Dpi, "Video", TimeSpan.FromSeconds(83));
         Save(ctx => { ctx.Clear(new Color4(0.16f, 0.17f, 0.2f, 1)); rc.Render(ctx); }, pw, ph, Path.Combine(dir, "7-controls.png"));
+        var rcp = RecordingControls.ForTest(m.Dpi, "Video", TimeSpan.FromSeconds(83), paused: true);
+        Save(ctx => { ctx.Clear(new Color4(0.16f, 0.17f, 0.2f, 1)); rcp.Render(ctx); }, pw, ph, Path.Combine(dir, "8-controls-paused.png"));
         Console.WriteLine($"screen {W}x{H} at {m.Dpi} dpi ({k:0.##}x)");
     }
 

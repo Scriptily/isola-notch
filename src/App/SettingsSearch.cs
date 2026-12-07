@@ -32,6 +32,7 @@ public static class SettingsSearch
         (new[] { "eyedropper", "picker", "hex", "pixel" }, new[] { "pick a color" }),
         (new[] { "sound", "sounds", "chime", "chimes", "audio", "quiet", "silent", "ding", "loud" }, new[] { "sounds", "island sounds", "capture sounds" }),
         (new[] { "shutter", "sfx", "effect", "effects", "click" }, new[] { "capture sounds" }),
+        (new[] { "bitrate", "crf", "resolution", "blurry", "pixelated", "fps", "60fps", "smooth", "framerate" }, new[] { "recording quality", "frame rate" }),
         (new[] { "ring", "ringtone", "ringer", "ringing" }, new[] { "ringtone", "calls" }),
         (new[] { "call", "calls", "discord", "teams", "zoom", "phone", "facetime" }, new[] { "calls in apps", "phone calls" }),
         (new[] { "notification", "notifications", "notif", "notifs", "alert", "alerts", "popup", "popups", "banner", "banners", "toast" }, new[] { "notifications", "alerts" }),

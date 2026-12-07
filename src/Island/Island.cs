@@ -1401,6 +1401,9 @@ public sealed partial class Island : ITouchTarget
         if (StripOn) { if (hiddenBeforeTransient) stripFromHidden = true; SetMode(Mode.Rest, "back to the strip after " + why); }
         else if (hiddenBeforeTransient && !Hovering) SetMode(Mode.Hidden, "back to hidden after " + why);
         else SetMode(Hovering && modeBeforeTransient == Mode.Peek ? Mode.Peek : Mode.Rest, "transient " + why);
+        // a notice closed by a click (its button, or the notice itself): the pointer is still on the island, and its
+        // peek opened under the click as if the click had gone through to the island. It waits for the pointer to move off.
+        if (why is "action" or "dismissed" && Hovering) peekHold = (ptrX, ptrY);
         UpdateGlowColors();   // back to the music's colors (or the default)
     }
 
@@ -1504,6 +1507,7 @@ public sealed partial class Island : ITouchTarget
     {
         bool wasHover = Hovering;
         Hovering = true;
+        ptrX = x; ptrY = y;
         Ux.Move(x, y);
         Host.SetCursor(Ux.CursorAt(x, y));
         Ui.Cancel(ref collapseTimer);
@@ -1525,7 +1529,19 @@ public sealed partial class Island : ITouchTarget
     void ArmPeek()
     {
         Ui.Cancel(ref hoverTimer);
-        hoverTimer = Ui.After(Cfg.HoverDelayMs / 1000.0, () => { if (Hovering && Mode == Mode.Rest && !Busy() && !StripInGame) SetMode(Mode.Peek, "hover"); });
+        hoverTimer = Ui.After(Cfg.HoverDelayMs / 1000.0, () => { if (Hovering && Mode == Mode.Rest && !Busy() && !StripInGame && !PeekHeld()) SetMode(Mode.Peek, "hover"); });
+    }
+
+    /// <summary>Where a click closed a notice; the peek waits until the pointer has moved this far from it.</summary>
+    (float x, float y)? peekHold;
+    internal const float PeekHoldRadius = 40;
+    float ptrX, ptrY;
+    bool PeekHeld()
+    {
+        if (peekHold is not { } h) return false;
+        if (MathF.Abs(ptrX - h.x) + MathF.Abs(ptrY - h.y) <= PeekHoldRadius) return true;
+        peekHold = null;
+        return false;
     }
 
     /// <summary>The hidden island comes back for a pointer resting on its sliver this long, not for one passing over it.</summary>

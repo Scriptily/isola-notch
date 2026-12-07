@@ -242,7 +242,8 @@ The screen freezes, and the pointer stays on it until you're done. The bar
 along the top picks what you're making: a screenshot, a video, a GIF, the text
 in an area or a color (Tab switches). Each one also has its own key, all under
 the left hand: **Alt+Shift+R** records, **Alt+Shift+T** copies text and
-**Alt+Shift+C** picks a color. Capture mode is on the shelf and in the tray
+**Alt+Shift+C** picks a color. Pressed while capture mode is open, a key
+switches to its mode in place. Capture mode is on the shelf and in the tray
 icon's menu too. Picking the area works like ShareX's region capture:
 
 * Drag an area, or click a window to take its outline. Drag inside the area
@@ -253,15 +254,17 @@ icon's menu too. Picking the area works like ShareX's region capture:
 * Right-click the area to clear it. Right-click anywhere else, or press Esc,
   to close.
 * Draw on it before you take it with the tools along the top: pen, arrow,
-  box, ellipse, text and blur, in seven colors, with undo (Ctrl+Z).
-  Right-click a drawing to remove it.
+  box, ellipse, text and blur, in seven colors, with undo (Ctrl+Z) and redo
+  (Ctrl+Y). Right-click a drawing to remove it.
 
 A screenshot is copied, saved in Isola's `Captures` folder, and shown on
 the island with a button to keep it on the shelf.
 
 A video or GIF starts recording when you double-click the area. A thin red
-frame marks it, and a small bar beside it shows the time with Stop and
-Discard (Alt+Shift+R stops it too). The recording is copied as a file, ready
+frame marks it, and a small bar beside it shows the time with Pause, Stop and
+Discard (Alt+Shift+R stops it too). A paused recording is still one file,
+without the pause. Settings -> Capture sets the quality (Smaller, Balanced or
+Best) and the frame rate (30 or 60). The recording is copied as a file, ready
 to paste into a chat, and saved in the same folder. Isola records with your
 graphics chip's own video encoder (NVIDIA, AMD, Intel, or Windows' own on
 Snapdragon), and with the processor when there's none. It uses its own copy of

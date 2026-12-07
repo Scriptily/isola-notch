@@ -370,6 +370,7 @@ public sealed unsafe partial class App
         island.Recording = () => recorder?.Recording == true;
         island.PreviewPopups = PreviewPopups;
         // the chosen sounds, built in the background now so the first one plays without a wait
+        WatchSinking();
         { var c0 = cfg; Task.Run(() => { foreach (var k in Sounds.All) Sounds.Warm(k, ToneFor(c0, k)); foreach (var m in Sounds.CaptureMoments) Sounds.Warm(Sounds.Capture, m); }); }
         var sounds = new AlertSounds(() => cfg, () => svc.Media?.Current is { Playing: true },
             () => svc.Media is MediaService ms ? ms.HeardWithin(MediaService.SilentAfter) : svc.Media?.Sounding ?? false, ducker);
@@ -621,6 +622,7 @@ public sealed unsafe partial class App
             // something else came forward: only if it went above the island (a topmost window over it), step back in
             // front of it; otherwise the island's windows are left exactly as they are
             if (cfg.KeepOnTop && hwnd != host.Input) host.Reassert(hwnd);
+            host.Resurface();
             UpdateHotkeys();
             UpdateRawInput();
             CheckLayout();
@@ -685,6 +687,12 @@ public sealed unsafe partial class App
         });
     }
     long coverTimer;
+
+    /// <summary>Every two seconds, whether the island sank under an app's window (see Host.Resurface).</summary>
+    void WatchSinking()
+    {
+        Ui.After(2, () => { try { host.Resurface(); } catch (Exception ex) { Log.E("host", "checking the window order failed", ex); } WatchSinking(); });
+    }
 
     static string Trim(string s) => s.Length > 40 ? s[..40] + "…" : s;
     static uint Pid(nint h) { Win32.GetWindowThreadProcessId(h, out uint p); return p; }
@@ -885,7 +893,7 @@ public sealed unsafe partial class App
     /// </summary>
     public void StartCapture(CaptureOverlay.Kind kind, bool fromIsland = false)
     {
-        if (CaptureOverlay.Active) return;
+        if (CaptureOverlay.Active) { CaptureOverlay.SwitchTo(kind); return; }
         // the record key while recording stops it; a screenshot or a color can still be taken meanwhile
         if (recorder?.Recording == true && CaptureOverlay.Records(kind)) { StopRecording(false); return; }
         if (recorder?.Starting == true) return;
@@ -934,6 +942,11 @@ public sealed unsafe partial class App
     void BeginRecording(CaptureOverlay.Result r, ScreenRecorder.Format fmt)
     {
         var m = r.Screen;
+        // the tone answers the double-click at once; it waited for FFmpeg to be going and the controls to be up, half
+        // a second and more. The recording is video only, so it never ends up in it.
+        CaptureSound(Sounds.RecordStart);
+        recorder.Look = ScreenRecorder.ParseQuality(cfg.RecordQuality);
+        recorder.FrameRate = cfg.RecordFps >= 60 ? 60 : ScreenRecorder.Fps;
         var go = recorder.StartAsync(m.Handle, m.Bounds, r.Area, fmt, cfg.RecordPointer, Paths.Captures);
         UpdateCaptureExclusion();
         go.ContinueWith(t => Ui.Post(() =>
@@ -945,10 +958,9 @@ public sealed unsafe partial class App
                 island.Alert(new Alert { Key = "capture", Kind = "error", Title = "Couldn't start recording", Subtitle = "FFmpeg didn't start; the log says why", Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 5, Sound = Sounds.Notice });
                 return;
             }
-            controls = new RecordingControls(recorder.Area, m.Bounds, m.Dpi, fmt == ScreenRecorder.Format.Gif ? "GIF" : "Video", () => recorder.Elapsed, () => StopRecording(false), () => StopRecording(true));
+            controls = new RecordingControls(recorder.Area, m.Bounds, m.Dpi, fmt == ScreenRecorder.Format.Gif ? "GIF" : "Video", () => recorder.Elapsed,
+                () => StopRecording(false), () => StopRecording(true), PauseRecording, () => recorder?.Paused == true);
             controls.Show();
-            // the recording is video only, so its own start tone never ends up in it
-            CaptureSound(Sounds.RecordStart);
         }));
     }
 
@@ -974,6 +986,7 @@ public sealed unsafe partial class App
             }));
         };
         rec.Began += () => Ui.Post(UpdateCaptureExclusion);
+        rec.PauseChanged += () => controls?.Refresh();
         return rec;
     }
 
@@ -992,6 +1005,14 @@ public sealed unsafe partial class App
     {
         if (cfg.CaptureSounds) a.Sound = null;
         return a;
+    }
+
+    /// <summary>Pauses the recording, or goes on with it (its controls, or the tray).</summary>
+    void PauseRecording()
+    {
+        if (recorder == null) return;
+        if (recorder.Paused) recorder.Resume(); else recorder.Pause();
+        controls?.Refresh();
     }
 
     void StopRecording(bool discard)
@@ -1020,7 +1041,7 @@ public sealed unsafe partial class App
                 string hex = $"#{cr:X2}{cg:X2}{cb:X2}", rgb = $"rgb({cr}, {cg}, {cb})";
                 Win32.SetClipboardText(hex);
                 CaptureSound(Sounds.ColorPicked);
-                island.Alert(Quiet(Alerts.ColorPicked(hex, rgb, new Vortice.Mathematics.Color4(cr / 255f, cg / 255f, cb / 255f, 1), () => Win32.SetClipboardText(rgb))));
+                island.Alert(Quiet(Alerts.ColorPicked(hex, rgb, new Vortice.Mathematics.Color4(cr / 255f, cg / 255f, cb / 255f, 1))));
                 break;
             }
             case CaptureOverlay.Kind.Screenshot:
@@ -1242,7 +1263,11 @@ public sealed unsafe partial class App
         Win32.AppendMenuW(m, 0, 1, island.Mode == Mode.Hidden ? "Show island" : "Hide island");
         Win32.AppendMenuW(m, 0, 2, "Settings…");
         Win32.AppendMenuW(m, 0, 3, "Search\t" + cfg.SearchHotkey);
-        if (recorder?.Recording == true) Win32.AppendMenuW(m, 0, 10, "Stop recording" + (cfg.RecordHotkey.Length > 0 ? "\t" + cfg.RecordHotkey : ""));
+        if (recorder?.Recording == true)
+        {
+            Win32.AppendMenuW(m, 0, 11, recorder.Paused ? "Resume recording" : "Pause recording");
+            Win32.AppendMenuW(m, 0, 10, "Stop recording" + (cfg.RecordHotkey.Length > 0 ? "\t" + cfg.RecordHotkey : ""));
+        }
         else Win32.AppendMenuW(m, CaptureOverlay.Active ? 1u /*MF_GRAYED*/ : 0u, 9, "Capture\u2026" + (cfg.CaptureHotkey.Length > 0 ? "\t" + cfg.CaptureHotkey : ""));
         Win32.AppendMenuW(m, 0x800, 0, null);
         Win32.AppendMenuW(m, cfg.Style == "pill" ? 8u : 0u, 4, "Style: Island (pill)");
@@ -1262,6 +1287,7 @@ public sealed unsafe partial class App
             // after the menu has gone, so it isn't in the picture
             case 9: Ui.After(0.12, () => StartCapture(CaptureOverlay.Kind.Screenshot)); break;
             case 10: StopRecording(false); break;
+            case 11: PauseRecording(); break;
             case 4: case 5: cfg.Style = cmd == 4 ? "pill" : "notch"; SaveConfig(); island.ApplyConfig(cfg); break;
             case 6: Log.Flush(); Win32.ShellExecute(Paths.LogFile); break;
             case 7: Restart(); break;

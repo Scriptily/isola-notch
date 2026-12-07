@@ -365,12 +365,12 @@ public sealed class Ux
     /// glow when <paramref name="accent"/> is set.
     /// </summary>
     public void IconButton(string id, float cx, float cy, float size, char glyph, Action click, Color4? accent = null, float glyphSize = 0,
-                           bool enabled = true, Color4? fg = null)
+                           bool enabled = true, Color4? fg = null, string tooltip = null)
     {
         // the target is at least MinHit across, however small the drawn circle:
         // a 26 px button was easy to miss by a pixel or two
         float hit = Math.Max(size, MinHit);
-        if (enabled) Add(id, Box.Centered(cx, cy, hit, hit), click, hit / 2);
+        if (enabled) Add(id, Box.Centered(cx, cy, hit, hit), click, hit / 2).Tooltip = tooltip;
         float h = HoverT(id), p = PressT(id);
         // the highlight stays inside the button's own footprint (plus a hair of
         // glow), so a button near an edge never bleeds past the island

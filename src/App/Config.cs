@@ -148,6 +148,10 @@ public sealed class Config
     public bool SaveScreenshots { get; set; } = true;
     /// <summary>The pointer is drawn into screen recordings.</summary>
     public bool RecordPointer { get; set; } = true;
+    /// <summary>Recordings' quality against file size: "smaller", "balanced" or "best" (a GIF's frame rate and width follow it).</summary>
+    public string RecordQuality { get; set; } = "balanced";
+    /// <summary>Video recordings' frames per second: 30 or 60.</summary>
+    public int RecordFps { get; set; } = 30;
     /// <summary>Capture's sounds: a shutter for a screenshot, a tone as a recording starts and stops, a tap when text is copied, a droplet for a color.</summary>
     public bool CaptureSounds { get; set; } = true;
     public int AlertSeconds { get; set; } = 5;

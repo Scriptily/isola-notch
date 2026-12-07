@@ -355,7 +355,7 @@ public static class Alerts
             Accent = Col.Hex(0x34c759), Seconds = 4, Sound = Sounds.Notice,
             Opens = file != null ? () => Native.Win32.ShellExecute(file) : null,
         };
-        if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Pin, Run = keep });
+        if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Add, Run = keep });
         if (file != null) a.Actions.Add(new AlertAction { Label = "Show in folder", Glyph = Glyph.Folder, Run = () => Services.Shell.RevealInExplorer(file) });
         return a;
     }
@@ -372,7 +372,7 @@ public static class Alerts
             Accent = Col.Hex(0x34c759), Seconds = 5, Sound = Sounds.Notice,
             Opens = () => Native.Win32.ShellExecute(file),
         };
-        if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Pin, Run = keep });
+        if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Add, Run = keep });
         a.Actions.Add(new AlertAction { Label = "Show in folder", Glyph = Glyph.Folder, Run = () => Services.Shell.RevealInExplorer(file) });
         return a;
     }
@@ -391,15 +391,17 @@ public static class Alerts
             Key = "capture", Kind = "info", Title = "Text copied", Subtitle = first.Length > 90 ? first[..90] + "…" : first,
             Detail = lines.Length > 1 ? $"{lines.Length} lines" : "", Glyph = Glyph.Copy, Accent = Col.Hex(0x34c759), Seconds = 4, Sound = Sounds.Notice,
         };
-        if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Pin, Run = keep });
+        if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Add, Run = keep });
         return a;
     }
 
-    /// <summary>A color picked off the screen and copied as hex.</summary>
-    public static Alert ColorPicked(string hex, string rgb, Color4 color, Action copyRgb) => new()
+    /// <summary>
+    /// A color picked off the screen and copied as hex. No button: a Copy button on a notice saying it's copied read as
+    /// doing nothing (its RGB was its other form, which the notice shows).
+    /// </summary>
+    public static Alert ColorPicked(string hex, string rgb, Color4 color) => new()
     {
         Key = "capture", Kind = "info", Title = $"{hex} copied", Subtitle = rgb, Glyph = Glyph.Drop, Accent = color, Seconds = 4, Sound = Sounds.Notice,
-        Actions = { new AlertAction { Label = "Copy RGB", Glyph = Glyph.Copy, Run = copyRgb } },
     };
 
     public static Alert Updated(string version) => new()

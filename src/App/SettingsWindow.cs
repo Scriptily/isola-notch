@@ -1104,6 +1104,18 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Screenshots and recordings");
         Toggle(L, "savecap", "Save screenshots", "Besides copying them, keep each one in Isola's Captures folder", work.SaveScreenshots, v => work.SaveScreenshots = v);
         Toggle(L, "recpointer", "Show the pointer in recordings", null, work.RecordPointer, v => work.RecordPointer = v);
+        // two choices, not FFmpeg's dozens: how good against how big, and how smooth
+        Choice(L, "recq", "Recording quality", work.RecordQuality switch
+            {
+                "smaller" => "Smaller files; fine text can blur",
+                "best" => "Sharpest, about twice the size",
+                _ => "Sharp text at a modest size",
+            },
+            new[] { ("Smaller", "smaller", true, ""), ("Balanced", "balanced", true, ""), ("Best", "best", true, "") },
+            work.RecordQuality, v => work.RecordQuality = v);
+        Choice(L, "recfps", "Frame rate", work.RecordFps >= 60 ? "Smooth motion, for games; bigger files" : "Plenty for apps and the desktop",
+            new[] { ("30 fps", "30", true, ""), ("60 fps", "60", true, "") },
+            work.RecordFps >= 60 ? "60" : "30", v => work.RecordFps = v == "60" ? 60 : 30);
         // switched on, it plays the shutter: what it does, heard rather than described
         Toggle(L, "capsound", "Capture sounds", "A shutter, a tone as a recording starts and stops", work.CaptureSounds,
             v => { work.CaptureSounds = v; if (v) app.PreviewSound(Sounds.Capture, Sounds.Shutter); });

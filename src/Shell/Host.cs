@@ -167,8 +167,63 @@ public sealed unsafe partial class Host : IIslandHost
             double t = Environment.TickCount64 / 1000.0;
             if (t - coverLogged > 5) { Log.D("host", $"back above {Win32.ClassName(cover)}, which came forward over the island" + (coverCount > 1 ? $" ({coverCount}x)" : "")); coverLogged = t; coverCount = 0; }
         }
-        Win32.SetWindowPos(Visual, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER);
-        Win32.SetWindowPos(Input, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER);
+        Pin(Visual, Input, toggle: false);
+    }
+
+    /// <summary>
+    /// Puts the windows at the top of the always-on-top band, in order (the last one ends up highest). Without
+    /// SWP_NOOWNERZORDER: the input window owns the hidden window Windows' text input makes for it, and with that flag
+    /// Windows answered the move with success and left the window where it was (seen 2026-12-07, the island stuck
+    /// under Discord). <paramref name="toggle"/> takes them out of the band first, for a window Windows thinks is
+    /// already on top while it isn't.
+    /// </summary>
+    internal static void Pin(nint first, nint second, bool toggle)
+    {
+        const uint f = Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE;
+        foreach (var h in new[] { first, second })
+        {
+            if (h == 0) continue;
+            if (toggle) Win32.SetWindowPos(h, Win32.HWND_NOTOPMOST, 0, 0, 0, 0, f);
+            Win32.SetWindowPos(h, Win32.HWND_TOPMOST, 0, 0, 0, 0, f);
+        }
+    }
+
+    /// <summary>
+    /// A visible ordinary window (not always-on-top) above <paramref name="h"/>, or 0. Above an always-on-top window
+    /// there should never be one; when there is, the island has sunk, and it shows behind the apps.
+    /// </summary>
+    internal static nint SunkUnder(nint h)
+    {
+        for (nint w = Win32.GetWindow(h, 3 /*GW_HWNDPREV*/); w != 0; w = Win32.GetWindow(w, 3))
+            if (Win32.IsWindowVisible(w) && (Win32.GetWindowLongPtr(w, Win32.GWL_EXSTYLE) & Win32.WS_EX_TOPMOST) == 0 && !Win32.IsCloaked(w))
+                return w;
+        return 0;
+    }
+
+    /// <summary>
+    /// Brings the island back on top if it sank under an ordinary window, whatever "Stay on top of other
+    /// always-on-top windows" says: that setting is about other always-on-top windows, and an app's window covering
+    /// the island is never wanted. On 2026-12-07 a recording opened from the shelf left both windows under Discord
+    /// and Chrome while still marked always-on-top, and the island stayed behind every app. Checked when another
+    /// window comes forward and every two seconds; costs a walk over the few windows above the island.
+    /// True when it had sunk.
+    /// </summary>
+    public bool Resurface()
+    {
+        if (!shown) return false;
+        return Resurface(Visual, Input, (under, fixedIt) =>
+            Log.I("host", $"the island had sunk under {Win32.ClassName(under)}; " + (fixedIt ? "back on top" : "couldn't get it back on top")));
+    }
+
+    internal static bool Resurface(nint visual, nint input, Action<nint, bool> report)
+    {
+        nint under = SunkUnder(visual);
+        if (under == 0) under = SunkUnder(input);
+        if (under == 0) return false;
+        Pin(visual, input, toggle: false);
+        if (SunkUnder(visual) != 0 || SunkUnder(input) != 0) Pin(visual, input, toggle: true);
+        report?.Invoke(under, SunkUnder(visual) == 0 && SunkUnder(input) == 0);
+        return true;
     }
 
     int coverCount; double coverLogged = double.NegativeInfinity;

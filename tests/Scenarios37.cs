@@ -25,6 +25,25 @@ public static partial class Scenarios
         True(CaptureOverlay.Records(Kind.Video) && CaptureOverlay.Records(Kind.Gif) && !CaptureOverlay.Records(Kind.Screenshot), "video and GIF record; the others don't");
     }
 
+    [Scenario("capture mode: another capture key while it's open switches to that key's mode in place, keeping the area; the record key goes between video and GIF")]
+    public static void CaptureKeysSwitchModes()
+    {
+        if (Gfx.D2DDevice == null) Gfx.Init(true);
+        var mon = new Monitor(0, "TEST", new RECT(0, 0, 800, 600), 96);
+        var o = CaptureOverlay.ForTest(Kind.Screenshot, mon, Flat(0, 0, 800, 600, 200, 200, 200), new());
+        o.Editor.MoveTo(new POINT(100, 100)); o.Editor.Down(new POINT(100, 100)); o.Editor.MoveTo(new POINT(300, 250)); o.Editor.Up(new POINT(300, 250));
+        var area = o.Editor.Region;
+        True(area != null, "an area picked");
+        True(o.Switch(Kind.Text), "the text key"); Eq(Kind.Text, o.Mode, "text");
+        True(o.Switch(Kind.Video), "the record key"); Eq(Kind.Video, o.Mode, "video");
+        True(o.Switch(Kind.Video), "the record key again"); Eq(Kind.Gif, o.Mode, "GIF");
+        True(o.Switch(Kind.Video), "and again"); Eq(Kind.Video, o.Mode, "back to video");
+        True(o.Switch(Kind.Color), "the color key"); Eq(Kind.Color, o.Mode, "color");
+        True(o.Switch(Kind.Screenshot), "the screenshot key"); Eq(Kind.Screenshot, o.Mode, "screenshot");
+        Eq(area, o.Editor.Region, "the area stayed through all of it");
+        False(CaptureOverlay.SwitchTo(Kind.Text), "with no capture mode open, a key opens one instead (nothing to switch)");
+    }
+
     [Scenario("capture mode: the modes sit along the top in every mode; the drawing tools only under them for a screenshot, and they don't draw in the other modes")]
     public static void CaptureModeBarAndTools()
     {
@@ -39,7 +58,9 @@ public static partial class Scenarios
         }
         // the mode bar: 14 px down, 40 tall; the tools 8 px under it, 44 tall
         True(At(500, 34).r < 80, "the modes along the top in a screenshot");
-        True(At(500, 84).r < 80, "the drawing tools under them");
+        // most of the row under the modes is the tools' dark bar (its middle is a color dot, so not one pixel)
+        int Dark(int y) { using var off = new Offscreen(1000, 700); off.Ctx.BeginDraw(); o.Render(off.Ctx); off.Ctx.EndDraw(); int n = 0; for (int x = 300; x < 700; x += 4) if (off.Pixel(x, y).r < 80) n++; return n; }
+        True(Dark(84) > 60, $"the drawing tools under them ({Dark(84)} of 100 dark)");
         foreach (var k in new[] { Kind.Video, Kind.Gif, Kind.Text, Kind.Color })
         {
             o.SetMode(k);
@@ -310,12 +331,23 @@ public static partial class Scenarios
             foreach (var (o, ol) in seen) False(ol.Length == l.Length && ol.Zip(l).All(p => Math.Abs(p.First - p.Second) < 1e-4), $"{m} differs from {o}");
             seen.Add((m, l));
         }
-        // the shutter: two blades, about 50 ms apart
+        // the shutter: two blades, about 75 ms apart
         var (sl, _) = Sounds.Decode(Sounds.Render(Sounds.Capture, 1f, Sounds.Shutter));
         double Peak(int from, int to) { double p = 0; for (int i = from; i < to && i < sl.Length; i++) p = Math.Max(p, Math.Abs(sl[i])); return p; }
         int ms = 48;
-        double first = Peak(0, 20 * ms), gap = Peak(35 * ms, 48 * ms), second = Peak(50 * ms, 66 * ms);
-        True(first > 0.2 && second > 0.2 && gap < Math.Min(first, second) * 0.6, $"the shutter opens, then closes 50 ms later ({first:0.00}, {gap:0.00}, {second:0.00})");
+        double first = Peak(0, 20 * ms), gap = Peak(50 * ms, 72 * ms), second = Peak(75 * ms, 95 * ms);
+        True(first > 0.2 && second > 0.2 && gap < Math.Min(first, second) * 0.6, $"the shutter opens, then closes 75 ms later ({first:0.00}, {gap:0.00}, {second:0.00})");
+        // not crunchy: little of its energy up where hiss lives (the first one, noise bursts, had 13% there)
+        True(HighShare(sl, 5000) < 0.04, $"smooth, not hissy: {HighShare(sl, 5000):P1} of its energy above 5 kHz");
+    }
+
+    /// <summary>The share of a sound's energy above <paramref name="hz"/>: the difference to the next sample, which a high-pass would leave, against the whole.</summary>
+    static double HighShare(double[] x, double hz)
+    {
+        // a one-pole high-pass at hz, then energy against the original's
+        double rc = 1 / (2 * Math.PI * hz), dt = 1 / 48000.0, al = rc / (rc + dt), y = 0, prev = 0, hi = 0, all = 0;
+        for (int i = 0; i < x.Length; i++) { y = al * (y + x[i] - prev); prev = x[i]; hi += y * y; all += x[i] * x[i]; }
+        return all > 0 ? hi / all : 0;
     }
 
     [Scenario("capture sounds stay built when Settings lets go of the sounds it doesn't use, so the shutter answers the key at once")]
@@ -332,5 +364,91 @@ public static partial class Scenarios
             Eq(built, Sounds.Built, "none built again");
         }
         finally { Sounds.Output = oldOut; Sounds.Silence = oldSilence; Sounds.Stop(); Sounds.Doze(); }
+    }
+    [Scenario("the island comes back on top after sinking under an app's window: real windows, the island's pair pushed under an ordinary one (and a hidden window owned by the input one, as Windows' text input makes)")]
+    public static void IslandResurfaces()
+    {
+        const uint POPUP = 0x80000000, TOOL = 0x80, NOACT = 0x08000000, TOP = 0x8;
+        nint visual = Win32.CreateWindowExW(TOP | TOOL | NOACT, "Static", "visual", POPUP, -4000, -4000, 20, 20, 0, 0, 0, 0);
+        nint input = Win32.CreateWindowExW(TOP | TOOL | NOACT, "Static", "input", POPUP, -4000, -4000, 20, 20, 0, 0, 0, 0);
+        nint ime = Win32.CreateWindowExW(TOOL, "Static", "ime", POPUP, -4000, -4000, 20, 20, input, 0, 0, 0);   // owned, hidden
+        nint app = Win32.CreateWindowExW(TOOL | NOACT, "Static", "app", POPUP, -4000, -4000, 20, 20, 0, 0, 0, 0);
+        try
+        {
+            foreach (var h in new[] { visual, input, app }) Win32.ShowWindow(h, Win32.SW_SHOWNA);
+            Eq((nint)0, Isola.Shell.Host.SunkUnder(visual), "on top to begin with");
+            False(Isola.Shell.Host.Resurface(visual, input, null), "nothing to do while on top");
+            // sunk: out of the band and an app's window brought above
+            const uint f = Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE;
+            Win32.SetWindowPos(visual, Win32.HWND_NOTOPMOST, 0, 0, 0, 0, f);
+            Win32.SetWindowPos(input, Win32.HWND_NOTOPMOST, 0, 0, 0, 0, f);
+            Win32.SetWindowPos(app, 0 /*HWND_TOP*/, 0, 0, 0, 0, f);
+            Eq(app, Isola.Shell.Host.SunkUnder(input), "the app's window is above the island");
+            bool? fixedIt = null;
+            True(Isola.Shell.Host.Resurface(visual, input, (_, ok) => fixedIt = ok), "noticed it had sunk");
+            True(fixedIt == true, "and said it's back on top");
+            Eq((nint)0, Isola.Shell.Host.SunkUnder(visual), "the island's window is above the app's again");
+            Eq((nint)0, Isola.Shell.Host.SunkUnder(input), "so is its input window");
+            True((Win32.GetWindowLongPtr(visual, Win32.GWL_EXSTYLE) & TOP) != 0, "always-on-top again");
+        }
+        finally { foreach (var h in new[] { ime, app, input, visual }) Win32.DestroyWindow(h); }
+    }
+    [Scenario("a notice's button: it runs, and the island doesn't open its peek under the click (it looked as if the click went through); moving off and back still peeks")]
+    public static void NoticeButtonDoesntPeek()
+    {
+        var (isl, host, clock) = NewIsland();
+        clock.Advance(1, isl);
+        bool ran = false;
+        isl.Alert(Alerts.Screenshot(800, 600, true, "C:/x.png", null, () => ran = true));
+        using var off = new Offscreen(1000, 700);
+        void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+        Step(0.6);
+        var z = isl.Ux.Find("alert:act0");
+        float x = z.Box.CX, y = z.Box.CY;
+        isl.MouseMove(x, y); Step(0.05);
+        isl.MouseDown(x, y); Step(0.08);
+        isl.MouseUp(x, y);
+        True(ran, "the button ran");
+        // the notice's window shape changes under the pointer: Windows sends a leave and a fresh enter
+        isl.MouseLeave(); isl.MouseMove(x, y); isl.MouseMove(x + 2, y + 1);
+        Step(2);
+        Eq(Mode.Rest, isl.Mode, "no peek under the click");
+        // off the island and back: the hover works as always
+        isl.MouseLeave(); Step(0.3);
+        isl.MouseMove(450, 20); Step(0.05); isl.MouseMove(452, 21);
+        Step(2);
+        Eq(Mode.Peek, isl.Mode, "back on it, it peeks");
+    }
+    [Scenario("recording quality: Smaller, Balanced and Best set every encoder's level (Balanced is what it always was), 60 fps reaches the capture, and a GIF's frame rate and width follow")]
+    public static void RecordQualityArgs()
+    {
+        Eq(ScreenRecorder.Quality.Balanced, ScreenRecorder.ParseQuality(null), "no choice: balanced");
+        Eq(ScreenRecorder.Quality.Best, ScreenRecorder.ParseQuality("BEST"), "any case");
+        True(ScreenRecorder.EncoderArgs("libx264", 640, 480).Contains("-crf 23"), "balanced x264: as before");
+        True(ScreenRecorder.EncoderArgs("h264_nvenc", 640, 480).Contains("-cq 23"), "balanced NVENC: as before");
+        True(ScreenRecorder.EncoderArgs("libx264", 640, 480, ScreenRecorder.Quality.Best).Contains("-crf 19"), "best: sharper");
+        True(ScreenRecorder.EncoderArgs("h264_nvenc", 640, 480, ScreenRecorder.Quality.Smaller).Contains("-cq 28"), "smaller: smaller");
+        True(ScreenRecorder.EncoderArgs("h264_amf", 640, 480, ScreenRecorder.Quality.Best).Contains("-qp_i 18 -qp_p 20"), "AMD follows");
+        True(ScreenRecorder.EncoderArgs("h264_qsv", 640, 480, ScreenRecorder.Quality.Best).Contains("-global_quality 19"), "Intel follows");
+        long Rate(ScreenRecorder.Quality q, int fps) { var a = ScreenRecorder.EncoderArgs("h264_mf", 1920, 1080, q, fps); int i = a.IndexOf("-b:v ") + 5; return long.Parse(a[i..a.IndexOf(' ', i)]); }
+        True(Rate(ScreenRecorder.Quality.Smaller, 30) < Rate(ScreenRecorder.Quality.Balanced, 30) && Rate(ScreenRecorder.Quality.Balanced, 30) < Rate(ScreenRecorder.Quality.Best, 30), "Windows' encoder: the bit rate follows the quality");
+        True(Rate(ScreenRecorder.Quality.Balanced, 60) > Rate(ScreenRecorder.Quality.Balanced, 30), "and the frame rate");
+        var mon = new RECT(0, 0, 1920, 1080); var area = new RECT(100, 100, 500, 400);
+        string wgc60 = ScreenRecorder.RecordArgs(new ScreenRecorder.Plan(ScreenRecorder.Source.WindowsCapture, "h264_nvenc"), 1, mon, area, true, "a.mkv", ScreenRecorder.Quality.Best, 60);
+        True(wgc60.Contains("max_framerate=60") && wgc60.Contains("fps=60") && wgc60.Contains("-cq 19"), $"60 fps and Best reach Windows' capture ({wgc60})");
+        string gdi60 = ScreenRecorder.RecordArgs(new ScreenRecorder.Plan(ScreenRecorder.Source.Gdi, ScreenRecorder.Software), 0, mon, area, true, "a.mkv", ScreenRecorder.Quality.Balanced, 60, 120);
+        True(gdi60.Contains("-framerate 60") && gdi60.Contains("-t 120"), "and GDI, with a time limit of what's left");
+        True(ScreenRecorder.GifArgs("a.mkv", "a.gif").Contains("fps=15,scale='min(960,iw)'"), "balanced GIF: as before");
+        True(ScreenRecorder.GifArgs("a.mkv", "a.gif", ScreenRecorder.Quality.Best).Contains("fps=20,scale='min(1280,iw)'"), "best GIF: smoother and wider");
+        True(ScreenRecorder.GifArgs("a.mkv", "a.gif", ScreenRecorder.Quality.Smaller).Contains("fps=12,scale='min(720,iw)'"), "smaller GIF");
+    }
+
+    [Scenario("recording pause: the pieces are listed for FFmpeg's concat with forward slashes and quotes escaped, and joined by copying, not encoding again")]
+    public static void RecordPiecesJoin()
+    {
+        string list = ScreenRecorder.JoinList(new[] { @"C:\Temp\a.mkv", @"C:\Users\O'Neil\b.mkv" });
+        Eq("file 'C:/Temp/a.mkv'\nfile 'C:/Users/O'\\''Neil/b.mkv'\n", list, "one line each, in order");
+        string args = ScreenRecorder.JoinArgs("list.txt", "out.mkv");
+        True(args.Contains("-f concat -safe 0 -i \"list.txt\"") && args.Contains("-c copy"), $"concat, copied ({args})");
     }
 }

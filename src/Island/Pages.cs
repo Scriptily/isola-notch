@@ -1216,7 +1216,8 @@ public sealed partial class AlertPage : Page
             for (int i = al.Actions.Count - 1; i >= 0; i--)
             {
                 var act = al.Actions[i];
-                ux.IconButton("alert:act" + i, bx, a.CY, 44, act.Glyph, () => { Ui.Guard("alert action", act.Run); isl.EndTransient("action"); }, act.Tint, 18, true);
+                // an icon alone says little ("what is that pin?"): its name shows on hover
+                ux.IconButton("alert:act" + i, bx, a.CY, 44, act.Glyph, () => { Ui.Guard("alert action", act.Run); isl.EndTransient("action"); }, act.Tint, 18, true, tooltip: act.Label);
                 bx -= 54;
             }
             right = bx + 22;

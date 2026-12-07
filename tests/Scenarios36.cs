@@ -98,7 +98,7 @@ public static partial class Scenarios
         True(a.Typing == null, "no longer typing");
     }
 
-    [Scenario("capture tools: undo takes back the last mark; a right-click finds the topmost mark under the pointer")]
+    [Scenario("capture tools: undo and redo go back and forth through what was drawn and removed; a right-click finds the topmost mark under the pointer")]
     public static void UndoAndHit()
     {
         var a = Drawn(Tool.Rect);
@@ -108,11 +108,39 @@ public static partial class Scenarios
         Eq(Tool.Ellipse, a.At(new Vector2(200, 200)).Kind, "where both are: the later one, on top");
         Eq(Tool.Rect, a.At(new Vector2(110, 290)).Kind, "only the box there");
         True(a.At(new Vector2(600, 600)) == null, "nothing there");
-        True(a.Undo(), "undo");
+        Eq(Tool.Ellipse, a.Undo()?.Kind, "undo takes the ellipse");
         Eq(Tool.Rect, a.Marks.Single().Kind, "the ellipse went");
-        a.Remove(a.At(new Vector2(110, 110)));
+        True(a.Delete(a.At(new Vector2(110, 110))), "right-click removes the box");
         Eq(0, a.Marks.Count, "removed with a right-click");
-        False(a.Undo(), "nothing left to undo");
+        // undo goes back through what was done: the box comes back, then the box's own drawing goes
+        Eq(Tool.Rect, a.Undo()?.Kind, "undo brings back the removed box");
+        Eq(1, a.Marks.Count, "it's back");
+        Eq(Tool.Rect, a.Undo()?.Kind, "then undoes drawing it");
+        True(a.Undo() == null, "nothing left to undo");
+        // redo replays them in order (the ellipse's undo was followed by the box's removal, so it isn't among them)
+        Eq(Tool.Rect, a.Redo()?.Kind, "redo: the box drawn");
+        Eq(1, a.Marks.Count, "the box is back");
+        Eq(Tool.Rect, a.Redo()?.Kind, "redo: the box removed");
+        Eq(0, a.Marks.Count, "removed again");
+        True(a.Redo() == null, "nothing more to redo");
+        // two drawings undone, both redone, in their order
+        a.Current = Tool.Rect; Stroke(a, (100, 100), (300, 300));
+        a.Current = Tool.Ellipse; Stroke(a, (150, 150), (250, 250));
+        a.Undo(); a.Undo();
+        Eq(0, a.Marks.Count, "both undone");
+        a.Redo(); a.Redo();
+        Eq(2, a.Marks.Count, "both redone");
+        Eq(Tool.Ellipse, a.Marks[1].Kind, "the ellipse on top, where it was");
+        // something new after an undo drops what could be redone
+        a.Undo();
+        True(a.CanRedo, "the ellipse can be redone");
+        a.Current = Tool.Arrow; Stroke(a, (10, 10), (90, 90));
+        False(a.CanRedo, "drawing something new ends the redo");
+        // text being typed: undo drops it whole
+        a.Current = Tool.Text; a.Down(new Vector2(400, 400)); a.Char('h', false); a.Char('i', false);
+        int n = a.Marks.Count;
+        Eq(Tool.Text, a.Undo()?.Kind, "undo while typing drops the text");
+        Eq(n - 1, a.Marks.Count, "gone");
     }
 
     [Scenario("capture tools: a blur averages each cell, counted from its own corner, and leaves every pixel outside it alone")]

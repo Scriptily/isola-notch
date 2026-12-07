@@ -36,6 +36,20 @@ public sealed class ScreenRecorder
     public static readonly string[] HardwareEncoders = { "h264_nvenc", "h264_amf", "h264_qsv", "h264_mf" };
 
     public const int Fps = 30, GifFps = 15, GifWidest = 960;
+
+    /// <summary>
+    /// How good a recording looks against how big its file is (Settings -> Capture): one choice that sets each
+    /// encoder's quality, and for a GIF its frame rate and width. Balanced is what recordings were before the choice.
+    /// </summary>
+    public enum Quality { Smaller, Balanced, Best }
+    public static Quality ParseQuality(string s) => s?.ToLowerInvariant() switch { "smaller" => Quality.Smaller, "best" => Quality.Best, _ => Quality.Balanced };
+    /// <summary>The constant-quality level for a choice (lower is better), as x264, NVENC and Quick Sync count it.</summary>
+    public static int Level(Quality q) => q switch { Quality.Smaller => 28, Quality.Best => 19, _ => 23 };
+    public static (int fps, int widest) GifSize(Quality q) => q switch { Quality.Smaller => (12, 720), Quality.Best => (20, 1280), _ => (GifFps, GifWidest) };
+
+    /// <summary>The recording's quality and frame rate (30 or 60), set before it starts.</summary>
+    public Quality Look = Quality.Balanced;
+    public int FrameRate = Fps;
     /// <summary>A recording stops on its own after this long, so a forgotten one can't fill the disk.</summary>
     public static readonly TimeSpan Longest = TimeSpan.FromMinutes(60);
     /// <summary>How long FFmpeg must keep running for a way of recording to count as working.</summary>
@@ -60,8 +74,19 @@ public sealed class ScreenRecorder
     public string Output { get; private set; }
     public DateTime Started { get; private set; }
     public Plan Using => proc != null && planAt < plans.Count ? plans[planAt] : null;
-    public bool Recording => proc != null;
-    public TimeSpan Elapsed => Recording ? DateTime.Now - Started : TimeSpan.Zero;
+    /// <summary>Recording, paused or not: paused, the pieces so far wait for Resume or Stop.</summary>
+    public bool Recording => proc != null || Paused;
+    public bool Paused { get; private set; }
+    /// <summary>How long has been recorded: the pieces before a pause, and the one going now. A pause doesn't count.</summary>
+    public TimeSpan Elapsed => Paused ? before : proc != null ? before + (DateTime.Now - Started) : TimeSpan.Zero;
+    /// <summary>A pause took hold, or recording went on again (the controls redraw).</summary>
+    public event Action PauseChanged;
+
+    // FFmpeg can't pause: a pause finishes the piece being written, Resume starts a new one, and the pieces are
+    // joined (copied, not encoded again) when the recording stops
+    readonly List<string> pieces = new();
+    TimeSpan before;
+    bool pausing;
 
     /// <summary>Once the file is finished: its path, or null and why (null and null when cancelled).</summary>
     public event Action<string, string> Finished;
@@ -82,17 +107,19 @@ public sealed class ScreenRecorder
     }
 
     /// <summary>The encoder's settings: about the same quality from each, in the pixel layout each takes.</summary>
-    public static string EncoderArgs(string encoder, int w, int h)
+    public static string EncoderArgs(string encoder, int w, int h, Quality q = Quality.Balanced, int fps = Fps)
     {
-        // a bit rate for the encoders that want one: about a tenth of a bit per pixel per frame, within reason
-        long rate = Math.Clamp((long)w * h * Fps / 10, 2_000_000, 60_000_000);
+        int lv = Level(q);
+        // a bit rate for the encoders that want one: a tenth of a bit per pixel per frame for Balanced, within reason
+        double bpp = q switch { Quality.Smaller => 0.06, Quality.Best => 0.18, _ => 0.1 };
+        long rate = Math.Clamp((long)(w * (double)h * fps * bpp), 2_000_000, 80_000_000);
         return encoder switch
         {
-            "h264_nvenc" => "-c:v h264_nvenc -preset p4 -rc vbr -cq 23 -b:v 0 -pix_fmt nv12",
-            "h264_amf" => "-c:v h264_amf -quality balanced -rc cqp -qp_i 22 -qp_p 24 -pix_fmt nv12",
-            "h264_qsv" => "-c:v h264_qsv -preset veryfast -global_quality 23 -pix_fmt nv12",
+            "h264_nvenc" => $"-c:v h264_nvenc -preset p4 -rc vbr -cq {lv} -b:v 0 -pix_fmt nv12",
+            "h264_amf" => $"-c:v h264_amf -quality balanced -rc cqp -qp_i {lv - 1} -qp_p {lv + 1} -pix_fmt nv12",
+            "h264_qsv" => $"-c:v h264_qsv -preset veryfast -global_quality {lv} -pix_fmt nv12",
             "h264_mf" => $"-c:v h264_mf -hw_encoding 1 -b:v {rate} -pix_fmt nv12",
-            _ => "-c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p",
+            _ => $"-c:v libx264 -preset veryfast -crf {lv} -pix_fmt yuv420p",
         };
     }
 
@@ -100,26 +127,40 @@ public sealed class ScreenRecorder
     /// FFmpeg's arguments to record <paramref name="area"/> (desktop pixels) of the screen <paramref name="mon"/>
     /// (its handle and bounds) into <paramref name="file"/>.
     /// </summary>
-    public static string RecordArgs(Plan p, nint mon, RECT monRect, RECT area, bool pointer, string file)
+    public static string RecordArgs(Plan p, nint mon, RECT monRect, RECT area, bool pointer, string file,
+                                    Quality q = Quality.Balanced, int fps = Fps, int seconds = 0)
     {
+        if (seconds <= 0) seconds = (int)Longest.TotalSeconds;
         string input = p.Source == Source.WindowsCapture
             // the screen by its handle, cropped to the area (counted from the screen's own edges), frames made steady
             // (Windows sends one only when something changes), then off the graphics chip for the encoder
-            ? $"-filter_complex \"gfxcapture=hmonitor={(ulong)mon}:capture_cursor={(pointer ? 1 : 0)}:display_border=0:max_framerate={Fps}" +
+            ? $"-filter_complex \"gfxcapture=hmonitor={(ulong)mon}:capture_cursor={(pointer ? 1 : 0)}:display_border=0:max_framerate={fps}" +
               $":crop_left={area.Left - monRect.Left}:crop_top={area.Top - monRect.Top}:crop_right={monRect.Right - area.Right}:crop_bottom={monRect.Bottom - area.Bottom}" +
-              $",hwdownload,format=bgra,fps={Fps}\""
-            : $"-f gdigrab -framerate {Fps} -draw_mouse {(pointer ? 1 : 0)} -offset_x {area.Left} -offset_y {area.Top} -video_size {area.Width}x{area.Height} -i desktop";
-        return $"-hide_banner -loglevel error -y {input} -t {(int)Longest.TotalSeconds} {EncoderArgs(p.Encoder, area.Width, area.Height)} \"{file}\"";
+              $",hwdownload,format=bgra,fps={fps}\""
+            : $"-f gdigrab -framerate {fps} -draw_mouse {(pointer ? 1 : 0)} -offset_x {area.Left} -offset_y {area.Top} -video_size {area.Width}x{area.Height} -i desktop";
+        return $"-hide_banner -loglevel error -y {input} -t {seconds} {EncoderArgs(p.Encoder, area.Width, area.Height, q, fps)} \"{file}\"";
     }
+
+    /// <summary>
+    /// FFmpeg's arguments to join a paused recording's pieces, listed in <paramref name="list"/>, into one file as
+    /// they are (no re-encoding): each piece starts where the one before it ended, so the pause leaves no gap.
+    /// </summary>
+    public static string JoinArgs(string list, string joined) => $"-hide_banner -loglevel error -y -f concat -safe 0 -i \"{list}\" -c copy \"{joined}\"";
+    /// <summary>The list FFmpeg's concat reads: one line per piece, paths with forward slashes and quotes escaped.</summary>
+    public static string JoinList(IEnumerable<string> pieces) =>
+        string.Concat(pieces.Select(p => "file '" + p.Replace('\\', '/').Replace("'", "'\\''") + "'\n"));
 
     /// <summary>The recording copied into an MP4 as it is (no re-encoding), made to start playing before it's all loaded.</summary>
     public static string RemuxArgs(string src, string mp4) => $"-hide_banner -loglevel error -y -i \"{src}\" -c copy -movflags +faststart \"{mp4}\"";
 
     /// <summary>FFmpeg's arguments to turn a recording into a GIF: fewer frames, at most 960 wide, its own palette.</summary>
-    public static string GifArgs(string video, string gif) =>
-        $"-hide_banner -loglevel error -y -i \"{video}\" -vf \"fps={GifFps},scale='min({GifWidest},iw)':-2:flags=lanczos," +
-        "split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle\" " +
-        $"\"{gif}\"";
+    public static string GifArgs(string video, string gif, Quality q = Quality.Balanced)
+    {
+        var (fps, widest) = GifSize(q);
+        return $"-hide_banner -loglevel error -y -i \"{video}\" -vf \"fps={fps},scale='min({widest},iw)':-2:flags=lanczos," +
+            "split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle\" " +
+            $"\"{gif}\"";
+    }
 
     /// <summary>A still from the recording for the notice.</summary>
     public static string StillArgs(string video, string png) =>
@@ -214,15 +255,45 @@ public sealed class ScreenRecorder
             Directory.CreateDirectory(folder);
             plans = Only ?? PlansFor(enc, Environment.OSVersion.Version.Build >= 19041 && mon != 0);
             planAt = 0;
-            cancelled = stopping = false;
+            cancelled = stopping = pausing = false;
+            Paused = false;
+            pieces.Clear();
+            before = TimeSpan.Zero;
             Output = NameFor(folder, f, DateTime.Now);
-            temp = Path.Combine(Path.GetTempPath(), $"isola-recording-{Guid.NewGuid():N}.mkv");
+            temp = NewPiece();
             return Launch();
         }
         finally { starting = false; }
     }
     bool starting;
     public bool Starting => starting;
+
+    static string NewPiece() => Path.Combine(Path.GetTempPath(), $"isola-recording-{Guid.NewGuid():N}.mkv");
+
+    /// <summary>Pauses: the piece being written is finished (it ends a moment later). False if there's nothing to pause.</summary>
+    public bool Pause()
+    {
+        if (proc == null || stopping || pausing || Paused) return false;
+        pausing = true;
+        var p = proc;
+        try { p.StandardInput.Write('q'); p.StandardInput.Flush(); }
+        catch (Exception ex) { Log.W("record", "couldn't ask FFmpeg to pause: " + ex.Message); }
+        Ui.After(6, () => { try { if (!p.HasExited) p.Kill(); } catch { } });
+        return true;
+    }
+
+    /// <summary>Goes on recording after a pause, into a new piece, the same way as before.</summary>
+    public bool Resume()
+    {
+        if (!Paused || proc != null) return false;
+        Paused = false;
+        temp = NewPiece();
+        if (Launch()) { Log.I("record", "resumed"); PauseChanged?.Invoke(); return true; }
+        // it couldn't go on: what was recorded is kept
+        Log.W("record", "couldn't resume: finishing with what was recorded");
+        Finish(cancel: false, code: -1, err: "");
+        return false;
+    }
 
     bool Launch()
     {
@@ -231,7 +302,9 @@ public sealed class ScreenRecorder
             var plan = plans[planAt];
             try
             {
-                var psi = new ProcessStartInfo(ffmpeg(), RecordArgs(plan, monitor, monitorRect, Area, pointer, temp))
+                // after a pause, the time limit counts what's already recorded
+                int left = Math.Max(1, (int)(Longest - before).TotalSeconds);
+                var psi = new ProcessStartInfo(ffmpeg(), RecordArgs(plan, monitor, monitorRect, Area, pointer, temp, Look, FrameRate, left))
                 {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true,
                 };
@@ -250,7 +323,7 @@ public sealed class ScreenRecorder
                 p.Exited += (_, _) => Gone();
                 p.EnableRaisingEvents = true;
                 if (p.HasExited) Gone();
-                Log.I("record", $"{Kind} of {Area.Width}x{Area.Height} at ({Area.Left},{Area.Top}): {plan.Source}, {plan.Encoder}");
+                if (pieces.Count == 0) Log.I("record", $"{Kind} of {Area.Width}x{Area.Height} at ({Area.Left},{Area.Top}): {plan.Source}, {plan.Encoder}, {Look}, {FrameRate} fps");
                 Began?.Invoke();
                 return true;
             }
@@ -263,6 +336,8 @@ public sealed class ScreenRecorder
     /// <summary>Asks FFmpeg to finish the file (the same as pressing q in its window); it ends a moment later.</summary>
     public void Stop(bool cancel = false)
     {
+        // paused: nothing is running, the pieces are finished at once
+        if (Paused && proc == null) { Paused = false; Finish(cancel, 0, ""); return; }
         if (proc == null || stopping) return;
         stopping = true;
         cancelled = cancel;
@@ -281,19 +356,24 @@ public sealed class ScreenRecorder
     public void StopForExit()
     {
         var p = proc;
-        if (p == null) return;
-        proc = null;
-        try { p.StandardInput.Write('q'); p.StandardInput.Flush(); } catch { }
-        try { if (!p.WaitForExit(4000)) p.Kill(); p.WaitForExit(1000); } catch { }
+        if (p == null && !Paused) return;
+        proc = null; Paused = false;
+        if (p != null)
+        {
+            try { p.StandardInput.Write('q'); p.StandardInput.Flush(); } catch { }
+            try { if (!p.WaitForExit(4000)) p.Kill(); p.WaitForExit(1000); } catch { }
+            KeepPiece(temp);
+        }
         try
         {
-            if (File.Exists(temp) && new FileInfo(temp).Length >= 1024)
+            // each piece kept as it is (joining them takes FFmpeg longer than quitting should)
+            for (int i = 0; i < pieces.Count; i++)
             {
-                string keep = Path.ChangeExtension(Output, ".mkv");
-                File.Move(temp, keep);
+                string keep = Path.ChangeExtension(Output, pieces.Count > 1 ? $".part{i + 1}.mkv" : ".mkv");
+                File.Move(pieces[i], keep);
                 Log.I("record", $"Isola quit mid-recording: kept {Path.GetFileName(keep)}");
             }
-            else File.Delete(temp);
+            pieces.Clear();
         }
         catch (Exception ex) { Log.W("record", "keeping the recording on quit failed: " + ex.Message); }
     }
@@ -307,45 +387,87 @@ public sealed class ScreenRecorder
         p.Dispose();
         proc = null;
         // it failed as it started, and nobody stopped it: the next way of recording
-        if (!stopping && code != 0 && ran < StartupGrace + 2 && planAt + 1 < plans.Count)
+        if (!stopping && !pausing && code != 0 && ran < StartupGrace + 2 && planAt + 1 < plans.Count)
         {
             Log.W("record", $"{plans[planAt].Source}/{plans[planAt].Encoder} failed ({code}): {err.Trim().Split('\n').FirstOrDefault()}; trying the next way");
             try { File.Delete(temp); } catch { }
             planAt++;
             if (Launch()) return;
         }
-        bool cancel = cancelled;
-        stopping = cancelled = false;
-        string src = temp, output = Output, exe = ffmpeg();
+        KeepPiece(temp);
+        if (pausing && !stopping)
+        {
+            // paused: this piece is done, the next one starts on Resume
+            pausing = false;
+            before += DateTime.Now - Started;
+            Paused = true;
+            Log.I("record", $"paused at {before.TotalSeconds:0.0} s ({pieces.Count} piece(s))");
+            PauseChanged?.Invoke();
+            return;
+        }
+        pausing = false;
+        if (pieces.Count == 0 && !cancelled) Log.W("record", $"FFmpeg ended ({code}) with no recording: {err.Trim()}");
+        Finish(cancelled, code, err);
+    }
+
+    /// <summary>A piece written: kept for the recording if FFmpeg wrote anything into it, else thrown away.</summary>
+    void KeepPiece(string f)
+    {
+        try
+        {
+            if (f != null && File.Exists(f) && new FileInfo(f).Length >= 1024) { if (!pieces.Contains(f)) pieces.Add(f); }
+            else if (f != null) File.Delete(f);
+        }
+        catch { }
+    }
+
+    /// <summary>The recording is over: its pieces joined, then made into the MP4 or GIF, or thrown away if cancelled.</summary>
+    void Finish(bool cancel, int code, string err)
+    {
+        stopping = cancelled = pausing = false;
+        Paused = false;
+        var parts = pieces.ToList(); pieces.Clear();
+        string output = Output, exe = ffmpeg();
         bool gif = Kind == Format.Gif;
+        var q = Look;
         if (cancel)
         {
-            try { File.Delete(src); } catch { }
+            foreach (var f in parts) try { File.Delete(f); } catch { }
             Log.I("record", "cancelled");
             Finished?.Invoke(null, null);
             return;
         }
-        if (!File.Exists(src) || new FileInfo(src).Length < 1024)
+        if (parts.Count == 0)
         {
-            Log.W("record", $"FFmpeg ended ({code}) with no recording: {err.Trim()}");
-            try { File.Delete(src); } catch { }
             Finished?.Invoke(null, "The recording couldn't be saved");
             return;
         }
-        Log.I("record", $"recorded {ran:0.0} s ({new FileInfo(src).Length / 1024} KB), exit {code}");
+        long bytes = parts.Sum(f => { try { return new FileInfo(f).Length; } catch { return 0L; } });
+        Log.I("record", $"recorded {(parts.Count > 1 ? $"{parts.Count} pieces, " : "")}{bytes / 1024} KB, exit {code}");
         // the MP4 or GIF is made off the UI thread: a long GIF takes a few seconds
         Task.Run(() =>
         {
-            string why = null;
-            int r = Run(exe, gif ? GifArgs(src, output) : RemuxArgs(src, output), gif ? 600_000 : 120_000);
+            string why = null, src = parts[0], list = null;
+            if (parts.Count > 1)
+            {
+                // the pieces joined into one, in order; if they won't join, the first is kept rather than nothing
+                list = Path.Combine(Path.GetTempPath(), $"isola-pieces-{Guid.NewGuid():N}.txt");
+                string joined = NewPiece();
+                File.WriteAllText(list, JoinList(parts));
+                if (Run(exe, JoinArgs(list, joined), 120_000) == 0 && File.Exists(joined) && new FileInfo(joined).Length >= 1024) src = joined;
+                else Log.W("record", "joining the pieces failed: keeping the first");
+            }
+            int r = Run(exe, gif ? GifArgs(src, output, q) : RemuxArgs(src, output), gif ? 600_000 : 120_000);
             if (r != 0 || !File.Exists(output) || new FileInfo(output).Length == 0)
             {
                 why = gif ? "The GIF couldn't be made" : "The recording couldn't be saved";
                 Log.W("record", $"making the {(gif ? "GIF" : "MP4")} failed ({r})");
                 // the recording itself is kept rather than lost
-                if (!gif) try { File.Move(src, Path.ChangeExtension(output, ".mkv")); src = null; output = Path.ChangeExtension(output, ".mkv"); why = null; } catch { }
+                if (!gif) try { File.Move(src, Path.ChangeExtension(output, ".mkv")); parts.Remove(src); src = null; output = Path.ChangeExtension(output, ".mkv"); why = null; } catch { }
             }
             if (src != null) try { File.Delete(src); } catch { }
+            foreach (var f in parts) try { File.Delete(f); } catch { }
+            if (list != null) try { File.Delete(list); } catch { }
             Ui.Post(() => Finished?.Invoke(why == null ? output : null, why));
         });
     }

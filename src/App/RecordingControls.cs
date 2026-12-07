@@ -21,7 +21,8 @@ public sealed unsafe partial class RecordingControls
     readonly float k;
     readonly string label;
     readonly Func<TimeSpan> elapsed;
-    readonly Action stop, discard;
+    readonly Action stop, discard, pauseResume;
+    readonly Func<bool> paused;
     readonly nint[] edges = new nint[4];
     nint pill;
     Surface surface;
@@ -36,13 +37,18 @@ public sealed unsafe partial class RecordingControls
     public const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
     static readonly Color4 Red = Col.Hex(0xff3b30);
 
-    public RecordingControls(RECT area, RECT screen, uint dpi, string label, Func<TimeSpan> elapsed, Action stop, Action discard)
+    public RecordingControls(RECT area, RECT screen, uint dpi, string label, Func<TimeSpan> elapsed, Action stop, Action discard,
+                             Action pauseResume = null, Func<bool> paused = null)
     {
         this.area = area; this.screen = screen; k = Math.Max(1, dpi / 96f); this.label = label; this.elapsed = elapsed; this.stop = stop; this.discard = discard;
+        this.pauseResume = pauseResume; this.paused = paused ?? (() => false);
     }
 
     /// <summary>The pill's size in pixels, for its width at this scale.</summary>
-    public static (int w, int h) PillSize(float k) => ((int)(252 * k), (int)(44 * k));
+    public static (int w, int h) PillSize(float k) => ((int)(292 * k), (int)(44 * k));
+
+    /// <summary>Paused or going again: the pill shows it at once.</summary>
+    public void Refresh() => Draw();
 
     /// <summary>
     /// Where the pill goes: centered under the area, else over it, else inside its bottom edge (a whole-screen
@@ -158,14 +164,25 @@ public sealed unsafe partial class RecordingControls
         float r = h / 2f, pad = 5 * k;
         c.Fill(all, Col.Gray(0.12f, 0.94f), r);
         c.Stroke(all.Inset(0.5f), Col.White.A(0.12f), r - 0.5f, 1);
-        // a red dot, the time and what's being made
-        c.Circle(pad + 13 * k, h / 2f, 5 * k, Red);
+        // a red dot, the time and what's being made; paused, the dot goes grey and the label says so
+        bool held = paused();
+        c.Circle(pad + 13 * k, h / 2f, 5 * k, held ? Col.White.A(0.45f) : Red);
         string time = Clock(elapsed());
-        c.Text(time, new Box(pad + 25 * k, 0, 60 * k, h), 14 * k, Col.White, FontWeight.SemiBold);
-        c.Text(label, new Box(pad + 78 * k, 0, 50 * k, h), 11.5f * k, Col.White.A(0.55f), FontWeight.Medium);
-        // Stop, then Discard: concentric with the pill
+        c.Text(time, new Box(pad + 25 * k, 0, 60 * k, h), 14 * k, Col.White.A(held ? 0.6f : 1), FontWeight.SemiBold);
+        c.Text(held ? "Paused" : label, new Box(pad + 78 * k, 0, 52 * k, h), 11.5f * k, Col.White.A(0.55f), FontWeight.Medium);
+        // Pause, Stop, then Discard: concentric with the pill
         buttons.Clear();
         float bs = h - 2 * pad, ir = r - pad;
+        var pauseBox = new Box(w - pad - bs - 6 * k - (bs + 34 * k) - 6 * k - bs, pad, bs, bs);
+        Btn(c, pauseBox, "pause", ir, Col.White.A(hover == "pause" ? 0.14f : 0.07f));
+        // filled, as Stop's square is: two bars, or Segoe's solid play to go on
+        if (held) c.Icon('\uf5b0', pauseBox.CX + 1 * k, pauseBox.CY, 12 * k, Col.White.A(0.92f));
+        else
+        {
+            float bw = 3.5f * k, bh = 12 * k, g = 3.5f * k;
+            c.Fill(Box.Centered(pauseBox.CX - (bw + g) / 2, pauseBox.CY, bw, bh), Col.White.A(0.92f), 1.2f * k);
+            c.Fill(Box.Centered(pauseBox.CX + (bw + g) / 2, pauseBox.CY, bw, bh), Col.White.A(0.92f), 1.2f * k);
+        }
         var stopBox = new Box(w - pad - bs - 6 * k - (bs + 34 * k), pad, bs + 34 * k, bs);   // room for "Stop" past its square, 6 px from Discard
         var discardBox = new Box(w - pad - bs, pad, bs, bs);
         Btn(c, stopBox, "stop", ir, Red.A(hover == "stop" ? 0.32f : 0.22f));
@@ -184,7 +201,7 @@ public sealed unsafe partial class RecordingControls
         c.Fill(b, fill, radius);
     }
 
-    internal static RecordingControls ForTest(uint dpi, string label, TimeSpan at) => new(new RECT(100, 100, 500, 400), new RECT(0, 0, 1920, 1080), dpi, label, () => at, () => { }, () => { });
+    internal static RecordingControls ForTest(uint dpi, string label, TimeSpan at, bool paused = false) => new(new RECT(100, 100, 500, 400), new RECT(0, 0, 1920, 1080), dpi, label, () => at, () => { }, () => { }, () => { }, () => paused);
 
     string At(int x, int y)
     {
@@ -221,7 +238,7 @@ public sealed unsafe partial class RecordingControls
                 var was = pressed; pressed = null;
                 if (was != null && At(x, y) == was)
                 {
-                    if (was == "stop") stop(); else discard();
+                    if (was == "stop") stop(); else if (was == "pause") { pauseResume?.Invoke(); Draw(); } else discard();
                     return 0;
                 }
                 Draw();

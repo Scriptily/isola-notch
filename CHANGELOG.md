@@ -13,21 +13,26 @@ release notes.
 
 - Capture mode, like ShareX's (Alt+Shift+S): it freezes the screen the
   pointer is on and holds the pointer there. A bar along the top picks a
-  screenshot, a video, a GIF, the text in an area or a color, and Tab
-  switches. Drag an area or click a window, move and resize it, then
+  screenshot, a video, a GIF, the text in an area or a color. Tab switches,
+  and so does another capture key pressed while it's open (the record key
+  goes between video and GIF). Drag an area or click a window, move and
+  resize it, then
   double-click it or press Enter. Right-click it to clear it, right-click
   elsewhere or press Esc to close. It's drawn at each screen's own resolution
   and scale. It opens from the shelf and the tray icon's menu too, and its
   keys sit under the left hand. Closed with a click or a key, it waits for
   the release before going, so the release never reaches the app under it.
 - Screenshots: the tools under the bar draw on the area first (pen, arrow,
-  box, ellipse, text and blur, in seven colors, with undo). The picture is
-  copied and saved in Isola's Captures folder, and the island offers to keep
-  it on the shelf.
+  box, ellipse, text and blur, in seven colors), with undo (Ctrl+Z) and redo
+  (Ctrl+Y). Undo also brings back a drawing removed with a right-click. The
+  picture is copied and saved in Isola's Captures folder, and the island
+  offers to keep it on the shelf.
 - Screen recording, as a video or a GIF (Alt+Shift+R): a thin red frame marks
-  the area, and a small bar beside it shows the time with Stop and Discard.
-  The file is copied, ready to paste into a chat, and saved in the Captures
-  folder. It uses the graphics chip's own encoder (NVIDIA, AMD, Intel, or
+  the area, and a small bar beside it shows the time with Pause, Stop and
+  Discard (the tray menu has Pause and Stop too). A paused recording comes
+  out as one file without the pause. The file is copied, ready to paste into
+  a chat, and saved in the Captures folder. Settings -> Capture picks its
+  quality (Smaller, Balanced or Best) and frame rate (30 or 60). It uses the graphics chip's own encoder (NVIDIA, AMD, Intel, or
   Windows' own on Snapdragon) and falls back to the processor, with Isola's
   own FFmpeg, fetched the first time you record.
 - Isola leaves itself out of what you capture: the island and the strip are
@@ -36,14 +41,14 @@ release notes.
   Isola's or another app's like OBS.
 - Capture sounds: a shutter for a screenshot, two notes up as a recording
   starts and down as it stops, a tap when text is copied and a droplet for a
-  color. They play whether or not music is on, since they answer something
-  you just did, and replace the usual notice chime. Settings -> Capture can
-  turn them off.
+  color. Each plays the moment it happens, whether or not music is on, since
+  it answers something you just did, and replaces the usual notice chime.
+  Settings -> Capture can turn them off.
 - Copy text from the screen (Alt+Shift+T): the same area picker, and the text
   in it is copied, read offline by Windows. A picture on the shelf has a
   button that copies its text too.
 - Pick a color from the screen (Alt+Shift+C), with a magnifier: its hex code
-  is copied, and the notice can copy it as RGB.
+  is copied, and the notice shows it as RGB too.
 - Search has "Screenshot", "Record the screen", "Record a GIF", "Copy text
   from the screen" and "Pick a color from the screen". The Screenshot command
   used to open the Snipping Tool.
@@ -86,6 +91,14 @@ release notes.
 
 ### Fixed
 
+- The island could sink behind ordinary windows (Discord and Chrome over it)
+  and stay there: Windows had put both of its windows under them while still
+  marking them always-on-top, and Isola's own re-pin used a flag that made
+  Windows skip the move. It now checks every two seconds and whenever a
+  window comes forward, and puts itself back on top.
+- Clicking a notice's button, or the notice, no longer opens the island's
+  hover preview under the click, which looked as if the click had gone
+  through to the island. The buttons on a notice show their names on hover.
 - Text in Settings' boxes (search, the app lists and the rest) couldn't be
   selected with the mouse, only with Ctrl+A. Dragging selects now,
   Shift+click extends the selection and a double-click selects a word.

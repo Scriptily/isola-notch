@@ -528,13 +528,15 @@ public static class Sounds
     static Track Draw(string kind, string v) => (kind, v) switch
     {
         // ---- capture: short and dry, so they answer the key without sounding like a notification
-        // a shutter: the blades opening and closing, 50 ms apart, with a breath of air between
-        (Capture, Shutter) => Shot(0.25, (t, a) =>
+        // a shutter: two blades, opening then closing 75 ms later, each a quick falling tick over a soft low knock.
+        // Pure tones only: the first one was made of noise bursts and sounded crunchy.
+        (Capture, Shutter) => Shot(0.3, (t, a) =>
         {
-            Click(t, a, amp: 0.9, pitch: 3600, body: 1500, len: 0.009, seed: 5);
-            Air(t, a + 0.004, dur: 0.05, amp: 0.3, cutoff: 7000, seed: 13);
-            Click(t, a + 0.052, amp: 0.65, pitch: 2600, body: 1050, len: 0.011, seed: 9);
-        }, 0.06),
+            Glide(t, a, 2300, 1450, dur: 0.04, amp: 0.55, decay: 85, attack: 0.0008, harmonic: 0, curve: 3, pan: -0.05);
+            Glide(t, a, 380, 240, dur: 0.06, amp: 0.6, decay: 55, attack: 0.0012, harmonic: 0.15, curve: 2.5, pan: -0.05);
+            Glide(t, a + 0.075, 1950, 1250, dur: 0.045, amp: 0.45, decay: 80, attack: 0.0008, harmonic: 0, curve: 3, pan: 0.05);
+            Glide(t, a + 0.075, 330, 210, dur: 0.07, amp: 0.55, decay: 50, attack: 0.0012, harmonic: 0.15, curve: 2.5, pan: 0.05);
+        }, 0.05),
         // recording: two notes up as it starts, the same two down as it stops
         (Capture, RecordStart) => Shot(0.5, (t, a) =>
         {

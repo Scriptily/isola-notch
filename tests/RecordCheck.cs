@@ -73,6 +73,51 @@ public static unsafe partial class RecordCheck
             if (file != null) { var (w, h, _) = Probe(ff, file); Check(w == 400 && h == 220, $"GIF: 400 x 220 ({w} x {h})"); }
         }
 
+        // paused in the middle: two pieces joined into one recording, the pause left out
+        {
+            var rec = new ScreenRecorder(() => ff);
+            string file = null, why = null; bool done = false;
+            rec.Finished += (f, w) => { file = f; why = w; done = true; };
+            var t = rec.StartAsync(mon, monRect, area, ScreenRecorder.Format.Video, true, Path.Combine(dir, "paused"));
+            while (!t.IsCompleted) Pump(0.05);
+            Pump(1.6);
+            Check(rec.Pause(), "paused");
+            var sw = Stopwatch.StartNew();
+            while (!rec.Paused && sw.Elapsed.TotalSeconds < 8) Pump(0.05);
+            Check(rec.Paused && rec.Recording, "paused: still recording, nothing running");
+            var held = rec.Elapsed;
+            Pump(1.5);
+            Check(Math.Abs((rec.Elapsed - held).TotalSeconds) < 0.01, $"the clock stands still while paused ({held.TotalSeconds:0.00} s)");
+            Check(rec.Resume(), "resumed");
+            Pump(1.6);
+            rec.Stop();
+            sw.Restart();
+            while (!done && sw.Elapsed.TotalSeconds < 60) Pump(0.05);
+            Check(file != null, $"saved ({why ?? Path.GetFileName(file)})");
+            if (file != null)
+            {
+                var (w, h, dur) = Probe(ff, file);
+                Check(w == 400 && dur > 2.4 && dur < 4.0, $"one recording of both pieces, without the pause ({w} x {h}, {dur:0.00} s; 3.2 recorded, 1.5 paused)");
+            }
+            Check(Directory.GetFiles(Path.GetTempPath(), "isola-recording-*.mkv").Length == 0 && Directory.GetFiles(Path.GetTempPath(), "isola-pieces-*.txt").Length == 0, "no pieces left behind");
+        }
+
+        // a pause, then Discard: nothing kept
+        {
+            int before = Directory.Exists(Path.Combine(dir, "paused2")) ? Directory.GetFiles(Path.Combine(dir, "paused2")).Length : 0;
+            var rec = new ScreenRecorder(() => ff);
+            string got = "x"; bool done = false;
+            rec.Finished += (f, w) => { got = f; done = true; };
+            var t = rec.StartAsync(mon, monRect, area, ScreenRecorder.Format.Gif, true, Path.Combine(dir, "paused2"));
+            while (!t.IsCompleted) Pump(0.05);
+            Pump(1.2); rec.Pause();
+            var sw = Stopwatch.StartNew();
+            while (!rec.Paused && sw.Elapsed.TotalSeconds < 8) Pump(0.05);
+            rec.Stop(cancel: true);
+            while (!done && sw.Elapsed.TotalSeconds < 20) Pump(0.05);
+            Check(done && got == null && Directory.GetFiles(Path.Combine(dir, "paused2")).Length == before, "paused, then discarded: nothing saved");
+        }
+
         // a cancelled one leaves nothing
         {
             int before = Directory.GetFiles(dir).Length;

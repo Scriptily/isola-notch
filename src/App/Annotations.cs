@@ -56,6 +56,14 @@ public sealed class Annotations
 
     public readonly List<Mark> Marks = new();
     public Tool Current = Tool.Region;
+
+    // Undo and redo go through what was done, not just the list: a drawing added, or one removed with a right-click
+    // (undo brings it back where it was). Anything new done after an undo drops what could be redone.
+    readonly record struct Step(bool Added, Mark Mark, int Index);
+    readonly List<Step> done = new(), undone = new();
+    public bool CanUndo => done.Count > 0 || Typing != null;
+    public bool CanRedo => undone.Count > 0 && Typing == null && Drawing == null;
+    void Did(Step s) { done.Add(s); undone.Clear(); }
     public Color4 Color = Palette[0];
     /// <summary>A pixel's size in the picture: strokes and text grow with the screen's scale, so they read the same on every screen.</summary>
     public float Scale = 1;
@@ -129,6 +137,7 @@ public sealed class Annotations
         // a click with a drawing tool (the first half of a double-click, say) leaves nothing behind
         if (m.Kind == Tool.Pen ? m.Points.All(q => Vector2.Distance(q, m.A) < 3) : Vector2.Distance(m.A, m.B) < 4)
             Marks.Remove(m);
+        else if (Marks.Contains(m)) Did(new Step(true, m, Marks.IndexOf(m)));
     }
 
     /// <summary>Text typed into the text mark being edited. Enter ends it (Shift+Enter is a new line).</summary>
@@ -145,14 +154,51 @@ public sealed class Annotations
     {
         if (Typing == null) return;
         if (Typing.Text.Trim().Length == 0) Marks.Remove(Typing);
+        else if (Marks.Contains(Typing)) Did(new Step(true, Typing, Marks.IndexOf(Typing)));
         Typing = null;
     }
 
-    public bool Undo()
+    /// <summary>Takes back the last thing done (Ctrl+Z); the mark it touched, or null if there was nothing.</summary>
+    public Mark Undo()
     {
-        if (Typing != null) { CommitText(); return true; }
-        if (Marks.Count == 0) return false;
-        Marks.RemoveAt(Marks.Count - 1);
+        if (Typing != null)
+        {
+            // text being typed goes as a whole, as a drawing would
+            var t = Typing; Typing = null;
+            Marks.Remove(t);
+            return t;
+        }
+        if (done.Count == 0) return null;
+        var s = done[^1]; done.RemoveAt(done.Count - 1);
+        Apply(s, back: true);
+        undone.Add(s);
+        return s.Mark;
+    }
+
+    /// <summary>Does again what Undo took back (Ctrl+Y or Ctrl+Shift+Z); the mark it touched, or null.</summary>
+    public Mark Redo()
+    {
+        if (!CanRedo) return null;
+        var s = undone[^1]; undone.RemoveAt(undone.Count - 1);
+        Apply(s, back: false);
+        done.Add(s);
+        return s.Mark;
+    }
+
+    void Apply(Step s, bool back)
+    {
+        bool add = s.Added != back;
+        if (add) Marks.Insert(Math.Clamp(s.Index, 0, Marks.Count), s.Mark);
+        else Marks.Remove(s.Mark);
+    }
+
+    /// <summary>A finished drawing removed by the user (a right-click on it): undo brings it back.</summary>
+    public bool Delete(Mark m)
+    {
+        int i = Marks.IndexOf(m);
+        if (i < 0) return false;
+        Marks.RemoveAt(i);
+        Did(new Step(false, m, i));
         return true;
     }
 

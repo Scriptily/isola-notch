@@ -287,6 +287,13 @@ public sealed unsafe partial class CaptureOverlay
     }
 
     /// <summary>The screen with every blur applied: what the overlay shows and what's taken.</summary>
+    /// <summary>Undo or redo, from the toolbar or the keys; a blur that came or went changes the picture under it.</summary>
+    internal void UndoRedo(bool redo)
+    {
+        var m = redo ? marks.Redo() : marks.Undo();
+        if (m?.Kind == Tool.Blur) Reblur();
+    }
+
     void Reblur()
     {
         var blurs = marks.Marks.Where(m => m.Kind == Tool.Blur && m != marks.Drawing).ToList();
@@ -429,6 +436,24 @@ public sealed unsafe partial class CaptureOverlay
     }
 
     internal void SetMode(Kind k) { marks.CommitText(); kind = k; }
+
+    /// <summary>
+    /// Another capture key pressed while capture mode is open: it switches to that key's mode in place, the area and
+    /// any drawings kept, instead of being ignored until capture mode is closed and opened again. The record key, in
+    /// a recording mode already, goes between video and GIF. False when capture mode isn't open.
+    /// </summary>
+    public static bool SwitchTo(Kind k) => current?.Switch(k) == true;
+
+    internal bool Switch(Kind k)
+    {
+        if (closed || ending) return false;
+        if (Records(k) && Records(kind)) k = kind == Kind.Video ? Kind.Gif : Kind.Video;
+        SetMode(k);
+        hoverButton = null;
+        Log.D("capture", $"switched to {k} by its key");
+        Settle();
+        return true;
+    }
 
     void Draw()
     {
@@ -586,7 +611,7 @@ public sealed unsafe partial class CaptureOverlay
     {
         float bs = 34 * k, gap = 2 * k, pad = 5 * k, dot = 22 * k, sep = 13 * k;
         int nt = Tools.Length, nc = Annotations.Palette.Length;
-        float w = pad * 2 + nt * bs + (nt - 1) * gap + sep + nc * (dot + 6 * k) + sep + 3 * bs + 2 * gap;
+        float w = pad * 2 + nt * bs + (nt - 1) * gap + sep + nc * (dot + 6 * k) + sep + 4 * bs + 3 * gap;
         var bar = Box.Centered(full.W / 2, top + 8 * k + (bs + 2 * pad) / 2, w, bs + 2 * pad);
         float r = bar.H / 2;
         c.Fill(bar, Col.Gray(0.13f, 0.94f), r);
@@ -620,8 +645,12 @@ public sealed unsafe partial class CaptureOverlay
         x += sep;
         c.Fill(new Box(x - sep / 2, y + 7 * k, 1, bs - 14 * k), Col.White.A(0.14f));
         var ub = new Box(x, y, bs, bs);
-        Button(c, ub, "undo", "Undo (Ctrl+Z)", () => marks.Undo(), false, ir, marks.Marks.Count > 0);
-        c.Icon('', ub.CX, ub.CY, 15 * k, Col.White.A(marks.Marks.Count > 0 ? 0.9f : 0.35f));
+        Button(c, ub, "undo", "Undo (Ctrl+Z)", () => UndoRedo(false), false, ir, marks.CanUndo);
+        c.Icon('', ub.CX, ub.CY, 15 * k, Col.White.A(marks.CanUndo ? 0.9f : 0.35f));
+        x += bs + gap;
+        var rb = new Box(x, y, bs, bs);
+        Button(c, rb, "redo", "Redo (Ctrl+Y)", () => UndoRedo(true), false, ir, marks.CanRedo);
+        c.Icon('', rb.CX, rb.CY, 15 * k, Col.White.A(marks.CanRedo ? 0.9f : 0.35f));
         x += bs + gap;
         var tb = new Box(x, y, bs, bs);
         Button(c, tb, "take", ed.Region != null ? "Capture the area (Enter)" : "Capture the whole screen (Enter)", Take, false, ir);
@@ -873,7 +902,7 @@ public sealed unsafe partial class CaptureOverlay
                 if (kind == Kind.Screenshot && marks.At(V(ed.Cursor)) is { } hit)
                 {
                     bool blur = hit.Kind == Tool.Blur;
-                    marks.Remove(hit);
+                    marks.Delete(hit);
                     if (blur) Reblur();
                     Settle();
                     return 0;
@@ -912,7 +941,9 @@ public sealed unsafe partial class CaptureOverlay
                 bool ctrl = Held(0x11), alt = Held(0x12);
                 if (kind == Kind.Screenshot)
                 {
-                    if (ctrl && vk == 'Z') { var last = marks.Marks.LastOrDefault(); marks.Undo(); if (last?.Kind == Tool.Blur) Reblur(); Settle(); return 0; }
+                    // Ctrl+Z undoes; Ctrl+Y and Ctrl+Shift+Z redo, as in every editor
+                    if (ctrl && vk == 'Z' && !Held(0x10)) { UndoRedo(false); Settle(); return 0; }
+                    if (ctrl && (vk == 'Y' || vk == 'Z')) { UndoRedo(true); Settle(); return 0; }
                     if (!ctrl && !alt && Tools.FirstOrDefault(t => t.key[0] == vk) is { name: not null } pick) { Pick(pick.tool); Settle(); return 0; }
                 }
                 ed.Key(vk, Held(0x10), ctrl, alt);
