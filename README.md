@@ -274,6 +274,10 @@ its text too. A color is the hex code of the pixel you click, with a magnifier
 to aim. Everything is in search as well ("screenshot", "record", "gif", "copy
 text", "pick a color").
 
+Each capture has its own short sound: a shutter for a screenshot, two notes up
+as a recording starts and down as it stops, a tap when text is copied and a
+droplet for a color. Turn them off under Settings -> Capture.
+
 Isola stays out of everything you capture: the island and the performance
 strip are left out while capture mode is open or a recording is going, and
 capture mode's frozen screen and the recording's frame and bar never show up

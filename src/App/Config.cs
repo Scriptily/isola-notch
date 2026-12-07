@@ -148,6 +148,8 @@ public sealed class Config
     public bool SaveScreenshots { get; set; } = true;
     /// <summary>The pointer is drawn into screen recordings.</summary>
     public bool RecordPointer { get; set; } = true;
+    /// <summary>Capture's sounds: a shutter for a screenshot, a tone as a recording starts and stops, a tap when text is copied, a droplet for a color.</summary>
+    public bool CaptureSounds { get; set; } = true;
     public int AlertSeconds { get; set; } = 5;
 
     // ---- widgets ----------------------------------------------------------

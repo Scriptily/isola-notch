@@ -308,10 +308,15 @@ public sealed unsafe partial class SettingsWindow
                         case "help": helpOpen = null; break;
                         case "choice": choiceOpen = null; break;
                         case "notes": notesOpen = false; break;
-                        default: Win32.ShowWindow(hwnd, Win32.SW_HIDE); break;
+                        // closed when Esc is let go, not pressed: hidden on the press, its release went to the
+                        // window behind (a game, a fullscreen video), which could act on it
+                        default: escToClose = true; break;
                     }
                     dirty = true; return 0;
                 }
+                return null;
+            case Win32.WM_KEYUP:
+                if (w == 0x1B && escToClose) { escToClose = false; Win32.ShowWindow(hwnd, Win32.SW_HIDE); return 0; }
                 return null;
             case Win32.WM_CHAR:
                 if (focusField != null && fields.TryGetValue(focusField, out var tb2)) { tb2.Char((char)w, Ui.Clock.Now); dirty = true; return 0; }
@@ -731,6 +736,8 @@ public sealed unsafe partial class SettingsWindow
     /// What Esc closes: the innermost thing open, and the window only when nothing is. An open dropdown wasn't on the
     /// list, so Esc to dismiss one closed Settings instead.
     /// </summary>
+    bool escToClose;
+
     internal static string EscapeCloses(bool help, bool choice, bool notes) => help ? "help" : choice ? "choice" : notes ? "notes" : "window";
 
     string choiceOpen; Box choiceAnchor; List<(string label, string value, bool ok, string why)> choiceItems = new(); string choiceValue; Action<string> choicePick;
@@ -1097,6 +1104,9 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Screenshots and recordings");
         Toggle(L, "savecap", "Save screenshots", "Besides copying them, keep each one in Isola's Captures folder", work.SaveScreenshots, v => work.SaveScreenshots = v);
         Toggle(L, "recpointer", "Show the pointer in recordings", null, work.RecordPointer, v => work.RecordPointer = v);
+        // switched on, it plays the shutter: what it does, heard rather than described
+        Toggle(L, "capsound", "Capture sounds", "A shutter, a tone as a recording starts and stops", work.CaptureSounds,
+            v => { work.CaptureSounds = v; if (v) app.PreviewSound(Sounds.Capture, Sounds.Shutter); });
         Button(L, "capfolder", "Captures folder", "Recordings are always kept here, and copied ready to paste", "Open folder", () => { Directory.CreateDirectory(Paths.Captures); Win32.ShellExecute(Paths.Captures); });
         L.End();
         if (!string.IsNullOrEmpty(app.HotkeyProblem)) L.Note(app.HotkeyProblem, 34);

@@ -25,6 +25,15 @@ public static class Sounds
     public static readonly string[] All = { Notification, Call, Timer, Connect, Disconnect, Charge, Low, Notice };
     public static bool Loops(string kind) => kind is Call or Timer;
 
+    /// <summary>
+    /// Capture's own sounds, one for each moment rather than a choice of tones: they answer something you just did
+    /// (a screenshot taken, a recording started or stopped, text or a color copied), the way a camera's shutter does.
+    /// Not in <see cref="All"/>: Settings has a switch for them, not a picker.
+    /// </summary>
+    public const string Capture = "capture";
+    public const string Shutter = "shutter", RecordStart = "record", RecordStop = "stop", TextCopied = "text", ColorPicked = "color";
+    public static readonly string[] CaptureMoments = { Shutter, RecordStart, RecordStop, TextCopied, ColorPicked };
+
     /// <summary>The choices for each kind, as (id, label); the first is the default. Connecting and disconnecting share theirs.</summary>
     public static (string id, string label)[] Choices(string kind) => kind switch
     {
@@ -34,6 +43,7 @@ public static class Sounds
         Connect or Disconnect => new[] { ("bubble", "Bubble"), ("click", "Click"), ("click-soft", "Soft"), ("rise", "Rise") },
         Charge => new[] { ("energy", "Energy"), ("click", "Click"), ("spark", "Spark"), ("chord", "Chord") },
         Notice => new[] { ("drop", "Drop"), ("tap", "Tap"), ("glass", "Glass"), ("soft", "Soft") },
+        Capture => new[] { (Shutter, "Shutter"), (RecordStart, "Recording"), (RecordStop, "Stopped"), (TextCopied, "Text"), (ColorPicked, "Color") },
         _ => new[] { ("sink", "Sink"), ("click", "Click"), ("fall", "Fall"), ("tap", "Tap") },   // low battery
     };
 
@@ -154,7 +164,8 @@ public static class Sounds
     public static void Keep(IEnumerable<(string kind, string variant)> chosen)
     {
         var keep = chosen.Select(c => c.kind + ":" + Valid(c.kind, c.variant)).ToHashSet();
-        lock (gate) foreach (var k in pcm.Keys.Where(k => !keep.Contains(k)).ToList()) pcm.Remove(k);
+        // capture's sounds are small and answer a key at once: they stay built
+        lock (gate) foreach (var k in pcm.Keys.Where(k => !keep.Contains(k) && !k.StartsWith(Capture + ":")).ToList()) pcm.Remove(k);
     }
 
     /// <summary>The longest a ringtone or timer alarm loops (a call's alert gives up at 75 s).</summary>
@@ -516,6 +527,37 @@ public static class Sounds
 
     static Track Draw(string kind, string v) => (kind, v) switch
     {
+        // ---- capture: short and dry, so they answer the key without sounding like a notification
+        // a shutter: the blades opening and closing, 50 ms apart, with a breath of air between
+        (Capture, Shutter) => Shot(0.25, (t, a) =>
+        {
+            Click(t, a, amp: 0.9, pitch: 3600, body: 1500, len: 0.009, seed: 5);
+            Air(t, a + 0.004, dur: 0.05, amp: 0.3, cutoff: 7000, seed: 13);
+            Click(t, a + 0.052, amp: 0.65, pitch: 2600, body: 1050, len: 0.011, seed: 9);
+        }, 0.06),
+        // recording: two notes up as it starts, the same two down as it stops
+        (Capture, RecordStart) => Shot(0.5, (t, a) =>
+        {
+            Mallet(t, a, Hz(E5), dur: 0.35, amp: 0.7, bright: 0.6, pan: -0.1);
+            Mallet(t, a + 0.085, Hz(B5), dur: 0.4, amp: 0.75, bright: 0.6, pan: 0.1);
+        }, 0.1),
+        (Capture, RecordStop) => Shot(0.5, (t, a) =>
+        {
+            Mallet(t, a, Hz(B5), dur: 0.35, amp: 0.7, bright: 0.6, pan: 0.1);
+            Mallet(t, a + 0.085, Hz(E5), dur: 0.45, amp: 0.75, bright: 0.6, pan: -0.1);
+        }, 0.1),
+        // text copied: a light double tap, like two keys
+        (Capture, TextCopied) => Shot(0.2, (t, a) =>
+        {
+            Click(t, a, amp: 0.7, pitch: 2200, body: 760, len: 0.008, seed: 21);
+            Click(t, a + 0.065, amp: 0.55, pitch: 2600, body: 900, len: 0.008, seed: 23);
+        }, 0.06),
+        // a color picked: a droplet, the pick lifted off the screen
+        (Capture, ColorPicked) => Shot(0.3, (t, a) =>
+        {
+            Glide(t, a, Hz(A5), Hz(E6 + 2), dur: 0.16, amp: 0.85, decay: 16, curve: 2.2, harmonic: 0.06);
+        }, 0.1),
+
         // ---- notifications
         (Notification, "bubble") => Shot(0.6, (t, a) =>
         {

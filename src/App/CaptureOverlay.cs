@@ -168,16 +168,63 @@ public sealed unsafe partial class CaptureOverlay
         if (hwnd != 0) Win32.DestroyWindow(hwnd);
     }
 
-    void Finish(Result r)
+    internal void Finish(Result r)
     {
-        Close();
+        if (closed || ending) return;
+        ending = true; ended = r;
         Log.I("capture", r == null ? $"{kind} cancelled" : r.Shot != null ? $"{kind}: {r.Shot.W}x{r.Shot.H} at ({r.Shot.X},{r.Shot.Y}), {marks.Marks.Count} drawing(s)"
             : Records(r.Kind) ? $"{kind}: {r.Area.Width}x{r.Area.Height} at ({r.Area.Left},{r.Area.Top})" : $"color #{r.Color.r:X2}{r.Color.g:X2}{r.Color.b:X2}");
-        Ui.Post(() => done(r));
+        // Closed on a press (a right-click, a double-click, a color clicked, Esc or Enter), the window would be gone
+        // before the release, and the release would land in the app under it: a right-click's menu opening there,
+        // a key-up the app acts on. So the frozen screen goes at once, but the window stays, invisible, holding the
+        // mouse, until every button and the key that ended it are let go (at most two seconds).
+        if (StillHeld())
+        {
+            Draw();
+            if (hwnd != 0) { Win32.SetCapture(hwnd); Win32.SetTimer(hwnd, ReleaseTimer, 15, 0); }
+            releaseBy = Environment.TickCount64 + 2000;
+            return;
+        }
+        End();
     }
 
+    void End()
+    {
+        if (closed) return;
+        if (hwnd != 0) Win32.KillTimer(hwnd, ReleaseTimer);
+        Close();
+        var r = ended;
+        Ui.Post(() => (doneOverride ?? done)(r));
+    }
+
+    /// <summary>Checked while waiting to close: everything let go (or waited long enough), so it closes.</summary>
+    internal void ReleaseTick()
+    {
+        if (!ending || closed) return;
+        if (!StillHeld() || Environment.TickCount64 > releaseBy) End();
+    }
+
+    const nuint ReleaseTimer = 7;
+    bool ending;
+    Result ended;
+    long releaseBy;
+    int endKey;
+    /// <summary>Whether a key or button is down now (tests replace it).</summary>
+    internal Func<int, bool> IsDown = vk => (Win32.GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    bool StillHeld()
+    {
+        // the mouse buttons (left and right swapped or not, middle, the two side ones), and the key that ended it
+        foreach (int vk in new[] { 0x01, 0x02, 0x04, 0x05, 0x06 }) if (IsDown(vk)) return true;
+        return endKey != 0 && IsDown(endKey);
+    }
+
+    /// <summary>For tests: the result handed over once capture mode has really closed.</summary>
+    internal Action<Result> Done { set => doneOverride = value; }
+    Action<Result> doneOverride;
+
     /// <summary>After any input: done, cancelled, or drawn again.</summary>
-    void Settle()
+    internal void Settle()
     {
         if (closed) return;
         if (ed.WarpTo is POINT w) Win32.SetCursorPos(w.X, w.Y);
@@ -394,6 +441,8 @@ public sealed unsafe partial class CaptureOverlay
     /// <summary>The overlay drawn into any target the size of the screen (its window, or a test's bitmap).</summary>
     internal void Render(ID2D1DeviceContext ctx)
     {
+        // finished, waiting for the press that ended it to be let go: nothing shows, the live screen is back
+        if (ending) { ctx.Clear(new Color4(0, 0, 0, 0)); return; }
         var c = canvas;
         c.Begin(ctx);
         try
@@ -741,6 +790,14 @@ public sealed unsafe partial class CaptureOverlay
     nint? Handle(uint m, nint w)
     {
         if (closed) return null;
+        if (ending)
+        {
+            if (m == Win32.WM_TIMER && (nuint)w == ReleaseTimer) { ReleaseTick(); return 0; }
+            // the release (and anything else) that would have gone to the app below
+            if (m is >= Win32.WM_MOUSEMOVE and <= 0x20E || m is >= 0x100 and <= 0x109) { if (m is Win32.WM_LBUTTONUP or 0x205 or 0x208 or 0x20C or 0x101 or 0x105) ReleaseTick(); return 0; }
+            if (m == Win32.WM_SETCURSOR) { Win32.SetCursor(Win32.LoadCursorW(0, Win32.IDC_ARROW)); return 1; }
+            return null;
+        }
         switch (m)
         {
             case Win32.WM_SETCURSOR:
@@ -774,6 +831,7 @@ public sealed unsafe partial class CaptureOverlay
             }
             case Win32.WM_LBUTTONDOWN:
             {
+                endKey = 0;
                 var p = Pointer();
                 // the bars first: in every mode, a click on them is never a pick
                 if (ButtonAt(p) is string id) { buttons.First(b => b.id == id).act(); Settle(); return 0; }
@@ -804,6 +862,7 @@ public sealed unsafe partial class CaptureOverlay
                 return 0;
             case Win32.WM_RBUTTONDOWN:
             {
+                endKey = 0;
                 Win32.ReleaseCapture();
                 if (kind == Kind.Color) { Finish(null); return 0; }
                 var p = Pointer();
@@ -835,6 +894,7 @@ public sealed unsafe partial class CaptureOverlay
             case Win32.WM_SYSKEYDOWN:
             {
                 int vk = (int)w;
+                endKey = vk;   // if this key ends it, its release is held back too
                 if (vk == 0x09 && marks.Typing == null) { NextMode(Held(0x10) ? -1 : 1); Settle(); return 0; }
                 if (kind == Kind.Color)
                 {
@@ -861,7 +921,9 @@ public sealed unsafe partial class CaptureOverlay
             }
             case Win32.WM_ACTIVATEAPP:
                 // another app took the foreground (Alt+Tab, a notification clicked): the frozen screen is stale now
-                if (w == 0) Finish(null);
+                // at once: the press that took it away belongs to that app, and an invisible window waiting for its
+                // release would swallow what the user does there next
+                if (w == 0) { endKey = 0; IsDown = _ => false; Finish(null); }
                 return 0;
         }
         return null;

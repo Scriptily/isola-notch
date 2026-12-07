@@ -18,7 +18,8 @@ release notes.
   double-click it or press Enter. Right-click it to clear it, right-click
   elsewhere or press Esc to close. It's drawn at each screen's own resolution
   and scale. It opens from the shelf and the tray icon's menu too, and its
-  keys sit under the left hand.
+  keys sit under the left hand. Closed with a click or a key, it waits for
+  the release before going, so the release never reaches the app under it.
 - Screenshots: the tools under the bar draw on the area first (pen, arrow,
   box, ellipse, text and blur, in seven colors, with undo). The picture is
   copied and saved in Isola's Captures folder, and the island offers to keep
@@ -33,6 +34,11 @@ release notes.
   hidden from captures while capture mode is open or a recording is going,
   and capture mode and the recording frame never show up in any recording,
   Isola's or another app's like OBS.
+- Capture sounds: a shutter for a screenshot, two notes up as a recording
+  starts and down as it stops, a tap when text is copied and a droplet for a
+  color. They play whether or not music is on, since they answer something
+  you just did, and replace the usual notice chime. Settings -> Capture can
+  turn them off.
 - Copy text from the screen (Alt+Shift+T): the same area picker, and the text
   in it is copied, read offline by Windows. A picture on the shelf has a
   button that copies its text too.
@@ -83,6 +89,9 @@ release notes.
 - Text in Settings' boxes (search, the app lists and the rest) couldn't be
   selected with the mouse, only with Ctrl+A. Dragging selects now,
   Shift+click extends the selection and a double-click selects a word.
+- Esc closed Settings as it was pressed, so its release went to the window
+  behind, a game or a fullscreen video, which could act on it. Settings now
+  closes when Esc is let go.
 - A text box emptied with Ctrl+Backspace could stay blank without its
   placeholder: Windows sends that key as an invisible character too, and it
   was typed. It's ignored now.

@@ -370,7 +370,7 @@ public sealed unsafe partial class App
         island.Recording = () => recorder?.Recording == true;
         island.PreviewPopups = PreviewPopups;
         // the chosen sounds, built in the background now so the first one plays without a wait
-        { var c0 = cfg; Task.Run(() => { foreach (var k in Sounds.All) Sounds.Warm(k, ToneFor(c0, k)); }); }
+        { var c0 = cfg; Task.Run(() => { foreach (var k in Sounds.All) Sounds.Warm(k, ToneFor(c0, k)); foreach (var m in Sounds.CaptureMoments) Sounds.Warm(Sounds.Capture, m); }); }
         var sounds = new AlertSounds(() => cfg, () => svc.Media?.Current is { Playing: true },
             () => svc.Media is MediaService ms ? ms.HeardWithin(MediaService.SilentAfter) : svc.Media?.Sounding ?? false, ducker);
         // while you play (the strip over a game) the island makes no sound, whatever the setting for while media
@@ -947,6 +947,8 @@ public sealed unsafe partial class App
             }
             controls = new RecordingControls(recorder.Area, m.Bounds, m.Dpi, fmt == ScreenRecorder.Format.Gif ? "GIF" : "Video", () => recorder.Elapsed, () => StopRecording(false), () => StopRecording(true));
             controls.Show();
+            // the recording is video only, so its own start tone never ends up in it
+            CaptureSound(Sounds.RecordStart);
         }));
     }
 
@@ -968,17 +970,35 @@ public sealed unsafe partial class App
                 bool copied = Win32.SetClipboardFiles(new[] { file });
                 long size = 0; try { size = new FileInfo(file).Length; } catch { }
                 Log.I("record", $"saved {Path.GetFileName(file)} ({size / 1024} KB){(copied ? ", copied" : "")}");
-                island.Alert(Alerts.Recorded(file, size, copied, t.Result, () => svc.Shelf?.Add(new[] { file })));
+                island.Alert(Quiet(Alerts.Recorded(file, size, copied, t.Result, () => svc.Shelf?.Add(new[] { file }))));
             }));
         };
         rec.Began += () => Ui.Post(UpdateCaptureExclusion);
         return rec;
     }
 
+    /// <summary>
+    /// Capture's sound for a moment, with Capture sounds on. It answers something just done, so it plays at the
+    /// sounds' own level whether or not music is playing ("Sounds while media plays" is about notifications, which
+    /// interrupt), and over a game too: the recordings are video only.
+    /// </summary>
+    void CaptureSound(string moment)
+    {
+        if (cfg.CaptureSounds) Sounds.Play(Sounds.Capture, SoundVolumeOf(cfg), moment);
+    }
+
+    /// <summary>The capture notice without its own chime when capture's sound already answered it (one sound, not two).</summary>
+    Alert Quiet(Alert a)
+    {
+        if (cfg.CaptureSounds) a.Sound = null;
+        return a;
+    }
+
     void StopRecording(bool discard)
     {
         if (recorder?.Recording != true) return;
         controls?.Close(); controls = null;
+        CaptureSound(Sounds.RecordStop);
         recorder.Stop(discard);
         if (!discard && recorder.Kind == ScreenRecorder.Format.Gif)
             island.Alert(new Alert { Key = "capture", Kind = "info", Title = "Making the GIF", Subtitle = "A moment", Glyph = Glyph.Clock, Accent = Col.Hex(0x0a84ff), Seconds = 60 });
@@ -999,13 +1019,15 @@ public sealed unsafe partial class App
                 var (cr, cg, cb) = r.Color;
                 string hex = $"#{cr:X2}{cg:X2}{cb:X2}", rgb = $"rgb({cr}, {cg}, {cb})";
                 Win32.SetClipboardText(hex);
-                island.Alert(Alerts.ColorPicked(hex, rgb, new Vortice.Mathematics.Color4(cr / 255f, cg / 255f, cb / 255f, 1), () => Win32.SetClipboardText(rgb)));
+                CaptureSound(Sounds.ColorPicked);
+                island.Alert(Quiet(Alerts.ColorPicked(hex, rgb, new Vortice.Mathematics.Color4(cr / 255f, cg / 255f, cb / 255f, 1), () => Win32.SetClipboardText(rgb))));
                 break;
             }
             case CaptureOverlay.Kind.Screenshot:
             {
                 var shot = r.Shot;
                 bool save = cfg.SaveScreenshots;
+                CaptureSound(Sounds.Shutter);
                 Task.Run(() =>
                 {
                     byte[] png = null, thumb = null; string file = null;
@@ -1020,7 +1042,7 @@ public sealed unsafe partial class App
                     {
                         bool copied = png != null && ScreenGrab.ToClipboard(shot, png);
                         Log.I("capture", $"screenshot {shot.W}x{shot.H}: {(copied ? "copied" : "not copied")}{(file != null ? ", saved" : "")}");
-                        island.Alert(Alerts.Screenshot(shot.W, shot.H, copied, file, thumb, png == null ? null : () => svc.Shelf?.AddImage(png)));
+                        island.Alert(Quiet(Alerts.Screenshot(shot.W, shot.H, copied, file, thumb, png == null ? null : () => svc.Shelf?.AddImage(png))));
                     });
                 });
                 break;
@@ -1031,9 +1053,10 @@ public sealed unsafe partial class App
                 Task.Run(() => TextRecognition.TryReadAsync(shot.W, shot.H, shot.Bgra)).ContinueWith(t => Ui.Post(() =>
                 {
                     string text = t.Result;
-                    if (!string.IsNullOrEmpty(text)) Win32.SetClipboardText(text);
+                    if (!string.IsNullOrEmpty(text)) { Win32.SetClipboardText(text); CaptureSound(Sounds.TextCopied); }
                     Log.I("ocr", text == null ? "no reader" : $"{text.Length} chars in {text.Split('\n').Length} line(s)");
-                    island.Alert(Alerts.TextCopied(text, TextRecognition.Unavailable, text is { Length: > 0 } ? () => svc.Shelf?.AddText(text) : null));
+                    var a = Alerts.TextCopied(text, TextRecognition.Unavailable, text is { Length: > 0 } ? () => svc.Shelf?.AddText(text) : null);
+                    island.Alert(string.IsNullOrEmpty(text) ? a : Quiet(a));
                 }));
                 break;
             }

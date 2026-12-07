@@ -256,4 +256,81 @@ public static partial class Scenarios
         True(Isola.App.App.HideFromCaptures(false, false, stripUp: true, stripInCaptures: false), "playing, the setting off: hidden");
         False(Isola.App.App.HideFromCaptures(false, false, false, false), "no game, not capturing: the island is an ordinary window");
     }
+    [Scenario("capture mode closed by a press (a right-click outside the area, a double-click on it) stays, invisible, until the button is let go, so the release never reaches the app under it")]
+    public static void CaptureSwallowsTheRelease()
+    {
+        if (Gfx.D2DDevice == null) Gfx.Init(true);
+        var mon = new Monitor(0, "TEST", new RECT(0, 0, 800, 600), 96);
+        foreach (var how in new[] { "right-click outside", "double-click inside" })
+        {
+            var o = CaptureOverlay.ForTest(Kind.Screenshot, mon, Flat(0, 0, 800, 600, 200, 200, 200), new());
+            bool done = false; CaptureOverlay.Result got = null;
+            o.Done = r => { done = true; got = r; };
+            var held = new HashSet<int>();
+            o.IsDown = vk => held.Contains(vk);
+            if (how == "right-click outside")
+            {
+                held.Add(0x02);
+                o.Editor.RightDown(new POINT(700, 500)); o.Settle();
+            }
+            else
+            {
+                o.Editor.Down(new POINT(100, 100)); o.Editor.MoveTo(new POINT(300, 200)); o.Editor.Up(new POINT(300, 200));
+                held.Add(0x01);
+                o.Editor.DoubleClick(new POINT(150, 150)); o.Settle();
+            }
+            Ui.Drain();
+            False(done, $"{how}: not closed while the button is still down");
+            using (var off = new Offscreen(800, 600))
+            {
+                off.Ctx.BeginDraw(); o.Render(off.Ctx); off.Ctx.EndDraw();
+                Eq((0, 0, 0), off.Pixel(400, 300), $"{how}: the frozen screen is gone at once (nothing drawn)");
+            }
+            o.ReleaseTick(); Ui.Drain();
+            False(done, $"{how}: still waiting");
+            held.Clear();
+            o.ReleaseTick(); Ui.Drain();
+            True(done, $"{how}: closed once the button is up");
+            if (how == "right-click outside") True(got == null, "cancelled"); else True(got?.Shot != null, "the area taken");
+        }
+    }
+    [Scenario("capture sounds: one for each moment (shutter, recording started and stopped, text, color), each short, as loud as the island's other sounds, and none the same as another")]
+    public static void CaptureSoundsRender()
+    {
+        Eq(5, Sounds.CaptureMoments.Length, "five moments");
+        var seen = new List<(string m, double[] l)>();
+        foreach (var m in Sounds.CaptureMoments)
+        {
+            Eq(m, Sounds.Valid(Sounds.Capture, m), $"{m}: a sound of its own, not the default");
+            var (l, r) = Sounds.Decode(Sounds.Render(Sounds.Capture, 1f, m));
+            double sec = l.Length / (double)48000;
+            True(sec > 0.05 && sec < 1.2, $"{m}: short ({sec:0.00} s)");
+            var (loud, ceiling) = Sounds.Measure(Sounds.Capture, m);
+            True(ceiling ? loud <= Sounds.TargetLoudness + 0.1 : Math.Abs(loud - Sounds.TargetLoudness) < 0.1, $"{m}: as loud as the others ({loud:0.0} dB{(ceiling ? ", held by its peak" : "")})");
+            foreach (var (o, ol) in seen) False(ol.Length == l.Length && ol.Zip(l).All(p => Math.Abs(p.First - p.Second) < 1e-4), $"{m} differs from {o}");
+            seen.Add((m, l));
+        }
+        // the shutter: two blades, about 50 ms apart
+        var (sl, _) = Sounds.Decode(Sounds.Render(Sounds.Capture, 1f, Sounds.Shutter));
+        double Peak(int from, int to) { double p = 0; for (int i = from; i < to && i < sl.Length; i++) p = Math.Max(p, Math.Abs(sl[i])); return p; }
+        int ms = 48;
+        double first = Peak(0, 20 * ms), gap = Peak(35 * ms, 48 * ms), second = Peak(50 * ms, 66 * ms);
+        True(first > 0.2 && second > 0.2 && gap < Math.Min(first, second) * 0.6, $"the shutter opens, then closes 50 ms later ({first:0.00}, {gap:0.00}, {second:0.00})");
+    }
+
+    [Scenario("capture sounds stay built when Settings lets go of the sounds it doesn't use, so the shutter answers the key at once")]
+    public static void CaptureSoundsStayBuilt()
+    {
+        var oldOut = Sounds.Output; var oldSilence = Sounds.Silence;
+        try
+        {
+            Sounds.Output = (wav, flags) => true; Sounds.Silence = () => { };
+            foreach (var m in Sounds.CaptureMoments) Sounds.Warm(Sounds.Capture, m);
+            Sounds.Keep(new[] { (Sounds.Notification, "bubble") });
+            int built = Sounds.Built;
+            foreach (var m in Sounds.CaptureMoments) Sounds.Play(Sounds.Capture, 0.6f, m);
+            Eq(built, Sounds.Built, "none built again");
+        }
+        finally { Sounds.Output = oldOut; Sounds.Silence = oldSilence; Sounds.Stop(); Sounds.Doze(); }
+    }
 }
