@@ -16,7 +16,7 @@ public sealed unsafe partial class App
     public const uint WM_QUIT_ISLAND = Win32.WM_APP + 9;
     const uint WM_TRAY = Win32.WM_APP + 3;
     const uint WM_APPBAR = Win32.WM_APP + 4;
-    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3, HK_STRIP = 4;
+    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3, HK_STRIP = 4, HK_CAPTURE = 5, HK_TEXT = 6, HK_COLOR = 7;
 
     readonly string[] args;
     Config cfg;
@@ -362,6 +362,7 @@ public sealed unsafe partial class App
             if (tookOff.Remove(n.Id)) island.DismissAlert(key); else island.NotificationGone(key);
         };
         island.OpenNotificationCenter = () => Win32.ShellExecute("ms-actioncenter:");
+        island.StartCapture = k => StartCapture(k switch { "text" => CaptureOverlay.Kind.Text, "color" => CaptureOverlay.Kind.Color, _ => CaptureOverlay.Kind.Screenshot }, true);
         island.PreviewPopups = PreviewPopups;
         // the chosen sounds, built in the background now so the first one plays without a wait
         { var c0 = cfg; Task.Run(() => { foreach (var k in Sounds.All) Sounds.Warm(k, ToneFor(c0, k)); }); }
@@ -733,6 +734,13 @@ public sealed unsafe partial class App
         Win32.UnregisterHotKey(host.Input, HK_STRIP);
         if (!string.IsNullOrWhiteSpace(cfg.StripHotkey) && Hotkey.TryParse(cfg.StripHotkey, out uint m2, out uint k2) && !Win32.RegisterHotKey(host.Input, HK_STRIP, m2 | Win32.MOD_NOREPEAT, k2))
             gameKeyProblem = (gameKeyProblem.Length > 0 ? gameKeyProblem + "; " : "") + $"{cfg.StripHotkey} is already used by another app";
+        // the capture keys stay too: a screenshot of a game is one of the main things they're for
+        foreach (var (id, key) in new[] { (HK_CAPTURE, cfg.CaptureHotkey), (HK_TEXT, cfg.TextHotkey), (HK_COLOR, cfg.ColorHotkey) })
+        {
+            Win32.UnregisterHotKey(host.Input, id);
+            if (!string.IsNullOrWhiteSpace(key) && Hotkey.TryParse(key, out uint cm, out uint ck) && !Win32.RegisterHotKey(host.Input, id, cm | Win32.MOD_NOREPEAT, ck))
+                gameKeyProblem = (gameKeyProblem.Length > 0 ? gameKeyProblem + "; " : "") + $"{key} is already used by another app";
+        }
         if (gameKeyProblem.Length > 0) Log.W("keys", gameKeyProblem);
     }
 
@@ -842,6 +850,89 @@ public sealed unsafe partial class App
     }
 
     /// <summary>The mute key: the microphone muted or back on for every app, with a notice saying which.</summary>
+    // ---- capture: an area, its text, a color ---------------------------------------------------------------
+
+    /// <param name="fromIsland">started from the island (search, a button): wait for it to settle back first, or it'd be in the picture open</param>
+    public void StartCapture(CaptureOverlay.Kind kind, bool fromIsland = false)
+    {
+        if (CaptureOverlay.Active) return;
+        void Go()
+        {
+            if (CaptureOverlay.Active) return;
+            var mons = displays.Monitors.Count > 0 ? displays.Monitors : new[] { new Isola.Shell.Monitor(0, "", Win32.MonitorRect(Win32.MonitorFromWindow(0, 1)), 96, true) };
+            if (!CaptureOverlay.Start(kind, mons, r => Captured(kind, r)))
+                island.Alert(new Alert { Key = "capture", Kind = "error", Title = "Couldn't read the screen", Subtitle = "Windows didn't allow it just now", Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 3, Sound = Sounds.Notice });
+        }
+        if (fromIsland) Ui.After(0.35, Go); else Go();
+    }
+
+    void Captured(CaptureOverlay.Kind kind, CaptureOverlay.Result r)
+    {
+        if (r == null) return;
+        switch (kind)
+        {
+            case CaptureOverlay.Kind.Color:
+            {
+                var (cr, cg, cb) = r.Color;
+                string hex = $"#{cr:X2}{cg:X2}{cb:X2}", rgb = $"rgb({cr}, {cg}, {cb})";
+                Win32.SetClipboardText(hex);
+                island.Alert(Alerts.ColorPicked(hex, rgb, new Vortice.Mathematics.Color4(cr / 255f, cg / 255f, cb / 255f, 1), () => Win32.SetClipboardText(rgb)));
+                break;
+            }
+            case CaptureOverlay.Kind.Screenshot:
+            {
+                var shot = r.Shot;
+                bool save = cfg.SaveScreenshots;
+                Task.Run(() =>
+                {
+                    byte[] png = null, thumb = null; string file = null;
+                    try
+                    {
+                        png = ScreenGrab.Png(shot);
+                        thumb = ScreenGrab.Png(ScreenGrab.Thumbnail(shot, 240));
+                        if (save) file = SaveScreenshot(png);
+                    }
+                    catch (Exception ex) { Log.E("capture", "saving the screenshot failed", ex); }
+                    Ui.Post(() =>
+                    {
+                        bool copied = png != null && ScreenGrab.ToClipboard(shot, png);
+                        Log.I("capture", $"screenshot {shot.W}x{shot.H}: {(copied ? "copied" : "not copied")}{(file != null ? ", saved" : "")}");
+                        island.Alert(Alerts.Screenshot(shot.W, shot.H, copied, file, thumb, png == null ? null : () => svc.Shelf?.AddImage(png)));
+                    });
+                });
+                break;
+            }
+            case CaptureOverlay.Kind.Text:
+            {
+                var shot = r.Shot;
+                Task.Run(() => TextRecognition.TryReadAsync(shot.W, shot.H, shot.Bgra)).ContinueWith(t => Ui.Post(() =>
+                {
+                    string text = t.Result;
+                    if (!string.IsNullOrEmpty(text)) Win32.SetClipboardText(text);
+                    Log.I("ocr", text == null ? "no reader" : $"{text.Length} chars in {text.Split('\n').Length} line(s)");
+                    island.Alert(Alerts.TextCopied(text, TextRecognition.Unavailable, text is { Length: > 0 } ? () => svc.Shelf?.AddText(text) : null));
+                }));
+                break;
+            }
+        }
+    }
+
+    /// <summary>Writes a screenshot into Isola's Screenshots folder; its path, or null.</summary>
+    internal static string SaveScreenshot(byte[] png, string folder = null, DateTime? when = null)
+    {
+        folder ??= Paths.Screenshots;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            string stem = Path.Combine(folder, $"Screenshot {when ?? DateTime.Now:yyyy-MM-dd HH-mm-ss}");
+            string f = stem + ".png";
+            for (int n = 2; File.Exists(f); n++) f = $"{stem} ({n}).png";   // two in the same second
+            File.WriteAllBytes(f, png);
+            return f;
+        }
+        catch (Exception ex) { Log.W("capture", "couldn't save the screenshot: " + ex.Message); return null; }
+    }
+
     void ToggleMic()
     {
         bool? now = svc.Audio.MicMuted();
@@ -924,6 +1015,9 @@ public sealed unsafe partial class App
                 else if (w == HK_TOGGLE) { Log.D("keys", "toggle hotkey"); island.Toggle(); }
                 else if (w == HK_MUTE) { Log.D("keys", "mute hotkey"); ToggleMic(); }
                 else if (w == HK_STRIP) { Log.D("keys", "strip hotkey"); ToggleStrip(); }
+                else if (w == HK_CAPTURE) { Log.D("keys", "capture hotkey"); StartCapture(CaptureOverlay.Kind.Screenshot); }
+                else if (w == HK_TEXT) { Log.D("keys", "text capture hotkey"); StartCapture(CaptureOverlay.Kind.Text); }
+                else if (w == HK_COLOR) { Log.D("keys", "color picker hotkey"); StartCapture(CaptureOverlay.Kind.Color); }
                 break;
             case Win32.WM_COPYDATA:
                 svc.Search?.OnCopyData((COPYDATASTRUCT*)l, w);   // wParam: the sending window
@@ -1094,7 +1188,7 @@ public sealed unsafe partial class App
             ended: null));
     }
 
-    /// <summary>Settings -> Notifications & Sounds -> Preview popups: one of each kind, in turn.</summary>
+    /// <summary>Settings -> Sounds -> Preview popups: one of each kind, in turn.</summary>
     public void PreviewPopups()
     {
         var m = svc.Media?.Current;
@@ -1127,7 +1221,7 @@ public sealed unsafe partial class App
     internal static float SoundVolumeOf(Config c) => (float)(BaseSoundVolume * c.SoundLevel);
 
     /// <summary>
-    /// How loud a sound plays while media does (Settings -> Notifications & Sounds -> While you're focused): full,
+    /// How loud a sound plays while media does (Settings -> Sounds -> While media plays): full,
     /// quieter (about 9 dB down) or not at all. A timer you set always rings at full.
     /// </summary>
     internal static float WhilePlayingScale(Config c, string sound, bool playing) =>
@@ -1478,6 +1572,7 @@ public static class Hotkey
             {
                 "space" => 0x20, "enter" => 0x0D, "tab" => 0x09, "esc" or "escape" => 0x1B, "backspace" => 0x08,
                 "up" => 0x26, "down" => 0x28, "left" => 0x25, "right" => 0x27, "home" => 0x24, "end" => 0x23,
+                "printscreen" or "prtsc" or "prtscn" or "print" or "prtscr" => 0x2C,
                 "`" or "grave" => 0xC0, "/" => 0xBF, "\\" => 0xDC, ";" => 0xBA, "." => 0xBE, "," => 0xBC,
                 _ when p.Length == 1 && char.IsLetterOrDigit(p[0]) => char.ToUpperInvariant(p[0]),
                 _ when p.Length >= 2 && p[0] == 'f' && int.TryParse(p[1..], out int f) && f is >= 1 and <= 24 => (uint)(0x6F + f),

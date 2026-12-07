@@ -880,6 +880,8 @@ public sealed partial class Island : ITouchTarget
     internal const int BacklogLimit = 4;
     internal const double BriskSeconds = 3, StaleAfter = 60;
     public Action OpenNotificationCenter;
+    /// <summary>Starts the capture tool: "screenshot", "text" or "color".</summary>
+    public Action<string> StartCapture;
     /// <summary>Settings' "Preview popups", reachable from search.</summary>
     public Action PreviewPopups;
     /// <summary>An alert came on screen / left it: the app plays its sound, and stops a looping one.</summary>

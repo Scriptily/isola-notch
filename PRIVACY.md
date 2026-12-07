@@ -21,10 +21,14 @@ anywhere:
 - Your clipboard history (Win+V), if the Clipboard tab is on
 - Bluetooth devices and battery levels, including AirPods
 - The files you drop on the shelf, your notes and your timer
+- The screen, only when you start a capture (a screenshot, copying text or
+  picking a color). Screenshots go to your clipboard and Isola's
+  `Screenshots` folder. Text is read by Windows' own text recognition on
+  your PC, and nothing is sent anywhere
 - Search results from your apps and folders, or from Everything if it's running
 - Which apps are using a camera or recording from a microphone (as Windows
   reports it, the same as its own in-use indicators), to name them as they
-  start and stop (Settings -> Notifications & Sounds -> Privacy). Isola never
+  start and stop (Settings -> Notifications -> Privacy). Isola never
   uses the camera or microphone itself
 - MagicPods' log file, if MagicPods is installed, to read AirPods battery levels
 
@@ -75,20 +79,20 @@ While Isola shows notifications itself, it turns off Windows' own banner and
 chime for each app, so each notification appears once. It saves the original
 settings first and puts them back when it stops showing notifications, when it
 quits, when you sign out, if it crashes, and when you uninstall it. You can turn
-this off in Settings -> Notifications & Sounds -> Hide Windows' own popups and chime.
+this off in Settings -> Notifications -> Hide Windows' own popups and chime.
 
 While one of Isola's sounds plays over music or a video, it turns that app's
 own volume down for a moment and back up after, the way a phone does. Windows'
 volume and other apps aren't touched. It always puts the app back where it
 was, also after a crash (on its next start), and leaves alone a volume you
-change meanwhile. Turn it off in Settings -> Notifications & Sounds -> Lower
+change meanwhile. Turn it off in Settings -> Sounds -> Lower
 the media for sounds.
 
 With "Start with Windows" on, it adds a sign-in task and a startup entry for
 your account. The uninstaller removes them, and can remove your data too.
 
 The Microsoft Store version (Isola Notch) changes none of these: it can't
-change Windows' notification settings, so Settings -> Notifications & Sounds links to
+change Windows' notification settings, so Settings -> Notifications links to
 Windows' own page where you can turn banners off yourself. It starts with
 Windows through its package's startup task, which you can also turn off in
 Windows' Startup apps, and keeps its data in its own package folder, which

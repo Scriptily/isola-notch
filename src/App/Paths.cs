@@ -39,6 +39,8 @@ public static class Paths
     public static string LogFile => Path.Combine(Home, "isola.log");
     public static string Notes => Path.Combine(Home, "notes.json");
     public static string Shelf => Path.Combine(Home, "shelf.json");
+    /// <summary>Screenshots taken with Isola's capture tool.</summary>
+    public static string Screenshots => Path.Combine(Home, "Screenshots");
     public static string SpotifyToken => Path.Combine(Home, "spotify.json");
     public static string TimerFile => Path.Combine(Home, "timer.json");
     /// <summary>Windows banner settings the island switched off, to put back (see WindowsBanners).</summary>

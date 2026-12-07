@@ -1229,8 +1229,28 @@ public sealed partial class DashboardPage : Page
             // a video or a song can be converted, right from the shelf
             if ((h > 0.4f || ux.TouchMode) && isl.Cfg.Downloads && isl.Svc?.Downloads != null && ii.Kind == "file" && Downloads.IsMedia(ii.Path) && ii.Exists)
                 ux.IconButton(id + ":conv", cb.X + 12, cb.Y + 12, 20, Glyph.Convert, () => { convertFor = ii; isl.Host.RequestFrame(); }, null, 9);
+            // a picture's text can be copied out of it
+            if ((h > 0.4f || ux.TouchMode) && ii.Exists && IsPicture(ii))
+                ux.IconButton(id + ":ocr", cb.X + 12, cb.Y + 12, 20, '', () => CopyText(ii, iid), null, 9);
         }
         c.Unfade();
+    }
+
+    static readonly string[] PictureTypes = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".jxr", ".ico", ".heic" };
+    internal static bool IsPicture(ShelfItem i) => i.Kind == "image" || (i.Kind == "file" && PictureTypes.Contains(Path.GetExtension(i.Path).ToLowerInvariant()));
+
+    /// <summary>Reads the text in a picture on the shelf and copies it, saying so on the item.</summary>
+    void CopyText(ShelfItem i, string id)
+    {
+        Flash(id, "Reading…");
+        Task.Run(() => TextRecognition.TryReadFileAsync(i.Path)).ContinueWith(t => Ui.Post(() =>
+        {
+            string text = t.Result;
+            if (!string.IsNullOrEmpty(text)) Native.Win32.SetClipboardText(text);
+            Log.I("ocr", text == null ? "shelf picture: couldn't read" : $"shelf picture: {text.Length} chars");
+            Flash(id, text == null ? "Can't read it" : text.Length == 0 ? "No text found" : "Text copied");
+            isl.Host.RequestFrame();
+        }));
     }
 
     static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : url;

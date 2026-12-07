@@ -1,0 +1,784 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Isola.Native;
+using Isola.Render;
+using Isola.Shell;
+using Vortice.Direct2D1;
+using Vortice.DirectWrite;
+using Vortice.Mathematics;
+using Monitor = Isola.Shell.Monitor;
+using Box = Isola.Render.Box;
+using Tool = Isola.App.Annotations.Tool;
+
+namespace Isola.App;
+
+/// <summary>
+/// The screen under the pointer, frozen, to pick part of it: an area to keep as a picture (drawn on first, if you
+/// like), an area to read the text out of, or one pixel's color. Like ShareX's, it works on the one screen the
+/// pointer is on and holds the pointer there until it's done, and it's drawn at that screen's own resolution and
+/// scale, so the frozen picture lines up pixel for pixel with what was there.
+/// <para>
+/// The area is worked the way ShareX's region capture is (see <see cref="RegionEditor"/>): drag one out, move and
+/// resize it, then double-click it (or press Enter) to take it; right-click it to clear it, right-click elsewhere
+/// or press Esc to close. A screenshot also gets ShareX's tools along the top: pen, arrow, box, ellipse, text and
+/// blur, in a choice of colors, with undo; a right-click on a drawing removes it. It opens instantly and never
+/// animates: it's used often, and a capture tool that takes its time gets in the way.
+/// </para>
+/// </summary>
+public sealed unsafe partial class CaptureOverlay
+{
+    public enum Kind { Screenshot, Text, Color }
+
+    public sealed class Result
+    {
+        public Kind Kind;
+        /// <summary>The area (Screenshot, Text), in screen pixels, with anything drawn on it.</summary>
+        public Shot Shot;
+        public (byte r, byte g, byte b) Color;
+    }
+
+    static CaptureOverlay current;
+    public static bool Active => current != null;
+
+    readonly Kind kind;
+    /// <summary>The screen as it was, and the same with the blurs applied (what's shown and what's taken).</summary>
+    readonly Shot desk;
+    Shot view;
+    readonly RECT mon;
+    readonly float k;
+    readonly List<RECT> windows;
+    readonly Action<Result> done;
+    readonly RegionEditor ed;
+    readonly Annotations marks = new();
+    nint hwnd;
+    Surface surface;
+    readonly Canvas canvas = new();
+    ID2D1Bitmap1 picture;
+    int pictureGen = -1;
+    bool pictureStale;
+    bool closed;
+    int cells = 15;
+    readonly List<(Box box, string id, string tip, Action act)> buttons = new();
+    string hoverButton;
+
+    CaptureOverlay(Kind k, Monitor m, Shot desk, List<RECT> windows, Action<Result> done)
+    {
+        kind = k; mon = m.Bounds; this.k = Math.Max(1, m.Dpi / 96f); this.desk = desk; view = desk; this.windows = windows; this.done = done;
+        marks.Scale = this.k;
+        ed = new RegionEditor(mon, new[] { mon }, Target);
+    }
+
+    /// <summary>
+    /// Freezes the screen the pointer is on and shows the overlay over it. <paramref name="done"/> gets the result,
+    /// or null when cancelled.
+    /// </summary>
+    public static bool Start(Kind k, IReadOnlyList<Monitor> monitors, Action<Result> done)
+    {
+        if (current != null) return false;
+        Win32.GetCursorPos(out var at);
+        var m = monitors.FirstOrDefault(x => In(x.Bounds, at)) ?? monitors.FirstOrDefault();
+        if (m == null) return false;
+        var desk = ScreenGrab.Area(m.Bounds);
+        if (desk == null) return false;
+        var wins = k == Kind.Color ? new List<RECT>() : ScreenGrab.Windows().Where(w => Overlaps(w, m.Bounds)).ToList();
+        var o = new CaptureOverlay(k, m, desk, wins, done);
+        current = o;
+        try { o.Open(at); }
+        catch (Exception ex) { Log.E("capture", "overlay failed", ex); o.Close(); return false; }
+        if (o.hwnd == 0) { o.Close(); return false; }
+        Log.I("capture", $"{k} overlay on a {m.Bounds.Width}x{m.Bounds.Height} screen at {m.Dpi} dpi");
+        return true;
+    }
+
+    static bool Overlaps(RECT a, RECT b) => a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top;
+    static bool In(RECT r, POINT p) => p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
+
+    void Open(POINT at)
+    {
+        nint inst = Win32.GetModuleHandleW(null);
+        if (!registered)
+            fixed (char* name = "Isola.Capture")
+            {
+                var wc = new WNDCLASSEXW { cbSize = (uint)sizeof(WNDCLASSEXW), style = 0x0008 /*CS_DBLCLKS*/, lpfnWndProc = &Proc, hInstance = inst, lpszClassName = name, hCursor = Win32.LoadCursorW(0, IDC_CROSS) };
+                Win32.RegisterClassExW(&wc);
+                registered = true;
+            }
+        ed.MoveTo(at);
+        hwnd = Win32.CreateWindowExW(Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOREDIRECTIONBITMAP, "Isola.Capture", "Isola capture",
+            Win32.WS_POPUP, mon.Left, mon.Top, mon.Width, mon.Height, 0, 0, inst, 0);
+        if (hwnd == 0) return;
+        surface = new Surface(hwnd, mon.Width, mon.Height) { Dpi = 96 };
+        Draw();   // drawn before it shows: the frozen screen appears in place of the live one, nothing flashes
+        Win32.ShowWindow(hwnd, 5 /*SW_SHOW*/);
+        Win32.SetForegroundWindow(hwnd);
+        // the pointer stays on this screen until the capture is done, as in ShareX
+        var clip = mon;
+        ClipCursor(&clip);
+    }
+    static bool registered;
+    const int IDC_CROSS = 32515, IDC_SIZEALL = 32646, IDC_SIZENWSE = 32642, IDC_SIZENESW = 32643, IDC_SIZEWE = 32644, IDC_SIZENS = 32645;
+
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool ClipCursor(RECT* r);
+
+    /// <summary>What a click takes: the window under the pointer, or the whole screen over the desktop.</summary>
+    RECT Target(POINT p)
+    {
+        foreach (var w in windows) if (In(w, p)) return w;
+        return mon;
+    }
+
+    void Close()
+    {
+        if (closed) return;
+        closed = true;
+        current = null;
+        ClipCursor(null);   // whatever ended it, the pointer is free again
+        Win32.ReleaseCapture();
+        picture?.Dispose();
+        surface?.Dispose();
+        if (hwnd != 0) Win32.DestroyWindow(hwnd);
+    }
+
+    void Finish(Result r)
+    {
+        Close();
+        Log.I("capture", r == null ? $"{kind} cancelled" : r.Shot != null ? $"{kind}: {r.Shot.W}x{r.Shot.H} at ({r.Shot.X},{r.Shot.Y}), {marks.Marks.Count} drawing(s)" : $"color #{r.Color.r:X2}{r.Color.g:X2}{r.Color.b:X2}");
+        Ui.Post(() => done(r));
+    }
+
+    /// <summary>After any input: done, cancelled, or drawn again.</summary>
+    void Settle()
+    {
+        if (closed) return;
+        if (ed.WarpTo is POINT w) Win32.SetCursorPos(w.X, w.Y);
+        switch (ed.Result)
+        {
+            case RegionEditor.Outcome.Cancel: Finish(null); return;
+            case RegionEditor.Outcome.Capture:
+                marks.CommitText();
+                var c = ed.Captured;
+                Shot s = null;
+                try { s = Compose(view, c, kind == Kind.Screenshot ? marks : null); }
+                catch (Exception ex) { Log.E("capture", "drawing the marks into the picture failed", ex); s = view.Crop(c.Left, c.Top, c.Width, c.Height); }
+                Finish(s == null ? null : new Result { Kind = kind, Shot = s });
+                return;
+        }
+        Draw();
+    }
+
+    /// <summary>
+    /// The part of the picture that's taken, with what was drawn on it painted in, at full resolution. Blurs are
+    /// already in <paramref name="src"/>; the rest is drawn with Direct2D into a copy and read back.
+    /// </summary>
+    internal static Shot Compose(Shot src, RECT area, Annotations a)
+    {
+        var crop = src.Crop(area.Left, area.Top, area.Width, area.Height);
+        if (crop == null || a == null || !a.Marks.Any(m => m.Kind != Tool.Blur)) return crop;
+        var pf = new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied);
+        using var ctx = Gfx.D2DDevice.CreateDeviceContext(DeviceContextOptions.None);
+        ctx.UnitMode = UnitMode.Pixels;
+        ctx.TextAntialiasMode = Vortice.Direct2D1.TextAntialiasMode.Grayscale;
+        using var target = ctx.CreateBitmap(new SizeI(crop.W, crop.H), IntPtr.Zero, 0, new BitmapProperties1(pf, 96, 96, BitmapOptions.Target));
+        ID2D1Bitmap1 img;
+        fixed (byte* px = crop.Bgra) img = ctx.CreateBitmap(new SizeI(crop.W, crop.H), (nint)px, (uint)(crop.W * 4), new BitmapProperties1(pf, 96, 96));
+        using (img)
+        {
+            ctx.Target = target;
+            ctx.BeginDraw();
+            ctx.DrawBitmap(img, 1, Vortice.Direct2D1.BitmapInterpolationMode.NearestNeighbor);
+            ctx.Transform = Matrix3x2.CreateTranslation(-crop.X, -crop.Y);
+            PaintMarks(ctx, a, false);
+            ctx.Transform = Matrix3x2.Identity;
+            ctx.EndDraw();
+            ctx.Target = null;
+        }
+        using var cpu = ctx.CreateBitmap(new SizeI(crop.W, crop.H), IntPtr.Zero, 0, new BitmapProperties1(pf, 96, 96, BitmapOptions.CannotDraw | BitmapOptions.CpuRead));
+        cpu.CopyFromBitmap(target);
+        var map = cpu.Map(MapOptions.Read);
+        var o = new byte[crop.W * crop.H * 4];
+        try
+        {
+            for (int y = 0; y < crop.H; y++)
+                new ReadOnlySpan<byte>((byte*)map.Bits + y * map.Pitch, crop.W * 4).CopyTo(o.AsSpan(y * crop.W * 4));
+        }
+        finally { cpu.Unmap(); }
+        for (int i = 3; i < o.Length; i += 4) o[i] = 255;
+        return new Shot(crop.X, crop.Y, crop.W, crop.H, o);
+    }
+
+    /// <summary>The screen with every blur applied: what the overlay shows and what's taken.</summary>
+    void Reblur()
+    {
+        var blurs = marks.Marks.Where(m => m.Kind == Tool.Blur && m != marks.Drawing).ToList();
+        if (blurs.Count == 0) view = desk;
+        else
+        {
+            var px = (byte[])desk.Bgra.Clone();
+            foreach (var b in blurs) Annotations.Pixelate(px, desk.W, desk.H, desk.X, desk.Y, Annotations.PatchOf(b), (int)b.Size);
+            view = new Shot(desk.X, desk.Y, desk.W, desk.H, px);
+        }
+        pictureStale = true;
+    }
+
+    // ---- drawing the marks: the same code for the overlay and for the picture taken ---------------------------
+
+    static ID2D1StrokeStyle round, dashes;
+
+    static void PaintMarks(ID2D1DeviceContext ctx, Annotations a, bool editing)
+    {
+        round ??= Gfx.D2DFactory.CreateStrokeStyle(new StrokeStyleProperties { StartCap = CapStyle.Round, EndCap = CapStyle.Round, LineJoin = LineJoin.Round, DashCap = CapStyle.Round });
+        foreach (var m in a.Marks)
+        {
+            if (m.Kind == Tool.Blur)
+            {
+                // one being dragged out: its patch, until it's let go and blurred
+                if (editing && m == a.Drawing)
+                {
+                    var s = m.Span;
+                    using var fill = ctx.CreateSolidColorBrush(new Color4(1, 1, 1, 0.18f));
+                    ctx.FillRectangle(new Box(s.X, s.Y, s.Width, s.Height).Raw, fill);
+                    using var edge = ctx.CreateSolidColorBrush(new Color4(1, 1, 1, 0.8f));
+                    ctx.DrawRectangle(new Box(s.X + 0.5f, s.Y + 0.5f, s.Width - 1, s.Height - 1).Raw, edge, 1);
+                }
+                continue;
+            }
+            using var brush = ctx.CreateSolidColorBrush(m.Color);
+            float w = m.Size;
+            switch (m.Kind)
+            {
+                case Tool.Pen:
+                {
+                    if (m.Points.Count == 1) { ctx.FillEllipse(new Ellipse(m.A, w / 2, w / 2), brush); break; }
+                    using var g = Gfx.D2DFactory.CreatePathGeometry();
+                    using (var sink = g.Open())
+                    {
+                        sink.BeginFigure(m.Points[0], FigureBegin.Hollow);
+                        for (int i = 1; i < m.Points.Count; i++) sink.AddLine(m.Points[i]);
+                        sink.EndFigure(FigureEnd.Open);
+                        sink.Close();
+                    }
+                    ctx.DrawGeometry(g, brush, w, round);
+                    break;
+                }
+                case Tool.Arrow:
+                {
+                    var d = m.B - m.A;
+                    float len = d.Length();
+                    if (len < 0.5f) break;
+                    var u = d / len;
+                    var n = new Vector2(-u.Y, u.X);
+                    float head = Math.Min(w * 4.5f, len * 0.6f), half = head * 0.55f;
+                    var baseP = m.B - u * head;
+                    ctx.DrawLine(m.A, m.B - u * head * 0.6f, brush, w, round);
+                    using var g = Gfx.D2DFactory.CreatePathGeometry();
+                    using (var sink = g.Open())
+                    {
+                        sink.BeginFigure(m.B, FigureBegin.Filled);
+                        sink.AddLine(baseP + n * half);
+                        sink.AddLine(baseP - n * half);
+                        sink.EndFigure(FigureEnd.Closed);
+                        sink.Close();
+                    }
+                    ctx.FillGeometry(g, brush);
+                    ctx.DrawGeometry(g, brush, Math.Max(1, w / 3), round);   // a rounded tip, not a needle
+                    break;
+                }
+                case Tool.Rect:
+                {
+                    var s = m.Span;
+                    ctx.DrawRoundedRectangle(new RoundedRectangle(new Box(s.X, s.Y, s.Width, s.Height).Raw, w / 2, w / 2), brush, w);
+                    break;
+                }
+                case Tool.Ellipse:
+                {
+                    var s = m.Span;
+                    ctx.DrawEllipse(new Ellipse(new Vector2(s.X + s.Width / 2, s.Y + s.Height / 2), s.Width / 2, s.Height / 2), brush, w);
+                    break;
+                }
+                case Tool.Text:
+                {
+                    using var fmt = Gfx.DWrite.CreateTextFormat("Segoe UI", null, FontWeight.SemiBold, Vortice.DirectWrite.FontStyle.Normal, FontStretch.Normal, m.Size);
+                    using var layout = Gfx.DWrite.CreateTextLayout(m.Text.Length > 0 ? m.Text : " ", fmt, 4000, 4000);
+                    var mt = layout.Metrics;
+                    m.TextWidth = m.Text.Length > 0 ? mt.WidthIncludingTrailingWhitespace : 0;
+                    m.TextHeight = mt.Height;
+                    // a soft edge in the opposite tone, so the text reads on any picture
+                    float lum = 0.2126f * m.Color.R + 0.7152f * m.Color.G + 0.0722f * m.Color.B;
+                    using var shade = ctx.CreateSolidColorBrush(lum > 0.5f ? new Color4(0, 0, 0, 0.55f) : new Color4(1, 1, 1, 0.55f));
+                    float o = Math.Max(1, m.Size / 18);
+                    ctx.DrawTextLayout(m.A + new Vector2(o, o), layout, shade);
+                    ctx.DrawTextLayout(m.A, layout, brush);
+                    if (editing && m == a.Typing)
+                    {
+                        // where typing goes: a caret after the text, in a dashed frame
+                        dashes ??= Gfx.D2DFactory.CreateStrokeStyle(new StrokeStyleProperties { DashStyle = DashStyle.Dash });
+                        using var white = ctx.CreateSolidColorBrush(new Color4(1, 1, 1, 0.9f));
+                        float cx = m.A.X + m.TextWidth + 2;
+                        var lines = m.Text.Split('\n');
+                        float lineH = mt.Height / Math.Max(1, lines.Length);
+                        if (lines.Length > 1)
+                        {
+                            using var last = Gfx.DWrite.CreateTextLayout(lines[^1].Length > 0 ? lines[^1] : " ", fmt, 4000, 4000);
+                            cx = m.A.X + (lines[^1].Length > 0 ? last.Metrics.WidthIncludingTrailingWhitespace : 0) + 2;
+                        }
+                        float cy = m.A.Y + lineH * (lines.Length - 1);
+                        ctx.DrawLine(new Vector2(cx, cy + lineH * 0.15f), new Vector2(cx, cy + lineH * 0.85f), brush, Math.Max(1.5f, m.Size / 14));
+                        var fb = new Box(m.A.X - 6, m.A.Y - 4, Math.Max(m.Size, m.TextWidth) + 14, mt.Height + 8);
+                        ctx.DrawRectangle(fb.Raw, white, 1, dashes);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    // ---- the overlay -----------------------------------------------------------------------------------------
+
+    static readonly Color4 Accent = Col.Hex(0x0a84ff);
+
+    void Draw()
+    {
+        if (closed || surface == null) return;
+        var ctx = surface.Begin();
+        try { Render(ctx); }
+        finally { surface.End(); }
+    }
+
+    /// <summary>The overlay drawn into any target the size of the screen (its window, or a test's bitmap).</summary>
+    internal void Render(ID2D1DeviceContext ctx)
+    {
+        var c = canvas;
+        c.Begin(ctx);
+        try
+        {
+            if (picture == null || pictureGen != Gfx.Generation || pictureStale)
+            {
+                picture?.Dispose();
+                var props = new BitmapProperties1(new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied));
+                fixed (byte* px = view.Bgra) picture = ctx.CreateBitmap(new SizeI(view.W, view.H), (nint)px, (uint)(view.W * 4), props);
+                pictureGen = Gfx.Generation; pictureStale = false;
+                dashes ??= Gfx.D2DFactory.CreateStrokeStyle(new StrokeStyleProperties { DashStyle = DashStyle.Dash });
+            }
+            ctx.DrawBitmap(picture, 1, Vortice.Direct2D1.BitmapInterpolationMode.NearestNeighbor);
+            float ox = mon.Left, oy = mon.Top;
+            var full = new Box(0, 0, mon.Width, mon.Height);
+            Box Local(RECT r) => new(r.Left - ox, r.Top - oy, r.Width, r.Height);
+            var cur = ed.Cursor;
+
+            if (kind == Kind.Screenshot && marks.Marks.Count > 0)
+            {
+                var t = ctx.Transform;
+                ctx.Transform = Matrix3x2.CreateTranslation(-ox, -oy) * t;
+                PaintMarks(ctx, marks, true);
+                ctx.Transform = t;
+            }
+
+            if (kind != Kind.Color)
+            {
+                var hr = ed.Highlight;
+                var h = Local(hr);
+                // the rest of the screen dimmed, the part to be taken left as it is
+                var dim = Col.Black.A(0.42f);
+                c.Fill(new Box(0, 0, full.W, Math.Max(0, h.Y)), dim);
+                c.Fill(new Box(0, h.Bottom, full.W, Math.Max(0, full.H - h.Bottom)), dim);
+                c.Fill(new Box(0, h.Y, Math.Max(0, h.X), h.H), dim);
+                c.Fill(new Box(h.Right, h.Y, Math.Max(0, full.W - h.Right), h.H), dim);
+                if (ed.HighlightIsRegion)
+                {
+                    // a region: ShareX's dashed outline (white under black dashes reads on any picture), with handles to resize it
+                    var e = new Box(h.X + 0.5f, h.Y + 0.5f, h.W - 1, h.H - 1);
+                    void Edge(float x0, float y0, float x1, float y1) { c.Line(x0, y0, x1, y1, Col.White, 1); c.Line(x0, y0, x1, y1, Col.Black, 1, dashes); }
+                    Edge(e.X, e.Y, e.Right, e.Y); Edge(e.Right, e.Y, e.Right, e.Bottom); Edge(e.Right, e.Bottom, e.X, e.Bottom); Edge(e.X, e.Bottom, e.X, e.Y);
+                    if (!ed.Creating && !marks.Draws && h.W >= 12 && h.H >= 12)
+                        foreach (var (hx, hy) in new[] { (e.X, e.Y), (e.CX, e.Y), (e.Right, e.Y), (e.Right, e.CY), (e.Right, e.Bottom), (e.CX, e.Bottom), (e.X, e.Bottom), (e.X, e.CY) })
+                        {
+                            var hb = Box.Centered(hx, hy, 7 * k, 7 * k);
+                            c.Fill(hb, Col.White, 1.5f * k);
+                            c.Stroke(hb, Col.Black.A(0.6f), 1.5f * k, 1);
+                        }
+                    Info(c, full, k, h, $"X: {hr.Left - mon.Left}  Y: {hr.Top - mon.Top}  W: {hr.Width}  H: {hr.Height}");
+                }
+                else
+                {
+                    // nothing drawn yet: what a click would take
+                    c.Stroke(h.Inset(-1), Col.Black.A(0.35f), 0, 1);
+                    c.Stroke(h, Accent, 0, 2);
+                    Info(c, full, k, h, $"{hr.Width} × {hr.Height}");
+                }
+            }
+
+            buttons.Clear();
+            if (kind == Kind.Screenshot) Toolbar(c, full);
+            float cx = cur.X - ox + 0.5f, cy = cur.Y - oy + 0.5f;
+            bool onBar = hoverButton != null;
+            if (kind != Kind.Color && ed.Region == null && !ed.Dragging && !marks.Draws && !onBar)
+            {
+                c.Line(0, cy, full.W, cy, Col.White.A(0.22f));
+                c.Line(cx, 0, cx, full.H, Col.White.A(0.22f));
+            }
+            Hint(c, full, cx, cy);
+            if (!onBar && marks.Drawing == null && marks.Typing == null) Loupe(c, full, cx, cy);
+        }
+        catch (Exception ex) { Log.E("capture", "draw failed", ex); }
+    }
+
+    // ---- for tests: the overlay without its window, driven directly --------------------------------------------
+
+    internal static CaptureOverlay ForTest(Kind k, Monitor m, Shot desk, List<RECT> windows) => new(k, m, desk, windows, _ => { });
+    internal RegionEditor Editor => ed;
+    internal Annotations Marks => marks;
+    internal Shot View => view;
+    internal void Blurred() => Reblur();
+    internal Shot Taken() => Compose(view, ed.Captured, kind == Kind.Screenshot ? marks : null);
+
+    /// <summary>A label just above an outline (below it when there's no room), the way ShareX shows a region's position and size.</summary>
+    static void Info(Canvas c, Box full, float k, Box h, string text)
+    {
+        if (h.Right < 0 || h.X > full.W || h.Bottom < 0 || h.Y > full.H) return;
+        var (tw, _) = c.Measure(text, 11.5f * k, FontWeight.SemiBold);
+        float lh = 22 * k, ly = h.Y - lh - 5 * k;
+        if (ly < 0) ly = h.Bottom + 5 * k;
+        if (ly + lh > full.H) ly = Math.Max(0, h.Y) + 5 * k;
+        var lb = new Box(Math.Clamp(h.X, 0, Math.Max(0, full.W - tw - 16 * k)), ly, tw + 16 * k, lh);
+        c.Fill(lb, Col.Black.A(0.75f), 5 * k);
+        c.Text(text, lb, 11.5f * k, Col.White, FontWeight.SemiBold, HAlign.Center);
+    }
+
+    static readonly (Tool tool, string name, string key)[] Tools =
+    {
+        (Tool.Region, "Select an area", "S"), (Tool.Pen, "Pen", "P"), (Tool.Arrow, "Arrow", "A"), (Tool.Rect, "Box", "R"),
+        (Tool.Ellipse, "Ellipse", "E"), (Tool.Text, "Text", "T"), (Tool.Blur, "Blur", "B"),
+    };
+
+    /// <summary>ShareX's tools, along the top of the screen: what to draw with, in what color, undo, and take or cancel.</summary>
+    void Toolbar(Canvas c, Box full)
+    {
+        float bs = 34 * k, gap = 2 * k, pad = 5 * k, dot = 22 * k, sep = 13 * k;
+        int nt = Tools.Length, nc = Annotations.Palette.Length;
+        float w = pad * 2 + nt * bs + (nt - 1) * gap + sep + nc * (dot + 6 * k) + sep + 3 * bs + 2 * gap;
+        var bar = Box.Centered(full.W / 2, 14 * k + (bs + 2 * pad) / 2, w, bs + 2 * pad);
+        float r = bar.H / 2;
+        c.Fill(bar, Col.Gray(0.13f, 0.94f), r);
+        c.Stroke(bar, Col.White.A(0.12f), r, 1);
+        float x = bar.X + pad, y = bar.Y + pad;
+        float ir = r - pad;   // concentric: the buttons' corners follow the bar's
+        foreach (var (tool, name, key) in Tools)
+        {
+            var b = new Box(x, y, bs, bs);
+            var t = tool;
+            bool on = marks.Current == t;
+            Button(c, b, "tool:" + t, $"{name} ({key})", () => Pick(t), on, ir);
+            ToolIcon(c, t, b, on ? Col.White : Col.White.A(0.85f));
+            x += bs + gap;
+        }
+        x += sep - gap;
+        c.Fill(new Box(x - sep / 2, y + 7 * k, 1, bs - 14 * k), Col.White.A(0.14f));
+        for (int i = 0; i < nc; i++)
+        {
+            var col = Annotations.Palette[i];
+            var b = new Box(x, y, dot + 6 * k, bs);
+            var cc = col;
+            buttons.Add((b, "color:" + i, "Color", () => { marks.Color = cc; if (marks.Typing != null) marks.Typing.Color = cc; }));
+            bool on = ColorEq(marks.Color, col);
+            float d = hoverButton == "color:" + i ? dot + 2 * k : dot;
+            if (on) c.Ring(b.CX, b.CY, dot / 2 + 3 * k, Col.White, 2 * k);
+            c.Fill(Box.Centered(b.CX, b.CY, d - 4 * k, d - 4 * k), col, (d - 4 * k) / 2);
+            c.Stroke(Box.Centered(b.CX, b.CY, d - 4 * k, d - 4 * k), Col.White.A(0.25f), (d - 4 * k) / 2, 1);
+            x += dot + 6 * k;
+        }
+        x += sep;
+        c.Fill(new Box(x - sep / 2, y + 7 * k, 1, bs - 14 * k), Col.White.A(0.14f));
+        var ub = new Box(x, y, bs, bs);
+        Button(c, ub, "undo", "Undo (Ctrl+Z)", () => marks.Undo(), false, ir, marks.Marks.Count > 0);
+        c.Icon('', ub.CX, ub.CY, 15 * k, Col.White.A(marks.Marks.Count > 0 ? 0.9f : 0.35f));
+        x += bs + gap;
+        var tb = new Box(x, y, bs, bs);
+        Button(c, tb, "take", ed.Region != null ? "Capture the area (Enter)" : "Capture the whole screen (Enter)", Take, false, ir);
+        c.Icon('', tb.CX, tb.CY, 15 * k, Col.Hex(0x34c759));
+        x += bs + gap;
+        var xb = new Box(x, y, bs, bs);
+        Button(c, xb, "close", "Cancel (Esc)", () => Finish(null), false, ir);
+        c.Icon('', xb.CX, xb.CY, 14 * k, Col.White.A(0.9f));
+    }
+
+    static bool ColorEq(Color4 a, Color4 b) => Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) < 0.01f;
+
+    void Button(Canvas c, Box b, string id, string tip, Action act, bool on, float radius, bool enabled = true)
+    {
+        if (enabled) buttons.Add((b, id, tip, act));
+        if (on) c.Fill(b, Accent.A(0.9f), radius);
+        else if (hoverButton == id && enabled) c.Fill(b, Col.White.A(0.1f), radius);
+    }
+
+    /// <summary>Each tool's icon, drawn at the stroke weight of the hint's text.</summary>
+    void ToolIcon(Canvas c, Tool t, Box b, Color4 col)
+    {
+        float s = 7 * k, sw = 1.6f * k, cx = b.CX, cy = b.CY;
+        switch (t)
+        {
+            case Tool.Region:
+                foreach (var (dx, dy) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) })
+                {
+                    float px = cx + dx * s, py = cy + dy * s;
+                    c.Line(px, py, px - dx * s * 0.6f, py, col, sw);
+                    c.Line(px, py, px, py - dy * s * 0.6f, col, sw);
+                }
+                break;
+            case Tool.Pen:
+                c.Line(cx - s, cy + s, cx + s * 0.7f, cy - s * 0.7f, col, sw * 1.2f);
+                c.Line(cx - s, cy + s, cx - s * 0.6f, cy + s * 0.2f, col, sw);
+                c.Line(cx - s, cy + s, cx - s * 0.2f, cy + s * 0.6f, col, sw);
+                break;
+            case Tool.Arrow:
+                c.Line(cx - s, cy + s, cx + s, cy - s, col, sw);
+                c.Line(cx + s, cy - s, cx + s * 0.1f, cy - s, col, sw);
+                c.Line(cx + s, cy - s, cx + s, cy - s * 0.1f, col, sw);
+                break;
+            case Tool.Rect: c.Stroke(Box.Centered(cx, cy, 2 * s, 1.6f * s), col, 2 * k, sw); break;
+            case Tool.Ellipse: c.Ring(cx, cy, s, col, sw); break;
+            case Tool.Text: c.Text("T", Box.Centered(cx, cy, 2 * s, 2.4f * s), 16 * k, col, FontWeight.SemiBold, HAlign.Center); break;
+            case Tool.Blur:
+                float q = 2 * s / 3;
+                for (int j = 0; j < 3; j++)
+                    for (int i = 0; i < 3; i++)
+                        if ((i + j) % 2 == 0) c.Fill(new Box(cx - s + i * q, cy - s + j * q, q, q), col.A(col.A * ((i + j) == 2 ? 1 : 0.55f)), 1);
+                break;
+        }
+    }
+
+    void Pick(Tool t)
+    {
+        marks.CommitText();
+        marks.Current = t;
+    }
+
+    /// <summary>The toolbar's check: the region, or the whole screen when there's none.</summary>
+    void Take()
+    {
+        marks.CommitText();
+        ed.Key(0x0D, false, false, false);
+        if (ed.Result == RegionEditor.Outcome.Capture && ed.Region == null) ed.Key(0x20, false, false, false);
+    }
+
+    void Hint(Canvas c, Box full, float cx, float cy)
+    {
+        string text = hoverButton != null ? buttons.FirstOrDefault(b => b.id == hoverButton).tip ?? "" : kind switch
+        {
+            Kind.Color => "Click to copy a color   ·   Arrow keys move a pixel   ·   Esc to cancel",
+            Kind.Text when ed.Region != null => "Double-click the area to copy its text   ·   Right-click it to clear   ·   Esc to cancel",
+            Kind.Text => "Drag over the text   ·   Click a window   ·   Esc to cancel",
+            _ when marks.Typing != null => "Type the text   ·   Enter to finish   ·   Shift+Enter for a new line",
+            _ when marks.Draws => "Draw on the picture   ·   Right-click a drawing to remove it   ·   Ctrl+Z to undo   ·   Double-click the area to capture",
+            _ when ed.Region != null => "Double-click the area to capture it   ·   Drag to move or resize   ·   Right-click to clear",
+            _ => "Drag an area   ·   Click a window   ·   Space for the whole screen   ·   Esc to cancel",
+        };
+        if (text.Length == 0) return;
+        var (tw, _) = c.Measure(text, 12.5f * k, FontWeight.Medium);
+        // a screenshot's hint sits at the bottom, under the toolbar's way; the others at the top
+        bool top = kind != Kind.Screenshot;
+        var b = Box.Centered(full.W / 2, top ? 34 * k : full.H - 40 * k, tw + 32 * k, 34 * k);
+        // out of the pointer's way
+        if (Math.Abs(cy - b.CY) < b.H / 2 + 70 * k && Math.Abs(cx - b.CX) < b.W / 2 + 70 * k)
+            b = Box.Centered(full.W / 2, top ? full.H - 54 * k : (kind == Kind.Screenshot ? 92 * k : 34 * k), b.W, b.H);
+        c.Fill(b, Col.Gray(0.12f, 0.88f), b.H / 2);
+        c.Stroke(b, Col.White.A(0.12f), b.H / 2, 1);
+        c.Text(text, b, 12.5f * k, Col.White.A(0.92f), FontWeight.Medium, HAlign.Center);
+    }
+
+    /// <summary>A magnified circle of the pixels around the pointer, the one under it outlined, with where it is (or its color).</summary>
+    void Loupe(Canvas c, Box full, float cx, float cy)
+    {
+        var cur = ed.Cursor;
+        var src = kind == Kind.Color ? desk : view;
+        float cell = MathF.Round(150 * k / cells), d = cell * cells, r = d / 2;
+        float lx = cx + 28 * k + r, ly = cy + 28 * k + r;
+        if (lx + r > full.W - 4) lx = cx - 28 * k - r;
+        if (ly + r + 34 * k > full.H - 4) ly = cy - 28 * k - r - 34 * k;
+        var box = Box.Centered(lx, ly, d, d);
+        using (var g = Gfx.D2DFactory.CreateEllipseGeometry(new Ellipse(new Vector2(lx, ly), r, r)))
+        {
+            c.Push(g);
+            for (int j = 0; j < cells; j++)
+                for (int i = 0; i < cells; i++)
+                {
+                    var (pr, pg, pb) = src.At(cur.X + i - cells / 2, cur.Y + j - cells / 2);
+                    c.Fill(new Box(box.X + i * cell, box.Y + j * cell, cell, cell), new Color4(pr / 255f, pg / 255f, pb / 255f, 1));
+                }
+            for (int i = 1; i < cells; i++)
+            {
+                c.Line(box.X + i * cell, box.Y, box.X + i * cell, box.Bottom, Col.Black.A(0.12f));
+                c.Line(box.X, box.Y + i * cell, box.Right, box.Y + i * cell, Col.Black.A(0.12f));
+            }
+            var mid = new Box(box.X + cells / 2 * cell, box.Y + cells / 2 * cell, cell, cell);
+            c.Stroke(mid.Inset(-1), Col.Black.A(0.8f), 0, 1);
+            c.Stroke(mid, Col.White, 0, 1.5f);
+            c.Pop();
+        }
+        c.Ring(lx, ly, r, Col.Black.A(0.35f), 3 * k);
+        c.Ring(lx, ly, r, Col.White.A(0.95f), 1.5f * k);
+
+        var (cr, cg, cb) = src.At(cur.X, cur.Y);
+        string label = kind == Kind.Color ? $"#{cr:X2}{cg:X2}{cb:X2}" : $"X: {cur.X - mon.Left}  Y: {cur.Y - mon.Top}";
+        var (tw, _) = c.Measure(label, 12 * k, FontWeight.SemiBold);
+        float sw = kind == Kind.Color ? 18 * k : 0;
+        var lb = Box.Centered(lx, ly + r + 18 * k, tw + 20 * k + sw, 24 * k);
+        c.Fill(lb, Col.Black.A(0.78f), 12 * k);
+        if (kind == Kind.Color)
+        {
+            var sb = Box.Centered(lb.X + 15 * k, lb.CY, 12 * k, 12 * k);
+            c.Fill(sb, new Color4(cr / 255f, cg / 255f, cb / 255f, 1), 3 * k);
+            c.Stroke(sb, Col.White.A(0.35f), 3 * k, 1);
+        }
+        c.Text(label, new Box(lb.X + sw, lb.Y, lb.W - sw, lb.H), 12 * k, Col.White, FontWeight.SemiBold, HAlign.Center);
+    }
+
+    // ---- input -----------------------------------------------------------------------------------------------
+
+    [UnmanagedCallersOnly]
+    static nint Proc(nint h, uint m, nint w, nint l)
+    {
+        try { if (current is { } o && o.hwnd == h && o.Handle(m, w) is nint r) return r; }
+        catch (Exception ex) { Log.E("capture", $"message 0x{m:X}", ex); current?.Finish(null); }
+        return Win32.DefWindowProcW(h, m, w, l);
+    }
+
+    static bool Held(int vk) => (Win32.GetKeyState(vk) & 0x8000) != 0;
+
+    static POINT Pointer() { Win32.GetCursorPos(out var p); return p; }
+
+    static Vector2 V(POINT p) => new(p.X, p.Y);
+
+    string ButtonAt(POINT p)
+    {
+        float x = p.X - mon.Left, y = p.Y - mon.Top;
+        foreach (var b in buttons) if (x >= b.box.X && x < b.box.Right && y >= b.box.Y && y < b.box.Bottom) return b.id;
+        return null;
+    }
+
+    nint? Handle(uint m, nint w)
+    {
+        if (closed) return null;
+        switch (m)
+        {
+            case Win32.WM_SETCURSOR:
+            {
+                int id;
+                if (hoverButton != null) id = Win32.IDC_HAND;
+                else if (kind == Kind.Screenshot && marks.Current == Tool.Text) id = Win32.IDC_IBEAM;
+                else if (kind == Kind.Color || marks.Draws || ed.Creating) id = IDC_CROSS;
+                else id = ed.EdgesAt(ed.Cursor) switch
+                {
+                    0 => IDC_SIZEALL,
+                    RegionEditor.L | RegionEditor.T or RegionEditor.R | RegionEditor.B => IDC_SIZENWSE,
+                    RegionEditor.R | RegionEditor.T or RegionEditor.L | RegionEditor.B => IDC_SIZENESW,
+                    RegionEditor.L or RegionEditor.R => IDC_SIZEWE,
+                    RegionEditor.T or RegionEditor.B => IDC_SIZENS,
+                    _ => IDC_CROSS,
+                };
+                Win32.SetCursor(Win32.LoadCursorW(0, id));
+                return 1;
+            }
+            case Win32.WM_MOUSEMOVE:
+            {
+                var p = Pointer();
+                if (p.X == ed.Cursor.X && p.Y == ed.Cursor.Y) return 0;
+                bool shift = Held(0x10);
+                ed.MoveTo(p, shift);
+                if (marks.Drawing != null) marks.Move(V(ed.Cursor), shift);
+                hoverButton = marks.Drawing == null && !ed.Dragging ? ButtonAt(ed.Cursor) : null;
+                Settle();
+                return 0;
+            }
+            case Win32.WM_LBUTTONDOWN:
+            {
+                var p = Pointer();
+                if (kind == Kind.Color) { ed.MoveTo(p); Finish(new Result { Kind = kind, Color = desk.At(ed.Cursor.X, ed.Cursor.Y) }); return 0; }
+                if (ButtonAt(p) is string id) { buttons.First(b => b.id == id).act(); Settle(); return 0; }
+                Win32.SetCapture(hwnd);
+                if (kind == Kind.Screenshot && marks.Draws) { ed.MoveTo(p); marks.Down(V(ed.Cursor)); }
+                else ed.Down(p);
+                Settle();
+                return 0;
+            }
+            case Win32.WM_LBUTTONUP:
+                Win32.ReleaseCapture();
+                if (kind == Kind.Color) return 0;
+                if (marks.Drawing != null)
+                {
+                    bool blur = marks.Drawing.Kind == Tool.Blur;
+                    marks.Up();
+                    if (blur) Reblur();
+                }
+                else if (!marks.Draws || kind != Kind.Screenshot) ed.Up(Pointer());
+                Settle();
+                return 0;
+            case Win32.WM_LBUTTONDBLCLK:
+                if (kind == Kind.Color || ButtonAt(Pointer()) != null) return 0;
+                marks.CommitText();
+                ed.DoubleClick(Pointer());
+                Settle();
+                return 0;
+            case Win32.WM_RBUTTONDOWN:
+            {
+                Win32.ReleaseCapture();
+                if (kind == Kind.Color) { Finish(null); return 0; }
+                var p = Pointer();
+                ed.MoveTo(p);
+                // ShareX: a right-click on a drawing removes it; on the region clears it; anywhere else closes
+                if (marks.Typing != null) { marks.Remove(marks.Typing); marks.CommitText(); Settle(); return 0; }
+                if (marks.Drawing != null) { marks.Remove(marks.Drawing); marks.Up(); Settle(); return 0; }
+                if (kind == Kind.Screenshot && marks.At(V(ed.Cursor)) is { } hit)
+                {
+                    bool blur = hit.Kind == Tool.Blur;
+                    marks.Remove(hit);
+                    if (blur) Reblur();
+                    Settle();
+                    return 0;
+                }
+                ed.RightDown(p);
+                Settle();
+                return 0;
+            }
+            case Win32.WM_MOUSEWHEEL:
+                // the magnifier's size, as in ShareX: wheel up shows fewer pixels, bigger
+                cells = Math.Clamp(cells + ((short)((long)w >> 16) > 0 ? -2 : 2), 7, 31);
+                Settle();
+                return 0;
+            case Win32.WM_CHAR:
+                if (marks.Typing != null) { marks.Char((char)w, Held(0x10)); Settle(); }
+                return 0;
+            case Win32.WM_KEYDOWN:
+            case Win32.WM_SYSKEYDOWN:
+            {
+                int vk = (int)w;
+                if (kind == Kind.Color)
+                {
+                    if (vk == 0x1B) { Finish(null); return 0; }
+                    if (vk == 0x0D) { Finish(new Result { Kind = kind, Color = desk.At(ed.Cursor.X, ed.Cursor.Y) }); return 0; }
+                    if (vk is >= 0x25 and <= 0x28) { ed.Key(vk, Held(0x10), false, false); Settle(); }
+                    return 0;
+                }
+                if (marks.Typing != null)
+                {
+                    // typing: Esc ends the text (not the capture); the characters come as WM_CHAR
+                    if (vk == 0x1B) { marks.CommitText(); Settle(); }
+                    return 0;
+                }
+                bool ctrl = Held(0x11), alt = Held(0x12);
+                if (kind == Kind.Screenshot)
+                {
+                    if (ctrl && vk == 'Z') { var last = marks.Marks.LastOrDefault(); marks.Undo(); if (last?.Kind == Tool.Blur) Reblur(); Settle(); return 0; }
+                    if (!ctrl && !alt && Tools.FirstOrDefault(t => t.key[0] == vk) is { name: not null } pick) { Pick(pick.tool); Settle(); return 0; }
+                }
+                ed.Key(vk, Held(0x10), ctrl, alt);
+                Settle();
+                return 0;
+            }
+            case Win32.WM_ACTIVATEAPP:
+                // another app took the foreground (Alt+Tab, a notification clicked): the frozen screen is stale now
+                if (w == 0) Finish(null);
+                return 0;
+        }
+        return null;
+    }
+}

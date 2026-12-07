@@ -6,7 +6,7 @@ namespace Isola.App;
 
 /// <summary>
 /// Every kind of popup the island shows, built in one place: the real events
-/// and Settings -> Notifications & Sounds -> Preview popups both come here, so what the
+/// and Settings -> Sounds -> Preview popups both come here, so what the
 /// preview shows is what the events will show.
 /// </summary>
 public static class Alerts
@@ -345,13 +345,53 @@ public static class Alerts
         Subtitle = "Click to update it in the Microsoft Store", Glyph = Glyph.Download, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 8, Opens = open,
     };
 
+    /// <summary>A screenshot was taken: its picture, its size, and where it went.</summary>
+    public static Alert Screenshot(int w, int h, bool copied, string file, byte[] thumb, Action keep)
+    {
+        var a = new Alert
+        {
+            Key = "capture", Kind = "info", Title = copied ? "Screenshot copied" : "Screenshot taken",
+            Subtitle = $"{w} × {h}" + (file != null ? " · saved in Isola's folder" : ""), Image = thumb, Glyph = Glyph.Check,
+            Accent = Col.Hex(0x34c759), Seconds = 4, Sound = Sounds.Notice,
+            Opens = file != null ? () => Native.Win32.ShellExecute(file) : null,
+        };
+        if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Pin, Run = keep });
+        if (file != null) a.Actions.Add(new AlertAction { Label = "Show in folder", Glyph = Glyph.Folder, Run = () => Services.Shell.RevealInExplorer(file) });
+        return a;
+    }
+
+    /// <summary>Text read off the screen and copied, or why there was none.</summary>
+    public static Alert TextCopied(string text, string unavailable, Action keep)
+    {
+        if (text == null)
+            return new Alert { Key = "capture", Kind = "error", Title = "Can't read text here", Subtitle = unavailable ?? "Text recognition isn't available", Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 4, Sound = Sounds.Notice };
+        if (text.Length == 0)
+            return new Alert { Key = "capture", Kind = "info", Title = "No text found", Subtitle = "Try a larger area, or text with more contrast", Glyph = Glyph.Search, Accent = Col.Gray(0.6f), Seconds = 3, Sound = Sounds.Notice };
+        var lines = text.Split('\n');
+        string first = lines[0].Trim();
+        var a = new Alert
+        {
+            Key = "capture", Kind = "info", Title = "Text copied", Subtitle = first.Length > 90 ? first[..90] + "…" : first,
+            Detail = lines.Length > 1 ? $"{lines.Length} lines" : "", Glyph = Glyph.Copy, Accent = Col.Hex(0x34c759), Seconds = 4, Sound = Sounds.Notice,
+        };
+        if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Pin, Run = keep });
+        return a;
+    }
+
+    /// <summary>A color picked off the screen and copied as hex.</summary>
+    public static Alert ColorPicked(string hex, string rgb, Color4 color, Action copyRgb) => new()
+    {
+        Key = "capture", Kind = "info", Title = $"{hex} copied", Subtitle = rgb, Glyph = Glyph.Drop, Accent = color, Seconds = 4, Sound = Sounds.Notice,
+        Actions = { new AlertAction { Label = "Copy RGB", Glyph = Glyph.Copy, Run = copyRgb } },
+    };
+
     public static Alert Updated(string version) => new()
     {
         Key = "updated", Kind = "info", Title = $"Updated to v{version}", Subtitle = "Isola", Glyph = Glyph.Check, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3.5,
     };
 
     /// <summary>
-    /// One of each, with sample data, for Settings -> Notifications & Sounds -> Preview
+    /// One of each, with sample data, for Settings -> Sounds -> Preview
     /// popups: each shows for 3.5 s in turn, and its buttons only close it.
     /// </summary>
     public static List<Alert> Samples(Action<string> dismiss, byte[] art, Color4 artAccent)

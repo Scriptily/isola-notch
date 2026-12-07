@@ -61,10 +61,13 @@ public sealed unsafe partial class SettingsWindow
         Log.D("settings", on ? "fully opaque while a game runs" : "glass again: no game running");
     }
 
+    float sideTarget, sideMax;
+    Box sideBox;
+
     internal static readonly (string name, char glyph)[] Sections =
     {
-        ("Appearance", ''), ("Behavior", ''), ("Live Activities", ''), ("Notifications & Sounds", Glyph.Bell),
-        ("Widgets", ''), ("Downloads", Glyph.Download), ("Search & Keys", Glyph.Keyboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About & Logs", ''), ("Feedback", Glyph.Message),
+        ("Appearance", ''), ("Behavior", ''), ("Live Activities", ''), ("Games", ''), ("Notifications", Glyph.Bell), ("Sounds", ''),
+        ("Widgets", ''), ("Capture", ''), ("Downloads", Glyph.Download), ("Search & Keys", Glyph.Keyboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About & Logs", ''), ("Feedback", Glyph.Message),
     };
 
     public SettingsWindow(App a, Hub s, Func<Config> cfg, Action<Config> onApply)
@@ -114,7 +117,7 @@ public sealed unsafe partial class SettingsWindow
         }
         var mon = m?.Bounds ?? new RECT(0, 0, 1920, 1080);
         scale = (m?.Dpi ?? 96) / 96f;
-        int w = (int)(920 * scale), h = (int)(680 * scale);
+        int w = (int)(920 * scale), h = (int)(720 * scale);
         hwnd = Win32.CreateWindowExW(Win32.WS_EX_NOREDIRECTIONBITMAP | Win32.WS_EX_APPWINDOW, "Isola.Settings", "Isola Settings",
             Win32.WS_OVERLAPPEDWINDOW, mon.Left + (mon.Width - w) / 2, mon.Top + (mon.Height - h) / 2, w, h, 0, 0, inst, 0);
         byHwnd[hwnd] = this;
@@ -156,6 +159,8 @@ public sealed unsafe partial class SettingsWindow
     {
         int i = Array.FindIndex(Sections, s => s.name == name);
         if (i < 0) return;
+        // the tab chosen from outside (the island, search) is scrolled into view in a short sidebar
+        if (sideBox.H > 0) sideTarget = Math.Clamp(sideTarget, i * 40f + 48 - sideBox.H, i * 40f);
         section = i; scrollTarget = 0; focusField = null; helpOpen = null; choiceOpen = null; notesOpen = false; dirty = true;
         if (name == "About & Logs" && Environment.GetEnvironmentVariable("ISOLA_SETTINGS_NOTES") == "1") OpenNotes();   // testing: a screenshot of it
         // testing: open scrolled down, for a screenshot without touching the wheel
@@ -278,7 +283,13 @@ public sealed unsafe partial class SettingsWindow
             {
                 helpOpen = null;
                 POINT p = new(Win32.LoWord(l), Win32.HiWord(l)); Win32.ScreenToClient(hwnd, ref p);
-                if (!ux.WheelAt(p.X / scale, p.Y / scale - GlassCaption.H, Win32.HiWord(w), false))
+                float wx = p.X / scale, wy = p.Y / scale - GlassCaption.H;
+                if (wx < 220)
+                {
+                    // over the sidebar: it scrolls if its tabs don't fit, and the page never does
+                    if (wy >= sideBox.Y && wy < sideBox.Bottom) sideTarget = Math.Clamp(sideTarget - Win32.HiWord(w) / 120f * 80, 0, sideMax);
+                }
+                else if (!ux.WheelAt(wx, wy, Win32.HiWord(w), false))
                 {
                     Win32.GetClientRect(hwnd, out var rc);
                     // precision touchpads send small deltas; mouse wheels 120 per notch
@@ -407,22 +418,34 @@ public sealed unsafe partial class SettingsWindow
         c.Text("Isola", new Box(24, 22, 190, 30), 18, Col.White, FontWeight.SemiBold);
         c.Text("Settings", new Box(24, 46, 190, 20), 12, Col.White.A(0.5f), FontWeight.Medium);
         SearchField(c, new Box(14, 76, 194, 32), accent);
-        float sy = 122;
-        float selY = ux.Anim("set:sel", 122 + section * 40, SpringSpec.Snappy);
+        // the tabs, between the search box and Quit: in a window too short for them all, they scroll on their own
+        // (the wheel over them moves them, never the page), fading at the edge where there's more
+        const float step = 40, rowH = 34, listTop = 118;
+        var list = new Box(0, listTop, 220, Math.Max(step, H - 92 - listTop));
+        sideMax = Math.Max(0, Sections.Length * step + 8 - list.H);
+        sideTarget = Math.Clamp(sideTarget, 0, sideMax);
+        float sideY = ux.Anim("set:side", sideTarget, new SpringSpec(0.24, 1.0), 0.05);
+        sideBox = list;
+        float sy = listTop + 4 - sideY;
+        c.FadeScroll(list, sideY, sideMax, 18);
+        float selY = ux.Anim("set:sel", sy + section * step, SpringSpec.Snappy);
         float selA = Searching ? 0.4f : 1;   // while searching no section is the page: the marker dims
-        c.Fill(new Box(14, selY, 194, 34), Col.White.A(0.1f * selA), 8);
-        c.Fill(new Box(14, selY + 9, 3, 16), accent.A(selA), 1.5f);
+        c.Fill(new Box(14, selY, 194, rowH), Col.White.A(0.1f * selA), 8);
+        c.Fill(new Box(14, selY + rowH / 2 - 8, 3, 16), accent.A(selA), 1.5f);
         for (int i = 0; i < Sections.Length; i++)
         {
             int idx = i;
-            var b = new Box(14, sy, 194, 34);
-            ux.Add("sec:" + i, b, () => { searchBox.Set(""); if (focusField == "search") focusField = null; GoTo(Sections[idx].name); ux.Forget("set:scroll"); }, 8);
+            var b = new Box(14, sy, 194, rowH);
+            if (b.Bottom < list.Y || b.Y > list.Bottom) { sy += step; continue; }
+            // a tab scrolled half out takes no clicks: the search box and Quit lie just past the list's ends
+            if (b.CY > list.Y && b.CY < list.Bottom) ux.Add("sec:" + i, b, () => { searchBox.Set(""); if (focusField == "search") focusField = null; GoTo(Sections[idx].name); ux.Forget("set:scroll"); }, 8);
             float h = ux.HoverT("sec:" + i);
             if (i != section && h > 0.01f) c.Fill(b, Col.White.A(0.05f * h), 8);
             c.Icon(Sections[i].glyph, b.X + 22, b.CY, 14, Col.White.A(i == section ? 1 : 0.7f));
             c.Text(Sections[i].name, new Box(b.X + 42, b.Y, b.W - 50, b.H), 13, Col.White.A(i == section ? 1 : 0.75f), i == section ? FontWeight.SemiBold : FontWeight.Medium);
-            sy += 40;
+            sy += step;
         }
+        c.Unfade();
         // Quit, at the foot of the sidebar: Isola stops for now, and starts again
         // from Start, or with Windows if it's set to. Red only on approach.
         var qb = new Box(14, H - 84, 194, 34);
@@ -455,8 +478,11 @@ public sealed unsafe partial class SettingsWindow
             case "Appearance": Appearance(L); break;
             case "Behavior": Behavior(L); break;
             case "Live Activities": Activities(L); break;
-            case "Notifications & Sounds": Notifications(L); break;
+            case "Games": GamesSection(L); break;
+            case "Notifications": Notifications(L); break;
+            case "Sounds": SoundsSection(L); break;
             case "Widgets": Widgets(L); break;
+            case "Capture": CaptureSection(L); break;
             case "Downloads": DownloadsSection(L); break;
             case "Search & Keys": Keys(L); break;
             case "Home Assistant": HomeAssistantSection(L); break;
@@ -923,37 +949,6 @@ public sealed unsafe partial class SettingsWindow
             Toggle(L, "lyrics", "Lyrics", "Timed lyrics for songs under Now Playing, from LRCLIB", work.Lyrics, v => work.Lyrics = v);
         using (When("track", work.Media))
             Toggle(L, "track", "Peek out when the track changes", "Even while the island is hidden", work.ShowOnTrackChange, v => work.ShowOnTrackChange = v);
-        L.Header("Games");
-        Toggle(L, "strip", "Performance strip in games", "FPS, CPU, GPU, memory and network in a slim strip while a game is in front. Videos and browsers don't count, and other fullscreen apps still step the island aside",
-            work.GameStrip, v => work.GameStrip = v);
-        using (When("stripitems", work.GameStrip))
-            Chips(L, "stripitems", "In the strip", "With none picked, it shows the time", "frames per second, CPU and GPU use and temperature, memory, network speed",
-                new[] { ("fps", "FPS"), ("cpu", "CPU"), ("cputemp", "CPU temp"), ("gpu", "GPU"), ("gputemp", "GPU temp"), ("ram", "Memory"), ("down", "Download"), ("up", "Upload"), ("time", "Time") }
-                .Select(p => (p.Item1, p.Item2, work.StripItems.Contains(p.Item1), (Action<bool>)(v =>
-                {
-                    var l = work.StripItems.Where(x => x != p.Item1).ToList();
-                    if (v) l.Add(p.Item1);
-                    work.StripItems = PerfStrip.Items.Where(l.Contains).ToList();   // always in the strip's own order
-                }))).ToArray());
-        using (When("stripgraph", work.GameStrip))
-            Toggle(L, "stripgraph", "Graphs in the strip", "The last minute of each number, faintly behind it", work.StripGraphs, v => work.StripGraphs = v);
-        using (When("stripstack", work.GameStrip))
-            Toggle(L, "stripstack", "Show what else is on under the strip", "A song, the timer, or a notification in one line. Off, only the strip shows, and notifications come up as usual",
-                work.StripStacked, v => work.StripStacked = v);
-        using (When("stripfollow", work.GameStrip))
-            Toggle(L, "stripfollow", "Move the strip to the game's screen", "Off, a game on another screen leaves the island as it is. On, the strip goes to the game's screen while you play, and the island comes back after",
-                work.StripFollowsGame, v => work.StripFollowsGame = v);
-        using (When("stripcap", work.GameStrip))
-            Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave the island out while a game is running. A capture card records the screen as it is",
-                work.StripInCaptures, v => work.StripInCaptures = v);
-        using (When("stripanim", work.GameStrip))
-            Toggle(L, "stripanim", "Smooth transitions over games", "Off, the island changes in a single frame while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",
-                work.AnimateOverGames, v => work.AnimateOverGames = v);
-        // the frame counter's permission is asked for once; once it's given there's nothing to set, so no row
-        if (!FrameCounter.AllowedNow || FrameCounter.Denied)
-            using (When("fps", work.GameStrip && !FrameCounter.AllowedNow))
-                Button(L, "fps", "Count frames per second", !FrameCounter.AllowedNow ? "Windows asks once for an administrator's OK, as the Game Bar's counter does. It applies from your next sign-in" : "Allowed. Sign out and back in to start counting",
-                    !FrameCounter.AllowedNow ? "Allow" : "Allowed", () => { if (!FrameCounter.AllowedNow) FrameCounter.Allow(); });
         L.Header("Devices");
         Toggle(L, "bt", "Bluetooth alerts", "Devices connecting and disconnecting, and the radio turning on or off", work.BluetoothAlerts, v => work.BluetoothAlerts = v);
         Toggle(L, "pods", "AirPods detail", "Left, right and case battery, in-ear and lid", work.AirPods, v => work.AirPods = v);
@@ -1000,18 +995,53 @@ public sealed unsafe partial class SettingsWindow
             work.DeviceUseNotices, v => work.DeviceUseNotices = v);
         L.End();
         L.Header("While you're focused");
-        using (When("focussnd", work.Sounds))
-            Seg(L, "focussnd", "Sounds while media plays", (work.Sounds ? "For notifications, calls and notices. While you play a game, the island is always silent" : "Island sounds are off"),
-            new[] { "Full", "Quieter", "Muted" }, new[] { "full", "quiet", "mute" }, work.SoundsWhilePlaying, v => work.SoundsWhilePlaying = v);
-        // muted while media plays: no sound to make room for
-        using (When("focusduck", work.Sounds && work.SoundsWhilePlaying != "mute"))
-            Toggle(L, "focusduck", "Lower the media for sounds", !work.Sounds ? "Island sounds are off" : work.SoundsWhilePlaying == "mute" ? "Sounds are muted while media plays" : "The playing app dips while a chime or ringtone plays, then comes back up",
-            work.DuckMedia, v => work.DuckMedia = v);
         Toggle(L, "focushold", "Hold notifications until you're done", "While media plays, a game is in front, or a video is fullscreen on any screen, they wait and show as one summary when it stops, or when you open the island",
             work.HoldWhileFocused, v => work.HoldWhileFocused = v);
         L.End();
         L.Note("Timers and low battery always come through. Held ones are in Recent right away.");
-        L.Header("Sounds");
+    }
+
+    void GamesSection(Layout L)
+    {
+        L.Header("Performance strip");
+        Toggle(L, "strip", "Performance strip in games", "FPS, CPU, GPU, memory and network in a slim strip while a game is in front. Videos and browsers don't count, and other fullscreen apps still step the island aside",
+            work.GameStrip, v => work.GameStrip = v);
+        using (When("stripitems", work.GameStrip))
+            Chips(L, "stripitems", "In the strip", "With none picked, it shows the time", "frames per second, CPU and GPU use and temperature, memory, network speed",
+                new[] { ("fps", "FPS"), ("cpu", "CPU"), ("cputemp", "CPU temp"), ("gpu", "GPU"), ("gputemp", "GPU temp"), ("ram", "Memory"), ("down", "Download"), ("up", "Upload"), ("time", "Time") }
+                .Select(p => (p.Item1, p.Item2, work.StripItems.Contains(p.Item1), (Action<bool>)(v =>
+                {
+                    var l = work.StripItems.Where(x => x != p.Item1).ToList();
+                    if (v) l.Add(p.Item1);
+                    work.StripItems = PerfStrip.Items.Where(l.Contains).ToList();   // always in the strip's own order
+                }))).ToArray());
+        using (When("stripgraph", work.GameStrip))
+            Toggle(L, "stripgraph", "Graphs in the strip", "The last minute of each number, faintly behind it", work.StripGraphs, v => work.StripGraphs = v);
+        using (When("stripstack", work.GameStrip))
+            Toggle(L, "stripstack", "Show what else is on under the strip", "A song, the timer, or a notification in one line. Off, only the strip shows, and notifications come up as usual",
+                work.StripStacked, v => work.StripStacked = v);
+        using (When("stripfollow", work.GameStrip))
+            Toggle(L, "stripfollow", "Move the strip to the game's screen", "Off, a game on another screen leaves the island as it is. On, the strip goes to the game's screen while you play, and the island comes back after",
+                work.StripFollowsGame, v => work.StripFollowsGame = v);
+        using (When("stripcap", work.GameStrip))
+            Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave the island out while a game is running. A capture card records the screen as it is",
+                work.StripInCaptures, v => work.StripInCaptures = v);
+        using (When("stripanim", work.GameStrip))
+            Toggle(L, "stripanim", "Smooth transitions over games", "Off, the island changes in a single frame while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",
+                work.AnimateOverGames, v => work.AnimateOverGames = v);
+        // the frame counter's permission is asked for once; once it's given there's nothing to set, so no row
+        if (!FrameCounter.AllowedNow || FrameCounter.Denied)
+            using (When("fps", work.GameStrip && !FrameCounter.AllowedNow))
+                Button(L, "fps", "Count frames per second", !FrameCounter.AllowedNow ? "Windows asks once for an administrator's OK, as the Game Bar's counter does. It applies from your next sign-in" : "Allowed. Sign out and back in to start counting",
+                    !FrameCounter.AllowedNow ? "Allow" : "Allowed", () => { if (!FrameCounter.AllowedNow) FrameCounter.Allow(); });
+        using (When("hkstrip", work.GameStrip))
+            Text(L, "hkstrip", "Show or hide the strip", "Works in fullscreen games too", work.StripHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.StripHotkey = v.Trim(); }, "Ctrl+Alt+F", false, 200);
+        L.End();
+    }
+
+    void SoundsSection(Layout L)
+    {
+        L.Header("Chimes and ringtone");
         Toggle(L, "snd", "Island sounds", Packaging.IsStore ? "Its own chimes and ringtone" : "Its own chimes and ringtone; Windows' chime is off while the island shows notifications", work.Sounds, v => work.Sounds = v);
         using (When("sndvol", work.Sounds))
             Slider(L, "sndvol", "Sound volume", "100% is the level they were tuned at; Windows' volume applies too", work.SoundLevel, 0.5, 1.5, v => $"{v * 100:0}%", v => work.SoundLevel = v, 0.05);
@@ -1030,8 +1060,32 @@ public sealed unsafe partial class SettingsWindow
         using (When("tone:i", work.Sounds))
             Tone(L, "tone:i", "Notices", Sounds.Notice, work.NoticeSound, work.NoticeTone, v => work.NoticeSound = v, v => work.NoticeTone = v);
         L.End();
+        L.Header("While media plays");
+        using (When("focussnd", work.Sounds))
+            Seg(L, "focussnd", "Sounds while media plays", (work.Sounds ? "For notifications, calls and notices. While you play a game, the island is always silent" : "Island sounds are off"),
+            new[] { "Full", "Quieter", "Muted" }, new[] { "full", "quiet", "mute" }, work.SoundsWhilePlaying, v => work.SoundsWhilePlaying = v);
+        // muted while media plays: no sound to make room for
+        using (When("focusduck", work.Sounds && work.SoundsWhilePlaying != "mute"))
+            Toggle(L, "focusduck", "Lower the media for sounds", !work.Sounds ? "Island sounds are off" : work.SoundsWhilePlaying == "mute" ? "Sounds are muted while media plays" : "The playing app dips while a chime or ringtone plays, then comes back up",
+            work.DuckMedia, v => work.DuckMedia = v);
+        L.End();
         L.Note("Picking a sound plays it; pick it again to hear it again.");
         Button(L, "preview", "Preview popups", "Shows one of each kind the island can show, in turn, with its sound", "Preview", () => app.PreviewPopups());
+    }
+
+    void CaptureSection(Layout L)
+    {
+        L.Header("Shortcuts");
+        Text(L, "hkcap", "Capture an area", "Drag an area or click a window, then double-click it. It's copied and saved", work.CaptureHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.CaptureHotkey = v.Trim(); }, "Ctrl+PrintScreen", false, 200);
+        Text(L, "hktext", "Copy text from the screen", "Works on pictures and videos too, offline", work.TextHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.TextHotkey = v.Trim(); }, "Win+Shift+T", false, 200);
+        Text(L, "hkcolor", "Pick a color", "Its hex code is copied", work.ColorHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.ColorHotkey = v.Trim(); }, "Win+Shift+C", false, 200);
+        L.End();
+        L.Header("Screenshots");
+        Toggle(L, "savecap", "Save screenshots", "Besides copying them, keep each one in Isola's Screenshots folder", work.SaveScreenshots, v => work.SaveScreenshots = v);
+        Button(L, "capfolder", "Screenshots folder", null, "Open folder", () => { Directory.CreateDirectory(Paths.Screenshots); Win32.ShellExecute(Paths.Screenshots); });
+        L.End();
+        if (!string.IsNullOrEmpty(app.HotkeyProblem)) L.Note(app.HotkeyProblem, 34);
+        L.Note("Text is read on this PC by Windows, nothing is sent anywhere. Esc or a right-click outside the area closes the capture.");
     }
 
     void Widgets(Layout L)
@@ -1050,7 +1104,7 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "notes", "Notes and to-dos", null, work.Notes, v => work.Notes = v);
         Toggle(L, "shelf", "File shelf", "Drop files on the island to park them", work.Shelf, v => work.Shelf = v);
         Toggle(L, "clip", "Clipboard history", "Kept in memory only, never written to disk", work.Clipboard, v => work.Clipboard = v);
-        Toggle(L, "timer", "Timer", "A countdown of any length; also \"timer 10m\" in search. Its sound is under Notifications & Sounds", work.Timer, v => work.Timer = v);
+        Toggle(L, "timer", "Timer", "A countdown of any length; also \"timer 10m\" in search. Its sound is under Sounds", work.Timer, v => work.Timer = v);
         L.End();
     }
 
@@ -1066,10 +1120,8 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Shortcuts");
         Text(L, "hks", "Open search", "e.g. Alt+Space, Ctrl+Shift+Space", work.SearchHotkey, v => { if (Hotkey.TryParse(v, out _, out _)) work.SearchHotkey = v; }, "Alt+Space", false, 200);
         Text(L, "hkt", "Show / hide the island", null, work.ToggleHotkey, v => { if (Hotkey.TryParse(v, out _, out _)) work.ToggleHotkey = v; }, "Ctrl+Alt+I", false, 200);
-        using (When("hkstrip", work.GameStrip))
-            Text(L, "hkstrip", "Show or hide the strip", "In a game or anywhere", work.StripHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.StripHotkey = v.Trim(); }, "Ctrl+Alt+F", false, 200);
         Text(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.MuteHotkey = v.Trim(); }, "Ctrl+Alt+M", false, 200);
-        Toggle(L, "release", "Free the first two in fullscreen", "While a game or video is fullscreen on any screen, these keys reach it instead. The strip and microphone shortcuts keep working", work.ReleaseHotkeysInFullscreen, v => work.ReleaseHotkeysInFullscreen = v);
+        Toggle(L, "release", "Free the first two in fullscreen", "While a game or video is fullscreen on any screen, these keys reach it instead. The others keep working", work.ReleaseHotkeysInFullscreen, v => work.ReleaseHotkeysInFullscreen = v);
         L.End();
         if (!string.IsNullOrEmpty(app.HotkeyProblem)) L.Note(app.HotkeyProblem, 34);
     }
@@ -1744,8 +1796,11 @@ public sealed unsafe partial class SettingsWindow
             case "Appearance": Appearance(L); break;
             case "Behavior": Behavior(L); break;
             case "Live Activities": Activities(L); break;
-            case "Notifications & Sounds": Notifications(L); break;
+            case "Games": GamesSection(L); break;
+            case "Notifications": Notifications(L); break;
+            case "Sounds": SoundsSection(L); break;
             case "Widgets": Widgets(L); break;
+            case "Capture": CaptureSection(L); break;
             case "Downloads": DownloadsSection(L); break;
             case "Search & Keys": Keys(L); break;
             case "Home Assistant": HomeAssistantSection(L); break;

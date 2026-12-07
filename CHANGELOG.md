@@ -11,6 +11,21 @@ release notes.
 
 ### Added
 
+- Screen capture, like ShareX's: Ctrl+PrintScreen freezes the screen the
+  pointer is on and holds the pointer there. Drag an area or click a window,
+  move and resize it, then double-click it or press Enter. Right-click it to
+  clear it, right-click elsewhere or press Esc to close. The tools along the
+  top draw on it first: pen, arrow, box, ellipse, text and blur, in seven
+  colors, with undo. The picture is copied and saved in Isola's Screenshots
+  folder, and the island offers to keep it on the shelf. It's drawn at each
+  screen's own resolution and scale.
+- Copy text from the screen (Win+Shift+T): the same area picker, and the
+  text in it is copied, read offline by Windows. A picture on the shelf has a
+  button that copies its text too.
+- Pick a color from the screen (Win+Shift+C), with a magnifier: its hex code
+  is copied, and the notice can copy it as RGB.
+- Search has "Screenshot", "Copy text from the screen" and "Pick a color from
+  the screen". The Screenshot command used to open the Snipping Tool.
 - The Store version says when an update is waiting in the Microsoft Store,
   once per version, and a click opens Isola's Store page to update it. It
   asks the Store, not GitHub, so it only speaks up once the Store has the
@@ -18,6 +33,11 @@ release notes.
 
 ### Changed
 
+- Settings has three new tabs, so no tab is crowded: Games (the performance
+  strip and its shortcut, out of Live Activities), Sounds (out of
+  Notifications & Sounds, which is now Notifications) and Capture. In a short
+  window the tabs scroll on their own, and the wheel over them no longer
+  scrolls the page.
 - The song's progress fill slides quickly to where you skip to instead of
   jumping there. A restart or a new song fades its fill in from the start
   (the old one fading out where it stood) instead of sweeping back across the

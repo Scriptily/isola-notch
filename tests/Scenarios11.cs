@@ -261,11 +261,11 @@ public static partial class Scenarios
         True(Math.Abs(Isola.App.App.SoundVolumeOf(new Config { SoundLevel = 1.5 }) - mid * 1.5f) < 1e-6, "150% is one and a half times it");
     }
 
-    [Scenario("Settings names the tab with the sounds Notifications & Sounds, and every tab's name fits beside its icon")]
+    [Scenario("Settings has a tab for notifications, one for sounds, one for games and one for capture, and every tab's name fits beside its icon")]
     public static void SettingsTabNames()
     {
         var names = Isola.App.SettingsWindow.Sections.Select(x => x.name).ToList();
-        True(names.Contains("Notifications & Sounds") && !names.Contains("Notifications"), "Notifications & Sounds: " + string.Join(", ", names));
+        True(new[] { "Notifications", "Sounds", "Games", "Capture" }.All(names.Contains), "the split tabs: " + string.Join(", ", names));
         Eq(names.Count, names.Distinct().Count(), "no two tabs share a name");
         // measured as drawn: 13 px, semibold when selected, in the 144 px the sidebar row leaves beside the icon
         using var o = new Offscreen(400, 60);

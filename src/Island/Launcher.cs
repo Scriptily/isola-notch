@@ -422,7 +422,9 @@ public static class Launcher
         new("Terminal", "Windows Terminal", "\uE756", new[] { "terminal", "cmd", "powershell" }, i => () => Win32.ShellExecute("wt.exe")),
         // Windows and its tools
         new("Dark / light mode", "Switch Windows' app and system theme", "\uE793", new[] { "dark mode", "light mode", "theme", "dark", "light" }, i => () => ToggleTheme()),
-        new("Screenshot", "Snipping Tool: pick an area", "\uF0B5", new[] { "screenshot", "snip", "capture", "screen clip" }, i => () => Win32.ShellExecute("ms-screenclip:")),
+        new("Screenshot", "Drag over an area or click a window; it's copied", "\uF0B5", new[] { "screenshot", "snip", "capture", "screen clip", "print screen", "region" }, i => () => i.StartCapture?.Invoke("screenshot")),
+        new("Copy text from the screen", "Drag over any text, even in a picture or a video", "\uE8D2", new[] { "text from screen", "copy text", "extract text", "ocr", "read text", "recognize text" }, i => () => i.StartCapture?.Invoke("text")),
+        new("Pick a color from the screen", "Click any pixel; its hex code is copied", "\uEF3C", new[] { "color picker", "pick color", "pick a color", "eyedropper", "colour picker", "hex color" }, i => () => i.StartCapture?.Invoke("color")),
         new("Night light", "Windows Settings", "\uF08C", new[] { "night light", "blue light" }, i => () => Win32.ShellExecute("ms-settings:nightlight")),
         new("Notifications settings", "Windows Settings: Do not disturb and apps", "\uEA8F", new[] { "notifications", "do not disturb", "dnd", "focus" }, i => () => Win32.ShellExecute("ms-settings:notifications")),
         new("Battery and power", "Windows Settings", "\uE83F", new[] { "battery", "power", "power mode" }, i => () => Win32.ShellExecute("ms-settings:powersleep")),

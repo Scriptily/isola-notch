@@ -235,6 +235,33 @@ Click the island and scroll sideways through the tabs:
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/clipboard-dark.png"><img src="assets/readme/clipboard-light.png" alt="Clipboard history" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/devices-dark.png"><img src="assets/readme/devices-light.png" alt="Devices: AirPods battery per bud and case, and what's paired" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/weather-dark.png"><img src="assets/readme/weather-light.png" alt="Weather" width="420"></picture> | |
 
+### Screenshots, text and colors
+
+Press **Ctrl+PrintScreen** to capture part of the screen the pointer is on.
+The screen freezes, and the pointer stays on it until you're done. It works
+like ShareX's region capture:
+
+* Drag an area, or click a window to take its outline. Drag inside the area
+  to move it, or drag an edge or corner to resize it. Arrow keys move it a
+  pixel at a time, and Ctrl+arrows and Alt+arrows resize it.
+* Double-click the area or press Enter to take it. Space takes the whole
+  screen.
+* Right-click the area to clear it. Right-click anywhere else, or press Esc,
+  to close.
+* Draw on it before you take it with the tools along the top: pen, arrow,
+  box, ellipse, text and blur, in seven colors, with undo (Ctrl+Z).
+  Right-click a drawing to remove it.
+
+The picture is copied, saved in Isola's `Screenshots` folder, and shown on
+the island with a button to keep it on the shelf.
+
+**Win+Shift+T** works the same way but copies the text in the area, even from
+a picture or a paused video. **Win+Shift+C** copies the hex code of the pixel
+you click, with a magnifier to aim. All three are in search too ("screenshot",
+"copy text", "pick a color"), and a picture on the shelf has a button that
+copies its text. Text is read by Windows on your PC, offline. The shortcuts
+and the folder are under Settings -> Capture.
+
 ### Downloads and conversion
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/downloads-dark.webp"><img src="assets/readme/downloads-light.webp" alt="A YouTube link pasted into the Shelf, found, downloaded and ready to open (the wait sped up)"></picture></p>
@@ -279,7 +306,7 @@ search at the top of Settings (`Ctrl+F`) finds a setting by the words you'd
 use: "fps", "keybind", "startup" or "screenshot", typos too. The results are
 the settings themselves, so you can change one without leaving the search. Related choices
 share a row: what the strip shows is a set of chips, each sound picker starts
-with Off, and every shortcut is under Search & Keys. Click the version
+with Off, and each shortcut sits with the feature it opens. Click the version
 number in About & Logs to see what
 changed in each release. Every option is listed with its default in
 [`isola.config.example.json`](isola.config.example.json).
@@ -442,8 +469,8 @@ Settings -> Notifications -> Hide Windows' own popups.
 It also adds a sign-in task and a Run entry while "Start with Windows" is on.
 The uninstaller removes all of it and restores anything still in the journal.
 
-If you press Allow next to "Count frames per second" (Settings -> Live
-Activities -> Games), Windows asks for an administrator's OK and adds your account to its
+If you press Allow next to "Count frames per second" (Settings ->
+Games), Windows asks for an administrator's OK and adds your account to its
 Performance Log Users group, so Isola can read the frame events Windows
 records (the Xbox Game Bar's counter asks for the same). Isola never changes
 it otherwise, and uninstalling doesn't remove you from the group, since other
