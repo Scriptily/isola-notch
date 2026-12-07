@@ -149,4 +149,15 @@ public static partial class Scenarios
         hit = null; ux.Move(200, 10); ux.Down(200, 10); ux.Up(200, 10);
         Eq("before", hit, "what was there before the result is left alone");
     }
+
+    [Scenario("update: \"is available\" shows only for a download still going after a while, not before a quick install")]
+    public static void UpdateAnnouncedOnlyWhenSlow()
+    {
+        var v = new Version(1, 11, 0);
+        True(Alerts.StillDownloading("downloading", v, v), "still downloading: say so");
+        False(Alerts.StillDownloading("installing", v, v), "already installing (Isola is about to restart): nothing");
+        False(Alerts.StillDownloading(null, null, v), "given up or done: nothing");
+        False(Alerts.StillDownloading("downloading", new Version(1, 12, 0), v), "a newer one took over: not this one");
+        True(Alerts.AnnounceUpdateAfter >= 4, "a quick download (2 s here) finishes before the notice would show");
+    }
 }

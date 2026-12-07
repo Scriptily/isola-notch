@@ -302,7 +302,9 @@ public sealed unsafe partial class App
             ? Alerts.DownloadDone(job, () => Win32.ShellExecute(job.Output), () => Services.Shell.RevealInExplorer(job.Output))
             : Alerts.DownloadFailed(job, () => { try { svc.Downloads.Retry(job); } catch (Exception ex) { Log.W("downloads", ex.Message); } }));
         svc.Tools.Start();
-        svc.Updates.Found += v => island.Alert(Alerts.UpdateFound(Updater.Short(v)));
+        // "is available, downloading" only for a download that's taking a while: a quick one finished and restarted
+        // Isola within seconds, so it and "Updated to" after the restart read as the same notice twice
+        svc.Updates.Found += v => Ui.After(Alerts.AnnounceUpdateAfter, () => { if (Alerts.StillDownloading(svc.Updates.Phase, svc.Updates.Incoming, v)) island.Alert(Alerts.UpdateFound(Updater.Short(v))); });
         bool updating = false, fetching = false;
         // starting or finishing changes the island's live activity (a redraw alone kept the song on it)
         svc.Updates.Changed += () => { island.Host.RequestFrame(); if ((svc.Updates.Phase != null) != updating) { updating = !updating; island.ActivityChanged(); } };

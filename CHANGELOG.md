@@ -30,6 +30,10 @@ release notes.
 - A notification cleared from Windows' notification center kept its buttons
   and reply box in Recent, and pressing them did nothing. Recent still lists
   it, without them.
+- An automatic update showed two notices for the same version: "is
+  available, downloading" and, seconds later after the restart, "Updated to".
+  The first now only shows when the download is still going after a few
+  seconds.
 
 ## [1.10.0] - 2026-12-06
 

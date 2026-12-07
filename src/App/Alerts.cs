@@ -308,6 +308,11 @@ public static class Alerts
         Accent = Col.Hex(0xffcc00), Seconds = ReviewAsk.ShowFor, Opens = open,
     };
 
+    /// <summary>How long a download runs before the island says one is coming (a quick one just shows "Updated to").</summary>
+    internal const double AnnounceUpdateAfter = 6;
+    /// <summary>Whether the update found is still downloading: installing, done or given up, it isn't news any more.</summary>
+    internal static bool StillDownloading(string phase, Version incoming, Version found) => phase == "downloading" && incoming == found;
+
     public static Alert UpdateFound(string version) => new()
     {
         Key = "update-found", Kind = "info", Title = $"Isola {version} is available", Subtitle = "Downloading it now", Glyph = Glyph.Download, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3,
