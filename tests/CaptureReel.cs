@@ -1,0 +1,221 @@
+using Isola.App;
+using Isola.Native;
+using Isola.Render;
+using Isola.Shell;
+using Monitor = Isola.Shell.Monitor;
+using Tool = Isola.App.Annotations.Tool;
+
+namespace Isola.Tests;
+
+/// <summary>
+/// The frames of the README's capture-mode animation: a real capture overlay over a made-up desktop, driven through
+/// its own mouse handlers (moves, clicks on its bars, drags, typing) the way a person would, one frame every 50 ms,
+/// and never shown. tools/readme-media/capture.py draws the desktop, adds the pointer, and makes the WebP.
+/// </summary>
+static partial class CaptureShots
+{
+    const int Fps = 20;
+
+    sealed class Layout
+    {
+        public int W, H;
+        public uint Dpi;
+        public string Backdrop;
+        public int[] Window, Area, Chart, Para, Email, Note, Swatch, Start;
+
+        public static Layout Read(string file)
+        {
+            var j = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+            int[] A(string k) => j[k]!.AsArray().Select(v => (int)v!).ToArray();
+            return new Layout
+            {
+                W = (int)j["W"]!, H = (int)j["H"]!, Dpi = (uint)(int)j["Dpi"]!, Backdrop = (string)j["Backdrop"]!,
+                Window = A("Window"), Area = A("Area"), Chart = A("Chart"), Para = A("Para"), Email = A("Email"),
+                Note = A("Note"), Swatch = A("Swatch"), Start = A("Start"),
+            };
+        }
+    }
+
+    public static void Reel(string dir, string layoutFile)
+    {
+        SetProcessDpiAwarenessContext(-4);
+        Directory.CreateDirectory(dir);
+        foreach (var f in Directory.GetFiles(dir, "f*.png")) File.Delete(f);
+        Gfx.Init(false);
+        var L = Layout.Read(layoutFile);
+        int W = L.W, H = L.H;
+        var desk = new Shot(0, 0, W, H, File.ReadAllBytes(L.Backdrop));
+        var m = new Monitor(0, @"\\.\DISPLAY1", new RECT(0, 0, W, H), L.Dpi, true);
+        float k = L.Dpi / 96f;
+        static RECT R(int[] a) => new(a[0], a[1], a[2], a[3]);
+        static POINT Mid(int[] a) => new((a[0] + a[2]) / 2, (a[1] + a[3]) / 2);
+        var windows = new List<RECT> { R(L.Window) };
+
+        var log = new List<string>();
+        int frame = 0;
+        POINT cur = new(L.Start[0], L.Start[1]);
+        CaptureOverlay o = null;
+        string click = "";
+
+        // one frame: the overlay drawn (or the plain desktop while it's closed), and where the pointer is and which
+        void Snap(string phase = null)
+        {
+            int cursor = 32512;   // IDC_ARROW
+            if (o != null && phase == null)
+            {
+                Save(o, W, H, Path.Combine(dir, $"f{frame:D4}.png"));
+                cursor = o.CursorId();
+            }
+            log.Add($"{frame} {cur.X} {cur.Y} {cursor} {(click.Length > 0 ? click : "-")} {phase ?? "overlay"}");
+            click = "";
+            frame++;
+        }
+        void Hold(double s, string phase = null) { for (int i = 0; i < (int)Math.Round(s * Fps); i++) Snap(phase); }
+        // slow in, slow out, along a slight arc, the way a hand moves a mouse
+        void Glide(POINT to, double s, string phase = null)
+        {
+            var from = cur;
+            int n = Math.Max(1, (int)Math.Round(s * Fps));
+            float dx = to.X - from.X, dy = to.Y - from.Y, len = MathF.Sqrt(dx * dx + dy * dy);
+            float bow = Math.Min(40, len * 0.12f);
+            for (int i = 1; i <= n; i++)
+            {
+                float t = i / (float)n, e = t < 0.5f ? 4 * t * t * t : 1 - MathF.Pow(-2 * t + 2, 3) / 2;
+                float arc = MathF.Sin(MathF.PI * e) * bow;
+                float nx = len > 0 ? -dy / len : 0, ny = len > 0 ? dx / len : 0;
+                cur = new POINT((int)MathF.Round(from.X + dx * e + nx * arc), (int)MathF.Round(from.Y + dy * e + ny * arc));
+                o?.Moved(cur, false);
+                Snap(phase);
+            }
+        }
+        // a drag is a straighter line, at an even pace with eased ends
+        void Drag(POINT from, POINT to, double s)
+        {
+            Glide(from, 0.28);
+            o.LeftDown(cur); click = "down";
+            Snap();
+            int n = Math.Max(1, (int)Math.Round(s * Fps));
+            for (int i = 1; i <= n; i++)
+            {
+                float t = i / (float)n, e = t < 0.5f ? 2 * t * t : 1 - MathF.Pow(-2 * t + 2, 2) / 2;
+                cur = new POINT((int)MathF.Round(from.X + (to.X - from.X) * e), (int)MathF.Round(from.Y + (to.Y - from.Y) * e));
+                o.Moved(cur, false);
+                Snap();
+            }
+            o.LeftUp(cur);
+        }
+        void ClickButton(string id, double glide = 0.32)
+        {
+            Snap();   // drawn once, so the bars' boxes are known
+            var b = o.ButtonRect(id) ?? throw new Exception("no button " + id);
+            Glide(new POINT((b.Left + b.Right) / 2, (b.Top + b.Bottom) / 2), glide);
+            Hold(0.05);
+            o.LeftDown(cur); o.LeftUp(cur); click = "click";
+            o.Moved(cur, false);
+            Hold(0.12);
+        }
+        void Open(CaptureOverlay.Kind kind)
+        {
+            o = CaptureOverlay.ForTest(kind, m, desk, windows);
+            o.IsDown = _ => false;
+            o.Moved(cur, false);
+        }
+        void Close() => o = null;
+
+        // 1. A screenshot: the window under the pointer, an area dragged out, drawn on, a drawing moved and recolored
+        Hold(0.4, "plain");
+        Open(CaptureOverlay.Kind.Screenshot);
+        Glide(Mid(L.Chart), 0.55);
+        Hold(0.35);
+        Drag(new POINT(L.Area[0], L.Area[1]), new POINT(L.Area[2], L.Area[3]), 0.7);
+        Hold(0.2);
+        ClickButton("tool:" + Tool.Rect);
+        int pad = (int)(8 * k);
+        Drag(new POINT(L.Chart[0] - pad, L.Chart[1] - pad), new POINT(L.Chart[2] + pad, L.Chart[3] + pad), 0.5);
+        Hold(0.1);
+        ClickButton("tool:" + Tool.Arrow);
+        Drag(new POINT(L.Note[0], L.Note[1]), new POINT(L.Chart[0] - 2 * pad, (L.Chart[1] + L.Chart[3]) / 2 + 20), 0.4);
+        Hold(0.1);
+        ClickButton("tool:" + Tool.Text);
+        Glide(new POINT(L.Note[0] - (int)(60 * k), L.Note[1] + (int)(8 * k)), 0.3);
+        o.LeftDown(cur); o.LeftUp(cur); click = "click";
+        Snap();
+        foreach (char ch in "Best week yet")
+        {
+            o.Marks.Char(ch, false);
+            Hold(0.05);
+        }
+        Hold(0.2);
+        ClickButton("tool:" + Tool.Blur);
+        Drag(new POINT(L.Email[0] - 4, L.Email[1] - 4), new POINT(L.Email[2] + 4, L.Email[3] + 4), 0.4);
+        Hold(0.15);
+        // the box picked up by its line and nudged, then recolored
+        var line = new POINT(L.Chart[0] - pad, (L.Chart[1] + L.Chart[3]) / 2);
+        Drag(line, new POINT(line.X - (int)(10 * k), line.Y + (int)(6 * k)), 0.3);
+        Hold(0.1);
+        ClickButton("color:4");
+        Hold(0.35);
+        Glide(new POINT((L.Area[0] + L.Area[2]) / 2 + 30, (L.Area[1] + L.Area[3]) / 2 + 60), 0.35);
+        Hold(0.1);
+        click = "double"; Snap();
+        Close();
+        Hold(0.1, "flash");
+        Hold(0.5, "plain");
+
+        // 2. Text: the mode bar, an area over the paragraph, its text copied
+        Open(CaptureOverlay.Kind.Screenshot);
+        ClickButton("mode:" + CaptureOverlay.Kind.Text);
+        Drag(new POINT(L.Para[0] - 6, L.Para[1] - 6), new POINT(L.Para[2] + 6, L.Para[3] + 6), 0.55);
+        Hold(0.15);
+        Glide(Mid(L.Para), 0.25);
+        click = "double"; Snap();
+        Close();
+        Hold(0.5, "plain");
+
+        // 3. A color: the magnifier over a bar of the chart, clicked
+        Open(CaptureOverlay.Kind.Screenshot);
+        ClickButton("mode:" + CaptureOverlay.Kind.Color);
+        Glide(Mid(L.Swatch), 0.6);
+        Hold(0.4);
+        click = "click"; Snap();
+        Close();
+        Hold(0.5, "plain");
+
+        // 4. A video: an area, a double-click, then recording with its frame and bar, and Stop
+        Open(CaptureOverlay.Kind.Screenshot);
+        ClickButton("mode:" + CaptureOverlay.Kind.Video);
+        var va = new RECT(L.Window[0] + (int)(16 * k), L.Window[1] + (int)(40 * k), L.Window[2] - (int)(16 * k), L.Window[3] - (int)(16 * k));
+        Drag(new POINT(va.Left, va.Top), new POINT(va.Right, va.Bottom), 0.6);
+        Hold(0.15);
+        Glide(new POINT((va.Left + va.Right) / 2, (va.Top + va.Bottom) / 2 + 40), 0.3);
+        click = "double"; Snap();
+        Close();
+
+        // the recording: drawn by capture.py from these (the frame's strips and the bar, as RecordingControls places them)
+        int t = Math.Max(2, (int)MathF.Round(2 * k));
+        var screen = new RECT(0, 0, W, H);
+        var edges = RecordingControls.Edges(va, t, 1, screen);
+        var (pw, ph) = RecordingControls.PillSize(k);
+        var pill = RecordingControls.PlacePill(va, screen, pw, ph, (int)(10 * k));
+        for (int s = 0; s <= 4; s++)
+        {
+            var rc = RecordingControls.ForTest(L.Dpi, "Video", TimeSpan.FromSeconds(s));
+            Save(ctx => { ctx.Clear(new Vortice.Mathematics.Color4(0, 0, 0, 0)); rc.Render(ctx); }, pw, ph, Path.Combine(dir, $"pill{s}.png"));
+        }
+        // Stop is the bar's second-to-last button, right of center
+        var stop = new POINT(pill.Left + (int)(pw * 0.74), pill.Top + ph / 2);
+        for (int s = 0; s < 4; s++)
+        {
+            if (s == 2) { Glide(stop, 0.55, "rec:" + s); Hold(0.45, "rec:" + s); }
+            else Hold(1, "rec:" + s);
+        }
+        click = "click"; Snap("rec:3");
+        Hold(0.8, "plain");
+
+        File.WriteAllLines(Path.Combine(dir, "frames.txt"), log);
+        static string Arr(RECT r) => $"[{r.Left},{r.Top},{r.Right},{r.Bottom}]";
+        File.WriteAllText(Path.Combine(dir, "rec.json"),
+            $"{{\"edges\":[{string.Join(",", edges.Select(Arr))}],\"pill\":{Arr(pill)},\"fps\":{Fps}}}");
+        Console.WriteLine($"{frame} frames ({frame / (double)Fps:0.0} s) -> {dir}");
+    }
+}

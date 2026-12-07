@@ -171,6 +171,65 @@ anti-cheat and the NVIDIA, Steam or Ubisoft overlays aren't touched. It takes
 no clicks and redraws once a second, and screen recordings and screenshots
 leave it out unless you ask for it. Ctrl+Alt+F shows or hides it anywhere.
 
+### Screenshots, recordings, text and colors
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/capture-dark.webp"><img src="assets/readme/capture-light.webp" alt="Capture mode over a window: an area dragged out, a box, an arrow and a note drawn on it, an email address pixelated, the box moved and recolored, then the screenshot taken; then copying a paragraph's text, picking a color from a chart, and recording part of the window with its red frame and Stop bar"></picture></p>
+
+Press **Alt+Shift+S** to open capture mode on the screen the pointer is on.
+The screen freezes, and the pointer stays on it until you're done. The bar
+along the top picks what you're making: a screenshot, a video, a GIF, the text
+in an area or a color (Tab switches). Each one also has its own key, all under
+the left hand: **Alt+Shift+R** records, **Alt+Shift+T** copies text and
+**Alt+Shift+C** picks a color. Pressed while capture mode is open, a key
+switches to its mode in place. Capture mode is on the shelf and in the tray
+icon's menu too. Picking the area works like ShareX's region capture:
+
+* Drag an area, or click a window to take its outline. Drag inside the area
+  to move it, or drag an edge or corner to resize it. Arrow keys move it a
+  pixel at a time, and Ctrl+arrows and Alt+arrows resize it.
+* Double-click the area or press Enter to take it. Space takes the whole
+  screen.
+* Right-click the area to clear it. Right-click anywhere else, or press Esc,
+  to close.
+* Draw on it before you take it with the tools along the top: pen, arrow,
+  box, ellipse, text, pixelate and blur, in seven colors, with undo (Ctrl+Z)
+  and redo (Ctrl+Y). Boxes and ellipses can be filled (the Fill button, or
+  F). Click a drawing to select it, then drag it, resize it by its handles,
+  recolor it or change its size with the mouse wheel; double-click a text to
+  edit it. Delete or a right-click removes it.
+
+A screenshot is copied, saved in Isola's `Captures` folder, and shown on
+the island with a button to keep it on the shelf.
+
+A video or GIF starts recording when you double-click the area. A thin red
+frame marks it, and a small bar beside it shows the time with Pause, Stop and
+Discard (Alt+Shift+R stops it too). A paused recording is still one file,
+without the pause. Settings -> Capture sets the quality (Smaller, Balanced or
+Best) and the frame rate (30 or 60). The recording is copied as a file, ready
+to paste into a chat, and saved in the same folder. Isola records with your
+graphics chip's own video encoder (NVIDIA, AMD, Intel, or Windows' own on
+Snapdragon), and with the processor when there's none. Videos have the
+computer's sound, every app's but Isola's own, in step with the picture (turn
+it off under Settings -> Capture). It uses its own copy of FFmpeg, never
+another one on your PC: the first time, capture mode offers to download it
+from GitHub, with its progress.
+
+Text is copied from the area even off a picture or a paused video, read by
+Windows on your PC, offline; a picture on the shelf has a button that copies
+its text too. A color is the hex code of the pixel you click, with a magnifier
+to aim. Everything is in search as well ("screenshot", "record", "gif", "copy
+text", "pick a color").
+
+Each capture has its own short sound: a shutter for a screenshot, two notes up
+as a recording starts and down as it stops, a tap when text is copied and a
+droplet for a color. Turn them off under Settings -> Capture.
+
+Isola stays out of everything you capture: the island and the performance
+strip are left out while capture mode is open or a recording is going, and
+capture mode's frozen screen and the recording's frame and bar never show up
+in any recording, Isola's or another app's like OBS. The shortcuts, the
+pointer in recordings and the folder are under Settings -> Capture.
+
 ### Search and quick answers
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/search-dark.webp"><img src="assets/readme/search-light.webp" alt="Typing who is ada lovelace into the launcher: a Wikipedia answer and Google suggestions appear as you type"></picture></p>
@@ -234,63 +293,6 @@ Click the island and scroll sideways through the tabs:
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/notes-dark.png"><img src="assets/readme/notes-light.png" alt="Notes and to-dos" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/timer-dark.png"><img src="assets/readme/timer-light.png" alt="A timer counting down" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/clipboard-dark.png"><img src="assets/readme/clipboard-light.png" alt="Clipboard history" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/devices-dark.png"><img src="assets/readme/devices-light.png" alt="Devices: AirPods battery per bud and case, and what's paired" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/weather-dark.png"><img src="assets/readme/weather-light.png" alt="Weather" width="420"></picture> | |
-
-### Screenshots, recordings, text and colors
-
-Press **Alt+Shift+S** to open capture mode on the screen the pointer is on.
-The screen freezes, and the pointer stays on it until you're done. The bar
-along the top picks what you're making: a screenshot, a video, a GIF, the text
-in an area or a color (Tab switches). Each one also has its own key, all under
-the left hand: **Alt+Shift+R** records, **Alt+Shift+T** copies text and
-**Alt+Shift+C** picks a color. Pressed while capture mode is open, a key
-switches to its mode in place. Capture mode is on the shelf and in the tray
-icon's menu too. Picking the area works like ShareX's region capture:
-
-* Drag an area, or click a window to take its outline. Drag inside the area
-  to move it, or drag an edge or corner to resize it. Arrow keys move it a
-  pixel at a time, and Ctrl+arrows and Alt+arrows resize it.
-* Double-click the area or press Enter to take it. Space takes the whole
-  screen.
-* Right-click the area to clear it. Right-click anywhere else, or press Esc,
-  to close.
-* Draw on it before you take it with the tools along the top: pen, arrow,
-  box, ellipse, text, pixelate and blur, in seven colors, with undo (Ctrl+Z)
-  and redo (Ctrl+Y). Boxes and ellipses can be filled (the Fill button, or
-  F). Click a drawing to select it, then drag it, resize it by its handles,
-  recolor it or change its size with the mouse wheel; double-click a text to
-  edit it. Delete or a right-click removes it.
-
-A screenshot is copied, saved in Isola's `Captures` folder, and shown on
-the island with a button to keep it on the shelf.
-
-A video or GIF starts recording when you double-click the area. A thin red
-frame marks it, and a small bar beside it shows the time with Pause, Stop and
-Discard (Alt+Shift+R stops it too). A paused recording is still one file,
-without the pause. Settings -> Capture sets the quality (Smaller, Balanced or
-Best) and the frame rate (30 or 60). The recording is copied as a file, ready
-to paste into a chat, and saved in the same folder. Isola records with your
-graphics chip's own video encoder (NVIDIA, AMD, Intel, or Windows' own on
-Snapdragon), and with the processor when there's none. Videos have the
-computer's sound, every app's but Isola's own, in step with the picture (turn
-it off under Settings -> Capture). It uses its own copy of FFmpeg, never
-another one on your PC: the first time, capture mode offers to download it
-from GitHub, with its progress.
-
-Text is copied from the area even off a picture or a paused video, read by
-Windows on your PC, offline; a picture on the shelf has a button that copies
-its text too. A color is the hex code of the pixel you click, with a magnifier
-to aim. Everything is in search as well ("screenshot", "record", "gif", "copy
-text", "pick a color").
-
-Each capture has its own short sound: a shutter for a screenshot, two notes up
-as a recording starts and down as it stops, a tap when text is copied and a
-droplet for a color. Turn them off under Settings -> Capture.
-
-Isola stays out of everything you capture: the island and the performance
-strip are left out while capture mode is open or a recording is going, and
-capture mode's frozen screen and the recording's frame and bar never show up
-in any recording, Isola's or another app's like OBS. The shortcuts, the
-pointer in recordings and the folder are under Settings -> Capture.
 
 ### Downloads and conversion
 

@@ -1057,6 +1057,38 @@ public sealed unsafe partial class CaptureOverlay
 
     static Vector2 V(POINT p) => new(p.X, p.Y);
 
+    /// <summary>The pointer the overlay shows where it is now: a hand over a button, a resize arrow over a handle or an
+    /// edge, a crosshair while picking or drawing. The README's animation draws the same one.</summary>
+    internal int CursorId()
+    {
+        int id;
+        int mh = kind == Kind.Screenshot && marks.Typing == null && marks.Drawing == null ? marks.HandleAt(V(ed.Cursor), 7 * k) : -1;
+        if (hoverButton != null) id = Win32.IDC_HAND;
+        else if (mh >= 0 && marks.Selected?.Kind != Tool.Arrow)
+            id = (mh % 4) switch { 0 => IDC_SIZENWSE, 1 => IDC_SIZENS, 2 => IDC_SIZENESW, _ => IDC_SIZEWE };
+        else if (mh >= 0 || marks.Editing != null) id = IDC_SIZEALL;
+        else if (kind == Kind.Screenshot && marks.Typing == null && marks.Drawing == null && marks.At(V(ed.Cursor)) != null) id = IDC_SIZEALL;
+        else if (Drawing && marks.Current == Tool.Text) id = Win32.IDC_IBEAM;
+        else if (kind == Kind.Color || Drawing || ed.Creating) id = IDC_CROSS;
+        else id = ed.EdgesAt(ed.Cursor) switch
+        {
+            0 => IDC_SIZEALL,
+            RegionEditor.L | RegionEditor.T or RegionEditor.R | RegionEditor.B => IDC_SIZENWSE,
+            RegionEditor.R | RegionEditor.T or RegionEditor.L | RegionEditor.B => IDC_SIZENESW,
+            RegionEditor.L or RegionEditor.R => IDC_SIZEWE,
+            RegionEditor.T or RegionEditor.B => IDC_SIZENS,
+            _ => IDC_CROSS,
+        };
+        return id;
+    }
+
+    /// <summary>A button's box on the screen, after a frame has been drawn; for the README's animation.</summary>
+    internal RECT? ButtonRect(string id)
+    {
+        foreach (var b in buttons) if (b.id == id) return new RECT(mon.Left + (int)b.box.X, mon.Top + (int)b.box.Y, mon.Left + (int)b.box.Right, mon.Top + (int)b.box.Bottom);
+        return null;
+    }
+
     string ButtonAt(POINT p)
     {
         float x = p.X - mon.Left, y = p.Y - mon.Top;
@@ -1079,24 +1111,7 @@ public sealed unsafe partial class CaptureOverlay
         {
             case Win32.WM_SETCURSOR:
             {
-                int id;
-                int mh = kind == Kind.Screenshot && marks.Typing == null && marks.Drawing == null ? marks.HandleAt(V(ed.Cursor), 7 * k) : -1;
-                if (hoverButton != null) id = Win32.IDC_HAND;
-                else if (mh >= 0 && marks.Selected?.Kind != Tool.Arrow)
-                    id = (mh % 4) switch { 0 => IDC_SIZENWSE, 1 => IDC_SIZENS, 2 => IDC_SIZENESW, _ => IDC_SIZEWE };
-                else if (mh >= 0 || marks.Editing != null) id = IDC_SIZEALL;
-                else if (kind == Kind.Screenshot && marks.Typing == null && marks.Drawing == null && marks.At(V(ed.Cursor)) != null) id = IDC_SIZEALL;
-                else if (Drawing && marks.Current == Tool.Text) id = Win32.IDC_IBEAM;
-                else if (kind == Kind.Color || Drawing || ed.Creating) id = IDC_CROSS;
-                else id = ed.EdgesAt(ed.Cursor) switch
-                {
-                    0 => IDC_SIZEALL,
-                    RegionEditor.L | RegionEditor.T or RegionEditor.R | RegionEditor.B => IDC_SIZENWSE,
-                    RegionEditor.R | RegionEditor.T or RegionEditor.L | RegionEditor.B => IDC_SIZENESW,
-                    RegionEditor.L or RegionEditor.R => IDC_SIZEWE,
-                    RegionEditor.T or RegionEditor.B => IDC_SIZENS,
-                    _ => IDC_CROSS,
-                };
+                int id = CursorId();
                 Win32.SetCursor(Win32.LoadCursorW(0, id));
                 return 1;
             }

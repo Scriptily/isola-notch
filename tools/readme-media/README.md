@@ -16,6 +16,7 @@ Windows only. Needs Python 3 with Pillow (`pip install pillow`).
 dotnet build Isola.csproj                         # the Debug build the scripts run
 python tools\readme-media\record_all.py           # every README image, dark and light
 python tools\readme-media\record_all.py lyrics    # just one
+python tools\readme-media\capture.py              # the capture-mode animation, dark and light
 python tools\readme-media\logos.py                # the logos and wordmarks
 ```
 
@@ -25,6 +26,7 @@ python tools\readme-media\logos.py                # the logos and wordmarks
 | `record.py` | One take of one state. Closes the installed island for the take and starts it again afterwards |
 | `sample_data.py` | Writes the sample data folder into `.work/` (ignored by git) |
 | `stub_ha.py` | A stand-in Home Assistant serving the sample devices on `127.0.0.1:8125` |
+| `capture.py` | The capture-mode animation. Capture mode freezes what's on screen, so it draws a made-up desktop, has the tests' runner drive a real capture overlay over it (`--capture-reel`: its own mouse handlers, clicks on its bars, drags and typing, never shown), then adds Windows' own cursors, click rings, the shutter flash and the recording's frame and bar |
 | `logos.py` | The icon with the name, with and without the tagline, and the name alone |
 | `social.py` | The repository's social preview (1280x640) from the Store's hero art; upload it in Settings -> General -> Social preview |
 
