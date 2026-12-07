@@ -19,11 +19,11 @@ release notes.
   colors, with undo. The picture is copied and saved in Isola's Screenshots
   folder, and the island offers to keep it on the shelf. It's drawn at each
   screen's own resolution and scale.
-- Copy text from the screen (Win+Shift+T): the same area picker, and the
-  text in it is copied, read offline by Windows. A picture on the shelf has a
-  button that copies its text too.
-- Pick a color from the screen (Win+Shift+C), with a magnifier: its hex code
-  is copied, and the notice can copy it as RGB.
+- Copy text from the screen (Ctrl+Shift+PrintScreen): the same area picker,
+  and the text in it is copied, read offline by Windows. A picture on the
+  shelf has a button that copies its text too.
+- Pick a color from the screen (Ctrl+Alt+PrintScreen), with a magnifier: its
+  hex code is copied, and the notice can copy it as RGB.
 - Search has "Screenshot", "Copy text from the screen" and "Pick a color from
   the screen". The Screenshot command used to open the Snipping Tool.
 - The Store version says when an update is waiting in the Microsoft Store,

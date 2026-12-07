@@ -135,10 +135,10 @@ public sealed class Config
     public bool AppCalls { get; set; } = true;
     /// <summary>Mutes and unmutes the microphone for every app; it works in fullscreen games too.</summary>
     public string MuteHotkey { get; set; } = "Ctrl+Alt+M";
-    /// <summary>Capture an area (ShareX's own default for it), copy text from the screen and pick a color (PowerToys' defaults for those): "" for none.</summary>
+    /// <summary>Capture an area (ShareX's own default), copy text from the screen and pick a color: one PrintScreen family, free of Windows' own Win+Shift keys. "" for none.</summary>
     public string CaptureHotkey { get; set; } = "Ctrl+PrintScreen";
-    public string TextHotkey { get; set; } = "Win+Shift+T";
-    public string ColorHotkey { get; set; } = "Win+Shift+C";
+    public string TextHotkey { get; set; } = "Ctrl+Shift+PrintScreen";
+    public string ColorHotkey { get; set; } = "Ctrl+Alt+PrintScreen";
     /// <summary>Screenshots are also saved as PNG files in Isola's own folder (Screenshots), besides going to the clipboard.</summary>
     public bool SaveScreenshots { get; set; } = true;
     public int AlertSeconds { get; set; } = 5;

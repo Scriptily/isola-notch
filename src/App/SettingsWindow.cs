@@ -1077,8 +1077,8 @@ public sealed unsafe partial class SettingsWindow
     {
         L.Header("Shortcuts");
         Text(L, "hkcap", "Capture an area", "Drag an area or click a window, then double-click it. It's copied and saved", work.CaptureHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.CaptureHotkey = v.Trim(); }, "Ctrl+PrintScreen", false, 200);
-        Text(L, "hktext", "Copy text from the screen", "Works on pictures and videos too, offline", work.TextHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.TextHotkey = v.Trim(); }, "Win+Shift+T", false, 200);
-        Text(L, "hkcolor", "Pick a color", "Its hex code is copied", work.ColorHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.ColorHotkey = v.Trim(); }, "Win+Shift+C", false, 200);
+        Text(L, "hktext", "Copy text from the screen", "Works on pictures and videos too, offline", work.TextHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.TextHotkey = v.Trim(); }, "Ctrl+Shift+PrintScreen", false, 200);
+        Text(L, "hkcolor", "Pick a color", "Its hex code is copied", work.ColorHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.ColorHotkey = v.Trim(); }, "Ctrl+Alt+PrintScreen", false, 200);
         L.End();
         L.Header("Screenshots");
         Toggle(L, "savecap", "Save screenshots", "Besides copying them, keep each one in Isola's Screenshots folder", work.SaveScreenshots, v => work.SaveScreenshots = v);

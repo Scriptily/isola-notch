@@ -255,12 +255,12 @@ like ShareX's region capture:
 The picture is copied, saved in Isola's `Screenshots` folder, and shown on
 the island with a button to keep it on the shelf.
 
-**Win+Shift+T** works the same way but copies the text in the area, even from
-a picture or a paused video. **Win+Shift+C** copies the hex code of the pixel
-you click, with a magnifier to aim. All three are in search too ("screenshot",
-"copy text", "pick a color"), and a picture on the shelf has a button that
-copies its text. Text is read by Windows on your PC, offline. The shortcuts
-and the folder are under Settings -> Capture.
+**Ctrl+Shift+PrintScreen** works the same way but copies the text in the area,
+even from a picture or a paused video. **Ctrl+Alt+PrintScreen** copies the hex
+code of the pixel you click, with a magnifier to aim. All three are in search
+too ("screenshot", "copy text", "pick a color"), and a picture on the shelf
+has a button that copies its text. Text is read by Windows on your PC,
+offline. The shortcuts and the folder are under Settings -> Capture.
 
 ### Downloads and conversion
 
