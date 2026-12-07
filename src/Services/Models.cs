@@ -106,6 +106,11 @@ public sealed class Alert
     public double Seconds = 5;
     public int Priority;               // 3 = call, 2 = timer (both interrupt anything), 1 = high, 0 = normal
     public List<AlertAction> Actions = new();
+    /// <summary>
+    /// Its Windows notification is gone (cleared from the notification center, or the call ended): its buttons and
+    /// reply box can't reach the app any more, so Recent stops offering them. They stayed and did nothing.
+    /// </summary>
+    public bool Gone;
     /// <summary>Its actions are a row of labelled buttons under the text (a Windows notification's own buttons), not icons beside it.</summary>
     public bool ButtonRow;
     /// <summary>A box to type a reply in, with its Send beside it (a notification whose app can take the text).</summary>

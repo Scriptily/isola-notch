@@ -340,7 +340,13 @@ public sealed unsafe partial class App
         svc.Notifications.Arrived += OnNotification;
         ToastActions.WarmShortcuts();   // which apps take a notification's click through a handler on their shortcut
         // gone from Windows (dismissed there, or the call ended): gone from the island too, queued or showing
-        svc.Notifications.Removed += n => island.DismissAlert((n.IsCall ? "call:" : "notif:") + n.Id);
+        // one Isola took off Windows' screen itself (an app's first, shown twice) is still the island's to act on;
+        // anything else that leaves the notification center is gone, its buttons with it
+        svc.Notifications.Removed += n =>
+        {
+            string key = (n.IsCall ? "call:" : "notif:") + n.Id;
+            if (tookOff.Remove(n.Id)) island.DismissAlert(key); else island.NotificationGone(key);
+        };
         island.OpenNotificationCenter = () => Win32.ShellExecute("ms-actioncenter:");
         island.PreviewPopups = PreviewPopups;
         // the chosen sounds, built in the background now so the first one plays without a wait
@@ -493,9 +499,12 @@ public sealed unsafe partial class App
         if (!live && banners is { Active: true } && BannerKeys(n).Any(k => banners.WouldShow(k)))
         {
             Log.I("banners", $"{n.App}: its first notification showed in Windows too; taken off Windows' screen");
+            tookOff.Add(n.Id);
             svc.Notifications.Remove(n.Id);
         }
     }
+
+    readonly HashSet<uint> tookOff = new();
 
     /// <summary>A click on a notification (or one of its buttons) does what it would on Windows' own banner.</summary>
     void ActivateToast(NotificationItem n, ToastButton button, string typed = null) =>

@@ -1233,6 +1233,14 @@ public sealed partial class Island : ITouchTarget
         if (brisk < left) ArmTransient(brisk);
     }
 
+    /// <summary>A notification Windows no longer has: off the island, and kept in Recent without its buttons.</summary>
+    public void NotificationGone(string key)
+    {
+        foreach (var (a, _) in History) if (a.Key == key) a.Gone = true;
+        DismissAlert(key);
+        Host.RequestFrame();
+    }
+
     public void DismissAlert(string key)
     {
         underQueue.RemoveAll(q => q.Key == key);

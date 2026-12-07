@@ -409,12 +409,12 @@ public sealed partial class DashboardPage : Page
             c.Text(at.ToString(isl.Cfg.Use24Hour ? "HH:mm" : "h:mm tt"), new Box(row.Right - 66, row.Y + 8, 56, 18), 11, Col.White.A(0.45f * t), FontWeight.SemiBold, HAlign.Right);
             // a notification's reply box and buttons come along, as on its notice: still usable after it has gone
             float uy = row.Y + RecentRowH(c, al, tw) - 6;
-            if (al.Reply != null)
+            if (al.Reply != null && !al.Gone)
             {
                 AlertPage.DrawReply(isl, c, ux, al, new Box(tx, uy, uw, 30), t, "recent:reply:" + i);
                 uy += RecentReplyH;
             }
-            if (al.ButtonRow && al.Actions.Count > 0)
+            if (al.ButtonRow && al.Actions.Count > 0 && !al.Gone)
             {
                 var rows = AlertPage.ButtonRows(al.Actions, uw);
                 AlertPage.DrawButtonRows(c, ux, al, rows, new Box(tx, uy, uw, AlertPage.RowH * (rows.Count - 1) + 32), t,
@@ -429,7 +429,7 @@ public sealed partial class DashboardPage : Page
         string.IsNullOrEmpty(al.Detail) ? 0 : Math.Clamp((int)Math.Ceiling(c.Measure(al.Detail, 11.5f, FontWeight.Normal, w, true).h / RecentLineH - 0.1f), 1, 3);
     const float RecentReplyH = 38;
     /// <summary>The room a Recent row's reply box and buttons take under its text.</summary>
-    internal static float RecentUnder(Alert al, float w) =>
+    internal static float RecentUnder(Alert al, float w) => al.Gone ? 0 :
         (al.Reply != null ? RecentReplyH : 0) + (al.ButtonRow && al.Actions.Count > 0 ? AlertPage.RowH * (AlertPage.ButtonRows(al.Actions, w).Count - 1) + 32 + 10 : 0);
 
     /// <summary>A Recent row's height: title and app, then the message's lines (three at most), with even padding.</summary>

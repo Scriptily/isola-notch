@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Isola.App;
 using Isola.Services;
+using Isola.Island;
 
 namespace Isola.Tests;
 
@@ -62,5 +63,21 @@ public static partial class Scenarios
         Eq("choice", SettingsWindow.EscapeCloses(false, true, false), "a dropdown open: it closes");
         Eq("help", SettingsWindow.EscapeCloses(true, true, false), "a help bubble over it goes first");
         Eq("window", SettingsWindow.EscapeCloses(false, false, false), "nothing open: the window");
+    }
+
+    [Scenario("a notification cleared from Windows' notification center stays in Recent without its buttons and reply box")]
+    public static void RecentDropsButtonsOfGoneNotification()
+    {
+        var (isl, host, clock) = NewIsland();
+        var n = Alerts.WithButtons(Alerts.Notification("7", "Git", "Update", "Install now?", null, 4), "Yes", "No");
+        n.Reply = new ReplySpec { Send = _ => { } };
+        var other = Alerts.WithButtons(Alerts.Notification("8", "Example Chat", "Sam", "Hi", null, 4), "Mark as read");
+        isl.Alert(n); isl.Alert(other); clock.Advance(0.3, isl);
+        True(DashboardPage.RecentUnder(isl.History[0].alert, 300) > 0, "while it's in Windows: its buttons and box, in Recent too");
+        isl.NotificationGone("notif:7"); clock.Advance(0.3, isl);
+        Eq(2, isl.History.Count, "still listed");
+        Eq(0f, DashboardPage.RecentUnder(isl.History[0].alert, 300), "gone from Windows: no buttons or reply box (they did nothing)");
+        True(DashboardPage.RecentUnder(isl.History[1].alert, 300) > 0, "another notification keeps its own");
+        True(isl.CurrentAlert?.Key != "notif:7", "and it's off the island");
     }
 }

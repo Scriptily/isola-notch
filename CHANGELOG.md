@@ -9,6 +9,12 @@ release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- A notification cleared from Windows' notification center kept its buttons
+  and reply box in Recent, and pressing them did nothing. Recent still lists
+  it, without them.
+
 ## [1.10.0] - 2026-12-06
 
 ### Added
