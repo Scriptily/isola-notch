@@ -130,25 +130,33 @@ public sealed class Canvas
     public ID2D1SolidColorBrush Brush(Color4 c) { brush.Color = c; return brush; }
 
     // ---- shapes ------------------------------------------------------------
+    /// <summary>
+    /// While set, shapes, text and icons wholly outside this box aren't drawn at all (a search result in Settings
+    /// draws its whole section to show one row: the rest was most of its frame).
+    /// </summary>
+    public Box? Cull;
+    bool Culled(float x, float y, float w, float h) => Cull is { } k && (x > k.Right || x + w < k.X || y > k.Bottom || y + h < k.Y);
+
     public void Fill(Box b, Color4 c, float radius = 0)
     {
-        if (c.A <= 0.001f || b.W <= 0 || b.H <= 0) return;
+        if (c.A <= 0.001f || b.W <= 0 || b.H <= 0 || Culled(b.X, b.Y, b.W, b.H)) return;
         if (radius <= 0) C.FillRectangle(b.Raw, Brush(c));
         else C.FillRoundedRectangle(new RoundedRectangle(b.Raw, radius, radius), Brush(c));
     }
     public void Fill(Box b, ID2D1Brush br, float radius = 0)
     {
+        if (Culled(b.X, b.Y, b.W, b.H)) return;
         if (radius <= 0) C.FillRectangle(b.Raw, br);
         else C.FillRoundedRectangle(new RoundedRectangle(b.Raw, radius, radius), br);
     }
     public void Stroke(Box b, Color4 c, float radius, float width = 1)
     {
-        if (c.A <= 0.001f) return;
+        if (c.A <= 0.001f || Culled(b.X - width, b.Y - width, b.W + 2 * width, b.H + 2 * width)) return;
         C.DrawRoundedRectangle(new RoundedRectangle(b.Raw, radius, radius), Brush(c), width);
     }
     public void Circle(float cx, float cy, float r, Color4 c)
     {
-        if (c.A <= 0.001f || r <= 0) return;
+        if (c.A <= 0.001f || r <= 0 || Culled(cx - r, cy - r, 2 * r, 2 * r)) return;
         C.FillEllipse(new Ellipse(new Vector2(cx, cy), r, r), Brush(c));
     }
     public void Ellipse(float cx, float cy, float rx, float ry, Color4 c)
@@ -156,8 +164,11 @@ public sealed class Canvas
         if (c.A <= 0.001f || rx <= 0 || ry <= 0) return;
         C.FillEllipse(new Ellipse(new Vector2(cx, cy), rx, ry), Brush(c));
     }
-    public void Ring(float cx, float cy, float r, Color4 c, float width) =>
+    public void Ring(float cx, float cy, float r, Color4 c, float width)
+    {
+        if (Culled(cx - r - width, cy - r - width, 2 * (r + width), 2 * (r + width))) return;
         C.DrawEllipse(new Ellipse(new Vector2(cx, cy), r, r), Brush(c), width);
+    }
     public void Line(float x0, float y0, float x1, float y1, Color4 c, float width = 1, ID2D1StrokeStyle style = null) =>
         C.DrawLine(new Vector2(x0, y0), new Vector2(x1, y1), Brush(c), width, style);
 
@@ -680,7 +691,7 @@ public sealed class Canvas
     public float Text(string text, Box b, float size, Color4 color, FontWeight weight = FontWeight.Normal, HAlign align = HAlign.Left,
                       VAlign valign = VAlign.Middle, bool wrap = false, string family = null, bool italic = false, bool moving = false)
     {
-        if (string.IsNullOrEmpty(text) || color.A <= 0.003f || b.W <= 1) return 0;
+        if (string.IsNullOrEmpty(text) || color.A <= 0.003f || b.W <= 1 || Culled(b.X, b.Y - 4, b.W, b.H + 8)) return 0;
         var fmt = Format(size, weight, family, italic, align, wrap);
         var l = Layout(text, fmt, b.W, wrap ? b.H : 1000);
         var m = l.Metrics;
@@ -774,7 +785,7 @@ public sealed class Canvas
     /// <summary>A Segoe Fluent Icons glyph centered on (cx, cy).</summary>
     public void Icon(char glyph, float cx, float cy, float size, Color4 color)
     {
-        if (color.A <= 0.003f) return;
+        if (color.A <= 0.003f || Culled(cx - size, cy - size, 2 * size, 2 * size)) return;
         var fmt = Format(size, FontWeight.Normal, IconFont, false, HAlign.Center, false, false);
         var l = Layout(glyph.ToString(), fmt, size * 2, size * 2);
         var m = l.Metrics;

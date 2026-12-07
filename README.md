@@ -274,7 +274,8 @@ Notch or floating pill, which tabs show, what pops up and for how long, the
 sounds, the shortcuts, when it hides: it's all in Settings (the gear on the
 dashboard, or the tray icon), and every change applies as you make it. The
 search at the top of Settings (`Ctrl+F`) finds a setting by the words you'd
-use: "fps", "keybind", "startup" or "screenshot", typos too. Related choices
+use: "fps", "keybind", "startup" or "screenshot", typos too. The results are
+the settings themselves, so you can change one without leaving the search. Related choices
 share a row: what the strip shows is a set of chips, each sound picker starts
 with Off, and every shortcut is under Search & Keys. Click the version
 number in About & Logs to see what

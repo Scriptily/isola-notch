@@ -449,7 +449,7 @@ public sealed unsafe partial class SettingsWindow
         c.Blurred(7 * nt, () => c.Text(title, new Box(area.X, ty, area.W, 36), 26, Col.White, FontWeight.SemiBold));
         y += 52;
         var L = new Layout(this, c, area.X, y, area.W);
-        if (Searching) SearchResults(L);
+        if (Searching) { pageH = H; SearchResults(L); }
         else switch (Sections[section].name)
         {
             case "Appearance": Appearance(L); break;
@@ -543,6 +543,7 @@ public sealed unsafe partial class SettingsWindow
     void Indexed(string id, string title, string sub, Box b, string find = "")
     {
         if (collecting != null) collecting.Add(new SettingEntry(indexingSection, id, title, sub ?? "", currentHeader ?? "", b.Y, find));
+        if (measuring != null) measuring.TryAdd(id, b);
         if (id == flashId)
         {
             // the setting a search led to, lit for a moment so the eye lands on it
@@ -611,7 +612,7 @@ public sealed unsafe partial class SettingsWindow
         canvas.Circle(cx, cy, 8, Col.White.A(0.06f + 0.1f * h));
         canvas.Ring(cx, cy, 8, Col.White.A(0.3f + 0.35f * h), 1.2f);
         canvas.Text("?", b, 10.5f, Col.White.A(0.65f + 0.35f * h), FontWeight.SemiBold, HAlign.Center);
-        if (open) { helpAnchor = b; helpTitle = title; helpBody = body; }
+        if (open && Shown(b)) { helpAnchor = b; helpTitle = title; helpBody = body; }
     }
 
     // ---- tooltips: the first waits 400 ms, the next ones along a row appear at once (see Ux.Tip) ----
@@ -721,8 +722,8 @@ public sealed unsafe partial class SettingsWindow
             else { choiceOpen = id; choiceAnchor = pill; choiceItems = list; choiceValue = value; choicePick = v => { set(v); Changed(); }; ux.Forget("choice:in"); }
             dirty = true;
         }, 15);
-        if (forcedChoice == id && choiceOpen == null) { forcedChoice = null; choiceOpen = id; choiceItems = list; choiceValue = value; choicePick = v => { }; }   // screenshots
-        if (choiceOpen == id) choiceAnchor = pill;   // follows the row if the page moves under it
+        if (forcedChoice == id && choiceOpen == null && Shown(pill)) { forcedChoice = null; choiceOpen = id; choiceItems = list; choiceValue = value; choicePick = v => { }; }   // screenshots
+        if (choiceOpen == id && Shown(pill)) choiceAnchor = pill;   // follows the row if the page moves under it
         float h = ux.HoverT(zid), p = ux.PressT(zid);
         var pb = pill.Scale(1 - 0.03f * p);
         canvas.Fill(pb, Col.White.A(0.08f + 0.06f * h + (choiceOpen == id ? 0.06f : 0)), 15);
@@ -1752,7 +1753,13 @@ public sealed unsafe partial class SettingsWindow
         }
     }
 
-    /// <summary>The settings matching the search, best first, each a card that opens its section at that row.</summary>
+    /// <summary>
+    /// The settings matching the search, each shown as itself and working in place (a switch, chips, a dropdown, a
+    /// slider, a text box, a button): no trip to its section. They're grouped under their sections, the section with
+    /// the best match first, and the best match first within each. A row is its section's own code, drawn where the
+    /// result goes with the rest of the section clipped away and not clickable, so it looks and behaves as it does
+    /// there, dimmed when another setting turns it off.
+    /// </summary>
     void SearchResults(Layout L)
     {
         var items = (index ?? new()).GroupBy(e => (e.Section, e.Id)).Select(g => g.First())
@@ -1763,23 +1770,74 @@ public sealed unsafe partial class SettingsWindow
             L.Note($"Nothing matches \"{searchBox.Text.Trim()}\". Try a word like sound, game, shortcut or notifications.");
             return;
         }
-        L.Header(lastHits.Count == 1 ? "1 setting" : $"{lastHits.Count} settings");
-        int n = 0;
-        foreach (var hit in lastHits.Take(30))
+        L.Note(lastHits.Count == 1 ? "1 setting" : $"{Math.Min(lastHits.Count, 30)} settings");
+        L.Y += 6;
+        float viewH = pageH;
+        foreach (var group in lastHits.Take(30).Select(h => (SettingEntry)h.Tag).GroupBy(e => e.Section))
         {
-            var e = (SettingEntry)hit.Tag;
-            string where = Sections[e.Section].name + (string.IsNullOrEmpty(e.Group) ? "" : " -> " + Cap(e.Group));
-            float textW = L.W - 40;
-            var b = L.Row(string.IsNullOrEmpty(e.Sub) ? 52 : 70);
-            string id = "sr:" + n++;
-            ux.Add(id, b, () => Reveal(e), 8);
-            float h = ux.HoverT(id);
-            if (h > 0.01f) canvas.Fill(b, Col.White.A(0.05f * h), 8);
-            canvas.Text(e.Title, new Box(b.X + 20, b.Y + 9, textW - 200, 20), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
-            canvas.Text(where, new Box(b.Right - 20 - 220, b.Y + 9, 220, 20), 11.5f, Col.White.A(0.45f), FontWeight.Medium, HAlign.Right);
-            if (!string.IsNullOrEmpty(e.Sub)) canvas.Text(e.Sub, new Box(b.X + 20, b.Y + 31, textW, 32), 11.5f, Col.White.A(0.5f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+            string name = Sections[group.Key].name;
+            // where its rows are right now (a row's height, or whether it's there at all, can depend on other settings)
+            var rows = RowsOf(name, L.W);
+            var shown = group.Where(e => rows.ContainsKey(e.Id)).ToList();
+            if (shown.Count == 0) continue;
+            L.Header(name);
+            foreach (var e in shown)
+            {
+                var rb = rows[e.Id];
+                var dest = new Box(L.X, L.Y, L.W, rb.H);
+                if (dest.Bottom > -40 && dest.Y < viewH + 40) ShowRow(name, rb, dest);
+                L.Y += rb.H + 3;
+            }
+            L.Y += 11;   // a card's gap, as under a group on its page
         }
-        L.End();
+    }
+
+    float pageH;   // the page's height this frame: results below it aren't drawn
+    // the search's look at a section: each row's box by id (null when not looking)
+    Dictionary<string, Box> measuring;
+    // the result being drawn: only what falls in it is drawn and clickable (null on a section's own page)
+    Box? showOnly;
+    // a row is on screen unless the search is laying sections out off screen, or it's another row of a result's section
+    bool OffScreen => measuring != null || collecting != null;
+    bool Shown(Box b) => !OffScreen && (showOnly is not { } o || o.Contains(b.CX, b.CY));
+
+    // each section's rows as last laid out: again when a setting changes (rows come and go), the width changes, or a second has passed
+    readonly Dictionary<string, Dictionary<string, Box>> rowsOf = new();
+    float rowsWidth; double rowsAt; object rowsFor;
+    Dictionary<string, Box> RowsOf(string name, float width)
+    {
+        double now = Ui.Clock.Now;
+        if (!ReferenceEquals(index, rowsFor) || width != rowsWidth || now - rowsAt > 1) { rowsOf.Clear(); rowsFor = index; rowsWidth = width; rowsAt = now; }
+        if (!rowsOf.TryGetValue(name, out var rows)) rowsOf[name] = rows = MeasureSection(name, width);
+        return rows;
+    }
+
+    /// <summary>A section laid out off screen (drawn into a recording and thrown away, its controls dropped): its rows' boxes.</summary>
+    Dictionary<string, Box> MeasureSection(string name, float width)
+    {
+        int z0 = ux.ZoneCount;
+        var (keepFocus, keepHelp, keepChoice) = (focusField, helpOpen, choiceOpen);
+        measuring = new();
+        try { using var rec = canvas.Recording(() => DrawSection(new Layout(this, canvas, 0, 0, width), name)); }
+        catch (Exception ex) { Log.D("settings", $"couldn't lay out {name} for the search: {ex.Message}"); }
+        var rows = measuring; measuring = null;
+        ux.DropZonesFrom(z0);
+        (focusField, helpOpen, choiceOpen) = (keepFocus, keepHelp, keepChoice);
+        return rows;
+    }
+
+    /// <summary>One row of a section, drawn at <paramref name="dest"/> by the section's own code, everything else in it clipped away.</summary>
+    void ShowRow(string name, Box row, Box dest)
+    {
+        int z0 = ux.ZoneCount;
+        // a little past the row's sides (a focus ring, a knob's shadow), not into the next row 3 px down
+        var clip = new Box(dest.X - 8, dest.Y - 1.5f, dest.W + 16, dest.H + 3);
+        showOnly = clip;
+        canvas.ClipRect(clip); canvas.Cull = clip;
+        try { DrawSection(new Layout(this, canvas, dest.X, dest.Y - row.Y, dest.W), name); }
+        catch (Exception ex) { Log.D("settings", $"couldn't show a {name} row in the search: {ex.Message}"); }
+        finally { canvas.Cull = null; canvas.Unclip(); showOnly = null; }
+        ux.KeepZonesWithin(z0, clip);
     }
 
     static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..].ToLowerInvariant();

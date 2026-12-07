@@ -67,6 +67,12 @@ public sealed class Ux
 
     /// <summary>Drops the zones added since <paramref name="from"/> (controls laid out off screen, to be measured).</summary>
     public void DropZonesFrom(int from) { if (from < building.Count) building.RemoveRange(from, building.Count - from); }
+    /// <summary>Of the zones added since <paramref name="from"/>, keeps only those centered inside <paramref name="b"/>.</summary>
+    public void KeepZonesWithin(int from, Box b)
+    {
+        for (int i = building.Count - 1; i >= from; i--)
+            if (!b.Contains(building[i].Box.CX, building[i].Box.CY)) building.RemoveAt(i);
+    }
     public void ClearZones() { live = new List<Zone>(); Pressed = null; Dragging = null; Hot = null; }
     /// <summary>
     /// Test harness only (ISOLA_ZONES): after each frame whose click

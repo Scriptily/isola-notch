@@ -2,6 +2,8 @@ using System.Text.Json;
 using Isola.App;
 using Isola.Services;
 using Isola.Island;
+using Isola.Render;
+using Box = Isola.Render.Box;
 
 namespace Isola.Tests;
 
@@ -118,5 +120,33 @@ public static partial class Scenarios
         now += 1 / 60.0; page.FillMotion(ux, m, (float)(m.LivePosition(now) / m.Duration), now); ux.SnapAll();
         r = page.FillMotion(ux, m, (float)(m.LivePosition(now) / m.Duration), now);
         True(Math.Abs(r.at - 0.5f) < 0.002f, $"snapped: there at once ({r.at:0.000})");
+    }
+
+    [Scenario("settings search: a result keeps only its own row's controls clickable, not the rest of its section drawn around it")]
+    public static void ResultKeepsOnlyItsRow()
+    {
+        using var off = new Offscreen(400, 400);
+        var ux = new Ux();
+        string hit = null;
+        off.Draw(c =>
+        {
+            ux.BeginFrame(c);
+            ux.Add("before", new Box(0, 0, 400, 20), () => hit = "before");
+            int mark = ux.ZoneCount;
+            // a section drawn so its matching row lands at 100-152; its other rows fall above and below
+            ux.Add("row-above", new Box(0, 40, 400, 52), () => hit = "above");
+            ux.Add("the-row", new Box(300, 110, 40, 30), () => hit = "row");
+            ux.Add("row-below", new Box(0, 160, 400, 52), () => hit = "below");
+            ux.KeepZonesWithin(mark, new Box(0, 100, 400, 52));
+            ux.EndFrame();
+        });
+        ux.Move(320, 125); ux.Down(320, 125); ux.Up(320, 125);
+        Eq("row", hit, "the result's own control answers");
+        hit = null; ux.Move(200, 60); ux.Down(200, 60); ux.Up(200, 60);
+        Eq(null, hit, "a row clipped away above it doesn't");
+        hit = null; ux.Move(200, 180); ux.Down(200, 180); ux.Up(200, 180);
+        Eq(null, hit, "nor one below");
+        hit = null; ux.Move(200, 10); ux.Down(200, 10); ux.Up(200, 10);
+        Eq("before", hit, "what was there before the result is left alone");
     }
 }

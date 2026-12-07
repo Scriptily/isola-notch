@@ -21,6 +21,9 @@ release notes.
   In both, the title, artist and that line are centered against the cover,
   instead of sitting at its top with a gap under them, and the time and seek
   bar sit further from it. A video with no album shows its browser there.
+- Settings search shows the matching settings themselves, grouped under
+  their sections: switches, chips, dropdowns, sliders, text boxes and buttons
+  all work right there, instead of a list of links that opened each section.
 
 ### Fixed
 
