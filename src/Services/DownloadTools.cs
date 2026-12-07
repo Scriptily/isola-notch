@@ -149,6 +149,35 @@ public sealed class DownloadTools
         finally { Busy = false; Fetching = null; Ui.Post(() => Changed?.Invoke()); }
     }
 
+    /// <summary>
+    /// Gets one tool if it's missing (screen recording needs only FFmpeg, and needs it whether or not downloads are
+    /// on): the same verified download from the project's own GitHub releases. Whether it's there now.
+    /// </summary>
+    public async Task<bool> EnsureAsync(string id, CancellationToken ct = default)
+    {
+        var t = All.First(x => x.Id == id);
+        if (Has(t)) return true;
+        while (Busy && !ct.IsCancellationRequested) await Task.Delay(250, ct).ConfigureAwait(false);
+        if (Has(t)) return true;
+        Busy = true;
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            Set($"Getting {t.Name}…", 0);
+            var latest = await LatestAsync(t, ct).ConfigureAwait(false);
+            if (latest == null) { Set($"Couldn't reach GitHub for {t.Name}. Try again later."); return false; }
+            var (ver, url, sha, size) = latest.Value;
+            Log.I("tools", $"{t.Name}: getting {ver} ({size / 1_000_000} MB) on its own");
+            Fetching = t.Name; FetchingUpdate = false;
+            await FetchAsync(t, ver, url, sha, size, 0, 1, true, ct).ConfigureAwait(false);
+            Set(Ready ? Summary() : "Not installed yet");
+            return Has(t);
+        }
+        catch (OperationCanceledException) { return Has(t); }
+        catch (Exception ex) { Log.W("tools", $"getting {t.Name} failed: " + ex.Message); Set(ex is ToolsException ? ex.Message : $"Couldn't get {t.Name}."); return false; }
+        finally { Busy = false; Fetching = null; Ui.Post(() => Changed?.Invoke()); }
+    }
+
     sealed class ToolsException(string m) : Exception(m);
 
     /// <summary>The newest release's version and its asset: (version, download URL, sha256, size), or null if GitHub can't be reached.</summary>

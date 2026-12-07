@@ -1145,9 +1145,12 @@ public sealed partial class DashboardPage : Page
             var msg = new Box(p.X, p.Y, p.W, p.H - 46);
             Empty(c, msg, '\uE896', isl.DragHover ? "Drop to keep it here" : "Your shelf is empty",
                 "Drag files, highlighted text, links or images onto the island to keep them here while you work - separate from the clipboard, and kept until you remove them.", t);
-            // as wide as its icon and words, evenly padded (a fixed width left room on the right)
+            // as wide as their icons and words, evenly padded (a fixed width left room on the right), side by side
             float pw = 26 + c.Measure("Keep what's on the clipboard", 12.5f, FontWeight.SemiBold).w + 10;   // 10 after the words, as before the icon
-            ux.Pill("shelf:paste", Box.Centered(p.CX, p.Bottom - 22, pw, 30), "Keep what's on the clipboard", Paste, Col.White, Glyph.Clipboard);
+            string capLabel = Recording ? "Stop recording" : "Capture the screen";
+            float cw0 = 26 + c.Measure(capLabel, 12.5f, FontWeight.SemiBold).w + 10, both = pw + 8 + cw0;
+            ux.Pill("shelf:paste", new Box(p.CX - both / 2, p.Bottom - 37, pw, 30), "Keep what's on the clipboard", Paste, Col.White, Glyph.Clipboard);
+            ux.Pill("shelf:capture", new Box(p.CX - both / 2 + pw + 8, p.Bottom - 37, cw0, 30), capLabel, Capture, Col.White, Recording ? Glyph.Stop : '\uE722');
             return;
         }
         if (convertFor != null && shelf.Items.Contains(convertFor)) ConvertBar(c, ux, p, t);
@@ -1157,7 +1160,15 @@ public sealed partial class DashboardPage : Page
             bool dlOn = isl.Cfg.Downloads && dl != null;
             ux.Pill("shelf:paste", new Box(p.Right - 186, p.Y - 4, 108, 22), "Add clipboard", Paste, Col.White, '\0', false, 11);
             if (dlOn) ux.Pill("shelf:downloads", new Box(p.Right - 290, p.Y - 4, 96, 22), dl.ActiveCount > 0 ? $"Downloads ({dl.ActiveCount})" : "Downloads", () => { dlPanel = true; isl.Host.RequestFrame(); }, Col.White, '\0', false, 11);
-            c.Text($"{shelf.Items.Count} kept · click to open or copy · drag out to use", new Box(p.X, p.Y - 2, p.W - (dlOn ? 296 : 190), 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
+            // capture mode, one click from the shelf its pictures land on (and its stop while recording)
+            float capW = Recording ? 110 : 74, capX = (dlOn ? p.Right - 290 : p.Right - 186) - 8 - capW;
+            ux.Pill("shelf:capture", new Box(capX, p.Y - 4, capW, 22), Recording ? "Stop recording" : "Capture", Capture, Col.White, '\0', false, 11);
+            // the longest wording that fits beside the buttons, rather than one cut off mid-word
+            float room = capX - p.X - 6;
+            int n = shelf.Items.Count;
+            string kept = new[] { $"{n} kept · click to open or copy · drag out to use", $"{n} kept · click to open, drag out to use", $"{n} kept · drag out to use", $"{n} kept" }
+                .First(x => c.Measure(x, 11, FontWeight.SemiBold).w <= room || x == $"{n} kept");
+            c.Text(kept, new Box(p.X, p.Y - 2, room, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
             ux.Pill("shelf:clear", new Box(p.Right - 70, p.Y - 4, 70, 22), "Clear", shelf.Clear, Col.White, '\0', false, 11);
         }
         var grid = new Box(p.X, p.Y + 26, p.W, p.H - 26);
@@ -1234,6 +1245,16 @@ public sealed partial class DashboardPage : Page
                 ux.IconButton(id + ":ocr", cb.X + 12, cb.Y + 12, 20, '', () => CopyText(ii, iid), null, 9);
         }
         c.Unfade();
+    }
+
+    bool Recording => isl.Recording?.Invoke() == true;
+
+    /// <summary>Opens capture mode (the island closes first, out of the way), or stops the recording that's going.</summary>
+    void Capture()
+    {
+        if (Recording) { isl.StartCapture?.Invoke("record"); return; }
+        isl.CloseToRest("capture");
+        isl.StartCapture?.Invoke("screenshot");
     }
 
     static readonly string[] PictureTypes = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".jxr", ".ico", ".heic" };

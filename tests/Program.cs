@@ -123,6 +123,9 @@ public static class Program
         // bands per 60th of a second, to judge the bars against the sound without playing it aloud
         // the capture overlay's states drawn off screen over a grab of the main screen, for a look without showing it
         if (args.Length == 2 && args[0] == "--capture-shots") { CaptureShots.Run(args[1]); return 0; }
+        // screen recording for real with Isola's FFmpeg: every way this PC has, the fallback, a GIF, a discard, and
+        // a window left out of captures missing from the recording
+        if (args.Length == 2 && args[0] == "--record-check") return RecordCheck.Run(args[1]);
         if (args.Length == 3 && args[0] == "--spectrum-dump")
         {
             var raw = File.ReadAllBytes(args[1]);

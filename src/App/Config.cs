@@ -135,12 +135,19 @@ public sealed class Config
     public bool AppCalls { get; set; } = true;
     /// <summary>Mutes and unmutes the microphone for every app; it works in fullscreen games too.</summary>
     public string MuteHotkey { get; set; } = "Ctrl+Alt+M";
-    /// <summary>Capture an area (ShareX's own default), copy text from the screen and pick a color: one PrintScreen family, free of Windows' own Win+Shift keys. "" for none.</summary>
-    public string CaptureHotkey { get; set; } = "Ctrl+PrintScreen";
-    public string TextHotkey { get; set; } = "Ctrl+Shift+PrintScreen";
-    public string ColorHotkey { get; set; } = "Ctrl+Alt+PrintScreen";
-    /// <summary>Screenshots are also saved as PNG files in Isola's own folder (Screenshots), besides going to the clipboard.</summary>
+    /// <summary>
+    /// The capture keys, all under the left hand (Alt+Shift with S, R, T, C), since many keyboards have no PrintScreen
+    /// key: capture (it opens on a screenshot, the other modes a key away), record the screen (again to stop), copy
+    /// text and pick a color. "" for none.
+    /// </summary>
+    public string CaptureHotkey { get; set; } = "Alt+Shift+S";
+    public string RecordHotkey { get; set; } = "Alt+Shift+R";
+    public string TextHotkey { get; set; } = "Alt+Shift+T";
+    public string ColorHotkey { get; set; } = "Alt+Shift+C";
+    /// <summary>Screenshots are also saved as PNG files in Isola's own folder (Captures), besides going to the clipboard. Recordings are always saved there.</summary>
     public bool SaveScreenshots { get; set; } = true;
+    /// <summary>The pointer is drawn into screen recordings.</summary>
+    public bool RecordPointer { get; set; } = true;
     public int AlertSeconds { get; set; } = 5;
 
     // ---- widgets ----------------------------------------------------------

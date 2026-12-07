@@ -403,6 +403,33 @@ public static unsafe partial class Win32
         var mi = new MONITORINFOEXW { cbSize = (uint)sizeof(MONITORINFOEXW) };
         return GetMonitorInfo(mon, &mi) ? (work ? mi.rcWork : mi.rcMonitor) : default;
     }
+    /// <summary>
+    /// Copies files the way Explorer does (CF_HDROP), so they paste into a chat, an email or a folder. True if copied.
+    /// </summary>
+    public static bool SetClipboardFiles(IReadOnlyList<string> files)
+    {
+        if (files.Count == 0) return false;
+        // DROPFILES (20 bytes: offset to the list, a point, two flags with "wide" set), then each path and a
+        // final empty one, in UTF-16
+        string list = string.Join('\0', files) + "\0\0";
+        nuint bytes = (nuint)(20 + list.Length * 2);
+        if (!OpenClipboard(0)) return false;
+        try
+        {
+            EmptyClipboard();
+            nint mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+            if (mem == 0) return false;
+            byte* p = (byte*)GlobalLock(mem);
+            new Span<byte>(p, (int)bytes).Clear();
+            *(uint*)p = 20;          // pFiles
+            *(int*)(p + 16) = 1;     // fWide
+            fixed (char* src = list) Buffer.MemoryCopy(src, p + 20, list.Length * 2, list.Length * 2);
+            GlobalUnlock(mem);
+            return SetClipboardData(CF_HDROP, mem) != 0;
+        }
+        finally { CloseClipboard(); }
+    }
+
     public static void SetClipboardText(string s)
     {
         if (!OpenClipboard(0)) return;

@@ -58,18 +58,34 @@ static unsafe partial class CaptureShots
         o.Editor.MoveTo(P(0.5f, 0.5f));
         Save(o, W, H, Path.Combine(dir, "4-color.png"));
 
-        // 5: the picture taken from state 1
+        // 5: a video: an area picked, waiting for the double-click that starts it
+        o = CaptureOverlay.ForTest(CaptureOverlay.Kind.Video, m, desk, ScreenGrab.Windows());
+        o.Editor.Down(P(0.25f, 0.28f)); o.Editor.MoveTo(P(0.7f, 0.66f)); o.Editor.Up(P(0.7f, 0.66f));
+        o.Editor.MoveTo(P(0.5f, 0.5f));
+        Save(o, W, H, Path.Combine(dir, "5-video.png"));
+
+        // 6: a GIF, nothing picked yet
+        o = CaptureOverlay.ForTest(CaptureOverlay.Kind.Gif, m, desk, ScreenGrab.Windows());
+        o.Editor.MoveTo(P(0.4f, 0.4f));
+        Save(o, W, H, Path.Combine(dir, "6-gif.png"));
+
+        // 7: the recording controls at this screen's scale, on a patch of the screen
+        var (pw, ph) = RecordingControls.PillSize(k);
+        var rc = RecordingControls.ForTest(m.Dpi, "Video", TimeSpan.FromSeconds(83));
+        Save(ctx => { ctx.Clear(new Color4(0.16f, 0.17f, 0.2f, 1)); rc.Render(ctx); }, pw, ph, Path.Combine(dir, "7-controls.png"));
         Console.WriteLine($"screen {W}x{H} at {m.Dpi} dpi ({k:0.##}x)");
     }
 
-    static void Save(CaptureOverlay o, int w, int h, string file)
+    static void Save(CaptureOverlay o, int w, int h, string file) => Save(o.Render, w, h, file);
+
+    static void Save(Action<ID2D1DeviceContext> draw, int w, int h, string file)
     {
         var pf = new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied);
         using var ctx = Gfx.D2DDevice.CreateDeviceContext(DeviceContextOptions.None);
         ctx.UnitMode = UnitMode.Pixels;
         using var target = ctx.CreateBitmap(new SizeI(w, h), IntPtr.Zero, 0, new BitmapProperties1(pf, 96, 96, BitmapOptions.Target));
         ctx.Target = target;
-        ctx.BeginDraw(); o.Render(ctx); ctx.EndDraw();
+        ctx.BeginDraw(); draw(ctx); ctx.EndDraw();
         ctx.Target = null;
         using var cpu = ctx.CreateBitmap(new SizeI(w, h), IntPtr.Zero, 0, new BitmapProperties1(pf, 96, 96, BitmapOptions.CannotDraw | BitmapOptions.CpuRead));
         cpu.CopyFromBitmap(target);

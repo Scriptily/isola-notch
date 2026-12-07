@@ -235,11 +235,15 @@ Click the island and scroll sideways through the tabs:
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/clipboard-dark.png"><img src="assets/readme/clipboard-light.png" alt="Clipboard history" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/devices-dark.png"><img src="assets/readme/devices-light.png" alt="Devices: AirPods battery per bud and case, and what's paired" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/weather-dark.png"><img src="assets/readme/weather-light.png" alt="Weather" width="420"></picture> | |
 
-### Screenshots, text and colors
+### Screenshots, recordings, text and colors
 
-Press **Ctrl+PrintScreen** to capture part of the screen the pointer is on.
-The screen freezes, and the pointer stays on it until you're done. It works
-like ShareX's region capture:
+Press **Alt+Shift+S** to open capture mode on the screen the pointer is on.
+The screen freezes, and the pointer stays on it until you're done. The bar
+along the top picks what you're making: a screenshot, a video, a GIF, the text
+in an area or a color (Tab switches). Each one also has its own key, all under
+the left hand: **Alt+Shift+R** records, **Alt+Shift+T** copies text and
+**Alt+Shift+C** picks a color. Capture mode is on the shelf and in the tray
+icon's menu too. Picking the area works like ShareX's region capture:
 
 * Drag an area, or click a window to take its outline. Drag inside the area
   to move it, or drag an edge or corner to resize it. Arrow keys move it a
@@ -252,15 +256,29 @@ like ShareX's region capture:
   box, ellipse, text and blur, in seven colors, with undo (Ctrl+Z).
   Right-click a drawing to remove it.
 
-The picture is copied, saved in Isola's `Screenshots` folder, and shown on
+A screenshot is copied, saved in Isola's `Captures` folder, and shown on
 the island with a button to keep it on the shelf.
 
-**Ctrl+Shift+PrintScreen** works the same way but copies the text in the area,
-even from a picture or a paused video. **Ctrl+Alt+PrintScreen** copies the hex
-code of the pixel you click, with a magnifier to aim. All three are in search
-too ("screenshot", "copy text", "pick a color"), and a picture on the shelf
-has a button that copies its text. Text is read by Windows on your PC,
-offline. The shortcuts and the folder are under Settings -> Capture.
+A video or GIF starts recording when you double-click the area. A thin red
+frame marks it, and a small bar beside it shows the time with Stop and
+Discard (Alt+Shift+R stops it too). The recording is copied as a file, ready
+to paste into a chat, and saved in the same folder. Isola records with your
+graphics chip's own video encoder (NVIDIA, AMD, Intel, or Windows' own on
+Snapdragon), and with the processor when there's none. It uses its own copy of
+FFmpeg, fetched from GitHub the first time you record, never another one on
+your PC.
+
+Text is copied from the area even off a picture or a paused video, read by
+Windows on your PC, offline; a picture on the shelf has a button that copies
+its text too. A color is the hex code of the pixel you click, with a magnifier
+to aim. Everything is in search as well ("screenshot", "record", "gif", "copy
+text", "pick a color").
+
+Isola stays out of everything you capture: the island and the performance
+strip are left out while capture mode is open or a recording is going, and
+capture mode's frozen screen and the recording's frame and bar never show up
+in any recording, Isola's or another app's like OBS. The shortcuts, the
+pointer in recordings and the folder are under Settings -> Capture.
 
 ### Downloads and conversion
 

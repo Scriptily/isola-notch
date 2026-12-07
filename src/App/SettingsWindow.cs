@@ -67,7 +67,7 @@ public sealed unsafe partial class SettingsWindow
     internal static readonly (string name, char glyph)[] Sections =
     {
         ("Appearance", ''), ("Behavior", ''), ("Live Activities", ''), ("Games", ''), ("Notifications", Glyph.Bell), ("Sounds", ''),
-        ("Widgets", ''), ("Capture", ''), ("Downloads", Glyph.Download), ("Search & Keys", Glyph.Keyboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About & Logs", ''), ("Feedback", Glyph.Message),
+        ("Widgets", ''), ("Capture", ''), ("Downloads", Glyph.Download), ("Search & Keys", Glyph.Keyboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About & Logs", ''), ("Feedback", Glyph.Message),
     };
 
     public SettingsWindow(App a, Hub s, Func<Config> cfg, Action<Config> onApply)
@@ -428,7 +428,7 @@ public sealed unsafe partial class SettingsWindow
         sideBox = list;
         float sy = listTop + 4 - sideY;
         c.FadeScroll(list, sideY, sideMax, 18);
-        float selY = ux.Anim("set:sel", sy + section * step, SpringSpec.Snappy);
+        float selY = MarkerY(ux, sy, section, step);
         float selA = Searching ? 0.4f : 1;   // while searching no section is the page: the marker dims
         c.Fill(new Box(14, selY, 194, rowH), Col.White.A(0.1f * selA), 8);
         c.Fill(new Box(14, selY + rowH / 2 - 8, 3, 16), accent.A(selA), 1.5f);
@@ -849,6 +849,19 @@ public sealed unsafe partial class SettingsWindow
         canvas.Text(fmt(value), new Box(b.Right - 20 - 54, b.Y, 54, b.H), 12.5f, Col.White.A(0.8f), FontWeight.SemiBold, HAlign.Right);
     }
 
+    /// <summary>
+    /// A text box takes the mouse as a drag from the press, so text can be selected by dragging over it (only
+    /// Ctrl+A could select before) and a double-click selects a word.
+    /// </summary>
+    /// <summary>
+    /// Where the selected tab's marker is drawn: it springs between tabs in the list's own space, then rides the
+    /// scroll with them. Springing in the window's space made it trail behind its tab, bouncing, whenever the list scrolled.
+    /// </summary>
+    internal static float MarkerY(Ux ux, float listTop, int section, float step) => listTop + ux.Anim("set:sel", section * step, SpringSpec.Snappy);
+
+    void FieldZone(string id, TextBox tb, Box b, float radius) =>
+        ux.TextField("f:" + id, b, tb, () => { focusField = id; dirty = true; }, () => Ui.Clock.Now, () => Win32.GetKeyState(0x10) < 0, radius);
+
     TextBox Field(string id, string value, bool secret = false)
     {
         if (!fields.TryGetValue(id, out var tb)) { tb = new TextBox(); tb.Set(value); fields[id] = tb; }
@@ -870,7 +883,7 @@ public sealed unsafe partial class SettingsWindow
         canvas.Stroke(fb, (focused ? Col.Hex(0x0a84ff) : Col.White.A(0.12f)), 7, focused ? 1.5f : 1);
         if (secret && !focused && tb.Text.Length > 0) canvas.Text(new string('•', Math.Min(24, tb.Text.Length)), fb.Inset(10, 0), 13, Col.White.A(0.8f));
         else tb.Draw(canvas, fb.Inset(10, 0), 13, focused, Ui.Clock.Now, Col.Hex(0x0a84ff));
-        ux.Add("f:" + id, fb, () => { focusField = id; tb.Touch(Ui.Clock.Now); var (x, y) = (ux.MouseX, ux.MouseY); tb.ClickAt(tb.IndexAt(x, y), false); }, 7, CursorKind.IBeam);
+        FieldZone(id, tb, fb, 7);
     }
 
     void Button(Layout L, string id, string title, string sub, string label, Action click, bool busy = false, string help = null)
@@ -1076,16 +1089,18 @@ public sealed unsafe partial class SettingsWindow
     void CaptureSection(Layout L)
     {
         L.Header("Shortcuts");
-        Text(L, "hkcap", "Capture an area", "Drag an area or click a window, then double-click it. It's copied and saved", work.CaptureHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.CaptureHotkey = v.Trim(); }, "Ctrl+PrintScreen", false, 200);
-        Text(L, "hktext", "Copy text from the screen", "Works on pictures and videos too, offline", work.TextHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.TextHotkey = v.Trim(); }, "Ctrl+Shift+PrintScreen", false, 200);
-        Text(L, "hkcolor", "Pick a color", "Its hex code is copied", work.ColorHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.ColorHotkey = v.Trim(); }, "Ctrl+Alt+PrintScreen", false, 200);
+        Text(L, "hkcap", "Capture", "Opens on a screenshot; Tab moves to video, GIF, text and color", work.CaptureHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.CaptureHotkey = v.Trim(); }, "Alt+Shift+S", false, 200);
+        Text(L, "hkrec", "Record the screen", "Pick an area, then the same key stops it", work.RecordHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.RecordHotkey = v.Trim(); }, "Alt+Shift+R", false, 200);
+        Text(L, "hktext", "Copy text from the screen", "Works on pictures and videos too, offline", work.TextHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.TextHotkey = v.Trim(); }, "Alt+Shift+T", false, 200);
+        Text(L, "hkcolor", "Pick a color", "Its hex code is copied", work.ColorHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.ColorHotkey = v.Trim(); }, "Alt+Shift+C", false, 200);
         L.End();
-        L.Header("Screenshots");
-        Toggle(L, "savecap", "Save screenshots", "Besides copying them, keep each one in Isola's Screenshots folder", work.SaveScreenshots, v => work.SaveScreenshots = v);
-        Button(L, "capfolder", "Screenshots folder", null, "Open folder", () => { Directory.CreateDirectory(Paths.Screenshots); Win32.ShellExecute(Paths.Screenshots); });
+        L.Header("Screenshots and recordings");
+        Toggle(L, "savecap", "Save screenshots", "Besides copying them, keep each one in Isola's Captures folder", work.SaveScreenshots, v => work.SaveScreenshots = v);
+        Toggle(L, "recpointer", "Show the pointer in recordings", null, work.RecordPointer, v => work.RecordPointer = v);
+        Button(L, "capfolder", "Captures folder", "Recordings are always kept here, and copied ready to paste", "Open folder", () => { Directory.CreateDirectory(Paths.Captures); Win32.ShellExecute(Paths.Captures); });
         L.End();
         if (!string.IsNullOrEmpty(app.HotkeyProblem)) L.Note(app.HotkeyProblem, 34);
-        L.Note("Text is read on this PC by Windows, nothing is sent anywhere. Esc or a right-click outside the area closes the capture.");
+        L.Note("Text is read on this PC by Windows, nothing is sent anywhere. Recording uses the graphics card's encoder when it has one, with Isola's own FFmpeg. The island stays out of every capture.");
     }
 
     void Widgets(Layout L)
@@ -1385,7 +1400,7 @@ public sealed unsafe partial class SettingsWindow
         canvas.Stroke(fbx, focused ? Col.Hex(0x0a84ff) : Col.White.A(0.12f), 6, focused ? 1.5f : 1);
         var inner = tb.Multiline ? fbx.Inset(10, 8) : fbx.Inset(10, 0);
         tb.Draw(canvas, inner, 13, focused, Ui.Clock.Now, Col.Hex(0x0a84ff));
-        ux.Add("f:" + id, fbx, () => { focusField = id; tb.Touch(Ui.Clock.Now); tb.ClickAt(tb.IndexAt(ux.MouseX, ux.MouseY), false); }, 6, CursorKind.IBeam);
+        FieldZone(id, tb, fbx, 6);
     }
 
     void SendFeedback()
@@ -1757,7 +1772,7 @@ public sealed unsafe partial class SettingsWindow
         var tb = new Box(b.X + 30, b.Y, b.W - 30 - (Searching ? 28 : 10), b.H);
         if (searchBox.Text.Length > 0 || focused) searchBox.Draw(c, tb, 13, focused, Ui.Clock.Now, accent);
         else c.Text("Search settings", tb, 13, Col.White.A(0.4f));
-        ux.Add("f:search", b, () => { focusField = "search"; searchBox.Touch(Ui.Clock.Now); searchBox.ClickAt(searchBox.IndexAt(ux.MouseX, ux.MouseY), false); }, 8, CursorKind.IBeam);
+        FieldZone("search", searchBox, b, 8);
         if (Searching)
         {
             var x = Box.Centered(b.Right - 15, b.CY, 22, 22);

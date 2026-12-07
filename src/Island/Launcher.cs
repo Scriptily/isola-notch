@@ -423,6 +423,8 @@ public static class Launcher
         // Windows and its tools
         new("Dark / light mode", "Switch Windows' app and system theme", "\uE793", new[] { "dark mode", "light mode", "theme", "dark", "light" }, i => () => ToggleTheme()),
         new("Screenshot", "Drag over an area or click a window; it's copied", "\uF0B5", new[] { "screenshot", "snip", "capture", "screen clip", "print screen", "region" }, i => () => i.StartCapture?.Invoke("screenshot")),
+        new("Record the screen", "Drag over an area, then record it as a video", "\uE714", new[] { "record screen", "screen recording", "record video", "video capture", "screencast", "record" }, i => () => i.StartCapture?.Invoke("video")),
+        new("Record a GIF", "Drag over an area and make a GIF of it", "\uE714", new[] { "gif", "record gif", "make a gif", "animated", "gif capture" }, i => () => i.StartCapture?.Invoke("gif")),
         new("Copy text from the screen", "Drag over any text, even in a picture or a video", "\uE8D2", new[] { "text from screen", "copy text", "extract text", "ocr", "read text", "recognize text" }, i => () => i.StartCapture?.Invoke("text")),
         new("Pick a color from the screen", "Click any pixel; its hex code is copied", "\uEF3C", new[] { "color picker", "pick color", "pick a color", "eyedropper", "colour picker", "hex color" }, i => () => i.StartCapture?.Invoke("color")),
         new("Night light", "Windows Settings", "\uF08C", new[] { "night light", "blue light" }, i => () => Win32.ShellExecute("ms-settings:nightlight")),

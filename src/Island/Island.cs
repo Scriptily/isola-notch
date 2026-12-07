@@ -882,6 +882,8 @@ public sealed partial class Island : ITouchTarget
     public Action OpenNotificationCenter;
     /// <summary>Starts the capture tool: "screenshot", "text" or "color".</summary>
     public Action<string> StartCapture;
+    /// <summary>Whether a screen recording is going (the shelf's capture button stops it then).</summary>
+    public Func<bool> Recording;
     /// <summary>Settings' "Preview popups", reachable from search.</summary>
     public Action PreviewPopups;
     /// <summary>An alert came on screen / left it: the app plays its sound, and stops a looping one.</summary>

@@ -11,21 +11,36 @@ release notes.
 
 ### Added
 
-- Screen capture, like ShareX's: Ctrl+PrintScreen freezes the screen the
-  pointer is on and holds the pointer there. Drag an area or click a window,
-  move and resize it, then double-click it or press Enter. Right-click it to
-  clear it, right-click elsewhere or press Esc to close. The tools along the
-  top draw on it first: pen, arrow, box, ellipse, text and blur, in seven
-  colors, with undo. The picture is copied and saved in Isola's Screenshots
-  folder, and the island offers to keep it on the shelf. It's drawn at each
-  screen's own resolution and scale.
-- Copy text from the screen (Ctrl+Shift+PrintScreen): the same area picker,
-  and the text in it is copied, read offline by Windows. A picture on the
-  shelf has a button that copies its text too.
-- Pick a color from the screen (Ctrl+Alt+PrintScreen), with a magnifier: its
-  hex code is copied, and the notice can copy it as RGB.
-- Search has "Screenshot", "Copy text from the screen" and "Pick a color from
-  the screen". The Screenshot command used to open the Snipping Tool.
+- Capture mode, like ShareX's (Alt+Shift+S): it freezes the screen the
+  pointer is on and holds the pointer there. A bar along the top picks a
+  screenshot, a video, a GIF, the text in an area or a color, and Tab
+  switches. Drag an area or click a window, move and resize it, then
+  double-click it or press Enter. Right-click it to clear it, right-click
+  elsewhere or press Esc to close. It's drawn at each screen's own resolution
+  and scale. It opens from the shelf and the tray icon's menu too, and its
+  keys sit under the left hand.
+- Screenshots: the tools under the bar draw on the area first (pen, arrow,
+  box, ellipse, text and blur, in seven colors, with undo). The picture is
+  copied and saved in Isola's Captures folder, and the island offers to keep
+  it on the shelf.
+- Screen recording, as a video or a GIF (Alt+Shift+R): a thin red frame marks
+  the area, and a small bar beside it shows the time with Stop and Discard.
+  The file is copied, ready to paste into a chat, and saved in the Captures
+  folder. It uses the graphics chip's own encoder (NVIDIA, AMD, Intel, or
+  Windows' own on Snapdragon) and falls back to the processor, with Isola's
+  own FFmpeg, fetched the first time you record.
+- Isola leaves itself out of what you capture: the island and the strip are
+  hidden from captures while capture mode is open or a recording is going,
+  and capture mode and the recording frame never show up in any recording,
+  Isola's or another app's like OBS.
+- Copy text from the screen (Alt+Shift+T): the same area picker, and the text
+  in it is copied, read offline by Windows. A picture on the shelf has a
+  button that copies its text too.
+- Pick a color from the screen (Alt+Shift+C), with a magnifier: its hex code
+  is copied, and the notice can copy it as RGB.
+- Search has "Screenshot", "Record the screen", "Record a GIF", "Copy text
+  from the screen" and "Pick a color from the screen". The Screenshot command
+  used to open the Snipping Tool.
 - The Store version says when an update is waiting in the Microsoft Store,
   once per version, and a click opens Isola's Store page to update it. It
   asks the Store, not GitHub, so it only speaks up once the Store has the
@@ -65,6 +80,12 @@ release notes.
 
 ### Fixed
 
+- Text in Settings' boxes (search, the app lists and the rest) couldn't be
+  selected with the mouse, only with Ctrl+A. Dragging selects now,
+  Shift+click extends the selection and a double-click selects a word.
+- A text box emptied with Ctrl+Backspace could stay blank without its
+  placeholder: Windows sends that key as an invisible character too, and it
+  was typed. It's ignored now.
 - A notification cleared from Windows' notification center kept its buttons
   and reply box in Recent, and pressing them did nothing. Recent still lists
   it, without them.

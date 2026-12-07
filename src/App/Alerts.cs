@@ -360,6 +360,23 @@ public static class Alerts
         return a;
     }
 
+    /// <summary>A screen recording saved (and copied as a file, ready to paste into a chat), with a still from it.</summary>
+    public static Alert Recorded(string file, long bytes, bool copied, byte[] still, Action keep)
+    {
+        bool gif = file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase);
+        string size = bytes >= 1_000_000 ? $"{bytes / 1_000_000.0:0.#} MB" : $"{Math.Max(1, bytes / 1000)} KB";
+        var a = new Alert
+        {
+            Key = "capture", Kind = "info", Title = (gif ? "GIF" : "Recording") + (copied ? " copied" : " saved"),
+            Subtitle = size + " · saved in Isola's folder", Image = still, Glyph = Glyph.Video,
+            Accent = Col.Hex(0x34c759), Seconds = 5, Sound = Sounds.Notice,
+            Opens = () => Native.Win32.ShellExecute(file),
+        };
+        if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Pin, Run = keep });
+        a.Actions.Add(new AlertAction { Label = "Show in folder", Glyph = Glyph.Folder, Run = () => Services.Shell.RevealInExplorer(file) });
+        return a;
+    }
+
     /// <summary>Text read off the screen and copied, or why there was none.</summary>
     public static Alert TextCopied(string text, string unavailable, Action keep)
     {

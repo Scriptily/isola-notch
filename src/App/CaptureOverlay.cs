@@ -13,10 +13,12 @@ using Tool = Isola.App.Annotations.Tool;
 namespace Isola.App;
 
 /// <summary>
-/// The screen under the pointer, frozen, to pick part of it: an area to keep as a picture (drawn on first, if you
-/// like), an area to read the text out of, or one pixel's color. Like ShareX's, it works on the one screen the
-/// pointer is on and holds the pointer there until it's done, and it's drawn at that screen's own resolution and
-/// scale, so the frozen picture lines up pixel for pixel with what was there.
+/// Isola's capture mode: the screen under the pointer, frozen, to pick part of it, with the modes along the top
+/// (Tab moves between them): an area to keep as a picture (drawn on first, if you like), to record as a video or a
+/// GIF, or to read the text out of, or one pixel's color. Like ShareX's, it works on the one screen the pointer is on
+/// and holds the pointer there until it's done (giving back any hold a game had on it after), and it's drawn at that
+/// screen's own resolution and scale, so the frozen picture lines up pixel for pixel with what was there. Windows
+/// leaves it out of other captures, so a stream in OBS keeps showing the game while you pick.
 /// <para>
 /// The area is worked the way ShareX's region capture is (see <see cref="RegionEditor"/>): drag one out, move and
 /// resize it, then double-click it (or press Enter) to take it; right-click it to clear it, right-click elsewhere
@@ -27,7 +29,17 @@ namespace Isola.App;
 /// </summary>
 public sealed unsafe partial class CaptureOverlay
 {
-    public enum Kind { Screenshot, Text, Color }
+    public enum Kind { Screenshot, Video, Gif, Text, Color }
+
+    /// <summary>The modes in the order they sit along the top (and Tab goes through them).</summary>
+    public static readonly (Kind kind, string name, char glyph)[] Modes =
+    {
+        (Kind.Screenshot, "Screenshot", '\uE722'), (Kind.Video, "Video", '\uE714'), (Kind.Gif, "GIF", '\0'),
+        (Kind.Text, "Text", '\uE8D2'), (Kind.Color, "Color", '\uEF3C'),
+    };
+
+    /// <summary>The modes that take an area to record.</summary>
+    public static bool Records(Kind k) => k is Kind.Video or Kind.Gif;
 
     public sealed class Result
     {
@@ -35,12 +47,17 @@ public sealed unsafe partial class CaptureOverlay
         /// <summary>The area (Screenshot, Text), in screen pixels, with anything drawn on it.</summary>
         public Shot Shot;
         public (byte r, byte g, byte b) Color;
+        /// <summary>The area to record (Video, GIF), in screen pixels, and the screen it's on.</summary>
+        public RECT Area;
+        public Monitor Screen;
     }
 
     static CaptureOverlay current;
     public static bool Active => current != null;
 
-    readonly Kind kind;
+    Kind kind;
+    public Kind Mode => kind;
+    readonly Monitor screen;
     /// <summary>The screen as it was, and the same with the blurs applied (what's shown and what's taken).</summary>
     readonly Shot desk;
     Shot view;
@@ -63,7 +80,7 @@ public sealed unsafe partial class CaptureOverlay
 
     CaptureOverlay(Kind k, Monitor m, Shot desk, List<RECT> windows, Action<Result> done)
     {
-        kind = k; mon = m.Bounds; this.k = Math.Max(1, m.Dpi / 96f); this.desk = desk; view = desk; this.windows = windows; this.done = done;
+        kind = k; screen = m; mon = m.Bounds; this.k = Math.Max(1, m.Dpi / 96f); this.desk = desk; view = desk; this.windows = windows; this.done = done;
         marks.Scale = this.k;
         ed = new RegionEditor(mon, new[] { mon }, Target);
     }
@@ -80,7 +97,8 @@ public sealed unsafe partial class CaptureOverlay
         if (m == null) return false;
         var desk = ScreenGrab.Area(m.Bounds);
         if (desk == null) return false;
-        var wins = k == Kind.Color ? new List<RECT>() : ScreenGrab.Windows().Where(w => Overlaps(w, m.Bounds)).ToList();
+        // the windows a click can take, for every mode (a color pick can turn into an area a Tab later)
+        var wins = ScreenGrab.Windows().Where(w => Overlaps(w, m.Bounds)).ToList();
         var o = new CaptureOverlay(k, m, desk, wins, done);
         current = o;
         try { o.Open(at); }
@@ -108,17 +126,27 @@ public sealed unsafe partial class CaptureOverlay
             Win32.WS_POPUP, mon.Left, mon.Top, mon.Width, mon.Height, 0, 0, inst, 0);
         if (hwnd == 0) return;
         surface = new Surface(hwnd, mon.Width, mon.Height) { Dpi = 96 };
+        // left out of every other capture: a stream or recording in OBS keeps showing what's under it
+        Win32.SetWindowDisplayAffinity(hwnd, 0x11 /*WDA_EXCLUDEFROMCAPTURE*/);
         Draw();   // drawn before it shows: the frozen screen appears in place of the live one, nothing flashes
         Win32.ShowWindow(hwnd, 5 /*SW_SHOW*/);
         Win32.SetForegroundWindow(hwnd);
-        // the pointer stays on this screen until the capture is done, as in ShareX
+        // the pointer stays on this screen until the capture is done, as in ShareX; a game that was holding it to
+        // its own window gets that hold back after
+        RECT before;
+        hadClip = GetClipCursor(&before) && !(before.Left <= virt.Left && before.Top <= virt.Top && before.Right >= virt.Right && before.Bottom >= virt.Bottom);
+        priorClip = before;
         var clip = mon;
         ClipCursor(&clip);
     }
+    bool hadClip;
+    RECT priorClip;
+    static RECT virt => new(Win32.GetSystemMetrics(76), Win32.GetSystemMetrics(77), Win32.GetSystemMetrics(76) + Win32.GetSystemMetrics(78), Win32.GetSystemMetrics(77) + Win32.GetSystemMetrics(79));
     static bool registered;
     const int IDC_CROSS = 32515, IDC_SIZEALL = 32646, IDC_SIZENWSE = 32642, IDC_SIZENESW = 32643, IDC_SIZEWE = 32644, IDC_SIZENS = 32645;
 
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool ClipCursor(RECT* r);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetClipCursor(RECT* r);
 
     /// <summary>What a click takes: the window under the pointer, or the whole screen over the desktop.</summary>
     RECT Target(POINT p)
@@ -132,7 +160,8 @@ public sealed unsafe partial class CaptureOverlay
         if (closed) return;
         closed = true;
         current = null;
-        ClipCursor(null);   // whatever ended it, the pointer is free again
+        // whatever ended it, the pointer is free again (or held where a game had it)
+        if (hadClip) { var c = priorClip; ClipCursor(&c); } else ClipCursor(null);
         Win32.ReleaseCapture();
         picture?.Dispose();
         surface?.Dispose();
@@ -142,7 +171,8 @@ public sealed unsafe partial class CaptureOverlay
     void Finish(Result r)
     {
         Close();
-        Log.I("capture", r == null ? $"{kind} cancelled" : r.Shot != null ? $"{kind}: {r.Shot.W}x{r.Shot.H} at ({r.Shot.X},{r.Shot.Y}), {marks.Marks.Count} drawing(s)" : $"color #{r.Color.r:X2}{r.Color.g:X2}{r.Color.b:X2}");
+        Log.I("capture", r == null ? $"{kind} cancelled" : r.Shot != null ? $"{kind}: {r.Shot.W}x{r.Shot.H} at ({r.Shot.X},{r.Shot.Y}), {marks.Marks.Count} drawing(s)"
+            : Records(r.Kind) ? $"{kind}: {r.Area.Width}x{r.Area.Height} at ({r.Area.Left},{r.Area.Top})" : $"color #{r.Color.r:X2}{r.Color.g:X2}{r.Color.b:X2}");
         Ui.Post(() => done(r));
     }
 
@@ -154,6 +184,9 @@ public sealed unsafe partial class CaptureOverlay
         switch (ed.Result)
         {
             case RegionEditor.Outcome.Cancel: Finish(null); return;
+            case RegionEditor.Outcome.Capture when Records(kind):
+                Finish(new Result { Kind = kind, Area = ed.Captured, Screen = screen });
+                return;
             case RegionEditor.Outcome.Capture:
                 marks.CommitText();
                 var c = ed.Captured;
@@ -336,6 +369,20 @@ public sealed unsafe partial class CaptureOverlay
 
     static readonly Color4 Accent = Col.Hex(0x0a84ff);
 
+    /// <summary>A drawing tool is picked and the mode draws (the tools stay picked, unused, in the other modes).</summary>
+    bool Drawing => kind == Kind.Screenshot && marks.Draws;
+
+    /// <summary>Tab: the next mode (Shift+Tab, the one before). Text being typed is finished first.</summary>
+    internal void NextMode(int dir)
+    {
+        marks.CommitText();
+        int i = Array.FindIndex(Modes, m => m.kind == kind);
+        kind = Modes[(i + dir + Modes.Length) % Modes.Length].kind;
+        hoverButton = null;
+    }
+
+    internal void SetMode(Kind k) { marks.CommitText(); kind = k; }
+
     void Draw()
     {
         if (closed || surface == null) return;
@@ -389,7 +436,7 @@ public sealed unsafe partial class CaptureOverlay
                     var e = new Box(h.X + 0.5f, h.Y + 0.5f, h.W - 1, h.H - 1);
                     void Edge(float x0, float y0, float x1, float y1) { c.Line(x0, y0, x1, y1, Col.White, 1); c.Line(x0, y0, x1, y1, Col.Black, 1, dashes); }
                     Edge(e.X, e.Y, e.Right, e.Y); Edge(e.Right, e.Y, e.Right, e.Bottom); Edge(e.Right, e.Bottom, e.X, e.Bottom); Edge(e.X, e.Bottom, e.X, e.Y);
-                    if (!ed.Creating && !marks.Draws && h.W >= 12 && h.H >= 12)
+                    if (!ed.Creating && !Drawing && h.W >= 12 && h.H >= 12)
                         foreach (var (hx, hy) in new[] { (e.X, e.Y), (e.CX, e.Y), (e.Right, e.Y), (e.Right, e.CY), (e.Right, e.Bottom), (e.CX, e.Bottom), (e.X, e.Bottom), (e.X, e.CY) })
                         {
                             var hb = Box.Centered(hx, hy, 7 * k, 7 * k);
@@ -408,15 +455,16 @@ public sealed unsafe partial class CaptureOverlay
             }
 
             buttons.Clear();
-            if (kind == Kind.Screenshot) Toolbar(c, full);
+            float barsBottom = ModeBar(c, full);
+            if (kind == Kind.Screenshot) barsBottom = Toolbar(c, full, barsBottom);
             float cx = cur.X - ox + 0.5f, cy = cur.Y - oy + 0.5f;
             bool onBar = hoverButton != null;
-            if (kind != Kind.Color && ed.Region == null && !ed.Dragging && !marks.Draws && !onBar)
+            if (kind != Kind.Color && ed.Region == null && !ed.Dragging && !Drawing && !onBar)
             {
                 c.Line(0, cy, full.W, cy, Col.White.A(0.22f));
                 c.Line(cx, 0, cx, full.H, Col.White.A(0.22f));
             }
-            Hint(c, full, cx, cy);
+            Hint(c, full, cx, cy, barsBottom);
             if (!onBar && marks.Drawing == null && marks.Typing == null) Loupe(c, full, cx, cy);
         }
         catch (Exception ex) { Log.E("capture", "draw failed", ex); }
@@ -450,13 +498,47 @@ public sealed unsafe partial class CaptureOverlay
         (Tool.Ellipse, "Ellipse", "E"), (Tool.Text, "Text", "T"), (Tool.Blur, "Blur", "B"),
     };
 
-    /// <summary>ShareX's tools, along the top of the screen: what to draw with, in what color, undo, and take or cancel.</summary>
-    void Toolbar(Canvas c, Box full)
+    /// <summary>The modes, along the top: one segment each, the current one filled. Returns the bar's bottom edge.</summary>
+    float ModeBar(Canvas c, Box full)
+    {
+        float bh = 32 * k, pad = 4 * k, gap = 2 * k, fs = 12.5f * k;
+        var widths = Modes.Select(m => c.Measure(m.name, fs, FontWeight.SemiBold).Item1 + 46 * k).ToArray();
+        float w = pad * 2 + widths.Sum() + gap * (Modes.Length - 1);
+        var bar = Box.Centered(full.W / 2, 14 * k + (bh + 2 * pad) / 2, w, bh + 2 * pad);
+        float r = bar.H / 2, ir = r - pad;
+        c.Fill(bar, Col.Gray(0.13f, 0.94f), r);
+        c.Stroke(bar, Col.White.A(0.12f), r, 1);
+        float x = bar.X + pad;
+        for (int i = 0; i < Modes.Length; i++)
+        {
+            var (mk, name, glyph) = Modes[i];
+            var b = new Box(x, bar.Y + pad, widths[i], bh);
+            bool on = kind == mk;
+            var target = mk;
+            Button(c, b, "mode:" + mk, $"{name} (Tab)", () => SetMode(target), on, ir);
+            var col = on ? Col.White : Col.White.A(0.78f);
+            float ix = b.X + 18 * k;
+            if (glyph == '\0')
+            {
+                // no GIF glyph in the icon font: a small badge in its place, at the text's weight
+                var gb = Box.Centered(ix, b.CY, 17 * k, 12 * k);
+                c.Stroke(gb, col, 2.5f * k, 1.4f * k);
+                c.Text("G", gb, 7.5f * k, col, FontWeight.Bold, HAlign.Center);
+            }
+            else c.Icon(glyph, ix, b.CY, 14 * k, col);
+            c.Text(name, new Box(b.X + 30 * k, b.Y, b.W - 34 * k, b.H), fs, col, FontWeight.SemiBold);
+            x += widths[i] + gap;
+        }
+        return bar.Bottom;
+    }
+
+    /// <summary>ShareX's tools, under the modes: what to draw with, in what color, undo, and take or cancel. Returns its bottom edge.</summary>
+    float Toolbar(Canvas c, Box full, float top)
     {
         float bs = 34 * k, gap = 2 * k, pad = 5 * k, dot = 22 * k, sep = 13 * k;
         int nt = Tools.Length, nc = Annotations.Palette.Length;
         float w = pad * 2 + nt * bs + (nt - 1) * gap + sep + nc * (dot + 6 * k) + sep + 3 * bs + 2 * gap;
-        var bar = Box.Centered(full.W / 2, 14 * k + (bs + 2 * pad) / 2, w, bs + 2 * pad);
+        var bar = Box.Centered(full.W / 2, top + 8 * k + (bs + 2 * pad) / 2, w, bs + 2 * pad);
         float r = bar.H / 2;
         c.Fill(bar, Col.Gray(0.13f, 0.94f), r);
         c.Stroke(bar, Col.White.A(0.12f), r, 1);
@@ -499,6 +581,7 @@ public sealed unsafe partial class CaptureOverlay
         var xb = new Box(x, y, bs, bs);
         Button(c, xb, "close", "Cancel (Esc)", () => Finish(null), false, ir);
         c.Icon('', xb.CX, xb.CY, 14 * k, Col.White.A(0.9f));
+        return bar.Bottom;
     }
 
     static bool ColorEq(Color4 a, Color4 b) => Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) < 0.01f;
@@ -560,26 +643,26 @@ public sealed unsafe partial class CaptureOverlay
         if (ed.Result == RegionEditor.Outcome.Capture && ed.Region == null) ed.Key(0x20, false, false, false);
     }
 
-    void Hint(Canvas c, Box full, float cx, float cy)
+    void Hint(Canvas c, Box full, float cx, float cy, float barsBottom)
     {
         string text = hoverButton != null ? buttons.FirstOrDefault(b => b.id == hoverButton).tip ?? "" : kind switch
         {
-            Kind.Color => "Click to copy a color   ·   Arrow keys move a pixel   ·   Esc to cancel",
+            Kind.Color => "Click to copy a color   ·   Arrow keys move a pixel   ·   Tab for another mode   ·   Esc to cancel",
+            Kind.Video or Kind.Gif when ed.Region != null => (kind == Kind.Gif ? "Double-click the area to start the GIF" : "Double-click the area to start recording") + "   ·   Drag to move or resize   ·   Right-click to clear",
+            Kind.Video or Kind.Gif => "Drag the area to record   ·   Click a window   ·   Space for the whole screen   ·   Esc to cancel",
             Kind.Text when ed.Region != null => "Double-click the area to copy its text   ·   Right-click it to clear   ·   Esc to cancel",
             Kind.Text => "Drag over the text   ·   Click a window   ·   Esc to cancel",
             _ when marks.Typing != null => "Type the text   ·   Enter to finish   ·   Shift+Enter for a new line",
             _ when marks.Draws => "Draw on the picture   ·   Right-click a drawing to remove it   ·   Ctrl+Z to undo   ·   Double-click the area to capture",
             _ when ed.Region != null => "Double-click the area to capture it   ·   Drag to move or resize   ·   Right-click to clear",
-            _ => "Drag an area   ·   Click a window   ·   Space for the whole screen   ·   Esc to cancel",
+            _ => "Drag an area   ·   Click a window   ·   Space for the whole screen   ·   Tab for another mode   ·   Esc to cancel",
         };
         if (text.Length == 0) return;
         var (tw, _) = c.Measure(text, 12.5f * k, FontWeight.Medium);
-        // a screenshot's hint sits at the bottom, under the toolbar's way; the others at the top
-        bool top = kind != Kind.Screenshot;
-        var b = Box.Centered(full.W / 2, top ? 34 * k : full.H - 40 * k, tw + 32 * k, 34 * k);
-        // out of the pointer's way
+        // at the bottom, out of the bars' way; under the bars when the pointer is down there
+        var b = Box.Centered(full.W / 2, full.H - 40 * k, tw + 32 * k, 34 * k);
         if (Math.Abs(cy - b.CY) < b.H / 2 + 70 * k && Math.Abs(cx - b.CX) < b.W / 2 + 70 * k)
-            b = Box.Centered(full.W / 2, top ? full.H - 54 * k : (kind == Kind.Screenshot ? 92 * k : 34 * k), b.W, b.H);
+            b = Box.Centered(full.W / 2, barsBottom + 12 * k + b.H / 2, b.W, b.H);
         c.Fill(b, Col.Gray(0.12f, 0.88f), b.H / 2);
         c.Stroke(b, Col.White.A(0.12f), b.H / 2, 1);
         c.Text(text, b, 12.5f * k, Col.White.A(0.92f), FontWeight.Medium, HAlign.Center);
@@ -664,8 +747,8 @@ public sealed unsafe partial class CaptureOverlay
             {
                 int id;
                 if (hoverButton != null) id = Win32.IDC_HAND;
-                else if (kind == Kind.Screenshot && marks.Current == Tool.Text) id = Win32.IDC_IBEAM;
-                else if (kind == Kind.Color || marks.Draws || ed.Creating) id = IDC_CROSS;
+                else if (Drawing && marks.Current == Tool.Text) id = Win32.IDC_IBEAM;
+                else if (kind == Kind.Color || Drawing || ed.Creating) id = IDC_CROSS;
                 else id = ed.EdgesAt(ed.Cursor) switch
                 {
                     0 => IDC_SIZEALL,
@@ -692,10 +775,11 @@ public sealed unsafe partial class CaptureOverlay
             case Win32.WM_LBUTTONDOWN:
             {
                 var p = Pointer();
-                if (kind == Kind.Color) { ed.MoveTo(p); Finish(new Result { Kind = kind, Color = desk.At(ed.Cursor.X, ed.Cursor.Y) }); return 0; }
+                // the bars first: in every mode, a click on them is never a pick
                 if (ButtonAt(p) is string id) { buttons.First(b => b.id == id).act(); Settle(); return 0; }
+                if (kind == Kind.Color) { ed.MoveTo(p); Finish(new Result { Kind = kind, Color = desk.At(ed.Cursor.X, ed.Cursor.Y) }); return 0; }
                 Win32.SetCapture(hwnd);
-                if (kind == Kind.Screenshot && marks.Draws) { ed.MoveTo(p); marks.Down(V(ed.Cursor)); }
+                if (Drawing) { ed.MoveTo(p); marks.Down(V(ed.Cursor)); }
                 else ed.Down(p);
                 Settle();
                 return 0;
@@ -709,7 +793,7 @@ public sealed unsafe partial class CaptureOverlay
                     marks.Up();
                     if (blur) Reblur();
                 }
-                else if (!marks.Draws || kind != Kind.Screenshot) ed.Up(Pointer());
+                else if (!Drawing) ed.Up(Pointer());
                 Settle();
                 return 0;
             case Win32.WM_LBUTTONDBLCLK:
@@ -751,6 +835,7 @@ public sealed unsafe partial class CaptureOverlay
             case Win32.WM_SYSKEYDOWN:
             {
                 int vk = (int)w;
+                if (vk == 0x09 && marks.Typing == null) { NextMode(Held(0x10) ? -1 : 1); Settle(); return 0; }
                 if (kind == Kind.Color)
                 {
                     if (vk == 0x1B) { Finish(null); return 0; }

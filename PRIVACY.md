@@ -21,10 +21,11 @@ anywhere:
 - Your clipboard history (Win+V), if the Clipboard tab is on
 - Bluetooth devices and battery levels, including AirPods
 - The files you drop on the shelf, your notes and your timer
-- The screen, only when you start a capture (a screenshot, copying text or
-  picking a color). Screenshots go to your clipboard and Isola's
-  `Screenshots` folder. Text is read by Windows' own text recognition on
-  your PC, and nothing is sent anywhere
+- The screen, only when you start a capture (a screenshot, a recording,
+  copying text or picking a color). Screenshots and recordings go to your
+  clipboard and Isola's `Captures` folder, and a recording is made by
+  Isola's own copy of FFmpeg on your PC. Text is read by Windows' own text
+  recognition on your PC. Nothing is sent anywhere
 - Search results from your apps and folders, or from Everything if it's running
 - Which apps are using a camera or recording from a microphone (as Windows
   reports it, the same as its own in-use indicators), to name them as they
@@ -54,7 +55,7 @@ Isola connects only to these, and only for the reason given:
 | [LRCLIB](https://lrclib.net) | with Lyrics on (the default), when you hover the island or open Now Playing on a song from a music app or web player; once per song | the song's title, artist, album and length, to find its timed lyrics; nothing about you | Settings -> Live Activities -> Lyrics |
 | Isola's feedback service, on [Cloudflare](https://www.cloudflare.com/privacypolicy/) | only when you press Send feedback | your subject and description, Feature request or Bug, your feedback ID (a one-way 16-digit number made from this computer, shown as @User and the digits, the same in every app by this developer; Windows' machine ID itself never leaves it, and a second one-way number lets the service tell computers apart), the Isola and Windows versions, your time zone's offset from UTC, whether it's the Store or GitHub version, and the log only if you tick Attach logs, with your computer's specs at its top (the Windows version, the maker and model, the processor, graphics, memory, drives with their size and free space, the screens with their resolution, refresh rate, scaling and HDR, and whether it's on battery) and your account and computer names, folders, addresses, emails and tokens removed first. It's kept in a private database that only the developer, and anyone they give access to Isola's reports, can open (each with a password and a code from their phone); your IP address is kept only as a salted hash, to limit how often reports can be sent | don't send feedback |
 | Isola's feedback service | when you open Settings -> Feedback (at most once a minute) | nothing about you: it only asks whether feedback is open, so the page can say when it's paused | don't open the Feedback page |
-| [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) | with downloads on: the first time you download, then when Isola starts, once a day (with Update automatically on) and when you press Check now | requests for the latest releases of yt-dlp, FFmpeg (Gyan's builds) and QuickJS, and their files; nothing about you | Settings -> Downloads |
+| [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) | with downloads on: the first time you download, then when Isola starts, once a day (with Update automatically on) and when you press Check now; and the first time you record the screen, for FFmpeg alone | requests for the latest releases of yt-dlp, FFmpeg (Gyan's builds) and QuickJS, and their files; nothing about you | Settings -> Downloads |
 | [Google](https://policies.google.com/privacy) | with Settings -> Search & Keys -> Web suggestions and answers on (it's off at first): a moment after you stop typing in search | what you typed, for search suggestions, and for translations when you ask for one (`translate ... to ...`, `... in Spanish`); never a file or folder path or a file name | Settings -> Search & Keys -> Web suggestions and answers |
 | [Free Dictionary API](https://dictionaryapi.dev/) | with web answers on, when you ask what a word means (`... meaning`, `define ...`) | the word | the same setting |
 | [Wikipedia](https://foundation.wikimedia.org/wiki/Policy:Privacy_policy) | with web answers on, when you ask who or what something is (`who is ...`, `what is ...`) | what you asked about | the same setting |

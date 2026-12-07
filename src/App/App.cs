@@ -16,7 +16,7 @@ public sealed unsafe partial class App
     public const uint WM_QUIT_ISLAND = Win32.WM_APP + 9;
     const uint WM_TRAY = Win32.WM_APP + 3;
     const uint WM_APPBAR = Win32.WM_APP + 4;
-    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3, HK_STRIP = 4, HK_CAPTURE = 5, HK_TEXT = 6, HK_COLOR = 7;
+    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3, HK_STRIP = 4, HK_CAPTURE = 5, HK_TEXT = 6, HK_COLOR = 7, HK_RECORD = 8;
 
     readonly string[] args;
     Config cfg;
@@ -362,7 +362,12 @@ public sealed unsafe partial class App
             if (tookOff.Remove(n.Id)) island.DismissAlert(key); else island.NotificationGone(key);
         };
         island.OpenNotificationCenter = () => Win32.ShellExecute("ms-actioncenter:");
-        island.StartCapture = k => StartCapture(k switch { "text" => CaptureOverlay.Kind.Text, "color" => CaptureOverlay.Kind.Color, _ => CaptureOverlay.Kind.Screenshot }, true);
+        island.StartCapture = k => StartCapture(k switch
+        {
+            "text" => CaptureOverlay.Kind.Text, "color" => CaptureOverlay.Kind.Color, "video" or "record" => CaptureOverlay.Kind.Video,
+            "gif" => CaptureOverlay.Kind.Gif, _ => CaptureOverlay.Kind.Screenshot,
+        }, true);
+        island.Recording = () => recorder?.Recording == true;
         island.PreviewPopups = PreviewPopups;
         // the chosen sounds, built in the background now so the first one plays without a wait
         { var c0 = cfg; Task.Run(() => { foreach (var k in Sounds.All) Sounds.Warm(k, ToneFor(c0, k)); }); }
@@ -735,7 +740,7 @@ public sealed unsafe partial class App
         if (!string.IsNullOrWhiteSpace(cfg.StripHotkey) && Hotkey.TryParse(cfg.StripHotkey, out uint m2, out uint k2) && !Win32.RegisterHotKey(host.Input, HK_STRIP, m2 | Win32.MOD_NOREPEAT, k2))
             gameKeyProblem = (gameKeyProblem.Length > 0 ? gameKeyProblem + "; " : "") + $"{cfg.StripHotkey} is already used by another app";
         // the capture keys stay too: a screenshot of a game is one of the main things they're for
-        foreach (var (id, key) in new[] { (HK_CAPTURE, cfg.CaptureHotkey), (HK_TEXT, cfg.TextHotkey), (HK_COLOR, cfg.ColorHotkey) })
+        foreach (var (id, key) in new[] { (HK_CAPTURE, cfg.CaptureHotkey), (HK_RECORD, cfg.RecordHotkey), (HK_TEXT, cfg.TextHotkey), (HK_COLOR, cfg.ColorHotkey) })
         {
             Win32.UnregisterHotKey(host.Input, id);
             if (!string.IsNullOrWhiteSpace(key) && Hotkey.TryParse(key, out uint cm, out uint ck) && !Win32.RegisterHotKey(host.Input, id, cm | Win32.MOD_NOREPEAT, ck))
@@ -822,7 +827,7 @@ public sealed unsafe partial class App
         else { framesTriedFor = 0; if (FrameCounter.Running) FrameCounter.Stop(); }
         settings?.SetGameRunning(games.Known.Count > 0);
         // out of screen captures while a game runs (not switched with every look away and back)
-        host.ExcludeFromCapture(cfg.GameStrip && !cfg.StripInCaptures && games.Known.Count > 0);
+        UpdateCaptureExclusion();
         svc.Perf.Counting = FrameCounter.Running && game != 0;
         bool sample = cfg.GameStrip && (on || games.Watching || games.Known.Count > 0) || on;
         if (sample && !svc.Perf.Running) svc.Perf.Start();
@@ -852,25 +857,143 @@ public sealed unsafe partial class App
     /// <summary>The mute key: the microphone muted or back on for every app, with a notice saying which.</summary>
     // ---- capture: an area, its text, a color ---------------------------------------------------------------
 
-    /// <param name="fromIsland">started from the island (search, a button): wait for it to settle back first, or it'd be in the picture open</param>
+    /// <summary>
+    /// The island (and the strip) out of screen captures: always while Isola's own capture is open or recording,
+    /// whatever the strip's setting (that setting is about other apps' recordings of a game), and while a game
+    /// runs unless the strip is wanted in recordings. Windows applies it to the very next grab.
+    /// </summary>
+    void UpdateCaptureExclusion() => host.ExcludeFromCapture(HideFromCaptures(
+        CaptureOverlay.Active || capturing, recorder?.Recording == true || recorder?.Starting == true,
+        cfg.GameStrip && games.Known.Count > 0, cfg.StripInCaptures));
+
+    /// <summary>
+    /// Whether Windows leaves the island out of every capture. While Isola itself is capturing or recording it always
+    /// does: "Show the strip in recordings and screenshots" is about other apps' recordings of a game, and the island
+    /// was never meant to end up in its own pictures. Otherwise only over a game, unless that setting asks for the strip.
+    /// </summary>
+    internal static bool HideFromCaptures(bool captureOpen, bool recording, bool stripUp, bool stripInCaptures) =>
+        captureOpen || recording || (stripUp && !stripInCaptures);
+    /// <summary>From the key until the overlay is up: the island is already out of the picture being taken.</summary>
+    bool capturing;
+
+    ScreenRecorder recorder;
+    RecordingControls controls;
+
+    /// <summary>
+    /// Opens capture mode in <paramref name="kind"/>; the record key while recording stops it instead. The island is
+    /// left out of the frozen picture by Windows, so nothing has to wait for it to close first.
+    /// </summary>
     public void StartCapture(CaptureOverlay.Kind kind, bool fromIsland = false)
     {
         if (CaptureOverlay.Active) return;
+        // the record key while recording stops it; a screenshot or a color can still be taken meanwhile
+        if (recorder?.Recording == true && CaptureOverlay.Records(kind)) { StopRecording(false); return; }
+        if (recorder?.Starting == true) return;
         void Go()
         {
             if (CaptureOverlay.Active) return;
-            var mons = displays.Monitors.Count > 0 ? displays.Monitors : new[] { new Isola.Shell.Monitor(0, "", Win32.MonitorRect(Win32.MonitorFromWindow(0, 1)), 96, true) };
-            if (!CaptureOverlay.Start(kind, mons, r => Captured(kind, r)))
+            capturing = true;
+            UpdateCaptureExclusion();
+            var mons = displays.Monitors.Count > 0 ? displays.Monitors : new[] { new Isola.Shell.Monitor(Win32.MonitorFromWindow(0, 1), "", Win32.MonitorRect(Win32.MonitorFromWindow(0, 1)), 96, true) };
+            bool open = CaptureOverlay.Start(kind, mons, r => Captured(r?.Kind ?? kind, r));
+            capturing = false;
+            UpdateCaptureExclusion();
+            if (!open)
                 island.Alert(new Alert { Key = "capture", Kind = "error", Title = "Couldn't read the screen", Subtitle = "Windows didn't allow it just now", Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 3, Sound = Sounds.Notice });
+            // which encoders this PC has, found while the area is picked, so recording starts at once
+            else if (svc.Tools?.Has(DownloadTools.All.First(t => t.Id == "ffmpeg")) == true) _ = ScreenRecorder.ProbeAsync(svc.Tools.PathOf("ffmpeg"));
         }
-        if (fromIsland) Ui.After(0.35, Go); else Go();
+        // from the island: its menu or search closes first (out of the picture anyway, but out of the way of the pointer)
+        if (fromIsland) Ui.After(0.15, Go); else Go();
+    }
+
+    /// <summary>Starts recording the area picked, getting Isola's own FFmpeg first if it isn't there yet.</summary>
+    void StartRecording(CaptureOverlay.Result r)
+    {
+        var fmt = r.Kind == CaptureOverlay.Kind.Gif ? ScreenRecorder.Format.Gif : ScreenRecorder.Format.Video;
+        recorder ??= NewRecorder();
+        if (recorder.Recording || recorder.Starting)
+        {
+            island.Alert(new Alert { Key = "capture", Kind = "info", Title = "Already recording", Subtitle = "Stop it first, from its controls or " + (cfg.RecordHotkey.Length > 0 ? cfg.RecordHotkey : "the tray"), Glyph = Glyph.Video, Accent = Col.Hex(0xff3b30), Seconds = 3, Sound = Sounds.Notice });
+            return;
+        }
+        if (svc.Tools.Has(DownloadTools.All.First(t => t.Id == "ffmpeg"))) { BeginRecording(r, fmt); return; }
+        island.Alert(new Alert { Key = "capture", Kind = "info", Title = "Getting FFmpeg", Subtitle = "Recording needs it once; it starts by itself", Glyph = Glyph.Download, Accent = Col.Hex(0x0a84ff), Seconds = 30, Sound = Sounds.Notice });
+        svc.Tools.EnsureAsync("ffmpeg").ContinueWith(t => Ui.Post(() =>
+        {
+            if (!(t.IsCompletedSuccessfully && t.Result))
+            {
+                island.Alert(new Alert { Key = "capture", Kind = "error", Title = "Couldn't get FFmpeg", Subtitle = svc.Tools.Status, Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 5, Sound = Sounds.Notice });
+                return;
+            }
+            island.DismissAlert("capture");
+            BeginRecording(r, fmt);
+        }));
+    }
+
+    void BeginRecording(CaptureOverlay.Result r, ScreenRecorder.Format fmt)
+    {
+        var m = r.Screen;
+        var go = recorder.StartAsync(m.Handle, m.Bounds, r.Area, fmt, cfg.RecordPointer, Paths.Captures);
+        UpdateCaptureExclusion();
+        go.ContinueWith(t => Ui.Post(() =>
+        {
+            UpdateCaptureExclusion();
+            if (!(t.IsCompletedSuccessfully && t.Result))
+            {
+                if (t.Exception != null) Log.E("record", "starting failed", t.Exception);
+                island.Alert(new Alert { Key = "capture", Kind = "error", Title = "Couldn't start recording", Subtitle = "FFmpeg didn't start; the log says why", Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 5, Sound = Sounds.Notice });
+                return;
+            }
+            controls = new RecordingControls(recorder.Area, m.Bounds, m.Dpi, fmt == ScreenRecorder.Format.Gif ? "GIF" : "Video", () => recorder.Elapsed, () => StopRecording(false), () => StopRecording(true));
+            controls.Show();
+        }));
+    }
+
+    ScreenRecorder NewRecorder()
+    {
+        var rec = new ScreenRecorder(() => svc.Tools.PathOf("ffmpeg"));
+        rec.Finished += (file, why) =>
+        {
+            controls?.Close(); controls = null;
+            UpdateCaptureExclusion();
+            if (file == null)
+            {
+                if (why != null) island.Alert(new Alert { Key = "capture", Kind = "error", Title = why, Subtitle = "The log has FFmpeg's reason", Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 5, Sound = Sounds.Notice });
+                else island.DismissAlert("capture");
+                return;
+            }
+            Task.Run(() => rec.Still(file)).ContinueWith(t => Ui.Post(() =>
+            {
+                bool copied = Win32.SetClipboardFiles(new[] { file });
+                long size = 0; try { size = new FileInfo(file).Length; } catch { }
+                Log.I("record", $"saved {Path.GetFileName(file)} ({size / 1024} KB){(copied ? ", copied" : "")}");
+                island.Alert(Alerts.Recorded(file, size, copied, t.Result, () => svc.Shelf?.Add(new[] { file })));
+            }));
+        };
+        rec.Began += () => Ui.Post(UpdateCaptureExclusion);
+        return rec;
+    }
+
+    void StopRecording(bool discard)
+    {
+        if (recorder?.Recording != true) return;
+        controls?.Close(); controls = null;
+        recorder.Stop(discard);
+        if (!discard && recorder.Kind == ScreenRecorder.Format.Gif)
+            island.Alert(new Alert { Key = "capture", Kind = "info", Title = "Making the GIF", Subtitle = "A moment", Glyph = Glyph.Clock, Accent = Col.Hex(0x0a84ff), Seconds = 60 });
     }
 
     void Captured(CaptureOverlay.Kind kind, CaptureOverlay.Result r)
     {
+        UpdateCaptureExclusion();
         if (r == null) return;
         switch (kind)
         {
+            case CaptureOverlay.Kind.Video:
+            case CaptureOverlay.Kind.Gif:
+                StartRecording(r);
+                break;
             case CaptureOverlay.Kind.Color:
             {
                 var (cr, cg, cb) = r.Color;
@@ -920,7 +1043,7 @@ public sealed unsafe partial class App
     /// <summary>Writes a screenshot into Isola's Screenshots folder; its path, or null.</summary>
     internal static string SaveScreenshot(byte[] png, string folder = null, DateTime? when = null)
     {
-        folder ??= Paths.Screenshots;
+        folder ??= Paths.Captures;
         try
         {
             Directory.CreateDirectory(folder);
@@ -1016,6 +1139,7 @@ public sealed unsafe partial class App
                 else if (w == HK_MUTE) { Log.D("keys", "mute hotkey"); ToggleMic(); }
                 else if (w == HK_STRIP) { Log.D("keys", "strip hotkey"); ToggleStrip(); }
                 else if (w == HK_CAPTURE) { Log.D("keys", "capture hotkey"); StartCapture(CaptureOverlay.Kind.Screenshot); }
+                else if (w == HK_RECORD) { Log.D("keys", "record hotkey"); StartCapture(CaptureOverlay.Kind.Video); }
                 else if (w == HK_TEXT) { Log.D("keys", "text capture hotkey"); StartCapture(CaptureOverlay.Kind.Text); }
                 else if (w == HK_COLOR) { Log.D("keys", "color picker hotkey"); StartCapture(CaptureOverlay.Kind.Color); }
                 break;
@@ -1095,6 +1219,8 @@ public sealed unsafe partial class App
         Win32.AppendMenuW(m, 0, 1, island.Mode == Mode.Hidden ? "Show island" : "Hide island");
         Win32.AppendMenuW(m, 0, 2, "Settings…");
         Win32.AppendMenuW(m, 0, 3, "Search\t" + cfg.SearchHotkey);
+        if (recorder?.Recording == true) Win32.AppendMenuW(m, 0, 10, "Stop recording" + (cfg.RecordHotkey.Length > 0 ? "\t" + cfg.RecordHotkey : ""));
+        else Win32.AppendMenuW(m, CaptureOverlay.Active ? 1u /*MF_GRAYED*/ : 0u, 9, "Capture\u2026" + (cfg.CaptureHotkey.Length > 0 ? "\t" + cfg.CaptureHotkey : ""));
         Win32.AppendMenuW(m, 0x800, 0, null);
         Win32.AppendMenuW(m, cfg.Style == "pill" ? 8u : 0u, 4, "Style: Island (pill)");
         Win32.AppendMenuW(m, cfg.Style == "notch" ? 8u : 0u, 5, "Style: Notch");
@@ -1110,6 +1236,9 @@ public sealed unsafe partial class App
             case 1: island.Toggle(); break;
             case 2: OpenSettings(null); break;
             case 3: island.OpenSearch(); break;
+            // after the menu has gone, so it isn't in the picture
+            case 9: Ui.After(0.12, () => StartCapture(CaptureOverlay.Kind.Screenshot)); break;
+            case 10: StopRecording(false); break;
             case 4: case 5: cfg.Style = cmd == 4 ? "pill" : "notch"; SaveConfig(); island.ApplyConfig(cfg); break;
             case 6: Log.Flush(); Win32.ShellExecute(Paths.LogFile); break;
             case 7: Restart(); break;
@@ -1530,6 +1659,8 @@ public sealed unsafe partial class App
     void Shutdown()
     {
         Log.I("app", "shutting down");
+        controls?.Close();
+        recorder?.StopForExit();
         FrameCounter.Stop();
         ducker?.RestoreAll("quitting");
         banners?.Restore("quitting");

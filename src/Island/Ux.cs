@@ -108,6 +108,25 @@ public sealed class Ux
         RecomputeHot();
     }
 
+    /// <summary>
+    /// A text box's zone. The mouse works in it as a drag from the press, so dragging selects text and a quick second
+    /// click selects a word; a box that only took clicks could place the caret and nothing more (Ctrl+A was the only
+    /// way to select). <paramref name="focus"/> runs on the press, <paramref name="shift"/> says whether Shift is held.
+    /// </summary>
+    public Zone TextField(string id, Box b, TextBox tb, Action focus, Func<double> now, Func<bool> shift, float radius = 8)
+    {
+        var z = Add(id, b, null, radius, CursorKind.IBeam);
+        z.Drag = (x, y, final) =>
+        {
+            focus?.Invoke();
+            double t = now();
+            tb.Touch(t);
+            tb.Mouse(tb.IndexAt(x, y), final, shift(), t);
+            RequestFrame();
+        };
+        return z;
+    }
+
     public Zone Add(string id, Box b, Action click = null, float radius = 8, CursorKind cursor = CursorKind.Hand)
     {
         var z = new Zone { Id = id, Box = b, Click = click, Radius = radius, Cursor = cursor };
@@ -477,6 +496,9 @@ public sealed class TextBox
     public void Char(char ch, double now)
     {
         if (ch < 32 && !(ch == '\t' && AcceptsTab)) return;   // Tab moves (to a result's actions), it doesn't type
+        // Ctrl+Backspace also sends DEL (127) as a character: typed, it was an invisible letter that kept an
+        // "empty" box from showing its placeholder until the next Ctrl+Backspace took it out
+        if (ch == '\x7f') return;
         Replace(ch.ToString(), now);
     }
 
@@ -524,6 +546,38 @@ public sealed class TextBox
 
     public void ClickAt(int index, bool shift) { Caret = Math.Clamp(index, 0, Text.Length); if (!shift) Anchor = Caret; }
     public void SelectTo(int index) { Caret = Math.Clamp(index, 0, Text.Length); }
+
+    /// <summary>The word at <paramref name="index"/> selected (a double-click), or the gap between words.</summary>
+    public void SelectWordAt(int index)
+    {
+        int i = Math.Clamp(index, 0, Text.Length);
+        if (Text.Length == 0) { Anchor = Caret = 0; return; }
+        // on the word's last letter's trailing edge: still that word
+        if (i == Text.Length || (!IsWord(Text[i]) && i > 0 && IsWord(Text[i - 1]))) i--;
+        bool word = IsWord(Text[i]);
+        int a = i, b = i + 1;
+        while (a > 0 && IsWord(Text[a - 1]) == word && Text[a - 1] != '\n') a--;
+        while (b < Text.Length && IsWord(Text[b]) == word && Text[b] != '\n') b++;
+        Anchor = a; Caret = b;
+    }
+
+    double lastPress = -10; int lastPressAt = -1; bool dragging, selectingWords;
+
+    /// <summary>
+    /// The mouse on the box, as a drag from the press: press places the caret (Shift extends the selection), moving
+    /// selects, a second press soon on the same spot selects the word. <paramref name="final"/> is the release.
+    /// </summary>
+    public void Mouse(int index, bool final, bool shift, double now)
+    {
+        if (!dragging)
+        {
+            dragging = true;
+            if (now - lastPress < 0.45 && Math.Abs(index - lastPressAt) <= 1 && !shift) { SelectWordAt(index); lastPress = -10; selectingWords = true; }
+            else { ClickAt(index, shift); lastPress = now; lastPressAt = index; selectingWords = false; }
+        }
+        else if (!selectingWords) SelectTo(index);
+        if (final) dragging = false;
+    }
 
     /// <summary>Draws the field; returns the text layout's index hit test for clicks.</summary>
     public void Draw(Canvas c, Box b, float size, bool focused, double now, Color4 caretColor)
