@@ -135,6 +135,7 @@ public sealed partial class DashboardPage : Page
         "notes" => noteFocused ? 0.5 : 0,
         // the spinner and the bar of a download in progress (its progress also asks for frames)
         // the ages under the items move on a minute at a time, so it's drawn again every half minute while open
+        "recent" => isl.History.Count > 0 ? 30 : 0,   // the ages move on a minute at a time
         "shelf" => isl.Svc?.Downloads?.ActiveCount > 0 ? 1 / 30.0 : linkFocused ? 0.5 : isl.Svc?.Shelf?.Items.Count > 0 ? 30 : 0,
         _ => 0,
     };
@@ -386,9 +387,12 @@ public sealed partial class DashboardPage : Page
             y += heights[i];
             if (row.Bottom < list.Y || row.Y > list.Bottom) continue;
             string rid = "recent:row:" + i;
-            ux.Add(rid, row, null, 12, CursorKind.Arrow);
-            bool hov = ux.HoverT(rid) > 0.5f;
-            c.Fill(row, Col.White.A(0.05f * t), 12);
+            // hover only (a long message scrolls in it, and its full time shows): the island only hovers what answers
+            // a click, so it answers with nothing; it never lit up, and its long messages never scrolled
+            ux.Add(rid, row, () => { }, 12, CursorKind.Arrow).Tooltip = On("Shown", at, DateTime.Now, isl.Cfg.Use24Hour);
+            float hv = ux.HoverT(rid);
+            bool hov = hv > 0.5f;
+            c.Fill(row, Col.White.A((0.05f + 0.03f * hv) * t), 12);   // a step lighter on hover, as the shelf's and Downloads' rows
             var ib = new Box(row.X + 9, row.Y + 10, 30, 30);
             var img = Paint.Image(c, "recent:" + al.Key + al.Created, al.Image);
             if (img != null) c.Image(img, ib, t, al.Kind == "call" ? 15 : 8);
@@ -407,7 +411,8 @@ public sealed partial class DashboardPage : Page
                 if (hov) c.MarqueeV(al.Detail, body, 11.5f, Col.White.A(0.7f * t), FontWeight.Normal, isl.Clock.Now);
                 else c.Text(al.Detail, body, 11.5f, Col.White.A(0.7f * t), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
             }
-            c.Text(at.ToString(isl.Cfg.Use24Hour ? "HH:mm" : "h:mm tt"), new Box(row.Right - 66, row.Y + 8, 56, 18), 11, Col.White.A(0.45f * t), FontWeight.SemiBold, HAlign.Right);
+            // how long ago, as on the shelf and in Downloads (the clock time is on hover)
+            c.Text(Ago(at, DateTime.Now), new Box(row.Right - 66, row.Y + 8, 56, 18), 11, Col.White.A(0.45f * t), FontWeight.SemiBold, HAlign.Right);
             // a notification's reply box and buttons come along, as on its notice: still usable after it has gone
             float uy = row.Y + RecentRowH(c, al, tw) - 6;
             if (al.Reply != null && !al.Gone)

@@ -610,6 +610,25 @@ public static partial class Scenarios
         True(shown2 >= Isola.Island.Island.TrackSettle - 0.02, $"after the full settle ({shown2:0.00} s)");
     }
 
+    [Scenario("the Recent tab: each row says how long ago it showed, its full time on hover, and a row can be hovered (a long message scrolls in it)")]
+    public static void RecentAges()
+    {
+        var (isl, host, clock) = NewIsland();
+        isl.Alert(new Alert { Key = "n1", Kind = "notification", Title = "Ana Example", Subtitle = "Chat", Detail = "Lunch at one?", Seconds = 1 });
+        clock.Advance(3, isl);
+        isl.Expand(isl.P.Dashboard.TabIndex("recent"));
+        using var off = new Offscreen(1000, 700);
+        void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+        Step(0.8);
+        var row = isl.Ux.Find("recent:row:0");
+        True(row != null, "the row is there");
+        True(row.Tooltip?.StartsWith("Shown today at ") == true, "its full time on hover: " + row.Tooltip);
+        isl.MouseMove(row.Box.X + 80, row.Box.CY); Step(0.05); isl.MouseMove(row.Box.X + 81, row.Box.CY); Step(0.6);
+        Eq("recent:row:0", isl.Ux.Hot, "the row is hovered");
+        True(isl.Ux.TipFrame(clock.Now) is { } tip && tip.text == row.Tooltip, "and its time shows");
+        if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "recent-hover.png"));
+    }
+
     static void Near(double got, double want, double within, string what) =>
         True(Math.Abs(got - want) <= within, $"{what} ({got:0.0000}, wanted {want:0.0000})");
 }

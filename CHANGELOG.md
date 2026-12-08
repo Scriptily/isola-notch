@@ -82,6 +82,8 @@ release notes.
   stepped aside for a fullscreen app, it keeps the item quietly.
 - Finished downloads show how long ago they finished (`· 3d`), and hovering
   one shows the date and time.
+- The Recent tab shows how long ago each item showed (`5m`, `2h`) in place
+  of its clock time, which shows on hover.
 - Shelf items show how long they've been there in their corner (`30m`, `3d`,
   `2w`), and hovering one shows what it is (a file's type and size, a
   picture's dimensions, a note's length, a link's site) and when it was
@@ -142,6 +144,8 @@ release notes.
   instead of showing its folder. The row is now only for hovering, and its
   buttons do what they say. A failed or canceled row also lit up only while
   the pointer was on its Try again button.
+- Rows in the Recent tab couldn't be hovered, so a long message never
+  scrolled inside its row as it was meant to.
 - Hover labels on the island's buttons (a notice's buttons, the timer's, the
   call's mute) were set but never drawn. They show now, after the usual
   400 ms warm-up.
