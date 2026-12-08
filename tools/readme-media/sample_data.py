@@ -78,8 +78,8 @@ def write(style="notch", hello=False, media=False, focus=False):
     shelf = [
         {"Kind": "file", "Path": str(files / "Holiday clip.mp4"), "Added": (now - timedelta(minutes=30)).isoformat()},
         {"Kind": "file", "Path": str(files / "Podcast episode 12.mp3"), "Added": (now - timedelta(minutes=50)).isoformat()},
-        {"Kind": "link", "Text": "https://github.com/Scriptily/isola-notch", "Title": "Isola on GitHub", "Added": (now - timedelta(hours=2)).isoformat()},
-        {"Kind": "text", "Text": "Flight AB 123 lands 18:40, terminal 2", "Added": (now - timedelta(hours=3)).isoformat()},
+        {"Kind": "link", "Text": "https://github.com/Scriptily/isola-notch", "Title": "Isola on GitHub", "Added": (now - timedelta(days=3)).isoformat()},
+        {"Kind": "text", "Text": "Flight AB 123 lands 18:40, terminal 2", "Added": (now - timedelta(days=15)).isoformat()},
     ]
     (HOME / "shelf.json").write_text(json.dumps(shelf, indent=1), encoding="utf-8")
 

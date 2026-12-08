@@ -5,6 +5,7 @@ using Isola.Services;
 using Vortice.Direct2D1;
 using Vortice.Mathematics;
 using Box = Isola.Render.Box;
+using FontWeight = Vortice.DirectWrite.FontWeight;
 
 namespace Isola.Island;
 
@@ -247,6 +248,20 @@ public sealed partial class Island : ITouchTarget
             string.Join(",", al.Batteries.Select(x => x.percent)), al.Actions.Count);
         if (k != alertPageFor) { alertPageFor = k; alertFlip = !alertFlip; }
         return alertFlip ? P.AlertPage2 : P.AlertPage;
+    }
+
+    /// <summary>
+    /// After a notice's Keep button: opens the Shelf tab on what was kept, with it marked for a moment, so the click
+    /// shows where it went (the notice used to just close). Left alone while the island is busy elsewhere: stepped
+    /// aside for a fullscreen app or showing the strip over a game.
+    /// </summary>
+    public bool ShowKept()
+    {
+        var it = Svc?.Shelf?.Latest;
+        if (it == null || !Cfg.Shelf || Blocked || StripInGame) return false;
+        P.Dashboard.ShowKept(it);
+        Expand(P.Dashboard.TabIndex("shelf"));
+        return true;
     }
 
     /// <summary>Opens the Shelf tab on its Downloads panel (after starting one from search, or the "downloads" command).</summary>
@@ -764,9 +779,10 @@ public sealed partial class Island : ITouchTarget
         if (Mode == Mode.Rest) { Retarget(); squish.Kick(-2.2); }
         if (Cfg.ShowOnTrackChange && now != null && now.Playing && !string.IsNullOrEmpty(now.Title))
         {
-            // announced only once it has settled (see Announce)
+            // announced once it has settled (see Announce): as soon as it's heard, or after TrackSettle
             Ui.Cancel(ref trackTimer);
-            trackTimer = Ui.After(TrackSettle, Announce);
+            trackSince = Clock.Now;
+            trackTimer = Ui.After(TrackQuick, AnnounceWhenSettled);
         }
     }
 
@@ -778,6 +794,26 @@ public sealed partial class Island : ITouchTarget
     // never as a site's placeholder, once per track in a while, and with a
     // gap between announcements.
     internal const double TrackSettle = 1.5, TrackGap = 8, TrackForget = 600;
+    /// <summary>
+    /// The soonest a track is announced: once its sound has been measured it's real playback, and a silent preview
+    /// never is, so it doesn't wait out TrackSettle. It did: a video started on a quiet island showed in the pill,
+    /// then popped out as Now Playing a second and a half later (2026-12-08). A track not heard yet still waits.
+    /// </summary>
+    internal const double TrackQuick = 0.25;
+    double trackSince;
+
+    void AnnounceWhenSettled()
+    {
+        trackTimer = 0;
+        double waited = Clock.Now - trackSince;
+        var m = Svc?.Media?.Current;
+        if (waited < TrackSettle - 1e-6 && !(m != null && Svc.Media.HeardNow(m)))
+        {
+            trackTimer = Ui.After(Math.Min(0.25, TrackSettle - waited), AnnounceWhenSettled);
+            return;
+        }
+        Announce();
+    }
     /// <summary>How far into a track it can be and still count as just started (a popup); further in, it was resumed.</summary>
     internal const double StartedWithin = 8;
     long trackTimer;
@@ -1913,6 +1949,36 @@ public sealed partial class Island : ITouchTarget
 
     bool marqueeShown, marqueeGliding;
 
+    double tipWake = double.NaN;
+
+    /// <summary>
+    /// The hovered control's label (or a shelf item's details), in a small card under it, or above when there's no
+    /// room. The first waits 400 ms, neighbors along a row then show at once (see Ux.Tip). The labels were set on the
+    /// island's buttons all along, but only the Settings window drew them.
+    /// </summary>
+    void DrawTooltip(Canvas c)
+    {
+        if (Ux.TouchMode || Mode is Mode.Hidden or Mode.Off || StripInGame) return;
+        // one waiting to show needs a frame though nothing moves
+        double due = Ux.TipDue;
+        if (!double.IsInfinity(due) && due != tipWake) { tipWake = due; Ui.After(Math.Max(0.01, due - Clock.Now), Host.RequestFrame); }
+        if (Ux.TipFrame(Clock.Now) is not { } t || string.IsNullOrEmpty(t.text)) return;
+        var (text, anchor, appear) = t;
+        float W = Host.WindowWidth, H = Host.WindowHeight;
+        var m = c.Measure(text, 11.5f, FontWeight.Medium, 280, true);
+        float w = Math.Min(280, (float)Math.Ceiling(m.w) + 4) + 18, h = m.h + 12;   // a few pixels spare, or the wrapped layout trimmed the line
+        float x = Math.Clamp(anchor.CX - w / 2, 6, W - w - 6), y = anchor.Bottom + 6;
+        if (y + h > H - 6) y = anchor.Y - h - 6;
+        var b = new Box(x, y, w, h).Scale(0.97f + 0.03f * appear);
+        // above the island's own surfaces, so a step lighter (depth in the dark comes from lightness)
+        c.Fill(b, Col.Hex(0x3a3a42, 0.98f * appear), 8);
+        c.Stroke(b, Col.White.A(0.12f * appear), 8, 1);
+        // the card's full height for the text: boxed to exactly its measured height, the wrapped layout trimmed
+        // its last line away
+        c.Text(text, new Box(b.X + 9, b.Y, b.W - 18, b.H), 11.5f, Col.White.A(0.92f * appear), FontWeight.Medium, HAlign.Center, VAlign.Middle, true);
+        if (appear < 0.999f) Host.RequestFrame();
+    }
+
     public void Render(Canvas c)
     {
         try { RenderFrame(c); } finally { loaderShown = c.LoaderDrawn; marqueeShown = c.MarqueeMoved; marqueeGliding = c.MarqueeGliding; }
@@ -1993,6 +2059,7 @@ public sealed partial class Island : ITouchTarget
         }
         DrawUnder(c, box, vis);
         DrawInline(c, box);
+        DrawTooltip(c);
         Ux.EndFrame();
         UpdateHitArea(box, r);
         // what's shown wants another size than the island is heading for (Home Assistant came up while the

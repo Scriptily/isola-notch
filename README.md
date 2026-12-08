@@ -199,7 +199,7 @@ icon's menu too. Picking the area works like ShareX's region capture:
   edit it. Delete or a right-click removes it.
 
 A screenshot is copied, saved in Isola's `Captures` folder, and shown on
-the island with a button to keep it on the shelf.
+the island with a button to keep it on the shelf, which opens the shelf on it.
 
 A video or GIF starts recording when you double-click the area. A thin red
 frame marks it, and a small bar beside it shows the time with Pause, Stop and
@@ -277,7 +277,9 @@ Click the island and scroll sideways through the tabs:
   for its details
 * **Notes** and to-dos
 * **Shelf**: drop files, text, links or images on the island to park them,
-  then drag them back out anywhere. Its bar downloads from a link (see
+  then drag them back out anywhere. Each item shows how long it has been
+  there, and hovering one shows what it is (its type, size or dimensions) and
+  when it was added. Its bar downloads from a link (see
   [Downloads and conversion](#downloads-and-conversion))
 * **Clipboard**: your Windows clipboard history (Win+V)
 * **Timer**: tap a length or type one (`7m`, `1:30`, `1h 20m`). It counts down

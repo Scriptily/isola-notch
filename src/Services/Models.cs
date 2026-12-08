@@ -71,6 +71,8 @@ public interface IMediaSource
     bool Sounding => true;
     /// <summary>Whether <paramref name="m"/> can be heard (not Spotify playing at 0% in its own app); true where that can't be told.</summary>
     bool Audible(MediaInfo m) => true;
+    /// <summary>Its sound has actually been measured (not only "can't tell yet"): real playback, never a site's silent preview.</summary>
+    bool HeardNow(MediaInfo m) => false;
     /// <summary>What's shown, by frequency (<see cref="SpectrumAnalyzer.Bands"/> bands, 0..1, bass first); null when only its loudness is known.</summary>
     float[] Spectrum => null;
     /// <summary>The level measured against the song's own recent peak, 0..1, for what moves with the music: quiet playback moves as much as loud.</summary>

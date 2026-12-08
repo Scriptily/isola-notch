@@ -408,6 +408,7 @@ public sealed partial class MediaService : IMediaSourceEx
 
     /// <summary>Whether it can be heard: false only for one measured silent (Spotify playing at 0%); one just started counts as heard.</summary>
     public bool Audible(MediaInfo m) => m != null && Heard(m) != false;
+    public bool HeardNow(MediaInfo m) => m != null && Heard(m) == true;
 
     /// <summary>How close to its end (seconds) a pause counts as the media running out.</summary>
     internal const double EndSlack = 2.5;

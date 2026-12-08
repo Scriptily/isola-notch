@@ -134,7 +134,8 @@ public sealed partial class DashboardPage : Page
         "home" => 1.0,
         "notes" => noteFocused ? 0.5 : 0,
         // the spinner and the bar of a download in progress (its progress also asks for frames)
-        "shelf" => isl.Svc?.Downloads?.ActiveCount > 0 ? 1 / 30.0 : linkFocused ? 0.5 : 0,
+        // the ages under the items move on a minute at a time, so it's drawn again every half minute while open
+        "shelf" => isl.Svc?.Downloads?.ActiveCount > 0 ? 1 / 30.0 : linkFocused ? 0.5 : isl.Svc?.Shelf?.Items.Count > 0 ? 30 : 0,
         _ => 0,
     };
     public override bool WantsKeyboard => false;
@@ -1106,6 +1107,105 @@ public sealed partial class DashboardPage : Page
 
     // ==== Shelf: your own storage =========================================
     string shelfFlash; double shelfFlashAt; string shelfFlashId;
+    ShelfItem keptItem; double keptAt;
+
+    /// <summary>Shows the Shelf (not its Downloads panel) scrolled to <paramref name="it"/>, marked for a moment.</summary>
+    public void ShowKept(ShelfItem it)
+    {
+        dlPanel = false; convertFor = null;
+        keptItem = it; keptAt = isl.Clock.Now;
+        int i = isl.Svc?.Shelf?.Items.IndexOf(it) ?? -1;
+        scroll["shelf"] = i < 0 ? 0 : (i / 5) * 96;
+    }
+
+    /// <summary>How long it has been on the shelf, as short as fits in an item's corner: "now", "5m", "3h", "3d",
+    /// "2w", "4mo", "1y".</summary>
+    internal static string Ago(DateTime then, DateTime now)
+    {
+        var d = now - then;
+        if (d.TotalMinutes < 1) return "now";
+        if (d.TotalHours < 1) return $"{(int)d.TotalMinutes}m";
+        if (d.TotalDays < 1) return $"{(int)d.TotalHours}h";
+        if (d.TotalDays < 7) return $"{(int)d.TotalDays}d";
+        if (d.TotalDays < 30) return $"{(int)(d.TotalDays / 7)}w";
+        if (d.TotalDays < 365) return $"{Math.Max(1, (int)(d.TotalDays / 30.44))}mo";
+        return $"{(int)(d.TotalDays / 365.25)}y";
+    }
+
+    /// <summary>
+    /// A shelf item's hover: what it is in a line (its kind, size, a picture's dimensions, a text's length, a link's
+    /// site), then when it was added.
+    /// </summary>
+    internal static string Details(ShelfItem it, DateTime now, bool use24)
+    {
+        string what;
+        switch (it.Kind)
+        {
+            case "text":
+            {
+                int lines = it.Text.Split('\n').Length;
+                what = $"Note · {it.Text.Length:N0} characters" + (lines > 1 ? $" · {lines} lines" : "");
+                break;
+            }
+            case "link":
+                what = Uri.TryCreate(it.Text, UriKind.Absolute, out var u) ? $"Link · {u.Host.Replace("www.", "")}" : "Link";
+                break;
+            case "image":
+            {
+                var (w, h) = PngSize(it.Path);
+                what = "Picture" + (w > 0 ? $" · {w} × {h}" : "") + (File.Exists(it.Path) ? $" · {Size(new FileInfo(it.Path).Length)}" : "");
+                break;
+            }
+            default:
+                if (Directory.Exists(it.Path)) what = $"{it.Name}\nFolder";
+                else if (!File.Exists(it.Path)) what = $"{it.Name}\nMoved or deleted";
+                else
+                {
+                    string ext = Path.GetExtension(it.Path).TrimStart('.').ToUpperInvariant();
+                    var (w, h) = Path.GetExtension(it.Path).Equals(".png", StringComparison.OrdinalIgnoreCase) ? PngSize(it.Path) : (0, 0);
+                    what = $"{it.Name}\n{KindOf(ext)}" + (w > 0 ? $" · {w} × {h}" : "") + $" · {Size(new FileInfo(it.Path).Length)}";
+                }
+                break;
+        }
+        return what + "\n" + AddedOn(it.Added, now, use24);
+    }
+
+    static string KindOf(string ext) => ext switch
+    {
+        "" => "File",
+        "MP4" or "MKV" or "MOV" or "WEBM" or "AVI" or "M4V" => ext + " video",
+        "MP3" or "M4A" or "WAV" or "FLAC" or "OGG" or "OPUS" or "AAC" => ext + " audio",
+        "PNG" or "JPG" or "JPEG" or "GIF" or "WEBP" or "BMP" or "HEIC" => ext + " picture",
+        "PDF" or "DOC" or "DOCX" or "TXT" or "MD" or "RTF" => ext + " document",
+        "ZIP" or "7Z" or "RAR" => ext + " archive",
+        "EXE" or "MSI" or "MSIX" => ext + " installer",
+        _ => ext + " file",
+    };
+
+    /// <summary>A PNG's width and height from its header (the shelf's pictures and screenshots are PNGs); 0 when
+    /// it isn't one or can't be read.</summary>
+    static (int w, int h) PngSize(string path)
+    {
+        try
+        {
+            using var f = File.OpenRead(path);
+            Span<byte> b = stackalloc byte[24];
+            if (f.Read(b) < 24 || b[0] != 0x89 || b[1] != (byte)'P') return (0, 0);
+            return (System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(b[16..]), System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(b[20..]));
+        }
+        catch { return (0, 0); }
+    }
+
+    /// <summary>When it was added, in full, for the hover: "Added today at 2:31 PM", "Added yesterday at 9:05 AM",
+    /// "Added Mon, Dec 1 at 4:12 PM", with the year once it isn't this year's.</summary>
+    internal static string AddedOn(DateTime then, DateTime now, bool use24)
+    {
+        var en = System.Globalization.CultureInfo.InvariantCulture;
+        string time = then.ToString(use24 ? "HH:mm" : "h:mm tt", en);
+        string day = then.Date == now.Date ? "today" : then.Date == now.Date.AddDays(-1) ? "yesterday"
+            : then.ToString(then.Year == now.Year ? "ddd, MMM d" : "ddd, MMM d, yyyy", en);
+        return $"Added {day} at {time}";
+    }
     void Flash(string id, string word) { if (word == null) return; shelfFlash = word; shelfFlashId = id; shelfFlashAt = isl.Clock.Now; }
 
     void Shelf(Canvas c, Ux ux, Box p, float t)
@@ -1213,12 +1313,35 @@ public sealed partial class DashboardPage : Page
                 default:
                 {
                     var ic = AppIcon(c, it.Path, 48);
-                    var ib = Box.Centered(cb.CX, cb.Y + 32, 38, 38).Scale(1 + 0.06f * h);
+                    // a little smaller and lower than it was, so the age in the corner has its own row above it
+                    var ib = Box.Centered(cb.CX, cb.Y + 38, 32, 32).Scale(1 + 0.06f * h);
                     if (ic != null) c.Image(ic, ib, (it.Exists ? 1 : 0.35f) * t);
-                    else c.Icon(it.IsFolder ? Glyph.Folder : Glyph.File, ib.CX, ib.CY, 26, Col.White.A(0.7f * t));
-                    c.Text(it.Name, new Box(cb.X + 6, cb.Y + 56, cb.W - 12, 30), 10.5f, Col.White.A((it.Exists ? 0.85f : 0.4f) * t), FontWeight.Medium, HAlign.Center, VAlign.Top, true);
+                    else c.Icon(it.IsFolder ? Glyph.Folder : Glyph.File, ib.CX, ib.CY, 22, Col.White.A(0.7f * t));
+                    c.Text(it.Name, new Box(cb.X + 6, cb.Y + 58, cb.W - 12, 28), 10.5f, Col.White.A((it.Exists ? 0.85f : 0.4f) * t), FontWeight.Medium, HAlign.Center, VAlign.Top, true);
                     break;
                 }
+            }
+            // how long it has been here, in the top-right corner (the remove button takes that spot on hover, and the
+            // hover shows the full time instead); on a picture it gets a dark backing so it reads over the image
+            if (h < 0.4f && !ux.TouchMode)
+            {
+                string ago = Ago(it.Added, DateTime.Now);
+                float aw = c.Measure(ago, 9, FontWeight.SemiBold).w;
+                var ab = new Box(cb.Right - aw - 16, cb.Y + 6, aw + 10, 15);
+                if (it.Kind == "image") c.Fill(ab, Col.Black.A(0.55f * t), 7.5f);
+                c.Text(ago, ab, 9, Col.White.A((it.Kind == "image" ? 0.85f : 0.4f) * (1 - h / 0.4f) * t), FontWeight.SemiBold, HAlign.Center);
+            }
+            if (keptItem == it)
+            {
+                // just kept from a notice: an accent ring that fades, so the eye lands on it
+                double age = isl.Clock.Now - keptAt;
+                if (age < 1.6)
+                {
+                    float k = (float)Math.Min(1, (1.6 - age) / 0.5);
+                    c.Stroke(cb.Inset(-1), Paint.Accent(isl).A(0.9f * k * t), 15, 2);
+                    isl.Host.RequestFrame();
+                }
+                else keptItem = null;
             }
             if (shelfFlashId == id && isl.Clock.Now - shelfFlashAt < 1.2)
             {
@@ -1229,6 +1352,7 @@ public sealed partial class DashboardPage : Page
             if (appear < 0.999f) c.Pop();
             var ii = it; string iid = id;
             var z = ux.Add(id, cb, () => Flash(iid, shelf.Activate(ii)), 14);
+            z.Tooltip = Details(ii, DateTime.Now, isl.Cfg.Use24Hour);
             z.RightClick = () => Flash(iid, shelf.Secondary(ii));
             z.Drag = (x, y, fin) =>
             {

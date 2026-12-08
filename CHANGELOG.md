@@ -77,6 +77,13 @@ release notes.
 
 ### Changed
 
+- A notice's Keep on shelf button opens the shelf on what it kept, marked for
+  a moment, instead of just closing. Over a game or while the island is
+  stepped aside for a fullscreen app, it keeps the item quietly.
+- Shelf items show how long they've been there in their corner (`30m`, `3d`,
+  `2w`), and hovering one shows what it is (a file's type and size, a
+  picture's dimensions, a note's length, a link's site) and when it was
+  added.
 - Isola encrypts what it keeps on disk: the settings, notes, the shelf's
   list, the Spotify sign-in, the timer, the download history and its other
   small files are sealed with Windows' data protection for your account. A
@@ -123,6 +130,17 @@ release notes.
 
 ### Fixed
 
+- Hover labels on the island's buttons (a notice's buttons, the timer's, the
+  call's mute) were set but never drawn. They show now, after the usual
+  400 ms warm-up.
+- "Now playing" came a second and a half after a video or song showed in the
+  pill. It waited that long so that websites' silent previews wouldn't pop
+  it up, but a track whose sound has been heard can't be one of those, so it
+  now shows as soon as the track is heard. One not heard yet still waits.
+- Maximizing a window (Photos, for one) could put it over the island for a
+  second or more: Windows raised it without a change of focus, so nothing
+  told Isola to look. It now also looks when the window in front moves or
+  changes size.
 - The island could sink behind ordinary windows (Discord and Chrome over it)
   and stay there: Windows had put both of its windows under them while still
   marking them always-on-top, and Isola's own re-pin used a flag that made

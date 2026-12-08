@@ -45,6 +45,19 @@ public static partial class Scenarios
             try { return Enumerable.Range(0, h).Select(y => Marshal.ReadByte(m.Bits, y * (int)m.Pitch + x * 4 + 3)).ToArray(); }
             finally { read.Unmap(); }
         }
+        /// <summary>The frame as a PNG on black, for looking at (ISOLA_TEST_SHOTS).</summary>
+        public void SavePng(string path)
+        {
+            using var read = Ctx.CreateBitmap(new SizeI(w, h), IntPtr.Zero, 0,
+                new BitmapProperties1(new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, BitmapOptions.CpuRead | BitmapOptions.CannotDraw));
+            read.CopyFromBitmap(Target);
+            var m = read.Map(MapOptions.Read);
+            var px = new byte[w * h * 4];
+            try { for (int y = 0; y < h; y++) Marshal.Copy(m.Bits + y * (int)m.Pitch, px, y * w * 4, w * 4); }
+            finally { read.Unmap(); }
+            for (int i = 3; i < px.Length; i += 4) px[i] = 255;   // premultiplied over black is the color itself
+            File.WriteAllBytes(path, Isola.Shell.ScreenGrab.Png(w, h, px));
+        }
         /// <summary>One pixel's color (premultiplied, 0..255 each).</summary>
         public (int r, int g, int b) Pixel(int x, int y)
         {

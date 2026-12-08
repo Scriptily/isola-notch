@@ -476,6 +476,140 @@ public static partial class Scenarios
         Eq(Isola.App.App.SinkRechecks.Length, checks, "a failed check is logged and the next still runs");
     }
 
+    [Scenario("a shelf item's age is short enough for its corner (now, 5m, 3h, 3d, 2w, 4mo, 1y), and its hover says what it is and when it was added")]
+    public static void ShelfAges()
+    {
+        var now = new DateTime(2026, 12, 8, 14, 30, 0);
+        Eq("now", Isola.Island.DashboardPage.Ago(now.AddSeconds(-20), now), "seconds");
+        Eq("5m", Isola.Island.DashboardPage.Ago(now.AddMinutes(-5), now), "minutes");
+        Eq("3h", Isola.Island.DashboardPage.Ago(now.AddHours(-3.5), now), "hours");
+        Eq("3d", Isola.Island.DashboardPage.Ago(now.AddDays(-3), now), "days");
+        Eq("2w", Isola.Island.DashboardPage.Ago(now.AddDays(-15), now), "weeks");
+        Eq("4mo", Isola.Island.DashboardPage.Ago(now.AddDays(-125), now), "months");
+        Eq("1y", Isola.Island.DashboardPage.Ago(now.AddDays(-400), now), "years");
+        Eq("now", Isola.Island.DashboardPage.Ago(now.AddMinutes(3), now), "a clock set back doesn't say \"-3m\"");
+        Eq("Added today at 2:05 PM", Isola.Island.DashboardPage.AddedOn(new DateTime(2026, 12, 8, 14, 5, 0), now, false), "today");
+        Eq("Added yesterday at 09:05", Isola.Island.DashboardPage.AddedOn(new DateTime(2026, 12, 7, 9, 5, 0), now, true), "yesterday, 24-hour");
+        Eq("Added Tue, Dec 1 at 4:12 PM", Isola.Island.DashboardPage.AddedOn(new DateTime(2026, 12, 1, 16, 12, 0), now, false), "this year");
+        Eq("Added Fri, Nov 7, 2025 at 8:00 AM", Isola.Island.DashboardPage.AddedOn(new DateTime(2025, 11, 7, 8, 0, 0), now, false), "another year");
+
+        // the hover's details
+        var at = new DateTime(2026, 12, 8, 14, 5, 0);
+        Eq("Note · 1,234 characters · 3 lines\nAdded today at 2:05 PM",
+            Isola.Island.DashboardPage.Details(new ShelfItem { Kind = "text", Text = new string('a', 1230) + "\nb\nc", Added = at }, now, false), "a note");
+        Eq("Link · example.com\nAdded today at 2:05 PM",
+            Isola.Island.DashboardPage.Details(new ShelfItem { Kind = "link", Text = "https://www.example.com/page", Added = at }, now, false), "a link");
+        string dir = Path.Combine(Path.GetTempPath(), "isola-details-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            // a 300 × 200 picture: a PNG's header is all it reads
+            string png = Path.Combine(dir, "shot.png");
+            var head = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0, 0, 1, 44, 0, 0, 0, 200 };
+            File.WriteAllBytes(png, head.Concat(new byte[2976]).ToArray());
+            Eq("Picture · 300 × 200 · 3 KB\nAdded today at 2:05 PM",
+                Isola.Island.DashboardPage.Details(new ShelfItem { Kind = "image", Path = png, Added = at }, now, false), "a picture");
+            string mp4 = Path.Combine(dir, "Holiday clip.mp4");
+            File.WriteAllBytes(mp4, new byte[2_500_000]);
+            Eq("Holiday clip.mp4\nMP4 video · 2.5 MB\nAdded today at 2:05 PM",
+                Isola.Island.DashboardPage.Details(new ShelfItem { Kind = "file", Path = mp4, Added = at }, now, false), "a video");
+            Eq("gone.pdf\nMoved or deleted\nAdded today at 2:05 PM",
+                Isola.Island.DashboardPage.Details(new ShelfItem { Kind = "file", Path = Path.Combine(dir, "gone.pdf"), Added = at }, now, false), "a file that's gone");
+            Eq("isola-details-" + Path.GetFileName(dir)[14..] + "\nFolder\nAdded today at 2:05 PM",
+                Isola.Island.DashboardPage.Details(new ShelfItem { Kind = "file", Path = dir, Added = at }, now, false), "a folder");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Scenario("a notice's Keep button opens the Shelf on what it kept, marked; kept again, it points at the one already there; over a game or stepped aside, the island stays out of the way")]
+    public static void KeepOpensShelf()
+    {
+        string home = Path.Combine(Path.GetTempPath(), "isola-keep-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(home);
+        try
+        {
+            var (isl, host, clock) = NewIsland(new Config { Shelf = true });
+            var shelf = new ShelfStore(Path.Combine(home, "shelf.json"));
+            isl.Svc.Shelf = shelf;
+            shelf.AddText("an older note");
+            using var off = new Offscreen(1000, 700);
+            void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            void Press(string id)
+            {
+                var z = isl.Ux.Find(id);
+                True(z != null, $"{id} is there");
+                float x = z.Box.CX, y = z.Box.CY;
+                isl.MouseMove(x, y); Step(0.05); isl.MouseDown(x, y); Step(0.08); isl.MouseUp(x, y); Step(0.05);
+            }
+
+            isl.Alert(Alerts.TextCopied("Quarterly totals", null, () => { shelf.AddText("Quarterly totals"); isl.ShowKept(); }));
+            Step(0.6);
+            Press("alert:act0");
+            Step(0.6);
+            Eq(Isola.Island.Mode.Expanded, isl.Mode, "the island opened");
+            Eq(isl.P.Dashboard.TabIndex("shelf"), isl.Tab, "on the Shelf");
+            Eq("Quarterly totals", shelf.Latest?.Text, "pointing at what was kept");
+            Eq("Quarterly totals", shelf.Items[0].Text, "first on the shelf");
+            var kept = isl.Ux.Find("shelf:text" + shelf.Items[0].Path + "Quarterly totals".GetHashCode() + shelf.Items[0].Added.Ticks);
+            True(kept?.Tooltip?.StartsWith("Note · 16 characters\nAdded today at ") == true, "its hover says what it is and when it was added");
+            // and the island draws it: the pointer rests on the item, and after the warm-up the card is there
+            isl.MouseMove(kept.Box.CX, kept.Box.CY); Step(0.1);
+            isl.MouseMove(kept.Box.CX + 1, kept.Box.CY); Step(0.6);
+            True(isl.Ux.TipFrame(clock.Now) is { } tip && tip.text == kept.Tooltip, "the details show on hover");
+            if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) { Step(0.3); off.SavePng(Path.Combine(shots, "shelf-hover.png")); }
+
+            // the same text kept again: nothing doubled, and it points at the one already there
+            int before = shelf.Items.Count;
+            shelf.AddText("an older note");
+            Eq(before, shelf.Items.Count, "not kept twice");
+            Eq("an older note", shelf.Latest?.Text, "the one already there is the one shown");
+
+            // over a game, the island isn't pulled open
+            isl.CloseToRest("test"); Step(1);
+            isl.SetStrip(true, true, "A Game"); Step(1);
+            shelf.AddText("score 120");
+            False(isl.ShowKept(), "left alone over a game");
+            True(isl.Mode != Isola.Island.Mode.Expanded, "and not opened");
+            isl.SetStrip(false, false, null); Step(1);
+
+            // stepped aside for a fullscreen video
+            isl.Cfg.HideInFullscreen = true;
+            isl.SetFullscreen(true, "a video"); Step(1);
+            False(isl.ShowKept(), "left alone while stepped aside");
+            True(isl.Mode != Isola.Island.Mode.Expanded, "still not opened");
+        }
+        finally { try { Directory.Delete(home, true); } catch { } }
+    }
+
+    [Scenario("a video that's heard is announced within a moment of starting, not a second and a half later; one not heard yet still waits the full settle")]
+    public static void TrackAnnouncedWhenHeard()
+    {
+        var (isl, host, clock) = NewIsland(new Config { ShowOnTrackChange = true });
+        isl.SetMode(Isola.Island.Mode.Rest, "test");
+        var media = new FakeMedia(clock); isl.Svc.Media = media;
+        double heardAfter = 0.3;
+        double start = clock.Now;
+        media.HeardYet = _ => clock.Now - start >= heardAfter;
+        var video = new MediaInfo { AppName = "Chrome", Title = "Making bread at home", Artist = "Sample Kitchen", Playing = true, SessionId = "chrome", Duration = 600, Position = 0, PositionStamp = clock.Now };
+        media.Current = video; isl.TrackChanged(null, video);
+        double shownAt = double.NaN;
+        for (int f = 0; f < 150 && double.IsNaN(shownAt); f++) { clock.Advance(1 / 60.0, isl); if (isl.Mode == Isola.Island.Mode.Alert && isl.CurrentAlert?.Kind == "track") shownAt = clock.Now - start; }
+        True(!double.IsNaN(shownAt), "announced");
+        True(shownAt < 0.8, $"soon after it was heard ({shownAt:0.00} s after it started)");
+
+        // a session not heard yet (a preview that may be silent) waits the full settle, as before
+        var (isl2, _, clock2) = NewIsland(new Config { ShowOnTrackChange = true });
+        isl2.SetMode(Isola.Island.Mode.Rest, "test");
+        var media2 = new FakeMedia(clock2); isl2.Svc.Media = media2;
+        double start2 = clock2.Now;
+        var song = new MediaInfo { AppName = "Spotify", Title = "Golden Hour", Artist = "Sample", Playing = true, SessionId = "spotify", Duration = 200, Position = 0, PositionStamp = clock2.Now };
+        media2.Current = song; isl2.TrackChanged(null, song);
+        double shown2 = double.NaN;
+        for (int f = 0; f < 240 && double.IsNaN(shown2); f++) { clock2.Advance(1 / 60.0, isl2); if (isl2.Mode == Isola.Island.Mode.Alert && isl2.CurrentAlert?.Kind == "track") shown2 = clock2.Now - start2; }
+        True(!double.IsNaN(shown2), "still announced");
+        True(shown2 >= Isola.Island.Island.TrackSettle - 0.02, $"after the full settle ({shown2:0.00} s)");
+    }
+
     static void Near(double got, double want, double within, string what) =>
         True(Math.Abs(got - want) <= within, $"{what} ({got:0.0000}, wanted {want:0.0000})");
 }

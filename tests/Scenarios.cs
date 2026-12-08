@@ -269,6 +269,9 @@ public sealed class FakeMedia : IMediaSourceEx
     public float[] Spectrum { get; set; }
     public Func<MediaInfo, bool> Hear = _ => true;
     public bool Audible(MediaInfo m) => Hear(m);
+    /// <summary>Whether its sound has been measured yet (a real track, a moment after it starts).</summary>
+    public Func<MediaInfo, bool> HeardYet = _ => false;
+    public bool HeardNow(MediaInfo m) => HeardYet(m);
 }
 
 [AttributeUsage(AttributeTargets.Method)]

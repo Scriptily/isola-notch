@@ -657,6 +657,16 @@ public sealed unsafe partial class App
 
     void OnWinEvent(uint ev, nint hwnd)
     {
+        if (ev == Win32.EVENT_OBJECT_LOCATIONCHANGE)
+        {
+            // the window in front moved or changed size: maximizing Photos put it above the island (2026-12-08),
+            // with no foreground change to look again after. A drag sends this every frame, so it starts a run of
+            // checks at most every tenth of a second; the last run carries on past the end of the drag
+            if (hwnd != Win32.GetForegroundWindow() || Ui.Clock.Now - lastMoveCheck < 0.1) return;
+            lastMoveCheck = Ui.Clock.Now;
+            RecheckSinking(Ui.After, () => burst, b => burst = b, () => host.Resurface());
+            return;
+        }
         if (ev == Win32.EVENT_SYSTEM_FOREGROUND)
         {
             // something else came forward: only if it went above the island (a topmost window over it), step back in
@@ -674,6 +684,7 @@ public sealed unsafe partial class App
             // too early for it and the two-second one too late (the island was gone for up to two seconds), so it's
             // looked at again over the next second
             RecheckSinking(Ui.After, () => burst, b => burst = b, () => host.Resurface());
+            WatchMoves(hwnd);
             UpdateHotkeys();
             UpdateRawInput();
             CheckLayout();
@@ -740,6 +751,23 @@ public sealed unsafe partial class App
     long coverTimer;
 
     int burst;
+    double lastMoveCheck = double.NegativeInfinity;
+    nint moveHook;
+    uint moveHookPid;
+
+    /// <summary>
+    /// Hears when the window in front moves or changes size. The hook is for that window's process only and moves
+    /// with the focus: a system-wide one would wake the island for every window and every move of the pointer.
+    /// </summary>
+    void WatchMoves(nint front)
+    {
+        uint pid = Pid(front);
+        if (pid == moveHookPid || pid == (uint)Environment.ProcessId) return;
+        if (moveHook != 0) Win32.UnhookWinEvent(moveHook);
+        moveHook = Win32.SetWinEventHook(Win32.EVENT_OBJECT_LOCATIONCHANGE, Win32.EVENT_OBJECT_LOCATIONCHANGE, 0, &WinEvent, pid, 0,
+            Win32.WINEVENT_OUTOFCONTEXT | Win32.WINEVENT_SKIPOWNPROCESS);
+        moveHookPid = moveHook != 0 ? pid : 0;
+    }
 
     /// <summary>When the island looks again after a window comes forward: soon enough that a sink shows for a frame or
     /// two at most, and on until Windows has settled.</summary>
@@ -1056,7 +1084,7 @@ public sealed unsafe partial class App
                 bool copied = Win32.SetClipboardFiles(new[] { file });
                 long size = 0; try { size = new FileInfo(file).Length; } catch { }
                 Log.I("record", $"saved {Path.GetFileName(file)} ({size / 1024} KB){(copied ? ", copied" : "")}");
-                island.Alert(Quiet(Alerts.Recorded(file, size, copied, t.Result, () => svc.Shelf?.Add(new[] { file }))));
+                island.Alert(Quiet(Alerts.Recorded(file, size, copied, t.Result, () => { svc.Shelf?.Add(new[] { file }); island.ShowKept(); })));
             }));
         };
         rec.Began += () => Ui.Post(UpdateCaptureExclusion);
@@ -1137,7 +1165,7 @@ public sealed unsafe partial class App
                     {
                         bool copied = png != null && ScreenGrab.ToClipboard(shot, png);
                         Log.I("capture", $"screenshot {shot.W}x{shot.H}: {(copied ? "copied" : "not copied")}{(file != null ? ", saved" : "")}");
-                        island.Alert(Quiet(Alerts.Screenshot(shot.W, shot.H, copied, file, thumb, png == null ? null : () => svc.Shelf?.AddImage(png))));
+                        island.Alert(Quiet(Alerts.Screenshot(shot.W, shot.H, copied, file, thumb, png == null ? null : () => { svc.Shelf?.AddImage(png); island.ShowKept(); })));
                     });
                 });
                 break;
@@ -1150,7 +1178,7 @@ public sealed unsafe partial class App
                     string text = t.Result;
                     if (!string.IsNullOrEmpty(text)) { Win32.SetClipboardText(text); CaptureSound(Sounds.TextCopied); }
                     Log.I("ocr", text == null ? "no reader" : $"{text.Length} chars in {text.Split('\n').Length} line(s)");
-                    var a = Alerts.TextCopied(text, TextRecognition.Unavailable, text is { Length: > 0 } ? () => svc.Shelf?.AddText(text) : null);
+                    var a = Alerts.TextCopied(text, TextRecognition.Unavailable, text is { Length: > 0 } ? () => { svc.Shelf?.AddText(text); island.ShowKept(); } : null);
                     island.Alert(string.IsNullOrEmpty(text) ? a : Quiet(a));
                 }));
                 break;
@@ -1796,6 +1824,7 @@ public sealed unsafe partial class App
         ducker?.RestoreAll("quitting");
         banners?.Restore("quitting");
         foreach (var h in hooks) Win32.UnhookWinEvent(h);
+        if (moveHook != 0) { Win32.UnhookWinEvent(moveHook); moveHook = 0; }
         var abd = new APPBARDATA { cbSize = (uint)sizeof(APPBARDATA), hWnd = host.Input };
         Win32.SHAppBarMessage(Win32.ABM_REMOVE, ref abd);
         Tray(false);

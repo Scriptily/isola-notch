@@ -298,6 +298,8 @@ public sealed class ShelfStore
 {
     readonly string file, imageDir;
     public List<ShelfItem> Items { get; private set; } = new();
+    /// <summary>The item the last Add was about: the new one, or the one already on the shelf when it was kept again.</summary>
+    public ShelfItem Latest { get; private set; }
     public event Action Changed;
     public ShelfStore(string path)
     {
@@ -311,8 +313,10 @@ public sealed class ShelfStore
         int n = 0;
         foreach (var p in paths)
         {
-            if (string.IsNullOrWhiteSpace(p) || Items.Any(i => i.Kind == "file" && string.Equals(i.Path, p, StringComparison.OrdinalIgnoreCase))) continue;
-            Items.Insert(0, new ShelfItem { Kind = "file", Path = p }); n++;
+            if (string.IsNullOrWhiteSpace(p)) continue;
+            var had = Items.FirstOrDefault(i => i.Kind == "file" && string.Equals(i.Path, p, StringComparison.OrdinalIgnoreCase));
+            if (had != null) { Latest = had; continue; }
+            Items.Insert(0, Latest = new ShelfItem { Kind = "file", Path = p }); n++;
         }
         Log.I("shelf", $"kept {n} file(s)");
         Save();
@@ -322,16 +326,17 @@ public sealed class ShelfStore
         text = text?.Trim();
         if (string.IsNullOrEmpty(text)) return;
         bool url = Uri.TryCreate(text, UriKind.Absolute, out var u) && (u.Scheme is "http" or "https") && !text.Contains(' ');
-        if (Items.Any(i => i.Text == text)) return;
-        Items.Insert(0, new ShelfItem { Kind = url ? "link" : "text", Text = text });
+        if (Items.FirstOrDefault(i => i.Text == text) is { } had) { Latest = had; return; }
+        Items.Insert(0, Latest = new ShelfItem { Kind = url ? "link" : "text", Text = text });
         Log.I("shelf", url ? "kept a link" : $"kept {text.Length} chars of text");
         Save();
     }
     public void AddLink(string url, string title)
     {
         url = url?.Trim();
-        if (string.IsNullOrWhiteSpace(url) || Items.Any(i => i.Text == url)) return;
-        Items.Insert(0, new ShelfItem { Kind = "link", Text = url, Title = title?.Trim() ?? "" });
+        if (string.IsNullOrWhiteSpace(url)) return;
+        if (Items.FirstOrDefault(i => i.Text == url) is { } had) { Latest = had; return; }
+        Items.Insert(0, Latest = new ShelfItem { Kind = "link", Text = url, Title = title?.Trim() ?? "" });
         Log.I("shelf", "kept a link");
         Save();
     }
@@ -343,7 +348,7 @@ public sealed class ShelfStore
             Directory.CreateDirectory(imageDir);
             string f = System.IO.Path.Combine(imageDir, $"image-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png");
             File.WriteAllBytes(f, png);
-            Items.Insert(0, new ShelfItem { Kind = "image", Path = f });
+            Items.Insert(0, Latest = new ShelfItem { Kind = "image", Path = f });
             Log.I("shelf", $"kept an image ({png.Length / 1024} KB)");
             Save();
         }
