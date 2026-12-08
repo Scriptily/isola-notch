@@ -26,6 +26,8 @@ public sealed class DownloadJob
     public double Progress { get; set; }
     public double Speed { get; set; }        // bytes a second, while downloading
     public double Eta { get; set; } = -1;    // seconds, or -1
+    /// <summary>The picked video's height (1080), once yt-dlp has chosen; 0 before, or for sound alone.</summary>
+    public int Height { get; set; }
     public string Output { get; set; } = "";
     public string Error { get; set; } = "";
     public DateTime Started { get; set; } = DateTime.Now;
@@ -224,7 +226,9 @@ public sealed class Downloads
         var cfg = Cfg();
         var a = new List<string>
         {
-            "--ignore-config", "--no-playlist", "--newline", "--progress", "--no-colors", "--windows-filenames", "--no-mtime", "--quiet",
+            // --no-quiet: --print makes yt-dlp quiet, and its quiet hid the seconds it spends opening the page and
+            // reading the formats (the island only said "Downloading"); its lines say each step, on every site
+            "--ignore-config", "--no-playlist", "--newline", "--progress", "--no-colors", "--windows-filenames", "--no-mtime", "--no-quiet",
             // its lines in UTF-8: yt-dlp writes them in the PC's old codepage otherwise (PYTHONIOENCODING doesn't
             // reach its own output), and a title ending in "…" came back as "?", so the file it named wasn't there
             "--encoding", "utf-8",
@@ -236,6 +240,7 @@ public sealed class Downloads
             "-o", "%(title).150B.%(ext)s",
             "--progress-template", "download:ISOLA|dl|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(info.vcodec)s|%(info.acodec)s",
             "--progress-template", "postprocess:ISOLA|pp|%(progress.status)s|%(progress.postprocessor)s",
+            "--print", "video:ISOLA|fmt|%(height)s",
             "--print", "before_dl:ISOLA|title|%(title)s",
             "--print", "after_move:ISOLA|file|%(filepath)s",
         };
@@ -292,6 +297,10 @@ public sealed class Downloads
                 switch (f[1])
                 {
                     case "title" when f.Length > 2: job.Title = string.Join("|", f.Skip(2)).Trim(); break;
+                    case "fmt" when f.Length > 2:
+                        job.Height = job.Kind == "audio" ? 0 : (int)Math.Max(0, Num(f[2]));
+                        job.Stage = job.Height > 0 ? $"Starting {job.Height}p" : "Starting";
+                        break;
                     case "file" when f.Length > 2: output = string.Join("|", f.Skip(2)).Trim(); break;
                     case "dl" when f.Length >= 9:
                     {
@@ -314,12 +323,53 @@ public sealed class Downloads
                 Changed0();
             }
             else if (line.StartsWith("ERROR:")) errors.Add(line);
-            else if (line.Length > 0) last = line;
+            else if (line.StartsWith("["))
+            {
+                // a step before the download starts (later ones, "[download] Destination", "[Merger]", don't change it)
+                if (job.Progress <= 0.001 && job.Height == 0 && StepOf(line) is { } step && step != job.Stage) { job.Stage = step; Changed0(); }
+            }
+            else if (line.Length > 0) last = line;   // a status line is never the reason it failed
         };
         int code = await p.Exit.ConfigureAwait(false);
         if (job.State == "cancelled") { CleanTemp(); return null; }
         if (code != 0) throw new JobFailed(Explain(errors.LastOrDefault() ?? last ?? $"yt-dlp stopped (code {code})"));
         return output;
+    }
+
+    /// <summary>
+    /// One of yt-dlp's status lines ("[tiktok] 7350: Downloading webpage") as the step it's on, in words ("Opening
+    /// TikTok"); null for lines that aren't a step. Every site's extractor reports the same way, so this isn't YouTube's.
+    /// </summary>
+    internal static string StepOf(string line)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(line, @"^\[([^\]]+)\]\s*(.*)$");
+        if (!m.Success) return null;
+        string key = m.Groups[1].Value, rest = m.Groups[2].Value;
+        if (key is "download" or "info" or "debug") return null;
+        string site = SiteName(key);
+        if (rest.Contains("Solving", StringComparison.OrdinalIgnoreCase) || rest.StartsWith("[jsc", StringComparison.Ordinal)) return site != null ? $"Solving {site}'s check" : "Solving the site's check";
+        if (rest.StartsWith("Extracting URL", StringComparison.Ordinal) || rest.Contains("webpage", StringComparison.OrdinalIgnoreCase)) return site != null ? $"Opening {site}" : "Opening the page";
+        if (rest.Contains("token", StringComparison.OrdinalIgnoreCase) || rest.Contains("Logging in", StringComparison.OrdinalIgnoreCase)) return "Getting access";
+        if (rest.Contains("Downloading", StringComparison.Ordinal)) return "Reading the formats";
+        return null;
+    }
+
+    static readonly Dictionary<string, string> Sites = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["youtube"] = "YouTube", ["tiktok"] = "TikTok", ["instagram"] = "Instagram", ["twitter"] = "X", ["x"] = "X",
+        ["reddit"] = "Reddit", ["facebook"] = "Facebook", ["vimeo"] = "Vimeo", ["twitch"] = "Twitch", ["soundcloud"] = "SoundCloud",
+        ["dailymotion"] = "Dailymotion", ["bilibili"] = "Bilibili", ["threads"] = "Threads", ["pinterest"] = "Pinterest",
+        ["bluesky"] = "Bluesky", ["kick"] = "Kick", ["streamable"] = "Streamable", ["imgur"] = "Imgur", ["tumblr"] = "Tumblr",
+        ["snapchat"] = "Snapchat", ["linkedin"] = "LinkedIn", ["rumble"] = "Rumble", ["bandcamp"] = "Bandcamp", ["vk"] = "VK",
+    };
+
+    /// <summary>A site's name from yt-dlp's extractor key ("youtube:tab" is YouTube); null for its generic reader.</summary>
+    static string SiteName(string key)
+    {
+        string k = key.Split(':')[0].Trim();
+        if (k.Length == 0 || k.Equals("generic", StringComparison.OrdinalIgnoreCase) || k.Contains(' ')) return null;
+        if (Sites.TryGetValue(k, out var name)) return name;
+        return char.IsLower(k[0]) ? char.ToUpperInvariant(k[0]) + k[1..] : k;
     }
 
     /// <summary>

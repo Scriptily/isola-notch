@@ -183,7 +183,7 @@ public sealed partial class DashboardPage
         return string.Join(" · ", parts);
     }
 
-    static string Size(long b) => b >= 1_000_000_000 ? $"{b / 1e9:0.0} GB" : b >= 1_000_000 ? $"{b / 1e6:0.0} MB" : $"{Math.Max(1, b / 1000)} KB";
+    internal static string Size(long b) => b >= 1_000_000_000 ? $"{b / 1e9:0.0} GB" : b >= 1_000_000 ? $"{b / 1e6:0.0} MB" : $"{Math.Max(1, b / 1000)} KB";
 
     void DownloadsPanel(Canvas c, Ux ux, Box p, float t)
     {

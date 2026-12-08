@@ -66,6 +66,27 @@ public static class Program
             return 0;
         }
         // the real counter left running: each drawing program's frames a second, every two seconds, as the strip reads it
+        // a real download through Isola's own code (a copy of the tools, a temp folder): each step and pill label as it changes
+        if (args.Length >= 3 && args[0] == "--real-download")
+        {
+            string home = Path.Combine(Path.GetTempPath(), "isola-realdl-" + Guid.NewGuid().ToString("N")[..8]);
+            string tdir = Path.Combine(home, "download-tools");
+            Directory.CreateDirectory(tdir);
+            foreach (var f in Directory.GetFiles(args[1])) File.Copy(f, Path.Combine(tdir, Path.GetFileName(f)));
+            var cfg = new Isola.App.Config { DownloadTo = "folder", DownloadFolder = Path.Combine(home, "out"), DownloadQuality = "best", DownloadCodec = "h264" };
+            var dl = new Isola.Services.Downloads(Path.Combine(home, "downloads.json"), new Isola.Services.DownloadTools(tdir, new Isola.App.RealClock())) { Cfg = () => cfg };
+            var job = dl.Download(args[2], audio: false);
+            var t0 = DateTime.Now; string lastLine = null;
+            while (job.Active && (DateTime.Now - t0).TotalMinutes < 5)
+            {
+                string line = Isola.Island.CompactPage.DownloadLabel(job, dl.ActiveCount, job.Speed);
+                if (line != lastLine) { Console.WriteLine($"{(DateTime.Now - t0).TotalSeconds,6:0.00}s  {line}"); lastLine = line; }
+                Thread.Sleep(100);
+            }
+            Console.WriteLine($"{job.State}: {job.Error}{(File.Exists(job.Output) ? Path.GetFileName(job.Output) + " " + new FileInfo(job.Output).Length + " bytes" : "")}");
+            try { Directory.Delete(home, true); } catch { }
+            return 0;
+        }
         if (args.Length >= 1 && args[0] == "--frames-watch")
         {
             Services.FrameCounter.Session = "Isola Frames Watch";

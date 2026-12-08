@@ -80,6 +80,11 @@ release notes.
 - A notice's Keep on shelf button opens the shelf on what it kept, marked for
   a moment, instead of just closing. Over a game or while the island is
   stepped aside for a fullscreen app, it keeps the item quietly.
+- A download on the island says what it's doing instead of just
+  "Downloading": its steps while it gets ready ("Opening TikTok", "Reading
+  the formats", "Solving YouTube's check", "Starting 1080p"), then the size
+  and speed as it comes down ("1080p · 4.2 MB/s"), then "Merging" and the
+  other finishing steps. It works for every site yt-dlp supports.
 - Finished downloads show how long ago they finished (`· 3d`), and hovering
   one shows the date and time.
 - The Recent tab shows how long ago each item showed (`5m`, `2h`) in place

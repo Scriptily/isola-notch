@@ -739,10 +739,11 @@ public sealed class CompactPage : Page
                 c.Ring(a.X + 19, a.CY, 9, blue.A(0.25f * t), 2.6f);
                 c.Arc(a.X + 19, a.CY, 9, 0, MathF.PI * 2 * Math.Max(0.001f, pr), blue.A(t), 2.6f);
             }
-            int n = dl.ActiveCount;
-            string what = j?.Kind == "convert" ? "Converting" : "Downloading";
-            c.Text(n > 1 ? $"{what} {n}" : what, new Box(a.X + 36, a.Y, 120, a.H), 12.5f, Col.White.A(0.75f * t), FontWeight.SemiBold);
-            if (!waiting) c.Text($"{pr * 100:0}%", new Box(a.Right - 92, a.Y, 78, a.H), 14, blue.A(t), FontWeight.SemiBold, HAlign.Right);
+            // what it's doing, not just "Downloading": the step while it gets ready, then the size and speed
+            double speed = isl.Ux.Anim("compact:dl:speed", (float)(j?.Speed ?? 0), SpringSpec.Smooth);
+            string label = DownloadLabel(j, dl.ActiveCount, speed);
+            c.Text(label, new Box(a.X + 36, a.Y, a.W - 36 - (waiting ? 14 : 60), a.H), 12.5f, Col.White.A(0.75f * t), FontWeight.SemiBold);
+            if (!waiting) c.Text($"{pr * 100:0}%", new Box(a.Right - 62, a.Y, 48, a.H), 14, blue.A(t), FontWeight.SemiBold, HAlign.Right);
             return;
         }
     }
@@ -751,6 +752,24 @@ public sealed class CompactPage : Page
     /// A call in an app: the microphone (green while it hears you, red and crossed out when muted), the app, and how
     /// long the call has gone. Where buttons can be used, the microphone is one: it mutes every app at once.
     /// </summary>
+    /// <summary>
+    /// The download pill's words: the step while it gets ready ("Opening TikTok", "Starting 1080p"), then what's
+    /// coming down and how fast ("1080p · 4.2 MB/s", "Audio · 300 KB/s"), then the finishing steps ("Merging"); with
+    /// more than one going, how many first.
+    /// </summary>
+    internal static string DownloadLabel(DownloadJob j, int active, double speed)
+    {
+        string s;
+        if (j == null) s = "Starting";
+        else if (j.State != "running" || j.Progress <= 0.001 || !j.Stage.StartsWith("Downloading", StringComparison.Ordinal)) s = j.Stage;
+        else
+        {
+            string what = j.Kind == "audio" || j.Stage == "Downloading audio" ? "Audio" : j.Height > 0 ? $"{j.Height}p" : "Video";
+            s = speed >= 1000 ? $"{what} · {DashboardPage.Size((long)speed)}/s" : what;
+        }
+        return active > 1 ? $"{active} · {s}" : s;
+    }
+
     /// <summary>The call row's microphone pressed: muted or back on for every app, and shown at once.</summary>
     internal static void ToggleCallMute(Island isl)
     {
