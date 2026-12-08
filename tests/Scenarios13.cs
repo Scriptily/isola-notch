@@ -222,6 +222,34 @@ public static partial class Scenarios
             isl.MouseMove(x, y); Step(0.05); isl.MouseMove(x + 1, y); Step(0.4);
             Eq("job:" + job.Id, isl.Ux.Hot, "the row is what's under the pointer");
             True(isl.Ux.Find("job:" + job.Id + ":x") != null, "its remove button shows");
+            Eq(Isola.Island.CursorKind.Arrow, isl.Ux.HitTest(x, y).Cursor, "the row itself keeps the arrow: it isn't a button");
+            var retry = isl.Ux.Find("job:" + job.Id + ":retry");
+            Eq("job:" + job.Id + ":retry", isl.Ux.HitTest(retry.Box.CX, retry.Box.CY)?.Id, "Try again takes its own click");
+
+            // a finished one: its Open and folder buttons are theirs, not the row's (the row took both clicks and
+            // played the video)
+            var ok = dl.Download("https://www.youtube.com/watch?v=bbbbbbbbbbb", audio: false);
+            Until(() => started.Count == 2, "second run");
+            Directory.CreateDirectory(cfg.DownloadFolder);
+            string file = Path.Combine(cfg.DownloadFolder, "Clip.mp4"); File.WriteAllText(file, "video");
+            started[1].Say("ISOLA|file|" + file); started[1].End(0);
+            Until(() => ok.State == "done", "done");
+            Step(0.5);
+            foreach (var b in new[] { "folder", "open" })
+            {
+                var z = isl.Ux.Find("job:" + ok.Id + ":" + b);
+                True(z != null, b + " is there");
+                Eq("job:" + ok.Id + ":" + b, isl.Ux.HitTest(z.Box.CX, z.Box.CY)?.Id, b + " takes its own click");
+            }
+            var done = isl.Ux.Find("job:" + ok.Id);
+            True(done.Tooltip?.StartsWith("Downloaded today at ") == true, "its hover says when it finished: " + done.Tooltip);
+            True(isl.Ux.Find("job:" + job.Id).Tooltip?.StartsWith("Failed today at ") == true, "and a failed one, when it failed");
+            if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots)
+            {
+                isl.MouseMove(done.Box.X + 60, done.Box.CY); Step(0.05); isl.MouseMove(done.Box.X + 61, done.Box.CY); Step(0.8);
+                off.SavePng(Path.Combine(shots, "downloads-hover.png"));
+            }
+            Eq(Isola.Island.CursorKind.Arrow, isl.Ux.HitTest(done.Box.X + 60, done.Box.CY).Cursor, "the finished row is only hovered, not a button");
         }
         finally { try { Directory.Delete(home, true); } catch { } }
     }

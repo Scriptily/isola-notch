@@ -1198,13 +1198,16 @@ public sealed partial class DashboardPage : Page
 
     /// <summary>When it was added, in full, for the hover: "Added today at 2:31 PM", "Added yesterday at 9:05 AM",
     /// "Added Mon, Dec 1 at 4:12 PM", with the year once it isn't this year's.</summary>
-    internal static string AddedOn(DateTime then, DateTime now, bool use24)
+    internal static string AddedOn(DateTime then, DateTime now, bool use24) => On("Added", then, now, use24);
+
+    /// <summary>"<paramref name="what"/> today at 2:31 PM", "... yesterday at ...", "... Mon, Dec 1 at ...".</summary>
+    internal static string On(string what, DateTime then, DateTime now, bool use24)
     {
         var en = System.Globalization.CultureInfo.InvariantCulture;
         string time = then.ToString(use24 ? "HH:mm" : "h:mm tt", en);
         string day = then.Date == now.Date ? "today" : then.Date == now.Date.AddDays(-1) ? "yesterday"
             : then.ToString(then.Year == now.Year ? "ddd, MMM d" : "ddd, MMM d, yyyy", en);
-        return $"Added {day} at {time}";
+        return $"{what} {day} at {time}";
     }
     void Flash(string id, string word) { if (word == null) return; shelfFlash = word; shelfFlashId = id; shelfFlashAt = isl.Clock.Now; }
 

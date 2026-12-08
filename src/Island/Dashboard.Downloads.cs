@@ -109,6 +109,13 @@ public sealed partial class DashboardPage
     {
         string id = "job:" + j.Id;
         float h = ux.HoverT(id);
+        // the row itself is only for hovering (it lights up and shows its remove button); its buttons do things.
+        // Added first, so the buttons, added after, sit above it: added last, it took their clicks (the folder
+        // button opened the video). The island only hovers what answers a click, so it answers with nothing
+        var rz = ux.Add(id, row, () => { }, 12, CursorKind.Arrow);
+        // when it finished, in full, on hover (the row says how long ago)
+        if (!j.Active && j.Finished is DateTime fin)
+            rz.Tooltip = On(j.State == "done" ? "Downloaded" : j.State == "failed" ? "Failed" : "Canceled", fin, DateTime.Now, isl.Cfg.Use24Hour);
         c.Fill(row, Col.White.A((0.06f + 0.03f * h) * t), 12);
         float cx = row.X + 22, cy = row.CY;
         char kindGlyph = j.Kind == "audio" ? Glyph.Music : j.Kind == "convert" ? Glyph.Convert : Glyph.Video;
@@ -148,7 +155,8 @@ public sealed partial class DashboardPage
         if (panel && !j.Active && (h > 0.3f || ux.TouchMode)) { ux.IconButton(id + ":x", right - 11, cy, 22, Glyph.Delete, () => isl.Svc.Downloads.Remove(j), null, 10); right -= 26; }
         var text = new Box(row.X + 42, row.Y, right - row.X - 46, row.H);
         c.Text(j.Label, new Box(text.X, row.Y + 5, text.W, 18), 12.5f, Col.White.A(0.92f * t), FontWeight.SemiBold);
-        c.Text(Describe(j), new Box(text.X, row.Y + 22, text.W, 16), 11, (j.State == "failed" ? Orange : Col.White.A(0.55f)).A(t), FontWeight.Medium);
+        string desc = Describe(j) + (!j.Active && j.Finished is DateTime ago ? " · " + Ago(ago, DateTime.Now) : "");
+        c.Text(desc, new Box(text.X, row.Y + 22, text.W, 16), 11, (j.State == "failed" ? Orange : Col.White.A(0.55f)).A(t), FontWeight.Medium);
         if (j.Active && j.State == "running" && j.Progress > 0.001)
         {
             float pr = ux.Anim(id + ":bar", j.Progress, SpringSpec.Smooth);
@@ -156,10 +164,6 @@ public sealed partial class DashboardPage
             c.Fill(bar, Col.White.A(0.08f * t), 1);
             c.Fill(new Box(bar.X, bar.Y, bar.W * pr, bar.H), Blue.A(t), 1);
         }
-        // the island only hovers what answers a click: a failed row had no click, so it lit up (and showed its
-        // delete button) only while the pointer was on its Try again button. Not opening anything, it keeps the arrow
-        bool opens = j.State == "done" && File.Exists(j.Output);
-        ux.Add(id, row, opens ? () => Native.Win32.ShellExecute(j.Output) : () => { }, 12, opens ? CursorKind.Hand : CursorKind.Arrow);
     }
 
     static string Describe(DownloadJob j)

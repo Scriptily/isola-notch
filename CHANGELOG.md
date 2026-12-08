@@ -80,6 +80,8 @@ release notes.
 - A notice's Keep on shelf button opens the shelf on what it kept, marked for
   a moment, instead of just closing. Over a game or while the island is
   stepped aside for a fullscreen app, it keeps the item quietly.
+- Finished downloads show how long ago they finished (`· 3d`), and hovering
+  one shows the date and time.
 - Shelf items show how long they've been there in their corner (`30m`, `3d`,
   `2w`), and hovering one shows what it is (a file's type and size, a
   picture's dimensions, a note's length, a link's site) and when it was
@@ -135,8 +137,11 @@ release notes.
   file was in Downloads. yt-dlp reported the file's name in the PC's old
   codepage, so Isola looked for a garbled name. It now reports in UTF-8, and
   if a name still doesn't match, Isola finds the file it just wrote.
-- A failed or canceled download in the Downloads list only lit up, and only
-  showed its remove button, while the pointer was on its Try again button.
+- A download's row in the Downloads list opened the video when clicked, and
+  took its buttons' clicks with it: the folder button played the video
+  instead of showing its folder. The row is now only for hovering, and its
+  buttons do what they say. A failed or canceled row also lit up only while
+  the pointer was on its Try again button.
 - Hover labels on the island's buttons (a notice's buttons, the timer's, the
   call's mute) were set but never drawn. They show now, after the usual
   400 ms warm-up.
