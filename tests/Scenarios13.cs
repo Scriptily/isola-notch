@@ -244,6 +244,17 @@ public static partial class Scenarios
             True(Shown(b), "opened just after it finished: there");
             b.Finished = DateTime.Now.AddSeconds(-30); Step(0.3);
             True(Shown(b), "and it stays while the island is open");
+
+            // the shelf empty: the Downloads list is still one click away
+            True(isl.Svc.Shelf.Items.Count == 0, "nothing kept");
+            isl.SetMode(Isola.Island.Mode.Rest, "test"); Step(0.3);
+            isl.Expand(isl.P.Dashboard.TabIndex("shelf")); Step(0.6);
+            var open = isl.Ux.Find("shelf:downloads");
+            True(open != null, "an empty shelf still has its Downloads button");
+            if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "shelf-empty-downloads.png"));
+            isl.MouseMove(open.Box.CX, open.Box.CY); isl.MouseDown(open.Box.CX, open.Box.CY); isl.MouseUp(open.Box.CX, open.Box.CY); Step(0.6);
+            True(isl.Ux.Find("dl:back") != null, "it opens the Downloads list");
+            True(Shown(a) && Shown(b), "with both downloads in it");
         }
         finally { try { Directory.Delete(home, true); } catch { } }
     }

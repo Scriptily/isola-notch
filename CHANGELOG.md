@@ -158,6 +158,10 @@ release notes.
   frame instead of 0.4, and the open island 10 ms, too slow for a 120 Hz
   screen. Text with emoji is now drawn once into an image and reused, and costs
   what plain text does.
+- With nothing on the shelf, the Downloads list couldn't be reached: its
+  button only showed once something was kept. An empty shelf now has a
+  Downloads button beside its other two whenever there are downloads to list.
+  Its clipboard button now reads "Add what's on the clipboard".
 - A finished download's row under the link bar vanished after eight seconds,
   even with the shelf open in front of you. It now stays while the island is
   open; closed and opened again, the download is in the Downloads list.

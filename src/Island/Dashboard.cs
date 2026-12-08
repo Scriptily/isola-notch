@@ -1254,11 +1254,18 @@ public sealed partial class DashboardPage : Page
             Empty(c, msg, '\uE896', isl.DragHover ? "Drop to keep it here" : "Your shelf is empty",
                 "Drag files, highlighted text, links or images onto the island to keep them here while you work - separate from the clipboard, and kept until you remove them.", t);
             // as wide as their icons and words, evenly padded (a fixed width left room on the right), side by side
-            float pw = 26 + c.Measure("Keep what's on the clipboard", 12.5f, FontWeight.SemiBold).w + 10;   // 10 after the words, as before the icon
+            float pw = 26 + c.Measure("Add what's on the clipboard", 12.5f, FontWeight.SemiBold).w + 10;   // 10 after the words, as before the icon
             string capLabel = Recording ? "Stop recording" : "Capture the screen";
-            float cw0 = 26 + c.Measure(capLabel, 12.5f, FontWeight.SemiBold).w + 10, both = pw + 8 + cw0;
-            ux.Pill("shelf:paste", new Box(p.CX - both / 2, p.Bottom - 37, pw, 30), "Keep what's on the clipboard", Paste, Col.White, Glyph.Clipboard);
-            ux.Pill("shelf:capture", new Box(p.CX - both / 2 + pw + 8, p.Bottom - 37, cw0, 30), capLabel, Capture, Col.White, Recording ? Glyph.Stop : '\uE722');
+            float cw0 = 26 + c.Measure(capLabel, 12.5f, FontWeight.SemiBold).w + 10;
+            // the Downloads list, reachable with nothing kept (its button only came with the shelf's own, once
+            // something was on it): there when there's something in it
+            bool dlList = isl.Cfg.Downloads && dl != null && dl.Jobs.Count > 0;
+            string dlLabel = dl?.ActiveCount > 0 ? $"Downloads ({dl.ActiveCount})" : "Downloads";
+            float dw = dlList ? 26 + c.Measure(dlLabel, 12.5f, FontWeight.SemiBold).w + 10 : 0;
+            float both = pw + 8 + cw0 + (dlList ? 8 + dw : 0), x0 = p.CX - both / 2;
+            ux.Pill("shelf:paste", new Box(x0, p.Bottom - 37, pw, 30), "Add what's on the clipboard", Paste, Col.White, Glyph.Clipboard);
+            ux.Pill("shelf:capture", new Box(x0 + pw + 8, p.Bottom - 37, cw0, 30), capLabel, Capture, Col.White, Recording ? Glyph.Stop : '\uE722');
+            if (dlList) ux.Pill("shelf:downloads", new Box(x0 + pw + 8 + cw0 + 8, p.Bottom - 37, dw, 30), dlLabel, () => { dlPanel = true; isl.Host.RequestFrame(); }, Col.White, Glyph.Download);
             return;
         }
         if (convertFor != null && shelf.Items.Contains(convertFor)) ConvertBar(c, ux, p, t);
