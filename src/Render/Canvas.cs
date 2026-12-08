@@ -711,13 +711,28 @@ public sealed class Canvas
         // color emoji: Windows 11 draws each one from its vector layers every time, so a title ending in a row of
         // them took the resting pill from 0.4 to 3.5 ms a frame (the open island 1.3 to 10, past a 120 Hz frame).
         // Drawn once into a picture and reused, they cost what plain text does
-        if (HasColorGlyphs(text) && !wrap && EmojiCache && DrawCachedText(text, fmt, l, b.W, new Vector2(b.X, y), color, moving)) return m.WidthIncludingTrailingWhitespace;
+        // (wrapped text too: a chat notification's message is where emoji are most often)
+        if (HasColorGlyphs(text) && EmojiCache && DrawCachedText(text, fmt, l, b.W, new Vector2(b.X, y), color, moving)) return m.WidthIncludingTrailingWhitespace;
         C.DrawTextLayout(new Vector2(b.X, y), l, Brush(color), DrawTextOptions.EnableColorFont | DrawTextOptions.Clip | (moving ? DrawTextOptions.NoSnap : 0));
         return m.WidthIncludingTrailingWhitespace;
     }
 
     /// <summary>Tests only: off, text with emoji is drawn as it was (each frame from the font).</summary>
     internal static bool EmojiCache = true;
+    /// <summary>Tests only: how many pictures of text are kept.</summary>
+    internal int TextPicCount => textPics.Count;
+
+    /// <summary>
+    /// Text already laid out (a typing box's, which it also uses to place the caret), drawn at <paramref name="at"/>:
+    /// from a picture of it when it has color emoji, like <see cref="Text"/>.
+    /// </summary>
+    public void DrawLayout(string text, IDWriteTextFormat fmt, IDWriteTextLayout l, Vector2 at, Color4 color, bool moving = false)
+    {
+        if (string.IsNullOrEmpty(text) || color.A <= 0.003f) return;
+        float w = Math.Min(l.MaxWidth, l.Metrics.WidthIncludingTrailingWhitespace + 2);
+        if (HasColorGlyphs(text) && EmojiCache && DrawCachedText(text, fmt, l, w, at, color, moving)) return;
+        C.DrawTextLayout(at, l, Brush(color), DrawTextOptions.EnableColorFont | (moving ? DrawTextOptions.NoSnap : 0));
+    }
 
     /// <summary>Whether <paramref name="s"/> has what Windows draws in color: emoji (outside the basic plane) and the symbol blocks.</summary>
     internal static bool HasColorGlyphs(string s)
@@ -741,10 +756,10 @@ public sealed class Canvas
         {
             if (textPicGen != Gfx.Generation) { foreach (var e0 in textPics.Values) e0.bmp.Dispose(); textPics.Clear(); textPicGen = Gfx.Generation; }
             var dpi = C.Dpi;
-            float scale = dpi.Width / 96f, h = l.Metrics.Height;
+            float scale = dpi.Width / 96f, h = Math.Min(l.Metrics.Height, l.MaxHeight);
             if (w * scale > 4096 || h * scale > 1024) return false;
             byte r = (byte)(color.R * 255), g = (byte)(color.G * 255), bl = (byte)(color.B * 255);
-            string key = $"{fmt.NativePointer}|{w:0.0}|{r},{g},{bl}|{dpi.Width:0}|{text}";
+            string key = $"{fmt.NativePointer}|{w:0.0}|{h:0.0}|{r},{g},{bl}|{dpi.Width:0}|{text}";
             if (!textPics.TryGetValue(key, out var pic))
             {
                 const float pad = 3;   // room for ink past the line (an emoji's top, a descender)
@@ -887,8 +902,10 @@ public sealed class Canvas
         var fmt = Format(size, FontWeight.Normal, "Segoe UI Emoji", false, HAlign.Center, false, false);
         var l = Layout(e, fmt, size * 3, size * 3);
         var m = l.Metrics;
+        var at = new Vector2(cx - size * 1.5f, cy - m.Height / 2);
+        if (EmojiCache && DrawCachedText(e, fmt, l, size * 3, at, Col.White.A(alpha), false)) return;
         if (alpha < 0.999f) Push(null, alpha);
-        C.DrawTextLayout(new Vector2(cx - size * 1.5f, cy - m.Height / 2), l, Brush(Col.White), DrawTextOptions.EnableColorFont);
+        C.DrawTextLayout(at, l, Brush(Col.White), DrawTextOptions.EnableColorFont);
         if (alpha < 0.999f) Pop();
     }
 

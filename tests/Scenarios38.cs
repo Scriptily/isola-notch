@@ -647,6 +647,52 @@ public static partial class Scenarios
         if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "clipboard-ages.png"));
     }
 
+    [Scenario("emoji anywhere are drawn from a kept picture: a wrapped message (a chat notification), a typing box and a lone emoji, looking as they did; prints the time each way")]
+    public static void EmojiCachedEverywhere()
+    {
+        const string msg = "Running late, be there in 10 \U0001F605\U0001F64F\U0001F697\U0001F4A8 save me a seat \U0001F389\U0001F389\U0001F382\U0001F38A\U0001F973 and the cake \U0001F370\U0001F36D";
+        var box = new Isola.Island.TextBox(); box.Set("lunch \U0001F354\U0001F35F\U0001F964\U0001F60B\U0001F44D\U0001F525");
+        void Scene(Canvas c)
+        {
+            // at full strength: below it, the font leaves color emoji at full strength while their letters dim, and
+            // the picture dims the line evenly (so a fading line fades its emoji too)
+            c.Text(msg, new Box(20, 10, 300, 70), 12, Col.White, Vortice.DirectWrite.FontWeight.Normal, HAlign.Left, VAlign.Top, wrap: true);
+            c.Emoji("\U0001F389", 380, 40, 20);
+            box.Draw(c, new Box(20, 100, 400, 28), 13, false, 0, Col.White);
+        }
+        (byte[] px, double ms, int pics) Run(bool cache)
+        {
+            Canvas.EmojiCache = cache;
+            try
+            {
+                using var off = new Offscreen(600, 160);
+                off.Draw(Scene);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < 60; i++) off.Draw(Scene);
+                double ms = sw.Elapsed.TotalMilliseconds / 60;
+                if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, cache ? "emoji-cached.png" : "emoji-font.png"));
+                return (off.Pixels(160), ms, off.Canvas.TextPicCount);
+            }
+            finally { Canvas.EmojiCache = true; }
+        }
+        var on = Run(true); var off0 = Run(false);
+        Console.WriteLine($"  emoji scene: {off0.ms:0.00} ms a frame from the font, {on.ms:0.00} ms from kept pictures");
+        Eq(3, on.pics, "the message, the emoji and the box are each kept as a picture");
+        // each part looks as it did: the same ink, within a few percent (a lone emoji may sit a pixel over, as the
+        // picture lands on whole pixels a little differently from the font)
+        long Ink(byte[] px, int x0, int y0, int x1, int y1)
+        {
+            long sum = 0;
+            for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { int i = (y * 600 + x) * 4; sum += px[i] + px[i + 1] + px[i + 2]; }
+            return sum;
+        }
+        foreach (var (name, x0, y0, x1, y1) in new[] { ("message", 0, 0, 330, 90), ("lone emoji", 350, 0, 420, 90), ("typing box", 0, 90, 600, 160) })
+        {
+            long a = Ink(off0.px, x0, y0, x1, y1), b2 = Ink(on.px, x0, y0, x1, y1);
+            True(a > 0 && Math.Abs(a - b2) <= a * 0.04, $"{name}: the same ink ({a} from the font, {b2} from the picture)");
+        }
+    }
+
     [Scenario("notes show how long ago each was added, giving way to the delete button on hover, with the time on hover")]
     public static void NoteAges()
     {

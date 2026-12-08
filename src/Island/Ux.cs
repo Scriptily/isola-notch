@@ -603,7 +603,7 @@ public sealed class TextBox
                 c.Fill(new Box(b.X + p0.X - scroll, y + hm.Top, Math.Max(2, hm.Width), hm.Height), caretColor.A(0.35f));
             }
         }
-        c.C.DrawTextLayout(new Vector2(b.X - scroll, y), layout, c.Brush(empty ? Col.White.A(0.38f) : Col.White), Vortice.Direct2D1.DrawTextOptions.EnableColorFont);
+        c.DrawLayout(empty ? Placeholder : Text, fmt, layout, new Vector2(b.X - scroll, y), empty ? Col.White.A(0.38f) : Col.White);
         if (focused)
         {
             var hm = layout.HitTestTextPosition((uint)(empty ? 0 : Caret), false, out Vector2 cp);
