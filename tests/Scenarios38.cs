@@ -445,6 +445,37 @@ public static partial class Scenarios
         True(tap.StartedAt > 1_700_000_000, "its start noted in seconds since 1970");
     }
 
+    [Scenario("after a window comes forward the island looks again for a sink within a few frames and on for a second; a newer window coming forward replaces the older run")]
+    public static void SinkRechecks()
+    {
+        var queued = new List<(double at, Action act)>();
+        int run = 0, checks = 0;
+        long After(double d, Action a) { queued.Add((d, a)); return queued.Count; }
+        Isola.App.App.RecheckSinking(After, () => run, r => run = r, () => checks++);
+        Eq(Isola.App.App.SinkRechecks.Length, queued.Count, "a check at each moment");
+        True(queued.Min(q => q.at) <= 0.05, "the first within a few frames (Windows sinks the island a moment after the event)");
+        True(queued.Max(q => q.at) >= 1.0, "and on until Windows has settled");
+        foreach (var q in queued.OrderBy(q => q.at)) q.act();
+        Eq(Isola.App.App.SinkRechecks.Length, checks, "each one looks");
+
+        // quick switching: a second window comes forward before the first run is done
+        queued.Clear(); checks = 0;
+        Isola.App.App.RecheckSinking(After, () => run, r => run = r, () => checks++);
+        var first = queued.ToList(); queued.Clear();
+        first.OrderBy(q => q.at).First().act();
+        Isola.App.App.RecheckSinking(After, () => run, r => run = r, () => checks++);
+        foreach (var q in first.OrderBy(q => q.at).Skip(1)) q.act();
+        Eq(1, checks, "the older run stops once a newer one starts");
+        foreach (var q in queued) q.act();
+        Eq(1 + Isola.App.App.SinkRechecks.Length, checks, "and the newer one runs in full");
+
+        // a check that throws doesn't stop the rest
+        queued.Clear(); checks = 0;
+        Isola.App.App.RecheckSinking(After, () => run, r => run = r, () => { checks++; throw new InvalidOperationException("test"); });
+        foreach (var q in queued) q.act();
+        Eq(Isola.App.App.SinkRechecks.Length, checks, "a failed check is logged and the next still runs");
+    }
+
     static void Near(double got, double want, double within, string what) =>
         True(Math.Abs(got - want) <= within, $"{what} ({got:0.0000}, wanted {want:0.0000})");
 }

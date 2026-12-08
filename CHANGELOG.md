@@ -147,6 +147,14 @@ release notes.
   on one side and onto the next screen (a TV beside the laptop) on the
   other. Against a screen's edge it's now drawn just inside, which no
   recording shows.
+- The island could vanish for up to two seconds after switching windows (closing
+  Photos back to Chrome, clicking back into a game) and then reappear. When
+  Windows gives the focus to a window, it sometimes puts that window above
+  every always-on-top window a moment later; a plain always-on-top test
+  window sank the same way, so this is Windows' doing. Isola only looked
+  again every two seconds. It now also looks over the second after any
+  window comes forward, starting within a few frames, so a sink is put
+  right before it shows.
 - The island put itself back on top whenever any ordinary window sat above
   it in Windows' order, even one on another screen that hid nothing, and
   each time it changed the window order while you were switching windows.

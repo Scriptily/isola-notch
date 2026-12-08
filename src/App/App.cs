@@ -668,6 +668,12 @@ public sealed unsafe partial class App
             if (since < 3) Log.I("focus", $"{Win32.ClassName(hwnd)} (pid {Pid(hwnd)}) came forward {since * 1000:0} ms after the island put itself back on top");
             else Log.D("focus", $"{Win32.ClassName(hwnd)} (pid {Pid(hwnd)}) in front");
             host.Resurface();
+            // Windows puts the window it hands the focus to above every always-on-top window now and then, a moment
+            // after this event (seen on 2026-12-08 with Chrome after Photos closed, with Photos, and with Roblox; a
+            // plain always-on-top test window sank the same way, so it isn't the island's doing). The check above is
+            // too early for it and the two-second one too late (the island was gone for up to two seconds), so it's
+            // looked at again over the next second
+            RecheckSinking(Ui.After, () => burst, b => burst = b, () => host.Resurface());
             UpdateHotkeys();
             UpdateRawInput();
             CheckLayout();
@@ -732,6 +738,28 @@ public sealed unsafe partial class App
         });
     }
     long coverTimer;
+
+    int burst;
+
+    /// <summary>When the island looks again after a window comes forward: soon enough that a sink shows for a frame or
+    /// two at most, and on until Windows has settled.</summary>
+    internal static readonly double[] SinkRechecks = { 0.03, 0.08, 0.16, 0.32, 0.64, 1.2 };
+
+    /// <summary>
+    /// Schedules <paramref name="check"/> at each of <see cref="SinkRechecks"/>. A window coming forward again
+    /// starts a new run and the older one stops, so quick switching never stacks up checks.
+    /// </summary>
+    internal static void RecheckSinking(Func<double, Action, long> after, Func<int> current, Action<int> set, Action check)
+    {
+        int run = current() + 1;
+        set(run);
+        foreach (var d in SinkRechecks)
+            after(d, () =>
+            {
+                if (current() != run) return;
+                try { check(); } catch (Exception ex) { Log.E("host", "checking the window order failed", ex); }
+            });
+    }
 
     /// <summary>Every two seconds, whether the island sank under an app's window (see Host.Resurface).</summary>
     void WatchSinking()
