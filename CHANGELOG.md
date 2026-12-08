@@ -159,6 +159,8 @@ release notes.
   frame instead of 0.4, and the open island 10 ms, too slow for a 120 Hz
   screen. Text with emoji is now drawn once into an image and reused, and costs
   what plain text does.
+- A note entered from its right end (where its delete button comes in on
+  hover) didn't light up or take a click: its area stopped short of that end.
 - With MagicPods installed, every start showed an AirPods "Case open" card (and
   put it in Recent), even with Bluetooth off. To learn the battery levels,
   Isola reads back the recent part of MagicPods' log, and it was replaying the

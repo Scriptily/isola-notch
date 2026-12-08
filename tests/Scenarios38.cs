@@ -666,6 +666,14 @@ public static partial class Scenarios
             var row = isl.Ux.Find("note:" + notes.Items[0].Created.Ticks);
             True(row != null, "the row is there");
             True(row.Tooltip?.StartsWith("Added ") == true && row.Tooltip.Contains(" at "), "its time on hover: " + row.Tooltip);
+            // entered from its right end, over the age (the delete button isn't there until it's hovered): it lights
+            // up, then its delete button comes in under the pointer
+            string rid = "note:" + notes.Items[0].Created.Ticks;
+            isl.MouseMove(row.Box.Right + 60, row.Box.CY); Step(0.1);
+            isl.MouseMove(row.Box.Right - 20, row.Box.CY); Step(0.05);
+            True(isl.Ux.Hot?.StartsWith(rid) == true, "entering over the age hovers the note: " + isl.Ux.Hot);
+            Step(0.5);
+            Eq(rid + ":del", isl.Ux.Hot, "and its delete button comes in there");
             if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "notes-ages.png"));
         }
         finally { try { Directory.Delete(dir, true); } catch { } }

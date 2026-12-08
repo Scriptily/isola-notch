@@ -1101,7 +1101,9 @@ public sealed partial class DashboardPage : Page
                 float tick = ux.Anim(rid + ":tick", n.Done ? 1 : 0, SpringSpec.Content);
                 c.DrawnCheck(check.CX, check.CY, 14, (tick - 0.2f) / 0.8f, Col.White.A(t), 2.2f);
                 var nn = n;
-                ux.Add(rid, new Box(row.X, row.Y, row.W - 36, row.H), () => notes.Toggle(nn), 10).Tooltip = On("Added", nn.Created, DateTime.Now, isl.Cfg.Use24Hour);
+                // the whole row, up to its right end where the age and the delete button sit: entering from there
+                // found nothing (the button only comes in once the note is hovered)
+                ux.Add(rid, row, () => notes.Toggle(nn), 10).Tooltip = On("Added", nn.Created, DateTime.Now, isl.Cfg.Use24Hour);
                 // how long ago it was added, like the other lists; it gives way to the delete button on hover
                 if (!ux.TouchMode && h < 0.95f)
                     c.Text(Ago(n.Created, DateTime.Now), new Box(row.Right - 44, row.Y, 34, row.H), 11, Col.White.A(0.4f * (1 - h) * t), FontWeight.SemiBold, HAlign.Right);
