@@ -238,6 +238,10 @@ release notes.
   The first now only shows when the download is still going after a few
   seconds.
 
+### VirusTotal
+
+No security vendor flagged `IsolaSetup.exe`: 0 of 62 on 2026-12-08. [Full report](https://www.virustotal.com/gui/file/30e13240225e56c27758f343c9452b64585770ce85ca2eb1032f5f14d15408c6)
+
 ## [1.10.0] - 2026-12-06
 
 ### Added
