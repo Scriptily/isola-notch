@@ -272,4 +272,22 @@ public static partial class Scenarios
         ms2.Close(v2.SessionId);
         Eq("Chrome", ms2.Current?.AppName, "closed as it ended: the check stays");
     }
+
+    [Scenario("a finished video's check: dismissed by hand it goes at once (the pill lets it go); one played again isn't dismissed")]
+    public static void EndedDismissedByHand()
+    {
+        var video = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Playing = true, Duration = 600, IsVideo = true };
+        var (ms, clock) = EndRig(video);
+        PauseAt(ms, video, 599.5);
+        clock.Advance(3);
+        True(MediaShown.Showing(ms.Current, clock.Now), "ended: the check shows (its minute isn't up)");
+        ms.DismissEnded();
+        False(MediaShown.Showing(ms.Current, clock.Now), "dismissed: the pill lets it go now");
+
+        var v2 = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "Another", Playing = true, Duration = 300, IsVideo = true };
+        var (ms2, clock2) = EndRig(v2);
+        PauseAt(ms2, v2, 120);
+        ms2.DismissEnded();
+        True(MediaShown.Showing(ms2.Current, clock2.Now), "paused part way isn't ended: nothing to dismiss");
+    }
 }

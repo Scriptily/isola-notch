@@ -196,6 +196,14 @@ public sealed partial class Island : ITouchTarget
         if (old == m && m != Mode.Alert && m != Mode.Hud) { Retarget(); return; }
         LastModeReason = why;
         Log.D("island", $"mode {old} -> {m} ({why})");
+        // a finished video's check: opening the island on it is seeing it, so closing the island lets it go (it
+        // waited out its minute, or its tab closing). Played again from Now Playing, it's no longer ended and stays
+        if (m == Mode.Expanded && old != Mode.Expanded) endedSeen = Svc?.Media?.Current is { Playing: false, Ended: true } e ? e.SessionId : null;
+        else if (old is Mode.Expanded or Mode.Search && m is Mode.Rest or Mode.Peek or Mode.Hidden && endedSeen != null)
+        {
+            if (Svc?.Media?.Current is { Playing: false, Ended: true } seen && seen.SessionId == endedSeen) Ui.Post(() => Svc.Media.DismissEnded());
+            endedSeen = null;
+        }
         if (old == Mode.Hello || m == Mode.Hello) Ui.Post(UpdateGlowColors);
         if (m != Mode.Peek && m != Mode.Expanded && m != Mode.Search) Ui.Cancel(ref collapseTimer);
         if (old == Mode.Search && m != Mode.Search) ReleaseKeyboard();
@@ -362,6 +370,8 @@ public sealed partial class Island : ITouchTarget
     /// <summary>How long paused media keeps the island on screen with "Stay while media plays" (it stays in the pill after that).</summary>
     internal const double LongPause = 30 * 60;
     long endedTimer;
+    /// <summary>The finished media the island was opened on: closing it lets that go.</summary>
+    string endedSeen;
     string signFor; bool signWasPlaying;
     /// <summary>When what's shown last played again after a pause or its end (the pill's play sign).</summary>
     public double PlaySignAt { get; private set; } = double.NegativeInfinity;

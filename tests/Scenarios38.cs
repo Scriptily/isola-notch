@@ -629,6 +629,35 @@ public static partial class Scenarios
         if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "recent-hover.png"));
     }
 
+    [Scenario("a finished video's check: opening the island on it and closing it again lets it go at once; one played again from the island isn't dismissed")]
+    public static void EndedDismissedOnClose()
+    {
+        var (isl, host, clock) = NewIsland();
+        var media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Playing = false, Ended = true, EndedAt = clock.Now } };
+        isl.Svc.Media = media;
+        isl.ActivityChanged(); clock.Advance(0.5, isl);
+        isl.MouseMove(450, 20); isl.MouseDown(450, 20); isl.MouseUp(450, 20); clock.Advance(0.5, isl);
+        Eq(Isola.Island.Mode.Expanded, isl.Mode, "clicked: it opens");
+        Eq(0, media.Dismissed, "open: still there to see (and replay)");
+        isl.MouseLeave(); clock.Advance(3, isl);
+        Eq(Isola.Island.Mode.Rest, isl.Mode, "the pointer left: it closes");
+        Eq(1, media.Dismissed, "closed: the finished video goes now");
+
+        // played again from Now Playing: not ended any more, so closing keeps it
+        media.Current = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Playing = false, Ended = true, EndedAt = clock.Now };
+        isl.ActivityChanged();
+        isl.MouseMove(450, 20); isl.MouseDown(450, 20); isl.MouseUp(450, 20); clock.Advance(0.5, isl);
+        media.Current.Ended = false; media.Current.Playing = true; isl.ActivityChanged();
+        isl.MouseLeave(); clock.Advance(3, isl);
+        Eq(1, media.Dismissed, "replayed: nothing dismissed");
+
+        // opened on something playing that later ends: it wasn't seen finished, so it gets its minute
+        isl.MouseMove(450, 20); isl.MouseDown(450, 20); isl.MouseUp(450, 20); clock.Advance(0.5, isl);
+        media.Current.Playing = false; media.Current.Ended = true; media.Current.EndedAt = clock.Now; isl.ActivityChanged();
+        isl.MouseLeave(); clock.Advance(3, isl);
+        Eq(1, media.Dismissed, "it ended while open: not dismissed");
+    }
+
     static void Near(double got, double want, double within, string what) =>
         True(Math.Abs(got - want) <= within, $"{what} ({got:0.0000}, wanted {want:0.0000})");
 }

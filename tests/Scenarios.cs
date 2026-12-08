@@ -272,6 +272,8 @@ public sealed class FakeMedia : IMediaSourceEx
     /// <summary>Whether its sound has been measured yet (a real track, a moment after it starts).</summary>
     public Func<MediaInfo, bool> HeardYet = _ => false;
     public bool HeardNow(MediaInfo m) => HeardYet(m);
+    public int Dismissed;
+    public void DismissEnded() => Dismissed++;
 }
 
 [AttributeUsage(AttributeTargets.Method)]

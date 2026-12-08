@@ -80,6 +80,9 @@ release notes.
 - A notice's Keep on shelf button opens the shelf on what it kept, marked for
   a moment, instead of just closing. Over a game or while the island is
   stepped aside for a fullscreen app, it keeps the item quietly.
+- A finished video's check can be dismissed by hand: click the island to
+  open it (you can still replay it from Now Playing), and when the island
+  closes the finished video goes, instead of after its minute.
 - A download on the island says what it's doing instead of just
   "Downloading": its steps while it gets ready ("Opening TikTok", "Reading
   the formats", "Solving YouTube's check", "Starting 1080p"), then the size

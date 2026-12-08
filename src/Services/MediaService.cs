@@ -444,6 +444,21 @@ public sealed partial class MediaService : IMediaSourceEx
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// What's shown ended and you've seen it: it goes now, as if its minute were up (to what else is playing, or the
+    /// eyes). Played again, it would have stopped being ended, so a replay is never dismissed.
+    /// </summary>
+    public void DismissEnded()
+    {
+        var m = Current;
+        if (m is not { Playing: false, Ended: true } || double.IsNaN(m.EndedAt)) return;
+        m.EndedAt = clock.Now - MediaShown.EndedFor - 0.01;
+        if (ReferenceEquals(endedShown, m)) endedShown = null;
+        Log.D("media", $"[{m.AppName}] ended and seen: it goes now");
+        Choose();
+        Changed?.Invoke();
+    }
+
     /// <summary>What ended on the island, kept on it for a minute even once its session closes.</summary>
     MediaInfo endedShown;
 
