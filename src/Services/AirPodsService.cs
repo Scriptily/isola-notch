@@ -59,9 +59,9 @@ public sealed partial class AirPodsService
 
     public AirPodsService(IClock c) { clock = c; }
 
-    public void Start()
+    public void Start(string log = null)
     {
-        logPath = FindMagicPodsLog();
+        logPath = log ?? FindMagicPodsLog();
         MagicPodsFound = logPath != null;
         if (MagicPodsFound && UseMagicPods())
         {
@@ -69,7 +69,10 @@ public sealed partial class AirPodsService
             try
             {
                 offset = Math.Max(0, new FileInfo(logPath).Length - 64 * 1024);   // catch up on recent state
-                ReadNew();
+                // the catch-up only restores state: its lines are old, and replaying them fired their events as if
+                // they were happening now (a "Case open" card on every start, with the AirPods nowhere near)
+                replaying = true;
+                try { ReadNew(); } finally { replaying = false; }
                 fsw = new FileSystemWatcher(Path.GetDirectoryName(logPath), Path.GetFileName(logPath))
                 { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size, EnableRaisingEvents = true };
                 fsw.Changed += (_, _) => Ui.Post(ReadNew);
@@ -96,8 +99,9 @@ public sealed partial class AirPodsService
         EnsureBle();
         SchedulePoll();
     }
-    bool connectedSeen;
+    bool connectedSeen, replaying;
     internal bool BleRunning => ble != null;
+    void Fire(string e) { if (!replaying) Event?.Invoke(e); }
 
     void SchedulePoll()
     {
@@ -179,16 +183,16 @@ public sealed partial class AirPodsService
             bool earChanged = State.LeftInEar != li || State.RightInEar != ri;
             State.LidOpen = open; State.LeftInEar = li; State.RightInEar = ri;
             State.UpdatedAt = clock.Now;
-            if (lidChanged) Event?.Invoke(open ? "lid-open" : "lid-close");
+            if (lidChanged) Fire(open ? "lid-open" : "lid-close");
             return lidChanged || earChanged;
         }
         if (msg.EndsWith(" has been connected", StringComparison.Ordinal) && (msg.Contains("AirPods") || msg.Contains("Beats")))
         {
-            State.Connected = true; State.Name = CleanName(msg[..^" has been connected".Length]); Event?.Invoke("connected"); return true;
+            State.Connected = true; State.Name = CleanName(msg[..^" has been connected".Length]); Fire("connected"); return true;
         }
         if (msg.EndsWith(" has been disconnected", StringComparison.Ordinal) && (msg.Contains("AirPods") || msg.Contains("Beats")))
         {
-            State.Connected = false; Event?.Invoke("disconnected"); return true;
+            State.Connected = false; Fire("disconnected"); return true;
         }
         return false;
     }

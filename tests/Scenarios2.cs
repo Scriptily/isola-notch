@@ -135,6 +135,34 @@ public static partial class Scenarios
         True(!a.ParseLine("garbage"), "garbage ignored");
     }
 
+    [Scenario("starting up, the MagicPods log's recent lines restore the AirPods' state without replaying their events (an old 'Case open' showed its card on every start)")]
+    public static void MagicPodsCatchUpIsQuiet()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-pods-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string log = Path.Combine(dir, "MagicPodsServiceLog.txt");
+        try
+        {
+            File.WriteAllText(log, string.Join("\n",
+                "2026-11-13 12:57:12    Srv    Info     8       BaseHeadphones      AirPods Pro 2 - Find My has been connected",
+                "2026-11-13 14:26:47    Srv    Info     13      AirPods Pro 2       Apple battery updated l=45, lc=0, r=40, rc=0, c=60, cc=0",
+                "2026-11-13 14:29:32    Srv    Info     19      AirPods Pro 2 -     Case open (LR) : L out R out",
+                "") + "\n");
+            var a = new AirPodsService(new FakeClock()) { UseMagicPods = () => true };
+            var events = new List<string>(); a.Event += events.Add;
+            a.Start(log);
+            Eq(0, events.Count, "no events from old lines: " + string.Join(",", events));
+            Eq(45, a.State.Left, "battery restored"); Eq(true, a.State.LidOpen, "lid state restored");
+            Eq("AirPods Pro 2", a.State.Name, "name restored");
+            // live lines still fire
+            a.ParseLine("2026-11-13 14:30:02    Srv    Info     19      AirPods Pro 2 -     Case close(  ) : L in  R in");
+            a.ParseLine("2026-11-13 14:31:40    Srv    Info     19      AirPods Pro 2 -     Case open (LR) : L out R out");
+            Eq("lid-close,lid-open", string.Join(",", events), "new lines still fire");
+
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
     [Scenario("Apple's BLE proximity broadcast decodes to per-bud battery")]
     public static void BleDecode()
     {
