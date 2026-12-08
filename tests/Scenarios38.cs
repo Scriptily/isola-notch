@@ -629,6 +629,48 @@ public static partial class Scenarios
         if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "recent-hover.png"));
     }
 
+    [Scenario("the Clipboard tab shows how long ago each item was copied (it showed the clock time), with the time on hover")]
+    public static void ClipboardAges()
+    {
+        var (isl, host, clock) = NewIsland();
+        var cb = new Isola.Services.ClipboardHistory();
+        cb.Showcase(new[] { new Isola.Services.ClipItem { Id = "c1", Kind = "text", Text = "Some copied text", At = DateTime.Now.AddMinutes(-5) } });
+        isl.Svc.Clipboard = cb;
+        isl.Expand(isl.P.Dashboard.TabIndex("clipboard"));
+        using var off = new Offscreen(1000, 700);
+        void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+        Step(0.8);
+        var row = isl.Ux.Find("clip:c1");
+        True(row != null, "the row is there");
+        True(row.Tooltip?.StartsWith("Copied today at ") == true, "its time on hover: " + row.Tooltip);
+        True(Isola.Island.DashboardPage.Ago(DateTime.Now.AddMinutes(-5), DateTime.Now) == "5m", "five minutes reads 5m");
+        if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "clipboard-ages.png"));
+    }
+
+    [Scenario("notes show how long ago each was added, giving way to the delete button on hover, with the time on hover")]
+    public static void NoteAges()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-notes-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var (isl, host, clock) = NewIsland();
+            var notes = new NotesStore(Path.Combine(dir, "notes.json"));
+            notes.Add("Pick up the parcel"); notes.Add("Call the garage");
+            foreach (var n in notes.Items) n.Created = DateTime.Now.AddDays(-2);
+            isl.Svc.Notes = notes;
+            isl.Expand(isl.P.Dashboard.TabIndex("notes"));
+            using var off = new Offscreen(1000, 700);
+            void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            Step(0.8);
+            var row = isl.Ux.Find("note:" + notes.Items[0].Created.Ticks);
+            True(row != null, "the row is there");
+            True(row.Tooltip?.StartsWith("Added ") == true && row.Tooltip.Contains(" at "), "its time on hover: " + row.Tooltip);
+            if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "notes-ages.png"));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
     [Scenario("a finished video's check: opening the island on it and closing it again lets it go at once; one played again from the island isn't dismissed")]
     public static void EndedDismissedOnClose()
     {

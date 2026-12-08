@@ -132,10 +132,12 @@ public sealed partial class DashboardPage : Page
         "timer" => isl.Svc?.Timer is { Running: true, Paused: false } ? 0.25 : timerFocused ? 0.5 : 0,
         "sound" => 1.0,
         "home" => 1.0,
-        "notes" => noteFocused ? 0.5 : 0,
+        "notes" => noteFocused ? 0.5 : isl.Svc?.Notes?.Items.Count > 0 ? 30 : 0,
+        "weather" => 30,
         // the spinner and the bar of a download in progress (its progress also asks for frames)
         // the ages under the items move on a minute at a time, so it's drawn again every half minute while open
         "recent" => isl.History.Count > 0 ? 30 : 0,   // the ages move on a minute at a time
+        "clipboard" => isl.Svc?.Clipboard?.Items.Count > 0 ? 30 : 0,
         "shelf" => isl.Svc?.Downloads?.ActiveCount > 0 ? 1 / 30.0 : linkFocused ? 0.5 : isl.Svc?.Shelf?.Items.Count > 0 ? 30 : 0,
         _ => 0,
     };
@@ -980,7 +982,7 @@ public sealed partial class DashboardPage : Page
             if (wxDetail >= 0) WeatherDetail(c, ux, w, list[wxDetail], new Box(p.X, y0 - 8, p.W, WxDetailH), t);
             else WeatherRow(c, ux, w, list, new Box(p.X, y0 - 8, p.W, 94), t);
         }
-        c.Text($"{w.Location} · {w.Source} · updated {w.Updated:t}", new Box(p.X, p.Bottom - 16, p.W - 40, 16), 10.5f, Col.White.A(0.35f * t), FontWeight.Medium);
+        c.Text($"{w.Location} · {w.Source} · updated {Ago(w.Updated, DateTime.Now)}", new Box(p.X, p.Bottom - 16, p.W - 40, 16), 10.5f, Col.White.A(0.35f * t), FontWeight.Medium);
         RefreshButton(ux, c, "wx:refresh", p.Right - 10, p.Bottom - 8, ws.Busy, wxSpinUntil, () => { wxSpinUntil = isl.Clock.Now + MinSpin; _ = ws.RefreshAsync(); }, t);
     }
 
@@ -1099,7 +1101,10 @@ public sealed partial class DashboardPage : Page
                 float tick = ux.Anim(rid + ":tick", n.Done ? 1 : 0, SpringSpec.Content);
                 c.DrawnCheck(check.CX, check.CY, 14, (tick - 0.2f) / 0.8f, Col.White.A(t), 2.2f);
                 var nn = n;
-                ux.Add(rid, new Box(row.X, row.Y, row.W - 36, row.H), () => notes.Toggle(nn), 10);
+                ux.Add(rid, new Box(row.X, row.Y, row.W - 36, row.H), () => notes.Toggle(nn), 10).Tooltip = On("Added", nn.Created, DateTime.Now, isl.Cfg.Use24Hour);
+                // how long ago it was added, like the other lists; it gives way to the delete button on hover
+                if (!ux.TouchMode && h < 0.95f)
+                    c.Text(Ago(n.Created, DateTime.Now), new Box(row.Right - 44, row.Y, 34, row.H), 11, Col.White.A(0.4f * (1 - h) * t), FontWeight.SemiBold, HAlign.Right);
                 float slide = i == 0 ? added * 14 : 0;
                 c.Text(n.Text, new Box(row.X + 34 - slide, row.Y, row.W - 80, row.H), 13, Col.White.A((n.Done ? 0.4f : 0.92f) * t), FontWeight.Normal);
                 if (n.Done) c.Line(row.X + 34, row.CY + 1, row.X + 34 + Math.Min(row.W - 80, c.Measure(n.Text, 13).w) * dt, row.CY + 1, Col.White.A(0.4f * t), 1.2f);
@@ -1473,10 +1478,11 @@ public sealed partial class DashboardPage : Page
                     c.Text(one, new Box(row.X + 36, row.Y, row.W - 150, hgt), 12.5f, Col.White.A(0.88f * t), FontWeight.Normal);
                 }
                 bool flash = copiedFlash == item.Id && isl.Clock.Now - copiedAt < 1.2;
-                c.Text(flash ? "Copied" : item.At.ToString("t"), new Box(row.Right - 112, row.Y, 64, 40), 11, (flash ? Col.Hex(0x34c759) : Col.White).A(0.5f * t), FontWeight.SemiBold, HAlign.Right);
+                // how long ago, like Recent and the shelf; the time itself on hover
+                c.Text(flash ? "Copied" : Ago(item.At, DateTime.Now), new Box(row.Right - 112, row.Y, 64, 40), 11, (flash ? Col.Hex(0x34c759) : Col.White).A(0.5f * t), FontWeight.SemiBold, HAlign.Right);
                 if (flash) isl.Host.RequestFrame();
                 var ci = item;
-                ux.Add(id, new Box(row.X, row.Y, row.W - 40, row.H), () => { cb.Copy(ci); copiedFlash = ci.Id; copiedAt = isl.Clock.Now; }, 10);
+                ux.Add(id, new Box(row.X, row.Y, row.W - 40, row.H), () => { cb.Copy(ci); copiedFlash = ci.Id; copiedAt = isl.Clock.Now; }, 10).Tooltip = On("Copied", ci.At, DateTime.Now, isl.Cfg.Use24Hour);
                 ux.IconButton(id + ":del", row.Right - 20, row.Y + 20, 26, Glyph.Delete, () => cb.Delete(ci), null, 11);
             }
             y += hgt + 4;

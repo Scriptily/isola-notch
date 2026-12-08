@@ -90,8 +90,9 @@ release notes.
   other finishing steps. It works for every site yt-dlp supports.
 - Finished downloads show how long ago they finished (`· 3d`), and hovering
   one shows the date and time.
-- The Recent tab shows how long ago each item showed (`5m`, `2h`) in place
-  of its clock time, which shows on hover.
+- The Recent and Clipboard tabs show how long ago each item came (`5m`, `2h`)
+  in place of its clock time, which shows on hover. Notes show how long ago
+  each was added, and the Weather tab says how long ago it was updated.
 - Shelf items show how long they've been there in their corner (`30m`, `3d`,
   `2w`), and hovering one shows what it is (a file's type and size, a
   picture's dimensions, a note's length, a link's site) and when it was
