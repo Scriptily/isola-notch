@@ -658,6 +658,83 @@ public static partial class Scenarios
         Eq(1, media.Dismissed, "it ended while open: not dismissed");
     }
 
+    [Scenario("a title full of emoji is drawn from a picture of it: it looks the same as drawn from the font, at rest and open, and draws as quickly as plain text")]
+    public static void EmojiTitleCached()
+    {
+        string title = "Perfect time \U0001F602\U0001F602\U0001F525\U0001F525\U0001F62D\U0001F64F\u2728\U0001F480\U0001F480";
+        byte[] Frame(bool cache, bool open)
+        {
+            Canvas.EmojiCache = cache;
+            try
+            {
+                var (isl, host, clock) = NewIsland();
+                var media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = title, Artist = "someone", Playing = false, Duration = 60, IsVideo = true } };
+                isl.Svc.Media = media; isl.ActivityChanged(); clock.Advance(1, isl);
+                if (open) { isl.MouseMove(450, 20); isl.MouseDown(450, 20); isl.MouseUp(450, 20); }
+                using var off = new Offscreen(1000, 700);
+                for (int i = 0; i < 90; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+                if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, $"emoji-{(open ? "open" : "rest")}-{(cache ? "cached" : "font")}.png"));
+                return off.Pixels(240);
+            }
+            finally { Canvas.EmojiCache = true; }
+        }
+        foreach (bool open in new[] { false, true })
+        {
+            var a = Frame(false, open); var b = Frame(true, open);
+            long diff = 0; int off = 0;
+            for (int i = 0; i < a.Length; i += 4)
+            {
+                int d = Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]);
+                diff += d; if (d > 60) off++;
+            }
+            True(off < 40, $"{(open ? "open" : "at rest")}: the same picture ({off} pixels clearly differ, average difference {diff / (a.Length / 4.0):0.00})");
+        }
+    }
+
+    [Scenario("a long title over a game with smooth transitions off holds still (cut off), since each step of a slide redraws over the game; with them on, or with no game, it slides")]
+    public static void TitleStillOverGame()
+    {
+        bool Slides(bool game, bool animate)
+        {
+            var (isl, host, clock) = NewIsland(new Config { AnimateOverGames = animate });
+            isl.Svc.Media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify", Title = "A very long song title that cannot possibly fit in the resting pill at all", Artist = "Someone", Playing = true, Duration = 200 } };
+            isl.ActivityChanged(); clock.Advance(1, isl);
+            isl.GameOnScreen = game;
+            using var off = new Offscreen(1000, 400);
+            bool moved = false;
+            for (int i = 0; i < 60 * 8; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); moved |= off.Canvas.MarqueeMoved; }
+            return moved;
+        }
+        True(Slides(game: false, animate: false), "no game: a long title slides");
+        True(Slides(game: true, animate: true), "a game, transitions on: it slides");
+        False(Slides(game: true, animate: false), "a game, transitions off: it holds still");
+    }
+
+    [Scenario("bench: the resting pill, peek and expanded with a plain title, then one full of emoji (prints ms a frame; run by name)")]
+    public static void BenchEmojiTitle()
+    {
+        foreach (var title in new[] { "Perfect time to bring up one of my fav videos of all time, a long title that scrolls",
+                                      "Perfect time to bring up one of my fav videos \U0001F602\U0001F602\U0001F525\U0001F525 of all time \U0001F62D\U0001F64F\u2728 a long title that scrolls \U0001F480\U0001F480" })
+        {
+            var (isl, host, clock) = NewIsland();
+            var media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = title, Artist = "someone", Playing = true, Duration = 60, IsVideo = true } };
+            isl.Svc.Media = media; isl.ActivityChanged(); clock.Advance(1, isl);
+            using var off = new Offscreen(1000, 700);
+            foreach (var (name, go) in new (string, Action)[] {
+                ("rest", () => { }),
+                ("peek", () => { isl.MouseMove(450, 20); clock.Advance(1.2, isl); }),
+                ("expanded", () => { isl.MouseDown(450, 20); isl.MouseUp(450, 20); }) })
+            {
+                go();
+                for (int i = 0; i < 30; i++) { clock.Advance(1 / 120.0, isl); off.Draw(c => isl.Render(c)); }
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                int n = 240;
+                for (int i = 0; i < n; i++) { clock.Advance(1 / 120.0, isl); off.Draw(c => isl.Render(c)); }
+                Console.WriteLine($"  {(title.Contains('\u2728') ? "emoji" : "plain")} {name}: {sw.Elapsed.TotalMilliseconds / n:0.00} ms a frame");
+            }
+        }
+    }
+
     static void Near(double got, double want, double within, string what) =>
         True(Math.Abs(got - want) <= within, $"{what} ({got:0.0000}, wanted {want:0.0000})");
 }

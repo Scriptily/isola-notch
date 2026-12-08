@@ -57,14 +57,23 @@ public sealed partial class DashboardPage
 
     void Bad(string why) { linkBadAt = isl.Clock.Now; linkBad = why; isl.Ux.Kick("link:shake", 14); isl.Host.RequestFrame(); }
 
-    /// <summary>The job worth showing under the link bar: one running, or one that just ended.</summary>
+    /// <summary>
+    /// The job worth showing under the link bar: one running, or one that just ended. One that ended stays while the
+    /// island stays open (it went after eight seconds, under your eyes, with the file saved to Downloads and nothing
+    /// on the shelf pointing to it); closed and opened again, it's in the Downloads list.
+    /// </summary>
     DownloadJob RowJob(Downloads dl)
     {
         var cur = dl.Current;
-        if (cur != null) return cur;
+        if (cur != null) { heldJob = cur.Id; heldOpen = isl.OpenedAt; return cur; }
         var last = dl.Jobs.FirstOrDefault();
-        return last?.Finished is DateTime f && (DateTime.Now - f).TotalSeconds < 8 ? last : null;
+        if (last == null || last.Active) return null;
+        bool fresh = last.Finished is DateTime f && (DateTime.Now - f).TotalSeconds < 8;
+        bool held = last.Id == heldJob && heldOpen.Equals(isl.OpenedAt) && isl.Mode == Mode.Expanded;
+        if (fresh && isl.Mode == Mode.Expanded && !held) { heldJob = last.Id; heldOpen = isl.OpenedAt; held = true; }
+        return fresh || held ? last : null;
     }
+    string heldJob; double heldOpen = double.NaN;
 
     void LinkBar(Canvas c, Ux ux, Box b, float t)
     {

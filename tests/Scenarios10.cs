@@ -58,6 +58,21 @@ public static partial class Scenarios
             for (int i = 3; i < px.Length; i += 4) px[i] = 255;   // premultiplied over black is the color itself
             File.WriteAllBytes(path, Isola.Shell.ScreenGrab.Png(w, h, px));
         }
+        /// <summary>Every pixel of the top <paramref name="rows"/> rows (BGRA, premultiplied), read in one copy.</summary>
+        public byte[] Pixels(int rows)
+        {
+            using var read = Ctx.CreateBitmap(new SizeI(w, h), IntPtr.Zero, 0,
+                new BitmapProperties1(new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, BitmapOptions.CpuRead | BitmapOptions.CannotDraw));
+            read.CopyFromBitmap(Target);
+            var m = read.Map(MapOptions.Read);
+            try
+            {
+                var o = new byte[w * 4 * rows];
+                for (int y = 0; y < rows; y++) Marshal.Copy(m.Bits + y * (int)m.Pitch, o, y * w * 4, w * 4);
+                return o;
+            }
+            finally { read.Unmap(); }
+        }
         /// <summary>One pixel's color (premultiplied, 0..255 each).</summary>
         public (int r, int g, int b) Pixel(int x, int y)
         {

@@ -153,6 +153,17 @@ release notes.
   file was in Downloads. yt-dlp reported the file's name in the PC's old
   codepage, so Isola looked for a garbled name. It now reports in UTF-8, and
   if a name still doesn't match, Isola finds the file it just wrote.
+- A title with a run of emoji made the island lag: Windows 11 draws each color
+  emoji from its vector layers every time, so the resting pill took 3.5 ms a
+  frame instead of 0.4, and the open island 10 ms, too slow for a 120 Hz
+  screen. Text with emoji is now drawn once into an image and reused, and costs
+  what plain text does.
+- A finished download's row under the link bar vanished after eight seconds,
+  even with the shelf open in front of you. It now stays while the island is
+  open; closed and opened again, the download is in the Downloads list.
+- With "Smooth transitions over games" off, long titles still scrolled over a
+  game (the song under the strip, for one), and each step of a scroll is a
+  frame drawn over the game. They now hold still there, cut off with "…".
 - A download's row in the Downloads list opened the video when clicked, and
   took its buttons' clicks with it: the folder button played the video
   instead of showing its folder. The row is now only for hovering, and its

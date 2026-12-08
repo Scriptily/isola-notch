@@ -196,6 +196,7 @@ public sealed partial class Island : ITouchTarget
         if (old == m && m != Mode.Alert && m != Mode.Hud) { Retarget(); return; }
         LastModeReason = why;
         Log.D("island", $"mode {old} -> {m} ({why})");
+        if (m == Mode.Expanded && old != Mode.Expanded) OpenedAt = Clock.Now;
         // a finished video's check: opening the island on it is seeing it, so closing the island lets it go (it
         // waited out its minute, or its tab closing). Played again from Now Playing, it's no longer ended and stays
         if (m == Mode.Expanded && old != Mode.Expanded) endedSeen = Svc?.Media?.Current is { Playing: false, Ended: true } e ? e.SessionId : null;
@@ -370,6 +371,8 @@ public sealed partial class Island : ITouchTarget
     /// <summary>How long paused media keeps the island on screen with "Stay while media plays" (it stays in the pill after that).</summary>
     internal const double LongPause = 30 * 60;
     long endedTimer;
+    /// <summary>When the island last opened (expanded): what's held "while it's open" keys on this.</summary>
+    public double OpenedAt { get; private set; } = double.NaN;
     /// <summary>The finished media the island was opened on: closing it lets that go.</summary>
     string endedSeen;
     string signFor; bool signWasPlaying;
@@ -1991,7 +1994,9 @@ public sealed partial class Island : ITouchTarget
 
     public void Render(Canvas c)
     {
-        try { RenderFrame(c); } finally { loaderShown = c.LoaderDrawn; marqueeShown = c.MarqueeMoved; marqueeGliding = c.MarqueeGliding; }
+        // over a game with transitions off, long titles hold still too: a slide redraws the island over the game
+        c.StillText = (StripInGame || GameOnScreen) && !Cfg.AnimateOverGames;
+        try { RenderFrame(c); } finally { loaderShown = c.LoaderDrawn; marqueeShown = c.MarqueeMoved; marqueeGliding = c.MarqueeGliding; c.StillText = false; }
     }
 
     void RenderFrame(Canvas c)

@@ -86,6 +86,8 @@ public sealed class Canvas
     /// </summary>
     public int LoaderFrame { get; set; } = -1;
     public bool LoaderDrawn => LoaderFrame == Frame;
+    /// <summary>Titles too long for their room hold still, cut off with an ellipsis, instead of sliding (set per frame).</summary>
+    public bool StillText { get; set; }
     /// <summary>A title slid this frame (<see cref="Marquee"/>): the window keeps drawing so it keeps moving.</summary>
     public bool MarqueeMoved => marqueeFrame == Frame;
     int marqueeFrame = -1;
@@ -375,6 +377,14 @@ public sealed class Canvas
         {
             Text(text, b, size, color, weight, HAlign.Left, va);
             if (tailW > 0) Text(tail, new Box(b.X + headW, b.Y, b.W - headW, b.H), size, tailColor, weight, HAlign.Left, va);
+            return;
+        }
+        // held still (over a game, transitions off): cut off with an ellipsis, never sliding, since each step of a
+        // slide is a frame drawn over the game
+        if (StillText)
+        {
+            Text(text, new Box(b.X, b.Y, Math.Min(headW + 1, b.W), b.H), size, color, weight, HAlign.Left, va);
+            if (tailW > 0 && headW + 24 < b.W) Text(tail, new Box(b.X + headW, b.Y, b.W - headW, b.H), size, tailColor, weight, HAlign.Left, va);
             return;
         }
         // keyed by its width too: while the island grows or shrinks around it, the box changes every frame, and
@@ -698,8 +708,86 @@ public sealed class Canvas
         float y = valign switch { VAlign.Top => b.Y, VAlign.Bottom => b.Bottom - m.Height, _ => b.Y + (b.H - m.Height) / 2 };
         // moving text isn't snapped to whole pixels: snapped, it hopped a pixel at a time and looked choppy
         moving |= MovingText;
+        // color emoji: Windows 11 draws each one from its vector layers every time, so a title ending in a row of
+        // them took the resting pill from 0.4 to 3.5 ms a frame (the open island 1.3 to 10, past a 120 Hz frame).
+        // Drawn once into a picture and reused, they cost what plain text does
+        if (HasColorGlyphs(text) && !wrap && EmojiCache && DrawCachedText(text, fmt, l, b.W, new Vector2(b.X, y), color, moving)) return m.WidthIncludingTrailingWhitespace;
         C.DrawTextLayout(new Vector2(b.X, y), l, Brush(color), DrawTextOptions.EnableColorFont | DrawTextOptions.Clip | (moving ? DrawTextOptions.NoSnap : 0));
         return m.WidthIncludingTrailingWhitespace;
+    }
+
+    /// <summary>Tests only: off, text with emoji is drawn as it was (each frame from the font).</summary>
+    internal static bool EmojiCache = true;
+
+    /// <summary>Whether <paramref name="s"/> has what Windows draws in color: emoji (outside the basic plane) and the symbol blocks.</summary>
+    internal static bool HasColorGlyphs(string s)
+    {
+        foreach (char ch in s)
+            if (char.IsSurrogate(ch) || ch is >= '\u2190' and <= '\u2BFF' || ch == '\uFE0F') return true;
+        return false;
+    }
+
+    readonly Dictionary<string, (ID2D1Bitmap1 bmp, int used, float pad)> textPics = new();
+    int textPicGen;
+
+    /// <summary>
+    /// A line of text drawn from a picture of it, made once (on a side context) at this screen's scale: its own
+    /// color at full strength, then drawn at the text's opacity, so a fade doesn't make a new picture each frame.
+    /// False if it couldn't be made (the caller draws it as usual).
+    /// </summary>
+    bool DrawCachedText(string text, IDWriteTextFormat fmt, IDWriteTextLayout l, float w, Vector2 at, Color4 color, bool moving)
+    {
+        try
+        {
+            if (textPicGen != Gfx.Generation) { foreach (var e0 in textPics.Values) e0.bmp.Dispose(); textPics.Clear(); textPicGen = Gfx.Generation; }
+            var dpi = C.Dpi;
+            float scale = dpi.Width / 96f, h = l.Metrics.Height;
+            if (w * scale > 4096 || h * scale > 1024) return false;
+            byte r = (byte)(color.R * 255), g = (byte)(color.G * 255), bl = (byte)(color.B * 255);
+            string key = $"{fmt.NativePointer}|{w:0.0}|{r},{g},{bl}|{dpi.Width:0}|{text}";
+            if (!textPics.TryGetValue(key, out var pic))
+            {
+                const float pad = 3;   // room for ink past the line (an emoji's top, a descender)
+                var bmp = C.CreateBitmap(new SizeI((int)Math.Ceiling(w * scale) + 1, (int)Math.Ceiling((h + pad * 2) * scale) + 1), new BitmapProperties1(
+                    new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), dpi.Width, dpi.Height, BitmapOptions.Target));
+                if (recGen != Gfx.Generation) { foreach (var r0 in recs) r0.Dispose(); recs.Clear(); recGen = Gfx.Generation; }
+                while (recs.Count <= recDepth) { var nc = Gfx.D2DDevice.CreateDeviceContext(DeviceContextOptions.None); nc.TextAntialiasMode = Vortice.Direct2D1.TextAntialiasMode.Grayscale; recs.Add(nc); }
+                var rec = recs[recDepth++];
+                try
+                {
+                    rec.Target = bmp; rec.Dpi = dpi; rec.UnitMode = C.UnitMode;
+                    rec.BeginDraw(); rec.Clear(new Color4(0, 0, 0, 0)); rec.Transform = Matrix3x2.Identity;
+                    using var ink = rec.CreateSolidColorBrush(new Color4(color.R, color.G, color.B, 1));
+                    rec.PushAxisAlignedClip(new Vortice.RawRectF(0, 0, w, h + pad * 2), AntialiasMode.Aliased);
+                    rec.DrawTextLayout(new Vector2(0, pad), l, ink, DrawTextOptions.EnableColorFont);
+                    rec.PopAxisAlignedClip();
+                    var res = rec.EndDraw();
+                    rec.Target = null;
+                    if (res.Failure) { bmp.Dispose(); return false; }
+                }
+                finally { recDepth--; }
+                pic = (bmp, Frame, pad);
+                if (textPics.Count >= 64) TrimTextPics();
+            }
+            textPics[key] = (pic.bmp, Frame, pic.pad);
+            var dest = new Vortice.RawRectF(at.X, at.Y - pic.pad, at.X + pic.bmp.Size.Width, at.Y - pic.pad + pic.bmp.Size.Height);
+            if (!moving)
+            {
+                // where plain text would land: on whole pixels, so a still line is as sharp as before
+                var tr = C.Transform;
+                float px = MathF.Round((at.X + tr.M31) * scale) / scale - tr.M31, py = MathF.Round((at.Y - pic.pad + tr.M32) * scale) / scale - tr.M32;
+                dest = new Vortice.RawRectF(px, py, px + pic.bmp.Size.Width, py + pic.bmp.Size.Height);
+            }
+            C.DrawBitmap(pic.bmp, dest, color.A, moving ? Vortice.Direct2D1.BitmapInterpolationMode.Linear : Vortice.Direct2D1.BitmapInterpolationMode.NearestNeighbor, null);
+            return true;
+        }
+        catch (Exception ex) { Log.D("canvas", "text picture failed: " + ex.Message); return false; }
+    }
+
+    void TrimTextPics()
+    {
+        foreach (var k in textPics.Where(kv => Frame - kv.Value.used > 240).Select(kv => kv.Key).ToList()) { textPics[k].bmp.Dispose(); textPics.Remove(k); }
+        if (textPics.Count >= 64) foreach (var k in textPics.OrderBy(kv => kv.Value.used).Take(textPics.Count - 48).Select(kv => kv.Key).ToList()) { textPics[k].bmp.Dispose(); textPics.Remove(k); }
     }
 
     /// <summary>A word of a lyric line: which characters, how far it has been sung (0 to 1), and whether it's too quick to sweep (it fades in).</summary>

@@ -197,6 +197,57 @@ public static partial class Scenarios
         if (!ok()) throw new Exception("timed out waiting: " + what);
     }
 
+    [Scenario("a finished download's row stays on the shelf while the island stays open (it vanished after eight seconds); closed and opened again, it's gone (it's in the Downloads list)")]
+    public static void FinishedRowHeldWhileOpen()
+    {
+        var (isl, host, clock) = NewIsland(new Config { Downloads = true, Shelf = true });
+        var (dl, started, home, cfg) = JobsWorld(clock);
+        try
+        {
+            isl.Svc.Downloads = dl; isl.Svc.Shelf = new ShelfStore(Path.Combine(home, "shelf.json"));
+            using var off = new Offscreen(1000, 700);
+            void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            bool Shown(DownloadJob j) => isl.Ux.Find("job:" + j.Id) != null;
+            DownloadJob Begin(string id)
+            {
+                var j = dl.Download("https://www.youtube.com/watch?v=" + id, audio: false);
+                Until(() => started.Count > 0 && started[^1].Args[^1].EndsWith(id), "started");
+                return j;
+            }
+            DownloadJob Finish(string id) => End(Begin(id), id);
+            DownloadJob End(DownloadJob j, string id)
+            {
+                Directory.CreateDirectory(cfg.DownloadFolder);
+                string file = Path.Combine(cfg.DownloadFolder, id + ".mp4"); File.WriteAllText(file, "video");
+                started[^1].Say("ISOLA|file|" + file); started[^1].End(0);
+                Until(() => j.State == "done", "done");
+                return j;
+            }
+            isl.Expand(isl.P.Dashboard.TabIndex("shelf")); Step(0.6);
+            var a = Finish("aaaaaaaaaaa"); Step(0.3);
+            True(Shown(a), "just finished: its row is there");
+            a.Finished = DateTime.Now.AddSeconds(-30); Step(0.3);
+            True(Shown(a), "long after, the island still open: still there");
+            isl.SetMode(Isola.Island.Mode.Rest, "test"); Step(0.6);
+            isl.Expand(isl.P.Dashboard.TabIndex("shelf")); Step(0.6);
+            False(Shown(a), "closed and opened again: gone (it's in the Downloads list)");
+
+            // what happened: watched on the shelf as it ran, the island closed as it finished and opened again a
+            // moment later: held for that opening
+            isl.SetMode(Isola.Island.Mode.Rest, "test"); Step(0.3);
+            var b = Begin("bbbbbbbbbbb");
+            isl.Expand(isl.P.Dashboard.TabIndex("shelf")); Step(0.6);
+            True(Shown(b), "running: there");
+            isl.SetMode(Isola.Island.Mode.Rest, "test"); Step(0.3);
+            End(b, "bbbbbbbbbbb");
+            isl.Expand(isl.P.Dashboard.TabIndex("shelf")); Step(0.6);
+            True(Shown(b), "opened just after it finished: there");
+            b.Finished = DateTime.Now.AddSeconds(-30); Step(0.3);
+            True(Shown(b), "and it stays while the island is open");
+        }
+        finally { try { Directory.Delete(home, true); } catch { } }
+    }
+
     [Scenario("a failed download's row lights up and shows its remove button wherever the pointer is on it, not only over its Try again button")]
     public static void FailedDownloadRowHovers()
     {

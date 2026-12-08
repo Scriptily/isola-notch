@@ -1047,7 +1047,7 @@ public sealed unsafe partial class SettingsWindow
             Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave the island out while a game is running. A capture card records the screen as it is",
                 work.StripInCaptures, v => work.StripInCaptures = v);
         using (When("stripanim", work.GameStrip))
-            Toggle(L, "stripanim", "Smooth transitions over games", "Off, the island changes in a single frame while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",
+            Toggle(L, "stripanim", "Smooth transitions over games", "Off, the island changes in a single frame and long titles hold still while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",
                 work.AnimateOverGames, v => work.AnimateOverGames = v);
         // the frame counter's permission is asked for once; once it's given there's nothing to set, so no row
         if (!FrameCounter.AllowedNow || FrameCounter.Denied)
