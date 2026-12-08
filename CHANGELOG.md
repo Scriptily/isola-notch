@@ -134,6 +134,12 @@ release notes.
 
 ### Fixed
 
+- Downloads with the quality set to "Best there is" came out as YouTube's
+  old 360p file. Without a size limit, Isola didn't ask yt-dlp to rank by
+  size at all, and among the formats in the chosen codec it ranked by
+  language, which only that old file has. Now the sharpest one in the codec
+  wins: 1080p for H.264, and up to 4K for VP9 and AV1. The codec setting
+  also says how far each goes on YouTube, which has no H.265.
 - A download whose title had a character outside plain English (a video
   ending in "…") failed with "It finished, but no file came out", though the
   file was in Downloads. yt-dlp reported the file's name in the PC's old

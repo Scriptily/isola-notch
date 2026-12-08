@@ -199,6 +199,9 @@ public static partial class Scenarios
             c = new Config { DownloadCodec = "h264" };
             True(V(c, "webm").Contains("--merge-output-format mp4"), "H.264 can't go in WebM: MP4");
             Eq("-S res:1080,acodec:m4a", string.Join(" ", Downloads.VideoArgs(new Config { DownloadCodec = "any" }, "mp4").Skip(2).Take(2)), "Any codec: only the size and sound are preferred");
+            // "Best there is" still sorts on size (left out, yt-dlp ranked by language and took YouTube's 360p file)
+            Eq("-S vcodec:h265,res,acodec:m4a", string.Join(" ", Downloads.VideoArgs(new Config { DownloadCodec = "h265", DownloadQuality = "best" }, "mp4").Skip(2).Take(2)), "the best: the sharpest in the codec");
+            Eq("-S res,acodec:m4a", string.Join(" ", Downloads.VideoArgs(new Config { DownloadCodec = "any", DownloadQuality = "best" }, "mp4").Skip(2).Take(2)), "the best in any codec");
             Eq("-f ba/b -x --audio-format mp3 --audio-quality 0 --embed-metadata --embed-thumbnail", A(new Config(), "mp3"), "MP3 at the best bitrate, with its cover");
             Eq("-f ba/b -x --audio-format opus --audio-quality 192K --embed-metadata --embed-thumbnail", A(new Config { DownloadAudioQuality = "192" }, "opus"), "Opus at 192 kbps");
             Eq("-f ba/b -x --audio-format wav --audio-quality 0 --embed-metadata", A(new Config { DownloadAudioQuality = "128" }, "wav"), "WAV: lossless (no bitrate), and no cover (it can't hold one)");

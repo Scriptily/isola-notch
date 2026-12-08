@@ -258,7 +258,9 @@ public sealed class Downloads
         if (container == "webm" && codec is not ("vp9" or "av1")) container = "mp4";
         var sort = new List<string>();
         if (codec != "any") sort.Add("vcodec:" + (codec == "av1" ? "av01" : codec));
-        if (cfg.DownloadQuality != "best") sort.Add("res:" + cfg.DownloadQuality);
+        // the size is always sorted on, right after the codec: with "Best there is" it was left out, and among formats
+        // of the preferred codec yt-dlp then ranked by language, which only YouTube's old all-in-one 360p file has
+        sort.Add(cfg.DownloadQuality == "best" ? "res" : "res:" + cfg.DownloadQuality);
         if (cfg.DownloadFps == "30") sort.Add("fps:30");
         sort.Add(container == "mp4" ? "acodec:m4a" : "acodec:opus");   // AAC in MP4 plays everywhere; Opus suits the others
         var a = new List<string> { "-f", "bv*+ba/b", "-S", string.Join(",", sort), "--merge-output-format", container, "--embed-metadata" };

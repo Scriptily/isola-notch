@@ -1517,8 +1517,8 @@ public sealed unsafe partial class SettingsWindow
             // only codecs this PC can play are offered (H.265, VP9 and AV1 need Windows' extensions or a graphics card that does them)
             Choice(L, "dlcodec", "Video codec", work.DownloadCodec switch
                 {
-                    "h265" => "Smaller files at the same quality", "vp9" => "YouTube's own; smaller than H.264",
-                    "av1" => "The smallest files, for newer PCs", "any" => "Whatever the site has best", _ => "Plays everywhere: phones, editors, every player",
+                    "h265" => "Smaller files; YouTube has none, so H.264 there", "vp9" => "YouTube's own, up to 4K",
+                    "av1" => "The smallest files, up to 4K on YouTube", "any" => "Whatever the site has best", _ => "Plays everywhere; on YouTube, up to 1080p",
                 },
                 new[]
                 {
