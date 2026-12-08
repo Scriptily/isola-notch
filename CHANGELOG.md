@@ -7,6 +7,14 @@ the number of changes in a release that only fixes and adjusts things, so
 1.4.0 with two fixes is 1.4.2. Each release's section below is also its GitHub
 release notes.
 
+## [Unreleased]
+
+### Fixed
+
+- The camera check set aside a new 1 KB buffer for each camera, inside its
+  loop, so a PC with many cameras could in theory run out of stack. One buffer
+  now serves them all.
+
 ## [1.11.0] - 2026-12-08
 
 ### Added

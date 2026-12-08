@@ -61,10 +61,12 @@ internal sealed unsafe partial class SensorReportHandler : IMFSensorActivitiesRe
         try
         {
             report.GetCount(out uint n);
+            // one buffer for every camera's name: set aside inside the loop, the stack grew by 1 KB per camera until
+            // the call returned
+            char* buf = stackalloc char[512];
             for (uint i = 0; i < n; i++)
             {
                 if (report.GetActivityReport(i, out var dev) < 0 || dev == null) continue;
-                char* buf = stackalloc char[512];
                 string name = dev.GetFriendlyName(buf, 512, out uint w) >= 0 ? new string(buf, 0, (int)Math.Max(0, (int)w - 1)).TrimEnd('\0') : "";
                 string link = dev.GetSymbolicLink(buf, 512, out uint lw) >= 0 ? new string(buf, 0, (int)Math.Max(0, (int)lw - 1)).TrimEnd('\0') : "";
                 bool ir = name.Contains(" IR", StringComparison.OrdinalIgnoreCase) || name.Contains("Infrared", StringComparison.OrdinalIgnoreCase);
