@@ -130,6 +130,13 @@ release notes.
 
 ### Fixed
 
+- A download whose title had a character outside plain English (a video
+  ending in "…") failed with "It finished, but no file came out", though the
+  file was in Downloads. yt-dlp reported the file's name in the PC's old
+  codepage, so Isola looked for a garbled name. It now reports in UTF-8, and
+  if a name still doesn't match, Isola finds the file it just wrote.
+- A failed or canceled download in the Downloads list only lit up, and only
+  showed its remove button, while the pointer was on its Try again button.
 - Hover labels on the island's buttons (a notice's buttons, the timer's, the
   call's mute) were set but never drawn. They show now, after the usual
   400 ms warm-up.

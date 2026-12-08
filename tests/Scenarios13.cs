@@ -197,6 +197,35 @@ public static partial class Scenarios
         if (!ok()) throw new Exception("timed out waiting: " + what);
     }
 
+    [Scenario("a failed download's row lights up and shows its remove button wherever the pointer is on it, not only over its Try again button")]
+    public static void FailedDownloadRowHovers()
+    {
+        var (isl, host, clock) = NewIsland(new Config { Downloads = true, Shelf = true });
+        var (dl, started, home, cfg) = JobsWorld(clock);
+        try
+        {
+            isl.Cfg.Downloads = true;
+            var job = dl.Download("https://www.youtube.com/watch?v=aaaaaaaaaaa", audio: false);
+            Until(() => started.Count == 1, "yt-dlp started");
+            started[0].Say("ERROR: [youtube] aaaaaaaaaaa: Private video");
+            started[0].End(1);
+            Until(() => job.State == "failed", "failed");
+            isl.Svc.Downloads = dl; isl.Svc.Shelf = new ShelfStore(Path.Combine(home, "shelf.json"));
+            isl.ShowDownloads();
+            using var off = new Offscreen(1000, 700);
+            void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            Step(0.8);
+            var row = isl.Ux.Find("job:" + job.Id);
+            True(row != null, "the row is there");
+            // on its title, well left of the button
+            float x = row.Box.X + 60, y = row.Box.CY;
+            isl.MouseMove(x, y); Step(0.05); isl.MouseMove(x + 1, y); Step(0.4);
+            Eq("job:" + job.Id, isl.Ux.Hot, "the row is what's under the pointer");
+            True(isl.Ux.Find("job:" + job.Id + ":x") != null, "its remove button shows");
+        }
+        finally { try { Directory.Delete(home, true); } catch { } }
+    }
+
     [Scenario("a download: yt-dlp's progress becomes one bar (video, then audio, then merging), its title and file are read, and it lands where Settings says")]
     public static void DownloadProgressAndResult()
     {
@@ -213,6 +242,8 @@ public static partial class Scenarios
             Eq("--", p.Args[^2], "the link comes after --, so it's never read as an option");
             Eq("https://www.youtube.com/watch?v=jNQXAC9IVRw", p.Args[^1], "and it's the last argument");
             True(p.Args.Contains("--ignore-config") && p.Args.Contains("--no-playlist"), "no surprises from a config file or a whole playlist");
+            int enc = p.Args.ToList().IndexOf("--encoding");
+            True(enc >= 0 && p.Args[enc + 1] == "utf-8", "its lines come in UTF-8 (a title ending in an ellipsis came back garbled)");
             True(string.Join(" ", p.Args).Contains("vcodec:h264,res:1080,acodec:m4a"), "H.264 and AAC, up to 1080p by default");
             p.Say("ISOLA|title|Me at the zoo");
             p.Say("ISOLA|dl|500|1000|NA|2048|3|avc1.4d401e|none");
@@ -236,13 +267,25 @@ public static partial class Scenarios
             Eq(1.0, job.Progress, "full");
             Until(() => finished != null, "announced");
             Eq(job, finished, "the alert is for it");
+            // a title ending in "…" reported garbled (the old codepage's byte read as UTF-8): the file just written
+            // under that name is found all the same
+            var odd = dl.Download("https://www.youtube.com/watch?v=aaaaaaaaaaa", audio: false);
+            Until(() => started.Count == 2, "another run");
+            var r = started[1];
+            string real = Path.Combine(cfg.DownloadFolder, "What really happens in a factory\u2026.mp4");
+            File.WriteAllText(real, "video");
+            r.Say("ISOLA|file|" + Path.Combine(cfg.DownloadFolder, "What really happens in a factory\uFFFD.mp4"));
+            r.End(0);
+            Until(() => odd.State is "done" or "failed", "finished");
+            Eq("done", odd.State, "not \"no file came out\"");
+            Eq(real, odd.Output, "the real file");
             // audio, on the shelf
             cfg.DownloadTo = "shelf";
             var shelf = new ShelfStore(Path.Combine(home, "shelf.json"));
             dl.Shelf = shelf;
             var a = dl.Download("https://soundcloud.com/x/y", audio: true);
-            Until(() => started.Count == 2, "second run");
-            var q = started[1];
+            Until(() => started.Count == 3, "third run");
+            var q = started[2];
             True(q.Args.Contains("-x") && q.Args.Contains("mp3"), "extract audio as MP3");
             True(q.Args.Contains(dl.ShelfDir), "into the shelf's folder");
             Directory.CreateDirectory(dl.ShelfDir);
@@ -254,7 +297,7 @@ public static partial class Scenarios
             Until(() => shelf.Items.Any(i => i.Path == mp3), "kept on the shelf");
             // the history survives a restart
             var again = new Downloads(Path.Combine(home, "downloads.json"), new DownloadTools(Path.Combine(home, "download-tools"), clock));
-            True(again.Jobs.Count == 2 && again.Jobs.All(j => j.State == "done"), "history kept");
+            True(again.Jobs.Count == 3 && again.Jobs.All(j => j.State == "done"), "history kept");
         }
         finally { try { Directory.Delete(home, true); } catch { } }
     }

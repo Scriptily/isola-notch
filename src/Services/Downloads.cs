@@ -180,8 +180,12 @@ public sealed class Downloads
             Directory.CreateDirectory(dest);
             Directory.CreateDirectory(TempDir);
             job.State = "running"; Changed0();
+            var began = DateTime.Now.AddSeconds(-2);
             string output = job.Kind == "convert" ? await ConvertAsync(job, dest).ConfigureAwait(false) : await DownloadAsync(job, dest).ConfigureAwait(false);
             if (job.State == "cancelled") return;
+            // the name came back garbled after all: the file it means is the one just written with that name, its
+            // unreadable characters aside
+            if (!string.IsNullOrEmpty(output) && !File.Exists(output) && Written(output, began) is { } found) { Log.I("downloads", "found the file by its name's readable part"); output = found; }
             if (string.IsNullOrEmpty(output) || !File.Exists(output)) throw new JobFailed("It finished, but no file came out.");
             job.Output = output; job.Progress = 1; job.State = "done"; job.Stage = "Done"; job.Finished = DateTime.Now;
             if (job.ToShelf && Shelf != null) Ui.Post(() => Shelf.Add(new[] { output }));
@@ -221,6 +225,9 @@ public sealed class Downloads
         var a = new List<string>
         {
             "--ignore-config", "--no-playlist", "--newline", "--progress", "--no-colors", "--windows-filenames", "--no-mtime", "--quiet",
+            // its lines in UTF-8: yt-dlp writes them in the PC's old codepage otherwise (PYTHONIOENCODING doesn't
+            // reach its own output), and a title ending in "…" came back as "?", so the file it named wasn't there
+            "--encoding", "utf-8",
             "--ffmpeg-location", tools.PathOf("ffmpeg"),
             // YouTube's player needs a JavaScript engine: Node when it's installed (it solves
             // YouTube's challenge in about half the time), else the QuickJS Isola keeps
@@ -311,6 +318,25 @@ public sealed class Downloads
         if (job.State == "cancelled") { CleanTemp(); return null; }
         if (code != 0) throw new JobFailed(Explain(errors.LastOrDefault() ?? last ?? $"yt-dlp stopped (code {code})"));
         return output;
+    }
+
+    /// <summary>
+    /// The file in <paramref name="reported"/>'s folder written since <paramref name="since"/> whose name matches it
+    /// once both are cut down to plain ASCII (what's left of a name whose other characters were garbled); null
+    /// if there's none, or more than one.
+    /// </summary>
+    internal static string Written(string reported, DateTime since)
+    {
+        try
+        {
+            string dir = Path.GetDirectoryName(reported);
+            if (dir == null || !Directory.Exists(dir)) return null;
+            static string Plain(string n) => new string(n.Where(ch => ch is >= ' ' and < (char)127 && ch != '?').ToArray());
+            string want = Plain(Path.GetFileName(reported));
+            var hits = new DirectoryInfo(dir).GetFiles().Where(f => f.LastWriteTime >= since && Plain(f.Name) == want).ToList();
+            return hits.Count == 1 ? hits[0].FullName : null;
+        }
+        catch { return null; }
     }
 
     /// <summary>yt-dlp's errors, as a person would say them.</summary>

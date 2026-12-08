@@ -156,7 +156,10 @@ public sealed partial class DashboardPage
             c.Fill(bar, Col.White.A(0.08f * t), 1);
             c.Fill(new Box(bar.X, bar.Y, bar.W * pr, bar.H), Blue.A(t), 1);
         }
-        ux.Add(id, row, j.State == "done" && File.Exists(j.Output) ? () => Native.Win32.ShellExecute(j.Output) : null, 12);
+        // the island only hovers what answers a click: a failed row had no click, so it lit up (and showed its
+        // delete button) only while the pointer was on its Try again button. Not opening anything, it keeps the arrow
+        bool opens = j.State == "done" && File.Exists(j.Output);
+        ux.Add(id, row, opens ? () => Native.Win32.ShellExecute(j.Output) : () => { }, 12, opens ? CursorKind.Hand : CursorKind.Arrow);
     }
 
     static string Describe(DownloadJob j)
