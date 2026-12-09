@@ -8,7 +8,7 @@ changes, so 1.4 with two fixes is 1.4.2. Releases that used to end in .0 (1.4.0,
 1.11.0) were renamed without it. Each release's section below is also its
 GitHub release notes.
 
-## [Unreleased]
+## [1.12] - 2026-12-09
 
 ### Added
 
@@ -56,18 +56,11 @@ GitHub release notes.
 
 ### Fixed
 
-- Dragging on the custom glow color wheel, its brightness, the island's size or
-  the glow's strength no longer lags or spins up the fans. Every mouse move
-  applied all of Isola's settings and saved the encrypted settings file, up to
-  hundreds of times a second, so the faster the drag, the worse it got. The
-  island now shows the new value once per frame while you drag, and the
-  setting is saved once, when you let go.
-- The color code box under the wheel follows the wheel again. After you typed
-  a code, the box kept it while you dragged the wheel to another color. Now a
-  drag on the wheel or its brightness takes you out of the box and shows the
-  new code. Esc in the box now just leaves the box (a second Esc closes the
-  wheel); it used to close the whole wheel.
-
+- Dragging the island's size or glow strength slider in Settings no longer
+  lags or spins up the fans. Every mouse move applied all of Isola's settings
+  and saved the encrypted settings file, up to hundreds of times a second, so
+  the faster the drag, the worse it got. The island now follows the slider
+  once per frame, and the setting is saved once, when you let go.
 - The tray icon is sharp on a scaled screen. Isola loaded it at 16 px and
   Windows stretched it (to 28 px on a screen at 175%); it now loads the size
   the screen's scale needs and swaps it when the scale changes.
