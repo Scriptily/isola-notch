@@ -19,6 +19,10 @@ GitHub release notes.
 
 ### Changed
 
+- A new icon: a lowercase i in Isola's teal-to-violet gradient, cut with a
+  slanted top and a square dot, on a dark tile with a soft glow behind it. The
+  old one looked too much like another app's. In the tray and at other small
+  sizes the letter is drawn heavier so it stays readable.
 - Version numbers drop the trailing ".0": this release is 1.12, and one with
   three fixes after it would be 1.12.3. Older releases were renamed to match
   (1.11.0 is now 1.11), and Isola shows its version the same way.

@@ -1,5 +1,5 @@
 """Draws the Microsoft Store package's tile and logo images from assets/island.png
-into store/assets/, at the sizes and scales the Store and Windows look for.
+(and the exact small sizes from assets/island.ico) into store/assets/, at the sizes and scales the Store and Windows look for.
 
   python store/make_tiles.py
 """
@@ -9,6 +9,17 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "store" / "assets"
 icon = Image.open(ROOT / "assets" / "island.png").convert("RGBA")
+ICO = ROOT / "assets" / "island.ico"
+
+
+def exact(size):
+    """The .ico's own image at this size when it has one: small sizes are drawn for themselves there (a heavier
+    mark, no fine details), which scaling the big picture down would lose."""
+    if ICO.exists():
+        ico = Image.open(ICO)
+        if (size, size) in ico.info.get("sizes", ()):
+            return ico.ico.getimage((size, size)).convert("RGBA")
+    return square(size)
 
 
 def square(size, pad=0.0):
@@ -40,6 +51,6 @@ wide(310, 150).save(OUT / "Wide310x150Logo.png")
 square(50).save(OUT / "StoreLogo.png")
 # the taskbar and Start list use these exact sizes, without a plate behind them
 for t in (16, 24, 32, 48, 256):
-    square(t).save(OUT / f"Square44x44Logo.targetsize-{t}.png")
-    square(t).save(OUT / f"Square44x44Logo.targetsize-{t}_altform-unplated.png")
+    exact(t).save(OUT / f"Square44x44Logo.targetsize-{t}.png")
+    exact(t).save(OUT / f"Square44x44Logo.targetsize-{t}_altform-unplated.png")
 print("tiles written to", OUT)
