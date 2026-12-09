@@ -50,7 +50,7 @@ public sealed class DownloadTools
     string StateFile => Path.Combine(Dir, "versions.json");
     Dictionary<string, Installed> installed = new();
     public Func<bool> Enabled = () => true;
-    /// <summary>Settings -> About & Logs -> Update automatically: the daily look for new versions follows it, as Isola's own does.</summary>
+    /// <summary>Settings -> About -> Update automatically: the daily look for new versions follows it, as Isola's own does.</summary>
     public Func<bool> AutoUpdate = () => true;
     /// <summary>A download or conversion is running (a tool in use can't be replaced).</summary>
     public Func<bool> InUse = () => false;

@@ -341,8 +341,7 @@ use: "fps", "keybind", "startup" or "screenshot", typos too. The results are
 the settings themselves, so you can change one without leaving the search. Related choices
 share a row: what the strip shows is a set of chips, each sound picker starts
 with Off, and each shortcut sits with the feature it opens. Click the version
-number in About & Logs to see what
-changed in each release. Every option is listed with its default in
+number in About to see what changed in each release. Every option is listed with its default in
 [`isola.config.example.json`](isola.config.example.json).
 
 Isola steps aside for fullscreen videos and games on its screen, and can slide
@@ -554,7 +553,7 @@ displays, clocks, Bluetooth and Home Assistant; see
 Isola is free and always will be. If it's become part of your day and you'd
 like to say thanks, you can
 [sponsor its development on GitHub](https://github.com/sponsors/Scriptily?frequency=one-time&sponsor=Scriptily),
-once or monthly. It also has a link in Settings -> About & Logs.
+once or monthly. It also has a link in Settings -> About.
 
 ## License
 

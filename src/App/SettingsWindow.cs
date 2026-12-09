@@ -67,7 +67,7 @@ public sealed unsafe partial class SettingsWindow
     internal static readonly (string name, char glyph)[] Sections =
     {
         ("Appearance", ''), ("Behavior", ''), ("Live Activities", ''), ("Games", ''), ("Notifications", Glyph.Bell), ("Sounds", ''),
-        ("Widgets", ''), ("Capture", ''), ("Downloads", Glyph.Download), ("Search & Keys", Glyph.Keyboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About & Logs", ''), ("Feedback", Glyph.Message),
+        ("Widgets", ''), ("Capture", ''), ("Downloads", Glyph.Download), ("Search & Keys", Glyph.Keyboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About", ''), ("Feedback", Glyph.Message),
     };
 
     public SettingsWindow(App a, Hub s, Func<Config> cfg, Action<Config> onApply)
@@ -184,7 +184,7 @@ public sealed unsafe partial class SettingsWindow
         // the tab chosen from outside (the island, search) is scrolled into view in a short sidebar
         if (sideBox.H > 0) sideTarget = Math.Clamp(sideTarget, i * 40f + 48 - sideBox.H, i * 40f);
         section = i; scrollTarget = 0; focusField = null; helpOpen = null; choiceOpen = null; notesOpen = false; dirty = true;
-        if (name == "About & Logs" && Environment.GetEnvironmentVariable("ISOLA_SETTINGS_NOTES") == "1") OpenNotes();   // testing: a screenshot of it
+        if (name == "About" && Environment.GetEnvironmentVariable("ISOLA_SETTINGS_NOTES") == "1") OpenNotes();   // testing: a screenshot of it
         // testing: open scrolled down, for a screenshot without touching the wheel
         if (float.TryParse(Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SCROLL"), out float sy)) scrollTarget = sy;
         helpOpen = Environment.GetEnvironmentVariable("ISOLA_SETTINGS_HELP") is { Length: > 0 } hk ? hk : helpOpen;
@@ -497,7 +497,7 @@ public sealed unsafe partial class SettingsWindow
         c.FadeScroll(new Box(220, 0, W - 220, H), scrollY, contentH - H, 28);
         float y = 24 - scrollY;
         // under the release notes the page, its title too, goes out of focus (its controls can't be reached then)
-        float nt = Sections[section].name == "About & Logs" ? ux.AnimFrom("notes:in", 0, notesOpen ? 1 : 0, SpringSpec.Content) : 0;
+        float nt = Sections[section].name == "About" ? ux.AnimFrom("notes:in", 0, notesOpen ? 1 : 0, SpringSpec.Content) : 0;
         if (Searching && index == null) BuildIndex(area.W);
         string title = Searching ? "Search" : Sections[section].name; float ty = y;
         c.Blurred(7 * nt, () => c.Text(title, new Box(area.X, ty, area.W, 36), 26, Col.White, FontWeight.SemiBold));
@@ -518,7 +518,7 @@ public sealed unsafe partial class SettingsWindow
             case "Search & Keys": Keys(L); break;
             case "Home Assistant": HomeAssistantSection(L); break;
             case "Spotify": SpotifySection(L); break;
-            case "About & Logs":
+            case "About":
                 // open, the page behind is recorded once and only blurred again each frame: it was drawn and
                 // recorded anew for every frame of a scroll (7 ms of a 8 ms frame at 120 Hz), so it stuttered
                 if (notesOpen && nt > 0.99f && W == backdropW && H == backdropH && notesBackdrop != null) { canvas.BlurredRecording(notesBackdrop, 7); L.Y = backdropEndY; }
@@ -543,7 +543,7 @@ public sealed unsafe partial class SettingsWindow
         if (Math.Abs(measured - contentH) > 0.5f) dirty = true;
         contentH = measured;
         c.Unfade();
-        if (Sections[section].name == "About & Logs") NotesPopover(W, H);
+        if (Sections[section].name == "About") NotesPopover(W, H);
         ChoiceMenu(W, H);
         HelpPopover(W, H);
         TooltipLayer(W, H);
@@ -1594,7 +1594,7 @@ public sealed unsafe partial class SettingsWindow
         if (tools != null)
         {
             string sub = tools.Busy ? tools.Status : tools.Ready ? $"{tools.Summary()} · {tools.Bytes / 1_000_000} MB · checked daily" : "Not installed yet: they're fetched (about 130 MB) the first time you download";
-            // installed, they're kept up to date with Isola (About & Logs -> Check for updates); the button is for getting them
+            // installed, they're kept up to date with Isola (About -> Check for updates); the button is for getting them
             if (tools.Ready && !tools.Busy) Unlisted(() => LabeledRow(L, "dltools", "yt-dlp, FFmpeg and QuickJS", sub, 20, 52, ToolsHelp));
             else Button(L, "dltools", "yt-dlp, FFmpeg and QuickJS", sub, "Get them now", () => { _ = tools.CheckAsync(true); dirty = true; }, tools.Busy,
                 ToolsHelp);
@@ -1910,7 +1910,7 @@ public sealed unsafe partial class SettingsWindow
             case "Search & Keys": Keys(L); break;
             case "Home Assistant": HomeAssistantSection(L); break;
             case "Spotify": SpotifySection(L); break;
-            case "About & Logs": About(L); break;
+            case "About": About(L); break;
             case "Feedback": FeedbackSection(L); break;
         }
     }
@@ -1933,7 +1933,7 @@ public sealed unsafe partial class SettingsWindow
             L.Note($"Nothing matches \"{searchBox.Text.Trim()}\". Try a word like sound, game, shortcut or notifications.");
             return;
         }
-        // a page named like the search, to go to (Feedback, About & Logs): what's on it may not be settings
+        // a page named like the search, to go to (Feedback, About): what's on it may not be settings
         if (pages.Count > 0)
         {
             L.Header(pages.Count == 1 ? "Page" : "Pages");
@@ -1963,9 +1963,16 @@ public sealed unsafe partial class SettingsWindow
         }
     }
 
-    /// <summary>The sections whose name the search matches, best first (two at most).</summary>
+    /// <summary>What's on a page besides settings, so the search can find the page by it.</summary>
+    static readonly Dictionary<string, string> PageWords = new()
+    {
+        ["About"] = "log logs version updates sponsor credits data folder",
+        ["Feedback"] = "report bug feature request",
+    };
+
+    /// <summary>The sections whose name (or what's on them) the search matches, best first (two at most).</summary>
     internal static List<int> SearchPages(string query) =>
-        SettingsSearch.Rank(query, Sections.Select((s, i) => new SettingsSearch.Item(s.name, "", "", "", i)).ToList())
+        SettingsSearch.Rank(query, Sections.Select((s, i) => new SettingsSearch.Item(s.name, PageWords.GetValueOrDefault(s.name, ""), "", "", i)).ToList())
             .Take(2).Select(h => (int)h.Tag).ToList();
 
     void PageLink(Layout L, int i)

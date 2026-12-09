@@ -15,9 +15,20 @@ release notes.
   log" switch. A report about a glitch is only useful with what the island
   decided along the way, and the switch was usually off when it mattered. The
   log stays on your PC unless you attach it to a report.
+- The settings search lists only what you can set. Links (Support Isola),
+  versions (FFmpeg), folders and files to open, previews, the Home Assistant
+  list's filter and the Feedback form no longer show up as results. When the
+  search names a page, such as "feedback" or "logs", that page shows up as a
+  link at the top, and Enter opens it.
+- The "About & Logs" page in Settings is now just "About". The log file is
+  still at its foot.
 
 ### Fixed
 
+- Settings checks whether feedback is open every time it opens. A pause or
+  resume made while Settings was closed only showed after Isola restarted,
+  and the Feedback page showed the form for a moment before the paused notice
+  replaced it. While the answer is on its way, the page shows a spinner.
 - Pausing a song on Now Playing shrank the island by the visualizer's room
   under the lyrics while the lyrics stayed where they were, and playing grew
   it back, so it bounced on every pause. The room now stays while paused (it

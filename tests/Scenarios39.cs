@@ -62,7 +62,7 @@ public static partial class Scenarios
         False(fb.Contains("fblogs") || fb.Contains("fbkind") || fb.Contains("fbid"), "nor the Feedback form");
         Eq("Feedback", SettingsWindow.Sections[SettingsWindow.SearchPages("feedback")[0]].name, "\"feedback\" offers its page");
         Eq("Feedback", SettingsWindow.Sections[SettingsWindow.SearchPages("bug")[0]].name, "as does \"bug\"");
-        True(SettingsWindow.SearchPages("logs").Select(i => SettingsWindow.Sections[i].name).Contains("About & Logs"), "\"logs\" offers About & Logs, where the log is");
+        True(SettingsWindow.SearchPages("logs").Select(i => SettingsWindow.Sections[i].name).Contains("About"), "\"logs\" offers About, where the log is");
         Hits("feedback"); rig.Shot("search-feedback");
         True(rig.Has("page:" + Array.FindIndex(SettingsWindow.Sections, s => s.name == "Feedback")), "the page is a link in the results");
     }
