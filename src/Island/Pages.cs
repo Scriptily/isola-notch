@@ -301,7 +301,7 @@ public sealed class HelloPage : Page
         // "hello" written in, left to right, in the aurora colors; the reveal
         // edge is soft so it reads as ink going down rather than a wipe.
         float reveal = (float)Ease.InOutSine(Ease.Range(el, 0.35, 1.9));
-        var pal = Island.PaletteFor(isl.Cfg.GlowColors == "auto" ? "aurora" : isl.Cfg.GlowColors);
+        var pal = Island.PaletteFor(isl.Cfg.GlowColors == "auto" ? "aurora" : isl.Cfg.GlowColors, isl.Cfg.GlowCustom);
         var tb = new Box(a.X + 78, a.Y + 1, a.W - 98, a.H - 2);
         var (tw, _) = c.Measure("hello", 30, FontWeight.Normal, 1000, false, "Segoe Script");
         float x0 = tb.X + (tb.W - tw) / 2;

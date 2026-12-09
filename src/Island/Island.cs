@@ -178,6 +178,8 @@ public sealed partial class Island : ITouchTarget
     {
         Cfg = c;
         styleT.To(c.Style == "notch" ? 1 : 0);
+        // the glow's colors are the setting's: picked again at once, not at the next song or notice
+        UpdateGlowColors();
         Ux.ReduceMotion = c.ReduceMotion;
         ScheduleAutoHide();
         Retarget();
@@ -867,7 +869,7 @@ public sealed partial class Island : ITouchTarget
         // hiding (or off), the glow keeps its colors while it fades with the island: re-picked as it slid away,
         // the song's colors turned to the theme's mid-slide. They're picked again when it comes back.
         if (Mode is Mode.Hidden or Mode.Off) return;
-        Color4[] t = PaletteFor(Cfg.GlowColors);
+        Color4[] t = PaletteFor(Cfg.GlowColors, Cfg.GlowCustom);
         var m = Svc?.Media?.Current;
         // paused still counts: the cover is still what the island is about until
         // the media ends or closes (opened on Now Playing, an ended song is still
@@ -913,8 +915,9 @@ public sealed partial class Island : ITouchTarget
     /// <summary>The color the first glow blob is heading to (tests read it).</summary>
     internal Color4 GlowTarget0 => glowTarget[0];
 
-    public static Color4[] PaletteFor(string name) => name switch
+    public static Color4[] PaletteFor(string name, IList<string> custom = null) => name switch
     {
+        "custom" when custom is { Count: >= 3 } => custom.Take(3).Select(h => ColorText.TryParse(h, out var c) ? c : Col.Hex(0x8b5cf6)).ToArray(),
         "sunset" => new[] { Col.Hex(0xff8a3d), Col.Hex(0xff3d77), Col.Hex(0xa23dff) },
         "ocean" => new[] { Col.Hex(0x00c2ff), Col.Hex(0x0066ff), Col.Hex(0x00ffc6) },
         "mono" => new[] { Col.Hex(0x9aa4b2), Col.Hex(0xe6e9ef), Col.Hex(0x9aa4b2) },

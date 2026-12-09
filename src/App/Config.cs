@@ -18,7 +18,9 @@ public sealed class Config
     public bool EyesFollowCursor { get; set; } = true;
     public bool Glow { get; set; } = true;                 // colorful rim along the island's lower edge
     public double GlowIntensity { get; set; } = 0.75;
-    public string GlowColors { get; set; } = "auto";       // "auto" (album art), "aurora", "sunset", "ocean", "mono"
+    public string GlowColors { get; set; } = "auto";       // "auto" (album art), "aurora", "sunset", "ocean", "mono", "custom"
+    public List<string> GlowCustom { get; set; } = new(DefaultGlowCustom);   // "custom": its three colors, left to right
+    internal static readonly string[] DefaultGlowCustom = { "#14D4C4", "#2F6BFF", "#8B5CF6" };
     public bool GlowDrift { get; set; } = true;            // the colors drift slowly left and right
     public double Scale { get; set; } = 1.0;               // whole island, on top of Windows' display scaling
     public bool ReduceMotion { get; set; } = false;        // springs become short cross-fades
@@ -248,6 +250,9 @@ public sealed class Config
         IdleFace = IdleFace is "clock" or "none" ? IdleFace : "eyes";
         SoundsWhilePlaying = SoundsWhilePlaying is "quiet" or "mute" ? SoundsWhilePlaying : "full";
         GlowIntensity = Math.Clamp(double.IsFinite(GlowIntensity) ? GlowIntensity : 0.75, 0, 1);
+        // always three colors, written the one way; one that can't be read (a hand-edited file) is the default's
+        var custom = GlowCustom ?? new();
+        GlowCustom = Enumerable.Range(0, 3).Select(i => i < custom.Count && Isola.Render.ColorText.TryParse(custom[i], out var c) ? Isola.Render.ColorText.Hex(c) : DefaultGlowCustom[i]).ToList();
         Scale = Math.Clamp(double.IsFinite(Scale) ? Scale : 1, 0.7, 1.6);
         AutoHideMinutes = Math.Clamp(double.IsFinite(AutoHideMinutes) ? AutoHideMinutes : 2, 0, 120);
         HoverDelayMs = Math.Clamp(HoverDelayMs, 0, 2000);

@@ -9,6 +9,13 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Custom glow colors. Choose Custom under Glow colors, then click any of the
+  three circles below it to open a color wheel. Drag on the wheel for the hue
+  and saturation, use the slider for brightness, or type a code such as
+  `#8B5CF6` or `rgb(139, 92, 246)`. The glow changes while you drag.
+
 ### Changed
 
 - The log is always the detailed one, and Settings no longer has a "Verbose
@@ -40,6 +47,8 @@ release notes.
 
 ### Fixed
 
+- Changing Glow colors now changes the glow right away. Before, the new colors
+  waited for the next song, notification or mode change.
 - Turning an air conditioner on from the island showed a mode it wasn't in
   (the first in its list, "dry" for one) until Home Assistant caught up a
   second later. It now shows the mode it last ran in, from what Isola has seen

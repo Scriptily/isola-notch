@@ -121,6 +121,8 @@ public sealed unsafe partial class SettingsWindow
     internal void TypeSearchForTest(string q) { searchBox.Set(q); scrollTarget = 0; dirty = true; }
     internal void DrawForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, float w, float h) { canvas.Begin(ctx); DrawPage(w, h); }
     internal Config WorkForTest => work;
+    internal void ScrollForTest(float y) { scrollTarget = y; dirty = true; }
+    internal int ColorOpenForTest => colorOpen;
     internal void SetFieldForTest(string id, string text) { if (fields.TryGetValue(id, out var tb)) tb.Set(text); dirty = true; }
     /// <summary>The ids of the settings the search found, best first.</summary>
     internal List<string> HitsForTest => lastHits.Select(h => ((SettingEntry)h.Tag).Id).ToList();
@@ -183,7 +185,7 @@ public sealed unsafe partial class SettingsWindow
         if (i < 0) return;
         // the tab chosen from outside (the island, search) is scrolled into view in a short sidebar
         if (sideBox.H > 0) sideTarget = Math.Clamp(sideTarget, i * 40f + 48 - sideBox.H, i * 40f);
-        section = i; scrollTarget = 0; focusField = null; helpOpen = null; choiceOpen = null; notesOpen = false; dirty = true;
+        section = i; scrollTarget = 0; focusField = null; helpOpen = null; choiceOpen = null; colorOpen = -1; notesOpen = false; dirty = true;
         if (name == "About" && Environment.GetEnvironmentVariable("ISOLA_SETTINGS_NOTES") == "1") OpenNotes();   // testing: a screenshot of it
         // testing: open scrolled down, for a screenshot without touching the wheel
         if (float.TryParse(Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SCROLL"), out float sy)) scrollTarget = sy;
@@ -315,7 +317,7 @@ public sealed unsafe partial class SettingsWindow
                 {
                     Win32.GetClientRect(hwnd, out var rc);
                     // precision touchpads send small deltas; mouse wheels 120 per notch
-                    choiceOpen = null;   // an open list stays with its row, so scrolling closes it
+                    choiceOpen = null; colorOpen = -1;   // an open list stays with its row, so scrolling closes it
                     scrollTarget = Math.Clamp(scrollTarget - Win32.HiWord(w) / 120f * 110, 0, Math.Max(0, contentH - (rc.Height / scale - GlassCaption.H)));
                 }
                 dirty = true; return 0;
@@ -325,8 +327,9 @@ public sealed unsafe partial class SettingsWindow
                 if (focusField != null && fields.TryGetValue(focusField, out var tb)) { tb.Key((int)w, Win32.GetKeyState(0x11) < 0, Win32.GetKeyState(0x10) < 0, Ui.Clock.Now); dirty = true; return 0; }
                 if (w == 0x1B)
                 {
-                    switch (EscapeCloses(helpOpen != null, choiceOpen != null, notesOpen))
+                    switch (EscapeCloses(helpOpen != null, choiceOpen != null, notesOpen, colorOpen >= 0))
                     {
+                        case "color": colorOpen = -1; focusField = null; break;
                         case "help": helpOpen = null; break;
                         case "choice": choiceOpen = null; break;
                         case "notes": notesOpen = false; break;
@@ -546,6 +549,7 @@ public sealed unsafe partial class SettingsWindow
         c.Unfade();
         if (Sections[section].name == "About") NotesPopover(W, H);
         ChoiceMenu(W, H);
+        ColorPopover(W, H);
         HelpPopover(W, H);
         TooltipLayer(W, H);
         ux.EndFrame();
@@ -730,6 +734,165 @@ public sealed unsafe partial class SettingsWindow
         canvas.Text(helpBody, new Box(card.X + pad, card.Y + pad + 26, cw - 2 * pad, bodyH + 2), 12, Col.White.A(0.78f * appear), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
     }
 
+    // ---- the glow's own colors: three circles, each opening a color wheel ----
+    int colorOpen = -1, colorShown = -1, colorFor = -1;   // the circle whose wheel is open (or closing), and whose color the wheel holds
+    Box colorAnchor;
+    float colH, colS, colV = 1;   // the color on the wheel: hue, saturation, brightness
+    Vortice.Direct2D1.ID2D1Bitmap1 wheelBmp; int wheelGen = -1, wheelPx;
+    bool hexQuiet;   // the code box written by the wheel, not typed: read back, it would round the hue away (black has none)
+    internal const float WheelD = 184;
+
+    void GlowSwatches(Layout L)
+    {
+        var b = LabeledRow(L, "glowcustom", "Custom colors", "Click a color to change it. They run along the glow from left to right", 3 * 40 + 8, 52);
+        for (int i = 0; i < 3; i++)
+        {
+            ColorText.TryParse(work.GlowCustom[i], out var col);
+            float cx = b.Right - 20 - 14 - (2 - i) * 40, cy = b.CY;
+            var hit = Box.Centered(cx, cy, 36, 36);
+            string zid = "glowsw:" + i; int k = i;
+            if (Shown(hit))
+                ux.Add(zid, hit, () => { colorOpen = colorOpen == k ? -1 : k; colorAnchor = hit; helpOpen = null; choiceOpen = null; dirty = true; }, 18).Tooltip = colorOpen == k ? null : "Change this color";
+            float hv = ux.HoverT(zid), pr = ux.PressT(zid);
+            bool open = colorOpen == k;
+            float r = 13 * (1 - 0.03f * pr) + 1.5f * hv;
+            // a ring around it, brighter while its wheel is open
+            canvas.Ring(cx, cy, r + 3, Col.White.A(open ? 0.9f : 0.18f + 0.3f * hv), open ? 2 : 1.5f);
+            canvas.Circle(cx, cy, r, col);
+        }
+    }
+
+    /// <summary>The wheel, built once at the screen's density: hue around it, saturation out from the middle.</summary>
+    Vortice.Direct2D1.ID2D1Bitmap1 Wheel()
+    {
+        int px = (int)Math.Ceiling(WheelD * Math.Max(1, scale));
+        if (wheelBmp != null && wheelGen == Gfx.Generation && wheelPx == px) return wheelBmp;
+        wheelBmp?.Dispose();
+        var data = new byte[px * px * 4];
+        float rad = px / 2f;
+        for (int y = 0; y < px; y++)
+            for (int x = 0; x < px; x++)
+            {
+                float dx = x + 0.5f - rad, dy = y + 0.5f - rad, d = MathF.Sqrt(dx * dx + dy * dy);
+                float a = Math.Clamp(rad - d, 0, 1);   // a soft pixel at the rim
+                if (a <= 0) continue;
+                float h = MathF.Atan2(dy, dx) / (2 * MathF.PI);
+                var c = ColorText.FromHsv(h, Math.Min(1, d / rad), 1);
+                int o = (y * px + x) * 4;
+                data[o] = (byte)(c.B * 255 * a); data[o + 1] = (byte)(c.G * 255 * a); data[o + 2] = (byte)(c.R * 255 * a); data[o + 3] = (byte)(a * 255);
+            }
+        wheelBmp = Canvas.FromBgra(canvas.C, data, px, px); wheelGen = Gfx.Generation; wheelPx = px;
+        return wheelBmp;
+    }
+
+    /// <summary>The wheel's color, put in its circle; live while dragging (the island's glow follows), saved when let go.</summary>
+    void SetWheelColor(bool final)
+    {
+        if (colorFor < 0) return;
+        string hex = ColorText.Hex(ColorText.FromHsv(colH, colS, colV));
+        work.GlowCustom[colorFor] = hex;
+        if (fields.TryGetValue("glowhex", out var tb) && focusField != "glowhex") { hexQuiet = true; tb.Set(hex); hexQuiet = false; }
+        if (final) Changed(); else { dirty = true; apply(work.Clone()); }
+    }
+
+    /// <summary>
+    /// A circle's color wheel, as a popover under it (above when there's no room), like the "?" notes and the
+    /// dropdowns: hue round the wheel and saturation out from its middle, a brightness slider, and the code to read
+    /// or type (#8B5CF6, rgb(139, 92, 246) and the like). A click away or Esc closes it.
+    /// </summary>
+    void ColorPopover(float W, float H)
+    {
+        if (colorOpen >= 0) colorShown = colorOpen;
+        if (colorShown < 0) return;
+        bool closing = colorOpen < 0;
+        if (!closing && colorFor != colorOpen)
+        {
+            // opened (or moved to another circle): the wheel starts at that circle's color
+            colorFor = colorOpen;
+            ColorText.TryParse(work.GlowCustom[colorFor], out var start);
+            (colH, colS, colV) = ColorText.ToHsv(start);
+            hexQuiet = true; Field("glowhex", ColorText.Hex(start)).Set(ColorText.Hex(start)); hexQuiet = false;
+        }
+        if (!closing) ux.Add("color:away", new Box(0, 0, W, H), () => { colorOpen = -1; if (focusField == "glowhex") focusField = null; dirty = true; }, 0, CursorKind.Arrow);
+        const float cw = 248, pad = 16, R = 14;
+        float ch = pad + 22 + 12 + WheelD + 18 + 12 + 16 + 34 + pad;
+        float x = Math.Clamp(colorAnchor.CX - cw / 2, 230, W - cw - 16);
+        float y = colorAnchor.Bottom + 8;
+        if (y + ch > H - 12) y = Math.Max(8, colorAnchor.Y - 8 - ch);
+        float appear = ux.AnimFrom("color:in:" + colorShown, 0, closing ? 0 : 1, closing ? SpringSpec.Snappy : SpringSpec.Content);
+        if (closing && appear < 0.02f) { ux.Forget("color:in:" + colorShown); colorShown = -1; colorFor = -1; return; }
+        var card = new Box(x, y, cw, ch).Scale(0.97f + 0.03f * appear);   // in from 97%
+        canvas.Push(null, appear);
+        canvas.DropShadow(18, Col.Black.A(0.45f), 8, () => canvas.Fill(card, Col.Black, R));
+        canvas.Fill(card, Col.Hex(0x34343c, 0.99f), R);   // a step lighter than the cards: it floats above them
+        canvas.Stroke(card, Col.White.A(0.1f), R, 1);
+        if (!closing) ux.Add("color:card", card, () => { }, R, CursorKind.Arrow);
+        var cur = ColorText.FromHsv(colH, colS, colV);
+        canvas.Text($"Color {colorShown + 1} of 3", new Box(card.X + pad, card.Y + pad, cw - 2 * pad - 40, 22), 13.5f, Col.White, FontWeight.SemiBold);
+        canvas.Circle(card.Right - pad - 11, card.Y + pad + 11, 11, cur);
+        canvas.Ring(card.Right - pad - 11, card.Y + pad + 11, 11, Col.White.A(0.2f), 1);
+
+        // the wheel, dimmed by the brightness, and its knob
+        var wb = new Box(card.X + (cw - WheelD) / 2, card.Y + pad + 22 + 12, WheelD, WheelD);
+        canvas.Image(Wheel(), wb);
+        if (colV < 0.999f) canvas.Circle(wb.CX, wb.CY, WheelD / 2, Col.Black.A(1 - colV));
+        float ka = colH * 2 * MathF.PI, kr = colS * WheelD / 2;
+        float kx = wb.CX + MathF.Cos(ka) * kr, ky = wb.CY + MathF.Sin(ka) * kr;
+        canvas.DropShadow(4, Col.Black.A(0.4f), 1, () => canvas.Circle(kx, ky, 9, Col.Black));
+        canvas.Circle(kx, ky, 9, Col.White);
+        canvas.Circle(kx, ky, 7, cur);
+        if (!closing)
+        {
+            // held and moved anywhere on it (or off its edge: the knob stays on the rim)
+            var wz = ux.Add("color:wheel", wb, null, WheelD / 2, CursorKind.Hand);
+            wz.Drag = (px, py, fin) =>
+            {
+                float dx = px - wb.CX, dy = py - wb.CY;
+                colH = (MathF.Atan2(dy, dx) / (2 * MathF.PI) + 1) % 1;
+                colS = Math.Min(1, MathF.Sqrt(dx * dx + dy * dy) / (WheelD / 2));
+                SetWheelColor(fin);
+            };
+        }
+
+        // brightness: black to the color at its fullest
+        var track = new Box(card.X + pad, wb.Bottom + 18, cw - 2 * pad, 12);
+        using (var br = canvas.Linear(new System.Numerics.Vector2(track.X, 0), new System.Numerics.Vector2(track.Right, 0), (0, Col.Black), (1, ColorText.FromHsv(colH, colS, 1))))
+            canvas.Fill(track, br, 6);
+        canvas.Stroke(track, Col.White.A(0.12f), 6, 1);
+        float vx = track.X + 6 + colV * (track.W - 12);
+        canvas.Circle(vx, track.CY, 9, Col.White);
+        canvas.Circle(vx, track.CY, 7, cur);
+        if (!closing)
+        {
+            var vz = ux.Add("color:value", track.Inset(-6, -10), null, 10, CursorKind.Hand);
+            vz.Drag = (px, py, fin) => { colV = Math.Clamp((px - track.X - 6) / (track.W - 12), 0, 1); SetWheelColor(fin); };
+        }
+
+        // its code, to read or type
+        var hb = new Box(card.X + pad, track.Bottom + 16, cw - 2 * pad, 34);
+        var tb = Field("glowhex", ColorText.Hex(cur));
+        bool focused = focusField == "glowhex";
+        tb.MaxLength = 24;
+        tb.Changed = () =>
+        {
+            // as it's typed: a color it can read is used at once (Postel: "8b5cf6", "#abc", "rgb(1, 2, 3)")
+            if (!hexQuiet && colorFor >= 0 && ColorText.TryParse(tb.Text, out var typed))
+            {
+                (colH, colS, colV) = ColorText.ToHsv(typed);
+                work.GlowCustom[colorFor] = ColorText.Hex(typed);
+                apply(work.Clone());
+            }
+            dirty = true;
+        };
+        tb.Submit = () => { focusField = null; tb.Set(work.GlowCustom[Math.Max(0, colorFor)]); Changed(); };
+        tb.Escape = () => { focusField = null; colorOpen = -1; dirty = true; };
+        canvas.Fill(hb, Col.Black.A(focused ? 0.42f : 0.28f), 8);   // the card's 14 less its 16 inset, kept a little round
+        canvas.Stroke(hb, focused ? Col.Hex(0x0a84ff) : Col.White.A(0.12f), 8, focused ? 1.5f : 1);
+        tb.Draw(canvas, hb.Inset(12, 0), 13, focused, Ui.Clock.Now, Col.Hex(0x0a84ff));
+        if (!closing) FieldZone("glowhex", tb, hb, 8);
+        canvas.Pop();
+    }
+
     /// <summary>
     /// Rows that only apply when another setting allows them: drawn dimmed and not answering while they don't
     /// (fading between the two), so what has no effect doesn't look like it does. Use: using (When("id", on)) { rows }
@@ -775,7 +938,7 @@ public sealed unsafe partial class SettingsWindow
     /// </summary>
     bool escToClose;
 
-    internal static string EscapeCloses(bool help, bool choice, bool notes) => help ? "help" : choice ? "choice" : notes ? "notes" : "window";
+    internal static string EscapeCloses(bool help, bool choice, bool notes, bool color = false) => color ? "color" : help ? "help" : choice ? "choice" : notes ? "notes" : "window";
 
     string choiceOpen; Box choiceAnchor; List<(string label, string value, bool ok, string why)> choiceItems = new(); string choiceValue; Action<string> choicePick;
 
@@ -955,7 +1118,10 @@ public sealed unsafe partial class SettingsWindow
         Slider(L, "glow", "Colorful rim", "A soft gradient along the island's edge", work.Glow ? work.GlowIntensity : 0, 0, 1, v => v <= 0.001 ? "Off" : $"{v * 100:0}%",
             v => { work.Glow = v > 0.001; if (work.Glow) work.GlowIntensity = v; }, 0.05);
         using (When("glow2", work.Glow))
-            Seg(L, "glowc", "Glow colors", "Auto follows the album art of what's playing", new[] { "Auto", "Aurora", "Sunset", "Ocean", "Mono" }, new[] { "auto", "aurora", "sunset", "ocean", "mono" }, work.GlowColors, v => work.GlowColors = v);
+            Seg(L, "glowc", "Glow colors", "Auto follows the album art of what's playing", new[] { "Auto", "Aurora", "Sunset", "Ocean", "Mono", "Custom" }, new[] { "auto", "aurora", "sunset", "ocean", "mono", "custom" }, work.GlowColors, v => work.GlowColors = v);
+        // the three colors of Custom, each a circle that opens a color wheel; set while another choice is on, they wait
+        using (When("glow4", work.Glow && work.GlowColors == "custom"))
+            GlowSwatches(L);
         using (When("glow3", work.Glow))
             Toggle(L, "glowdrift", "Glow drift", "Colors wander slowly along the edge; off, they hold still", work.GlowDrift, v => work.GlowDrift = v);
         L.Header("Motion");

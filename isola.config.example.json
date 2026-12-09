@@ -5,6 +5,11 @@
   "Glow": true,
   "GlowIntensity": 0.75,
   "GlowColors": "auto",
+  "GlowCustom": [
+    "#14D4C4",
+    "#2F6BFF",
+    "#8B5CF6"
+  ],
   "GlowDrift": true,
   "Scale": 1,
   "ReduceMotion": false,
