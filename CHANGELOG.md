@@ -102,6 +102,14 @@ GitHub release notes.
   loop, so a PC with many cameras could in theory run out of stack. One buffer
   now serves them all.
 
+### VirusTotal
+
+1 of 69 security vendors flagged `IsolaSetup.exe` on 2026-12-09. [Full report](https://www.virustotal.com/gui/file/0a416dc41809d16087b7765db188f130db8429e9cded258b7e4b576db17622b7)
+
+- Bkav: W32.Malware.64510C21
+
+The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
+
 ## [1.11] - 2026-12-08
 
 ### Added
