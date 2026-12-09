@@ -1,11 +1,12 @@
 # Changelog
 
-Version numbers are MAJOR.MINOR.PATCH. The major number changes only for big
-overhauls. The minor number goes up for new features or substantial changes
-(by more than one when a release brings many), and the patch number goes up by
-the number of changes in a release that only fixes and adjusts things, so
-1.4.0 with two fixes is 1.4.2. Each release's section below is also its GitHub
-release notes.
+Version numbers are MAJOR.MINOR, with a third number only for fixes. The major
+number changes only for big overhauls. The minor number goes up for new
+features or substantial changes (by more than one when a release brings many).
+A release that only fixes and adjusts things adds a patch number, counting its
+changes, so 1.4 with two fixes is 1.4.2. Releases that used to end in .0 (1.4.0,
+1.11.0) were renamed without it. Each release's section below is also its
+GitHub release notes.
 
 ## [Unreleased]
 
@@ -18,6 +19,9 @@ release notes.
 
 ### Changed
 
+- Version numbers drop the trailing ".0": this release is 1.12, and one with
+  three fixes after it would be 1.12.3. Older releases were renamed to match
+  (1.11.0 is now 1.11), and Isola shows its version the same way.
 - The log is always the detailed one, and Settings no longer has a "Verbose
   log" switch. A report about a glitch is only useful with what the island
   decided along the way, and the switch was usually off when it mattered. The
@@ -83,7 +87,7 @@ release notes.
   loop, so a PC with many cameras could in theory run out of stack. One buffer
   now serves them all.
 
-## [1.11.0] - 2026-12-08
+## [1.11] - 2026-12-08
 
 ### Added
 
@@ -318,7 +322,7 @@ release notes.
 
 No security vendor flagged `IsolaSetup.exe`: 0 of 62 on 2026-12-08. [Full report](https://www.virustotal.com/gui/file/30e13240225e56c27758f343c9452b64585770ce85ca2eb1032f5f14d15408c6)
 
-## [1.10.0] - 2026-12-06
+## [1.10] - 2026-12-06
 
 ### Added
 
@@ -534,7 +538,7 @@ The setup isn't code-signed yet, and a new unsigned program often trips a few en
 
 The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
 
-## [1.9.0] - 2026-11-29
+## [1.9] - 2026-11-29
 
 ### Added
 
@@ -680,7 +684,7 @@ The setup isn't code-signed yet, and a new unsigned program often trips a few en
 
 The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
 
-## [1.8.0] - 2026-11-21
+## [1.8] - 2026-11-21
 
 ### Added
 
@@ -769,7 +773,7 @@ The setup isn't code-signed yet, and a new unsigned program often trips a few en
 
 The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
 
-## [1.7.0] - 2026-11-19
+## [1.7] - 2026-11-19
 
 ### Added
 
@@ -892,7 +896,7 @@ The setup isn't code-signed yet, and a new unsigned program often trips a few en
 
 The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
 
-## [1.6.0] - 2026-11-19
+## [1.6] - 2026-11-19
 
 ### Added
 
@@ -959,7 +963,7 @@ No security vendor flagged `IsolaSetup.exe`: 0 of 70 on 2026-11-18. [Full report
 ### Fixed
 
 - Real phone calls showed as an ordinary notification and never rang. Phone
-  Link puts the caller first and "Incoming call" under it, and 1.4.0 (while
+  Link puts the caller first and "Incoming call" under it, and 1.4 (while
   stopping messages that mention "calling" from ringing) only looked at the
   first line. A call is now recognized when "Incoming call" is a whole line of
   Phone Link's own notification, wherever it sits, and the caller shown is the
@@ -973,7 +977,7 @@ No security vendor flagged `IsolaSetup.exe`: 0 of 70 on 2026-11-18. [Full report
 
 The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
 
-## [1.5.0] - 2026-11-18
+## [1.5] - 2026-11-18
 
 ### Added
 
@@ -1026,7 +1030,7 @@ The setup isn't code-signed yet, and a new unsigned program often trips a few en
 
 No security vendor flagged `IsolaSetup.exe`: 0 of 71 on 2026-11-18. [Full report](https://www.virustotal.com/gui/file/e99fcd41007564a82cbdf56b80c23ac99bd89b5cb6f56f02ff30c9bf1fa8a1d8)
 
-## [1.4.0] - 2026-11-17
+## [1.4] - 2026-11-17
 
 ### Added
 
@@ -1093,7 +1097,7 @@ No security vendor flagged `IsolaSetup.exe`: 0 of 71 on 2026-11-18. [Full report
 
 The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
 
-## [1.3.0] - 2026-11-16
+## [1.3] - 2026-11-16
 
 ### Added
 
@@ -1130,7 +1134,7 @@ The setup isn't code-signed yet, and a new unsigned program often trips a few en
 
 The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
 
-## [1.2.0] - 2026-11-15
+## [1.2] - 2026-11-15
 
 ### Added
 
@@ -1148,7 +1152,7 @@ The setup isn't code-signed yet, and a new unsigned program often trips a few en
 
 The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
 
-## [1.1.0] - 2026-11-15
+## [1.1] - 2026-11-15
 
 ### Added
 
@@ -1194,7 +1198,7 @@ The setup isn't code-signed yet, and a new unsigned program often trips a few en
 
 ### Fixed
 
-- A Home Assistant token saved before 1.0.0, or typed into the config file by
+- A Home Assistant token saved before 1.0, or typed into the config file by
   hand, stayed in plain text on disk until a setting next changed. Isola now
   encrypts it the first time it starts.
 - The install carried the project's logo images, which the app never uses.
@@ -1209,7 +1213,7 @@ The setup isn't code-signed yet, and a new unsigned program often trips a few en
 
 The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
 
-## [1.0.0] - 2026-11-15
+## [1.0] - 2026-11-15
 
 The first public release.
 

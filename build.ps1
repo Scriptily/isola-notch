@@ -17,7 +17,7 @@ param([switch]$Release, [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $version = (Get-Content -Raw VERSION).Trim()
-if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must be x.y.z, got '$version'" }
+if ($version -notmatch '^\d+\.\d+(\.\d+)?$') { throw "VERSION must be x.y (or x.y.z with fixes after x.y), got '$version'" }
 $repo = "Scriptily/isola-notch"
 $tag = "v$version"
 

@@ -244,6 +244,24 @@ public static partial class Scenarios
         Eq(null, mismatch?.sha, "GitHub's own digest disagreeing with the notes: no verified hash, so it won't install");
     }
 
+    [Scenario("versions are X.Y, with .Z only once a release has fixes after X.Y: shown that way, and v1.12 is the same version as a build of 1.12 (not older, not newer)")]
+    public static void UpdaterTwoPartVersions()
+    {
+        Eq("1.12", Updater.Short(new Version(1, 12, 0, 0)), "a build of 1.12 reads 1.12");
+        Eq("1.12", Updater.Short(new Version(1, 12)), "and so does the tag");
+        Eq("1.12.3", Updater.Short(new Version(1, 12, 3, 0)), "fixes after it show their count");
+        string Rel(string tag) => $"{{\"tag_name\":\"{tag}\",\"draft\":false,\"prerelease\":false,\"body\":\"sha256: ab1200000000000000000000000000000000000000000000000000000000cd34\",\"assets\":[{{\"name\":\"IsolaSetup.exe\",\"url\":\"https://api.github.com/repos/Scriptily/isola-notch/releases/assets/{tag}\"}}]}}";
+        Version Best(params string[] tags) => Updater.Latest(JsonNode.Parse("[" + string.Join(",", tags.Select(Rel)) + "]") as JsonArray).Value.ver;
+        Eq(new Version(1, 12, 3), Best("v1.11", "v1.12", "v1.12.3", "v1.9.4"), "1.12.3 after 1.12, after 1.11 and 1.9.4");
+        Eq(new Version(1, 12, 0), Best("v1.12", "v1.11.5"), "1.12 after 1.11.5");
+        Eq(new Version(1, 10, 0), Best("v1.9.4", "v1.10"), "1.10 after 1.9.4 (numbers, not text)");
+        // what the updater weighs: the newest release against the running build, both read as three numbers
+        True(Updater.Three(new Version(1, 12)) <= Updater.Three(new Version(1, 12, 0, 0)), "running 1.12, release v1.12: up to date (it read 1.12 as older than itself, which only happened to work)");
+        True(Updater.Three(new Version(1, 12, 1)) > Updater.Three(new Version(1, 12, 0, 0)), "running 1.12, release v1.12.1: an update");
+        True(Updater.Three(new Version(1, 12)) > Updater.Three(new Version(1, 11, 0, 0)), "running 1.11.0 (an older copy), release v1.12: an update");
+        True(Updater.Three(new Version(1, 11)) <= Updater.Three(new Version(1, 11, 0, 0)), "running 1.11.0, the release renamed to v1.11: up to date");
+    }
+
     // =====================================================================
     // Home Assistant: reachability is a state, not an error
     // =====================================================================

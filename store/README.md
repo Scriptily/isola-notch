@@ -30,12 +30,12 @@ signing for the GitHub download.
 |---|---|
 | `AppxManifest.xml` | The package manifest, with `{{tokens}}` for the identity and version |
 | `identity.json` | The package identity from Partner Center (public values, not secrets). Placeholders until the name is reserved |
-| `build-msix.ps1` | Builds `dist\Isola-<version>.msix` (version from `VERSION`, as x.y.z.0); `-Register` installs the unpacked build on this computer |
+| `build-msix.ps1` | Builds `dist\Isola-<version>.msix` (version from `VERSION`: x.y as x.y.0.0, x.y.z as x.y.z.0); `-Register` installs the unpacked build on this computer |
 | `make_tiles.py` | Redraws the tile and logo images in `assets/` from `assets/island.png` |
 
 ## Releasing
 
-Every `vX.Y.Z` tag runs `.github/workflows/release.yml`, which builds the GitHub
+Every `vX.Y` (or `vX.Y.Z`) tag runs `.github/workflows/release.yml`, which builds the GitHub
 setup and this package from the same source, and submits the package to
 Partner Center. Certification takes up to three business days, and the Store
 updates installed copies itself.
@@ -115,7 +115,7 @@ Certification Kit (as administrator):
 
 ## Listing text
 
-The listing as it stands since 1.9.0. Partner Center takes it by hand, in a
+The listing as it stands since 1.9. Partner Center takes it by hand, in a
 submission made with `STORE_SUBMIT=manual` (see Releasing above).
 
 **Short description**

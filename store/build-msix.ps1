@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Builds the Microsoft Store package: dist\Isola-<version>.msix, with the same
-  version as the GitHub release (VERSION, as x.y.z.0).
+  version as the GitHub release (VERSION: x.y becomes x.y.0.0, x.y.z becomes x.y.z.0; the Store wants four numbers
+  and the last one 0).
 
 .DESCRIPTION
   The package is left unsigned: Partner Center signs it with Microsoft's
@@ -12,7 +13,7 @@
     .\store\build-msix.ps1 -Register
 
 .EXAMPLE
-  .\store\build-msix.ps1            # dist\Isola-1.2.0.msix
+  .\store\build-msix.ps1            # dist\Isola-1.12.msix
   .\store\build-msix.ps1 -Register  # also install the layout on this computer (Developer Mode)
 #>
 param([switch]$Register, [switch]$SkipBuild, [switch]$SkipTiles)
@@ -21,7 +22,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 $version = (Get-Content -Raw VERSION).Trim()
-if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must be x.y.z, got '$version'" }
+if ($version -notmatch '^\d+\.\d+(\.\d+)?$') { throw "VERSION must be x.y (or x.y.z with fixes after x.y), got '$version'" }
+$four = if ($version -match '^\d+\.\d+$') { "$version.0.0" } else { "$version.0" }
 $id = Get-Content -Raw store\identity.json | ConvertFrom-Json
 
 # NativeAOT links with MSVC through vswhere, which isn't on PATH by default
@@ -51,7 +53,7 @@ $manifest = (Get-Content -Raw store\AppxManifest.xml).
     Replace('{{Name}}', $id.Name).
     Replace('{{Publisher}}', [System.Security.SecurityElement]::Escape($id.Publisher)).
     Replace('{{PublisherDisplayName}}', [System.Security.SecurityElement]::Escape($id.PublisherDisplayName)).
-    Replace('{{Version}}', "$version.0")
+    Replace('{{Version}}', $four)
 [IO.File]::WriteAllText((Join-Path $layout 'AppxManifest.xml'), $manifest)
 
 $sdkBin = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory -ErrorAction SilentlyContinue |
@@ -70,7 +72,7 @@ if ($LASTEXITCODE) { throw "makepri new failed ($LASTEXITCODE)" }
 if ($Register) {
     # the unpacked layout, registered in place: needs Developer Mode, no certificate
     Add-AppxPackage -Register (Join-Path $layout 'AppxManifest.xml') -ForceUpdateFromAnyVersion
-    Write-Host "registered $($id.Name) $version.0 from $layout" -ForegroundColor Green
+    Write-Host "registered $($id.Name) $four from $layout" -ForegroundColor Green
 }
 
 New-Item -ItemType Directory -Force dist | Out-Null

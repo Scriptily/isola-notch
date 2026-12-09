@@ -429,7 +429,7 @@ public sealed unsafe partial class SetupWizard
 
     void Welcome(Canvas c, Box a)
     {
-        string ver = typeof(SetupWizard).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "";
+        string ver = typeof(SetupWizard).Assembly.GetName().Version is { } v ? Services.Updater.Short(v) : "";
         Title(c, a, installed != null ? "Isola " + ver : "Install Isola " + ver,
             installed != null ? $"Version {Services.Updater.Short(installed)} is installed. First, what this computer has:" : "For your account only. First, what this computer already has:");
         float y = a.Y + 74, w = a.W;
