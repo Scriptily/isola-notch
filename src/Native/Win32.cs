@@ -248,6 +248,7 @@ public static unsafe partial class Win32
     [LibraryImport("user32.dll")] public static partial int TrackPopupMenuEx(nint m, uint flags, int x, int y, nint h, nint tpm);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool DestroyMenu(nint m);
     [LibraryImport("user32.dll")] public static partial int GetSystemMetrics(int idx);
+    [LibraryImport("user32.dll")] public static partial int GetSystemMetricsForDpi(int idx, uint dpi);
     [LibraryImport("user32.dll")] public static partial uint GetDoubleClickTime();
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool MessageBeep(uint type);
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial int MessageBoxW(nint h, string text, string caption, uint type);

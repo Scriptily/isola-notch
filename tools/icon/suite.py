@@ -9,7 +9,7 @@ An app describes its icon in tools/icon/icon.py (a glyph and a Look) and runs it
 Drawn at 1024 px with signed distances and scaled down. Colors are OKLCH, interpolated in OKLCH so gradients
 stay vivid in the middle.
 """
-import math
+import dataclasses, math
 from dataclasses import dataclass, field
 from pathlib import Path
 import numpy as np
@@ -93,7 +93,7 @@ def text(chars, font=r"C:\Windows\Fonts\SegUIVar.ttf", size=700, weight=700, dy=
     return np.asarray(im, np.float32) / 255
 
 
-# ---- glyphs: each takes a weight (1 = as drawn large; small sizes ask for more) and returns coverage ----
+# ---- glyphs: each takes a weight (1 = as drawn) and returns coverage ----
 def cut_i(weight=1.0):
     """The cut i: a lowercase i cut hard, its stem sliced on a slant at the top, its dot a square."""
     w = 130 * weight
@@ -149,7 +149,10 @@ class Canvas:
 
 
 def draw(glyph, look=Look(), weight=1.0, small=False):
-    """The icon at 1024 px. small: for 24 px and under, where a fine sheen and edge only blur the mark."""
+    """The icon at 1024 px. small: for SMALL px and under, where the glow, the wash and the glass details only
+    bleed into the mark; the mark and the tile stay exactly as they are."""
+    if small:
+        look = dataclasses.replace(look, glow=0, wash=0)
     cv = Canvas()
     tile = squircle(C, C, HALF)
     inside = cover(tile)
@@ -165,7 +168,8 @@ def draw(glyph, look=Look(), weight=1.0, small=False):
     mark = glyph(weight)
     grad = lerp_oklch(stops, (yy - (C - 300)) / 600) if look.direction == "vertical" else \
         lerp_oklch(stops, ((xx - (C - 200)) * 0.5 + (yy - (C - 310))) / 760)
-    cv.glow(grad, mark, 60, 0.5, clip=inside)
+    if look.glow:
+        cv.glow(grad, mark, 60, 0.5, clip=inside)
     cv.paint(grad, mark)
     if not small:
         # glass: light over the upper half, and a fine edge where the mark's surface turns
@@ -177,18 +181,19 @@ def draw(glyph, look=Look(), weight=1.0, small=False):
     return cv.image()
 
 
-ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
+ICO_SIZES = [16, 20, 24, 28, 32, 36, 40, 48, 64, 128, 256]   # 28 and 36: the tray at 175% and 225%, never stretched
+SMALL = 32      # the tray, title bars and a taskbar at 100%: no glow at these sizes, so the mark stays clear
 
-def sized(glyph, look, size, small_weight=1.25):
-    """One size of the icon: 24 px and under get a heavier mark and no glass details (optical sizing)."""
-    small = size <= 24
-    return draw(glyph, look, small_weight if small else 1.0, small).resize((size, size), Image.LANCZOS)
+def sized(glyph, look, size):
+    """One size of the icon: SMALL px and under drop the glow, larger sizes are the icon as drawn."""
+    return draw(glyph, look, 1.0, size <= SMALL).resize((size, size), Image.LANCZOS)
 
 def write(glyph, look, png, ico, png_size=512):
     """The PNG the tiles and logos are made from, and the .ico with each size drawn for itself."""
     big = draw(glyph, look)
     big.resize((png_size, png_size), Image.LANCZOS).save(png, optimize=True)
-    imgs = {s: (big.resize((s, s), Image.LANCZOS) if s > 24 else sized(glyph, look, s)) for s in ICO_SIZES}
+    small = draw(glyph, look, small=True)
+    imgs = {s: (big if s > SMALL else small).resize((s, s), Image.LANCZOS) for s in ICO_SIZES}
     imgs[256].save(ico, format="ICO", sizes=[(s, s) for s in ICO_SIZES], append_images=[imgs[s] for s in ICO_SIZES[:-1]])
 
 def sheet(entries, out):
@@ -205,7 +210,8 @@ def sheet(entries, out):
         big = draw(glyph, look)
         im.alpha_composite(big.resize((256, 256), Image.LANCZOS), (x0 + (cw - 256) // 2, y0 + 50))
         d.text((x0 + 18, y0 + 12), name, font=font, fill=(235, 235, 240, 255))
-        small = {s: (big.resize((s, s), Image.LANCZOS) if s > 24 else sized(glyph, look, s)) for s in (48, 32, 24, 16)}
+        little = draw(glyph, look, small=True)
+        small = {s: (big if s > SMALL else little).resize((s, s), Image.LANCZOS) for s in (48, 32, 24, 16)}
         for yb in (y0 + 330, y0 + ch // 2 + 150):
             x = x0 + 40
             for s in (48, 32, 24, 16):

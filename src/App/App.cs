@@ -1294,10 +1294,10 @@ public sealed unsafe partial class App
                 break;
             case Win32.WM_DISPLAYCHANGE:
             case Win32.WM_DPICHANGED:
-                Ui.After(0.3, () => displays.Refresh(m == Win32.WM_DPICHANGED ? "dpi change" : "display change"));
+                Ui.After(0.3, () => { displays.Refresh(m == Win32.WM_DPICHANGED ? "dpi change" : "display change"); RefreshTrayIcon(); });
                 break;
             case Win32.WM_SETTINGCHANGE:
-                Ui.After(0.5, () => displays.Refresh("setting change"));
+                Ui.After(0.5, () => { displays.Refresh("setting change"); RefreshTrayIcon(); });
                 break;
             case Win32.WM_POWERBROADCAST:
                 if (w == (nint)Win32.PBT_APMPOWERSTATUSCHANGE) svc.Battery.Refresh();
@@ -1343,8 +1343,8 @@ public sealed unsafe partial class App
         var nid = new NOTIFYICONDATAW { cbSize = (uint)sizeof(NOTIFYICONDATAW), hWnd = host.Input, uID = 1, uFlags = Win32.NIF_MESSAGE | Win32.NIF_ICON | Win32.NIF_TIP | Win32.NIF_SHOWTIP, uCallbackMessage = WM_TRAY };
         if (add)
         {
-            nid.hIcon = Win32.LoadImageW(Win32.GetModuleHandleW(null), "#32512", 1, 16, 16, 0);
-            if (nid.hIcon == 0) nid.hIcon = LoadIconFile();
+            traySize = TraySize(PrimaryDpi());
+            nid.hIcon = trayIcon = TrayIcon(traySize);
             string tip = "Isola";
             for (int i = 0; i < tip.Length; i++) nid.szTip[i] = tip[i];
             Win32.Shell_NotifyIconW(Win32.NIM_ADD, &nid);
@@ -1353,10 +1353,39 @@ public sealed unsafe partial class App
         else Win32.Shell_NotifyIconW(Win32.NIM_DELETE, &nid);
     }
 
-    static nint LoadIconFile()
+    nint trayIcon; int traySize;
+
+    /// <summary>The tray draws its icons at the small-icon size of the primary screen's scale (16 px at 100%, 28 at
+    /// 175%, 32 at 200%). Loaded at a fixed 16, Windows stretched it on a scaled screen and it went soft.</summary>
+    internal static int TraySize(uint dpi) => Win32.GetSystemMetricsForDpi(49 /*SM_CXSMICON*/, dpi);
+
+    static uint PrimaryDpi()
     {
-        string ico = Path.Combine(AppContext.BaseDirectory, "assets", "island.ico");
-        return File.Exists(ico) ? Win32.LoadImageW(0, ico, 1, 16, 16, 0x10 /*LR_LOADFROMFILE*/) : 0;
+        nint mon = Win32.MonitorFromPoint(default, 1 /*MONITOR_DEFAULTTOPRIMARY*/);
+        return mon != 0 && Win32.GetDpiForMonitor(mon, 0, out uint dpi, out _) == 0 ? dpi : Win32.GetDpiForSystem();
+    }
+
+    /// <summary>The icon at exactly this size: the file's own image for it (sizes up to 32 are drawn without the glow,
+    /// which bleeds into the letter there), else the exe's copy.</summary>
+    internal static nint TrayIcon(int size, string ico = null)
+    {
+        ico ??= Path.Combine(AppContext.BaseDirectory, "assets", "island.ico");
+        nint h = File.Exists(ico) ? Win32.LoadImageW(0, ico, 1, size, size, 0x10 /*LR_LOADFROMFILE*/) : 0;
+        return h != 0 ? h : Win32.LoadImageW(Win32.GetModuleHandleW(null), "#32512", 1, size, size, 0);
+    }
+
+    /// <summary>After a scale change the tray wants another size: swap the icon in place.</summary>
+    void RefreshTrayIcon()
+    {
+        int size = TraySize(PrimaryDpi());
+        if (size == traySize || trayIcon == 0) return;
+        nint old = trayIcon;
+        var nid = new NOTIFYICONDATAW { cbSize = (uint)sizeof(NOTIFYICONDATAW), hWnd = host.Input, uID = 1, uFlags = Win32.NIF_ICON };
+        nid.hIcon = trayIcon = TrayIcon(size);
+        traySize = size;
+        Win32.Shell_NotifyIconW(Win32.NIM_MODIFY, &nid);
+        Win32.DestroyIcon(old);
+        Log.I("tray", $"icon now {size} px");
     }
 
     void Menu(int x, int y)

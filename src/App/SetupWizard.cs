@@ -166,7 +166,10 @@ public sealed unsafe partial class SetupWizard
         {
             var wc = new WNDCLASSEXW { cbSize = (uint)sizeof(WNDCLASSEXW), lpfnWndProc = &Proc, hInstance = inst, lpszClassName = name, hCursor = Win32.LoadCursorW(0, Win32.IDC_ARROW) };
             string ico = Path.Combine(AppContext.BaseDirectory, "assets", "island.ico");
-            wc.hIcon = Win32.LoadImageW(0, ico, 1, 32, 32, 0x10); wc.hIconSm = Win32.LoadImageW(0, ico, 1, 16, 16, 0x10);
+            // at the screen's scale, so the taskbar and Alt+Tab get the .ico's own picture for their size, not a stretched one
+            uint sdpi = Win32.GetDpiForSystem();
+            int big = Win32.GetSystemMetricsForDpi(11 /*SM_CXICON*/, sdpi), small = Win32.GetSystemMetricsForDpi(49 /*SM_CXSMICON*/, sdpi);
+            wc.hIcon = Win32.LoadImageW(0, ico, 1, big, big, 0x10); wc.hIconSm = Win32.LoadImageW(0, ico, 1, small, small, 0x10);
             Win32.RegisterClassExW(&wc);
         }
         // on the screen with the pointer, at its scale

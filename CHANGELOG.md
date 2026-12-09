@@ -21,8 +21,9 @@ GitHub release notes.
 
 - A new icon: a lowercase i in Isola's teal-to-violet gradient, cut with a
   slanted top and a square dot, on a dark tile with a soft glow behind it. The
-  old one looked too much like another app's. In the tray and at other small
-  sizes the letter is drawn heavier so it stays readable.
+  old one looked too much like another app's. At 32 px and under (the tray,
+  title bars, a taskbar at 100%) the glow is left out, because at that size it
+  bleeds into the letter and hides it.
 - Version numbers drop the trailing ".0": this release is 1.12, and one with
   three fixes after it would be 1.12.3. Older releases were renamed to match
   (1.11.0 is now 1.11), and Isola shows its version the same way.
@@ -55,6 +56,11 @@ GitHub release notes.
 
 ### Fixed
 
+- The tray icon is sharp on a scaled screen. Isola loaded it at 16 px and
+  Windows stretched it (to 28 px on a screen at 175%); it now loads the size
+  the screen's scale needs and swaps it when the scale changes.
+- Settings and the setup's title bar showed the icon's 256 px picture shrunk
+  to 16 px. They now use the picture made for their size.
 - Turning Weather off now stops it at once. Until the next launch it went on
   asking Open-Meteo (or Home Assistant) for the weather every 20 minutes.
 - Turning Media off now stops songs from popping out and from coloring the

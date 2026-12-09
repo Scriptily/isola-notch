@@ -12,8 +12,9 @@ while each is still known at a glance in a crowded taskbar.
   its upper half, a fine bright edge
 - a hairline just inside the tile's edge, so it holds its shape on a dark
   taskbar
-- at 24 px and under, a heavier mark without the glass details (they only
-  blur at that size)
+- at 32 px and under (the tray, title bars, a taskbar at 100%), the same mark
+  and tile without the glow, the wash or the glass details: at that size they
+  bleed into the mark and hide it
 
 **What makes each app its own** (set in `icon.py`):
 
@@ -36,8 +37,8 @@ python tools/icon/icon.py
 ```
 
 This writes `assets/island.png` (512 px, what the tiles and logos are made
-from) and `assets/island.ico` (16 to 256 px, small sizes drawn for
-themselves), then redraws the Store tiles (`store/make_tiles.py`) and the
+from) and `assets/island.ico` (16 to 256 px, 32 and under without the
+glow), then redraws the Store tiles (`store/make_tiles.py`) and the
 README logos (`tools/readme-media/logos.py`). It also leaves a preview sheet
 in `.work/icon/sheet.png` showing the icon at 48, 32, 24 and 16 px on dark and
 light taskbars. Judge it at 16 px before anything else.
