@@ -22,6 +22,11 @@ public sealed unsafe partial class SettingsWindow
     readonly Hub svc;
     readonly Func<Config> getCfg;
     readonly Action<Config> apply;
+    /// <summary>What a drag shows while it moves (the island's glow, its size): no saving, no hotkeys, no services.
+    /// Applying everything on each mouse move (hundreds a second, each saving the sealed config) made the wheel
+    /// lag the faster it went and ran the fans.</summary>
+    readonly Action<Config> preview;
+    bool previewPending;
     nint hwnd;
     Surface surface;
     readonly Canvas canvas = new();
@@ -69,9 +74,9 @@ public sealed unsafe partial class SettingsWindow
         ("Widgets", ''), ("Capture", ''), ("Downloads", Glyph.Download), ("Search & Keys", Glyph.Keyboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About", ''), ("Feedback", Glyph.Message),
     };
 
-    public SettingsWindow(App a, Hub s, Func<Config> cfg, Action<Config> onApply)
+    public SettingsWindow(App a, Hub s, Func<Config> cfg, Action<Config> onApply, Action<Config> onPreview = null)
     {
-        app = a; svc = s; getCfg = cfg; apply = onApply;
+        app = a; svc = s; getCfg = cfg; apply = onApply; preview = onPreview ?? onApply;
         fields["search"] = searchBox;
         searchBox.Changed = () => { scrollTarget = 0; ux.Forget("set:scroll"); dirty = true; };
         searchBox.Escape = () => { searchBox.Set(""); focusField = null; dirty = true; };
@@ -413,9 +418,14 @@ public sealed unsafe partial class SettingsWindow
     {
         index = null;   // rows can come and go with a setting: the search looks again
         work.Normalize();
+        previewPending = false;
         apply(work.Clone());
         dirty = true;
     }
+
+    /// <summary>A drag moved: the island is shown the new value with the next frame (however many moves came in
+    /// between), and the setting is applied and saved once, when the drag ends.</summary>
+    void Preview() { previewPending = true; dirty = true; }
 
     void FlushSave() { Ui.Cancel(ref saveTimer); }
 
@@ -431,6 +441,7 @@ public sealed unsafe partial class SettingsWindow
 
     void DrawPage(float W, float H)
     {
+        if (previewPending) { previewPending = false; preview(work.Clone()); }
         var c = canvas;
         ux.BeginFrame(c);
         var accent = Col.Hex(0x7aa2ff);
@@ -792,7 +803,7 @@ public sealed unsafe partial class SettingsWindow
         string hex = ColorText.Hex(ColorText.FromHsv(colH, colS, colV));
         work.GlowCustom[colorFor] = hex;
         if (fields.TryGetValue("glowhex", out var tb) && focusField != "glowhex") { hexQuiet = true; tb.Set(hex); hexQuiet = false; }
-        if (final) Changed(); else { dirty = true; apply(work.Clone()); }
+        if (final) Changed(); else Preview();
     }
 
     /// <summary>
@@ -1051,7 +1062,7 @@ public sealed unsafe partial class SettingsWindow
             if (step > 0) nv = Math.Round(nv / step) * step;
             set(nv);
             if (fin) { Changed(); if (id == "sndvol") app.PreviewSound(Sounds.Notification, work.NotificationTone); }
-            else { work.Normalize(); dirty = true; if (id is "scale" or "glow") apply(work.Clone()); }
+            else { work.Normalize(); dirty = true; if (id is "scale" or "glow") Preview(); }
         }, Col.Hex(0x0a84ff), 4, true);
         canvas.Text(fmt(value), new Box(b.Right - 20 - 54, b.Y, 54, b.H), 12.5f, Col.White.A(0.8f), FontWeight.SemiBold, HAlign.Right);
     }

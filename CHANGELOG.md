@@ -56,6 +56,13 @@ GitHub release notes.
 
 ### Fixed
 
+- Dragging on the custom glow color wheel, its brightness, the island's size or
+  the glow's strength no longer lags or spins up the fans. Every mouse move
+  applied all of Isola's settings and saved the encrypted settings file, up to
+  hundreds of times a second, so the faster the drag, the worse it got. The
+  island now shows the new value once per frame while you drag, and the
+  setting is saved once, when you let go.
+
 - The tray icon is sharp on a scaled screen. Isola loaded it at 16 px and
   Windows stretched it (to 28 px on a screen at 175%); it now loads the size
   the screen's scale needs and swaps it when the scale changes.

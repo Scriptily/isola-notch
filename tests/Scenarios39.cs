@@ -18,11 +18,15 @@ public static partial class Scenarios
         public readonly Offscreen Off = new(920, 720);
         public readonly FakeClock Clock = new();
         public Config Cfg;
+        /// <summary>What the island was last shown by a drag in motion, and how often settings were applied (each
+        /// one a save of the sealed config) or previewed.</summary>
+        public Config Shown;
+        public int Applies, Previews;
         public SettingsRig(Hub hub, Config cfg = null)
         {
             Ui.Reset(); Ui.Clock = Clock;
             Cfg = cfg ?? new Config();
-            W = new SettingsWindow(null, hub, () => Cfg, c => Cfg = c);
+            W = new SettingsWindow(null, hub, () => Cfg, c => { Cfg = c; Shown = c; Applies++; }, c => { Shown = c; Previews++; });
             W.OpenForTest();
         }
         /// <summary>A frame: posted work runs (answers from the network), the page is drawn, its springs move on.</summary>

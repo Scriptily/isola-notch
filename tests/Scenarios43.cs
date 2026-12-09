@@ -1,6 +1,7 @@
 using Isola.App;
 using Isola.Native;
 using Isola.Render;
+using Isola.Services;
 using Vortice.WIC;
 
 namespace Isola.Tests;
@@ -87,5 +88,39 @@ public static partial class Scenarios
             var (r, g, b) = Beside(GlassCaption.IcoFrame(ico, s));
             True(g + b > 140, $"{s} px: the glow is there (got {r},{g},{b})");
         }
+    }
+
+    [Scenario("dragging the color wheel or a brightness, size or glow slider fast shows the island the value once a frame and applies (saves) the setting once, at the end: not on every mouse move")]
+    public static void FastDragsApplyOnce()
+    {
+        using var rig = new SettingsRig(new Hub(), new Config { GlowColors = "custom" });
+        var ux = rig.W.UxForTest;
+        rig.W.GoTo("Appearance"); rig.Frames(10);
+        Isola.Render.Box? Find(string id) => ux.Find(id)?.Box;
+        for (int i = 0; i < 40 && (Find("glowsw:0") is not { } b0 || b0.Bottom > 640); i++) { rig.W.ScrollForTest(40 * (i + 1)); rig.Frames(8); }
+        var sw = Find("glowsw:2").Value;
+        ClickAt(rig, sw.CX, sw.CY); rig.Frames(20);
+        Eq(2, rig.W.ColorOpenForTest, "the wheel is open");
+
+        void Drag(string zone, Func<Isola.Render.Box, int, (float x, float y)> at, string what)
+        {
+            var z = Find(zone).Value;
+            int applies = rig.Applies, previews = rig.Previews;
+            var (x0, y0) = at(z, 0);
+            ux.Move(x0, y0); ux.Down(x0, y0);
+            // a quick hand: five mouse moves for every frame drawn
+            for (int k = 1; k <= 60; k++) { var (x, y) = at(z, k); ux.Move(x, y); if (k % 5 == 0) rig.Frame(); }
+            Eq(applies, rig.Applies, $"{what}: nothing applied or saved while it moves");
+            True(rig.Previews - previews is > 0 and <= 12, $"{what}: the island shown it at most once a frame ({rig.Previews - previews} for 12 frames)");
+            var (xe, ye) = at(z, 60);
+            ux.Up(xe, ye); rig.Frames(3);
+            Eq(applies + 1, rig.Applies, $"{what}: applied once when let go");
+            Eq(rig.Cfg.GlowCustom[2], rig.Shown.GlowCustom[2], $"{what}: and what's applied is what was shown");
+        }
+        Drag("color:wheel", (b, k) => (b.CX + MathF.Cos(k * 0.2f) * b.W * 0.4f, b.CY + MathF.Sin(k * 0.2f) * b.H * 0.4f), "the wheel");
+        Drag("color:value", (b, k) => (b.X + b.W * (k % 20) / 20f, b.CY), "the brightness");
+        ClickAt(rig, 300, 40); rig.Frames(30);
+        True(ux.Find("s:glow") != null, "the glow's strength slider is on the page");
+        Drag("s:glow", (b, k) => (b.X + b.W * (k % 20) / 20f, b.CY), "the glow's strength");
     }
 }

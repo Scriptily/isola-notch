@@ -93,7 +93,7 @@ public static partial class Scenarios
         var w = wheel.Value;
         ux.Move(w.CX, w.CY); ux.Down(w.CX, w.CY);
         for (int k = 1; k <= 10; k++) { ux.Move(w.CX + (w.W / 2 + 30) * k / 10, w.CY); rig.Frame(); }
-        Eq("#FF0000", rig.Cfg.GlowCustom[1], "the island has it while dragging (off the edge, the knob stays on the rim)");
+        Eq("#FF0000", rig.Shown.GlowCustom[1], "the island has it while dragging (off the edge, the knob stays on the rim)");
         ux.Up(w.Right + 30, w.CY); rig.Frames(3);
         Eq("#FF0000", rig.Cfg.GlowCustom[1], "and keeps it when let go");
         Eq(Config.DefaultGlowCustom[0] + "|" + Config.DefaultGlowCustom[2], rig.Cfg.GlowCustom[0] + "|" + rig.Cfg.GlowCustom[2], "the other circles are untouched");
@@ -101,7 +101,7 @@ public static partial class Scenarios
         // brightness all the way down, then back up: the hue comes back with it
         var v = Find("color:value").Value;
         ux.Move(v.CX, v.CY); ux.Down(v.CX, v.CY); ux.Move(v.X - 40, v.CY); rig.Frame();
-        Eq("#000000", rig.Cfg.GlowCustom[1], "down to black");
+        Eq("#000000", rig.Shown.GlowCustom[1], "down to black");
         ux.Move(v.Right + 40, v.CY); rig.Frame(); ux.Up(v.Right + 40, v.CY); rig.Frames(3);
         Eq("#FF0000", rig.Cfg.GlowCustom[1], "and back to red, not grey: the wheel kept its hue");
 

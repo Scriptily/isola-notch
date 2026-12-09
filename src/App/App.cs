@@ -1449,7 +1449,7 @@ public sealed unsafe partial class App
     {
         if (settings == null || !settings.Alive)
         {
-            settings = new SettingsWindow(this, svc, () => cfg, ApplySettings);
+            settings = new SettingsWindow(this, svc, () => cfg, ApplySettings, PreviewSettings);
         }
         // every sound ready before it's picked, so its preview plays at once
         Task.Run(Sounds.WarmAll);
@@ -1462,6 +1462,15 @@ public sealed unsafe partial class App
     {
         Log.Hide(c.HaBaseUrl?.TrimEnd('/'), "<home assistant>");
         if (Uri.TryCreate(c.HaBaseUrl, UriKind.Absolute, out var u)) Log.Hide(u.Host, "<home assistant>");
+    }
+
+    /// <summary>A Settings drag in motion (a glow color, the island's size, the glow's strength): only the island
+    /// shows it. The drag's end applies and saves it all once.</summary>
+    void PreviewSettings(Config c)
+    {
+        bool rescale = island.Cfg.Scale != c.Scale;
+        island.ApplyConfig(c);
+        if (rescale) host.Place(displays.Laptop, c.Scale);
     }
 
     public void ApplySettings(Config c)
