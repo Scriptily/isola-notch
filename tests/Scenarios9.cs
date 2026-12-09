@@ -17,12 +17,14 @@ public static partial class Scenarios
         public bool Fail;
         public bool Paused;          // the developer paused feedback
         public int StatusAsks;
+        public SemaphoreSlim Hold;   // set: the status answer waits until it's released
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
             if (Fail) throw new HttpRequestException("offline");
             if (r.Method == HttpMethod.Get && r.RequestUri!.AbsolutePath.EndsWith("/status"))
             {
                 StatusAsks++;
+                if (Hold != null) await Hold.WaitAsync(ct);
                 var st = new JsonObject { ["app"] = "isola", ["paused"] = Paused };
                 if (Paused) st["message"] = "Feedback is paused for now. Please try again later.";
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(st.ToJsonString()) };

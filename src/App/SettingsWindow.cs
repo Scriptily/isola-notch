@@ -76,7 +76,11 @@ public sealed unsafe partial class SettingsWindow
         fields["search"] = searchBox;
         searchBox.Changed = () => { scrollTarget = 0; ux.Forget("set:scroll"); dirty = true; };
         searchBox.Escape = () => { searchBox.Set(""); focusField = null; dirty = true; };
-        searchBox.Submit = () => { if (lastHits.Count > 0 && lastHits[0].Tag is SettingEntry e) Reveal(e); };
+        searchBox.Submit = () =>
+        {
+            if (lastHits.Count > 0 && lastHits[0].Tag is SettingEntry e) Reveal(e);
+            else if (SearchPages(searchBox.Text) is [int page, ..]) { searchBox.Set(""); focusField = null; GoTo(Sections[page].name); }
+        };
         // screenshots (development only): Settings opened with a search typed
         if (Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SEARCH") is { Length: > 0 } q) searchBox.Set(q);
         ux.RequestFrame = () => dirty = true;
@@ -95,13 +99,31 @@ public sealed unsafe partial class SettingsWindow
 
     public void Show(Monitor m)
     {
-        work = getCfg().Clone();
+        Opened();
         if (!Alive) Create(m);
         Win32.ShowWindow(hwnd, Win32.SW_SHOWNORMAL);
         Win32.SetForegroundWindow(hwnd);
-        dirty = true;
-        if (section == 6) _ = svc.Ha?.RefreshAsync(true);
     }
+
+    /// <summary>Each time Settings opens: the settings as they are now, and anything that may have changed while it was closed.</summary>
+    void Opened()
+    {
+        work = getCfg().Clone();
+        dirty = true;
+        if (Sections[section].name == "Home Assistant") _ = svc.Ha?.RefreshAsync(true);
+        // whether feedback is open, asked every time: paused or resumed while Settings was closed, its page showed
+        // the old answer until Isola restarted
+        svc.Feedback?.CheckPausedAsync(Feedback.Endpoint, true).ContinueWith(_ => Ui.Post(() => dirty = true));
+    }
+
+    // ---- the page drawn off screen, for the tests ----
+    internal Ux UxForTest => ux;
+    internal void OpenForTest() => Opened();
+    internal void TypeSearchForTest(string q) { searchBox.Set(q); scrollTarget = 0; dirty = true; }
+    internal void DrawForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, float w, float h) { canvas.Begin(ctx); DrawPage(w, h); }
+    internal Config WorkForTest => work;
+    /// <summary>The ids of the settings the search found, best first.</summary>
+    internal List<string> HitsForTest => lastHits.Select(h => ((SettingEntry)h.Tag).Id).ToList();
 
     void Create(Monitor m)
     {
@@ -400,10 +422,14 @@ public sealed unsafe partial class SettingsWindow
 
     void Render()
     {
+        Win32.GetClientRect(hwnd, out var rc);
+        DrawPage(rc.Width / scale, rc.Height / scale - GlassCaption.H);
+    }
+
+    void DrawPage(float W, float H)
+    {
         var c = canvas;
         ux.BeginFrame(c);
-        Win32.GetClientRect(hwnd, out var rc);
-        float W = rc.Width / scale, H = rc.Height / scale - GlassCaption.H;
         var accent = Col.Hex(0x7aa2ff);
         // Fluent acrylic is the blurred backdrop under a strong tint and a fine
         // grain. DWM supplies only the blur, so the tint and grain are ours:
@@ -416,7 +442,7 @@ public sealed unsafe partial class SettingsWindow
         // the tint runs the window's whole height, the title bar's included: one glass from top to bottom
         c.Fill(new Box(0, 0, 220, H + GlassCaption.H), Col.Hex(0x202026, 0.62f));
         c.Fill(new Box(220, 0, W - 220, H + GlassCaption.H), Col.Hex(0x18181c, 0.74f));
-        caption.Draw(c, ux, W);
+        caption?.Draw(c, ux, W);
         // the page below the title bar (pointer positions are moved up to match, in Handle and TouchPointer)
         c.Transform = System.Numerics.Matrix3x2.CreateTranslation(0, GlassCaption.H) * c.Transform;
         // sidebar
@@ -570,10 +596,20 @@ public sealed unsafe partial class SettingsWindow
         return b;
     }
 
+    /// <summary>
+    /// Rows drawn here stay on their page but out of the search: it lists what can be set, and these set nothing (a
+    /// version, a link out, a folder to open, a filter for a list). The search found "Support Isola" and the FFmpeg
+    /// version, which led nowhere.
+    /// </summary>
+    void Unlisted(Action draw) { bool was = unlisted; unlisted = true; try { draw(); } finally { unlisted = was; } }
+    bool unlisted;
+
     /// <summary>A row as the settings search knows it, and lit for a moment when a search led to it.</summary>
     void Indexed(string id, string title, string sub, Box b, string find = "")
     {
-        if (collecting != null) collecting.Add(new SettingEntry(indexingSection, id, title, sub ?? "", currentHeader ?? "", b.Y, find));
+        // the Feedback page is a form to send, not settings: its rows drawn as results showed slices of the page
+        // (and of its notice, when feedback was paused)
+        if (collecting != null && !unlisted && Sections[indexingSection].name != "Feedback") collecting.Add(new SettingEntry(indexingSection, id, title, sub ?? "", currentHeader ?? "", b.Y, find));
         if (measuring != null) measuring.TryAdd(id, b);
         if (id == flashId)
         {
@@ -941,7 +977,7 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "ind", "Leave a small indicator when hidden", "Point at the top center of the screen to bring it back", work.ShowIndicatorWhenHidden, v => work.ShowIndicatorWhenHidden = v);
         Slider(L, "zone", "Reveal zone width", null, work.RevealZoneWidth, 120, 1200, v => $"{v:0}", v => work.RevealZoneWidth = (int)v, 20);
         L.Header("Screen");
-        var choices = app.DisplayChoices();
+        var choices = app?.DisplayChoices() ?? new() { ("Built-in screen", "laptop") };
         // a dropdown, not a segmented control: with several screens connected the segments ran out of room
         var items = choices.Select(x => (x.label, x.value, true, "")).ToList();
         // a screen picked before and unplugged now stays the choice (the island waits on the built-in one), and says so
@@ -1090,7 +1126,7 @@ public sealed unsafe partial class SettingsWindow
             work.DuckMedia, v => work.DuckMedia = v);
         L.End();
         L.Note("Picking a sound plays it; pick it again to hear it again.");
-        Button(L, "preview", "Preview popups", "Shows one of each kind the island can show, in turn, with its sound", "Preview", () => app.PreviewPopups());
+        Unlisted(() => Button(L, "preview", "Preview popups", "Shows one of each kind the island can show, in turn, with its sound", "Preview", () => app.PreviewPopups()));
     }
 
     void CaptureSection(Layout L)
@@ -1121,14 +1157,14 @@ public sealed unsafe partial class SettingsWindow
         // switched on, it plays the shutter: what it does, heard rather than described
         Toggle(L, "capsound", "Capture sounds", "A shutter, a tone as a recording starts and stops", work.CaptureSounds,
             v => { work.CaptureSounds = v; if (v) app.PreviewSound(Sounds.Capture, Sounds.Shutter); });
-        Button(L, "capfolder", "Captures folder", "Recordings are always kept here, and copied ready to paste", "Open folder", () => { Directory.CreateDirectory(Paths.Captures); Win32.ShellExecute(Paths.Captures); });
+        Unlisted(() => Button(L, "capfolder", "Captures folder", "Recordings are always kept here, and copied ready to paste", "Open folder", () => { Directory.CreateDirectory(Paths.Captures); Win32.ShellExecute(Paths.Captures); }));
         // recording needs Isola's own FFmpeg: whether it's here, and a button that gets it
         if (svc.Tools is { } tools)
         {
             var ff = Services.DownloadTools.All.First(t => t.Id == "ffmpeg");
             bool fetchingIt = tools.Busy && tools.Fetching == ff.Name;
             if (tools.Has(ff) && !fetchingIt)
-                LabeledRow(L, "capff", "FFmpeg", $"Version {tools.VersionOf("ffmpeg") ?? "?"}, Isola's own copy, used for video and GIF recordings", 20, 52);
+                Unlisted(() => LabeledRow(L, "capff", "FFmpeg", $"Version {tools.VersionOf("ffmpeg") ?? "?"}, Isola's own copy, used for video and GIF recordings", 20, 52));
             else
             {
                 Button(L, "capff", "FFmpeg", tools.Busy ? tools.Status : "Needed for video and GIF recordings: a one-time download of about 100 MB", "Download",
@@ -1143,7 +1179,7 @@ public sealed unsafe partial class SettingsWindow
             }
         }
         L.End();
-        if (!string.IsNullOrEmpty(app.HotkeyProblem)) L.Note(app.HotkeyProblem, 34);
+        if (!string.IsNullOrEmpty(app?.HotkeyProblem)) L.Note(app.HotkeyProblem, 34);
         L.Note("Text is read on this PC by Windows, nothing is sent anywhere. Recording uses the graphics card's encoder when it has one, with Isola's own FFmpeg. The island stays out of every capture.");
     }
 
@@ -1182,7 +1218,7 @@ public sealed unsafe partial class SettingsWindow
         Text(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.MuteHotkey = v.Trim(); }, "Ctrl+Alt+M", false, 200);
         Toggle(L, "release", "Free the first two in fullscreen", "While a game or video is fullscreen on any screen, these keys reach it instead. The others keep working", work.ReleaseHotkeysInFullscreen, v => work.ReleaseHotkeysInFullscreen = v);
         L.End();
-        if (!string.IsNullOrEmpty(app.HotkeyProblem)) L.Note(app.HotkeyProblem, 34);
+        if (!string.IsNullOrEmpty(app?.HotkeyProblem)) L.Note(app.HotkeyProblem, 34);
     }
 
     void HomeAssistantSection(Layout L)
@@ -1211,7 +1247,7 @@ public sealed unsafe partial class SettingsWindow
         }
         L.End();
         L.Header("Add entities");
-        Text(L, "hafilter", "Filter", "Lights, switches, climate, fans, scenes, scripts, automations, buttons, selects, numbers, sensors…", haFilter, v => haFilter = v, "type to filter", false, 260);
+        Unlisted(() => Text(L, "hafilter", "Filter", "Lights, switches, climate, fans, scenes, scripts, automations, buttons, selects, numbers, sensors…", haFilter, v => haFilter = v, "type to filter", false, 260));
         if (ha.All.Count == 0 && ha.Status is HaStatus.Online or HaStatus.Connecting)
         {
             // the entity list is on its way: rows in its shape
@@ -1309,7 +1345,6 @@ public sealed unsafe partial class SettingsWindow
     }
 
     // ---- feedback ---------------------------------------------------------------
-    bool fbStatusAsked;
 
     /// <summary>
     /// Feedback is paused: the form, greyed out and blurred behind a notice
@@ -1366,8 +1401,20 @@ public sealed unsafe partial class SettingsWindow
     {
         var fb = svc.Feedback;
         if (fb == null) return;
-        // is feedback open? asked as the page opens; until the answer, the form shows as usual
-        if (!fbStatusAsked) { fbStatusAsked = true; fb.CheckPausedAsync(Feedback.Endpoint).ContinueWith(_ => Ui.Post(() => dirty = true)); }
+        // is feedback open? asked each time Settings opens, and again on this page once the answer is a minute old;
+        // while a question is out, a spinner rather than an answer that may be out of date (the form showed for a
+        // moment before turning into the paused notice)
+        fb.CheckPausedAsync(Feedback.Endpoint).ContinueWith(_ => Ui.Post(() => dirty = true));
+        if (fb.Checking && !OffScreen)
+        {
+            L.Header("Send feedback");
+            var wait = new Box(L.X, L.Y, L.W, 390);
+            canvas.Fill(wait, Col.White.A(0.035f), 8);
+            Paint.Spinner(canvas, wait.CX, wait.CY, 18, Col.White.A(0.8f), Ui.Clock.Now);
+            dirty = true;
+            L.Y += wait.H + 14;
+            return;
+        }
         if (fb.Paused == true) { FeedbackPaused(L, fb); return; }
         var subject = Field("fbsub", fields.TryGetValue("fbsub", out var s0) ? s0.Text : "");
         var text = Field("fbtext", fields.TryGetValue("fbtext", out var t0) ? t0.Text : "");
@@ -1548,7 +1595,7 @@ public sealed unsafe partial class SettingsWindow
         {
             string sub = tools.Busy ? tools.Status : tools.Ready ? $"{tools.Summary()} · {tools.Bytes / 1_000_000} MB · checked daily" : "Not installed yet: they're fetched (about 130 MB) the first time you download";
             // installed, they're kept up to date with Isola (About & Logs -> Check for updates); the button is for getting them
-            if (tools.Ready && !tools.Busy) LabeledRow(L, "dltools", "yt-dlp, FFmpeg and QuickJS", sub, 20, 52, ToolsHelp);
+            if (tools.Ready && !tools.Busy) Unlisted(() => LabeledRow(L, "dltools", "yt-dlp, FFmpeg and QuickJS", sub, 20, 52, ToolsHelp));
             else Button(L, "dltools", "yt-dlp, FFmpeg and QuickJS", sub, "Get them now", () => { _ = tools.CheckAsync(true); dirty = true; }, tools.Busy,
                 ToolsHelp);
             if (tools.Busy && tools.Progress >= 0)
@@ -1577,13 +1624,13 @@ public sealed unsafe partial class SettingsWindow
         AuthorLine(b.X + 20, b.Y + 34);
         canvas.Text($"GPU: {Gfx.AdapterName}  ·  Memory: {proc.WorkingSet64 / 1048576.0:0} MB working set, {proc.PrivateMemorySize64 / 1048576.0:0} MB private", new Box(b.X + 20, b.Y + 58, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
         canvas.Text($"Data folder: {Paths.Home}", new Box(b.X + 20, b.Y + 78, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
-        Button(L, "sponsor", "Support Isola", "It's free and open source. A one-time or monthly sponsorship on GitHub keeps it going", "Sponsor", () => Win32.ShellExecute(SponsorPage));
+        Unlisted(() => Button(L, "sponsor", "Support Isola", "It's free and open source. A one-time or monthly sponsorship on GitHub keeps it going", "Sponsor", () => Win32.ShellExecute(SponsorPage)));
         Credits(L);
         L.Header("Updates");
         if (Packaging.IsStore && svc.StoreUpdates?.Available == true)
             Button(L, "updstore", "Update available", (svc.StoreUpdates.AvailableVersion is { } sv ? $"Isola {Updater.Short(sv)}" : "A new version") + " is ready in the Microsoft Store", "Update", () => Win32.ShellExecute(StoreUpdates.ProductPage));
         else if (Packaging.IsStore)
-            Button(L, "updstore", "Updates", "The Microsoft Store keeps Isola up to date", "Open Store", () => Win32.ShellExecute(StoreUpdates.ProductPage));
+            Unlisted(() => Button(L, "updstore", "Updates", "The Microsoft Store keeps Isola up to date", "Open Store", () => Win32.ShellExecute(StoreUpdates.ProductPage)));
         else
         {
             Toggle(L, "autoupd", "Update automatically", svc.Updates?.Status ?? "", work.AutoUpdate, v => work.AutoUpdate = v);
@@ -1593,8 +1640,8 @@ public sealed unsafe partial class SettingsWindow
                 svc.Updates?.Busy == true || svc.Tools?.Busy == true || Spinning(checkAt));
         }
         L.Header("Logs");
-        Button(L, "log", "Log file", Paths.LogFile, "Open log", () => { Log.Flush(); Win32.ShellExecute(Paths.LogFile); });
-        Button(L, "folder", "Data folder", "Settings, notes, shelf and logs", "Open folder", () => Win32.ShellExecute(Paths.Home));
+        Unlisted(() => Button(L, "log", "Log file", Paths.LogFile, "Open log", () => { Log.Flush(); Win32.ShellExecute(Paths.LogFile); }));
+        Unlisted(() => Button(L, "folder", "Data folder", "Settings, notes, shelf and logs", "Open folder", () => Win32.ShellExecute(Paths.Home)));
         L.End();
     }
 
@@ -1880,11 +1927,20 @@ public sealed unsafe partial class SettingsWindow
         var items = (index ?? new()).GroupBy(e => (e.Section, e.Id)).Select(g => g.First())
             .Select(e => new SettingsSearch.Item(e.Title, (e.Sub + " " + e.Find).Trim(), e.Group, Sections[e.Section].name, e)).ToList();
         lastHits = SettingsSearch.Rank(searchBox.Text, items);
-        if (lastHits.Count == 0)
+        var pages = SearchPages(searchBox.Text);
+        if (lastHits.Count == 0 && pages.Count == 0)
         {
             L.Note($"Nothing matches \"{searchBox.Text.Trim()}\". Try a word like sound, game, shortcut or notifications.");
             return;
         }
+        // a page named like the search, to go to (Feedback, About & Logs): what's on it may not be settings
+        if (pages.Count > 0)
+        {
+            L.Header(pages.Count == 1 ? "Page" : "Pages");
+            foreach (int i in pages) PageLink(L, i);
+            L.End();
+        }
+        if (lastHits.Count == 0) return;
         L.Note(lastHits.Count == 1 ? "1 setting" : $"{Math.Min(lastHits.Count, 30)} settings");
         L.Y += 6;
         float viewH = pageH;
@@ -1905,6 +1961,24 @@ public sealed unsafe partial class SettingsWindow
             }
             L.Y += 11;   // a card's gap, as under a group on its page
         }
+    }
+
+    /// <summary>The sections whose name the search matches, best first (two at most).</summary>
+    internal static List<int> SearchPages(string query) =>
+        SettingsSearch.Rank(query, Sections.Select((s, i) => new SettingsSearch.Item(s.name, "", "", "", i)).ToList())
+            .Take(2).Select(h => (int)h.Tag).ToList();
+
+    void PageLink(Layout L, int i)
+    {
+        var b = L.Row(44);
+        string zid = "page:" + i;
+        ux.Add(zid, b, () => { searchBox.Set(""); if (focusField == "search") focusField = null; GoTo(Sections[i].name); ux.Forget("set:scroll"); }, 8);
+        float hv = ux.HoverT(zid), pr = ux.PressT(zid);
+        if (hv > 0.01f) canvas.Fill(b, Col.White.A(0.04f * hv), 8);
+        float dx = -0.5f * pr;   // a press nudges it, as a link does
+        canvas.Icon(Sections[i].glyph, b.X + 26 + dx, b.CY, 14, Col.White.A(0.8f));
+        canvas.Text(Sections[i].name, new Box(b.X + 48 + dx, b.Y, b.W - 100, b.H), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
+        canvas.Icon(Glyph.Right, b.Right - 22 + 2 * hv, b.CY, 11, Col.White.A(0.4f + 0.4f * hv));
     }
 
     float pageH;   // the page's height this frame: results below it aren't drawn

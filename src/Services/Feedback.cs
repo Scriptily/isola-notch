@@ -247,12 +247,16 @@ public sealed partial class Feedback
     public bool? Paused { get; private set; }
     public string PausedMessage { get; private set; } = "";
     DateTime pausedAsked;
+    /// <summary>A question about it is on its way: until the answer, the last one may be out of date.</summary>
+    public bool Checking => asking > 0;
+    int asking;
 
     public async Task CheckPausedAsync(string endpoint, bool force = false)
     {
         if (string.IsNullOrEmpty(endpoint)) return;
-        if (!force && Paused != null && now() - pausedAsked < TimeSpan.FromMinutes(1)) return;
+        if (!force && (Checking || Paused != null && now() - pausedAsked < TimeSpan.FromMinutes(1))) return;
         pausedAsked = now();
+        Interlocked.Increment(ref asking);
         try
         {
             using var resp = await http.GetAsync(endpoint + "/status?app=isola").ConfigureAwait(false);
@@ -261,6 +265,7 @@ public sealed partial class Feedback
             PausedMessage = Paused == true ? (string)j?["message"] ?? "" : "";
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { Paused = false; PausedMessage = ""; }
+        finally { Interlocked.Decrement(ref asking); }
     }
 
     /// <summary>Sends it: the report's number on success, otherwise what to tell the person.</summary>
