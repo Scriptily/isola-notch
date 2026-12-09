@@ -123,4 +123,61 @@ public static partial class Scenarios
         True(ux.Find("s:glow") != null, "the glow's strength slider is on the page");
         Drag("s:glow", (b, k) => (b.X + b.W * (k % 20) / 20f, b.CY), "the glow's strength");
     }
+
+    [Scenario("the color code box while the wheel is used: a drag on the wheel or the brightness takes the box out of typing and it shows the new color; Esc in the box leaves the box (showing the color in use) and keeps the wheel open, a second Esc closes it")]
+    public static void HexBoxFollowsTheWheel()
+    {
+        using var rig = new SettingsRig(new Hub(), new Config { GlowColors = "custom" });
+        var ux = rig.W.UxForTest;
+        rig.W.GoTo("Appearance"); rig.Frames(10);
+        Isola.Render.Box? Find(string id) => ux.Find(id)?.Box;
+        for (int i = 0; i < 40 && (Find("glowsw:0") is not { } b0 || b0.Bottom > 640); i++) { rig.W.ScrollForTest(40 * (i + 1)); rig.Frames(8); }
+        var sw = Find("glowsw:0").Value;
+        ClickAt(rig, sw.CX, sw.CY); rig.Frames(20);
+        Eq(0, rig.W.ColorOpenForTest, "the wheel is open");
+
+        void Type(string text)
+        {
+            var hb = Find("f:glowhex").Value;
+            ClickAt(rig, hb.CX, hb.CY); rig.Frames(2);
+            Eq("glowhex", rig.W.FocusForTest, "a click in the code box types in it");
+            rig.W.SetFieldForTest("glowhex", text); rig.Frames(2);
+        }
+
+        Type("#00FF00");
+        Eq("#00FF00", rig.Cfg.GlowCustom[0], "a typed color is taken");
+        var w = Find("color:wheel").Value;
+        ux.Move(w.CX, w.CY); ux.Down(w.CX, w.CY);
+        for (int k = 1; k <= 6; k++) { ux.Move(w.CX - w.W * 0.06f * k, w.CY + 4); rig.Frame(); }
+        Eq(null, rig.W.FocusForTest, "a drag on the wheel ends typing in the box");
+        Eq(rig.Shown.GlowCustom[0], rig.W.FieldTextForTest("glowhex"), "and the box shows the wheel's color, not what was typed");
+        True(rig.Shown.GlowCustom[0] != "#00FF00", "which is a new one");
+        ux.Up(w.CX - w.W * 0.36f, w.CY + 4); rig.Frames(3);
+
+        Type("#00FF00");
+        var v = Find("color:value").Value;
+        ux.Move(v.CX, v.CY); ux.Down(v.CX, v.CY); ux.Move(v.X + v.W * 0.3f, v.CY); rig.Frame();
+        Eq(null, rig.W.FocusForTest, "so does a drag on the brightness");
+        Eq(rig.Shown.GlowCustom[0], rig.W.FieldTextForTest("glowhex"), "and the box follows it too");
+        ux.Up(v.X + v.W * 0.3f, v.CY); rig.Frames(3);
+
+        string inUse = rig.Cfg.GlowCustom[0];
+        Type("#12");
+        rig.W.KeyForTest(0x1B); rig.Frames(3);
+        Eq(0, rig.W.ColorOpenForTest, "Esc in the box keeps the wheel open");
+        Eq(null, rig.W.FocusForTest, "it leaves the box");
+        Eq(inUse, rig.W.FieldTextForTest("glowhex"), "which shows the color in use, not the half-typed code");
+        Eq(inUse, rig.Cfg.GlowCustom[0], "and the color is unchanged");
+        rig.W.KeyForTest(0x1B); rig.Frames(30);
+        Eq(-1, rig.W.ColorOpenForTest, "a second Esc closes the wheel");
+    }
+
+    [Scenario("the island following a Settings drag's glow isn't taken for a spring stuck animating at rest: the watch (and its stack trace per frame request) waits until a second after the drag")]
+    public static void PreviewIsntStuckAnimation()
+    {
+        True(Isola.App.App.AtRestForPerf(Isola.Island.Mode.Rest, 100, double.NegativeInfinity), "resting, nothing dragged: watched");
+        False(Isola.App.App.AtRestForPerf(Isola.Island.Mode.Rest, 100, 99.9), "mid-drag: not");
+        True(Isola.App.App.AtRestForPerf(Isola.Island.Mode.Rest, 101.5, 100), "a second after the drag: watched again");
+        False(Isola.App.App.AtRestForPerf(Isola.Island.Mode.Expanded, 100, double.NegativeInfinity), "open isn't resting");
+    }
 }

@@ -128,6 +128,10 @@ public sealed unsafe partial class SettingsWindow
     internal Config WorkForTest => work;
     internal void ScrollForTest(float y) { scrollTarget = y; dirty = true; }
     internal int ColorOpenForTest => colorOpen;
+    internal void KeyForTest(int vk) => KeyDown(vk, false, false);
+    internal void TypeForTest(string text) { foreach (char ch in text) CharTyped(ch); }
+    internal string FocusForTest => focusField;
+    internal string FieldTextForTest(string id) => fields.TryGetValue(id, out var tb) ? tb.Text : null;
     internal void SetFieldForTest(string id, string text) { if (fields.TryGetValue(id, out var tb)) tb.Set(text); dirty = true; }
     /// <summary>The ids of the settings the search found, best first.</summary>
     internal List<string> HitsForTest => lastHits.Select(h => ((SettingEntry)h.Tag).Id).ToList();
@@ -328,29 +332,12 @@ public sealed unsafe partial class SettingsWindow
                 dirty = true; return 0;
             }
             case Win32.WM_KEYDOWN:
-                if (w == 'F' && Win32.GetKeyState(0x11) < 0) { focusField = "search"; searchBox.Touch(Ui.Clock.Now); searchBox.Set(searchBox.Text, true); dirty = true; return 0; }
-                if (focusField != null && fields.TryGetValue(focusField, out var tb)) { tb.Key((int)w, Win32.GetKeyState(0x11) < 0, Win32.GetKeyState(0x10) < 0, Ui.Clock.Now); dirty = true; return 0; }
-                if (w == 0x1B)
-                {
-                    switch (EscapeCloses(helpOpen != null, choiceOpen != null, notesOpen, colorOpen >= 0))
-                    {
-                        case "color": colorOpen = -1; focusField = null; break;
-                        case "help": helpOpen = null; break;
-                        case "choice": choiceOpen = null; break;
-                        case "notes": notesOpen = false; break;
-                        // closed when Esc is let go, not pressed: hidden on the press, its release went to the
-                        // window behind (a game, a fullscreen video), which could act on it
-                        default: escToClose = true; break;
-                    }
-                    dirty = true; return 0;
-                }
-                return null;
+                return KeyDown((int)w, Win32.GetKeyState(0x11) < 0, Win32.GetKeyState(0x10) < 0) ? 0 : null;
             case Win32.WM_KEYUP:
                 if (w == 0x1B && escToClose) { escToClose = false; Win32.ShowWindow(hwnd, Win32.SW_HIDE); return 0; }
                 return null;
             case Win32.WM_CHAR:
-                if (focusField != null && fields.TryGetValue(focusField, out var tb2)) { tb2.Char((char)w, Ui.Clock.Now); dirty = true; return 0; }
-                return null;
+                return CharTyped((char)w) ? 0 : null;
             case Win32.WM_CLOSE:
                 Win32.ShowWindow(hwnd, Win32.SW_HIDE);   // keep it around: reopening is instant
                 FlushSave();
@@ -428,6 +415,32 @@ public sealed unsafe partial class SettingsWindow
     void Preview() { previewPending = true; dirty = true; }
 
     void FlushSave() { Ui.Cancel(ref saveTimer); }
+
+    /// <summary>A key pressed in the window; false when it isn't Settings' to take.</summary>
+    bool KeyDown(int vk, bool ctrl, bool shift)
+    {
+        if (vk == 'F' && ctrl) { focusField = "search"; searchBox.Touch(Ui.Clock.Now); searchBox.Set(searchBox.Text, true); dirty = true; return true; }
+        // a box being typed in takes the key first: Esc there leaves the box, not what it's in
+        if (focusField != null && fields.TryGetValue(focusField, out var tb)) { tb.Key(vk, ctrl, shift, Ui.Clock.Now); dirty = true; return true; }
+        if (vk != 0x1B) return false;
+        switch (EscapeCloses(helpOpen != null, choiceOpen != null, notesOpen, colorOpen >= 0))
+        {
+            case "color": colorOpen = -1; focusField = null; break;
+            case "help": helpOpen = null; break;
+            case "choice": choiceOpen = null; break;
+            case "notes": notesOpen = false; break;
+            // closed when Esc is let go, not pressed: hidden on the press, its release went to the
+            // window behind (a game, a fullscreen video), which could act on it
+            default: escToClose = true; break;
+        }
+        dirty = true; return true;
+    }
+
+    bool CharTyped(char ch)
+    {
+        if (focusField == null || !fields.TryGetValue(focusField, out var tb)) return false;
+        tb.Char(ch, Ui.Clock.Now); dirty = true; return true;
+    }
 
     // ======================================================================
     // drawing
@@ -802,7 +815,10 @@ public sealed unsafe partial class SettingsWindow
         if (colorFor < 0) return;
         string hex = ColorText.Hex(ColorText.FromHsv(colH, colS, colV));
         work.GlowCustom[colorFor] = hex;
-        if (fields.TryGetValue("glowhex", out var tb) && focusField != "glowhex") { hexQuiet = true; tb.Set(hex); hexQuiet = false; }
+        // picking on the wheel ends typing in the code box: left in it, the box went on showing what was typed
+        // while the wheel showed (and the island took) another color
+        if (focusField == "glowhex") focusField = null;
+        if (fields.TryGetValue("glowhex", out var tb)) { hexQuiet = true; tb.Set(hex); hexQuiet = false; }
         if (final) Changed(); else Preview();
     }
 
@@ -896,7 +912,9 @@ public sealed unsafe partial class SettingsWindow
             dirty = true;
         };
         tb.Submit = () => { focusField = null; tb.Set(work.GlowCustom[Math.Max(0, colorFor)]); Changed(); };
-        tb.Escape = () => { focusField = null; colorOpen = -1; dirty = true; };
+        // Esc leaves the box, and a second one closes the wheel: one press closed both, losing the wheel mid-edit.
+        // Out of the box, it shows the color in use again (half-typed text that couldn't be read goes)
+        tb.Escape = () => { focusField = null; dirty = true; };
         canvas.Fill(hb, Col.Black.A(focused ? 0.42f : 0.28f), 8);   // the card's 14 less its 16 inset, kept a little round
         canvas.Stroke(hb, focused ? Col.Hex(0x0a84ff) : Col.White.A(0.12f), 8, focused ? 1.5f : 1);
         tb.Draw(canvas, hb.Inset(12, 0), 13, focused, Ui.Clock.Now, Col.Hex(0x0a84ff));

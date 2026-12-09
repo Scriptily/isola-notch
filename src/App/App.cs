@@ -1468,10 +1468,18 @@ public sealed unsafe partial class App
     /// shows it. The drag's end applies and saves it all once.</summary>
     void PreviewSettings(Config c)
     {
+        previewAt = clock.Now;
         bool rescale = island.Cfg.Scale != c.Scale;
         island.ApplyConfig(c);
         if (rescale) host.Place(displays.Laptop, c.Scale);
     }
+
+    double previewAt = double.NegativeInfinity;
+
+    /// <summary>The island counts as resting for the stuck-animation watch: not while a Settings drag is moving its
+    /// glow (each step a new color to drift to), which looked like a spring that never settles and turned on a stack
+    /// trace for every frame asked for, mid-drag.</summary>
+    internal static bool AtRestForPerf(Mode m, double now, double previewAt) => m is Mode.Rest or Mode.Hidden && now - previewAt > 1;
 
     public void ApplySettings(Config c)
     {
@@ -1677,7 +1685,7 @@ public sealed unsafe partial class App
             {
                 // counted only while it rests: a window that began with the island open (dragging a slider in it)
                 // was reported as animating at rest once it closed
-                if (island.Mode is Mode.Rest or Mode.Hidden) { if (req) fReq++; if (cont) fCont++; if (anim) fAnim++; if (ambientDue && !moving) fAmb++; }
+                if (AtRestForPerf(island.Mode, clock.Now, previewAt)) { if (req) fReq++; if (cont) fCont++; if (anim) fAnim++; if (ambientDue && !moving) fAmb++; }
                 // who keeps asking for frames is traced only once the island looks stuck animating at rest: tracing
                 // takes a stack trace per request, too much to run all the time now the full log always is
                 if (fAnim > 120 && !host.TraceRequests && island.Mode is Mode.Rest or Mode.Hidden) host.TraceRequests = true;

@@ -62,6 +62,11 @@ GitHub release notes.
   hundreds of times a second, so the faster the drag, the worse it got. The
   island now shows the new value once per frame while you drag, and the
   setting is saved once, when you let go.
+- The color code box under the wheel follows the wheel again. After you typed
+  a code, the box kept it while you dragged the wheel to another color. Now a
+  drag on the wheel or its brightness takes you out of the box and shows the
+  new code. Esc in the box now just leaves the box (a second Esc closes the
+  wheel); it used to close the whole wheel.
 
 - The tray icon is sharp on a scaled screen. Isola loaded it at 16 px and
   Windows stretched it (to 28 px on a screen at 175%); it now loads the size
