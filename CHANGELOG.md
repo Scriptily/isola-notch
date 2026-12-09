@@ -47,6 +47,16 @@ release notes.
 
 ### Fixed
 
+- Turning Weather off now stops it at once. Until the next launch it went on
+  asking Open-Meteo (or Home Assistant) for the weather every 20 minutes.
+- Turning Media off now stops songs from popping out and from coloring the
+  glow. The media watcher keeps running until the next launch, and the island
+  went on listening to it.
+- Turning the clipboard history on now starts it. If it was off when Isola
+  started, it stayed off until the next launch.
+- "Live waveform" is dimmed while the glow is off. The bars rise out of the
+  glow, so the switch did nothing.
+- With the timer turned off, the search no longer offers to start one.
 - Changing Glow colors now changes the glow right away. Before, the new colors
   waited for the next song, notification or mode change.
 - Turning an air conditioner on from the island showed a mode it wasn't in

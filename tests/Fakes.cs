@@ -101,9 +101,12 @@ public sealed class FakeHa : HttpMessageHandler
     public Task Gate = Task.CompletedTask;
     /// <summary>Service calls throw, as when the connection drops mid-call.</summary>
     public bool CallsFail;
+    /// <summary>Every path asked for, in order.</summary>
+    public readonly List<string> Requests = new();
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
     {
         string path = req.RequestUri!.AbsolutePath;
+        lock (Requests) Requests.Add(path);
         if (Status != HttpStatusCode.OK) return new HttpResponseMessage(Status);
         if (req.Method == HttpMethod.Post)
         {

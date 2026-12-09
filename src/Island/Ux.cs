@@ -36,6 +36,8 @@ public sealed class Ux
     List<Zone> live = new();
     /// <summary>How many zones are in this frame so far (to mark where a block of controls starts).</summary>
     public int ZoneCount => building.Count;
+    /// <summary>The zones of the last frame drawn (tests).</summary>
+    internal IReadOnlyList<Zone> Zones => live;
     /// <summary>The zones added since <paramref name="from"/> stop answering clicks and drags (a setting that's off).</summary>
     public void Inert(int from)
     {

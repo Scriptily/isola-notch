@@ -61,8 +61,10 @@ public sealed class WeatherService
     public async Task RefreshAsync()
     {
         if (busy) return;
-        busy = true;
         var cfg = Cfg();
+        // turned off: nothing is asked of anyone, and no next refresh is set (Settings starts it again if it's turned on)
+        if (cfg == null || !cfg.Weather) { Ui.Cancel(ref timer); return; }
+        busy = true;
         WeatherNow w = null; string why = "";
         try
         {

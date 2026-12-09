@@ -780,6 +780,7 @@ public sealed partial class Island : ITouchTarget
     internal float HeightToGo => (float)(H.Target - H.Value);
     /// <summary>The island's height right now, as it animates.</summary>
     internal float CurrentHeight => (float)H.Value;
+    internal float CurrentWidth => (float)W.Value;
     internal double TargetWidth => W.Target;
 
     public void TrackChanged(MediaInfo old, MediaInfo now)
@@ -789,6 +790,9 @@ public sealed partial class Island : ITouchTarget
         // song, as if the music had only just started.
         inPill = Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "media" && old != null && now != null && old.AppName == now.AppName;
         UpdateGlowColors();
+        // Media turned off while running: the media service carries on until the next launch, and its songs popped
+        // out with Media off
+        if (!Cfg.Media) return;
         Ux.Kick("trackbump", 1);
         if (Blocked) return;
         if (Mode == Mode.Rest) { Retarget(); squish.Kick(-2.2); }
@@ -889,7 +893,7 @@ public sealed partial class Island : ITouchTarget
     /// on its eyes (or the plain island) it isn't, and the glow returns to the theme's colors: a paused song's
     /// colors stayed on the eyes.
     /// </summary>
-    internal bool ShowsMedia() => Mode switch
+    internal bool ShowsMedia() => Cfg.Media && Mode switch
     {
         Mode.Peek or Mode.Expanded or Mode.Search => true,
         // a volume HUD over the rest keeps what the rest would have; a notice or a call is its own moment: its

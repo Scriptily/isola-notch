@@ -1166,7 +1166,7 @@ public sealed unsafe partial class SettingsWindow
     {
         L.Header("Media");
         Toggle(L, "media", "Now Playing", "Spotify, YouTube in Chrome, Plex - anything in Windows' media controls", work.Media, v => work.Media = v);
-        using (When("wave", work.Media))
+        using (When("wave", work.Media && work.Glow))   // the bars rise out of the glow: no glow, no bars
             Toggle(L, "wave", "Live waveform", "Bars that move with the actual sound", work.MediaWaveform, v => work.MediaWaveform = v);
         using (When("lyrics", work.Media))
             Toggle(L, "lyrics", "Lyrics", "Timed lyrics for songs under Now Playing, from LRCLIB", work.Lyrics, v => work.Lyrics = v);

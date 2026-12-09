@@ -264,7 +264,7 @@ public static class Launcher
             list.Add(it);
         }
         // "timer 10m", "timer 1:30", "t 90s"
-        if ((head is "timer" or "t" or "countdown") && isl.Svc?.Timer != null && CountdownTimer.Parse(rest) is double secs)
+        if ((head is "timer" or "t" or "countdown") && isl.Cfg.Timer && isl.Svc?.Timer != null && CountdownTimer.Parse(rest) is double secs)
         {
             var it = new LItem { Title = $"Start a {CountdownTimer.Describe(secs)} timer", Subtitle = "Counts down on the island and rings when it's done", Tag = "Timer", Icon = "\uE916", Score = 950, Answer = true };
             it.Run = () => isl.Svc.Timer.Start(secs);

@@ -422,8 +422,11 @@ public sealed class ClipboardHistory
     /// <summary>The history has been read once (whatever came back), so an empty list really is empty.</summary>
     public bool Loaded { get; private set; }
 
+    bool started;
     public void Start()
     {
+        if (started) return;   // turned off and on again in Settings: its listeners are already there
+        started = true;
         try
         {
             WindowsHistory = Windows.ApplicationModel.DataTransfer.Clipboard.IsHistoryEnabled();

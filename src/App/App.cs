@@ -1450,6 +1450,8 @@ public sealed unsafe partial class App
         privacyOn = cfg.DeviceUseNotices;
         if (cfg.ShowOn != showWas) displays.Refresh("screen setting"); else host.Place(displays.Laptop, cfg.Scale);
         svc.Clipboard.Max = cfg.ClipboardHistory;
+        // turned on after a launch with it off, it never started until the next launch
+        if (cfg.Clipboard && Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_CLIPBOARD") is not { Length: > 0 }) svc.Clipboard.Start();
         if (cfg.Media && !mediaWas) _ = ((MediaService)svc.Media).StartAsync();
         if (FeedWanted(cfg) && !feedWas) _ = svc.Notifications.StartAsync();
         if (!FeedWanted(cfg) && feedWas) svc.Notifications.Stop();
