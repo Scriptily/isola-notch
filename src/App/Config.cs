@@ -186,9 +186,6 @@ public sealed class Config
     // ---- updates ------------------------------------------------------------
     public bool AutoUpdate { get; set; } = true;
 
-    // ---- diagnostics ------------------------------------------------------
-    public bool VerboseLog { get; set; } = false;   // the detailed log is for diagnosing; off by default
-
     [JsonIgnore] public string LoadError { get; private set; }
 
     /// <summary>

@@ -1593,7 +1593,6 @@ public sealed unsafe partial class SettingsWindow
                 svc.Updates?.Busy == true || svc.Tools?.Busy == true || Spinning(checkAt));
         }
         L.Header("Logs");
-        Toggle(L, "verbose", "Verbose log", "Everything the island decides, for diagnosing glitches later", work.VerboseLog, v => work.VerboseLog = v);
         Button(L, "log", "Log file", Paths.LogFile, "Open log", () => { Log.Flush(); Win32.ShellExecute(Paths.LogFile); });
         Button(L, "folder", "Data folder", "Settings, notes, shelf and logs", "Open folder", () => Win32.ShellExecute(Paths.Home));
         L.End();

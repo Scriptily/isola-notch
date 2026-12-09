@@ -9,7 +9,19 @@ release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- The log is always the detailed one, and Settings no longer has a "Verbose
+  log" switch. A report about a glitch is only useful with what the island
+  decided along the way, and the switch was usually off when it mattered. The
+  log stays on your PC unless you attach it to a report.
+
 ### Fixed
+
+- Pausing a song on Now Playing shrank the island by the visualizer's room
+  under the lyrics while the lyrics stayed where they were, and playing grew
+  it back, so it bounced on every pause. The room now stays while paused (it
+  showed most with Spotify playing on a phone, where Isola can't hear it).
 
 - The camera check set aside a new 1 KB buffer for each camera, inside its
   loop, so a PC with many cameras could in theory run out of stack. One buffer

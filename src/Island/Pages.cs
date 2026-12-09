@@ -973,7 +973,7 @@ public sealed class PeekPage : Page
     readonly LyricsView peekLyrics = new("lyr:peek");
     bool peekShowing;
     /// <summary>The lyrics' room under the card, with the visualizer's below them when nothing runs underneath.</summary>
-    float PeekLyricsRoom(Island isl) { float h = peekLyrics.Target(isl, isl.Svc.Media.Current, false); return h > 0 ? h + (CompactPage.Running(isl).Count == 0 && isl.VisualizerShowing ? LyricsView.BarsPad : 0) : 0; }
+    float PeekLyricsRoom(Island isl) { float h = peekLyrics.Target(isl, isl.Svc.Media.Current, false); return h > 0 ? h + (CompactPage.Running(isl).Count == 0 && isl.VisualizerRoom ? LyricsView.BarsPad : 0) : 0; }
     public override bool WantsContinuousFrames(Island isl) => HasMedia(isl) && LyricsView.Moving(isl, isl.Svc.Media.Current);
     bool HasMedia(Island isl)
     {
@@ -1009,7 +1009,7 @@ public sealed class PeekPage : Page
         if (HasMedia(isl)) MediaCard(isl, c, ux, top, t, false);
         else Glance(isl, c, top, t);
         // the lyrics under the card's buttons, above what's running
-        float pad = lyrT > 0 && running.Count == 0 && isl.VisualizerShowing ? LyricsView.BarsPad : 0;
+        float pad = lyrT > 0 && running.Count == 0 && isl.VisualizerRoom ? LyricsView.BarsPad : 0;
         if (HasMedia(isl)) peekLyrics.Draw(isl, c, ux, new Box(a.X + 24, top.Bottom - 8, a.W - 48, Math.Max(0, lyrH - 4 - pad)), isl.Svc.Media.Current, t, false);
         if (rows > 0) CompactPage.ActivityRows(isl, c, ux, running, new Box(a.X + 16, top.Bottom - 4 + lyrH, a.W - 32, rows), t);
     }

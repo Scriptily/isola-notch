@@ -127,6 +127,5 @@
   "HaEntities": [],
   "HaRefreshSeconds": 10,
   "AutoUpdate": true,
-  "VerboseLog": false,
   "Revision": 0
 }

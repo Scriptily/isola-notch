@@ -83,7 +83,8 @@ public sealed unsafe partial class App
         Isola.Shared.Vault.Warn = m => Log.W("vault", m);
         cfg = Config.Load(Paths.Config);
         HideFromLog(cfg);
-        Log.MinLevel = cfg.VerboseLog ? LogLevel.Debug : LogLevel.Info;
+        // always the full log: a report about a glitch is only useful with what the island decided along the way
+        Log.MinLevel = LogLevel.Debug;
         Log.I("app", $"Isola {typeof(App).Assembly.GetName().Version} starting · home {Paths.Home} · {Environment.OSVersion.VersionString} · .NET {Environment.Version}");
         // menus (the tray's) follow Windows' dark mode, as Windows' own do; they were always light
         try { SetPreferredAppMode(1 /*AllowDark*/); FlushMenuThemes(); } catch { }
@@ -97,7 +98,6 @@ public sealed unsafe partial class App
         Gfx.Init(args.Contains("--warp"));
 
         host = new Host();
-        host.TraceRequests = cfg.VerboseLog;
         host.Create();
         Ui.Init(host.Input);
         host.SystemMessage = OnSystemMessage;
@@ -134,7 +134,7 @@ public sealed unsafe partial class App
 
         island.Start();
         // the computer, in the detailed log, for diagnosing (off the UI thread: it reads DXGI and the registry)
-        if (cfg.VerboseLog) ThreadPool.QueueUserWorkItem(_ => { try { Log.D("app", "\n" + SystemDetails()); } catch (Exception ex) { Log.W("app", "couldn't describe the computer: " + ex.Message); } });
+        ThreadPool.QueueUserWorkItem(_ => { try { Log.D("app", "\n" + SystemDetails()); } catch (Exception ex) { Log.W("app", "couldn't describe the computer: " + ex.Message); } });
         // --settings [section]: open Settings at start (a shortcut, or for screenshots)
         int si = Array.IndexOf(args, "--settings");
         if (si >= 0) { string sec = si + 1 < args.Length && !args[si + 1].StartsWith("--") ? args[si + 1] : null; Ui.After(1.5, () => host.OpenSettings(sec)); }
@@ -1442,8 +1442,6 @@ public sealed unsafe partial class App
         string showWas = cfg.ShowOn;
         cfg = c;
         SaveConfig();
-        Log.MinLevel = cfg.VerboseLog ? LogLevel.Debug : LogLevel.Info;
-        host.TraceRequests = cfg.VerboseLog;
         island.ApplyConfig(cfg);
         if (!cfg.DuckMedia || !cfg.Sounds) ducker?.RestoreAll("turned off");
         if (cfg.DeviceUseNotices) { if (!privacyOn) { sensors.Start(svc.Audio.Wrappers); privacy.Start(); } } else { privacy.Stop(); sensors.Dispose(); }
@@ -1640,6 +1638,9 @@ public sealed unsafe partial class App
                 // counted only while it rests: a window that began with the island open (dragging a slider in it)
                 // was reported as animating at rest once it closed
                 if (island.Mode is Mode.Rest or Mode.Hidden) { if (req) fReq++; if (cont) fCont++; if (anim) fAnim++; if (ambientDue && !moving) fAmb++; }
+                // who keeps asking for frames is traced only once the island looks stuck animating at rest: tracing
+                // takes a stack trace per request, too much to run all the time now the full log always is
+                if (fAnim > 120 && !host.TraceRequests && island.Mode is Mode.Rest or Mode.Hidden) host.TraceRequests = true;
                 // Only report the failure this counter exists for: something still
                 // animating for most of ten seconds while the island sits at rest
                 // (a spring that never settles burns a core). Normal use is silent.
@@ -1648,6 +1649,7 @@ public sealed unsafe partial class App
                     if (fAnim > 400 && island.Mode is Mode.Rest or Mode.Hidden)
                         Log.W("perf", $"still animating at rest: {fAnim} frames in {now - fSince:0}s ({island.MovingWhat()}); requested {fReq}, continuous {fCont}, ambient {fAmb}" + (host.TraceRequests ? $"; asked by {host.TopRequesters()}" : ""));
                     else if (host.TraceRequests) host.TopRequesters();
+                    host.TraceRequests = false;
                     fReq = fCont = fAnim = fAmb = 0; fSince = now;
                 }
                 // pace to the display: wait on the swap chain, but wake for input (where Present waits for the

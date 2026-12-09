@@ -148,6 +148,43 @@ public static partial class Scenarios
         Eq(0f, view.Target(isl, song, true), "lyrics off: none");
     }
 
+    [Scenario("a settings file from before the verbose log was always on (with its old switch in it) still loads, keeping what else it says")]
+    public static void OldVerboseSwitchStillLoads()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-cfg-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string f = Path.Combine(dir, "isola.config.json");
+            File.WriteAllText(f, "{\"VerboseLog\": false, \"Style\": \"pill\"}");
+            var c = Config.Load(f);
+            Eq(null, c.LoadError, "it loads without an error");
+            Eq("pill", c.Style, "and keeps the rest");
+            False(File.Exists(f + ".broken"), "nothing set aside");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Scenario("pausing a song on Now Playing keeps the island's height: the visualizer's room under the lyrics stays (it shrank under a lyrics line that stayed put, and grew back on play)")]
+    public static void PauseKeepsLyricsRoom()
+    {
+        var (isl, _, clock) = NewIsland();
+        var song = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Unknown", Artist = "Nobody", Album = "None", Duration = 100, Playing = true, CanNext = true, CanPrev = true };
+        isl.Svc.Lyrics = new LyricsService(clock, new FakeLrcLib { Answer = u => (HttpStatusCode.OK, u.Contains("/api/get") ? "{}" : "[]") });
+        isl.Svc.Media = new FakeMedia(clock) { Current = song };
+        for (int i = 0; i < 200 && isl.Svc.Lyrics.For(song).state == LyricsService.State.Loading; i++) Thread.Sleep(10);
+        Eq(LyricsService.State.Unavailable, isl.Svc.Lyrics.For(song).state, "no lyrics for it");
+        isl.Expand(isl.P.Dashboard.TabIndex("media"));
+        using var off = new Offscreen(1000, 700);
+        void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+        Step(3);
+        float playing = isl.CurrentHeight;
+        song.Playing = false; isl.ActivityChanged(); Step(2);
+        Eq(playing, isl.CurrentHeight, "paused: the same height");
+        song.Playing = true; isl.ActivityChanged(); Step(2);
+        Eq(playing, isl.CurrentHeight, "playing again: the same height");
+    }
+
     [Scenario("skipping to a song without lyrics on Now Playing, the play button holds still while the lyrics go and the island shrinks")]
     public static void TransportHoldsStillAsLyricsGo()
     {

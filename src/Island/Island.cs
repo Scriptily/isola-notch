@@ -2119,11 +2119,19 @@ public sealed partial class Island : ITouchTarget
     float beatSmooth;
     /// <summary>The glow's visualizer is rising from the island's lower edge right now (media playing, shown, the settings on).</summary>
     internal bool VisualizerShowing => ReactiveShowing();
-    bool ReactiveShowing()
+    bool ReactiveShowing() => VisualizerRoom && Svc.Media.Current.Playing;
+    /// <summary>
+    /// Whether the visualizer belongs in this view, playing or paused: the room kept for its bars goes by this, so a
+    /// pause doesn't shrink the island under lyrics that stay where they are (it bounced on every pause and play).
+    /// </summary>
+    internal bool VisualizerRoom
     {
-        var m = Svc?.Media;
-        return m?.Current != null && m.Current.Playing && Cfg.MediaWaveform && Cfg.Glow &&
-            (Mode == Mode.Peek || (Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "media") || (Mode == Mode.Expanded && P.Dashboard.CurrentTabId == "media"));
+        get
+        {
+            var m = Svc?.Media;
+            return m?.Current != null && Cfg.MediaWaveform && Cfg.Glow &&
+                (Mode == Mode.Peek || (Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "media") || (Mode == Mode.Expanded && P.Dashboard.CurrentTabId == "media"));
+        }
     }
     /// <summary>
     /// 0..1 loudness of what's playing, when the media is what the island is
