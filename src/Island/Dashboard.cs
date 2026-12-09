@@ -780,7 +780,9 @@ public sealed partial class DashboardPage : Page
         string id = "ha:" + e.Id;
         bool dead = e.Unavailable || offline;
         bool stateless = e.Domain is "scene" or "script" or "button" or "input_button";
-        bool on = e.On && !dead && !stateless;
+        // a sensor only reports: it never lights up like a switched-on device, and takes no taps (a binary sensor
+        // that was "on" looked like a switch that could be turned off, and a tap asked Home Assistant to toggle it)
+        bool on = e.On && !dead && !stateless && !e.ReadOnly;
         var tint = TileTint(e);
         var disc = Col.Legible(tint, 0.18f);
         float h = ux.HoverT(id), p = ux.PressT(id);
@@ -812,7 +814,7 @@ public sealed partial class DashboardPage : Page
             c.Pop();
         }
 
-        var z = ux.Add(id, bb, dead ? null : () => { ha.Tap(e); if (stateless) ux.Kick(id + ":ripple", 6); }, R);
+        var z = ux.Add(id, bb, dead || e.ReadOnly ? null : () => { ha.Tap(e); if (stateless) ux.Kick(id + ":ripple", 6); }, R, e.ReadOnly ? CursorKind.Arrow : CursorKind.Hand);
         if (e.Domain == "light" && e.Dimmable && !dead)
             z.Drag = (x, y, fin) =>
             {
@@ -824,13 +826,13 @@ public sealed partial class DashboardPage : Page
         var ic = new Box(bb.X + P, bb.Y + P, 28, 28);
         var title = Col.Mix(Col.White, Col.Gray(0.08f), onT);
         var sub = Col.Mix(Col.White.A(0.55f), Col.Gray(0.08f, 0.55f), onT);
-        bool coloredDisc = on || stateless;
+        bool coloredDisc = on || stateless || e.ReadOnly && e.State == "on" && !dead;
         c.Circle(ic.CX, ic.CY, 14, (coloredDisc ? disc : Col.White.A(0.14f)).A(alpha));
-        c.Icon(TileGlyph(e), ic.CX, ic.CY, 14, (coloredDisc ? Col.White : Col.White.A(0.8f)).A(alpha));
+        c.Icon(HaText.Glyph(e), ic.CX, ic.CY, 14, (coloredDisc ? Col.White : Col.White.A(0.8f)).A(alpha));
 
         // the state line ends as far from the bottom as the icon starts from the top (it hugged the bottom edge)
         c.Text(e.Name, new Box(bb.X + P, bb.Bottom - P - 31, bb.W - 2 * P, 17), 12, title.A(alpha), FontWeight.SemiBold);
-        c.Text(StateText(e, offline), new Box(bb.X + P, bb.Bottom - P - 14, bb.W - 2 * P, 14), 10.5f, sub.A(sub.A * alpha), FontWeight.Medium);
+        c.Text(HaText.State(e, offline, DateTime.Now), new Box(bb.X + P, bb.Bottom - P - 14, bb.W - 2 * P, 14), 10.5f, sub.A(sub.A * alpha), FontWeight.Medium);
 
         if (e.Domain == "climate" && !dead)
         {
@@ -841,9 +843,12 @@ public sealed partial class DashboardPage : Page
             // minus, the target and plus span the same width as the mode list under them, inside the tile's padding
             const float GroupW = 96;
             float gx = bb.Right - P - GroupW;
-            ClimateButton(c, ux, id + ":minus", gx + 14, cy, '\uE738', () => { if (!double.IsNaN(target)) ha.SetTemperature(e, target - step); }, onT, alpha);
-            c.Text(double.IsNaN(target) ? "--°" : $"{target:0.#}°", Box.Centered(gx + GroupW / 2, cy, 40, 20), 14, btnFg.A(alpha), FontWeight.SemiBold, HAlign.Center);
-            ClimateButton(c, ux, id + ":plus", gx + GroupW - 14, cy, Glyph.Add, () => { if (!double.IsNaN(target)) ha.SetTemperature(e, target + step); }, onT, alpha);
+            // with no target known (some units report none while off) the buttons have nothing to step from: dimmed,
+            // they take no clicks instead of doing nothing
+            bool known = !double.IsNaN(target);
+            ClimateButton(c, ux, id + ":minus", gx + 14, cy, '\uE738', known ? () => ha.SetTemperature(e, target - step) : null, onT, alpha * (known ? 1 : 0.4f));
+            c.Text(known ? $"{target:0.#}°" : "--°", Box.Centered(gx + GroupW / 2, cy, 40, 20), 14, btnFg.A(alpha * (known ? 1 : 0.5f)), FontWeight.SemiBold, HAlign.Center);
+            ClimateButton(c, ux, id + ":plus", gx + GroupW - 14, cy, Glyph.Add, known ? () => ha.SetTemperature(e, target + step) : null, onT, alpha * (known ? 1 : 0.4f));
             var modes = PickableModes(e);
             if (modes.Count > 1 || (modes.Count == 1 && e.State == "off"))
             {
@@ -888,7 +893,7 @@ public sealed partial class DashboardPage : Page
     static void ClimateButton(Canvas c, Ux ux, string id, float cx, float cy, char glyph, Action click, float onT, float alpha)
     {
         var b = Box.Centered(cx, cy, 28, 28);
-        ux.Add(id, b, click, 14);
+        if (click != null) ux.Add(id, b, click, 14);
         float h = ux.HoverT(id), p = ux.PressT(id);
         float s = 1 - 0.03f * p;
         c.Circle(cx, cy, 14 * s, Col.Mix(Col.White.A(0.10f + 0.10f * h), Col.Gray(0.1f, 0.07f + 0.08f * h), onT).A(alpha));
@@ -906,34 +911,7 @@ public sealed partial class DashboardPage : Page
         };
     }
 
-    static char TileGlyph(HaEntity e) => e.Domain switch
-    {
-        "light" => Glyph.Lightbulb, "switch" => Glyph.Power, "input_boolean" => Glyph.ToggleOn, "climate" => Glyph.Thermometer,
-        "fan" => Glyph.Wind, "scene" => '\uE790', "script" => Glyph.Play, "automation" => '\uE945', "button" or "input_button" => Glyph.Button,
-        "media_player" => Glyph.Tv, "lock" => Glyph.Lock, "cover" => '\uE80F', "sensor" => Glyph.Thermometer, "binary_sensor" => Glyph.Eye,
-        "humidifier" => Glyph.Drop, "select" or "input_select" => '\uE8FD', "number" or "input_number" => '\uE9E9', _ => Glyph.Home,
-    };
-
     static string Pretty(string s) => string.IsNullOrEmpty(s) ? "" : (char.ToUpper(s[0]) + s[1..]).Replace('_', ' ');
-
-    static string StateText(HaEntity e, bool offline)
-    {
-        if (offline) return "Offline";
-        if (e.State == "missing") return "Not found in HA";
-        if (e.Unavailable) return "Unavailable";
-        switch (e.Domain)
-        {
-            case "light": return e.On ? (e.Attr.ContainsKey("brightness") ? $"On · {Math.Round(e.Brightness * 100)}%" : "On") : "Off";
-            case "climate":
-                var cur = e.Num("current_temperature");
-                return Pretty(e.State) + (cur.HasValue ? $" · {cur:0.#}° now" : "");
-            case "fan": return e.On ? (e.Num("percentage") is double p ? $"On · {p:0}%" : "On") : "Off";
-            case "scene": case "script": case "button": case "input_button": return e.Domain == "script" && e.On ? "Running…" : "Tap to run";
-            case "sensor": return e.State + (e.Str("unit_of_measurement") is string u ? " " + u : "");
-            case "automation": return e.On ? "Enabled" : "Disabled";
-            default: return Pretty(e.State);
-        }
-    }
 
     // ==== Weather ==========================================================
     void Weather(Canvas c, Ux ux, Box p, float t)

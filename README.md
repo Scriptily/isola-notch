@@ -258,9 +258,10 @@ never sent.
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/open-dark.webp"><img src="assets/readme/open-light.webp" alt="The Home tab: turning on the kitchen light and the coffee maker"></picture></p>
 
 Connect [Home Assistant](https://www.home-assistant.io/) and the lights,
-scenes, climate, fans and locks you pick become tiles a click away: switch a
-light, set the thermostat, run a scene. The tab shows up only while Home
-Assistant is reachable.
+scenes, climate, fans, locks, media players and sensors you pick become tiles
+a click away: switch a light, set the thermostat, run a scene, or glance at a
+reading. Sensors read the way Home Assistant words them ("Open", "11 h ago",
+"472 MiB"). The tab shows up only while Home Assistant is reachable.
 
 ### Notes, timers, shelf and clipboard
 

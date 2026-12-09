@@ -112,8 +112,18 @@ public sealed class FakeHa : HttpMessageHandler
             if (CallsFail) throw new HttpRequestException("connection dropped");
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") };
         }
+        if (path.StartsWith("/api/history/period/"))
+        {
+            HistoryAsks++;
+            string id = System.Web.HttpUtility.ParseQueryString(req.RequestUri.Query)["filter_entity_id"];
+            var rows = History.TryGetValue(id ?? "", out var states) ? "[[" + string.Join(",", states.Select(st => $"{{\"state\":\"{st}\"}}")) + "]]" : "[]";
+            return await Ok(rows);
+        }
         return await Get(path);
     }
+    /// <summary>Each entity's past states, oldest first, for /api/history.</summary>
+    public readonly Dictionary<string, List<string>> History = new();
+    public int HistoryAsks;
     Task<HttpResponseMessage> Get(string path)
     {
         if (path == "/api/states") return Ok("[" + string.Join(",", States.Values) + "]");

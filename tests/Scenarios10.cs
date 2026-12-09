@@ -12,7 +12,7 @@ namespace Isola.Tests;
 public static partial class Scenarios
 {
     // An offscreen software target: draws exactly what a window would, and can be read back.
-    sealed class Offscreen : IDisposable
+    internal sealed class Offscreen : IDisposable
     {
         public readonly ID2D1DeviceContext Ctx;
         public readonly ID2D1Bitmap1 Target;

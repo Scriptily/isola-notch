@@ -18,6 +18,9 @@ public sealed class HaEntity
     public string Domain => Id.Split('.')[0];
     public bool On => State is "on" or "open" or "playing" or "home" or "heat" or "cool" or "heat_cool" or "auto" or "dry" or "fan_only" or "unlocked";
     public bool Unavailable => State is "unavailable" or "unknown" && Domain is not ("scene" or "script" or "button" or "input_button");
+    /// <summary>Only reports something (a sensor): nothing on it to switch or press.</summary>
+    public bool ReadOnly => Domain is "sensor" or "binary_sensor";
+    public string DeviceClass => Str("device_class");
     public double? Num(string k) => Attr.TryGetPropertyValue(k, out var n) && n is JsonValue v && v.TryGetValue(out double d) ? d : null;
     public string Str(string k) => Attr.TryGetPropertyValue(k, out var n) && n is JsonValue v && v.TryGetValue(out string s) ? s : null;
     public List<string> List(string k) => Attr.TryGetPropertyValue(k, out var n) && n is JsonArray a ? a.Select(x => x?.ToString() ?? "").ToList() : new();
@@ -179,6 +182,7 @@ public sealed class HomeAssistant
                         else continue;
                     }
                     Entities[e.Id] = e;
+                    if (e.Domain == "climate") Remember(e);
                 }
                 if (all || wanted.Count > 12) All = got.OrderBy(e => e.Domain).ThenBy(e => e.Name).ToList();
                 lastFetch = now;
@@ -307,6 +311,38 @@ public sealed class HomeAssistant
         }
     }
 
+    // ---- the mode an air conditioner comes back on in ----
+    // Turned on, a climate device runs in the mode it last ran in, and Home Assistant says which only once the device
+    // has reported (seconds, for a cloud one). The tile showed the first mode in its list meanwhile: "dry" for a
+    // second, on an air conditioner that only ever runs "cool". It now shows the mode it was last seen in here, or
+    // that Home Assistant's history has for it, and plain "On" if neither knows.
+    readonly Dictionary<string, string> lastMode = new();
+    readonly HashSet<string> historyAsked = new();
+
+    void Remember(HaEntity e)
+    {
+        if (e.State is not ("off" or "unavailable" or "unknown" or "")) { lastMode[e.Id] = e.State; return; }
+        if (e.State == "off" && !lastMode.ContainsKey(e.Id) && historyAsked.Add(e.Id)) _ = LastModeFromHistory(e.Id);
+    }
+
+    /// <summary>The mode it was last on in, from the last ten days of Home Assistant's history.</summary>
+    async Task LastModeFromHistory(string id)
+    {
+        try
+        {
+            string from = DateTime.UtcNow.AddDays(-10).ToString("yyyy-MM-ddTHH:mm:ss\\Z", System.Globalization.CultureInfo.InvariantCulture);
+            using var resp = await http.SendAsync(Req(HttpMethod.Get, $"/api/history/period/{from}?filter_entity_id={id}&minimal_response&no_attributes")).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return;
+            var rows = (JsonNode.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false)) as JsonArray)?.FirstOrDefault() as JsonArray;
+            string mode = rows?.Select(r => r?["state"]?.ToString()).LastOrDefault(s => s is not (null or "off" or "unavailable" or "unknown" or ""));
+            if (mode != null) Ui.Post(() => lastMode.TryAdd(id, mode));
+        }
+        catch (Exception ex) { Log.D("ha", "no history for the last mode: " + ex.Message); }
+    }
+
+    /// <summary>The mode a climate device will come on in, as far as anyone here knows; null when nobody does.</summary>
+    internal string ComesOnIn(HaEntity e) => lastMode.GetValueOrDefault(e.Id);
+
     /// <summary>The obvious "tap" action for an entity.</summary>
     public void Tap(HaEntity e)
     {
@@ -321,10 +357,26 @@ public sealed class HomeAssistant
             // these report a step on the way (opening, locking, returning): any change from before counts as done
             case "cover": { string was = e.State; _ = Call("cover", "toggle", e.Id, null, x => x.State = x.State is "open" or "opening" ? "closing" : "opening", s => s.State != was); break; }
             case "lock": { string was = e.State; _ = Call("lock", e.State == "locked" ? "unlock" : "lock", e.Id, null, x => x.State = x.State == "locked" ? "unlocked" : "locked", s => s.State != was); break; }
-            case "media_player": { string was = e.State; _ = Call("media_player", "media_play_pause", e.Id, null, x => x.State = x.State == "playing" ? "paused" : "playing", s => s.State != was); break; }
+            // a player that's off turns on, one playing pauses, a paused or idle one plays; one that's on with nothing
+            // to play (a TV on its home screen) turns off, as a light's tile would
+            case "media_player":
+            {
+                string was = e.State;
+                var (service, next) = e.State switch
+                {
+                    "off" or "standby" => ("turn_on", "on"),
+                    "playing" => ("media_pause", "paused"),
+                    "paused" or "idle" => ("media_play", "playing"),
+                    _ => ("turn_off", "off"),
+                };
+                _ = Call("media_player", service, e.Id, null, x => x.State = next, s => s.State != was);
+                break;
+            }
+            // only reports: nothing to do (their tiles take no taps; a search result can still name one)
+            case "sensor": case "binary_sensor": break;
             // on: the mode it comes back in is the device's to say (the last one it ran), so any mode but off counts
             case "climate":
-                if (e.State == "off") _ = Call("climate", "turn_on", e.Id, null, x => x.State = x.List("hvac_modes").FirstOrDefault(m => m != "off") ?? "on", s => s.State is not ("off" or "unavailable"));
+                if (e.State == "off") _ = Call("climate", "turn_on", e.Id, null, x => x.State = ComesOnIn(x) ?? "on", s => s.State is not ("off" or "unavailable"));
                 else _ = Call("climate", "turn_off", e.Id, null, x => x.State = "off");
                 break;
             case "vacuum": { string was = e.State; _ = Call("vacuum", e.State == "cleaning" ? "return_to_base" : "start", e.Id, null, x => x.State = x.State == "cleaning" ? "returning" : "cleaning", s => s.State != was); break; }

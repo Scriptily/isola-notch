@@ -22,9 +22,29 @@ release notes.
   link at the top, and Enter opens it.
 - The "About & Logs" page in Settings is now just "About". The log file is
   still at its foot.
+- Home Assistant tiles read the way Home Assistant words things. A time shows
+  as how long ago or until ("11 h ago", "In 12 h") rather than a raw
+  timestamp, numbers are rounded and carry their unit ("472 MiB", not
+  "472.001953125 MiB"), and a binary sensor says what it senses ("Open",
+  "Connected", "Detected"). Sensors get icons that match what they measure,
+  air purifiers show their preset, dehumidifiers their mode and the room's
+  humidity, and media players what's playing.
+- Tapping a media player's tile fits its state: off turns it on, playing
+  pauses, paused or idle plays, and on with nothing playing turns it off.
 
 ### Fixed
 
+- Turning an air conditioner on from the island showed a mode it wasn't in
+  (the first in its list, "dry" for one) until Home Assistant caught up a
+  second later. It now shows the mode it last ran in, from what Isola has seen
+  or from Home Assistant's history, and plain "On" if neither knows.
+- Sensor tiles looked like switches: a binary sensor that was on lit up like
+  a device, and tapping it asked Home Assistant to toggle something that
+  can't be toggled. Sensors now take no taps.
+- A fan's tile showed an icon of window blinds. It shows moving air now.
+- An air conditioner that reports no target temperature while off showed
+  plus and minus buttons that did nothing. They're dimmed until there's a
+  temperature to step from.
 - Settings checks whether feedback is open every time it opens. A pause or
   resume made while Settings was closed only showed after Isola restarted,
   and the Feedback page showed the form for a moment before the paused notice

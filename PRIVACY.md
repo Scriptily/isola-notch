@@ -60,7 +60,7 @@ Isola connects only to these, and only for the reason given:
 
 | Service | When | What it sends | Turn it off |
 |---|---|---|---|
-| Your own Home Assistant | if you enter its address and token | your token, to the address you entered, to read and control the devices you picked | clear the address in Settings -> Home Assistant |
+| Your own Home Assistant | if you enter its address and token | your token, to the address you entered, to read and control the devices you picked (and, for an air conditioner, its last ten days of states, once, to know the mode it comes back on in) | clear the address in Settings -> Home Assistant |
 | [Open-Meteo](https://open-meteo.com/en/terms#privacy) | for weather, when Home Assistant isn't the source | the city or coordinates you entered | Settings -> Widgets -> Weather |
 | [Spotify](https://www.spotify.com/legal/privacy-policy/) | if you connect it | your sign-in, to read and change Spotify's playback and volume, and to show your Spotify display name in Settings | disconnect in Settings -> Spotify |
 | [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) | when Isola starts, once a day, and when you press Check now | a request for this project's latest release; nothing about you | Settings -> About -> Update automatically |
