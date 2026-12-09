@@ -35,7 +35,6 @@ public sealed unsafe partial class SettingsWindow
     readonly Dictionary<string, TextBox> fields = new();
     string focusField;
     float scrollY, scrollTarget, contentH;
-    string haFilter = "";
     string testResult = "";
     // A pressed button shows its spinner for at least a beat, even when the
     // work is done in 30 ms: otherwise it flashes, or shows nothing and looks
@@ -122,6 +121,7 @@ public sealed unsafe partial class SettingsWindow
     internal void TypeSearchForTest(string q) { searchBox.Set(q); scrollTarget = 0; dirty = true; }
     internal void DrawForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, float w, float h) { canvas.Begin(ctx); DrawPage(w, h); }
     internal Config WorkForTest => work;
+    internal void SetFieldForTest(string id, string text) { if (fields.TryGetValue(id, out var tb)) tb.Set(text); dirty = true; }
     /// <summary>The ids of the settings the search found, best first.</summary>
     internal List<string> HitsForTest => lastHits.Select(h => ((SettingEntry)h.Tag).Id).ToList();
 
@@ -503,7 +503,8 @@ public sealed unsafe partial class SettingsWindow
         c.Blurred(7 * nt, () => c.Text(title, new Box(area.X, ty, area.W, 36), 26, Col.White, FontWeight.SemiBold));
         y += 52;
         var L = new Layout(this, c, area.X, y, area.W);
-        if (Searching) { pageH = H; SearchResults(L); }
+        pageH = H;
+        if (Searching) SearchResults(L);
         else switch (Sections[section].name)
         {
             case "Appearance": Appearance(L); break;
@@ -1230,30 +1231,156 @@ public sealed unsafe partial class SettingsWindow
         Text(L, "hatok", "Access token", "A long-lived token from your Home Assistant profile", work.HaToken, v => work.HaToken = v, "Paste token", true, 340,
             help: "In Home Assistant, open your profile (your name at the bottom left), then the Security tab. Under Long-lived access tokens, press Create token, name it Isola, and copy it. Home Assistant shows it only once, so paste it here right away. The token stays on this computer.");
         Button(L, "hatest", "Test connection", testResult.Length > 0 ? testResult : ha?.StatusText, "Test", () => { testResult = "Testing…"; testAt = Ui.Clock.Now; Test(); }, testResult == "Testing…" || Spinning(testAt));
-        L.Header($"Entities on the island ({work.HaEntities.Count})");
         if (ha == null) return;
-        // selected first, removable
-        foreach (var id in work.HaEntities.ToList())
+        L.Header($"On the island ({work.HaEntities.Count})");
+        HaChosen(L, ha);
+        L.Header("Add entities");
+        HaPicker(L, ha);
+    }
+
+    // ---- the entities on the island, in their order ----
+    // A row is moved by the grip at its right end, held and dragged with a mouse or a finger: the others step aside
+    // for it, it can't leave the list, and let go it springs into the slot it's over. (It was an up and a down
+    // button on every row, a click per place.)
+    string haDrag;                 // the entity being dragged
+    float haDragY, haGrab;         // the pointer's height on the page, and where in its row it took hold
+    float haListTop;               // the list's top this frame
+    string haFlash; double haFlashAt;   // a row just added, lit for a moment
+    internal const float HaRowH = 52, HaGap = 3;
+
+    void HaChosen(Layout L, HomeAssistant ha)
+    {
+        var ids = work.HaEntities;
+        if (ids.Count == 0)
         {
-            var b = L.Row(40);
-            ha.Entities.TryGetValue(id, out var e);
-            var e2 = e ?? ha.All.FirstOrDefault(x => x.Id == id);
-            canvas.Text(e2?.Name ?? id, new Box(b.X + 20, b.Y, b.W * 0.45f - 30, b.H), 13, Col.White, FontWeight.Medium);
-            canvas.Text(id, new Box(b.X + b.W * 0.45f, b.Y, b.W * 0.55f - 130, b.H), 11.5f, Col.White.A(0.45f));
-            int idx = work.HaEntities.IndexOf(id);
-            ux.IconButton("haup:" + id, b.Right - 102, b.CY, 28, Glyph.Up, () => { if (idx > 0) { work.HaEntities.RemoveAt(idx); work.HaEntities.Insert(idx - 1, id); Changed(); } }, null, 11, idx > 0);
-            ux.IconButton("hadn:" + id, b.Right - 66, b.CY, 28, Glyph.Down, () => { if (idx < work.HaEntities.Count - 1) { work.HaEntities.RemoveAt(idx); work.HaEntities.Insert(idx + 1, id); Changed(); } }, null, 11, idx < work.HaEntities.Count - 1);
-            ux.IconButton("harm:" + id, b.Right - 30, b.CY, 28, Glyph.Close, () => { work.HaEntities.Remove(id); Changed(); }, Col.Hex(0xff453a), 10);
+            L.Note("Nothing on the island yet. Pick entities below: they show up here, and you can drag them into the order you like.");
+            L.Y += 8;
+            haDrag = null;
+            return;
         }
         L.End();
-        L.Header("Add entities");
-        Unlisted(() => Text(L, "hafilter", "Filter", "Lights, switches, climate, fans, scenes, scripts, automations, buttons, selects, numbers, sensors…", haFilter, v => haFilter = v, "type to filter", false, 260));
+        float step = HaRowH + HaGap, top = haListTop = L.Y;
+        int n = ids.Count, from = haDrag == null ? -1 : ids.IndexOf(haDrag);
+        if (from < 0) haDrag = null;
+        float dragOff = haDrag == null ? 0 : DragOffset(n);
+        int to = haDrag == null ? -1 : Math.Clamp((int)MathF.Round(dragOff / step), 0, n - 1);
+        for (int i = 0; i < n; i++)
+        {
+            string id = ids[i];
+            if (id == haDrag) continue;
+            // the rows between where the dragged one was and where it would land move one slot toward its old place
+            int slot = i;
+            if (from >= 0) { if (from < i && i <= to) slot = i - 1; else if (to <= i && i < from) slot = i + 1; }
+            float y = top + ux.Anim("harow:" + id, slot * step, SpringSpec.Snappy);
+            HaChosenRow(ha, id, new Box(L.X, y, L.W, HaRowH), 0);
+        }
+        // the dragged row last, above the others: lifted, with a shadow, on a lighter surface
+        if (haDrag != null)
+        {
+            float lift = ux.Anim("halift", 1, SpringSpec.Snappy);
+            HaChosenRow(ha, haDrag, new Box(L.X, top + dragOff, L.W, HaRowH), lift);
+        }
+        else ux.Anim("halift", 0, SpringSpec.Snappy);
+        L.Y = top + n * step + 14 - HaGap;
+    }
+
+    /// <summary>How far below the list's top the dragged row is: under the pointer, but never out of the list.</summary>
+    float DragOffset(int n) => Math.Clamp(haDragY - haGrab - haListTop, 0, (n - 1) * (HaRowH + HaGap));
+
+    void HaChosenRow(HomeAssistant ha, string id, Box b, float lift)
+    {
+        ha.Entities.TryGetValue(id, out var e);
+        e ??= ha.All.FirstOrDefault(x => x.Id == id) ?? new HaEntity { Id = id, Name = id, State = "missing" };
+        var rb = b.Scale(1 + 0.015f * lift);
+        if (lift > 0.01f) canvas.DropShadow(16, Col.Black.A(0.5f * lift), 8 * lift, () => canvas.Fill(rb, Col.Black, 8));
+        canvas.Fill(rb, Col.White.A(0.055f + 0.06f * lift), 8);
+        if (lift > 0.01f) canvas.Stroke(rb, Col.White.A(0.1f * lift), 8, 1);
+        if (id == haFlash)
+        {
+            float k = 1 - (float)Math.Clamp((Ui.Clock.Now - haFlashAt) / 1.4, 0, 1);
+            if (k > 0) { canvas.Fill(rb, Col.Hex(0x0a84ff).A(0.2f * k), 8); dirty = true; } else haFlash = null;
+        }
+        // the kind's icon, the name over the id, the state, then remove and the grip at the far right
+        canvas.Circle(rb.X + 34, rb.CY, 15, Col.White.A(0.08f));
+        canvas.Icon(Isola.Island.HaText.Glyph(e), rb.X + 34, rb.CY, 13, Col.White.A(0.85f));
+        float textW = rb.W - 58 - 250;
+        canvas.Text(e.Name, new Box(rb.X + 58, rb.Y + 8, textW, 19), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
+        canvas.Text(id, new Box(rb.X + 58, rb.Y + 27, textW, 16), 11, Col.White.A(0.42f));
+        canvas.Text(Isola.Island.HaText.State(e, false, DateTime.Now), new Box(rb.Right - 250, rb.Y, 150, rb.H), 11.5f, Col.White.A(0.5f), FontWeight.Medium, HAlign.Right);
+        if (lift < 0.01f) ux.IconButton("harm:" + id, rb.Right - 74, rb.CY, 28, Glyph.Close, () => { work.HaEntities.Remove(id); Changed(); }, null, 10, fg: Col.White.A(0.7f), tooltip: "Remove from the island");
+        // the grip: a 44-wide hold anywhere along the row's right end, six dots drawn
+        var grip = new Box(rb.Right - 48, rb.Y, 48, rb.H);
+        string gid = "hagrip:" + id;
+        float rowTop = b.Y;
+        var z = ux.Add(gid, grip, null, 8, CursorKind.Hand);
+        z.Drag = (x, y, fin) => HaDragTo(id, y, fin, rowTop);
+        z.Tooltip = haDrag == null ? "Drag to reorder" : null;
+        float hv = Math.Max(ux.HoverT(gid), lift);
+        if (hv > 0.01f) canvas.Fill(Box.Centered(grip.CX, grip.CY, 30, 36), Col.White.A(0.07f * hv), 8);
+        for (int r = 0; r < 3; r++)
+            for (int col = 0; col < 2; col++)
+                canvas.Circle(grip.CX - 3.5f + 7 * col, grip.CY - 7 + 7 * r, 1.7f, Col.White.A(0.4f + 0.45f * hv));
+    }
+
+    void HaDragTo(string id, float y, bool fin, float rowTop)
+    {
+        var ids = work.HaEntities;
+        if (!ids.Contains(id)) { haDrag = null; return; }
+        if (haDrag != id) { haDrag = id; haGrab = y - rowTop; helpOpen = null; choiceOpen = null; }
+        haDragY = y;
+        // held near the window's top or bottom edge, the page scrolls to bring the rest of the list in
+        if (y < 40) scrollTarget = Math.Max(0, scrollTarget - 14);
+        else if (y > pageH - 40) scrollTarget = Math.Min(Math.Max(0, contentH - pageH), scrollTarget + 14);
+        if (fin)
+        {
+            int n = ids.Count, from = ids.IndexOf(id);
+            float off = DragOffset(n);
+            int to = Math.Clamp((int)MathF.Round(off / (HaRowH + HaGap)), 0, n - 1);
+            // it springs from where it was let go into its slot
+            ux.Snap("harow:" + id, off);
+            haDrag = null;
+            if (to != from) { ids.RemoveAt(from); ids.Insert(to, id); Changed(); }
+        }
+        dirty = true;
+    }
+
+    // ---- adding: a search, the kinds as pills, and the matches ----
+    string haKind = "";   // the kind the list is narrowed to ("" for every kind)
+
+    internal static readonly Dictionary<string, string> HaKinds = new()
+    {
+        ["light"] = "Lights", ["switch"] = "Switches", ["climate"] = "Climate", ["fan"] = "Fans", ["scene"] = "Scenes", ["script"] = "Scripts",
+        ["automation"] = "Automations", ["button"] = "Buttons", ["input_button"] = "Helper buttons", ["input_boolean"] = "Toggles",
+        ["media_player"] = "Media players", ["cover"] = "Covers", ["lock"] = "Locks", ["humidifier"] = "Humidifiers", ["select"] = "Selects",
+        ["input_select"] = "Helper selects", ["number"] = "Numbers", ["input_number"] = "Helper numbers", ["sensor"] = "Sensors",
+        ["binary_sensor"] = "Binary sensors", ["vacuum"] = "Vacuums",
+    };
+
+    /// <summary>
+    /// The entities a search finds: every word in the name, the ID or the kind, in any order ("desk lamp" finds
+    /// "Lamp on the desk"); names that start with it first, then names that hold it, then IDs.
+    /// </summary>
+    internal static List<HaEntity> HaMatches(IEnumerable<HaEntity> all, string query, string kind, ICollection<string> chosen)
+    {
+        var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string q = query.Trim();
+        bool Has(HaEntity e, string w) => e.Name.Contains(w, StringComparison.OrdinalIgnoreCase) || e.Id.Contains(w, StringComparison.OrdinalIgnoreCase)
+            || HaKinds.GetValueOrDefault(e.Domain, "").Contains(w, StringComparison.OrdinalIgnoreCase);
+        return all.Where(e => HaKinds.ContainsKey(e.Domain) && !chosen.Contains(e.Id) && (kind.Length == 0 || e.Domain == kind) && words.All(w => Has(e, w)))
+            .OrderBy(e => q.Length == 0 ? 0 : e.Name.StartsWith(q, StringComparison.OrdinalIgnoreCase) ? 0 : e.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+            .ThenBy(e => q.Length > 0 ? 0 : DomainOrder(e.Domain)).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    const int HaShown = 60;
+
+    void HaPicker(Layout L, HomeAssistant ha)
+    {
         if (ha.All.Count == 0 && ha.Status is HaStatus.Online or HaStatus.Connecting)
         {
             // the entity list is on its way: rows in its shape
             for (int k = 0; k < 5; k++)
             {
-                var r = L.Row(38);
+                var r = L.Row(44);
                 Paint.Skeleton(canvas, new Box(r.X + 20, r.CY - 5, r.W * (0.22f + 0.05f * (k % 3)), 10), 5, Ui.Clock.Now);
                 Paint.Skeleton(canvas, new Box(r.X + r.W * 0.45f, r.CY - 4, r.W * 0.25f, 8), 4, Ui.Clock.Now, 0.7f);
             }
@@ -1261,24 +1388,94 @@ public sealed unsafe partial class SettingsWindow
             return;
         }
         if (ha.All.Count == 0) { L.Note("Connect to Home Assistant to list your entities. (" + ha.StatusText + ")"); return; }
-        var useful = new HashSet<string> { "light", "switch", "climate", "fan", "scene", "script", "automation", "button", "input_button", "input_boolean", "media_player", "cover", "lock", "humidifier", "select", "input_select", "number", "input_number", "sensor", "binary_sensor", "vacuum" };
-        var list = ha.All.Where(e => useful.Contains(e.Domain) && !work.HaEntities.Contains(e.Id) &&
-            (haFilter.Length == 0 || e.Name.Contains(haFilter, StringComparison.OrdinalIgnoreCase) || e.Id.Contains(haFilter, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(e => DomainOrder(e.Domain)).ThenBy(e => e.Name).Take(120).ToList();
-        string lastDom = null;
-        foreach (var e in list)
+
+        // the search, a row of its own
+        var sr = L.Row(56);
+        var box = new Box(sr.X + 12, sr.Y + 10, sr.W - 24, 36);
+        var tb = Field("hasearch", fields.TryGetValue("hasearch", out var t0) ? t0.Text : "");
+        bool focused = focusField == "hasearch";
+        tb.Placeholder = "Search by name or ID";
+        tb.Escape = () => { tb.Set(""); focusField = null; dirty = true; };
+        tb.Changed = () => dirty = true;
+        canvas.Fill(box, Col.Black.A(focused ? 0.42f : 0.28f), 6);   // the row's 8 less its inset, kept a little round
+        canvas.Stroke(box, focused ? Col.Hex(0x0a84ff) : Col.White.A(0.12f), 6, focused ? 1.5f : 1);
+        canvas.Icon(Glyph.Search, box.X + 18, box.CY, 12, Col.White.A(0.5f));
+        tb.Draw(canvas, new Box(box.X + 36, box.Y, box.W - 72, box.H), 13, focused, Ui.Clock.Now, Col.Hex(0x0a84ff));
+        FieldZone("hasearch", tb, box, 6);
+        if (tb.Text.Length > 0)
+            ux.IconButton("hasearch:clear", box.Right - 18, box.CY, 22, Glyph.Close, () => { tb.Set(""); dirty = true; }, null, 9, tooltip: "Clear");
+
+        // the kinds there are to add, with how many: one picked narrows the list to it
+        var addable = ha.All.Where(e => HaKinds.ContainsKey(e.Domain) && !work.HaEntities.Contains(e.Id)).ToList();
+        var kinds = addable.GroupBy(e => e.Domain).OrderBy(g => DomainOrder(g.Key)).ThenByDescending(g => g.Count()).Select(g => (g.Key, g.Count())).ToList();
+        if (haKind.Length > 0 && !kinds.Any(k => k.Key == haKind)) haKind = "";
+        HaKindPills(L, new[] { ("", addable.Count) }.Concat(kinds).ToList());
+
+        var list = HaMatches(addable, tb.Text, haKind, work.HaEntities);
+        if (list.Count == 0)
         {
-            if (e.Domain != lastDom) { L.End(); canvas.Text(e.Domain.Replace('_', ' '), new Box(L.X + 4, L.Y, 300, 18), 11, Col.White.A(0.4f), FontWeight.Bold); L.Y += 22; lastDom = e.Domain; }
-            var b = L.Row(38);
-            canvas.Text(e.Name, new Box(b.X + 20, b.Y, b.W * 0.42f, b.H), 12.5f, Col.White.A(0.9f), FontWeight.Medium);
-            // the id stops where the state begins (a long id ran into it)
-            float idX = b.X + b.W * 0.45f, stX = b.Right - 170;
-            canvas.Text(e.Id, new Box(idX, b.Y, stX - idX - 10, b.H), 11, Col.White.A(0.4f));
-            canvas.Text(EntityState(e.State), new Box(stX, b.Y, 110, b.H), 11, Col.White.A(0.5f), FontWeight.Medium, HAlign.Right);
-            string id = e.Id;
-            ux.IconButton("haadd:" + id, b.Right - 30, b.CY, 28, Glyph.Add, () => { work.HaEntities.Add(id); Changed(); _ = svc.Ha.RefreshAsync(); }, Col.Hex(0x34c759), 11);
+            L.Note(tb.Text.Trim().Length > 0 ? $"Nothing matches \"{tb.Text.Trim()}\"{(haKind.Length > 0 ? " in " + HaKinds[haKind].ToLowerInvariant() : "")}." : "Everything of this kind is on the island already.");
+            return;
+        }
+        // grouped by kind while browsing; best match first while searching
+        bool grouped = tb.Text.Trim().Length == 0 && haKind.Length == 0;
+        string lastDom = null;
+        foreach (var e in list.Take(HaShown))
+        {
+            if (grouped && e.Domain != lastDom)
+            {
+                L.End();
+                canvas.Text(HaKinds[e.Domain].ToUpperInvariant(), new Box(L.X + 4, L.Y, 300, 18), 11, Col.White.A(0.4f), FontWeight.Bold);
+                L.Y += 22; lastDom = e.Domain;
+            }
+            var b = L.Row(46);
+            string id = e.Id, zid = "haadd:" + id;
+            // the whole row adds it (a small plus at the end was the only way)
+            ux.Add(zid, b, () => { work.HaEntities.Add(id); haFlash = id; haFlashAt = Ui.Clock.Now; Changed(); _ = svc.Ha.RefreshAsync(); }, 8).Tooltip = "Add to the island";
+            float hv = ux.HoverT(zid), pr = ux.PressT(zid);
+            if (hv > 0.01f) canvas.Fill(b, Col.White.A(0.045f * hv), 8);
+            float dx = -0.5f * pr;
+            canvas.Circle(b.X + 34 + dx, b.CY, 14, Col.White.A(0.07f));
+            canvas.Icon(Isola.Island.HaText.Glyph(e), b.X + 34 + dx, b.CY, 12, Col.White.A(0.75f));
+            float textW = b.W - 58 - 230;
+            canvas.Text(e.Name, new Box(b.X + 58, b.Y + 6, textW, 18), 13, Col.White.A(0.92f), FontWeight.Medium);
+            canvas.Text(id, new Box(b.X + 58, b.Y + 24, textW, 15), 10.5f, Col.White.A(0.4f));
+            canvas.Text(Isola.Island.HaText.State(e, false, DateTime.Now), new Box(b.Right - 230, b.Y, 160, b.H), 11, Col.White.A(0.48f), FontWeight.Medium, HAlign.Right);
+            // the plus, lit as the row is approached
+            canvas.Circle(b.Right - 34, b.CY, 13, Col.Hex(0x34c759).A(0.14f + 0.2f * hv));
+            canvas.Icon(Glyph.Add, b.Right - 34, b.CY, 11, Col.Mix(Col.Hex(0x34c759), Col.White, hv));
         }
         L.End();
+        if (list.Count > HaShown) L.Note($"Showing {HaShown} of {list.Count}. Search to find the rest.");
+    }
+
+    /// <summary>The kinds as pills that wrap to as many lines as they need; the one picked is filled.</summary>
+    void HaKindPills(Layout L, List<(string kind, int count)> kinds)
+    {
+        const float H = 30, Gap = 8;
+        float x = 0, y = 0, inner = L.W;
+        var at = new List<(Box b, string kind, string label)>();
+        foreach (var (kind, count) in kinds)
+        {
+            string label = (kind.Length == 0 ? "All" : HaKinds[kind]) + "  " + count;
+            float w = canvas.Measure(label, 12.5f, FontWeight.SemiBold).w + 28;
+            if (x > 0 && x + w > inner) { x = 0; y += H + Gap; }
+            at.Add((new Box(L.X + x, L.Y + y, w, H), kind, label));
+            x += w + Gap;
+        }
+        foreach (var (b, kind, label) in at)
+        {
+            string zid = "hakind:" + (kind.Length == 0 ? "all" : kind);
+            bool on = haKind == kind;
+            ux.Add(zid, b.Inset(-2, -3), () => { haKind = kind; dirty = true; }, H / 2);
+            float hv = ux.HoverT(zid), pr = ux.PressT(zid), t = ux.Anim(zid + ":on", on ? 1 : 0, SpringSpec.Snappy);
+            var pb = b.Scale(1 - 0.03f * pr);
+            canvas.Fill(pb, Col.White.A((0.07f + 0.05f * hv) * (1 - t)), H / 2);
+            if (t > 0.01f) canvas.Fill(pb, Col.Hex(0x0a84ff).A((0.9f + 0.1f * hv) * t), H / 2);
+            else canvas.Stroke(pb, Col.White.A(0.1f), H / 2, 1);
+            canvas.Text(label, pb, 12.5f, Col.White.A(0.75f + 0.25f * t), FontWeight.SemiBold, HAlign.Center);
+        }
+        L.Y += y + H + 14;
     }
 
     /// <summary>

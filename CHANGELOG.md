@@ -29,6 +29,12 @@ release notes.
   "Connected", "Detected"). Sensors get icons that match what they measure,
   air purifiers show their preset, dehumidifiers their mode and the room's
   humidity, and media players what's playing.
+- Settings -> Home Assistant is easier to arrange. Drag the grip at the end of
+  a row to reorder, with a mouse or a finger, and the other rows step aside
+  (the up and down buttons are gone). Search finds every word in any order,
+  across names, IDs and kinds, and pills with counts narrow the list to one
+  kind. Clicking anywhere on a row adds it, and each row shows its state the
+  way the island words it.
 - Tapping a media player's tile fits its state: off turns it on, playing
   pauses, paused or idle plays, and on with nothing playing turns it off.
 

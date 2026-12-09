@@ -1,5 +1,8 @@
+using System.Net;
+using System.Net.Sockets;
 using Isola.App;
 using Isola.Services;
+using Box = Isola.Render.Box;
 
 namespace Isola.Tests;
 
@@ -112,5 +115,110 @@ public static partial class Scenarios
             False(rig.Has("fb:recheck"), "and none of its notice drawn into the results");
         }
         finally { File.Delete(file); }
+    }
+
+    /// <summary>Settings over a Home Assistant of invented entities, its page open.</summary>
+    static (SettingsRig rig, HomeAssistant ha, TcpListener listener) HaSettings(params string[] chosen)
+    {
+        var fake = new FakeHa();
+        fake.Entity("light.desk", "on", "Desk Lamp", "\"brightness\":200");
+        fake.Entity("light.hall", "off", "Hall Light");
+        fake.Entity("light.porch", "off", "Porch Light");
+        fake.Entity("switch.kettle", "off", "Kettle");
+        fake.Entity("scene.movie", "unknown", "Movie Night");
+        fake.Entity("sensor.desk_power", "26.4", "Desk Power", "\"unit_of_measurement\":\"W\",\"device_class\":\"power\"");
+        fake.Entity("binary_sensor.front_door", "off", "Front Door", "\"device_class\":\"door\"");
+        fake.Entity("climate.bedroom", "cool", "Bedroom AC", "\"hvac_modes\":[\"off\",\"cool\"],\"temperature\":22");
+        var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var cfg = new Config { HaBaseUrl = $"http://127.0.0.1:{port}", HaToken = "t", HaEntities = chosen.ToList() };
+        Ui.Reset();
+        var hub = new Hub();
+        var rig = new SettingsRig(hub, cfg);
+        var ha = new HomeAssistant(rig.Clock, fake) { BaseUrl = () => cfg.HaBaseUrl, Token = () => "t", Wanted = () => rig.Cfg.HaEntities };
+        hub.Ha = ha;
+        ha.RefreshAsync(true).Wait(); Ui.Drain();
+        rig.W.GoTo("Home Assistant");
+        rig.Frames(30);
+        return (rig, ha, listener);
+    }
+
+    [Scenario("Home Assistant's entities are reordered by the grip at each row's end: held and dragged, the others step aside, the row can't leave the list, and let go it lands in the slot it's over")]
+    public static void HaReorderByGrip()
+    {
+        var (rig, _, listener) = HaSettings("light.desk", "light.hall", "switch.kettle", "scene.movie");
+        try
+        {
+            var ux = rig.W.UxForTest;
+            Box Grip(string id) => ux.Find("hagrip:" + id).Box;
+            float step = SettingsWindow.HaRowH + SettingsWindow.HaGap;
+            var g = Grip("light.desk");
+            float top = g.Y;
+            True(g.X > 650, "the grip sits at the row's far right");
+            True(ux.Find("haup:light.desk") == null && ux.Find("hadn:light.desk") == null, "no up and down buttons any more");
+
+            // held by the grip and dragged down two and a half rows
+            ux.Move(g.CX, g.CY); ux.Down(g.CX, g.CY);
+            for (int k = 1; k <= 20; k++) { ux.Move(g.CX, g.CY + step * 2.2f * k / 20); rig.Frame(); }
+            rig.Frames(20); rig.Shot("ha-dragging");
+            True(Math.Abs(Grip("light.hall").Y - (top)) < 1.5f, $"the row below moved up into its place ({Grip("light.hall").Y:0} vs {top:0})");
+            True(Math.Abs(Grip("switch.kettle").Y - (top + step)) < 1.5f, "and the next one too");
+            True(Math.Abs(Grip("scene.movie").Y - (top + 3 * step)) < 1.5f, "the last stays put");
+            Eq("light.desk|light.hall|switch.kettle|scene.movie", string.Join("|", rig.Cfg.HaEntities), "nothing changed until it's let go");
+
+            // pulled far past the end (the page scrolls along, near the window's edge): it stops at the last row
+            ux.Move(g.CX, g.CY + 2000); rig.Frames(40);
+            True(Math.Abs(Grip("light.desk").Y - (Grip("scene.movie").Y + step)) < 1.5f, "it can't be dragged out of the list, below");
+            ux.Move(g.CX, -2000); rig.Frames(40);
+            True(Math.Abs(Grip("light.desk").Y - (Grip("light.hall").Y - step)) < 1.5f, "nor above it");
+            ux.Move(g.CX, g.CY); rig.Frames(40);
+            g = Grip("light.hall"); top = g.Y - step;   // where the list is now the page has scrolled back
+
+            // let go over the third slot
+            var d = Grip("light.desk");
+            ux.Move(d.CX, d.CY + step * 2.2f); rig.Frames(3);
+            ux.Up(d.CX, d.CY + step * 2.2f); rig.Frames(40);
+            Eq("light.hall|switch.kettle|light.desk|scene.movie", string.Join("|", rig.Cfg.HaEntities), "it lands where it was let go, and the island gets the order");
+            True(Math.Abs(Grip("light.desk").Y - (top + 2 * step)) < 1.5f, "and settles into that slot");
+            rig.Shot("ha-chosen");
+        }
+        finally { listener.Stop(); rig.Dispose(); }
+    }
+
+    [Scenario("adding a Home Assistant entity: a search across names, IDs and kinds in any order, pills for each kind, and a click anywhere on a row adds it")]
+    public static void HaAddBySearchAndKind()
+    {
+        var (rig, _, listener) = HaSettings("light.desk");
+        try
+        {
+            var ux = rig.W.UxForTest;
+            True(ux.Find("haadd:light.hall") != null && ux.Find("haadd:sensor.desk_power") != null, "everything not on the island is listed");
+            True(ux.Find("haadd:light.desk") == null, "not what's already on it");
+            rig.Shot("ha-picker");
+
+            rig.W.SetFieldForTest("hasearch", "lamp desk"); rig.Frames(3);
+            True(ux.Find("haadd:light.desk") == null && ux.Find("haadd:sensor.desk_power") == null && ux.Find("haadd:light.hall") == null, "\"lamp desk\": only rows with both words");
+            rig.W.SetFieldForTest("hasearch", "desk"); rig.Frames(3);
+            True(ux.Find("haadd:sensor.desk_power") != null && ux.Find("haadd:light.hall") == null, "\"desk\": the desk's power sensor, not the hall");
+            rig.W.SetFieldForTest("hasearch", "lights"); rig.Frames(3);
+            True(ux.Find("haadd:light.hall") != null && ux.Find("haadd:switch.kettle") == null, "a kind's name finds that kind");
+            rig.W.SetFieldForTest("hasearch", ""); rig.Frames(3);
+
+            var pill = ux.Find("hakind:binary_sensor").Box;
+            ux.Move(pill.CX, pill.CY); ux.Down(pill.CX, pill.CY); ux.Up(pill.CX, pill.CY); rig.Frames(3);
+            True(ux.Find("haadd:binary_sensor.front_door") != null && ux.Find("haadd:light.hall") == null, "a kind's pill narrows the list to it");
+
+            var row = ux.Find("haadd:binary_sensor.front_door").Box;
+            ux.Move(row.X + 120, row.CY); ux.Down(row.X + 120, row.CY); ux.Up(row.X + 120, row.CY); rig.Frames(3);
+            Eq("light.desk|binary_sensor.front_door", string.Join("|", rig.Cfg.HaEntities), "a click on the row's name adds it, at the end");
+            True(ux.Find("hagrip:binary_sensor.front_door") != null, "and it's in the list above, with its grip");
+            True(ux.Find("hakind:binary_sensor") == null, "its kind has nothing left to add: its pill goes");
+            True(ux.Find("hakind:all") != null && ux.Find("haadd:light.hall") != null, "and the list is back to every kind");
+
+            var rm = ux.Find("harm:light.desk").Box;
+            ux.Move(rm.CX, rm.CY); ux.Down(rm.CX, rm.CY); ux.Up(rm.CX, rm.CY); rig.Frames(3);
+            Eq("binary_sensor.front_door", string.Join("|", rig.Cfg.HaEntities), "removed with its cross");
+        }
+        finally { listener.Stop(); rig.Dispose(); }
     }
 }

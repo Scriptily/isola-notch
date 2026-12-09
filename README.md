@@ -261,7 +261,9 @@ Connect [Home Assistant](https://www.home-assistant.io/) and the lights,
 scenes, climate, fans, locks, media players and sensors you pick become tiles
 a click away: switch a light, set the thermostat, run a scene, or glance at a
 reading. Sensors read the way Home Assistant words them ("Open", "11 h ago",
-"472 MiB"). The tab shows up only while Home Assistant is reachable.
+"472 MiB"). In Settings -> Home Assistant, search your entities or narrow
+them by kind, click one to add it, and drag the grip at a row's end to put
+them in order. The tab shows up only while Home Assistant is reachable.
 
 ### Notes, timers, shelf and clipboard
 
