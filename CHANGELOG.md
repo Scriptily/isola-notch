@@ -54,6 +54,14 @@ GitHub release notes.
   English ones and opened on their last words. They now open on their first
   words, at the right, and slide the other way.
 
+### VirusTotal
+
+1 of 69 security vendors flagged `IsolaSetup.exe` on 2026-12-12. [Full report](https://www.virustotal.com/gui/file/889374906da92008e6dcac7a7f2aebce170ebda764386cde6c818cd1007e8507)
+
+- Tamiza: ML:Win64/Generic.T5
+
+The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
+
 ## [1.12] - 2026-12-09
 
 ### Added
