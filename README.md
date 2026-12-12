@@ -73,7 +73,8 @@ where the lyrics have word timings, and the next lines glide up as the song
 moves on. A pause in the singing shows breathing dots. Lyrics come from
 [LRCLIB](https://lrclib.net), only for music and only when they match the song
 exactly, so they're never out of sync or for the wrong song. You can turn them
-off.
+off. When a video in your browser cuts to an ad, the island keeps showing the
+video instead of the ad.
 
 The visualizer follows that app's own sound, its volume control included, not
 everything your speakers play. Its bars show the sound's frequencies the way a
@@ -260,9 +261,9 @@ never sent.
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/open-dark.webp"><img src="assets/readme/open-light.webp" alt="The Home tab: turning on the kitchen light and the coffee maker"></picture></p>
 
 Connect [Home Assistant](https://www.home-assistant.io/) and the lights,
-scenes, climate, fans, locks, media players and sensors you pick become tiles
-a click away: switch a light, set the thermostat, run a scene, or glance at a
-reading. Sensors read the way Home Assistant words them ("Open", "11 h ago",
+scenes, automations, climate, fans, locks, media players and sensors you pick
+become tiles a click away: switch a light, set the thermostat, run a scene or
+an automation, or glance at a reading. Sensors read the way Home Assistant words them ("Open", "11 h ago",
 "472 MiB"). In Settings -> Home Assistant, search your entities or narrow
 them by kind, click one to add it, and drag the grip at a row's end to put
 them in order. The tab shows up only while Home Assistant is reachable.
@@ -507,7 +508,8 @@ you had already silenced stay silenced, and an app whose notifications only it
 can act on (Git's updater) keeps Windows' banner. You can turn this off in
 Settings -> Notifications -> Hide Windows' own popups.
 
-It also adds a sign-in task and a Run entry while "Start with Windows" is on.
+While "Start with Windows" is on, it adds a sign-in task for your account (or
+a Run entry, if the task can't be added).
 The uninstaller removes all of it and restores anything still in the journal.
 
 If you press Allow next to "Count frames per second" (Settings ->

@@ -35,7 +35,8 @@ internal static class HaText
                 return e.Num("current_humidity") is double h ? $"{what} · {h:0}% now" : what;
             }
             case "scene": case "script": case "button": case "input_button": return e.Domain == "script" && e.On ? "Running…" : "Tap to run";
-            case "automation": return e.On ? "Enabled" : "Disabled";
+            // tapped, it runs; one that's switched off in Home Assistant still runs, and says it won't on its own
+            case "automation": return e.On ? "Tap to run" : "Off · tap to run";
             case "media_player":
             {
                 string title = e.Str("media_title");

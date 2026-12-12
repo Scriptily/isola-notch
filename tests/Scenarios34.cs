@@ -159,6 +159,10 @@ public static partial class Scenarios
         False(Alerts.StillDownloading(null, null, v), "given up or done: nothing");
         False(Alerts.StillDownloading("downloading", new Version(1, 12, 0), v), "a newer one took over: not this one");
         True(Alerts.AnnounceUpdateAfter >= 4, "a quick download (2 s here) finishes before the notice would show");
+        False(Alerts.AnnounceFound("downloading", v, v, "update"), "the pill already shows the update's ring: no notice saying the same");
+        True(Alerts.AnnounceFound("downloading", v, v, "media"), "a song in the pill hides the ring: the notice tells");
+        True(Alerts.AnnounceFound("downloading", v, v, null), "nothing in the pill either");
+        False(Alerts.AnnounceFound("installing", v, v, "media"), "and never once it's installing");
     }
 
     [Scenario("Store version: an update waiting in the Store is announced once per version, never for the running one, and a failed check is quiet")]

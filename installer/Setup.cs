@@ -155,6 +155,7 @@ public static unsafe partial class Setup
         if (!autostart) { Isola.Shared.Autostart.Disable(Log); MarkAutostart(false); Log("won't start at sign-in (chosen in setup)"); }
         else if (!AutostartDisabled()) Log(Isola.Shared.Autostart.Enable(Exe, Log) ? "starts at sign-in (task)" : "starts at sign-in (Run entry only)");
         try { Shortcut(StartMenuLnk, Exe, "Isola"); } catch (Exception ex) { Log("shortcut failed: " + ex.Message); }
+        ShellIcons.Refresh(new[] { Exe, StartMenuLnk });   // a new icon in the update shows at once (see ShellIcons)
 
         if (launch)
         {

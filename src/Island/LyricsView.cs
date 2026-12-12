@@ -117,15 +117,7 @@ public sealed class LyricsView
     internal const double BreakAtLeast = 3.0;
 
     /// <summary>Written right to left (Hebrew and others): it's laid out, aligned and filled from the right.</summary>
-    internal static bool IsRtl(string s)
-    {
-        foreach (char ch in s)
-        {
-            if (ch >= 0x0590 && ch <= 0x08FF || ch >= 0xFB1D && ch <= 0xFDFF || ch >= 0xFE70 && ch <= 0xFEFF) return true;
-            if (char.IsLetter(ch)) return false;   // the first letter decides, as reading direction is set by the first strong character
-        }
-        return false;
-    }
+    internal static bool IsRtl(string s) => Isola.Render.Canvas.IsRtl(s);
 
     /// <summary>Lyrics are moving (the line filling in, a slide): the island draws every frame while they show.</summary>
     public static bool Moving(Island isl, MediaInfo m) =>

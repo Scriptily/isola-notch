@@ -313,6 +313,12 @@ public static class Alerts
     /// <summary>Whether the update found is still downloading: installing, done or given up, it isn't news any more.</summary>
     internal static bool StillDownloading(string phase, Version incoming, Version found) => phase == "downloading" && incoming == found;
 
+    /// <summary>The "is available, downloading" notice is news only where the pill isn't already showing the update's
+    /// own ring ("Updating to v..." filling up): over it, the notice broke into the ring to say the same thing, and
+    /// the ring came back.</summary>
+    internal static bool AnnounceFound(string phase, Version incoming, Version found, string pillShows) =>
+        StillDownloading(phase, incoming, found) && pillShows != "update";
+
     public static Alert UpdateFound(string version) => new()
     {
         Key = "update-found", Kind = "info", Title = $"Isola {version} is available", Subtitle = "Downloading it now", Glyph = Glyph.Download, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3,

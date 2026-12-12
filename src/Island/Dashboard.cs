@@ -94,6 +94,9 @@ public sealed partial class DashboardPage : Page
         {
             // four rows fit before the grid scrolls (440 clipped the fourth by 8 DIP)
             h = Math.Clamp(104 + HaRows() * (TileH + 10), 220, 450);
+            // nothing to show yet: room for the words and their button with space around them (a one-row grid's
+            // height crowded them against the island's edge)
+            if (isl.Svc?.Ha is { Configured: false } || isl.Cfg.HaEntities.Count == 0) h = 270;
         }
         // room for the app chips: the same count the layout uses (sessions with something to show)
         if (t[isl.Tab].Id == "media" && (isl.Svc?.Media?.Sessions.Count(s => !string.IsNullOrEmpty(s.Title)) ?? 0) > 1) h += 34;
@@ -191,7 +194,7 @@ public sealed partial class DashboardPage : Page
     {
         double since = ha.CallingSince(e.Id);
         if (double.IsNaN(since) || isl.Clock.Now - since < 0.25) return;
-        bool stateless = e.Domain is "scene" or "script" or "button" or "input_button";
+        bool stateless = e.Runs;
         bool lit = e.On && !e.Unavailable && !offline && !stateless;
         Paint.Spinner(c, b.X + 56, b.Y + 26, 14, lit ? Col.Hex(0x1c1c1e) : Col.White, isl.Clock.Now, t * 0.9f);   // beside the icon
     }
@@ -655,13 +658,17 @@ public sealed partial class DashboardPage : Page
     }
 
     // ==== Home Assistant ===================================================
+    Box homeBox;
+    internal Box ContentBoxForTest => homeBox;
+
     void Home(Canvas c, Ux ux, Box p, float t)
     {
+        homeBox = p;
         var ha = isl.Svc?.Ha;
         if (ha == null) return;
         if (isl.Clock.Now - lastHa > isl.Cfg.HaRefreshSeconds) RefreshHa(false);
-        if (!ha.Configured) { Empty(c, p, Glyph.Home, "Connect Home Assistant", "Add your Home Assistant URL and a long-lived access token in Settings -> Home Assistant.", t); SettingsButton(c, ux, p, t, "Open Settings"); return; }
-        if (isl.Cfg.HaEntities.Count == 0) { Empty(c, p, Glyph.Home, "Pick your devices", "Choose which lights, scenes, scripts and climate controls appear here in Settings -> Home Assistant.", t); SettingsButton(c, ux, p, t, "Choose entities"); return; }
+        if (!ha.Configured) { EmptyWithSettings(c, ux, p, Glyph.Home, "Connect Home Assistant", "Add your Home Assistant URL and a long-lived access token in Settings.", t, "Open Settings"); return; }
+        if (isl.Cfg.HaEntities.Count == 0) { EmptyWithSettings(c, ux, p, Glyph.Home, "Pick your devices", "Choose the lights, scenes, scripts and climate controls to show here.", t, "Choose entities"); return; }
         bool offline = ha.Status is HaStatus.Unreachable or HaStatus.Unauthorized or HaStatus.Error;
         // status line
         // connecting is a wait with nothing to preview: a spinner where the status dot goes
@@ -766,8 +773,22 @@ public sealed partial class DashboardPage : Page
     /// <summary>The modes the list offers: every one but off (tapping the tile turns it on and off).</summary>
     internal static List<string> PickableModes(HaEntity e) => e.List("hvac_modes").Where(m => m != "off").ToList();
 
-    void SettingsButton(Canvas c, Ux ux, Box p, float t, string label) =>
-        ux.Pill("ha:settings", Box.Centered(p.CX, p.Bottom - 18, 150, 30), label, () => isl.Host.OpenSettings("Home Assistant"), Col.White, Glyph.Settings);
+    /// <summary>
+    /// An empty Home page with its way forward: the button sits under the words and the group is centered as one,
+    /// the button as wide as its label. Pinned to the page's bottom edge, a fixed 150 wide, it crowded the text and
+    /// left room to spare after its label.
+    /// </summary>
+    void EmptyWithSettings(Canvas c, Ux ux, Box p, char glyph, string title, string sub, float t, string label)
+    {
+        float subH = Math.Min(34, c.Measure(sub, 12, FontWeight.Normal, p.W - 80, true).h + 2);
+        float groupH = 30 + 12 + 20 + 6 + subH + 18 + 30;
+        float top = Math.Max(p.Y, p.CY - groupH / 2);
+        c.Icon(glyph, p.CX, top + 15, 30, Col.White.A(0.35f * t));
+        c.Text(title, new Box(p.X, top + 42, p.W, 20), 14.5f, Col.White.A(0.8f * t), FontWeight.SemiBold, HAlign.Center);
+        c.Text(sub, new Box(p.X + 40, top + 68, p.W - 80, subH), 12, Col.White.A(0.5f * t), FontWeight.Normal, HAlign.Center, VAlign.Top, true);
+        float bw = ux.PillWidth(label, true);
+        ux.Pill("ha:settings", Box.Centered(p.CX, top + 68 + subH + 18 + 15, bw, 30), label, () => isl.Host.OpenSettings("Home Assistant"), Col.White, Glyph.Settings);
+    }
 
     /// <summary>
     /// One Home Assistant tile, in Apple Home's visual language: off (and
@@ -779,7 +800,7 @@ public sealed partial class DashboardPage : Page
     {
         string id = "ha:" + e.Id;
         bool dead = e.Unavailable || offline;
-        bool stateless = e.Domain is "scene" or "script" or "button" or "input_button";
+        bool stateless = e.Runs;
         // a sensor only reports: it never lights up like a switched-on device, and takes no taps (a binary sensor
         // that was "on" looked like a switch that could be turned off, and a tap asked Home Assistant to toggle it)
         bool on = e.On && !dead && !stateless && !e.ReadOnly;
@@ -789,7 +810,7 @@ public sealed partial class DashboardPage : Page
         float onT = ux.Anim(id + ":on", on ? 1 : 0, SpringSpec.Snappy);
         var bb = b.Scale(1 - 0.03f * p);
         float alpha = t * (dead ? 0.45f : 1);
-        const float R = 18, P = 12;
+        const float R = 18, P = TilePad;
 
         // background: glass when off, near-white when on (cross-fades)
         c.Fill(bb, Col.White.A((0.085f + 0.045f * h) * alpha), R);
@@ -830,9 +851,11 @@ public sealed partial class DashboardPage : Page
         c.Circle(ic.CX, ic.CY, 14, (coloredDisc ? disc : Col.White.A(0.14f)).A(alpha));
         c.Icon(HaText.Glyph(e), ic.CX, ic.CY, 14, (coloredDisc ? Col.White : Col.White.A(0.8f)).A(alpha));
 
-        // the state line ends as far from the bottom as the icon starts from the top (it hugged the bottom edge)
-        c.Text(e.Name, new Box(bb.X + P, bb.Bottom - P - 31, bb.W - 2 * P, 17), 12, title.A(alpha), FontWeight.SemiBold);
-        c.Text(HaText.State(e, offline, DateTime.Now), new Box(bb.X + P, bb.Bottom - P - 14, bb.W - 2 * P, 14), 10.5f, sub.A(sub.A * alpha), FontWeight.Medium);
+        // the state line ends as far from the bottom as the icon starts from the top (it hugged the bottom edge).
+        // Beside a climate tile's controls the name and state stop short of them: a long name ran into the mode list
+        float textW = TileTextWidth(e.Domain, dead, bb.W);
+        c.Text(e.Name, new Box(bb.X + P, bb.Bottom - P - 31, textW, 17), 12, title.A(alpha), FontWeight.SemiBold);
+        c.Text(HaText.State(e, offline, DateTime.Now), new Box(bb.X + P, bb.Bottom - P - 14, textW, 14), 10.5f, sub.A(sub.A * alpha), FontWeight.Medium);
 
         if (e.Domain == "climate" && !dead)
         {
@@ -841,7 +864,7 @@ public sealed partial class DashboardPage : Page
             float cy = ic.CY;
             var btnFg = Col.Mix(Col.White, Col.Gray(0.1f), onT);
             // minus, the target and plus span the same width as the mode list under them, inside the tile's padding
-            const float GroupW = 96;
+            const float GroupW = ClimateGroupW;
             float gx = bb.Right - P - GroupW;
             // with no target known (some units report none while off) the buttons have nothing to step from: dimmed,
             // they take no clicks instead of doing nothing
@@ -889,6 +912,12 @@ public sealed partial class DashboardPage : Page
             c.Pop();
         }
     }
+
+    const float ClimateGroupW = 96, TilePad = 12;
+
+    /// <summary>How wide a tile's name and state may run: short of a climate tile's controls, with a gap.</summary>
+    internal static float TileTextWidth(string domain, bool dead, float tileW) =>
+        tileW - 2 * TilePad - (domain == "climate" && !dead ? ClimateGroupW + 12 : 0);
 
     static void ClimateButton(Canvas c, Ux ux, string id, float cx, float cy, char glyph, Action click, float onT, float alpha)
     {

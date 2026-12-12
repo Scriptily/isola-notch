@@ -103,8 +103,8 @@ was, also after a crash (on its next start), and leaves alone a volume you
 change meanwhile. Turn it off in Settings -> Sounds -> Lower
 the media for sounds.
 
-With "Start with Windows" on, it adds a sign-in task and a startup entry for
-your account. The uninstaller removes them, and can remove your data too.
+With "Start with Windows" on, it adds a sign-in task for your account (or a
+startup entry, if the task can't be added). The uninstaller removes them, and can remove your data too.
 
 The Microsoft Store version (Isola Notch) changes none of these: it can't
 change Windows' notification settings, so Settings -> Notifications links to

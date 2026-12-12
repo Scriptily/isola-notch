@@ -32,5 +32,6 @@
   <ItemGroup>
     <!-- the installer's move from a Dynamic Island install, tested as shipped -->
     <Compile Include="..\installer\Legacy.cs" Link="Legacy.cs" />
+    <Compile Include="..\installer\ShellIcons.cs" Link="ShellIcons.cs" />
   </ItemGroup>
 </Project>

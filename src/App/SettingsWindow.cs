@@ -1568,6 +1568,20 @@ public sealed unsafe partial class SettingsWindow
 
     const int HaShown = 60;
 
+    /// <summary>
+    /// "All" and each kind there is to add, with how many of them match the search (every one while it's empty). The
+    /// counts were of everything addable, so typing narrowed the list under the pills while their numbers stayed put.
+    /// A kind keeps its place with none matching (shown dimmed), so the pills don't jump about while typing.
+    /// </summary>
+    internal static List<(string kind, int count)> HaKindCounts(List<HaEntity> addable, string query, ICollection<string> chosen)
+    {
+        var matching = HaMatches(addable, query, "", chosen);
+        var per = matching.GroupBy(e => e.Domain).ToDictionary(g => g.Key, g => g.Count());
+        var kinds = addable.GroupBy(e => e.Domain).OrderBy(g => DomainOrder(g.Key)).ThenByDescending(g => g.Count())
+            .Select(g => (g.Key, per.GetValueOrDefault(g.Key)));
+        return new[] { ("", matching.Count) }.Concat(kinds).ToList();
+    }
+
     void HaPicker(Layout L, HomeAssistant ha)
     {
         if (ha.All.Count == 0 && ha.Status is HaStatus.Online or HaStatus.Connecting)
@@ -1602,9 +1616,9 @@ public sealed unsafe partial class SettingsWindow
 
         // the kinds there are to add, with how many: one picked narrows the list to it
         var addable = ha.All.Where(e => HaKinds.ContainsKey(e.Domain) && !work.HaEntities.Contains(e.Id)).ToList();
-        var kinds = addable.GroupBy(e => e.Domain).OrderBy(g => DomainOrder(g.Key)).ThenByDescending(g => g.Count()).Select(g => (g.Key, g.Count())).ToList();
-        if (haKind.Length > 0 && !kinds.Any(k => k.Key == haKind)) haKind = "";
-        HaKindPills(L, new[] { ("", addable.Count) }.Concat(kinds).ToList());
+        var kinds = HaKindCounts(addable, tb.Text, work.HaEntities);
+        if (haKind.Length > 0 && !kinds.Any(k => k.kind == haKind)) haKind = "";
+        HaKindPills(L, kinds);
 
         var list = HaMatches(addable, tb.Text, haKind, work.HaEntities);
         if (list.Count == 0)
@@ -1668,7 +1682,8 @@ public sealed unsafe partial class SettingsWindow
             canvas.Fill(pb, Col.White.A((0.07f + 0.05f * hv) * (1 - t)), H / 2);
             if (t > 0.01f) canvas.Fill(pb, Col.Hex(0x0a84ff).A((0.9f + 0.1f * hv) * t), H / 2);
             else canvas.Stroke(pb, Col.White.A(0.1f), H / 2, 1);
-            canvas.Text(label, pb, 12.5f, Col.White.A(0.75f + 0.25f * t), FontWeight.SemiBold, HAlign.Center);
+            bool none = kinds.First(k => k.kind == kind).count == 0;   // nothing of it matches the search
+            canvas.Text(label, pb, 12.5f, Col.White.A((none ? 0.35f : 0.75f) + 0.25f * t), FontWeight.SemiBold, HAlign.Center);
         }
         L.Y += y + H + 14;
     }

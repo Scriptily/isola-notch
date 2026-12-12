@@ -419,6 +419,10 @@ public sealed class Ux
         C.Text(text, new Box(tx, bb.Y, bb.Right - tx - 10, bb.H), fontSize, fg.A(0.95f), FontWeight.SemiBold, glyph == '\0' ? HAlign.Center : HAlign.Left);
     }
 
+    /// <summary>The width a Pill needs for its label (and glyph): the same room after the text as before the icon.</summary>
+    public float PillWidth(string text, bool glyph, float fontSize = 12.5f) =>
+        (glyph ? 26 : 12) + C.Measure(text, fontSize, FontWeight.SemiBold).w + 14 + 2;
+
     /// <summary>Horizontal slider / progress scrubber. Calls onChange with 0..1 while dragging and once more with final=true.</summary>
     public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false)
     {

@@ -20,6 +20,9 @@ public sealed class HaEntity
     public bool Unavailable => State is "unavailable" or "unknown" && Domain is not ("scene" or "script" or "button" or "input_button");
     /// <summary>Only reports something (a sensor): nothing on it to switch or press.</summary>
     public bool ReadOnly => Domain is "sensor" or "binary_sensor";
+    /// <summary>A tap runs it: it has no on and off to show (an automation's on is whether it's enabled, which its tile
+    /// showed as a switch, and a tap turned it off instead of running it).</summary>
+    public bool Runs => Domain is "scene" or "script" or "button" or "input_button" or "automation";
     public string DeviceClass => Str("device_class");
     public double? Num(string k) => Attr.TryGetPropertyValue(k, out var n) && n is JsonValue v && v.TryGetValue(out double d) ? d : null;
     public string Str(string k) => Attr.TryGetPropertyValue(k, out var n) && n is JsonValue v && v.TryGetValue(out string s) ? s : null;
@@ -348,9 +351,11 @@ public sealed class HomeAssistant
     {
         switch (e.Domain)
         {
-            case "light": case "switch": case "fan": case "input_boolean": case "humidifier": case "automation": case "siren":
+            case "light": case "switch": case "fan": case "input_boolean": case "humidifier": case "siren":
                 _ = Call(e.Domain, "toggle", e.Id, null, x => x.State = x.On ? "off" : "on"); break;
             case "scene": _ = Call("scene", "turn_on", e.Id); break;
+            // runs its actions now, whatever its triggers and conditions (enabled or not: enabling is Home Assistant's)
+            case "automation": _ = Call("automation", "trigger", e.Id); break;
             case "script": _ = Call("script", "turn_on", e.Id, null, x => x.State = "on"); break;
             case "button": _ = Call("button", "press", e.Id); break;
             case "input_button": _ = Call("input_button", "press", e.Id); break;

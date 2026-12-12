@@ -8,6 +8,52 @@ changes, so 1.4 with two fixes is 1.4.2. Releases that used to end in .0 (1.4.0,
 1.11.0) were renamed without it. Each release's section below is also its
 GitHub release notes.
 
+## [Unreleased]
+
+### Changed
+
+- Automations on the Home tab run when you click them, like scenes and
+  scripts. A click used to switch the automation itself on or off. One that's
+  turned off in Home Assistant still runs, and its tile says it's off.
+
+### Fixed
+
+- Windows Defender flagged Isola as Behavior:Win32/Persistence.A!ml on one PC
+  and quarantined it. Isola registered its sign-in task again every time it
+  started, and kept a Run entry in the registry next to the task, which is the
+  kind of repeated startup writing that detection looks for. The task is now
+  registered once and left alone, and the Run entry is only used when the task
+  can't be made (an old one is removed).
+- When an antivirus stopped Isola, its watcher took that for a crash and
+  started it again right away. Being stopped that way no longer counts as a
+  crash.
+- Checking for updates by hand showed the download's progress in the pill, then
+  interrupted it a few seconds later with "is available, downloading it now".
+  That notice now only appears when nothing else is showing the download.
+- After an update, the taskbar could keep showing the old icon for Settings,
+  because Windows cached it. Setup now tells Windows the app and its shortcut
+  changed, so the new icon shows.
+- The Home tab with nothing chosen yet looked crowded, and its button had
+  extra room after its label. The words and the button are now centered
+  together with space around them, and the button is as wide as its label.
+- A long name on a climate tile ran into its Mode button. It now ends before
+  the controls.
+- In Settings -> Home Assistant, the numbers on the kind buttons stayed the
+  same while you typed a search. They now count what the search matches.
+- A video could show "LIVE" for its whole length (seen with a YouTube
+  premiere). Its length was read once as it started, sometimes before the
+  browser had it, and not again. It's now read again once the title arrives,
+  and a few more times while it's still missing.
+- Ads in a browser video took over the island: YouTube hands each ad to
+  Windows as if it were a video, with its own title and the advertiser as the
+  artist, so the island showed the ad and announced it as a new track. It now
+  keeps the video through the ads, with its progress held where they cut in.
+  Something that turns out longer than an ad, or never gives way to the video,
+  still shows.
+- Long titles in right-to-left languages, such as Arabic and Hebrew, slid like
+  English ones and opened on their last words. They now open on their first
+  words, at the right, and slide the other way.
+
 ## [1.12] - 2026-12-09
 
 ### Added

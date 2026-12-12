@@ -114,4 +114,79 @@ public static partial class Scenarios
         }
         finally { listener.Stop(); }
     }
+
+    [Scenario("an automation's tile runs it: a tap triggers it (it toggled the automation off), it never lights up like a switch, and says so; off in Home Assistant, it still runs")]
+    public static void HaAutomationRunsOnTap()
+    {
+        var (ha, fake, clock, listener) = Ha("automation.tv_auto", "automation.heater_mute");
+        try
+        {
+            fake.Entity("automation.tv_auto", "on", "TV lights auto");
+            fake.Entity("automation.heater_mute", "off", "Heater mute");
+            Refresh(ha, clock);
+            var on = ha.Entities["automation.tv_auto"]; var off = ha.Entities["automation.heater_mute"];
+            True(on.Runs && off.Runs, "automations run, like scripts and scenes");
+            Eq("Tap to run", HaText.State(on, false, DateTime.Now), "an enabled one says a tap runs it");
+            Eq("Off · tap to run", HaText.State(off, false, DateTime.Now), "a disabled one says it's off, and still runs");
+            ha.Tap(on); ha.Tap(off);
+            for (int i = 0; i < 200 && fake.Calls.Count < 2; i++) Thread.Sleep(5);
+            var calls = fake.Calls.Select(c => c.Split(' ')[0]).ToList();
+            Eq("/api/services/automation/trigger|/api/services/automation/trigger", string.Join("|", calls), "a tap triggers it: " + string.Join(", ", calls));
+            Eq("on", ha.Entities["automation.tv_auto"].State, "and leaves it enabled");
+        }
+        finally { listener.Stop(); }
+    }
+
+    [Scenario("Home tab: with nothing chosen, the words and the button are one centered group and the button is as wide as its label; a climate tile's name stops short of its controls")]
+    public static void HaEmptyAndClimateLayout()
+    {
+        var (ha, fake, hclock, listener) = Ha("light.desk");
+        fake.Entity("light.desk", "off", "Desk");
+        Refresh(ha, hclock);
+        listener.Stop();
+        var (isl, _, clock) = NewIsland(new Config());
+        isl.Svc.Ha = ha;
+        isl.Expand(isl.P.Dashboard.TabIndex("home"));
+        using var off = new Offscreen(1000, 520);
+        for (int f = 0; f < 30; f++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+        if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir) off.SavePng(Path.Combine(dir, "ha-empty.png"));
+        var b = isl.Ux.Find("ha:settings")?.Box;
+        True(b != null, "the button is there");
+        True(b.Value.W < 140, $"as wide as its label, not a fixed 150 ({b.Value.W:0})");
+        var page = isl.P.Dashboard.ContentBoxForTest;
+        True(page.Bottom - b.Value.Bottom > 20, $"under the words, not pinned to the page's bottom edge ({page.Bottom - b.Value.Bottom:0} px above it)");
+
+        // a long name beside the controls, to see
+        var (ha2, fake2, hclock2, listener2) = Ha("climate.ac", "automation.tv");
+        fake2.Entity("climate.ac", "off", "Air Conditioner (SmartThinQ)", "\"hvac_modes\":[\"off\",\"cool\",\"dry\"],\"temperature\":18,\"current_temperature\":24");
+        fake2.Entity("automation.tv", "on", "TV DreamView Auto On/Off");
+        Refresh(ha2, hclock2);
+        listener2.Stop();
+        var (isl2, _, clock2) = NewIsland(new Config { HaEntities = new() { "climate.ac", "automation.tv" } });
+        isl2.Svc.Ha = ha2;
+        isl2.Expand(isl2.P.Dashboard.TabIndex("home"));
+        for (int f = 0; f < 30; f++) { clock2.Advance(1 / 60.0, isl2); off.Draw(c => isl2.Render(c)); }
+        if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir2) off.SavePng(Path.Combine(dir2, "ha-climate.png"));
+
+        float w = DashboardPage.TileTextWidth("climate", false, 400);
+        Eq(400 - 24 - 96 - 12, w, "a climate tile's name ends 12 px before its controls");
+        Eq(400 - 24, DashboardPage.TileTextWidth("climate", true, 400), "unavailable, it has no controls: the full width");
+        Eq(400 - 24, DashboardPage.TileTextWidth("light", false, 400), "other tiles: the full width");
+    }
+
+    [Scenario("Settings -> Home Assistant: the kind pills count what the search matches, not everything; a kind with nothing matching keeps its place")]
+    public static void HaKindCountsFollowSearch()
+    {
+        var all = new List<HaEntity>
+        {
+            new() { Id = "light.tv_backlight", Name = "TV backlight", State = "on" },
+            new() { Id = "light.desk", Name = "Desk", State = "off" },
+            new() { Id = "switch.tv_power", Name = "TV power", State = "on" },
+            new() { Id = "script.movie", Name = "Movie night", State = "off" },
+        };
+        string Show(List<(string kind, int count)> k) => string.Join(" ", k.Select(x => (x.kind.Length == 0 ? "all" : x.kind) + "=" + x.count));
+        Eq("all=4 light=2 script=1 switch=1", Show(Isola.App.SettingsWindow.HaKindCounts(all, "", new List<string>())), "no search: everything");
+        Eq("all=2 light=1 script=0 switch=1", Show(Isola.App.SettingsWindow.HaKindCounts(all, "tv", new List<string>())), "\"tv\": what matches, each kind in its place");
+        Eq("all=0 light=0 script=0 switch=0", Show(Isola.App.SettingsWindow.HaKindCounts(all, "zzz", new List<string>())), "nothing matches: every count says so");
+    }
 }

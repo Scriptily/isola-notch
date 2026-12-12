@@ -224,7 +224,7 @@ public sealed class WindowsBanners
         RestoreJournal(new RegistryBanners(), path);
         // A crash brings the island back (a quit, Task Manager or setup ending it doesn't)
         if (Crashed(code) && Environment.ProcessPath is { } exe && AllowRestart(Path.Combine(Path.GetDirectoryName(path)!, "restarts.txt"), DateTime.Now))
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "--after-crash") { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) }); } catch { }
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, $"--after-crash 0x{code:X8}") { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) }); } catch { }
         return 0;
     }
 
@@ -233,10 +233,12 @@ public sealed class WindowsBanners
     /// Windows exception (0xC...: access violation, fail-fast) or .NET's
     /// unhandled exception. Not 0 (quit), 1 (Task Manager, taskkill),
     /// 0xFFFFFFFF (a program ending it, as setup does during an update) or
-    /// Ctrl+C.
+    /// Ctrl+C. Nor an antivirus ending it (STATUS_VIRUS_INFECTED, _DELETED): on
+    /// 2026-12-11 the watcher started the island again the moment Microsoft
+    /// Defender stopped it, which is just what malware does.
     /// </summary>
     internal static bool Crashed(uint code) =>
-        code == 0xE0434352 || ((code & 0xF0000000) == 0xC0000000 && code != 0xC000013A);
+        code == 0xE0434352 || ((code & 0xF0000000) == 0xC0000000 && code is not (0xC000013A or 0xC0000906 or 0xC0000907));
 
     /// <summary>At most three crash restarts in ten minutes: a crash at startup mustn't loop forever.</summary>
     internal static bool AllowRestart(string file, DateTime now)

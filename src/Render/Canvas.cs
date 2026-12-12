@@ -362,25 +362,80 @@ public sealed class Canvas
         return (float)(p * over);
     }
 
+    /// <summary>Written right to left (Arabic, Hebrew and others): the first letter decides, as it sets the reading direction.</summary>
+    public static bool IsRtl(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return false;
+        foreach (char ch in s)
+        {
+            if (ch >= 0x0590 && ch <= 0x08FF || ch >= 0xFB1D && ch <= 0xFDFF || ch >= 0xFE70 && ch <= 0xFEFF) return true;
+            if (char.IsLetter(ch)) return false;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Where a sliding line's title and tail sit, from the box's left edge, <paramref name="off"/> DIPs into its
+    /// slide. Left to right, the title leads at the left and the line moves left. Right to left, it reads from the
+    /// right: it starts with its right end in the box and moves right, the tail on the title's left. A right-to-left
+    /// title slid like an English one opened on its last words and scrolled toward its first.
+    /// </summary>
+    public static (float head, float tail) MarqueeLayout(bool rtl, float headW, float tailW, float boxW, float off)
+    {
+        float over = Math.Max(0, headW + tailW - boxW);
+        if (!rtl) return (-off, headW - off);
+        float start = -(over - off);
+        return (start + tailW, start);
+    }
+
+    /// <summary>
+    /// A tail put on a right-to-left title's left side: its separator (" - ", a gap) moves to the side facing the
+    /// title, so "Title - Artist" reads "Artist - " then the title, as it would in a right-to-left sentence.
+    /// </summary>
+    public static string RtlTail(string tail)
+    {
+        if (string.IsNullOrEmpty(tail)) return tail;
+        int i = 0;
+        while (i < tail.Length && !char.IsLetterOrDigit(tail[i])) i++;
+        return tail[i..] + tail[..i];
+    }
+
     /// <summary>
     /// Text that fits is drawn as usual. Text that doesn't slides slowly back and forth inside its box so all of
     /// it can be read, instead of ending in "...": its edges fade where more of it lies beyond, and each fade
-    /// clears as the text reaches that end.
+    /// clears as the text reaches that end. A right-to-left title starts from its right end and slides the other way.
     /// </summary>
     /// <param name="tail">more text after it in another color (the pill's " - artist" in grey), sliding as one line</param>
     public void Marquee(string text, Box b, float size, Color4 color, FontWeight weight, double now, VAlign va = VAlign.Middle, string tail = null, Color4 tailColor = default)
     {
         if (string.IsNullOrEmpty(text)) return;
+        bool rtl = IsRtl(text);
+        if (rtl && !string.IsNullOrEmpty(tail)) tail = RtlTail(tail);
         float headW = Measure(text, size, weight).w, tailW = string.IsNullOrEmpty(tail) ? 0 : Measure(tail, size, weight).w;
         float tw = headW + tailW;
         if (tw <= b.W + 0.5f)
         {
+            if (rtl && tailW > 0)
+            {
+                Text(tail, new Box(b.X, b.Y, tailW + 6, b.H), size, tailColor, weight, HAlign.Left, va);
+                Text(text, new Box(b.X + tailW, b.Y, b.W - tailW, b.H), size, color, weight, HAlign.Left, va);
+                return;
+            }
             Text(text, b, size, color, weight, HAlign.Left, va);
             if (tailW > 0) Text(tail, new Box(b.X + headW, b.Y, b.W - headW, b.H), size, tailColor, weight, HAlign.Left, va);
             return;
         }
         // held still (over a game, transitions off): cut off with an ellipsis, never sliding, since each step of a
-        // slide is a frame drawn over the game
+        // slide is a frame drawn over the game. Right to left, its start (the right end) shows, the cut edge faded.
+        if (StillText && rtl)
+        {
+            var (h0, t0) = MarqueeLayout(true, headW, tailW, b.W, 0);
+            FadeClipX(new Box(b.X, b.Y - 4, b.W, b.H + 8), 1, 0);
+            Text(text, new Box(b.X + h0, b.Y, headW + 6, b.H), size, color, weight, HAlign.Left, va);
+            if (tailW > 0) Text(tail, new Box(b.X + t0, b.Y, tailW + 6, b.H), size, tailColor, weight, HAlign.Left, va);
+            Unfade();
+            return;
+        }
         if (StillText)
         {
             Text(text, new Box(b.X, b.Y, Math.Min(headW + 1, b.W), b.H), size, color, weight, HAlign.Left, va);
@@ -402,9 +457,11 @@ public sealed class Canvas
         if (gliding) glideFrame = Frame;
         else off = MathF.Round(off);   // resting at an end: on whole pixels, crisp
         // the edges fade only where there's more to read, and ease off as it arrives
-        FadeClipX(new Box(b.X, b.Y - 4, b.W, b.H + 8), Math.Clamp(off / 10, 0, 1), Math.Clamp((over - off) / 10, 0, 1));
-        Text(text, new Box(b.X - off, b.Y, headW + 6, b.H), size, color, weight, HAlign.Left, va, moving: gliding);
-        if (tailW > 0) Text(tail, new Box(b.X - off + headW, b.Y, tailW + 6, b.H), size, tailColor, weight, HAlign.Left, va, moving: gliding);
+        var (hx, tx) = MarqueeLayout(rtl, headW, tailW, b.W, off);
+        float hidL = -Math.Min(hx, tx), hidR = over - hidL;   // how much of the line lies past each edge
+        FadeClipX(new Box(b.X, b.Y - 4, b.W, b.H + 8), Math.Clamp(hidL / 10, 0, 1), Math.Clamp(hidR / 10, 0, 1));
+        Text(text, new Box(b.X + hx, b.Y, headW + 6, b.H), size, color, weight, HAlign.Left, va, moving: gliding);
+        if (tailW > 0) Text(tail, new Box(b.X + tx, b.Y, tailW + 6, b.H), size, tailColor, weight, HAlign.Left, va, moving: gliding);
         Unfade();
     }
 

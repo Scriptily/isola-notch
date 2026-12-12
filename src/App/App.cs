@@ -86,6 +86,8 @@ public sealed unsafe partial class App
         // always the full log: a report about a glitch is only useful with what the island decided along the way
         Log.MinLevel = LogLevel.Debug;
         Log.I("app", $"Isola {typeof(App).Assembly.GetName().Version} starting · home {Paths.Home} · {Environment.OSVersion.VersionString} · .NET {Environment.Version}");
+        // started again by the watcher: how the last run ended, so a kill taken for a crash shows
+        { int ci = Array.IndexOf(args, "--after-crash"); if (ci >= 0) Log.W("app", "started again after the last run crashed" + (ci + 1 < args.Length ? $" (exit {args[ci + 1]})" : "")); }
         // menus (the tray's) follow Windows' dark mode, as Windows' own do; they were always light
         try { SetPreferredAppMode(1 /*AllowDark*/); FlushMenuThemes(); } catch { }
         if (cfg.LoadError != null) Log.W("config", "config file was unreadable, running on defaults (kept as .broken): " + cfg.LoadError);
@@ -344,7 +346,7 @@ public sealed unsafe partial class App
         svc.Tools.Start();
         // "is available, downloading" only for a download that's taking a while: a quick one finished and restarted
         // Isola within seconds, so it and "Updated to" after the restart read as the same notice twice
-        svc.Updates.Found += v => Ui.After(Alerts.AnnounceUpdateAfter, () => { if (Alerts.StillDownloading(svc.Updates.Phase, svc.Updates.Incoming, v)) island.Alert(Alerts.UpdateFound(Updater.Short(v))); });
+        svc.Updates.Found += v => Ui.After(Alerts.AnnounceUpdateAfter, () => { if (Alerts.AnnounceFound(svc.Updates.Phase, svc.Updates.Incoming, v, CompactPage.Pick(island))) island.Alert(Alerts.UpdateFound(Updater.Short(v))); });
         bool updating = false, fetching = false;
         // starting or finishing changes the island's live activity (a redraw alone kept the song on it)
         svc.Updates.Changed += () => { island.Host.RequestFrame(); if ((svc.Updates.Phase != null) != updating) { updating = !updating; island.ActivityChanged(); } };
@@ -1611,7 +1613,7 @@ public sealed unsafe partial class App
 
     void SyncAutostart()
     {
-        // A sign-in task, with the Run key as a backup (see Shared.Autostart).
+        // A sign-in task, or the Run key where it can't be had (see Shared.Autostart).
         // A build running from the project folder never touches either: only
         // the installed copy should start with Windows.
         if (IsDevBuild()) { Log.D("app", "development build: leaving autostart alone"); return; }
@@ -1627,7 +1629,7 @@ public sealed unsafe partial class App
             try
             {
                 if (!want) { Shared.Autostart.Disable(m => Log.W("app", m)); Log.I("app", "start with Windows: off"); return; }
-                if (string.Equals(Shared.Autostart.TaskTarget(), exe, StringComparison.OrdinalIgnoreCase)) { Shared.Autostart.Enable(exe, null); return; }
+                // already in place (every launch but the first): nothing is written, so nothing is re-registered
                 bool task = Shared.Autostart.Enable(exe, m => Log.W("app", m));
                 Log.I("app", task ? "start with Windows: on, as a sign-in task (" + exe + ")" : "start with Windows: on, Run entry only");
             }

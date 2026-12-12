@@ -283,6 +283,7 @@ public sealed partial class MediaService : IMediaSourceEx
                 // its own events (the closed one's were all that was being listened to).
                 if (unhook.Remove(id, out var off)) { try { off(); } catch { } }
                 sessions[id] = s; sessionIdentity[id] = now;
+                ads.Returned(id, clock.Now);
                 Hook(s, id);
                 if (infos.TryGetValue(id, out var m)) TookOver(m);
                 Log.I("media", $"another of {id}'s sessions took its place");
@@ -296,11 +297,18 @@ public sealed partial class MediaService : IMediaSourceEx
         }
         foreach (var gone in sessions.Keys.Where(k => !seen.Contains(k)).ToList())
         {
+            // an ad's session closes before the video's opens: the video stays on the island meanwhile
+            if (infos.TryGetValue(gone, out var was) && ads.KeepGone(gone, was, IsBrowser(gone), clock.Now))
+            {
+                Ui.After(Math.Max(0.05, ads.GoneUntil(gone) - clock.Now + 0.05), Resync);
+                continue;
+            }
+            ads.Forget(gone);
             // A site's preview opens and closes a session every few hundred ms;
             // without this every one left three event subscriptions behind.
             if (unhook.Remove(gone, out var off)) { try { off(); } catch { } }
             if (infos.TryGetValue(gone, out var closed)) Closed(closed);
-            sessions.Remove(gone); infos.Remove(gone); pacers.Remove(gone); timelineStart.Remove(gone); sessionIdentity.Remove(gone);
+            sessions.Remove(gone); infos.Remove(gone); pacers.Remove(gone); timelineStart.Remove(gone); sessionIdentity.Remove(gone); lengthTries.Remove(gone); adProps.Remove(gone);
             if (pinned == gone) pinned = null;
             Log.I("media", $"session closed: {gone}");
         }
@@ -312,15 +320,52 @@ public sealed partial class MediaService : IMediaSourceEx
         Windows.Foundation.TypedEventHandler<GSession, MediaPropertiesChangedEventArgs> props = (_, _) => _ = RefreshProps(id);
         Windows.Foundation.TypedEventHandler<GSession, PlaybackInfoChangedEventArgs> playback = (_, _) => Ui.Post(() => { RefreshPlayback(id); Choose(); });
         // a burst of timeline events becomes one read, a moment after it settles (TimelinePacer)
-        Windows.Foundation.TypedEventHandler<GSession, TimelinePropertiesChangedEventArgs> timeline = (_, _) => Ui.Post(() =>
-        {
-            if (!sessions.ContainsKey(id) || Pacer(id).Event(clock.Now) is not double wait) return;
-            Ui.After(wait, () => { if (pacers.TryGetValue(id, out var p)) p.Done(); if (RefreshTimeline(id) && Current?.SessionId == id) Changed?.Invoke(); });
-        });
+        Windows.Foundation.TypedEventHandler<GSession, TimelinePropertiesChangedEventArgs> timeline = (_, _) => Ui.Post(() => TimelineSoon(id));
         s.MediaPropertiesChanged += props;
         s.PlaybackInfoChanged += playback;
         s.TimelinePropertiesChanged += timeline;
         unhook[id] = () => { s.MediaPropertiesChanged -= props; s.PlaybackInfoChanged -= playback; s.TimelinePropertiesChanged -= timeline; };
+    }
+
+    /// <summary>A read of the session's timeline, paced with its events (TimelinePacer).</summary>
+    void TimelineSoon(string id)
+    {
+        if (!sessions.ContainsKey(id) || Pacer(id).Event(clock.Now) is not double wait) return;
+        Ui.After(wait, () => { if (pacers.TryGetValue(id, out var p)) p.Done(); if (RefreshTimeline(id) && Current?.SessionId == id) Changed?.Invoke(); });
+    }
+
+    readonly AdBreaks ads = new();
+    readonly Dictionary<string, (string title, string artist, string album, byte[] art)> adProps = new();
+
+    /// <summary>Browsers, where a video's ads come through as tracks of their own.</summary>
+    internal static bool IsBrowser(string aumid)
+    {
+        string a = (aumid ?? "").ToLowerInvariant();
+        return a.Contains("chrome") || a.Contains("msedge") || a.Contains("microsoftedge") || a.Contains("firefox")
+            || a.Contains("brave") || a.Contains("opera") || a.Contains("vivaldi");
+    }
+
+    /// <summary>Checks on a held ad once its wait is up (AdBreaks).</summary>
+    void WatchAd(string id)
+    {
+        double until = ads.Until(id);
+        if (double.IsNaN(until)) return;
+        Ui.After(Math.Max(0.05, until - clock.Now + 0.05), () =>
+        {
+            if (ads.Expired(id, clock.Now)) { Log.D("media", "what played instead of the video went on: it's shown"); ReleaseAd(id); }
+            else if (ads.Holding(id) && ads.Until(id) > until) WatchAd(id);
+        });
+    }
+
+    /// <summary>The held titles weren't an ad after all: they show now (as a new track).</summary>
+    void ReleaseAd(string id)
+    {
+        if (infos.TryGetValue(id, out var m) && adProps.Remove(id, out var p)) ApplyProps(id, m, p.title, p.artist, p.album, p.art);
+        adProps.Remove(id);
+        RefreshPlayback(id);
+        RefreshTimeline(id);
+        Choose();
+        Changed?.Invoke();
     }
 
     async Task RefreshProps(string id)
@@ -349,23 +394,52 @@ public sealed partial class MediaService : IMediaSourceEx
             Ui.Post(() =>
             {
                 if (!infos.TryGetValue(id, out var m)) return;
-                string oldKey = m.TrackKey;
-                var before = Clone(m);
-                m.Title = title.Trim(); m.Artist = artist.Trim(); m.Album = album.Trim();
-                // YouTube in a browser reports "Channel" as artist and nothing else; fine as is
-                if (art != null)
+                switch (ads.Props(id, m, title.Trim(), artist.Trim(), IsBrowser(id), clock.Now))
                 {
-                    string key = id + ":" + art.Length + ":" + Hash(art);
-                    if (key != m.ArtKey) { m.Art = art; m.ArtKey = key; m.Palette = PaletteOf(art); }
+                    case AdBreaks.Verdict.Hold:
+                        adProps[id] = (title, artist, album, art);
+                        // the video's progress stays where the ad cut in
+                        m.Position = m.LivePosition(clock.Now); m.PositionStamp = clock.Now; m.Rate = 0;
+                        Log.D("media", $"[{m.AppName}] an ad, it seems ({Log.Private(title.Trim())}): the video stays on the island");
+                        WatchAd(id);
+                        Changed?.Invoke();
+                        return;
+                    case AdBreaks.Verdict.Back:
+                        adProps.Remove(id);
+                        Log.D("media", $"[{m.AppName}] back to the video after its ad");
+                        ApplyProps(id, m, title, artist, album, art);
+                        RefreshPlayback(id);
+                        RefreshTimeline(id);
+                        return;
                 }
-                else if (oldKey != m.TrackKey) { m.Art = null; m.ArtKey = ""; m.Palette = null; }
-                Log.D("media", $"[{m.AppName}] {Log.Private(m.Title)} - {Log.Private(m.Artist)} art={(m.Art?.Length ?? 0)}B");
-                if (Current?.SessionId == id && oldKey != m.TrackKey && !string.IsNullOrEmpty(m.Title)) TrackChanged?.Invoke(before, m);
-                Choose();
-                Changed?.Invoke();
+                ApplyProps(id, m, title, artist, album, art);
             });
         }
         catch (Exception ex) { Log.D("media", $"properties failed for {id}: {ex.Message}"); }
+    }
+
+    readonly Dictionary<string, int> lengthTries = new();
+    static readonly double[] LengthRetries = { 1, 3, 8 };
+
+    void ApplyProps(string id, MediaInfo m, string title, string artist, string album, byte[] art)
+    {
+        string oldKey = m.TrackKey;
+        var before = Clone(m);
+        m.Title = title.Trim(); m.Artist = artist.Trim(); m.Album = album.Trim();
+        // YouTube in a browser reports "Channel" as artist and nothing else; fine as is
+        if (art != null)
+        {
+            string key = id + ":" + art.Length + ":" + Hash(art);
+            if (key != m.ArtKey) { m.Art = art; m.ArtKey = key; m.Palette = PaletteOf(art); }
+        }
+        else if (oldKey != m.TrackKey) { m.Art = null; m.ArtKey = ""; m.Palette = null; }
+        Log.D("media", $"[{m.AppName}] {Log.Private(m.Title)} - {Log.Private(m.Artist)} art={(m.Art?.Length ?? 0)}B");
+        // a new item's length is read once it's there: the timeline read as the session appeared can come
+        // before the browser knows it, and with its event missed the video showed "LIVE" all the way through
+        if (oldKey != m.TrackKey) { lengthTries[id] = 0; TimelineSoon(id); }
+        if (Current?.SessionId == id && oldKey != m.TrackKey && !string.IsNullOrEmpty(m.Title)) TrackChanged?.Invoke(before, m);
+        Choose();
+        Changed?.Invoke();
     }
 
     void RefreshPlayback(string id)
@@ -393,8 +467,8 @@ public sealed partial class MediaService : IMediaSourceEx
             m.Shuffle = Hold(pi.IsShuffleActive, mine ? heldShuffle : null, clock.Now, ref shuffleHoldUntil);
             m.Repeat = Hold(repeat, mine ? heldRepeat : null, clock.Now, ref repeatHoldUntil) ?? -1;
             m.IsVideo = pi.PlaybackType == Windows.Media.MediaPlaybackType.Video;
-            m.Rate = pi.PlaybackRate ?? 1;
-            PlaybackChanged(m, was, before, pi.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Stopped);
+            m.Rate = ads.Holding(id) ? 0 : pi.PlaybackRate ?? 1;   // held under an ad: the video's progress waits
+            PlaybackChanged(m, was, before, pi.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Stopped && !ads.Holding(id));   // an ad stopping isn't the video ending
             if (was != m.Playing)
             {
                 Log.D("media", $"[{m.AppName}] {(m.Playing ? "playing" : "paused")}");
@@ -503,8 +577,22 @@ public sealed partial class MediaService : IMediaSourceEx
             var tl = s.GetTimelineProperties();
             if (tl == null) return false;   // Windows has none for a moment (a track changing): read again next time
             double start = tl.StartTime.TotalSeconds, end = tl.EndTime.TotalSeconds;
+            if (ads.Holding(id))
+            {
+                // the ad's timeline: the video's stays as it was
+                if (ads.Timeline(id, end - start, tl.Position.TotalSeconds - start, clock.Now)) { Log.D("media", $"[{m.AppName}] too long for an ad ({end - start:0} s): it's shown"); ReleaseAd(id); }
+                else WatchAd(id);
+                return false;
+            }
             timelineStart[id] = start;
             m.Duration = Math.Max(0, end - start);
+            if (Math.Abs(m.Duration - oldDuration) > 0.5) Log.D("media", $"[{m.AppName}] length {(m.Duration > 0 ? TimeSpan.FromSeconds(m.Duration).ToString(@"h\:mm\:ss") : "none (live, or not known yet)")}");
+            // playing with no length yet: asked again a few times before it's taken as live
+            if (m.Duration <= 0 && m.Playing && lengthTries.TryGetValue(id, out int tries) && tries < LengthRetries.Length)
+            {
+                lengthTries[id] = tries + 1;
+                Ui.After(LengthRetries[tries], () => TimelineSoon(id));
+            }
             double pos = tl.Position.TotalSeconds - start;
             // Apps report the position as of LastUpdatedTime; move it to "now".
             double age = (DateTimeOffset.Now - tl.LastUpdatedTime).TotalSeconds;

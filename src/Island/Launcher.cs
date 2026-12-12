@@ -595,11 +595,11 @@ public static class Launcher
             .OrderByDescending(h => h.sc).ThenBy(h => h.e.Domain is "scene" or "script" or "light" ? 0 : 1).Take(4).ToList();
         foreach (var (e, sc) in hits)
         {
-            string verb = e.Domain switch { "scene" or "script" => "Run", "button" or "input_button" => "Press", _ => "Toggle" };
+            string verb = e.Domain switch { "scene" or "script" or "automation" => "Run", "button" or "input_button" => "Press", _ => "Toggle" };
             var ent = e;
             var it = new LItem
             {
-                Title = e.Name, Subtitle = e.Domain is "scene" or "script" or "button" or "input_button" ? $"{verb} · {e.Id}" : $"{verb} · {e.Id} · {e.State}", Tag = "Home", Icon = e.Domain switch { "light" => "\uEA80", "scene" => "\uE7C1", "script" => "\uE7BA", "climate" => "\uE9CA", "fan" => "\uE9CA", "media_player" => "\uE7F4", "lock" => "\uE72E", _ => "\uE80F" },
+                Title = e.Name, Subtitle = e.Runs ? $"{verb} · {e.Id}" : $"{verb} · {e.Id} · {e.State}", Tag = "Home", Icon = e.Domain switch { "light" => "\uEA80", "scene" => "\uE7C1", "script" => "\uE7BA", "climate" => "\uE9CA", "fan" => "\uE9CA", "media_player" => "\uE7F4", "lock" => "\uE72E", _ => "\uE80F" },
                 Score = sc + 20, Run = () => ha.Tap(ent),
             };
             it.Actions.Add(($"{verb} in Home Assistant", Render.Glyph.Home, "Enter", it.Run));
