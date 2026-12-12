@@ -8,7 +8,7 @@ changes, so 1.4 with two fixes is 1.4.2. Releases that used to end in .0 (1.4.0,
 1.11.0) were renamed without it. Each release's section below is also its
 GitHub release notes.
 
-## [Unreleased]
+## [1.12.11] - 2026-12-12
 
 ### Changed
 

@@ -51,7 +51,7 @@ made-up siblings, to try a mark or colors against the family.
 | App | Mark | Hues | Tile hue |
 |---|---|---|---|
 | Isola | the cut i (`cut_i`): a lowercase i with a slanted top and a square dot | 182, 258, 302 (teal, blue, violet) | 275 |
-| Ombra | a crescent (`crescent`) | proposed: 75, 40, 10 (amber, orange, rose) | 30 |
+| Ombra | a crescent (`crescent`): a lit disc with a shadow passing over it | 75, 40, 10 (amber, orange, rose) | 30 |
 
 A new app adds its row here (in Isola, then `python ../app-template/sync.py`)
 so the next one knows what's taken.
