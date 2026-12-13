@@ -156,12 +156,13 @@ public sealed partial class DashboardPage : Page
         if (SpotifyRow()) isl.Svc.Spotify.Warm();
     }
 
-    public override void Hidden(Island i) { noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convertFor = null; visiting = null; }
+    public override void Hidden(Island i) { noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convertFor = null; visiting = null; timerMode = null; }
 
     public override double AmbientInterval(Island i) => CurrentId switch
     {
         "media" => isl.Svc?.Media?.Current?.Playing == true ? 1 / 30.0 : 0.5,
-        "timer" => isl.Svc?.Timer is { Running: true, Paused: false } ? 0.25 : timerFocused ? 0.5 : 0,
+        // a running stopwatch shows tenths
+        "timer" => TimerMode == "stopwatch" && isl.Svc?.Stopwatch is { Running: true, Paused: false } ? 0.1 : isl.Svc?.Timer is { Running: true, Paused: false } ? 0.25 : timerFocused ? 0.5 : 0,
         "sound" => 1.0,
         "home" => 1.0,
         "notes" => noteFocused ? 0.5 : isl.Svc?.Notes?.Items.Count > 0 ? 30 : 0,
@@ -1504,78 +1505,6 @@ public sealed partial class DashboardPage : Page
         try { b = File.Exists(path) && new FileInfo(path).Length < 30_000_000 ? File.ReadAllBytes(path) : null; } catch { b = null; }
         if (imageCache.Count > 40) imageCache.Clear();
         return imageCache[path] = b;
-    }
-
-    // ==== Timer ============================================================
-    static readonly (string label, double secs)[] TimerPresets =
-        { ("1 min", 60), ("3 min", 180), ("5 min", 300), ("10 min", 600), ("15 min", 900), ("25 min", 1500), ("30 min", 1800), ("1 hour", 3600) };
-
-    void StartTyped()
-    {
-        if (CountdownTimer.Parse(timerBox.Text) is double secs)
-        {
-            isl.Svc?.Timer?.Start(secs);
-            timerBox.Set(""); timerFocused = false; isl.ReleaseKeyboard();
-        }
-        else { timerBadAt = isl.Clock.Now; isl.Ux.Kick("timer:shake", 1); }
-    }
-
-    void Timer(Canvas c, Ux ux, Box p, float t)
-    {
-        var tm = isl.Svc?.Timer;
-        if (tm == null) return;
-        double now = isl.Clock.Now;
-        var orange = Col.Hex(0xff9f0a);
-        var col = tm.Paused ? Col.White.A(0.55f) : orange;
-        float cx = p.X + 92, cy = p.CY;
-        // the ring empties as the time runs down
-        float left = tm.Running ? 1 - (float)tm.Fraction(now) : 0;
-        c.Ring(cx, cy, 70, (tm.Running ? col : Col.White).A((tm.Running ? 0.18f : 0.1f) * t), 8);
-        if (tm.Running) c.Arc(cx, cy, 70, 0, MathF.PI * 2 * Math.Max(0.001f, left), col.A(t), 8);
-        double shown = tm.Running ? tm.Remaining(now) : (tm.Last > 0 ? tm.Last : 600);
-        ux.RollingText("timer:digits", Paint.Time(shown), Box.Centered(cx, cy - 4, 140, 40), shown >= 3600 ? 26 : 30, Col.White.A((tm.Running ? 1 : 0.55f) * t), FontWeight.SemiBold);
-        // idle, the ring offers the last length again: click it to start
-        if (!tm.Running)
-        {
-            var ring = Box.Centered(cx, cy, 150, 150);
-            ux.Add("timer:ring", ring, () => tm.Start(shown), 75);
-            float rh = ux.HoverT("timer:ring");
-            if (rh > 0.01f) c.Ring(cx, cy, 70, orange.A(0.35f * rh * t), 8);
-        }
-        string caption = !tm.Running ? (ux.HoverT("timer:ring") > 0.5f ? "Start" : "Ready") : tm.Paused ? "Paused" : "ends " + tm.EndsAt(now).ToString(isl.Cfg.Use24Hour ? "HH:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
-        c.Text(caption, Box.Centered(cx, cy + 24, 130, 18), 12, col.A(0.9f * t), FontWeight.SemiBold, HAlign.Center);
-
-        float x = p.X + 210, w = p.Right - x;
-        if (tm.Running)
-        {
-            c.Text(CountdownTimer.Describe(tm.Length) + " timer", new Box(x, p.Y + 22, w, 24), 18, Col.White.A(t), FontWeight.SemiBold);
-            c.Text(tm.Paused ? "Paused - resume when you're ready" : "Counts down in the island; rings when it's done", new Box(x, p.Y + 50, w, 18), 12, Col.White.A(0.55f * t), FontWeight.Medium);
-            float by = p.Bottom - 70;
-            ux.Pill("timer:go", new Box(x, by, 130, 36), tm.Paused ? "Resume" : "Pause", tm.PauseResume, orange, tm.Paused ? Glyph.Play : Glyph.Pause, true, 13);
-            ux.Pill("timer:more", new Box(x + 140, by, 100, 36), "+1 min", tm.AddMinute, Col.White, Glyph.Add, false, 13);
-            ux.Pill("timer:stop", new Box(x + 250, by, 100, 36), "Cancel", tm.Cancel, Col.White, Glyph.Close, false, 13);
-            return;
-        }
-        c.Text("Timer", new Box(x, p.Y + 14, w, 24), 18, Col.White.A(t), FontWeight.SemiBold);
-        // a length it can't read: say so where the hint is (below the field it fell off the panel)
-        bool bad = now - timerBadAt < 2.5;
-        c.Text(bad ? "Try 7m, 90s, 1:30 or 1h 20m" : "Tap a length, or type one", new Box(x, p.Y + 40, w, 18), 12, bad ? Col.Hex(0xff6b5a).A(t) : Col.White.A(0.55f * t), FontWeight.Medium);
-        float gap = 8, cw = (w - 3 * gap) / 4;
-        for (int i = 0; i < TimerPresets.Length; i++)
-        {
-            var (label, secs) = TimerPresets[i];
-            var chip = new Box(x + (i % 4) * (cw + gap), p.Y + 66 + (i / 4) * 38, cw, 30);
-            ux.Pill("timer:p" + i, chip, label, () => tm.Start(secs), Col.White, '\0', false, 12);
-        }
-        // any length: a field and a Start button
-        float shake = ux.Anim("timer:shake", 0, SpringSpec.Wobbly) * 6;
-        var field = new Box(x + shake, p.Y + 148, w - 98, 36);
-        float fh = ux.HoverT("timer:field");
-        c.Fill(field, Col.White.A((timerFocused ? 0.13f : 0.08f + 0.04f * fh) * t), 12);
-        if (timerFocused) c.Stroke(field, orange.A(0.6f * t), 12, 1.2f);
-        timerBox.Draw(c, field.Inset(14, 0), 13, timerFocused, now, orange);
-        ux.Add("timer:field", field, () => { timerFocused = true; noteFocused = false; isl.TakeKeyboard(); timerBox.Touch(now); }, 12, CursorKind.IBeam);
-        ux.Pill("timer:start", new Box(field.Right + 8 - shake, field.Y, 90, 36), "Start", StartTyped, orange, Glyph.Play, true, 13);
     }
 
     // ==== Devices ==========================================================

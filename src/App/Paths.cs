@@ -44,6 +44,7 @@ public static class Paths
     public static string Captures => Path.Combine(Home, "Captures");
     public static string SpotifyToken => Path.Combine(Home, "spotify.json");
     public static string TimerFile => Path.Combine(Home, "timer.json");
+    public static string StopwatchFile => Path.Combine(Home, "stopwatch.json");
     /// <summary>Windows banner settings the island switched off, to put back (see WindowsBanners).</summary>
     public static string BannerJournal => Path.Combine(Home, "banners.journal");
     public static string State => Path.Combine(Home, "state.json");

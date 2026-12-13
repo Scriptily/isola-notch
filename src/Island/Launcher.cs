@@ -404,6 +404,8 @@ public static class Launcher
         new("Next track", "Media", "\uE893", new[] { "next", "skip" }, i => () => i.Svc?.Media?.Next()),
         new("Previous track", "Media", "\uE892", new[] { "previous", "prev", "back" }, i => () => i.Svc?.Media?.Previous()),
         new("Timer", "Set a timer of any length", "\uE916", new[] { "timer", "countdown", "alarm" }, i => () => i.Expand(i.P.Dashboard.TabIndex("timer"))),
+        new("Focus", "Focus sessions with breaks between them", "\uE916", new[] { "focus", "pomodoro", "work session" }, i => () => { i.Svc?.Timer?.StartFocus(); i.Expand(i.P.Dashboard.TabIndex("timer")); }),
+        new("Stopwatch", "Count up, with laps", "\uE916", new[] { "stopwatch", "lap" }, i => () => { if (i.Svc?.Stopwatch is { Running: false } sw) sw.Start(); i.Expand(i.P.Dashboard.TabIndex("timer")); }),
         new("Downloads", "Downloads and conversions, with their history", "\uE896", new[] { "downloads", "download history" }, i => () => i.ShowDownloads()),
         new("Island settings", "Isola", "\uE713", new[] { "settings", "preferences", "island settings" }, i => () => i.Host.OpenSettings()),
         new("Hide the island", "Isola", "\uED1A", new[] { "hide island", "hide" }, i => () => i.SetMode(Mode.Hidden, "command")),

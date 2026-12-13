@@ -59,7 +59,7 @@ public static class PerfStrip
         if (s == null || !isl.Cfg.StripStacked) return null;
         if (isl.UnderHud != null) return "hud";
         if (isl.UnderAlert != null) return "alert";
-        if (s.Timer != null && s.Timer.Running) return "timer";
+        if (CompactPage.TimerOn(s)) return "timer";
         if (s.Updates?.Phase != null) return "update";
         if (isl.Cfg.Downloads && s.Downloads?.ActiveCount > 0) return "download";
         if (isl.Cfg.Media && MediaShown.Showing(s.Media?.Current, isl.Clock.Now)) return "media";

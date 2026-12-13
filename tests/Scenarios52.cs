@@ -203,3 +203,151 @@ public static partial class Scenarios
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("focus sessions: a finished session starts its break and says so, the break asks before the next, every fourth break is three long; Skip and Stop; the run survives a restart")]
+    public static void FocusSessions()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-focus-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var (isl, _, clock) = NewIsland();
+            var tm = new CountdownTimer(clock) { File = Path.Combine(dir, "timer.json"), Wall = () => clock.Wall };
+            isl.Svc.Timer = tm;
+            var finished = new List<string>();
+            Alert alert = null; int dismissed = 0;
+            tm.Finished += (len, closed) => { finished.Add(tm.Phase); alert = App.App.FocusFollowUp(tm, () => dismissed++); };
+            void Run(double s) { for (double k = 0; k < s; k += 0.5) clock.Advance(0.5, isl); }
+
+            tm.SetFocusLengths(25 * 60, 5 * 60);
+            tm.StartFocus();
+            Eq("focus", tm.Phase, "a focus session");
+            Run(25 * 60 + 1);
+            Eq("focus", finished.Last(), "it finished");
+            Eq(1, tm.Round, "one session done");
+            True(tm.Running && tm.Phase == "break", "its break started on its own");
+            Near(tm.Length, 5 * 60, 0.5, "a 5 minute break");
+            Eq("1 focus session done", alert.Title, "and the notice says so");
+            Eq("Take 5 min", alert.Subtitle, "with the break's length");
+            Run(5 * 60 + 1);
+            Eq("Break's over", alert.Title, "the break ends and asks");
+            False(tm.Running, "nothing starts on its own after a break");
+            alert.Actions.First(a => a.Label == "Focus").Run();
+            True(tm.Running && tm.Phase == "focus" && dismissed == 1, "Focus starts session 2");
+
+            // sessions 2-4, the long break after the fourth
+            for (int r = 2; r <= 4; r++)
+            {
+                Run(25 * 60 + 1);
+                if (r < 4) { Near(tm.Length, 5 * 60, 0.5, $"after session {r}: a short break"); Run(5 * 60 + 1); tm.StartFocus(); }
+            }
+            Eq(4, tm.Round, "four done");
+            Near(tm.Length, 15 * 60, 0.5, "the fourth break is three breaks long");
+            Eq("Take 15 min, a longer break", alert.Subtitle, "and says it's the long one");
+
+            // restart: the break, its run and the lengths come back
+            var again = new CountdownTimer(clock) { File = tm.File, Wall = () => clock.Wall };
+            again.Load();
+            True(again.Running && again.Phase == "break" && again.Round == 4, "a restart keeps the break and the count");
+            Near(again.FocusLength, 25 * 60, 0.5, "and the lengths");
+
+            // Skip from a break: focus; from focus: counts it and goes to its break
+            tm.Skip();
+            Eq("focus", tm.Phase, "skipping the break starts focus");
+            tm.Skip();
+            True(tm.Phase == "break" && tm.Round == 5, "skipping focus counts it and starts the break");
+            tm.Cancel();
+            True(!tm.Running && tm.Round == 0 && tm.Phase == "timer", "Stop ends the run: the count starts over");
+            tm.StartFocus(); tm.Skip();
+            Eq(1, tm.Round, "a new run");
+            tm.Start(90);
+            True(tm.Round == 0 && tm.Phase == "timer", "a plain timer started meanwhile ends the run too");
+            tm.Cancel();
+
+            // a plain timer is just a timer
+            tm.Start(60); Run(61);
+            Eq(null, App.App.FocusFollowUp(tm, () => { }), "a plain timer rings as before");
+            tm.SetFocusLengths(10, 99999);
+            True(tm.FocusLength == 60 && tm.BreakLength == 3600, "lengths kept to a minute up to an hour for breaks");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Scenario("the Timer tab switches between Timer, Focus and Stopwatch, opens on what's running; focus lengths, start, skip; a stopwatch with laps shows in the island's pill and survives a restart")]
+    public static void TimerTabModes()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-sw-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var (isl, _, clock) = NewIsland(new Config { Style = "notch" });
+            var tm = new CountdownTimer(clock); isl.Svc.Timer = tm;
+            var sw = new LapTimer(clock) { File = Path.Combine(dir, "stopwatch.json"), Wall = () => clock.Wall };
+            isl.Svc.Stopwatch = sw;
+            using var off = new Offscreen(1000, 520);
+            string shots = Environment.GetEnvironmentVariable("ISOLA_SHOTS");
+            void Step(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            Ux.Zone Z(string id) => isl.Ux.Find(id);
+            isl.Expand(isl.P.Dashboard.TabIndex("timer")); Step(0.8);
+            Eq("timer", isl.P.Dashboard.TimerMode, "opens on the timer");
+            True(Z("timer:p0") != null && Z("timer:field") != null, "its lengths and field");
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "timer-idle.png"));
+            True(Z("timer:field").Box.Bottom <= isl.Shape.Bottom - 8, "the field sits inside the island");
+
+            Z("timer:mode:focus").Click(); Step(0.4);
+            True(Z("focus:p1") != null && Z("focus:start") != null, "Focus: its lengths and Start");
+            Z("focus:p1").Click(); Step(0.2);
+            True(tm.FocusLength == 50 * 60 && tm.BreakLength == 10 * 60, "50 / 10 picked");
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "timer-focus-idle.png"));
+            Z("focus:start").Click(); Step(0.4);
+            True(tm.Running && tm.Phase == "focus", "Start focus starts it");
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "timer-focus.png"));
+            Z("focus:skip").Click(); Step(0.2);
+            True(tm.Phase == "break" && tm.Round == 1, "Break: on to its break");
+            Z("focus:stop").Click(); Step(0.2);
+            False(tm.Running, "Stop");
+
+            Z("timer:mode:stopwatch").Click(); Step(0.4);
+            Z("sw:start").Click();
+            Step(5.0);
+            Z("sw:lap").Click(); Step(3.0);
+            Z("sw:lap").Click(); Step(0.5);
+            Eq(2, sw.Laps.Count, "two laps");
+            Near(sw.Laps[0], 5.0, 0.2, "the first at 5 s");
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "timer-stopwatch.png"));
+            Eq("0:08.0", LapTimer.Format(8.04), "tenths under an hour");
+            Eq("1:02:03", LapTimer.Format(3723.9), "h:mm:ss past it");
+
+            // closed and opened: the tab opens on the stopwatch, and the pill shows it while it runs
+            isl.CloseToRest("test"); Step(1);
+            True(CompactPage.Running(isl).Contains("timer"), "the stopwatch has the timer's pill");
+            Eq(null, isl.P.Dashboard.TimerModeForTest, "the picked mode is forgotten when the island closes");
+            Eq("stopwatch", isl.P.Dashboard.TimerMode, "and it opens on what's running");
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "timer-stopwatch-pill.png"));
+            isl.SetMode(Mode.Peek, "hover"); Step(0.6);
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "timer-stopwatch-hover.png"));
+            True(Z("act:sw:pp") != null, "hovered, its row has pause and reset");
+            Z("act:sw:pp").Click(); Step(0.2);
+            True(sw.Paused, "which pause it");
+            double held = sw.Elapsed(clock.Now);
+            Near(held, 10.3, 0.4, "paused at its time");
+            Step(1);
+            Near(sw.Elapsed(clock.Now), held, 0.001, "and it holds while paused");
+
+            // a restart keeps it, paused, at its time, with its laps
+            var again = new LapTimer(clock) { File = sw.File, Wall = () => clock.Wall };
+            again.Load();
+            True(again.Running && again.Paused && again.Laps.Count == 2, "restored paused, laps and all");
+            Near(again.Elapsed(clock.Now), sw.Elapsed(clock.Now), 0.05, "at the same time");
+            sw.PauseResume(); Step(1);
+            var running = new LapTimer(clock) { File = sw.File, Wall = () => clock.Wall.AddSeconds(30) };
+            running.Load();
+            Near(running.Elapsed(clock.Now), sw.Elapsed(clock.Now) + 30, 0.1, "running, the time while closed counts");
+            sw.Reset(); Step(0.2);
+            False(CompactPage.Running(isl).Contains("timer"), "reset: the pill goes");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+}

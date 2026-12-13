@@ -206,6 +206,9 @@ public sealed unsafe partial class App
         svc.Timer.Changed += () => island.ActivityChanged();
         svc.Timer.Finished += TimerDone;
         svc.Timer.Load();
+        svc.Stopwatch = new LapTimer(clock) { File = Paths.StopwatchFile };
+        svc.Stopwatch.Changed += () => island.ActivityChanged();
+        svc.Stopwatch.Load();
 
         // the game strip: the counters read on a worker, once a second, only while needed
         // the README's pictures: a made-up laptop, with a minute of history already, never this one's apps or hardware
@@ -1616,10 +1619,31 @@ public sealed unsafe partial class App
     /// </summary>
     void TimerDone(double length, bool whileClosed)
     {
+        if (!whileClosed && FocusFollowUp(svc.Timer, () => island.DismissAlert("timer")) is { } next) { island.Alert(next); return; }
         island.Alert(Alerts.Timer(length, whileClosed,
             again: () => { island.DismissAlert("timer"); svc.Timer.Start(length); },
             stop: () => island.DismissAlert("timer"),
             ended: null));
+    }
+
+    /// <summary>
+    /// Focus sessions run on: a finished one starts its break and says so; a finished break asks before the next
+    /// session. Null for a plain timer (it rings as before).
+    /// </summary>
+    internal static Alert FocusFollowUp(CountdownTimer tm, Action dismiss)
+    {
+        if (tm.Phase == "focus")
+        {
+            tm.StartBreak();
+            return Alerts.FocusDone(tm.Round, tm.Length,
+                skip: () => { dismiss(); tm.StartFocus(); },
+                stop: () => { dismiss(); tm.EndFocus(); });
+        }
+        if (tm.Phase == "break")
+            return Alerts.BreakOver(tm.Round,
+                next: () => { dismiss(); tm.StartFocus(); },
+                stop: () => { dismiss(); tm.EndFocus(); });
+        return null;
     }
 
     /// <summary>Settings -> Sounds -> Preview popups: one of each kind, in turn.</summary>

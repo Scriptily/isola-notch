@@ -67,6 +67,11 @@ GitHub release notes.
   the Clipboard tab, through Clear all and restarts. Pins are stored encrypted
   to your Windows account. The search field finds any part of what you copied,
   ignoring case and accents, and Enter copies the first match.
+- Focus sessions and a stopwatch in the Timer tab, beside the timer. A focus
+  session (25, 50 or 90 minutes) starts its break on its own when it ends, and
+  every fourth break is longer. After a break, the island asks before the next
+  session. The stopwatch keeps laps. Both show in the island's pill and keep
+  going across a restart. "Focus" and "Stopwatch" are in the launcher too.
 
 ### Changed
 

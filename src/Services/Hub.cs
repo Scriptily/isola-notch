@@ -17,6 +17,7 @@ public sealed class Hub
 {
     public IMediaSourceEx Media;
     public CountdownTimer Timer;
+    public LapTimer Stopwatch;
     /// <summary>How hard the computer is working, for the game strip.</summary>
     public PerfService Perf;
     /// <summary>Calls in apps on this computer (Discord, Teams, a meeting in a browser).</summary>
@@ -86,6 +87,16 @@ public sealed class CountdownTimer
     public double Length { get; private set; }
     /// <summary>The length last started: the island offers it again.</summary>
     public double Last { get; private set; }
+    /// <summary>What's counting down: a plain "timer", or a "focus" session or a "break" between them.</summary>
+    public string Phase { get; private set; } = "timer";
+    /// <summary>Focus sessions finished in this run of them (a plain timer or Stop starts it over).</summary>
+    public int Round { get; private set; }
+    /// <summary>The focus and break lengths last chosen; every fourth break is three breaks long.</summary>
+    public double FocusLength { get; private set; } = 25 * 60;
+    public double BreakLength { get; private set; } = 5 * 60;
+    public const int RoundsToLongBreak = 4;
+    /// <summary>The break after this many rounds is the long one.</summary>
+    public static bool LongBreakAfter(int round) => round > 0 && round % RoundsToLongBreak == 0;
     double endsAt, pausedLeft;
     long timer;
     /// <summary>The timer ran out: its length, and whether that happened while the island wasn't running.</summary>
@@ -98,13 +109,45 @@ public sealed class CountdownTimer
     public double Fraction(double now) => !Running || Length <= 0 ? 0 : 1 - Remaining(now) / Length;
     public DateTime EndsAt(double now) => Wall().AddSeconds(Remaining(now));
 
-    public void Start(double seconds)
+    public void Start(double seconds) => Start(seconds, "timer");
+
+    void Start(double seconds, string phase)
     {
-        Length = Last = Math.Clamp(seconds, 1, 24 * 3600);
+        Length = Math.Clamp(seconds, 1, 24 * 3600);
+        if (phase == "timer") { Last = Length; Round = 0; }
+        Phase = phase;
         endsAt = clock.Now + Length; Running = true; Paused = false;
         Arm(); Save();
-        Log.I("timer", $"started: {Describe(Length)}");
+        Log.I("timer", $"started: {Describe(Length)} {phase}" + (phase == "timer" ? "" : $", round {Round + (phase == "focus" ? 1 : 0)}"));
         Changed?.Invoke();
+    }
+
+    /// <summary>A focus session of the chosen length.</summary>
+    public void StartFocus() => Start(FocusLength, "focus");
+    /// <summary>The break after a focus session: short, or long after every fourth.</summary>
+    public void StartBreak() => Start(LongBreakAfter(Round) ? BreakLength * 3 : BreakLength, "break");
+
+    /// <summary>Picks the focus and break lengths (kept for next time).</summary>
+    public void SetFocusLengths(double focus, double brk)
+    {
+        FocusLength = Math.Clamp(focus, 60, 4 * 3600); BreakLength = Math.Clamp(brk, 60, 3600);
+        Save(); Changed?.Invoke();
+    }
+
+    /// <summary>Ends a run of focus sessions: the count starts over.</summary>
+    public void EndFocus()
+    {
+        if (Running && Phase != "timer") { Running = Paused = false; Ui.Cancel(ref timer); }
+        Round = 0; Phase = "timer";
+        Log.I("timer", "focus ended");
+        Save(); Changed?.Invoke();
+    }
+
+    /// <summary>On to the next part: a focus session counts as done and its break starts; a break ends into focus.</summary>
+    public void Skip()
+    {
+        if (!Running || Phase == "timer") return;
+        if (Phase == "focus") { Round++; StartBreak(); } else StartFocus();
     }
 
     public void PauseResume()
@@ -126,6 +169,7 @@ public sealed class CountdownTimer
     public void Cancel()
     {
         if (!Running) return;
+        if (Phase != "timer") { EndFocus(); return; }
         Running = Paused = false; Ui.Cancel(ref timer);
         Log.I("timer", "canceled");
         Save(); Changed?.Invoke();
@@ -140,8 +184,10 @@ public sealed class CountdownTimer
     void Fire()
     {
         if (!Running || Paused) return;
-        Running = false; Save();
-        Log.I("timer", $"finished: {Describe(Length)}");
+        Running = false;
+        if (Phase == "focus") Round++;
+        Save();
+        Log.I("timer", $"finished: {Describe(Length)} {Phase}");
         Finished?.Invoke(Length, false);
         Changed?.Invoke();
     }
@@ -153,7 +199,7 @@ public sealed class CountdownTimer
         if (File == null) return;
         try
         {
-            var js = new System.Text.Json.Nodes.JsonObject { ["length"] = Length, ["last"] = Last };
+            var js = new System.Text.Json.Nodes.JsonObject { ["length"] = Length, ["last"] = Last, ["phase"] = Phase, ["round"] = Round, ["focus"] = FocusLength, ["break"] = BreakLength };
             if (Running && Paused) js["paused_left"] = pausedLeft;
             else if (Running) js["ends_at"] = Wall().AddSeconds(endsAt - clock.Now).ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture);
             Isola.Shared.Vault.WriteText(File, js.ToJsonString());
@@ -171,6 +217,10 @@ public sealed class CountdownTimer
             var js = System.Text.Json.Nodes.JsonNode.Parse(text);
             Length = js?["length"]?.GetValue<double>() ?? 0;
             Last = js?["last"]?.GetValue<double>() ?? Length;
+            Phase = js?["phase"]?.GetValue<string>() is "focus" or "break" ? js["phase"].GetValue<string>() : "timer";
+            Round = js?["round"]?.GetValue<int>() ?? 0;
+            FocusLength = js?["focus"]?.GetValue<double>() ?? FocusLength;
+            BreakLength = js?["break"]?.GetValue<double>() ?? BreakLength;
             if (js?["paused_left"] is { } pl) { pausedLeft = pl.GetValue<double>(); Running = Paused = true; Log.I("timer", $"restored paused, {Describe(pausedLeft)} left"); }
             else if (js?["ends_at"] is { } ea && DateTime.TryParse(ea.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var at))
             {
@@ -228,6 +278,102 @@ public sealed class CountdownTimer
         if (mi > 0) parts.Add($"{mi} min");
         if (se > 0 && h == 0) parts.Add($"{se} s");
         return parts.Count == 0 ? "0 s" : string.Join(" ", parts);
+    }
+}
+
+/// <summary>
+/// A stopwatch with laps. Like the timer, it keeps going across a restart: when it started is saved as a moment
+/// on the wall clock, so the time while the island wasn't running still counts.
+/// </summary>
+public sealed class LapTimer
+{
+    readonly IClock clock;
+    public Func<DateTime> Wall = () => DateTime.Now;
+    public string File;
+    public bool Running { get; private set; }
+    public bool Paused { get; private set; }
+    /// <summary>The time at each lap, from the start.</summary>
+    public List<double> Laps { get; } = new();
+    public const int MaxLaps = 99;
+    double startedAt, banked;
+    public event Action Changed;
+
+    public LapTimer(IClock c) { clock = c; }
+
+    public double Elapsed(double now) => !Running ? 0 : banked + (Paused ? 0 : Math.Max(0, now - startedAt));
+
+    public void Start()
+    {
+        Laps.Clear(); banked = 0; startedAt = clock.Now; Running = true; Paused = false;
+        Log.I("timer", "stopwatch started");
+        Save(); Changed?.Invoke();
+    }
+
+    public void PauseResume()
+    {
+        if (!Running) return;
+        if (Paused) { startedAt = clock.Now; Paused = false; }
+        else { banked += Math.Max(0, clock.Now - startedAt); Paused = true; }
+        Save(); Changed?.Invoke();
+    }
+
+    public void Lap()
+    {
+        if (!Running || Paused || Laps.Count >= MaxLaps) return;
+        Laps.Add(Elapsed(clock.Now));
+        Save(); Changed?.Invoke();
+    }
+
+    public void Reset()
+    {
+        if (!Running) return;
+        Running = Paused = false; banked = 0; Laps.Clear();
+        Log.I("timer", "stopwatch reset");
+        Save(); Changed?.Invoke();
+    }
+
+    /// <summary>"0:07.3", "12:34.5", "1:02:03" (tenths only under an hour).</summary>
+    public static string Format(double s, bool tenths = true)
+    {
+        if (s < 0) s = 0;
+        int h = (int)(s / 3600), m = (int)(s % 3600 / 60), sec = (int)(s % 60);
+        if (h > 0) return $"{h}:{m:00}:{sec:00}";
+        return tenths ? $"{m}:{sec:00}.{(int)(s * 10 % 10)}" : $"{m}:{sec:00}";
+    }
+
+    void Save()
+    {
+        if (File == null) return;
+        try
+        {
+            var js = new System.Text.Json.Nodes.JsonObject { ["running"] = Running, ["paused"] = Paused, ["banked"] = banked };
+            if (Running && !Paused) js["started"] = Wall().AddSeconds(startedAt - clock.Now).ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture);
+            // JsonValue.Create(double), not Add(double): the generic Add needs serializer metadata the trimmed build doesn't have
+            var laps = new System.Text.Json.Nodes.JsonArray(); foreach (var l in Laps) laps.Add(System.Text.Json.Nodes.JsonValue.Create(l)); js["laps"] = laps;
+            Isola.Shared.Vault.WriteText(File, js.ToJsonString());
+        }
+        catch (Exception ex) { Log.W("timer", "couldn't save the stopwatch: " + ex.Message); }
+    }
+
+    public void Load()
+    {
+        if (File == null || !System.IO.File.Exists(File)) return;
+        try
+        {
+            if (Isola.Shared.Vault.ReadText(File) is not { } text) return;
+            var js = System.Text.Json.Nodes.JsonNode.Parse(text);
+            if (js?["running"]?.GetValue<bool>() != true) return;
+            banked = js["banked"]?.GetValue<double>() ?? 0;
+            Paused = js["paused"]?.GetValue<bool>() == true;
+            if (js["laps"] is System.Text.Json.Nodes.JsonArray a) foreach (var l in a) if (l != null) Laps.Add(l.GetValue<double>());
+            if (!Paused && js["started"] is { } st && DateTime.TryParse(st.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var at))
+                startedAt = clock.Now - Math.Max(0, (Wall() - at.ToLocalTime()).TotalSeconds);
+            else if (!Paused) return;
+            Running = true;
+            Log.I("timer", $"stopwatch restored at {Format(Elapsed(clock.Now), false)}");
+        }
+        catch (Exception ex) { Log.W("timer", "couldn't restore the stopwatch: " + ex.Message); }
+        Changed?.Invoke();
     }
 }
 

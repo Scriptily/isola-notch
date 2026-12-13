@@ -300,6 +300,36 @@ public static class Alerts
         };
     }
 
+    public static readonly Color4 FocusColor = Col.Hex(0xff6b5a), BreakColor = Col.Hex(0x34c759);
+
+    /// <summary>A focus session ended and its break has started.</summary>
+    public static Alert FocusDone(int round, double breakLength, Action skip, Action stop) => new()
+    {
+        Key = "timer", Kind = "timer", Glyph = Glyph.Timer, Accent = BreakColor, Priority = 2, Seconds = 10,
+        Title = round == 1 ? "1 focus session done" : $"{round} focus sessions done",
+        Subtitle = $"Take {CountdownTimer.Describe(breakLength)}" + (CountdownTimer.LongBreakAfter(round) ? ", a longer break" : ""),
+        Clicked = null, Sound = Sounds.Notice,
+        Actions =
+        {
+            new AlertAction { Label = "Skip break", Glyph = Glyph.Next, Tint = FocusColor, Run = skip },
+            new AlertAction { Label = "Stop", Glyph = Glyph.Close, Tint = Col.White, Primary = true, Run = stop },
+        },
+    };
+
+    /// <summary>A break between focus sessions ended: the next one starts when you say.</summary>
+    public static Alert BreakOver(int round, Action next, Action stop) => new()
+    {
+        Key = "timer", Kind = "timer", Glyph = Glyph.Timer, Accent = FocusColor, Priority = 2, Seconds = 30,
+        Title = "Break's over",
+        Subtitle = $"Ready for session {round + 1}?",
+        Clicked = null, Sound = Sounds.Notice,
+        Actions =
+        {
+            new AlertAction { Label = "Focus", Glyph = Glyph.Play, Tint = FocusColor, Primary = true, Run = next },
+            new AlertAction { Label = "Done", Glyph = Glyph.Check, Tint = Col.White, Run = stop },
+        },
+    };
+
     /// <summary>A newer Isola was found; the island then shows it downloading.</summary>
     /// <summary>The Store version's monthly ask for a review: a click opens Isola's page in the Store.</summary>
     public static Alert Review(Action open) => new()

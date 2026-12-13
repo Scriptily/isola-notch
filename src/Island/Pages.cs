@@ -717,16 +717,47 @@ public sealed class CompactPage : Page
     /// What's running besides the media, in the order the pill would pick them: a timer, an update, downloads,
     /// tools being fetched. The hover card and the open island list them under what they show.
     /// </summary>
+    /// <summary>The timer's pill is up: a countdown (a timer, a focus session or a break) or the stopwatch.</summary>
+    public static bool TimerOn(Services.Hub s) => s.Timer?.Running == true || s.Stopwatch?.Running == true;
+
     public static List<string> Running(Island isl)
     {
         var s = isl.Svc; var l = new List<string>();
         if (s == null) return l;
         if (isl.Cfg.AppCalls && s.Calls?.Current != null) l.Add("call");
-        if (s.Timer != null && s.Timer.Running) l.Add("timer");
+        if (TimerOn(s)) l.Add("timer");
         if (s.Updates?.Phase != null) l.Add("update");
         if (isl.Cfg.Downloads && s.Downloads?.ActiveCount > 0) l.Add("download");
         if (isl.Cfg.Downloads && s.Tools?.Fetching != null) l.Add("tools");
         return l;
+    }
+
+    /// <summary>The stopwatch as the pill's row: a dot going round once a minute, its time, pause and reset.</summary>
+    static void StopwatchRow(Island isl, Canvas c, Box a, float t, double now, Ux ux, Services.LapTimer sw)
+    {
+        double el = sw.Elapsed(now);
+        var col = sw.Paused ? Col.White.A(0.55f) : Col.Hex(0x64d2ff);
+        c.Ring(a.X + 19, a.CY, 9, col.A(0.25f * t), 2.6f);
+        float ang = (float)(el % 60 / 60 * MathF.PI * 2) - MathF.PI / 2;
+        c.Circle(a.X + 19 + 9 * MathF.Cos(ang), a.CY + 9 * MathF.Sin(ang), 2.6f, col.A(t));
+        c.Text(sw.Paused ? "Paused" : "Stopwatch", new Box(a.X + 36, a.Y, 90, a.H), 12.5f, Col.White.A(0.75f * t), FontWeight.SemiBold);
+        float timeRight = a.Right - 14;
+        if (ux != null)
+        {
+            var stop = Box.Centered(a.Right - 18, a.CY, 26, 26);
+            var pp = Box.Centered(a.Right - 50, a.CY, 26, 26);
+            ux.Add("act:sw:pp", pp.Inset(-5), () => { sw.PauseResume(); isl.Host.RequestFrame(); }, 18).Tooltip = sw.Paused ? "Resume" : "Pause";
+            ux.Add("act:sw:stop", stop.Inset(-5), () => { sw.Reset(); isl.ActivityChanged(); }, 18).Tooltip = "Reset the stopwatch";
+            float hp = ux.HoverT("act:sw:pp"), hs = ux.HoverT("act:sw:stop");
+            c.Fill(pp, Col.White.A((0.1f + 0.1f * hp) * t), 13);
+            c.Fill(stop, Col.White.A((0.1f + 0.1f * hs) * t), 13);
+            var ic = Col.White.A(0.9f * t);
+            if (sw.Paused) c.PlayShape(pp.CX + 0.5f, pp.CY, 10, ic);
+            else { c.Fill(new Box(pp.CX - 3.8f, pp.CY - 5, 2.8f, 10), ic, 1.4f); c.Fill(new Box(pp.CX + 1, pp.CY - 5, 2.8f, 10), ic, 1.4f); }
+            c.Icon(Glyph.Close, stop.CX, stop.CY, 9, ic);
+            timeRight = pp.X - 10;
+        }
+        c.Text(Services.LapTimer.Format(el, false), new Box(timeRight - 78, a.Y, 78, a.H), 14, col.A(t), FontWeight.SemiBold, HAlign.Right);
     }
 
     /// <summary>One running thing as a row: a ring that fills or empties (a spinner while it waits), its name, and how far along.</summary>
@@ -734,15 +765,17 @@ public sealed class CompactPage : Page
     public static void Activity(Island isl, Canvas c, string kind, Box a, float t, double now, Ux ux = null)
     {
         if (kind == "call") { CallRow(isl, c, a, t, now, ux); return; }
+        if (kind == "timer" && isl.Svc.Timer?.Running != true && isl.Svc.Stopwatch is { Running: true } sw) { StopwatchRow(isl, c, a, t, now, ux, sw); return; }
         if (kind == "timer")
         {
             var tm = isl.Svc.Timer;
             float left = 1 - (float)tm.Fraction(now);
-            var col = tm.Paused ? Col.White.A(0.55f) : Col.Hex(0xff9f0a);
+            var col = tm.Paused ? Col.White.A(0.55f) : tm.Phase == "focus" ? Alerts.FocusColor : tm.Phase == "break" ? Alerts.BreakColor : Col.Hex(0xff9f0a);
             // the ring empties as the time runs down, as in the Timer tab
             c.Ring(a.X + 19, a.CY, 9, col.A(0.25f * t), 2.6f);
             c.Arc(a.X + 19, a.CY, 9, 0, MathF.PI * 2 * Math.Max(0.001f, left), col.A(t), 2.6f);
-            c.Text(tm.Paused ? "Paused" : "Timer", new Box(a.X + 36, a.Y, 80, a.H), 12.5f, Col.White.A(0.75f * t), FontWeight.SemiBold);
+            string what = tm.Phase switch { "focus" => "Focus", "break" => "Break", _ => "Timer" };
+            c.Text(tm.Paused ? "Paused" : what, new Box(a.X + 36, a.Y, 80, a.H), 12.5f, Col.White.A(0.75f * t), FontWeight.SemiBold);
             float timeRight = a.Right - 14;
             if (ux != null)
             {
