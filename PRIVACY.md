@@ -18,7 +18,8 @@ anywhere:
 - How loud each playing media app is, so the waveform follows its own sound.
   Isola listens to the app's audio for that and keeps only its loudness:
   nothing is recorded, saved or sent
-- Your clipboard history (Win+V), if the Clipboard tab is on
+- Your clipboard history (Win+V), if the Clipboard tab is on, and the clips
+  you pin there
 - Bluetooth devices and battery levels, including AirPods
 - The files you drop on the shelf, your notes and your timer
 - The screen, only when you start a capture (a screenshot, a recording,
@@ -36,11 +37,18 @@ anywhere:
   start and stop (Settings -> Notifications -> Privacy). Isola never
   uses the camera or microphone itself
 - MagicPods' log file, if MagicPods is installed, to read AirPods battery levels
+- The computer's load for the System tab, the performance strip and the
+  optional struggling-computer notices: processor, graphics, memory, disk and
+  network use, temperatures, the battery, and which apps use the most. They're
+  kept in memory for the tab's last hour and never written to disk
+- Notices from your own scripts (`Isola.exe notify`), if Settings ->
+  Notifications -> Scripts is on. They come through a named pipe that only your
+  Windows account can open. Isola doesn't listen on the network
 
 Your settings, notes, shelf and log are stored in `%LOCALAPPDATA%\Isola` for
 your Windows account only. Everything Isola keeps there for itself (the
-settings, notes, the shelf's list, the Spotify sign-in, the timer, the download
-history and its smaller state files) is encrypted with Windows' data protection
+settings, notes, the shelf's list, clipboard pins, the Spotify sign-in, the
+timer, the download history and its smaller state files) is encrypted with Windows' data protection
 for your account, so a copy can't be read on another account or PC, and a file
 changed outside Isola is set aside rather than trusted. The Home Assistant
 token and the Spotify sign-in are encrypted once more on their own inside it.
