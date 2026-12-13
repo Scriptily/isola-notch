@@ -21,7 +21,7 @@ anywhere:
 - Your clipboard history (Win+V), if the Clipboard tab is on, and the clips
   you pin there
 - Bluetooth devices and battery levels, including AirPods
-- The files you drop on the shelf, your notes and your timer
+- The files you drop on the shelf, your notes, your timer and stopwatch
 - The screen, only when you start a capture (a screenshot, a recording,
   copying text or picking a color). Screenshots and recordings go to your
   clipboard and Isola's `Captures` folder, and a recording is made by
@@ -48,7 +48,7 @@ anywhere:
 Your settings, notes, shelf and log are stored in `%LOCALAPPDATA%\Isola` for
 your Windows account only. Everything Isola keeps there for itself (the
 settings, notes, the shelf's list, clipboard pins, the Spotify sign-in, the
-timer, the download history and its smaller state files) is encrypted with Windows' data protection
+timer and stopwatch, the download history and its smaller state files) is encrypted with Windows' data protection
 for your account, so a copy can't be read on another account or PC, and a file
 changed outside Isola is set aside rather than trusted. The Home Assistant
 token and the Spotify sign-in are encrypted once more on their own inside it.
