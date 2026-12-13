@@ -216,6 +216,7 @@ public sealed unsafe partial class App
         svc.Perf.Sampled += () => { LookForGame(); if (island.StripOn) host.RequestFrame(); CheckPerfAlerts(); };
         svc.Perf.Want("history", SystemHistory(cfg));
         svc.Perf.Want("rest", RestReadings(cfg));
+        UpdateScriptChannel();
         island.ShowcaseStrip = () =>
         {
             stripByKey = true;
@@ -998,15 +999,16 @@ public sealed unsafe partial class App
     /// </summary>
     void UpdateCaptureExclusion() => host.ExcludeFromCapture(HideFromCaptures(
         CaptureOverlay.Active || capturing, recorder?.Recording == true || recorder?.Starting == true,
-        cfg.GameStrip && games.Known.Count > 0, cfg.StripInCaptures));
+        cfg.GameStrip && games.Known.Count > 0, cfg.StripInCaptures, cfg.HideFromSharing));
 
     /// <summary>
     /// Whether Windows leaves the island out of every capture. While Isola itself is capturing or recording it always
     /// does: "Show the strip in recordings and screenshots" is about other apps' recordings of a game, and the island
-    /// was never meant to end up in its own pictures. Otherwise only over a game, unless that setting asks for the strip.
+    /// was never meant to end up in its own pictures. Otherwise only over a game, unless that setting asks for the strip,
+    /// or always when "Hide from screen sharing" is on (a meeting, a stream: you see the island, they don't).
     /// </summary>
-    internal static bool HideFromCaptures(bool captureOpen, bool recording, bool stripUp, bool stripInCaptures) =>
-        captureOpen || recording || (stripUp && !stripInCaptures);
+    internal static bool HideFromCaptures(bool captureOpen, bool recording, bool stripUp, bool stripInCaptures, bool always = false) =>
+        always || captureOpen || recording || (stripUp && !stripInCaptures);
     /// <summary>From the key until the overlay is up: the island is already out of the picture being taken.</summary>
     bool capturing;
 
@@ -1548,6 +1550,19 @@ public sealed unsafe partial class App
 
     readonly PerfAlerts perfAlerts = new();
 
+    ScriptChannel scripts;
+    /// <summary>Listens for scripts' notices while the setting is on; off, the pipe doesn't exist at all.</summary>
+    void UpdateScriptChannel()
+    {
+        if (cfg.ScriptNotices && scripts == null)
+        {
+            scripts = new ScriptChannel(n => island.Alert(Alerts.Script(n)));
+            scripts.Start();
+            Log.I("script", "listening for scripts' notices");
+        }
+        else if (!cfg.ScriptNotices && scripts != null) { scripts.Dispose(); scripts = null; Log.I("script", "stopped listening"); }
+    }
+
     /// <summary>
     /// The computer struggling for a minute: a notice that opens the System tab (when turned on). Not while a game is
     /// in front: the strip shows its numbers, and a notice over the game is the last thing wanted.
@@ -1574,6 +1589,7 @@ public sealed unsafe partial class App
         LookForGame();
         svc.Perf?.Want("history", SystemHistory(cfg));
         svc.Perf?.Want("rest", RestReadings(cfg));
+        UpdateScriptChannel();
         privacyOn = cfg.DeviceUseNotices;
         if (cfg.ShowOn != showWas) displays.Refresh("screen setting"); else host.Place(displays.Laptop, cfg.Scale);
         svc.Clipboard.Max = cfg.ClipboardHistory;

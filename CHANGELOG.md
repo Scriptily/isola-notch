@@ -50,6 +50,14 @@ GitHub release notes.
   Settings -> Notifications -> Your computer, and stays quiet while you play.
 - The performance strip can also show the graphics card's memory, disk use
   and the battery, with what the game draws from it while unplugged.
+- Hide from screen sharing (Settings -> Notifications -> Privacy): meetings,
+  streams, recordings and screenshots leave the island out, while you still
+  see it.
+- Notices from scripts: `Isola.exe notify "Backup done" "212 files"` shows a
+  notice on the island, with `--icon check|warning|error|bell|info` and
+  `--seconds`. It's off by default (Settings -> Notifications -> Scripts). It
+  goes through a named pipe that only your Windows account can open, so other
+  users and other computers can't reach it.
 
 ### Changed
 

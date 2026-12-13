@@ -131,6 +131,10 @@ public sealed class Config
     public bool StripGraphs { get; set; } = true;
     /// <summary>The strip shows in recordings and screenshots (off: screen captures leave it out).</summary>
     public bool StripInCaptures { get; set; } = false;
+    /// <summary>The island left out of screen sharing, recordings and screenshots, always (you still see it).</summary>
+    public bool HideFromSharing { get; set; } = false;
+    /// <summary>Scripts can post notices to the island (`Isola.exe notify`), through a pipe only this account can open.</summary>
+    public bool ScriptNotices { get; set; } = false;
     /// <summary>What the strip shows, left to right: fps, cpu, cputemp, gpu, gputemp, ram, down, up, time.</summary>
     public List<string> StripItems { get; set; } = new() { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram", "down", "up", "time" };
     /// <summary>Over a game the island animates its changes (off: it changes in one frame, the fewest drawn over the game).</summary>

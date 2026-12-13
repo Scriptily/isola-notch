@@ -455,6 +455,15 @@ public static class Alerts
         };
     }
 
+    /// <summary>A script's notice (`Isola.exe notify`): its title and line, with the icon it asked for.</summary>
+    public static Alert Script(ScriptNotice n) => new()
+    {
+        Key = "script", Kind = "info", Title = n.Title, Subtitle = n.Body,
+        Glyph = n.Icon switch { "check" => Glyph.Check, "warning" => Glyph.Warning, "error" => Glyph.Error, "bell" => Glyph.Bell, _ => Glyph.Bell },
+        Accent = n.Icon switch { "check" => Col.Hex(0x34c759), "warning" => Col.Hex(0xff9f0a), "error" => Col.Hex(0xff453a), _ => Col.Hex(0x0a84ff) },
+        Seconds = n.Seconds, Sound = Sounds.Notice,
+    };
+
     /// <summary>The computer struggling for a minute (Settings, off by default), in the System tab's words; opens the tab.</summary>
     public static Alert PerfAlert((string text, string kind) said, Action open) => new()
     {

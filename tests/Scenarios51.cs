@@ -175,3 +175,40 @@ public static partial class Scenarios
         Eq("vram battery", string.Join(" ", cfg.StripItems), "a config keeps the real ones, in order");
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("scripts' notices: Isola.exe notify reaches the island through the pipe and gets ok; text cut to size and cleaned, unknown icons plain, odd times kept sane; junk turned away; nothing listening when it's off")]
+    public static void ScriptNotices()
+    {
+        ScriptChannel.NameForTests = "Isola-notify-test-" + Environment.ProcessId;
+        try
+        {
+            Eq(2, ScriptChannel.Notify(new[] { "notify", "Backup done" }), "nobody listening: 2");
+            var got = new List<ScriptNotice>();
+            Ui.Reset();
+            using var ch = new ScriptChannel(n => { lock (got) got.Add(n); });
+            ch.Start();
+            Thread.Sleep(200);
+            Eq(0, ScriptChannel.Notify(new[] { "notify", "Backup done", "212 files", "--icon", "check", "--seconds", "8" }), "shown: 0");
+            for (int i = 0; i < 100 && got.Count == 0; i++) { Ui.Drain(); Thread.Sleep(10); }
+            Eq(1, got.Count, "the island got it");
+            Eq(new ScriptNotice("Backup done", "212 files", "check", 8), got[0], "as sent");
+            Eq(1, ScriptChannel.Send("not json\n"), "junk is turned away: 1");
+            Eq(1, ScriptChannel.Notify(new[] { "notify" }), "no title: 1, nothing sent");
+            Thread.Sleep(100); Ui.Drain();
+            Eq(1, got.Count, "and nothing reached the island");
+        }
+        finally { ScriptChannel.NameForTests = null; }
+
+        var n2 = ScriptChannel.Parse("{\"title\":\"" + new string('a', 300) + "\",\"body\":\"line\\u0007one\\nline two\",\"icon\":\"rocket\",\"seconds\":999}");
+        Eq(ScriptChannel.MaxTitle, n2.Title.Length, "a long title is cut");
+        Eq("line one line two", n2.Body, "control characters become spaces");
+        Eq("info", n2.Icon, "an icon it doesn't know is plain");
+        Eq(30.0, n2.Seconds, "and it stays at most 30 seconds");
+        Eq(null, ScriptChannel.Parse("{\"body\":\"no title\"}"), "a title is needed");
+        Eq(null, ScriptChannel.Parse("[1,2]"), "an object is needed");
+        Eq(false, new Config().ScriptNotices, "off by default");
+        Eq("Backup done", Alerts.Script(new ScriptNotice("Backup done", "", "check", 5)).Title, "the notice says what the script said");
+    }
+}

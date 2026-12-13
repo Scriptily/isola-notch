@@ -286,6 +286,9 @@ public static partial class Scenarios
         False(Isola.App.App.HideFromCaptures(false, false, stripUp: true, stripInCaptures: true), "playing, the setting on, Isola not capturing: OBS sees the strip");
         True(Isola.App.App.HideFromCaptures(false, false, stripUp: true, stripInCaptures: false), "playing, the setting off: hidden");
         False(Isola.App.App.HideFromCaptures(false, false, false, false), "no game, not capturing: the island is an ordinary window");
+        True(Isola.App.App.HideFromCaptures(false, false, false, false, always: true), "hidden from screen sharing: out of every capture");
+        True(Isola.App.App.HideFromCaptures(false, false, stripUp: true, stripInCaptures: true, always: true), "even with the strip asked for in recordings");
+        Eq(false, new Config().HideFromSharing, "off by default");
     }
     [Scenario("capture mode closed by a press (a right-click outside the area, a double-click on it) stays, invisible, until the button is let go, so the release never reaches the app under it")]
     public static void CaptureSwallowsTheRelease()

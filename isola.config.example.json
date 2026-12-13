@@ -86,6 +86,8 @@
   "GameStrip": true,
   "StripGraphs": true,
   "StripInCaptures": false,
+  "HideFromSharing": false,
+  "ScriptNotices": false,
   "StripItems": [
     "fps",
     "cpu",

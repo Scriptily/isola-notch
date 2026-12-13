@@ -1250,7 +1250,13 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "perfalerts", "When the computer is struggling", "A notice when the processor stays maxed, memory or the Windows drive is nearly full, or a part runs hot, for a minute or more",
             work.PerfAlerts, v => work.PerfAlerts = v);
         L.End();
+        L.Header("Scripts");
+        Toggle(L, "scripts", "Notices from scripts", "Your scripts and scheduled tasks can show a notice: Isola.exe notify \"Backup done\" \"212 files\". Only programs running as you can send one",
+            work.ScriptNotices, v => work.ScriptNotices = v);
+        L.End();
         L.Header("Privacy");
+        Toggle(L, "sharehide", "Hide from screen sharing", "Meetings, streams, recordings and screenshots leave the island out. You still see it",
+            work.HideFromSharing, v => work.HideFromSharing = v);
         Toggle(L, "devuse", "Show when the camera or microphone is used", "Names the app as it starts and stops. Apps that use them all day only show once in a while",
             work.DeviceUseNotices, v => work.DeviceUseNotices = v);
         L.End();
