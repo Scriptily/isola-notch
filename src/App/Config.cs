@@ -60,6 +60,7 @@ public sealed class Config
     public string SpotifyClientId { get; set; } = "";      // your own app at developer.spotify.com; the sign-in itself is kept in spotify.json
     public bool SpotifyVolume { get; set; } = true;        // Spotify's in-app volume under Now Playing
     public List<string> MediaIgnoredApps { get; set; } = new();
+    public List<string> PinnedApps { get; set; } = new();   // the launcher's pinned apps, "name|path" (Island.PinnedApps)
     public bool BluetoothAlerts { get; set; } = true;
     public bool AirPods { get; set; } = true;
     public bool UseMagicPods { get; set; } = true;
@@ -312,6 +313,7 @@ public sealed class Config
         HaBaseUrl = (HaBaseUrl ?? "").Trim().TrimEnd('/');
         HaToken = (HaToken ?? "").Trim();
         SpotifyClientId = (SpotifyClientId ?? "").Trim();
+        PinnedApps = Isola.Island.PinnedApps.Normalize(PinnedApps);
         HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();
         TabOrder ??= new(); HiddenTabs ??= new();
         WeatherSource = WeatherSource is "homeassistant" or "openmeteo" ? WeatherSource : "auto";

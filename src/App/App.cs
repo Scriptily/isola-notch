@@ -107,6 +107,7 @@ public sealed unsafe partial class App
         host.ContextMenuRequested = (x, y) => Menu(x, y);
 
         island = new Island.Island(cfg, host, clock) { Svc = svc };
+        island.SaveConfig = SaveConfig;
         if (ZoneDir != null) { island.Ux.DumpFile = Path.Combine(ZoneDir, "island.txt"); island.Ux.Origin = () => (host.Left, host.Top, host.Scale); }
         host.Island = island;
         island.SettingsChanged = SaveConfig;

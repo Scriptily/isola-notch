@@ -79,9 +79,11 @@ public sealed class SearchPage : Page
         bool unavailable = i.Svc?.Search?.Note != null;
         float listH = (waiting ? Math.Max(0, Math.Min(3, (isl?.Cfg.SearchResults ?? 8) - Visible)) * 46 : 0) + (CardPending ? CardH : 0);
         for (int k = 0; k < Visible; k++) listH += RowH(items[top + k]);
-        if (box.Text.Trim().Length == 0) listH = 0;
+        bool empty = box.Text.Trim().Length == 0;
+        if (empty) listH = 0;
         float actH = items.Count > 0 ? Actions().Count * 34 + 20 : 0;
         float h = 62 + (listH > 0 ? Math.Max(listH, actH) + 18 : 0) + (unavailable && listH > 0 ? 26 : 0);
+        if (empty && i.Cfg.PinnedApps.Count > 0) h += PinnedH;
         return (680, Math.Min(h, 540), 30);
     }
 
@@ -233,6 +235,14 @@ public sealed class SearchPage : Page
         isl?.Retarget();
     }
 
+    /// <summary>The actions a result offers (Tab), by name.</summary>
+    internal List<(string Label, Action Run)> ActionsForTest(SearchResult r)
+    {
+        var it = new LItem { Title = r.Display, File = r, IconPath = r.FullPath };
+        FileActions(it);
+        return it.Actions.Select(x => (x.Item1, x.Item4)).ToList();
+    }
+
     void FileActions(LItem it)
     {
         var r = it.File; string path = r.FullPath;
@@ -255,6 +265,13 @@ public sealed class SearchPage : Page
             it.Actions.Add(("Pin to Start", Glyph.Pin, "", () => { if (!Services.Shell.Verb(path, "pintostartscreen", 0)) More(r); else isl.CloseToRest("pin"); }));
             it.Actions.Add(("Pin to taskbar", Glyph.Pin, "", () => { if (!Services.Shell.Verb(path, "taskbarpin", 0)) More(r); else isl.CloseToRest("pin"); }));
         }
+        if (exe && isl != null)
+        {
+            bool pinned = PinnedApps.Has(isl.Cfg, path);
+            if (pinned || !PinnedApps.Full(isl.Cfg))
+                it.Actions.Insert(1, (pinned ? "Unpin from the launcher" : "Pin to the launcher", pinned ? Glyph.Unpin : Glyph.Pin, "",
+                    () => { PinnedApps.Toggle(isl.Cfg, r.Display, path); isl.SaveConfig(); box.Set(""); Schedule(); }));
+        }
         if (r.IsApp) it.Actions.Add(("Uninstall", Glyph.Uninstall, "", () => { Win32.ShellExecute("ms-settings:appsfeatures"); isl.CloseToRest("uninstall"); }));
         it.Actions.Add(("Properties", Glyph.More, "", () => { Services.Shell.Verb(path, "properties", 0); isl.CloseToRest("properties"); }));
         it.Actions.Add(("More options…", Glyph.More, "", () => More(r)));
@@ -276,7 +293,18 @@ public sealed class SearchPage : Page
         isl.CloseToRest("search open");
         Win32.AllowSetForegroundWindow(-1);   // let the launched app take the foreground from us
         // a Store app opens through shell:AppsFolder, with no working folder
-        if (!Win32.ShellExecute(r.FullPath, null, verb, r.IsFolder || r.Folder.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ? null : r.Folder)) Log.W("search", "ShellExecute failed for " + r.FullPath);
+        if (!Launch(r.FullPath, verb, r.IsFolder || r.Folder.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ? null : r.Folder)) Log.W("search", "ShellExecute failed for " + r.FullPath);
+    }
+
+    /// <summary>Opens a file or app (path, verb, working folder); tests swap it so nothing is really started.</summary>
+    internal static Func<string, string, string, bool> Launch = (path, verb, dir) => Win32.ShellExecute(path, null, verb, dir);
+
+    /// <summary>Opens the n-th pinned app (from 0).</summary>
+    void OpenPinned(int n)
+    {
+        var (title, path) = PinnedApps.Parse(isl.Cfg.PinnedApps.ElementAtOrDefault(n));
+        if (path == null) return;
+        Open(new SearchResult { Name = Path.GetFileName(path), Folder = Path.GetDirectoryName(path) ?? "", Title = title, IsApp = true }, null);
     }
 
     void Activate()
@@ -302,6 +330,8 @@ public sealed class SearchPage : Page
 
     public override bool OnKey(Island i, int vk, bool ctrl, bool shift)
     {
+        // Ctrl+1 to Ctrl+6: the pinned apps, typed or not
+        if (ctrl && !shift && vk >= 0x31 && vk < 0x31 + PinnedApps.Max && i.Cfg.PinnedApps.Count > vk - 0x31) { OpenPinned(vk - 0x31); return true; }
         int n = items.Count;
         switch (vk)
         {
@@ -322,6 +352,37 @@ public sealed class SearchPage : Page
     public override bool OnChar(Island i, char ch) { box.Char(ch, i.Clock.Now); return true; }
 
     int haSeen;
+    const float PinnedH = 92;
+
+    /// <summary>The pinned apps under the bar, before anything is typed: icon and name, an unpin button on hover.</summary>
+    void Pinned(Canvas c, Ux ux, Box a, float t)
+    {
+        var pins = isl.Cfg.PinnedApps;
+        if (pins.Count == 0) return;
+        float y = a.Y + 62;
+        c.Fill(new Box(a.X + 18, y - 4, a.W - 36, 1), Col.White.A(0.08f * t));
+        float tw = 88, gap = 8, x = a.X + 18;
+        for (int k = 0; k < pins.Count; k++)
+        {
+            var (title, path) = PinnedApps.Parse(pins[k]);
+            var tile = new Box(x + k * (tw + gap), y + 6, tw, 76);
+            string id = "pin:" + k;
+            float h = ux.HoverT(id), pr = ux.PressT(id);
+            var tb = tile.Scale(1 - 0.03f * pr);
+            c.Fill(tb, Col.White.A((0.04f + 0.06f * h) * t), 14);
+            var ic = DashboardPage.AppIcon(c, path, 32);
+            var ib = Box.Centered(tb.CX, tb.Y + 28, 32, 32);
+            if (ic != null) c.Image(ic, ib, t); else c.Icon(Glyph.App, ib.CX, ib.CY, 20, Col.White.A(0.6f * t));
+            c.Text(title, new Box(tb.X + 6, tb.Y + 50, tb.W - 12, 18), 11, Col.White.A(0.8f * t), FontWeight.Medium, HAlign.Center);
+            int kk = k;
+            ux.Add(id, tile, () => OpenPinned(kk), 14).Tooltip = $"{title} (Ctrl+{k + 1})";
+            if (h > 0.05f || ux.TouchMode)
+            {
+                string p = path;
+                ux.IconButton(id + ":unpin", tile.Right - 12, tile.Y + 12, 22, Glyph.Close, () => { PinnedApps.Toggle(isl.Cfg, title, p); isl.SaveConfig(); isl.Retarget(); }, null, 9, tooltip: "Unpin");
+            }
+        }
+    }
 
     public override void Draw(Island i, Canvas c, Ux ux, Box a, float t)
     {
@@ -345,9 +406,11 @@ public sealed class SearchPage : Page
             c.Text(wq, new Box(bar.Right - 8 - ww, bar.Y, ww + 2, bar.H), 10.5f, Col.White.A(0.5f * t), FontWeight.SemiBold);
             c.Icon(Glyph.Bell, bar.Right - 8 - ww - 11, bar.CY, 11, Col.White.A(0.5f * t));
         }
+        else if (box.Text.Trim().Length == 0 && i.Cfg.PinnedApps.Count > 0)
+            c.Text(i.Cfg.PinnedApps.Count == 1 ? "Ctrl+1 opens it" : $"Ctrl+1\u2013{i.Cfg.PinnedApps.Count} open them", new Box(bar.Right - 160, bar.Y, 152, bar.H), 10.5f, Col.White.A(0.3f * t), FontWeight.SemiBold, HAlign.Right);
         else if (!waiting) c.Text("↑↓ select · Tab actions", new Box(bar.Right - 130, bar.Y, 122, bar.H), 10.5f, Col.White.A(0.3f * t), FontWeight.SemiBold, HAlign.Right);
 
-        if (box.Text.Trim().Length == 0) return;
+        if (box.Text.Trim().Length == 0) { Pinned(c, ux, a, t); return; }
         float y = a.Y + 62;
         c.Fill(new Box(a.X + 18, y - 4, a.W - 36, 1), Col.White.A(0.08f * t));
         y += 6;

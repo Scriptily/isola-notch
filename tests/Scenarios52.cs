@@ -577,3 +577,68 @@ public static partial class Scenarios
         Eq(null, Z("ctl:focus"), "Focus can't be pressed where Windows hasn't got it");
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("pinned apps: pinned from an app's actions in the launcher (six at most), shown under the bar before anything is typed, opened with a click or Ctrl+1 to Ctrl+6, unpinned from the tile; kept in the settings")]
+    public static void PinnedLauncherApps()
+    {
+        var (isl, _, clock) = NewIsland();
+        int saves = 0; isl.SaveConfig = () => saves++;
+        var opened = new List<string>();
+        var was = SearchPage.Launch;
+        SearchPage.Launch = (path, verb, dir) => { opened.Add(path + (dir == null ? "" : " @ " + dir)); return true; };
+        try
+        {
+            using var off = new Offscreen(1000, 520);
+            string shots = Environment.GetEnvironmentVariable("ISOLA_SHOTS");
+            void Step(double s) { for (double k = 0; k < s; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); } }
+            isl.OpenSearch(); Step(0.4);
+            float bare = isl.Shape.H;
+            var search = isl.P.Search;
+            var notes = new SearchResult { Name = "Notepad.lnk", Folder = @"C:\ProgramData\Microsoft\Windows\Start Menu\Programs", IsApp = true };
+            var calc = new SearchResult { Name = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", Title = "Calculator", Folder = "shell:AppsFolder", IsApp = true };
+            var doc = new SearchResult { Name = "Budget.xlsx", Folder = @"C:\Users\Sam\Documents" };
+            False(search.ActionsForTest(doc).Any(x => x.Label.Contains("launcher")), "a document can't be pinned");
+            search.ActionsForTest(notes).First(x => x.Label == "Pin to the launcher").Run();
+            search.ActionsForTest(calc).First(x => x.Label == "Pin to the launcher").Run();
+            Eq(2, isl.Cfg.PinnedApps.Count, "two pinned");
+            Eq(2, saves, "and saved each time");
+            True(search.ActionsForTest(notes).Any(x => x.Label == "Unpin from the launcher"), "a pinned app offers to unpin");
+            Step(0.5);
+            True(isl.Shape.H > bare + 60, "the launcher grows for its pinned row");
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "pinned.png"));
+            True(isl.Ux.Find("pin:0") != null && isl.Ux.Find("pin:1") != null, "both under the bar");
+
+            isl.Ux.Find("pin:0").Click(); Step(0.2);
+            Eq(@"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad.lnk @ C:\ProgramData\Microsoft\Windows\Start Menu\Programs", opened.Last(), "a click opens it");
+            isl.OpenSearch(); Step(0.4);
+            foreach (char ch in "wea") isl.P.Search.OnChar(isl, ch);
+            Step(0.2);
+            Eq(null, isl.Ux.Find("pin:0"), "typing: the row gives way to results");
+            True(isl.P.Search.OnKey(isl, 0x32, true, false), "Ctrl+2");
+            Eq(@"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", opened.Last(), "opens the second, a Store app with no working folder");
+            False(isl.P.Search.OnKey(isl, 0x33, true, false) && opened.Count > 2, "Ctrl+3 with two pinned does nothing");
+
+            // six at most
+            for (int k = 0; k < 6; k++) PinnedApps.Toggle(isl.Cfg, "App " + k, $@"C:\Apps\app{k}.exe");
+            Eq(6, isl.Cfg.PinnedApps.Count, "six at most");
+            var seventh = new SearchResult { Name = "Paint.lnk", Folder = @"C:\Start", IsApp = true };
+            False(search.ActionsForTest(seventh).Any(x => x.Label == "Pin to the launcher"), "a seventh isn't offered");
+
+            // unpinned from its tile
+            isl.OpenSearch(); Step(0.4);
+            var t0 = isl.Ux.Find("pin:0").Box;
+            isl.MouseMove(t0.CX, t0.CY); Step(0.3);
+            isl.Ux.Find("pin:0:unpin").Click(); Step(0.3);
+            Eq(5, isl.Cfg.PinnedApps.Count, "unpinned from the tile");
+            False(PinnedApps.Has(isl.Cfg, @"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad.lnk"), "the first one");
+
+            // the settings keep them clean: no duplicates, nothing broken, six at most
+            var c = new Config { PinnedApps = new() { "A|C:\\a.exe", "A again|c:\\A.EXE", "broken", "|C:\\x.exe", "B|C:\\b.exe", "C|1", "D|2", "E|3", "F|4", "G|5" } };
+            c.Normalize();
+            Eq("A|C:\\a.exe,B|C:\\b.exe,C|1,D|2,E|3,F|4", string.Join(",", c.PinnedApps), "kept clean");
+        }
+        finally { SearchPage.Launch = was; }
+    }
+}

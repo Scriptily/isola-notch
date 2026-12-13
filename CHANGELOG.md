@@ -82,6 +82,9 @@ GitHub release notes.
   and the volume. Night light opens its settings page, since Windows doesn't
   let apps switch it. While Focus is on, however it was turned on, the island
   holds notices in Recent until it ends; calls still come through.
+- Pin up to six apps to the launcher (Tab on an app, then Pin to the
+  launcher). They wait under the search bar before you type, and Ctrl+1 to
+  Ctrl+6 opens them.
 
 ### Changed
 

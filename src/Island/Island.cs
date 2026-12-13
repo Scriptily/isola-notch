@@ -68,6 +68,8 @@ public abstract class Page
 public sealed partial class Island : ITouchTarget
 {
     public Config Cfg;
+    /// <summary>Saves the settings after the island changed one itself (a pinned app).</summary>
+    public Action SaveConfig = () => { };
     public readonly IIslandHost Host;
     public readonly IClock Clock;
     public readonly Ux Ux = new();
