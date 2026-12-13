@@ -18,30 +18,66 @@ public sealed class PerfSample
     public double Fps = double.NaN;
     /// <summary>Each process's use of the graphics cards' 3D engines, 0..1 (how a game is told from a video).</summary>
     public Dictionary<uint, double> GpuByPid = new();
+
+    // ---- the System tab's readings (NaN, empty or null when unknown) ----
+
+    /// <summary>Each logical processor's use, 0..1, in Windows' order.</summary>
+    public double[] Cores = System.Array.Empty<double>();
+    /// <summary>The processor's clock right now, MHz: its rated speed times how hard Windows says it's pushed.</summary>
+    public double CpuMhz = double.NaN;
+    /// <summary>Memory, bytes: in use and installed, committed and the commit limit, and Windows' file cache.</summary>
+    public double RamUsed = double.NaN, RamTotal = double.NaN, Committed = double.NaN, CommitLimit = double.NaN, Cached = double.NaN;
+    /// <summary>Every graphics card, the busiest first.</summary>
+    public List<GpuUse> Gpus = new();
+    /// <summary>Every physical disk, and the busiest's use (0..1) for the graphs.</summary>
+    public List<DiskUse> Disks = new();
+    public double Disk = double.NaN;
+    /// <summary>Each fixed drive's space (refreshed every few seconds).</summary>
+    public List<DriveSpace> Drives = new();
+    /// <summary>Each network adapter with traffic, the busiest first.</summary>
+    public List<NetUse> Adapters = new();
+    /// <summary>Wi-Fi signal bars, 0..5 (-1: not on Wi-Fi).</summary>
+    public int WifiBars = -1;
+    /// <summary>The battery (null without one).</summary>
+    public BatteryReading Battery;
+    /// <summary>How long Windows has been running.</summary>
+    public TimeSpan Uptime;
+    /// <summary>The busiest apps by processor and by memory (null unless asked for, see <see cref="IPerfSource.WantApps"/>).</summary>
+    public List<AppUse> TopCpu, TopMemory;
 }
+
+/// <summary>How often something needs the counters: once a second (the strip, a game, the System tab) or every few seconds (a reading on the closed island, the hour's history).</summary>
+public enum PerfLevel { Off, Light, Full }
 
 /// <summary>Where samples come from: Windows' performance counters for real, made up in tests.</summary>
 public interface IPerfSource : IDisposable
 {
     PerfSample Read();
+    /// <summary>Whether reads also list the busiest apps (only while the System tab shows them: it costs more).</summary>
+    bool WantApps { get => false; set { } }
 }
 
 /// <summary>
-/// How hard the computer is working, for the game strip and its graph: CPU, graphics card (its use and
-/// temperature), memory, network, and the game's frames a second when they can be counted. It samples once a
-/// second only while something shows it or a fullscreen app is being looked at, and keeps the last minute for
-/// the graph.
+/// How hard the computer is working, for the game strip, the System tab and a reading on the closed island: CPU,
+/// graphics card (its use and temperature), memory, disks, network, battery, and the game's frames a second when
+/// they can be counted. Each of them asks for the level it needs (<see cref="Want"/>): once a second, or every five
+/// seconds; with nothing asking it doesn't sample at all. It keeps the last minute a sample at a time, and the last
+/// hour a minute at a time (each minute's average, NaN for a minute nothing sampled).
 /// </summary>
 public sealed class PerfService
 {
     public const int HistoryLength = 60;
+    public const double FullEvery = 1, LightEvery = 5;
     readonly IPerfSource source;
     readonly bool background;
     long timer; bool reading;
+    readonly Dictionary<string, PerfLevel> wants = new();
     /// <summary>The newest sample (null before the first).</summary>
     public PerfSample Now { get; private set; }
-    /// <summary>The last minute, oldest first: CPU, GPU, RAM (0..1) and FPS.</summary>
-    public readonly List<double> Cpu = new(), Gpu = new(), Ram = new(), Fps = new();
+    /// <summary>The last minute, oldest first: CPU, GPU, RAM, the busiest disk (0..1), FPS, and download and upload (bytes a second).</summary>
+    public readonly List<double> Cpu = new(), Gpu = new(), Ram = new(), Fps = new(), Disk = new(), Down = new(), Up = new();
+    /// <summary>The last hour a minute at a time, oldest first, the same readings (NaN: a minute nothing sampled).</summary>
+    public readonly PerfHour Hour = new();
     /// <summary>Frames a second for the game in front, from <see cref="FrameCounter"/> (null: not counted).</summary>
     public Func<double> FramesNow;
     public event Action Sampled;
@@ -57,12 +93,34 @@ public sealed class PerfService
 
     public PerfService(IPerfSource source, bool background = false) { this.source = source; this.background = background; }
 
-    public void Start() { if (timer == 0) Poll(); }
-    public void Stop() { Ui.Cancel(ref timer); }
+    /// <summary>The game strip's sampling (once a second).</summary>
+    public void Start() => Want("strip", PerfLevel.Full);
+    public void Stop() => Want("strip", PerfLevel.Off);
+
+    /// <summary>The most anything asks for.</summary>
+    public PerfLevel Level => wants.Count == 0 ? PerfLevel.Off : wants.Values.Max();
+    public double Every => Level == PerfLevel.Full ? FullEvery : LightEvery;
+
+    /// <summary>
+    /// <paramref name="who"/> needs the counters this often (Off: no longer). Asking for more than is running takes a
+    /// sample at once, so an opened System tab has fresh numbers rather than ones up to five seconds old.
+    /// </summary>
+    public void Want(string who, PerfLevel level)
+    {
+        var was = Level;
+        if (level == PerfLevel.Off) wants.Remove(who); else wants[who] = level;
+        var now = Level;
+        if (now == was && (timer != 0 || now == PerfLevel.Off)) return;
+        if (now == PerfLevel.Off) { Ui.Cancel(ref timer); return; }
+        if (timer == 0 || now > was) { Ui.Cancel(ref timer); Poll(); }
+    }
+
+    /// <summary>The System tab lists the busiest apps while it's open (reading every process costs more than the counters).</summary>
+    public bool WantApps { get => source.WantApps; set => source.WantApps = value; }
 
     internal void Poll()
     {
-        timer = Ui.After(1.0, Poll);
+        timer = Ui.After(Every, Poll);
         if (!background) { Apply(Read()); return; }
         if (reading) return;
         reading = true;
@@ -81,10 +139,53 @@ public sealed class PerfService
         Now = s;
         SeenCpuTemp |= !double.IsNaN(s.CpuTemp); SeenGpuTemp |= !double.IsNaN(s.GpuTemp); SeenFps |= !double.IsNaN(s.Fps);
         Push(Cpu, s.Cpu); Push(Gpu, s.Gpu); Push(Ram, s.Ram); Push(Fps, s.Fps);
+        Push(Disk, s.Disk); Push(Down, s.Down); Push(Up, s.Up);
+        Hour.Add(Ui.Clock.Now, s);
         Sampled?.Invoke();
     }
 
     static void Push(List<double> l, double v) { l.Add(v); if (l.Count > HistoryLength) l.RemoveAt(0); }
+}
+
+/// <summary>
+/// The last hour, a minute at a time: each finished minute's average of its samples, oldest first, 60 at most. A
+/// minute nothing sampled in (the counters off) is NaN, so a graph shows the gap instead of joining across it.
+/// </summary>
+public sealed class PerfHour
+{
+    public const int Minutes = 60;
+    public readonly List<double> Cpu = new(), Gpu = new(), Ram = new(), Disk = new(), Down = new(), Up = new();
+    readonly double[] sum = new double[6]; readonly int[] n = new int[6];
+    long minute = long.MinValue;
+
+    /// <summary>The minute in progress (not yet in the lists), and how many samples it has.</summary>
+    public long Current => minute;
+
+    public void Add(double now, PerfSample s)
+    {
+        long m = (long)Math.Floor(now / 60);
+        if (minute == long.MinValue) minute = m;
+        if (m > minute)
+        {
+            Close();
+            // minutes with no sample at all: gaps (an hour of them at most)
+            for (long k = minute + 1; k < m && k < minute + 1 + Minutes; k++) PushAll(double.NaN);
+            minute = m;
+        }
+        Take(0, s.Cpu); Take(1, s.Gpu); Take(2, s.Ram); Take(3, s.Disk); Take(4, s.Down); Take(5, s.Up);
+    }
+
+    void Take(int i, double v) { if (!double.IsNaN(v)) { sum[i] += v; n[i]++; } }
+
+    void Close()
+    {
+        var lists = Lists();
+        for (int i = 0; i < 6; i++) { Push(lists[i], n[i] > 0 ? sum[i] / n[i] : double.NaN); sum[i] = 0; n[i] = 0; }
+    }
+
+    void PushAll(double v) { foreach (var l in Lists()) Push(l, v); }
+    List<double>[] Lists() => new[] { Cpu, Gpu, Ram, Disk, Down, Up };
+    static void Push(List<double> l, double v) { l.Add(v); if (l.Count > Minutes) l.RemoveAt(0); }
 }
 
 /// <summary>
@@ -187,11 +288,21 @@ public sealed class GameWatch
 /// </summary>
 public sealed unsafe partial class RealPerf : IPerfSource
 {
-    nint query, cpu, gpu, down, up, zones;
+    nint query, cpu, gpu, down, up, zones, cores, perfPct, freq, decode, vram, diskIdle, diskRead, diskWrite;
     bool primed;
+    readonly Dictionary<string, (string name, double vram)> adapters;
+    readonly PerfExtras.Apps apps = new();
+    // what changes slowly is read now and then, not every second
+    long slowAt, wearAt;
+    List<DriveSpace> drives = new();
+    int wifi = -1;
+    (double health, int cycles) wear = (double.NaN, -1);
+
+    public bool WantApps { get; set; }
 
     public RealPerf()
     {
+        adapters = PerfExtras.Adapters();
         if (PdhOpenQueryW(null, 0, out query) != 0) { query = 0; return; }
         PdhAddEnglishCounterW(query, @"\Processor Information(_Total)\% Processor Utility", 0, out cpu);
         PdhAddEnglishCounterW(query, @"\GPU Engine(*engtype_3D)\Utilization Percentage", 0, out gpu);
@@ -199,37 +310,110 @@ public sealed unsafe partial class RealPerf : IPerfSource
         PdhAddEnglishCounterW(query, @"\Network Interface(*)\Bytes Sent/sec", 0, out up);
         // the computer's thermal zones (tenths of a kelvin): the hottest is the processor's on most computers
         PdhAddEnglishCounterW(query, @"\Thermal Zone Information(*)\High Precision Temperature", 0, out zones);
+        PdhAddEnglishCounterW(query, @"\Processor Information(*)\% Processor Utility", 0, out cores);
+        PdhAddEnglishCounterW(query, @"\Processor Information(_Total)\% Processor Performance", 0, out perfPct);
+        PdhAddEnglishCounterW(query, @"\Processor Information(_Total)\Processor Frequency", 0, out freq);
+        PdhAddEnglishCounterW(query, @"\GPU Engine(*engtype_VideoDecode)\Utilization Percentage", 0, out decode);
+        PdhAddEnglishCounterW(query, @"\GPU Adapter Memory(*)\Dedicated Usage", 0, out vram);
+        PdhAddEnglishCounterW(query, @"\PhysicalDisk(*)\% Idle Time", 0, out diskIdle);
+        PdhAddEnglishCounterW(query, @"\PhysicalDisk(*)\Disk Read Bytes/sec", 0, out diskRead);
+        PdhAddEnglishCounterW(query, @"\PhysicalDisk(*)\Disk Write Bytes/sec", 0, out diskWrite);
     }
 
     public PerfSample Read()
     {
         var s = new PerfSample();
         var ms = new MEMORYSTATUSEX { dwLength = (uint)sizeof(MEMORYSTATUSEX) };
-        if (GlobalMemoryStatusEx(ref ms)) s.Ram = ms.dwMemoryLoad / 100.0;
+        if (GlobalMemoryStatusEx(ref ms))
+        {
+            s.Ram = ms.dwMemoryLoad / 100.0;
+            s.RamTotal = ms.ullTotalPhys; s.RamUsed = ms.ullTotalPhys - ms.ullAvailPhys;
+        }
+        var pi = new PERFORMANCE_INFORMATION { cb = (uint)sizeof(PERFORMANCE_INFORMATION) };
+        if (K32GetPerformanceInfo(ref pi, pi.cb))
+        {
+            double page = (double)pi.PageSize;
+            s.Committed = pi.CommitTotal * page; s.CommitLimit = pi.CommitLimit * page; s.Cached = pi.SystemCache * page;
+        }
+        s.Uptime = TimeSpan.FromMilliseconds(Environment.TickCount64);
+        long tick = Environment.TickCount64;
+        if (tick - wearAt > 600_000 || wearAt == 0) { wearAt = tick; wear = PerfExtras.Wear(); }
+        s.Battery = PerfExtras.Battery(wear);
+        if (tick - slowAt > 10_000 || slowAt == 0) { slowAt = tick; drives = PerfExtras.Drives(); wifi = PerfExtras.WifiBars(); }
+        s.Drives = drives; s.WifiBars = wifi;
+        if (WantApps) { var (c, m) = apps.Read(8); s.TopCpu = c; s.TopMemory = m; }
         if (query == 0) return s;
         PdhCollectQueryData(query);
         // rates need two collections: the first only primes them
         if (!primed) { primed = true; return s; }
         if (cpu != 0 && PdhGetFormattedCounterValue(cpu, PDH_FMT_DOUBLE, out _, out var cv) == 0 && cv.CStatus == 0) s.Cpu = Math.Clamp(cv.doubleValue / 100, 0, 1);
-        var adapters = new Dictionary<string, double>();
+        var used = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, v) in Array(gpu))
         {
             // "pid_1234_luid_0x00000000_0x0000D1B5_phys_0_eng_0_engtype_3D"
             string luid = Between(name, "luid_", "_phys");
-            if (luid.Length > 0) adapters[luid] = adapters.GetValueOrDefault(luid) + v / 100;
+            if (luid.Length > 0) used[luid] = used.GetValueOrDefault(luid) + v / 100;
             if (uint.TryParse(Between(name, "pid_", "_luid"), out uint pid)) s.GpuByPid[pid] = s.GpuByPid.GetValueOrDefault(pid) + v / 100;
         }
-        if (adapters.Count > 0)
+        var decoding = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, v) in Array(decode))
         {
-            var busiest = adapters.MaxBy(a => a.Value);
+            string luid = Between(name, "luid_", "_phys");
+            if (luid.Length > 0) decoding[luid] = Math.Max(decoding.GetValueOrDefault(luid), v / 100);
+        }
+        var memory = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, v) in Array(vram))
+        {
+            // "luid_0x00000000_0x0000D1B5_phys_0"
+            string luid = Between(name, "luid_", "_phys");
+            if (luid.Length > 0) memory[luid] = memory.GetValueOrDefault(luid) + v;
+        }
+        if (used.Count > 0)
+        {
+            var busiest = used.MaxBy(a => a.Value);
             s.Gpu = Math.Clamp(busiest.Value, 0, 1);
             s.GpuTemp = Temperature(busiest.Key);
         }
+        // every card Windows knows (one with no counters yet still shows, idle), the busiest first
+        foreach (var luid in used.Keys.Union(adapters.Keys, StringComparer.OrdinalIgnoreCase).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!adapters.TryGetValue(luid, out var a)) continue;   // the counters' software adapters
+            double u = Math.Clamp(used.GetValueOrDefault(luid), 0, 1);
+            s.Gpus.Add(new GpuUse(luid, a.name, u, Math.Clamp(decoding.GetValueOrDefault(luid), 0, 1), memory.TryGetValue(luid, out var m) ? m : double.NaN, a.vram,
+                used.Count > 0 && luid.Equals(used.MaxBy(x => x.Value).Key, StringComparison.OrdinalIgnoreCase) ? s.GpuTemp : double.NaN));
+        }
+        s.Gpus = s.Gpus.OrderByDescending(g => g.Use).ToList();
+        // each logical processor ("0,3"), not the totals ("_Total", "0,_Total")
+        s.Cores = Array(cores).Where(c => !c.name.Contains('_')).OrderBy(c => CoreOrder(c.name)).Select(c => Math.Clamp(c.value / 100, 0, 1)).ToArray();
+        if (perfPct != 0 && freq != 0 && PdhGetFormattedCounterValue(perfPct, PDH_FMT_DOUBLE, out _, out var pv) == 0 && pv.CStatus == 0
+            && PdhGetFormattedCounterValue(freq, PDH_FMT_DOUBLE, out _, out var fv) == 0 && fv.CStatus == 0 && fv.doubleValue > 0)
+            s.CpuMhz = fv.doubleValue * pv.doubleValue / 100;
+        // disks: "0 C: D:" (the total, "_Total", left out)
+        var idle = Array(diskIdle).Where(d => d.name != "_Total").ToDictionary(d => d.name, d => d.value);
+        var reads = Array(diskRead).Where(d => d.name != "_Total").ToDictionary(d => d.name, d => d.value);
+        var writes = Array(diskWrite).Where(d => d.name != "_Total").ToDictionary(d => d.name, d => d.value);
+        foreach (var (name, i) in idle)
+        {
+            string letters = name.Contains(' ') ? name[(name.IndexOf(' ') + 1)..].Trim() : name;
+            s.Disks.Add(new DiskUse(letters, Math.Clamp(1 - i / 100, 0, 1), reads.GetValueOrDefault(name), writes.GetValueOrDefault(name)));
+        }
+        if (s.Disks.Count > 0) s.Disk = s.Disks.Max(d => d.Busy);
         var hot = Array(zones).Select(z => z.value / 10 - 273.15).Where(c => c is > 5 and < 125).DefaultIfEmpty(double.NaN).Max();
         s.CpuTemp = hot;
-        s.Down = Array(down).Sum(x => x.value);
-        s.Up = Array(up).Sum(x => x.value);
+        var downs = Array(down); var ups = Array(up);
+        s.Down = downs.Sum(x => x.value);
+        s.Up = ups.Sum(x => x.value);
+        var upBy = ups.GroupBy(u => u.name).ToDictionary(g => g.Key, g => g.Sum(x => x.value));
+        s.Adapters = downs.GroupBy(d => d.name).Select(g => new NetUse(g.Key, g.Sum(x => x.value), upBy.GetValueOrDefault(g.Key)))
+            .Where(a => a.Down + a.Up > 0).OrderByDescending(a => a.Down + a.Up).ToList();
         return s;
+    }
+
+    /// <summary>"1,10" sorts after "1,9" and "0,15": by group, then by number.</summary>
+    static long CoreOrder(string name)
+    {
+        var p = name.Split(',');
+        return p.Length == 2 && int.TryParse(p[0], out int g) && int.TryParse(p[1], out int c) ? g * 10000L + c : long.MaxValue;
     }
 
     static string Between(string s, string a, string b)
@@ -286,6 +470,12 @@ public sealed unsafe partial class RealPerf : IPerfSource
 
     [StructLayout(LayoutKind.Sequential)] struct PDH_FMT_COUNTERVALUE { public uint CStatus; public double doubleValue; }
     [StructLayout(LayoutKind.Sequential)] struct PDH_FMT_COUNTERVALUE_ITEM_W { public char* szName; public PDH_FMT_COUNTERVALUE FmtValue; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct PERFORMANCE_INFORMATION
+    {
+        public uint cb; public nuint CommitTotal, CommitLimit, CommitPeak, PhysicalTotal, PhysicalAvailable, SystemCache, KernelTotal, KernelPaged, KernelNonpaged, PageSize;
+        public uint HandleCount, ProcessCount, ThreadCount;
+    }
     [StructLayout(LayoutKind.Sequential)] struct MEMORYSTATUSEX { public uint dwLength, dwMemoryLoad; public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual; }
     [StructLayout(LayoutKind.Sequential)] struct D3DKMT_OPENADAPTERFROMLUID { public uint LowPart; public int HighPart; public uint hAdapter; }
     [StructLayout(LayoutKind.Sequential)] struct D3DKMT_CLOSEADAPTER { public uint hAdapter; }
@@ -306,6 +496,7 @@ public sealed unsafe partial class RealPerf : IPerfSource
     [LibraryImport("pdh.dll")] private static partial uint PdhGetFormattedCounterValue(nint counter, uint format, out uint type, out PDH_FMT_COUNTERVALUE value);
     [LibraryImport("pdh.dll")] private static partial uint PdhGetFormattedCounterArrayW(nint counter, uint format, ref uint size, out uint count, nint buffer);
     [LibraryImport("kernel32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX m);
+    [LibraryImport("kernel32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static partial bool K32GetPerformanceInfo(ref PERFORMANCE_INFORMATION p, uint size);
     [LibraryImport("gdi32.dll")] private static partial int D3DKMTOpenAdapterFromLuid(ref D3DKMT_OPENADAPTERFROMLUID a);
     [LibraryImport("gdi32.dll")] private static partial int D3DKMTCloseAdapter(ref D3DKMT_CLOSEADAPTER a);
     [LibraryImport("gdi32.dll")] private static partial int D3DKMTQueryAdapterInfo(ref D3DKMT_QUERYADAPTERINFO q);

@@ -8,6 +8,53 @@ changes, so 1.4 with two fixes is 1.4.2. Releases that used to end in .0 (1.4.0,
 1.11.0) were renamed without it. Each release's section below is also its
 GitHub release notes.
 
+## [Unreleased]
+
+### Added
+
+- You can put the island's tabs in your own order and hide the ones you don't
+  use, under Settings -> Widgets. Drag a tab by its grip to move it, or clear
+  its check to hide it. A hidden tab still opens when something sends you
+  there, like adding a note from search, and leaves again once the island
+  closes.
+- Settings -> Feedback lists the feedback you've sent, with what became of
+  each: open, planned, fixed, done, not planned, a duplicate, or couldn't be
+  reproduced, and the developer's reply when there is one. When a status
+  changes, the island tells you, at launch or while Isola runs. A change has
+  to stand for ten minutes first and you only hear how it ended up, so a
+  report closed by mistake and reopened soon after doesn't reach you.
+- Sending feedback ends with a thank-you, by your first name when your
+  Windows account has one, and a small burst of confetti from the button.
+
+### Changed
+
+- The Microsoft Store version hides Windows' own notification popups and chime while the island shows notifications, as the GitHub version does. You used to have to turn them off yourself in Windows' settings. Windows keeps a packaged app's registry changes private, so the Store version makes these changes through a copy of Isola outside its package. The watcher that puts them back runs from that copy too, so the popups come back even if Isola is closed, crashes or is uninstalled while it's running.
+- The Weather tab stays off the island until it has somewhere to get the
+  weather from: a city, or Home Assistant. Before, it showed "No weather yet"
+  until you set one.
+- Spotify's volume row under Now Playing only shows once you've connected
+  Spotify. Before, every Spotify song had a "Connect Spotify" button under it.
+- Motion details: the timer's digits roll as they change, a cleared note or
+  search dissolves word by word, the weather sharpens out of its loading
+  placeholder, a finished download's check comes into focus out of a blur,
+  a notification's message follows its title in, and lists in Settings open
+  out of the button you pressed. Swapped icons also scale slightly as they
+  crossfade.
+- The Microsoft Store version's monthly "Enjoying Isola?" notice opens the
+  Store's rating form right over the island, and stops for good once you send
+  a review. If the form can't open, the notice opens Isola's Store page
+  instead and doesn't ask again.
+- The island reads ahead what its tabs show. Spotify's volume is read in the
+  background while a Spotify song plays, and hovering the island reads the
+  Sound tab's devices and your Home Assistant tiles. Now Playing opens with
+  its volume slider and the Sound tab with its devices, with no spinner or
+  placeholder filling in a moment later.
+
+### Fixed
+
+- The Fahrenheit setting works with Home Assistant weather. Isola showed the weather in whatever unit Home Assistant sent, so the setting only changed Open-Meteo. Every source is now shown in °F, mph and inches (or °C, km/h and mm), and changing the setting updates the Weather tab at once rather than at the next refresh.
+- Turning Weather off left its last temperature on the island's clock.
+
 ## [1.12.11] - 2026-12-12
 
 ### Changed

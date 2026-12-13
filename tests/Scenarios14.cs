@@ -475,7 +475,7 @@ public static partial class Scenarios
         var cfg = new Config { SpotifyVolume = true };
         var (isl, host, clock) = NewIsland(cfg);
         var media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Playing = true } };
-        isl.Svc.Media = media; isl.Svc.Spotify = new Services.SpotifyService(clock);
+        isl.Svc.Media = media; isl.Svc.Spotify = SignedSpotify(clock, true);
         isl.Expand(); clock.Advance(0.6, isl);
         double before = isl.TargetHeight;
         media.Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "House Of Cards", Playing = true };

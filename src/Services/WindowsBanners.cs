@@ -15,11 +15,68 @@ public interface IBannerStore
     string GetSound(string app);
     void SetSound(string app, string value);
     void DeleteSound(string app);
+    /// <summary>Makes the changes so far real; false if they couldn't be (nothing is assumed done then).</summary>
+    bool Commit() => true;
+}
+
+/// <summary>
+/// The Store version's banner settings: read directly, written by Isola's copy outside the package (see
+/// <see cref="OutsidePackage"/>), all of a round's changes in one run of it.
+/// </summary>
+public sealed class HelperBanners : IBannerStore
+{
+    readonly IBannerStore reads;
+    readonly List<string> pending = new();
+    /// <summary>Runs the helper with the batch; true when it did all of it.</summary>
+    public Func<IReadOnlyList<string>, bool> Run = lines => OutsidePackage.Run("--banner-apply", lines);
+
+    public HelperBanners(IBannerStore reads = null) { this.reads = reads ?? new RegistryBanners(); }
+
+    public IReadOnlyList<string> Apps() => reads.Apps();
+    public int? Get(string app) => reads.Get(app);
+    public string GetSound(string app) => reads.GetSound(app);
+    public void Set(string app, int value) => pending.Add($"Set\t{app}\t{value}");
+    public void Delete(string app) => pending.Add($"Delete\t{app}");
+    public void SetSound(string app, string value) => pending.Add($"SetSound\t{app}\t{value}");
+    public void DeleteSound(string app) => pending.Add($"DeleteSound\t{app}");
+
+    public bool Commit()
+    {
+        if (pending.Count == 0) return true;
+        var batch = pending.ToList();
+        pending.Clear();
+        return Run(batch);
+    }
+
+    /// <summary>The helper's side: applies a batch to the real registry. Returns how many lines failed.</summary>
+    public static int Apply(IBannerStore store, IEnumerable<string> lines)
+    {
+        int failed = 0;
+        foreach (var line in lines)
+        {
+            var p = line.Split('\t');
+            if (p.Length < 2 || p[1].Length == 0) continue;
+            try
+            {
+                switch (p[0])
+                {
+                    case "Set" when p.Length >= 3 && int.TryParse(p[2], out int v): store.Set(p[1], v); break;
+                    case "Delete": store.Delete(p[1]); break;
+                    case "SetSound" when p.Length >= 3: store.SetSound(p[1], p[2]); break;
+                    case "DeleteSound": store.DeleteSound(p[1]); break;
+                    default: failed++; break;
+                }
+            }
+            catch { failed++; }
+        }
+        return failed;
+    }
 }
 
 public sealed class RegistryBanners : IBannerStore
 {
-    const string Root = @"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
+    /// <summary>Windows' per-app notification settings; tests point it at a key of their own (ISOLA_BANNER_ROOT).</summary>
+    static string Root => Environment.GetEnvironmentVariable("ISOLA_BANNER_ROOT") is { Length: > 0 } r ? r : @"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
     public IReadOnlyList<string> Apps()
     {
         using var k = Registry.CurrentUser.OpenSubKey(Root);
@@ -119,11 +176,16 @@ public sealed class WindowsBanners
 
     public WindowsBanners(IBannerStore s, string journalPath) { store = s; journal = journalPath; }
 
+    /// <summary>When writing last failed (the Store version's helper couldn't run): no new try for a while, rather than every second.</summary>
+    double failedAt = double.NegativeInfinity;
+    public const double RetryAfter = 300;
+
     public int Count => taken.Count;
 
     /// <summary>Banners off for every app not yet handled (again later: new apps appear). Idempotent.</summary>
     public void Suppress()
     {
+        if (Ui.Clock.Now - failedAt < RetryAfter) return;
         var add = new List<string>();
         foreach (var app in store.Apps())
         {
@@ -139,6 +201,15 @@ public sealed class WindowsBanners
         if (add.Count == 0) { Active = true; return; }
         Save();                                             // the journal first: a crash part-way can still be undone
         foreach (var app in add) { try { store.Set(app, 0); store.SetSound(app, ""); } catch (Exception ex) { Log.D("banners", $"{app}: {ex.Message}"); } }
+        if (!store.Commit())
+        {
+            // nothing was changed: forget them (Windows keeps showing its banners, as before)
+            foreach (var app in add) taken.Remove(app);
+            Save();
+            failedAt = Ui.Clock.Now;
+            Log.W("banners", $"couldn't turn Windows' banners off; trying again in {RetryAfter / 60:0} minutes");
+            return;
+        }
         if (!Active || add.Count > 0) Log.I("banners", $"Windows banners off for {add.Count} app(s) ({taken.Count} in all)");
         Active = true;
     }
@@ -159,6 +230,7 @@ public sealed class WindowsBanners
     {
         if (!taken.Remove(app, out var e)) return;
         Put(store, app, e);
+        if (!store.Commit()) { taken[app] = e; Log.W("banners", $"couldn't give {app} its banners back; kept for the next restore"); return; }
         Save();
     }
 
@@ -166,8 +238,10 @@ public sealed class WindowsBanners
     {
         if (taken.Count > 0) Log.I("banners", $"Windows banners back for {taken.Count} app(s) ({why})");
         foreach (var (app, e) in taken) Put(store, app, e);
-        taken.Clear();
         Active = false;
+        // couldn't be written: the journal stays, for the watcher or the next start
+        if (!store.Commit()) { Log.W("banners", "couldn't put Windows' banners back now; the journal keeps them"); taken.Clear(); return; }
+        taken.Clear();
         try { File.Delete(journal); } catch { }
     }
 
@@ -203,6 +277,7 @@ public sealed class WindowsBanners
                 // three fields: a journal from before sounds were handled
                 Put(store, p[0], new Taken(p[1] == "1", v, p.Length >= 5 && p[3] == "1", p.Length >= 5 ? p[4] : "")); n++;
             }
+            if (!store.Commit()) { Log.W("banners", "couldn't restore the journal now; kept for next time"); return 0; }
             File.Delete(path);
         }
         catch (Exception ex) { Log.W("banners", "journal restore failed: " + ex.Message); }
@@ -216,7 +291,10 @@ public sealed class WindowsBanners
     /// Manager) and then restores the journal. After a normal quit the journal
     /// is already gone and it simply exits.
     /// </summary>
-    public static int Guard(int pid, string path)
+    /// <summary>The watcher's command line from what its launcher was given (a path with spaces stays one argument).</summary>
+    public static string GuardArgs(IEnumerable<string> rest) => "--banner-guard " + string.Join(" ", rest.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
+
+    public static int Guard(int pid, string path, bool store = false)
     {
         uint code = 0;
         nint h = Win32.OpenProcess(0x00100000 /*SYNCHRONIZE*/ | 0x1000 /*QUERY_LIMITED_INFORMATION*/, false, (uint)pid);
@@ -224,7 +302,13 @@ public sealed class WindowsBanners
         RestoreJournal(new RegistryBanners(), path);
         // A crash brings the island back (a quit, Task Manager or setup ending it doesn't)
         if (Crashed(code) && Environment.ProcessPath is { } exe && AllowRestart(Path.Combine(Path.GetDirectoryName(path)!, "restarts.txt"), DateTime.Now))
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, $"--after-crash 0x{code:X8}") { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) }); } catch { }
+            try
+            {
+                // the Store version's watcher is a copy outside the package: it starts the packaged app, never itself
+                if (store) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{Isola.Shared.Switchover.StoreFamily}!Isola") { UseShellExecute = false });
+                else System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, $"--after-crash 0x{code:X8}") { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) });
+            }
+            catch { }
         return 0;
     }
 

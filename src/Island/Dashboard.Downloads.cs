@@ -141,9 +141,13 @@ public sealed partial class DashboardPage
         }
         else if (j.State == "done")
         {
+            // it comes in out of a heavy blur, growing a touch, so the finish resolves into focus instead of popping in
             float d = ux.AnimFrom(id + ":done", 0, 1, SpringSpec.Content);
-            c.Circle(cx, cy, 11 * (0.8f + 0.2f * d), Green.A(t));
-            c.DrawnCheck(cx, cy, 15, (d - 0.15f) / 0.85f, Col.White.A(t), 2.2f);
+            c.Blurred(10 * Math.Clamp(1 - d, 0, 1), () =>
+            {
+                c.Circle(cx, cy, 11 * (0.8f + 0.2f * d), Green.A(t));
+                c.DrawnCheck(cx, cy, 15, (d - 0.15f) / 0.85f, Col.White.A(t), 2.2f);
+            }, Math.Clamp(d * 1.4f, 0, 1));
         }
         else c.Icon(j.State == "cancelled" ? Glyph.Close : Glyph.Warning, cx, cy, 14, (j.State == "cancelled" ? Col.White.A(0.5f) : Orange).A(t));
 

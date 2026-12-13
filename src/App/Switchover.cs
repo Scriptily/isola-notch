@@ -15,8 +15,8 @@ namespace Isola.Shared;
 /// %LOCALAPPDATA%\Isola directly when that folder already exists (a GitHub
 /// install made it), and otherwise Windows gives it a private copy under
 /// Packages\&lt;family&gt;\LocalCache\Local\Isola, which goes when the package is
-/// removed. Its own registry writes stay private, but programs it starts run
-/// outside the package, so the GitHub uninstaller it runs really removes the
+/// removed. Its own registry writes stay private, but programs outside the
+/// package that it starts run outside it, so the GitHub uninstaller it runs really removes the
 /// sign-in task, uninstall entry and shortcut, and restores Windows' banners.
 /// </summary>
 public static unsafe partial class Switchover

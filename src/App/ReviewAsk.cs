@@ -4,9 +4,14 @@ namespace Isola.App;
 
 /// <summary>
 /// The Microsoft Store version asks for a review once a month, at a random moment in the month: a notice
-/// on the island that opens Isola's Store page when clicked. Never in the first days after Isola is first
-/// run, and never in the GitHub version (it isn't in the Store). Remembered in review.json in the data
+/// on the island that opens the Store's own rating form when clicked. Never in the first days after Isola is
+/// first run, and never in the GitHub version (it isn't in the Store). Remembered in review.json in the data
 /// folder, so a restart doesn't ask again.
+///
+/// Once a review is sent it never asks again. The form says whether one was sent; nothing in Windows tells an
+/// app about reviews left some other way, so a click that had to fall back to Isola's Store page (the form
+/// couldn't open) counts as done too, rather than asking someone who may well have reviewed there every month.
+/// Closing the form without sending anything leaves next month's ask in place.
 /// </summary>
 public sealed class ReviewAsk
 {
@@ -18,16 +23,22 @@ public sealed class ReviewAsk
     /// <summary>No asking this soon after Isola first ran.</summary>
     public static readonly TimeSpan NewFor = TimeSpan.FromDays(3);
 
+    /// <summary>What came of a click on the notice.</summary>
+    public enum Outcome { Reviewed, Declined, Unavailable }
+
     readonly string file;
     readonly Random rng;
     DateTime firstSeen, at;
-    string askedMonth = "";
+    string askedMonth = "", done = "";
     bool loaded;
 
     public ReviewAsk(string file, Random rng = null) { this.file = file; this.rng = rng ?? new Random(); }
 
     /// <summary>When this month's ask is due (local time); default before <see cref="Due"/> first runs.</summary>
     public DateTime At => at;
+
+    /// <summary>Never asks again: "reviewed" (the form said so) or "opened" (the Store page, unconfirmed); empty while it still asks.</summary>
+    public string Done { get { Load(); return done; } }
 
     static string Month(DateTime t) => t.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -40,6 +51,7 @@ public sealed class ReviewAsk
     {
         Load();
         if (firstSeen == default) { firstSeen = now; Save(); }
+        if (done.Length > 0) return false;
         string month = Month(now);
         if (askedMonth == month) return false;
         if (at == default || Month(at) != month)
@@ -73,6 +85,43 @@ public sealed class ReviewAsk
     /// <summary>Asked this month: not again until next month.</summary>
     public void Asked(DateTime now) { askedMonth = Month(now); Save(); }
 
+    /// <summary>
+    /// The notice was clicked and the form closed with <paramref name="o"/>. A review sent: never again. The form
+    /// unavailable: <paramref name="storePage"/> opens Isola's page instead, and that counts as done. Declined: next month.
+    /// </summary>
+    public void Clicked(Outcome o, Action storePage)
+    {
+        Load();
+        switch (o)
+        {
+            case Outcome.Reviewed: done = "reviewed"; Save(); Log.I("review", "a review was sent: not asking again"); break;
+            case Outcome.Declined: Log.I("review", "the review form was closed without a review: asking again next month"); break;
+            default: storePage?.Invoke(); done = "opened"; Save(); Log.I("review", "the review form couldn't open: opened the Store page instead, not asking again"); break;
+        }
+    }
+
+    /// <summary>
+    /// The Store's rating form, over <paramref name="owner"/> (a desktop app has to name its window). Needs the
+    /// Store install's package identity; anything that goes wrong comes back as <see cref="Outcome.Unavailable"/>.
+    /// </summary>
+    public static async Task<Outcome> StoreForm(nint owner)
+    {
+        try
+        {
+            var ctx = Windows.Services.Store.StoreContext.GetDefault();
+            WinRT.Interop.InitializeWithWindow.Initialize(ctx, owner);
+            var r = await ctx.RequestRateAndReviewAppAsync();
+            Log.I("review", $"the review form closed: {r.Status}{(r.WasUpdated ? " (an earlier review updated)" : "")}");
+            return r.Status switch
+            {
+                Windows.Services.Store.StoreRateAndReviewStatus.Succeeded => Outcome.Reviewed,
+                Windows.Services.Store.StoreRateAndReviewStatus.CanceledByUser => Outcome.Declined,
+                _ => Outcome.Unavailable,
+            };
+        }
+        catch (Exception ex) { Log.W("review", "couldn't open the review form: " + ex.Message); return Outcome.Unavailable; }
+    }
+
     void Load()
     {
         if (loaded) return;
@@ -84,6 +133,7 @@ public sealed class ReviewAsk
             firstSeen = DateTime.TryParse((string)o?["firstSeen"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var f) ? f : default;
             at = DateTime.TryParse((string)o?["at"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var a) ? a : default;
             askedMonth = (string)o?["askedMonth"] ?? "";
+            done = (string)o?["done"] ?? "";
         }
         catch (Exception ex) { Log.W("review", "couldn't read review.json: " + ex.Message); }
     }
@@ -92,7 +142,7 @@ public sealed class ReviewAsk
     {
         try
         {
-            var o = new JsonObject { ["firstSeen"] = firstSeen.ToString("o"), ["at"] = at.ToString("o"), ["askedMonth"] = askedMonth };
+            var o = new JsonObject { ["firstSeen"] = firstSeen.ToString("o"), ["at"] = at.ToString("o"), ["askedMonth"] = askedMonth, ["done"] = done };
             Isola.Shared.Vault.WriteText(file, o.ToJsonString());
         }
         catch (Exception ex) { Log.W("review", "couldn't save review.json: " + ex.Message); }

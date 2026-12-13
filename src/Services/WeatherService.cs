@@ -43,7 +43,12 @@ public sealed class WeatherService
     readonly IClock clock;
     readonly HomeAssistant ha;
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(8) };
-    public WeatherNow Now { get; private set; }
+    public WeatherNow Now { get; internal set; }
+    /// <summary>
+    /// The reading to show, or null while Weather is off: turned off, the service stops refreshing but keeps its last
+    /// reading, which stayed on the island's clock for good.
+    /// </summary>
+    public WeatherNow Shown(Config cfg) => cfg?.Weather == true ? Now : null;
     public string Status { get; private set; } = "Loading…";
     public event Action Changed;
     public Func<Config> Cfg;
@@ -54,6 +59,15 @@ public sealed class WeatherService
 
     public void Start() { Schedule(2); }
     void Schedule(double s) { Ui.Cancel(ref timer); timer = Ui.After(s, () => _ = RefreshAsync()); }
+
+    /// <summary>
+    /// Whether there's somewhere to read the weather from: Home Assistant (unless it's Open-Meteo only), or a city or
+    /// place for Open-Meteo (unless it's Home Assistant only). Until then the Weather tab stays off the island instead
+    /// of saying "No weather yet".
+    /// </summary>
+    public static bool SetUp(Config cfg, bool haConfigured) =>
+        cfg.WeatherSource != "openmeteo" && haConfigured
+        || cfg.WeatherSource != "homeassistant" && (!string.IsNullOrWhiteSpace(cfg.City) || !double.IsNaN(cfg.Latitude) && !double.IsNaN(cfg.Longitude));
 
     /// <summary>A refresh is in flight.</summary>
     public bool Busy => busy;
@@ -83,11 +97,65 @@ public sealed class WeatherService
         finally { busy = false; }
         Ui.Post(() =>
         {
-            if (w != null) { Now = w; Status = ""; Log.D("weather", $"{w.Temp:0}{w.Unit} {w.Condition} via {w.Source}"); }
+            if (w != null) { ToUnits(w, Cfg()?.Fahrenheit == true); Now = w; Status = ""; Log.D("weather", $"{w.Temp:0}{w.Unit} {w.Condition} via {w.Source}"); }
             else { Status = why; Log.D("weather", "no weather: " + why); }
             Changed?.Invoke();
             Schedule(w != null ? 20 * 60 : 5 * 60);
         });
+    }
+
+    /// <summary>
+    /// The Fahrenheit setting changed: the reading on screen switches at once, and a fresh one is asked for (Open-Meteo
+    /// answers in the unit it's asked for).
+    /// </summary>
+    public void UnitsChanged(bool fahrenheit)
+    {
+        if (Now != null) { ToUnits(Now, fahrenheit); Changed?.Invoke(); }
+        _ = RefreshAsync();
+    }
+
+    /// <summary>
+    /// Puts a reading in the units Settings asks for (°F, mph and inches, or °C, km/h and mm), whatever its source
+    /// gave: Home Assistant answers in its own units, so the Fahrenheit setting did nothing for its weather.
+    /// </summary>
+    internal static void ToUnits(WeatherNow w, bool fahrenheit)
+    {
+        string unit = fahrenheit ? "°F" : "°C";
+        var t = TempConverter(w.Unit, fahrenheit);
+        if (t != null)
+        {
+            w.Temp = t(w.Temp); w.High = t(w.High); w.Low = t(w.Low); w.FeelsLike = t(w.FeelsLike);
+            foreach (var f in w.Hourly.Concat(w.Daily)) { f.Temp = t(f.Temp); f.Low = t(f.Low); f.FeelsLike = t(f.FeelsLike); }
+            w.Unit = unit;
+        }
+        double toKmh = w.WindUnit.Trim().ToLowerInvariant() switch
+        {
+            "km/h" or "kph" => 1, "m/s" => 3.6, "mph" => 1.609344, "kn" or "kt" or "knots" => 1.852, "ft/s" => 1.09728, _ => double.NaN,
+        };
+        if (!double.IsNaN(toKmh))
+        {
+            double k = toKmh / (fahrenheit ? 1.609344 : 1);
+            w.Wind *= k;
+            foreach (var f in w.Hourly.Concat(w.Daily)) f.Wind *= k;
+            w.WindUnit = fahrenheit ? "mph" : "km/h";
+        }
+        double toMm = w.PrecipUnit.Trim().ToLowerInvariant() switch { "mm" => 1, "cm" => 10, "in" => 25.4, _ => double.NaN };
+        if (!double.IsNaN(toMm))
+        {
+            double k = toMm / (fahrenheit ? 25.4 : 1);
+            foreach (var f in w.Hourly.Concat(w.Daily)) f.PrecipAmount *= k;
+            w.PrecipUnit = fahrenheit ? "in" : "mm";
+        }
+    }
+
+    /// <summary>From the unit a reading is in to °F or °C; null when its unit isn't known (left as it is).</summary>
+    static Func<double, double> TempConverter(string from, bool fahrenheit)
+    {
+        string u = (from ?? "").Trim().TrimStart('°').ToUpperInvariant();
+        bool isF = u is "F" or "FAHRENHEIT", isC = u is "C" or "CELSIUS";
+        if (!isF && !isC) return null;
+        if (isF == fahrenheit) return v => v;
+        return fahrenheit ? v => v * 9 / 5 + 32 : v => (v - 32) * 5 / 9;
     }
 
     async Task<WeatherNow> FromHa(Config cfg)

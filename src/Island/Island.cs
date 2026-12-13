@@ -157,6 +157,7 @@ public sealed partial class Island : ITouchTarget
     {
         Ui.Cancel(ref haWatch);
         haWatch = Ui.After(1.0, WatchHa);
+        Ui.After(5, () => P.Dashboard.Warm());
         Log.I("island", $"start: style={Cfg.Style} hello={Cfg.HelloOnLaunch} fullscreen={Fullscreen} laptop={LaptopPresent}");
         if (Fullscreen || !LaptopPresent) { SetMode(Mode.Off, "start blocked"); return; }
         if (Cfg.HelloOnLaunch && !helloDone)
@@ -199,6 +200,8 @@ public sealed partial class Island : ITouchTarget
         LastModeReason = why;
         Log.D("island", $"mode {old} -> {m} ({why})");
         if (m == Mode.Expanded && old != Mode.Expanded) OpenedAt = Clock.Now;
+        // hovering comes before a click: the dashboard reads ahead what its tabs will show
+        if (m == Mode.Peek && old != Mode.Peek) P.Dashboard.Warm();
         // a finished video's check: opening the island on it is seeing it, so closing the island lets it go (it
         // waited out its minute, or its tab closing). Played again from Now Playing, it's no longer ended and stays
         if (m == Mode.Expanded && old != Mode.Expanded) endedSeen = Svc?.Media?.Current is { Playing: false, Ended: true } e ? e.SessionId : null;

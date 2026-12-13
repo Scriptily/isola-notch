@@ -161,6 +161,7 @@ public sealed class Ux
         return moving;
     }
 
+    internal bool IsMoving(string key) => springs.TryGetValue(key, out var s) && !s.Settled;
     public string MovingKeys() => string.Join(",", springs.Where(kv => !kv.Value.Settled).Select(kv => kv.Key + "=" + kv.Value).Take(6));
 
     // A control inside a row or card (its id extends the parent's: "note:123:del"
@@ -390,8 +391,9 @@ public sealed class Ux
 
     /// <summary>
     /// An icon that changes (play to pause, muted to not) crossfades with a
-    /// little blur, so it reads as one shape changing rather than two icons
-    /// overlapping for a frame.
+    /// little blur and a slight scale (the new one grows in from 0.9, the old
+    /// one shrinks toward it), so it reads as one shape changing rather than two
+    /// icons overlapping for a frame.
     /// </summary>
     public void SwapIcon(string id, char glyph, float cx, float cy, float size, Color4 color)
     {
@@ -401,8 +403,69 @@ public sealed class Ux
         float t = g.was == glyph || ReduceMotion ? 1 : Anim("swap:" + id, 1, SpringSpec.Snappy);
         if (t >= 0.995f) { C.Icon(glyph, cx, cy, size, color); return; }
         t = Math.Clamp(t, 0, 1);
-        C.Blurred(4 * t, () => C.Icon(g.was, cx, cy, size, color), 1 - t);
-        C.Blurred(4 * (1 - t), () => C.Icon(glyph, cx, cy, size, color), t);
+        C.Blurred(4 * t, () => C.Icon(g.was, cx, cy, size * (1 - 0.1f * t), color), 1 - t);
+        C.Blurred(4 * (1 - t), () => C.Icon(glyph, cx, cy, size * SwapInScale(t), color), t);
+    }
+
+    /// <summary>The incoming icon's scale as a swap runs (0 to 1): from 0.9 up to its size.</summary>
+    internal static float SwapInScale(float t) => 0.9f + 0.1f * Math.Clamp(t, 0, 1);
+
+    readonly Dictionary<string, (string now, string was, double at)> rolls = new();
+    public const double RollStagger = 0.03, RollTime = 0.26;
+
+    /// <summary>
+    /// A number that changes rolls only the characters that changed: each old one slides up and blurs away as the new
+    /// one comes up from below, left to right <see cref="RollStagger"/> apart; the ones that stay don't move. Centered
+    /// in <paramref name="b"/>. (Isola's digits are tabular, so a changed digit never shifts its neighbors.)
+    /// </summary>
+    public void RollingText(string id, string text, Box b, float size, Color4 color, FontWeight weight)
+    {
+        double now = Now();
+        if (!rolls.TryGetValue(id, out var r)) r = (text, text, double.NegativeInfinity);
+        if (r.now != text) r = (text, r.now, ReduceMotion ? double.NegativeInfinity : now);
+        rolls[id] = r;
+        float total = C.Measure(text, size, weight).w, x0 = b.CX - total / 2;
+        // a different length (9:59 to 10:00) has nothing to line up against: the whole text swaps in place
+        if (r.was.Length != text.Length || double.IsNegativeInfinity(r.at)) { C.Text(text, b, size, color, weight, HAlign.Center); return; }
+        int order = 0; bool moving = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            float left = x0 + (i == 0 ? 0 : C.Measure(text[..i], size, weight).w), cw = C.Measure(text[..(i + 1)], size, weight).w - (left - x0);
+            var cell = new Box(left - 2, b.Y, cw + 4, b.H);
+            if (text[i] == r.was[i]) { C.Text(text[i].ToString(), cell, size, color, weight, HAlign.Center); continue; }
+            float k = RollT(order++, now - r.at);
+            moving |= k < 1;
+            float dy = size * 0.55f;
+            string from = r.was[i].ToString(), to = text[i].ToString();
+            if (k < 0.995f) C.Blurred(3 * k, () => C.Text(from, cell.Offset(0, -dy * k), size, color, weight, HAlign.Center), 1 - k);
+            C.Blurred(3 * (1 - k), () => C.Text(to, cell.Offset(0, dy * (1 - k)), size, color, weight, HAlign.Center), k);
+        }
+        if (moving) RequestFrame();
+    }
+
+    /// <summary>The <paramref name="order"/>th changed character's roll, 0 to 1, <paramref name="since"/> the change: eased out.</summary>
+    internal static float RollT(int order, double since)
+    {
+        double k = Math.Clamp((since - order * RollStagger) / RollTime, 0, 1);
+        return (float)(1 - Math.Pow(1 - k, 3));
+    }
+
+    readonly Dictionary<string, (string now, string was)> labels = new();
+
+    /// <summary>
+    /// A label that changes ("5m ago", then "Copied"): the old words blur out (4 px) as the new ones come in out of
+    /// the same blur, in one place, instead of the text snapping.
+    /// </summary>
+    public void SwapText(string id, string text, Box b, float size, Color4 color, FontWeight weight, HAlign align)
+    {
+        if (!labels.TryGetValue(id, out var g)) g = (text, text);
+        if (g.now != text) { g = (text, ReduceMotion ? text : g.now); springs.Remove("swaptext:" + id); if (!ReduceMotion) AnimFrom("swaptext:" + id, 0, 1, SpringSpec.Snappy); }
+        labels[id] = g;
+        float t = g.was == text || ReduceMotion ? 1 : Anim("swaptext:" + id, 1, SpringSpec.Snappy);
+        if (t >= 0.995f) { C.Text(text, b, size, color, weight, align); return; }
+        t = Math.Clamp(t, 0, 1);
+        C.Blurred(4 * t, () => C.Text(g.was, b, size, color, weight, align), 1 - t);
+        C.Blurred(4 * (1 - t), () => C.Text(text, b, size, color, weight, align), t);
     }
 
     /// <summary>Text button / chip.</summary>
@@ -475,8 +538,26 @@ public sealed class TextBox
 
     public void Set(string s, bool select = false)
     {
+        // emptied (a note added, a search cleared): the words dissolve instead of vanishing in one frame
+        if ((s ?? "").Length == 0 && Text.Trim().Length > 0) { Dissolving = Text; dissolveAt = double.NaN; }
+        else if ((s ?? "").Length > 0) Dissolving = null;
         Text = s ?? ""; Caret = Text.Length; Anchor = select ? 0 : Caret;
         Changed?.Invoke();
+    }
+
+    /// <summary>The words of a box just cleared, while they dissolve (null otherwise).</summary>
+    public string Dissolving { get; private set; }
+    double dissolveAt;
+    public const double DissolveWordGap = 0.045, DissolveWordTime = 0.24;
+
+    /// <summary>
+    /// One cleared word's moment, 0 (as it was) to 1 (gone): each word starts <see cref="DissolveWordGap"/> after the
+    /// one before it and takes <see cref="DissolveWordTime"/>, eased out.
+    /// </summary>
+    internal static float DissolveT(int word, double since)
+    {
+        double k = Math.Clamp((since - word * DissolveWordGap) / DissolveWordTime, 0, 1);
+        return (float)(1 - Math.Pow(1 - k, 3));
     }
 
     bool HasSel => Anchor != Caret;
@@ -609,7 +690,34 @@ public sealed class TextBox
                 c.Fill(new Box(b.X + p0.X - scroll, y + hm.Top, Math.Max(2, hm.Width), hm.Height), caretColor.A(0.35f));
             }
         }
-        c.DrawLayout(empty ? Placeholder : Text, fmt, layout, new Vector2(b.X - scroll, y), empty ? Col.White.A(0.38f) : Col.White);
+        bool dissolved = false;
+        if (!empty) Dissolving = null;   // typed into again: an old clear is never replayed later
+        if (empty && Dissolving != null)
+        {
+            if (double.IsNaN(dissolveAt)) dissolveAt = now;
+            double since = now - dissolveAt;
+            var words = Dissolving.Replace('\n', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (since > (words.Length - 1) * DissolveWordGap + DissolveWordTime) Dissolving = null;
+            else
+            {
+                c.LoaderFrame = c.Frame;   // keeps frames coming until the last word is gone
+                // the placeholder fades back in as the words leave
+                float back = (float)Math.Clamp(since / (DissolveWordTime + words.Length * DissolveWordGap), 0, 1);
+                c.DrawLayout(Placeholder, fmt, layout, new Vector2(b.X, y), Col.White.A(0.38f * back));
+                float x = b.X, space = c.Measure(" ", size, FontWeight.Normal).w;
+                float lineH = m.Height;
+                for (int i = 0; i < words.Length && x < b.Right; i++)
+                {
+                    float w = c.Measure(words[i], size, FontWeight.Normal).w, k = DissolveT(i, since);
+                    var wb = new Box(x, y - 5 * k, w + 2, lineH);
+                    string word = words[i];
+                    if (k < 0.995f) c.Blurred(3 * k, () => c.Text(word, wb, size, Col.White, FontWeight.Normal, HAlign.Left, VAlign.Top), 1 - k);
+                    x += w + space;
+                }
+                dissolved = true;
+            }
+        }
+        if (!dissolved) c.DrawLayout(empty ? Placeholder : Text, fmt, layout, new Vector2(b.X - scroll, y), empty ? Col.White.A(0.38f) : Col.White);
         if (focused)
         {
             var hm = layout.HitTestTextPosition((uint)(empty ? 0 : Caret), false, out Vector2 cp);

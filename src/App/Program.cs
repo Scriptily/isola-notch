@@ -13,11 +13,25 @@ public static class Program
         int li = Array.IndexOf(args, "--banner-guard-launch");
         if (li >= 0 && li + 1 < args.Length && Environment.ProcessPath != null)
         {
-            Win32.StartDetached(Environment.ProcessPath, "--banner-guard " + args[li + 1]);
+            // the rest passed on as it came: the pid, and the Store version's journal path and flag
+            Win32.StartDetached(Environment.ProcessPath, Services.WindowsBanners.GuardArgs(args.Skip(li + 1)));
             return 0;
         }
         int gi = Array.IndexOf(args, "--banner-guard");
-        if (gi >= 0 && gi + 1 < args.Length && int.TryParse(args[gi + 1], out int guarded)) return Services.WindowsBanners.Guard(guarded, Paths.BannerJournal);
+        if (gi >= 0 && gi + 1 < args.Length && int.TryParse(args[gi + 1], out int guarded))
+        {
+            // the Store version's watcher runs outside the package, where the island's data folder may be elsewhere: it's told where
+            int ji = Array.IndexOf(args, "--journal");
+            string journal = ji >= 0 && ji + 1 < args.Length ? args[ji + 1] : Paths.BannerJournal;
+            return Services.WindowsBanners.Guard(guarded, journal, args.Contains("--store"));
+        }
+        // the Store version's helper: the banner changes on standard input, written to the real registry
+        if (args.Contains("--banner-apply"))
+        {
+            var lines = new List<string>();
+            for (string l; (l = Console.In.ReadLine()) != null;) lines.Add(l);
+            return Services.HelperBanners.Apply(new Services.RegistryBanners(), lines) == 0 ? 0 : 2;
+        }
         // run elevated by Settings' "Allow" for the FPS counter: the account joins Performance Log Users, nothing else
         int fi = Array.IndexOf(args, "--allow-frame-counting");
         if (fi >= 0 && fi + 1 < args.Length) return Services.FrameCounter.AddToGroup(args[fi + 1]);

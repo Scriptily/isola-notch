@@ -57,6 +57,7 @@ public static class SettingsSearch
         (new[] { "volume", "hud", "huds", "indicator", "indicators" }, new[] { "indicators" }),
         (new[] { "hover", "peek" }, new[] { "hover" }),
         (new[] { "focus", "dnd", "disturb" }, new[] { "while you're focused", "hold notifications" }),
+        (new[] { "tab", "tabs", "reorder", "rearrange", "order" }, new[] { "a tab on the island" }),
     });
 
     static readonly HashSet<string> Stop = new() { "the", "a", "an", "to", "of", "in", "on", "my", "for", "and", "or", "is", "it", "how", "do", "i", "can", "with", "when", "what", "where", "turn", "change", "set", "make", "off" };

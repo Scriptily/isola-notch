@@ -8,7 +8,7 @@ Isola ships in two forms built from the same tag with the same version:
 | Signing | none (see [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md)) | signed by Microsoft when it passes certification |
 | Updates | Isola updates itself from GitHub releases | the Store updates it; Isola never checks GitHub |
 | Start with Windows | sign-in task and Run entry | the package's startup task |
-| Hiding Windows' own banners | Isola turns them off per app and restores them | not available: Settings opens Windows' notification settings instead |
+| Hiding Windows' own banners | Isola turns them off per app and restores them | the same, written by a copy of Isola outside the package (`src/Services/OutsidePackage.cs`) |
 | Settings, notes, shelf | `%LOCALAPPDATA%\Isola` | that same folder if it already exists (a GitHub install made it); otherwise the package's private copy, removed on uninstall |
 | The other one installed | the setup asks first whether to replace the Store version | asks at first start whether to replace the GitHub install |
 
@@ -190,5 +190,16 @@ scene with a line half sung.
 The first submission also asked for `unvirtualizedResources` (so the Store
 version could hide Windows' own banners and share the GitHub version's data
 folder). Microsoft denied it on 2026-11-15, so the package no longer declares
-it: the Store version links to Windows' notification settings instead, and its
-data stays in the package's own folder.
+it, and its data stays in the package's own folder.
+
+The Store version hides Windows' banners without it. The package's own registry
+writes stay private, but a program outside the package writes to the real
+registry, so Isola copies its exe into its data folder (`helper\Isola.exe`) and
+runs the copy for those writes and for the watcher that restores them. Isola's
+own exe started by its path from inside the package still writes privately
+(measured), and the copy has to be started by its real path (under
+`Packages\<family>\LocalCache` for a Store-only install) or the watcher it
+launches can't find itself. Measured on 2026-12-13 with the package registered
+locally: banners go off, come back on quit, after the island is killed, and
+when the package is uninstalled while running. Halo DynamicWin, also in the
+Store, uses the same copy-outside-the-package approach.

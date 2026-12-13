@@ -410,6 +410,51 @@ public static class Alerts
         Key = "capture", Kind = "info", Title = $"{hex} copied", Subtitle = rgb, Glyph = Glyph.Drop, Accent = color, Seconds = 4, Sound = Sounds.Notice,
     };
 
+    /// <summary>The color a report's status is shown in, on the island and in Settings -> Feedback.</summary>
+    public static Color4 FeedbackColor(Feedback.Mine r) => r.Closed
+        ? r.Reason switch { "fixed" or "done" or null => Col.Hex(0x34c759), "cant-reproduce" => Col.Hex(0xff9f0a), _ => Col.Hex(0x98989f) }
+        : r.Planned ? Col.Hex(0xbf5af2) : Col.Hex(0x0a84ff);
+
+    /// <summary>What a report's new status says to the person who sent it, in their words ("idea" or "report").</summary>
+    public static string FeedbackHeadline(Feedback.Mine r)
+    {
+        string noun = r.Kind == "bug" ? "report" : "idea";
+        if (!r.Closed) return r.Planned ? "Your idea is planned" : $"Your {noun} is open again";
+        return r.Reason switch
+        {
+            "fixed" => "Fixed, thanks to your report",
+            "not-planned" => "Your idea isn't planned for now",
+            "duplicate" => "Already on the list",
+            "cant-reproduce" => "We couldn't reproduce your report",
+            _ => $"Your {noun} is done",
+        };
+    }
+
+    /// <summary>
+    /// News of the person's own feedback (Feedback.TakeNews): one report by name, with the developer's reply if there
+    /// is one; several as a count. A click opens Settings -> Feedback, where the list is.
+    /// </summary>
+    public static Alert FeedbackNews(IReadOnlyList<Feedback.Mine> news, Action open)
+    {
+        if (news.Count == 1)
+        {
+            var r = news[0];
+            bool reply = r.Closed && r.Reply is { Length: > 0 };
+            return new()
+            {
+                Key = "feedback-news", Kind = "info", Title = FeedbackHeadline(r), Subtitle = r.Subject,
+                Detail = reply ? "\u201c" + r.Reply + "\u201d" : "",
+                Glyph = r.Closed ? r.Reason is "fixed" or "done" or null ? Glyph.Check : Glyph.Message : r.Planned ? Glyph.Sparkle : Glyph.Refresh,
+                Accent = FeedbackColor(r), Seconds = reply ? 9 : 6, Sound = Sounds.Notice, Opens = open,
+            };
+        }
+        return new()
+        {
+            Key = "feedback-news", Kind = "info", Title = $"{news.Count} updates on your feedback", Subtitle = "Click to see them in Settings",
+            Glyph = Glyph.Message, Accent = Col.Hex(0x0a84ff), Seconds = 6, Sound = Sounds.Notice, Opens = open,
+        };
+    }
+
     public static Alert Updated(string version) => new()
     {
         Key = "updated", Kind = "info", Title = $"Updated to v{version}", Subtitle = "Isola", Glyph = Glyph.Check, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3.5,

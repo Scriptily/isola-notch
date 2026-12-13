@@ -198,15 +198,22 @@ public static class Paint
     /// a highlight sweeping across it (all skeletons share one sweep, so a
     /// column of them shimmers together).
     /// </summary>
+    /// <summary>
+    /// A block's <paramref name="line"/>th line (0 the first) as the block comes in: each line follows the one before,
+    /// so a title and its subline arrive one after the other instead of as one slab (and leave in the reverse order).
+    /// </summary>
+    public static float Trail(float t, int line) => line <= 0 ? t : Math.Clamp((t - 0.22f * line) / (1 - 0.22f * line), 0, 1);
+
     public static void Skeleton(Canvas c, Box b, float radius, double now, float alpha = 1)
     {
         if (alpha <= 0.003f || b.W <= 0 || b.H <= 0) return;
         c.LoaderFrame = c.Frame;
         c.Fill(b, Col.White.A(0.075f * alpha), radius);
-        float phase = (float)(now / 1.4 % 1.0);
-        float sweepX = -300 + phase * 1600;            // in window space, so blocks line up
-        using var hi = c.Linear(new Vector2(sweepX - 120, 0), new Vector2(sweepX + 120, 0),
-            (0, Col.White.A(0)), (0.5f, Col.White.A(0.085f * alpha)), (1, Col.White.A(0)));
+        float phase = (float)(now / 1.6 % 1.0);
+        float sweepX = -400 + phase * 1800;            // in window space, so blocks line up
+        // wide and feathered: the highlight eases in and out over 200 px each side, never a hard bright band
+        using var hi = c.Linear(new Vector2(sweepX - 200, 0), new Vector2(sweepX + 200, 0),
+            (0, Col.White.A(0)), (0.25f, Col.White.A(0.025f * alpha)), (0.5f, Col.White.A(0.075f * alpha)), (0.75f, Col.White.A(0.025f * alpha)), (1, Col.White.A(0)));
         c.Fill(b, hi, radius);
     }
 
@@ -395,7 +402,7 @@ public sealed class IdlePage : Page
         if (ampm != null) c.Text(ampm, new Box(x0 + tw + 3, a.Y + 1.5f, aw + 2, a.H), 10, Col.White.A(0.5f * t), FontWeight.Bold);
         const float Pad = 16;
         c.Text(w.ToString("ddd d MMM", inv), new Box(a.X + Pad, a.Y, 90, a.H), 11.5f, Col.White.A(0.55f * t), FontWeight.SemiBold);
-        if (isl.Cfg.Weather && isl.Svc?.Weather?.Now is { } wx)
+        if (isl.Svc?.Weather?.Shown(isl.Cfg) is { } wx)
         {
             string temp = $"{wx.Temp:0}°";
             float pw = c.Measure(temp, 11.5f, FontWeight.SemiBold).w;
@@ -1019,12 +1026,12 @@ public sealed class PeekPage : Page
         var w = isl.Clock.Wall;
         string date = w.ToString("dddd, MMMM d");
         c.Text(Paint.Clock(w, isl.Cfg.Use24Hour), new Box(a.X + 24, a.Y + 14, 150, 44), 34, Col.White.A(t), FontWeight.SemiBold, HAlign.Left, VAlign.Top);
-        c.Text(date, new Box(a.X + 26, a.Y + 56, 200, 20), 12.5f, Col.White.A(0.6f * t), FontWeight.Medium);
+        c.Text(date, new Box(a.X + 26, a.Y + 56 + 4 * (1 - Paint.Trail(t, 1)), 200, 20), 12.5f, Col.White.A(0.6f * Paint.Trail(t, 1)), FontWeight.Medium);
         // The weather mirrors the clock: the temperature on the clock's line at
         // the same inset from the right, the condition on the date's line flush
         // with it, and the icon just before the temperature. It used to float at
         // its own sizes and heights, with the icon well away to the left.
-        var wx = isl.Svc?.Weather?.Now;
+        var wx = isl.Svc?.Weather?.Shown(isl.Cfg);
         float weatherLeft = a.Right;
         if (wx != null)
         {
@@ -1248,7 +1255,8 @@ public sealed partial class AlertPage : Page
         // the icon's inset on the left; 22 plus the ellipsis' slack looked lopsided.
         float tw = right - tx - (right >= a.Right - 14.5f ? 2 : 8);
         c.Marquee(al.Title, new Box(tx, ty, tw, 20), 14, Col.White.A(t), FontWeight.SemiBold, isl.Clock.Now);
-        c.Marquee(al.Subtitle, new Box(tx, ty + 19, tw, 18), 12, (al.Kind == "call" ? Col.Hex(0x34c759) : Col.White).A(0.62f * t), FontWeight.Medium, isl.Clock.Now);
+        float sub = Paint.Trail(t, 1);   // the message trails its title in
+        c.Marquee(al.Subtitle, new Box(tx, ty + 19 + 4 * (1 - sub), tw, 18), 12, (al.Kind == "call" ? Col.Hex(0x34c759) : Col.White).A(0.62f * sub), FontWeight.Medium, isl.Clock.Now);
         if (dl > 0)
         {
             string mk = (al.ButtonRow ? 0 : al.Actions.Count) + "|" + al.Detail;

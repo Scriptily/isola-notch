@@ -41,6 +41,8 @@ public static partial class Scenarios
         public bool Has(string zone) => W.UxForTest.Find(zone) != null;
         /// <summary>For eyeballing a change: the page saved where ISOLA_SHOTS points (nothing otherwise).</summary>
         public void Shot(string name) { if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir) Off.SavePng(Path.Combine(dir, name + ".png")); }
+        /// <summary>Scrolled down by y (settled), then a shot.</summary>
+        public void ScrollShot(float y, string name) { W.ScrollForTest(y); Frames(40); Shot(name); }
         public void Dispose() => Off.Dispose();
     }
 

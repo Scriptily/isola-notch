@@ -308,6 +308,19 @@ public sealed class SpotifyService
     /// </summary>
     public void Poll() { _ = PollAsync(false); }
 
+    double lastWarm = double.NegativeInfinity;
+    /// <summary>
+    /// Reads the player ahead of time, while a Spotify song is on the island, so the volume row has its value the
+    /// first time Now Playing opens instead of a spinner. Once it has one, the open panel keeps it fresh; until
+    /// then it tries at most once a minute (a paused Spotify with no device answers "nothing playing").
+    /// </summary>
+    public void Warm()
+    {
+        if (!Connected || Volume != null || clock.Now - lastWarm < 60) return;
+        lastWarm = clock.Now;
+        _ = PollAsync(true);
+    }
+
     async Task PollAsync(bool now)
     {
         double t = clock.Now;

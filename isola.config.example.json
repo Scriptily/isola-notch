@@ -131,6 +131,8 @@
   "HaToken": "",
   "HaEntities": [],
   "HaRefreshSeconds": 10,
+  "TabOrder": [],
+  "HiddenTabs": [],
   "AutoUpdate": true,
   "Revision": 0
 }

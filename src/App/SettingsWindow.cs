@@ -1004,9 +1004,11 @@ public sealed unsafe partial class SettingsWindow
         // below the pill when it fits in the window, above it when not
         float y = choiceAnchor.Bottom + 6 + h <= H - 8 ? choiceAnchor.Bottom + 6 : Math.Max(8, choiceAnchor.Y - 6 - h);
         float x = Math.Clamp(choiceAnchor.Right - w, 228, W - w - 8);
-        // comes in from 97%
+        // comes in from 97%, out of the pill that opened it: scaled about the pill's corner it hangs from (its right
+        // end, the edge it's on), so it reads as coming out of the pill rather than appearing beside it
         float a = ux.AnimFrom("choice:in", 0, 1, SpringSpec.Content);
-        var pb = new Box(x, y, w, h).Scale(0.97f + 0.03f * a);
+        bool below = y >= choiceAnchor.Bottom;
+        var pb = ScaleFrom(new Box(x, y, w, h), 0.97f + 0.03f * a, choiceAnchor.Right, below ? choiceAnchor.Bottom : choiceAnchor.Y);
         canvas.Push(null, a);
         canvas.DropShadow(18, Col.Black.A(0.45f), 8, () => canvas.Fill(pb, Col.Black, R));
         canvas.Fill(pb, Col.Hex(0x34343c, 0.99f), R);   // a step lighter than the cards: it floats above them
@@ -1227,10 +1229,6 @@ public sealed unsafe partial class SettingsWindow
         using (When("prev", work.Notifications))
             Toggle(L, "prev", "Show message previews", null, work.NotificationPreviews, v => work.NotificationPreviews = v);
         using (When("winbanners", work.Notifications))
-        if (Packaging.IsStore)
-            Button(L, "winbanners", "Windows' own popups", "Turn off their banners so each notification shows once", "Open settings",
-                () => Win32.ShellExecute("ms-settings:notifications"));
-        else
             Toggle(L, "winbanners", "Hide Windows' own popups and chime", "Changes each app's Windows notification setting while the island shows them, and puts it back when it stops", work.HideWindowsBanners, v => work.HideWindowsBanners = v);
         using (When("alertsec", work.Notifications))
             Slider(L, "alertsec", "Keep notifications on screen for", null, work.AlertSeconds, 2, 15, v => $"{v:0} s", v => work.AlertSeconds = (int)v, 1);
@@ -1294,7 +1292,7 @@ public sealed unsafe partial class SettingsWindow
     void SoundsSection(Layout L)
     {
         L.Header("Chimes and ringtone");
-        Toggle(L, "snd", "Island sounds", Packaging.IsStore ? "Its own chimes and ringtone" : "Its own chimes and ringtone; Windows' chime is off while the island shows notifications", work.Sounds, v => work.Sounds = v);
+        Toggle(L, "snd", "Island sounds", "Its own chimes and ringtone; Windows' chime is off while the island shows notifications", work.Sounds, v => work.Sounds = v);
         using (When("sndvol", work.Sounds))
             Slider(L, "sndvol", "Sound volume", "100% is the level they were tuned at; Windows' volume applies too", work.SoundLevel, 0.5, 1.5, v => $"{v * 100:0}%", v => work.SoundLevel = v, 0.05);
         using (When("tone:n", work.Sounds))
@@ -1381,6 +1379,8 @@ public sealed unsafe partial class SettingsWindow
 
     void Widgets(Layout L)
     {
+        L.Header("Tabs on the island");
+        TabsList(L);
         L.Header("Weather");
         Toggle(L, "wx", "Weather", null, work.Weather, v => work.Weather = v);
         using (When("wxsrc", work.Weather))
@@ -1433,15 +1433,99 @@ public sealed unsafe partial class SettingsWindow
         HaPicker(L, ha);
     }
 
-    // ---- the entities on the island, in their order ----
+    // ---- lists you put in order: the entities on the island, the island's tabs ----
     // A row is moved by the grip at its right end, held and dragged with a mouse or a finger: the others step aside
     // for it, it can't leave the list, and let go it springs into the slot it's over. (It was an up and a down
     // button on every row, a click per place.)
-    string haDrag;                 // the entity being dragged
-    float haDragY, haGrab;         // the pointer's height on the page, and where in its row it took hold
-    float haListTop;               // the list's top this frame
+    sealed class GripList
+    {
+        public readonly string Prefix;   // the ids' start: "ha" gives harow:, hagrip:, halift
+        public string Drag;              // the row being dragged
+        public float DragY, Grab;        // the pointer's height on the page, and where in its row it took hold
+        public float Top;                // the list's top this frame
+        public GripList(string prefix) => Prefix = prefix;
+    }
+    readonly GripList haList = new("ha"), tabList = new("tab");
     string haFlash; double haFlashAt;   // a row just added, lit for a moment
     internal const float HaRowH = 52, HaGap = 3;
+
+    /// <summary>The rows of a grip list, each drawn by <paramref name="row"/> (its id, box and how lifted it is).</summary>
+    void GripRows(Layout L, GripList g, List<string> ids, Action<string, Box, float> row)
+    {
+        L.End();
+        float step = HaRowH + HaGap, top = g.Top = L.Y;
+        int n = ids.Count, from = g.Drag == null ? -1 : ids.IndexOf(g.Drag);
+        if (from < 0) g.Drag = null;
+        float dragOff = g.Drag == null ? 0 : DragOffset(g, n);
+        int to = g.Drag == null ? -1 : Math.Clamp((int)MathF.Round(dragOff / step), 0, n - 1);
+        for (int i = 0; i < n; i++)
+        {
+            string id = ids[i];
+            if (id == g.Drag) continue;
+            // the rows between where the dragged one was and where it would land move one slot toward its old place
+            int slot = i;
+            if (from >= 0) { if (from < i && i <= to) slot = i - 1; else if (to <= i && i < from) slot = i + 1; }
+            float y = top + ux.Anim(g.Prefix + "row:" + id, slot * step, SpringSpec.Snappy);
+            row(id, new Box(L.X, y, L.W, HaRowH), 0);
+        }
+        // the dragged row last, above the others: lifted, with a shadow, on a lighter surface
+        if (g.Drag != null)
+        {
+            float lift = ux.Anim(g.Prefix + "lift", 1, SpringSpec.Snappy);
+            row(g.Drag, new Box(L.X, top + dragOff, L.W, HaRowH), lift);
+        }
+        else ux.Anim(g.Prefix + "lift", 0, SpringSpec.Snappy);
+        L.Y = top + n * step + 14 - HaGap;
+    }
+
+    /// <summary>How far below the list's top the dragged row is: under the pointer, but never out of the list.</summary>
+    static float DragOffset(GripList g, int n) => Math.Clamp(g.DragY - g.Grab - g.Top, 0, (n - 1) * (HaRowH + HaGap));
+
+    /// <summary>A row's surface, lifted while it's dragged (slightly larger, a shadow, lighter).</summary>
+    Box GripSurface(Box b, float lift, float alpha = 1)
+    {
+        var rb = b.Scale(1 + 0.015f * lift);
+        if (lift > 0.01f) canvas.DropShadow(16, Col.Black.A(0.5f * lift), 8 * lift, () => canvas.Fill(rb, Col.Black, 8));
+        canvas.Fill(rb, Col.White.A((0.055f + 0.06f * lift) * alpha), 8);
+        if (lift > 0.01f) canvas.Stroke(rb, Col.White.A(0.1f * lift), 8, 1);
+        return rb;
+    }
+
+    /// <summary>The grip at a row's right end: a 48-wide hold along the row's height, six dots drawn.</summary>
+    void Grip(GripList g, List<string> ids, string id, Box rb, float rowTop, float lift)
+    {
+        var grip = new Box(rb.Right - 48, rb.Y, 48, rb.H);
+        string gid = g.Prefix + "grip:" + id;
+        var z = ux.Add(gid, grip, null, 8, CursorKind.Hand);
+        z.Drag = (x, y, fin) => GripDragTo(g, ids, id, y, fin, rowTop);
+        z.Tooltip = g.Drag == null ? "Drag to reorder" : null;
+        float hv = Math.Max(ux.HoverT(gid), lift);
+        if (hv > 0.01f) canvas.Fill(Box.Centered(grip.CX, grip.CY, 30, 36), Col.White.A(0.07f * hv), 8);
+        for (int r = 0; r < 3; r++)
+            for (int col = 0; col < 2; col++)
+                canvas.Circle(grip.CX - 3.5f + 7 * col, grip.CY - 7 + 7 * r, 1.7f, Col.White.A(0.4f + 0.45f * hv));
+    }
+
+    void GripDragTo(GripList g, List<string> ids, string id, float y, bool fin, float rowTop)
+    {
+        if (!ids.Contains(id)) { g.Drag = null; return; }
+        if (g.Drag != id) { g.Drag = id; g.Grab = y - rowTop; helpOpen = null; choiceOpen = null; }
+        g.DragY = y;
+        // held near the window's top or bottom edge, the page scrolls to bring the rest of the list in
+        if (y < 40) scrollTarget = Math.Max(0, scrollTarget - 14);
+        else if (y > pageH - 40) scrollTarget = Math.Min(Math.Max(0, contentH - pageH), scrollTarget + 14);
+        if (fin)
+        {
+            int n = ids.Count, from = ids.IndexOf(id);
+            float off = DragOffset(g, n);
+            int to = Math.Clamp((int)MathF.Round(off / (HaRowH + HaGap)), 0, n - 1);
+            // it springs from where it was let go into its slot
+            ux.Snap(g.Prefix + "row:" + id, off);
+            g.Drag = null;
+            if (to != from) { ids.RemoveAt(from); ids.Insert(to, id); Changed(); }
+        }
+        dirty = true;
+    }
 
     void HaChosen(Layout L, HomeAssistant ha)
     {
@@ -1450,46 +1534,17 @@ public sealed unsafe partial class SettingsWindow
         {
             L.Note("Nothing on the island yet. Pick entities below: they show up here, and you can drag them into the order you like.");
             L.Y += 8;
-            haDrag = null;
+            haList.Drag = null;
             return;
         }
-        L.End();
-        float step = HaRowH + HaGap, top = haListTop = L.Y;
-        int n = ids.Count, from = haDrag == null ? -1 : ids.IndexOf(haDrag);
-        if (from < 0) haDrag = null;
-        float dragOff = haDrag == null ? 0 : DragOffset(n);
-        int to = haDrag == null ? -1 : Math.Clamp((int)MathF.Round(dragOff / step), 0, n - 1);
-        for (int i = 0; i < n; i++)
-        {
-            string id = ids[i];
-            if (id == haDrag) continue;
-            // the rows between where the dragged one was and where it would land move one slot toward its old place
-            int slot = i;
-            if (from >= 0) { if (from < i && i <= to) slot = i - 1; else if (to <= i && i < from) slot = i + 1; }
-            float y = top + ux.Anim("harow:" + id, slot * step, SpringSpec.Snappy);
-            HaChosenRow(ha, id, new Box(L.X, y, L.W, HaRowH), 0);
-        }
-        // the dragged row last, above the others: lifted, with a shadow, on a lighter surface
-        if (haDrag != null)
-        {
-            float lift = ux.Anim("halift", 1, SpringSpec.Snappy);
-            HaChosenRow(ha, haDrag, new Box(L.X, top + dragOff, L.W, HaRowH), lift);
-        }
-        else ux.Anim("halift", 0, SpringSpec.Snappy);
-        L.Y = top + n * step + 14 - HaGap;
+        GripRows(L, haList, ids, (id, b, lift) => HaChosenRow(ha, id, b, lift));
     }
-
-    /// <summary>How far below the list's top the dragged row is: under the pointer, but never out of the list.</summary>
-    float DragOffset(int n) => Math.Clamp(haDragY - haGrab - haListTop, 0, (n - 1) * (HaRowH + HaGap));
 
     void HaChosenRow(HomeAssistant ha, string id, Box b, float lift)
     {
         ha.Entities.TryGetValue(id, out var e);
         e ??= ha.All.FirstOrDefault(x => x.Id == id) ?? new HaEntity { Id = id, Name = id, State = "missing" };
-        var rb = b.Scale(1 + 0.015f * lift);
-        if (lift > 0.01f) canvas.DropShadow(16, Col.Black.A(0.5f * lift), 8 * lift, () => canvas.Fill(rb, Col.Black, 8));
-        canvas.Fill(rb, Col.White.A(0.055f + 0.06f * lift), 8);
-        if (lift > 0.01f) canvas.Stroke(rb, Col.White.A(0.1f * lift), 8, 1);
+        var rb = GripSurface(b, lift);
         if (id == haFlash)
         {
             float k = 1 - (float)Math.Clamp((Ui.Clock.Now - haFlashAt) / 1.4, 0, 1);
@@ -1503,41 +1558,60 @@ public sealed unsafe partial class SettingsWindow
         canvas.Text(id, new Box(rb.X + 58, rb.Y + 27, textW, 16), 11, Col.White.A(0.42f));
         canvas.Text(Isola.Island.HaText.State(e, false, DateTime.Now), new Box(rb.Right - 250, rb.Y, 150, rb.H), 11.5f, Col.White.A(0.5f), FontWeight.Medium, HAlign.Right);
         if (lift < 0.01f) ux.IconButton("harm:" + id, rb.Right - 74, rb.CY, 28, Glyph.Close, () => { work.HaEntities.Remove(id); Changed(); }, null, 10, fg: Col.White.A(0.7f), tooltip: "Remove from the island");
-        // the grip: a 44-wide hold anywhere along the row's right end, six dots drawn
-        var grip = new Box(rb.Right - 48, rb.Y, 48, rb.H);
-        string gid = "hagrip:" + id;
-        float rowTop = b.Y;
-        var z = ux.Add(gid, grip, null, 8, CursorKind.Hand);
-        z.Drag = (x, y, fin) => HaDragTo(id, y, fin, rowTop);
-        z.Tooltip = haDrag == null ? "Drag to reorder" : null;
-        float hv = Math.Max(ux.HoverT(gid), lift);
-        if (hv > 0.01f) canvas.Fill(Box.Centered(grip.CX, grip.CY, 30, 36), Col.White.A(0.07f * hv), 8);
-        for (int r = 0; r < 3; r++)
-            for (int col = 0; col < 2; col++)
-                canvas.Circle(grip.CX - 3.5f + 7 * col, grip.CY - 7 + 7 * r, 1.7f, Col.White.A(0.4f + 0.45f * hv));
+        Grip(haList, work.HaEntities, id, rb, b.Y, lift);
     }
 
-    void HaDragTo(string id, float y, bool fin, float rowTop)
+    // ---- the island's tabs: their order, and which are shown ----
+    // Every tab, in your order, each with a round check: cleared, the row greys and the tab leaves the island. A tab
+    // that isn't ready (its feature off, or not set up) says why on its row, and stays off the island whatever its
+    // check says (IslandTabs.Unready).
+    void TabsList(Layout L)
     {
-        var ids = work.HaEntities;
-        if (!ids.Contains(id)) { haDrag = null; return; }
-        if (haDrag != id) { haDrag = id; haGrab = y - rowTop; helpOpen = null; choiceOpen = null; }
-        haDragY = y;
-        // held near the window's top or bottom edge, the page scrolls to bring the rest of the list in
-        if (y < 40) scrollTarget = Math.Max(0, scrollTarget - 14);
-        else if (y > pageH - 40) scrollTarget = Math.Min(Math.Max(0, contentH - pageH), scrollTarget + 14);
-        if (fin)
-        {
-            int n = ids.Count, from = ids.IndexOf(id);
-            float off = DragOffset(n);
-            int to = Math.Clamp((int)MathF.Round(off / (HaRowH + HaGap)), 0, n - 1);
-            // it springs from where it was let go into its slot
-            ux.Snap("harow:" + id, off);
-            haDrag = null;
-            if (to != from) { ids.RemoveAt(from); ids.Insert(to, id); Changed(); }
-        }
-        dirty = true;
+        // the whole order kept, so a tab added in an update finds its default place, and dragging has every row
+        var order = IslandTabs.Ordered(work.TabOrder);
+        if (!order.SequenceEqual(work.TabOrder)) { work.TabOrder.Clear(); work.TabOrder.AddRange(order); }
+        GripRows(L, tabList, work.TabOrder, TabRow);
     }
+
+    void TabRow(string id, Box b, float lift)
+    {
+        var tab = IslandTabs.Get(id);
+        bool shown = !work.HiddenTabs.Contains(id);
+        float on = ux.Anim("tabon:" + id, shown ? 1 : 0, SpringSpec.Snappy);
+        bool haSet = HaConfigured(work);
+        string why = IslandTabs.Unready(id, work, haSet, haSet && svc.Ha?.Usable == true);
+        Indexed("tab:" + id, tab.Label, "A tab on the island", b);
+        var rb = GripSurface(b, lift, 0.55f + 0.45f * on);
+        // the round check: the whole row up to the grip turns it on and off
+        var hit = new Box(rb.X, rb.Y, rb.W - 52, rb.H);
+        string cid = "tabcheck:" + id;
+        if (lift < 0.01f) ux.Add(cid, hit, () => { if (shown) work.HiddenTabs.Add(id); else work.HiddenTabs.Remove(id); Changed(); }, 8, CursorKind.Hand).Tooltip = shown ? "Hide from the island" : "Show on the island";
+        float hv = ux.HoverT(cid);
+        if (hv > 0.01f && lift < 0.01f) canvas.Fill(rb, Col.White.A(0.03f * hv), 8);   // the whole row lights, grip included: no seam where the check's hold ends
+        var box = Box.Centered(rb.X + 30, rb.CY, 20, 20);
+        canvas.Stroke(box, Col.White.A((0.45f + 0.2f * hv) * (1 - on)), 10, 1.5f);
+        canvas.Fill(box.Scale(on), Col.Hex(0x0a84ff), 10);
+        // the mark draws itself a beat after the circle fills, and unwinds when cleared
+        float tick = ux.Anim("tabtick:" + id, shown ? 1 : 0, SpringSpec.Content);
+        canvas.DrawnCheck(box.CX, box.CY, 15, (tick - 0.2f) / 0.8f, Col.White, 2.2f);
+        // the tab's icon and name, greyed when it's hidden
+        float a = 0.4f + 0.55f * on;
+        canvas.Icon(tab.Glyph, rb.X + 62, rb.CY, 15, Col.White.A(a));
+        float textW = rb.W - 84 - 60;
+        if (why == null)
+            canvas.Text(tab.Label, new Box(rb.X + 82, rb.Y, textW, rb.H), 13.5f, Col.White.A(a), FontWeight.Medium);
+        else
+        {
+            canvas.Text(tab.Label, new Box(rb.X + 82, rb.Y + 8, textW, 19), 13.5f, Col.White.A(a), FontWeight.Medium);
+            canvas.Text(why, new Box(rb.X + 82, rb.Y + 27, textW, 16), 11, Col.White.A(0.42f));
+        }
+        Grip(tabList, work.TabOrder, id, rb, b.Y, lift);
+    }
+
+    /// <summary><paramref name="b"/> scaled by <paramref name="s"/> about the point (<paramref name="ox"/>, <paramref name="oy"/>).</summary>
+    internal static Box ScaleFrom(Box b, float s, float ox, float oy) => new(ox + (b.X - ox) * s, oy + (b.Y - oy) * s, b.W * s, b.H * s);
+
+    static bool HaConfigured(Config c) => !string.IsNullOrWhiteSpace(c.HaBaseUrl) && !string.IsNullOrWhiteSpace(c.HaToken);
 
     // ---- adding: a search, the kinds as pills, and the matches ----
     string haKind = "";   // the kind the list is narrowed to ("" for every kind)
@@ -1796,8 +1870,15 @@ public sealed unsafe partial class SettingsWindow
     FeedbackKind fbKind = FeedbackKind.Feature;
     bool fbLogs, fbBusy;
     string fbError;
-    double fbSentAt = -10, fbCopiedAt = -10, fbSpinAt = -10;
+    double fbSentAt = -10, fbCopiedAt = -10, fbSpinAt = -10, fbHistAt = -1000;
     long fbSentReport;
+    string fbThanksName;
+    float fbBurstX, fbBurstY;
+    bool fbHistAll;
+    /// <summary>Reports whose status changed since the person last heard: marked on this visit to the page.</summary>
+    readonly HashSet<long> fbUpdated = new();
+    /// <summary>How long the thank-you stays where the send row was.</summary>
+    const double ThanksFor = 10;
 
     /// <summary>
     /// A subject, a description and, if the person wants, the log; sent to the
@@ -1822,12 +1903,12 @@ public sealed unsafe partial class SettingsWindow
             L.Y += wait.H + 14;
             return;
         }
-        if (fb.Paused == true) { FeedbackPaused(L, fb); return; }
+        if (fb.Paused == true) { FeedbackPaused(L, fb); FeedbackHistory(L, fb); return; }
         var subject = Field("fbsub", fields.TryGetValue("fbsub", out var s0) ? s0.Text : "");
         var text = Field("fbtext", fields.TryGetValue("fbtext", out var t0) ? t0.Text : "");
         subject.MaxLength = Feedback.SubjectMax;
         text.Multiline = true; text.MaxLength = Feedback.TextMax;
-        bool justSent = Ui.Clock.Now - fbSentAt < 6;
+        bool justSent = Ui.Clock.Now - fbSentAt < ThanksFor;
 
         L.Header("Send feedback");
         Seg(L, "fbkind", "Type", null, new[] { "Feature request", "Bug or glitch" }, new[] { "feature", "bug" },
@@ -1858,8 +1939,9 @@ public sealed unsafe partial class SettingsWindow
         bool untouched = subject.Text.Length == 0 && text.Text.Length == 0;
         var row = new Box(L.X, L.Y, L.W, 44);
         var btn = new Box(row.Right - 168, row.CY - 17, 168, 34);
-        string note = justSent ? (fbSentReport > 0 ? $"Sent as report #{fbSentReport}. Thanks, it helps a lot." : "Sent. Thanks, it helps a lot.")
+        string note = justSent ? null
             : fbError ?? (Feedback.Endpoint.Length == 0 ? "Feedback isn't available in this build yet." : waiting || !untouched ? problem : null);
+        if (justSent) FeedbackThanks(new Box(row.X + 4, row.Y, btn.X - row.X - 20, row.H));
         if (note != null)
             canvas.Text(note, new Box(row.X + 4, row.Y, btn.X - row.X - 20, row.H), 12, justSent ? Col.Hex(0x34c759) : fbError != null ? Col.Hex(0xff6961) : Col.White.A(0.55f),
                 FontWeight.Medium, HAlign.Left, VAlign.Middle, true);
@@ -1879,6 +1961,157 @@ public sealed unsafe partial class SettingsWindow
         }
         L.Y += row.H + 8;
         L.Note("Feedback goes to the developer privately, never to the public issue tracker. One a day, so each one gets read.", 34);
+        fbBurstX = btn.CX; fbBurstY = btn.Y + 4;
+        FeedbackHistory(L, fb);
+        // last, so it flies over the cards above the button
+        Confetti(fbBurstX, fbBurstY, Ui.Clock.Now - SentShownAt, (int)(fbSentAt * 1000));
+    }
+
+    /// <summary>When the button turned to Sent: the spinner keeps a short minimum, and the celebration waits for the check.</summary>
+    double SentShownAt => Math.Max(fbSentAt, fbSpinAt + MinSpin);
+
+    /// <summary>The thank-you after sending: by name when the account has one, the report's number, and that its status will come back here.</summary>
+    void FeedbackThanks(Box b)
+    {
+        float t = (float)Math.Clamp((Ui.Clock.Now - SentShownAt) / 0.45, 0, 1);
+        if (t < 1) dirty = true;
+        // each line follows the one before (and the second rises a little as it comes)
+        float l1 = (float)Ease.OutCubic(Math.Clamp(t / 0.7f, 0, 1)), l2 = (float)Ease.OutCubic(Math.Clamp((t - 0.18f) / 0.7f, 0, 1));
+        string title = fbThanksName is { } n ? $"Thank you, {n}!" : "Thank you!";
+        string line = fbSentReport > 0 ? $"Report #{fbSentReport} is with the developer. Its status shows up below when it changes." : "It's with the developer now.";
+        canvas.Blurred(4 * (1 - l1), () => canvas.Text(title, new Box(b.X, b.Y + 4 + 4 * (1 - l1), b.W, 18), 13.5f, Col.White.A(0.95f), FontWeight.SemiBold), l1);
+        canvas.Blurred(4 * (1 - l2), () => canvas.Text(line, new Box(b.X, b.Y + 23 + 4 * (1 - l2), b.W, 17), 12, Col.White.A(0.6f), FontWeight.Medium), l2);
+    }
+
+    // OKLCH lightness 80%, chroma 0.14, the hues spread round the wheel: bright and even, none louder than the rest
+    static readonly Color4[] ConfettiColors = { Col.Hex(0xff95b2), Col.Hex(0xffa659), Col.Hex(0xd3bf46), Col.Hex(0x75d78d), Col.Hex(0x0ed4f6), Col.Hex(0x91bbff), Col.Hex(0xd9a3ff) };
+    internal const double ConfettiLife = 0.7;
+
+    /// <summary>
+    /// A small burst out of the Send button once feedback is sent: paper, dots and a few hearts thrown up and out,
+    /// slowing in the air and fading as they fall back toward it, in 0.7 s. Only here: sending is rare, so it can
+    /// celebrate. Laid out from the seed, so every frame of one burst agrees.
+    /// </summary>
+    void Confetti(float cx, float cy, double t, int seed)
+    {
+        if (t < 0 || t > ConfettiLife || OffScreen) return;
+        dirty = true;
+        var rnd = new Random(seed);
+        float tt = (float)t, fade = tt < 0.4f ? 1 : 1 - (tt - 0.4f) / (float)(ConfettiLife - 0.4);
+        const float Gravity = 1300, Drag = 2.6f;
+        for (int i = 0; i < 36; i++)
+        {
+            double ang = (-90 + (rnd.NextDouble() * 2 - 1) * 64) * Math.PI / 180;
+            float speed = 380 + (float)rnd.NextDouble() * 360, ox = (float)(rnd.NextDouble() * 2 - 1) * 46;
+            float spin = (float)(rnd.NextDouble() * 2 - 1) * 12, flutter = 7 + (float)rnd.NextDouble() * 9, tilt = (float)rnd.NextDouble() * 6.3f;
+            int shape = rnd.Next(12);
+            var col = ConfettiColors[rnd.Next(ConfettiColors.Length)].A(fade);
+            // air slows the throw: the distance flown levels off instead of growing with time
+            float k = (1 - MathF.Exp(-Drag * tt)) / Drag;
+            float x = cx + ox + MathF.Cos((float)ang) * speed * k;
+            float y = cy + MathF.Sin((float)ang) * speed * k + 0.5f * Gravity * tt * tt;
+            if (shape < 7)
+            {
+                // a strip of paper, turning over as it flies (its width through a cosine: one side, then the other)
+                var old = canvas.Transform;
+                canvas.Transform = System.Numerics.Matrix3x2.CreateScale(MathF.Max(0.15f, MathF.Abs(MathF.Cos(flutter * tt))), 1, new System.Numerics.Vector2(x, y)) * System.Numerics.Matrix3x2.CreateRotation(tilt + spin * tt, new System.Numerics.Vector2(x, y)) * old;
+                canvas.Fill(new Box(x - 5.5f, y - 2.5f, 11, 5), col, 2);
+                canvas.Transform = old;
+            }
+            else if (shape < 10) canvas.Circle(x, y, 3.2f, col);
+            else canvas.Icon('\uEB52', x, y, 11, col);   // a small filled heart
+        }
+    }
+
+    /// <summary>
+    /// What became of what was sent from here: each report with its status, and the developer's reply when there is
+    /// one. Read from the hub when the page opens (a minute apart at most); changes found settled are marked, and
+    /// counted as told so the island doesn't say them again.
+    /// </summary>
+    void FeedbackHistory(Layout L, Feedback fb)
+    {
+        if (!fb.HasSent) return;
+        if (!OffScreen && !fb.Fetching && Ui.Clock.Now - fbHistAt > 60)
+        {
+            fbHistAt = Ui.Clock.Now;
+            fb.RefreshHistoryAsync(Feedback.Endpoint).ContinueWith(_ => Ui.Post(() =>
+            {
+                foreach (var n in fb.TakeNews()) fbUpdated.Add(n.Number);
+                dirty = true;
+            }));
+        }
+        var list = fb.History;
+        L.Header("Your feedback");
+        float shown = ux.Anim("fb:hist", list != null ? 1 : 0, SpringSpec.Snappy);
+        if (list == null)
+        {
+            if (fb.Fetching)
+            {
+                // two rows in the list's own shape while it's read
+                for (int i = 0; i < 2; i++) Paint.SkeletonRow(canvas, L.Row(58).Inset(8, 8), Ui.Clock.Now, 1, i);
+                dirty = true;
+                L.End();
+            }
+            else L.Note("Couldn't load your feedback right now. It's tried again when you come back to this page.");
+            return;
+        }
+        if (list.Count == 0) { L.Note("Feedback you send shows up here, with what became of it."); return; }
+        int count = fbHistAll ? list.Count : Math.Min(list.Count, 5);
+        var now = DateTime.UtcNow;
+        for (int i = 0; i < count; i++)
+        {
+            var r = list[i];
+            bool reply = r.Closed && r.Reply is { Length: > 0 };
+            const float Text0 = 58, Pad = 16;
+            float replyW = L.W - Text0 - Pad - 24;
+            float replyH = reply ? canvas.Measure(r.Reply, 12.5f, FontWeight.Normal, replyW, true).h + 34 : 0;
+            var b = L.Row(58 + (reply ? replyH + 12 : 0));
+            // the skeleton comes into focus as the list lands
+            canvas.Blurred(4 * (1 - shown), () =>
+            {
+                var tile = Box.Centered(b.X + 30, b.Y + 29, 32, 32);
+                canvas.Fill(tile, Col.White.A(0.07f), 8);
+                canvas.Icon(r.Kind == "bug" ? '\uEBE8' : Glyph.Lightbulb, tile.CX, tile.CY, 14, Col.White.A(0.8f));
+                if (fbUpdated.Contains(r.Number)) { canvas.Circle(tile.Right - 1, tile.Y + 1, 5, Col.Hex(0x1c1c1e)); canvas.Circle(tile.Right - 1, tile.Y + 1, 3.5f, Col.Hex(0x0a84ff)); }
+                // the status, as a tinted pill on the right
+                var col = Alerts.FeedbackColor(r);
+                float pw = canvas.Measure(r.Label, 11.5f, FontWeight.SemiBold).w + 20;
+                var pill = new Box(b.Right - Pad - pw, b.Y + 18, pw, 22);
+                canvas.Fill(pill, col.A(0.16f), 11);
+                canvas.Text(r.Label, pill, 11.5f, col, FontWeight.SemiBold, HAlign.Center);
+                var textBox = new Box(b.X + Text0, b.Y + 10, pill.X - b.X - Text0 - 12, 19);
+                canvas.Text(r.Subject, textBox, 13.5f, Col.White.A(0.95f), FontWeight.Medium);
+                string when = r.Closed ? "Closed " + Ago(r.Changed, now) : r.Planned ? "Planned " + Ago(r.Changed, now) : "Sent " + Ago(r.Sent, now);
+                canvas.Text($"#{r.Number}  \u00b7  {when}", new Box(textBox.X, b.Y + 30, textBox.W, 17), 11.5f, Col.White.A(0.5f), FontWeight.Medium);
+                if (reply)
+                {
+                    var bubble = new Box(b.X + Text0, b.Y + 58, b.W - Text0 - Pad, replyH);
+                    canvas.Fill(bubble, Col.White.A(0.05f), 8);
+                    canvas.Text("From the developer", new Box(bubble.X + 12, bubble.Y + 9, bubble.W - 24, 15), 11, Col.White.A(0.5f), FontWeight.SemiBold);
+                    canvas.Text(r.Reply, new Box(bubble.X + 12, bubble.Y + 27, replyW, replyH - 34), 12.5f, Col.White.A(0.85f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+                }
+            }, shown);
+        }
+        if (list.Count > count)
+        {
+            var more = L.Row(40);
+            ux.Add("fb:all", more, () => { fbHistAll = true; dirty = true; }, 8);
+            canvas.Fill(more, Col.White.A(0.04f * ux.HoverT("fb:all")), 8);
+            canvas.Text($"Show all {list.Count}", more, 12.5f, Col.Hex(0x0a84ff), FontWeight.SemiBold, HAlign.Center);
+        }
+        L.End();
+    }
+
+    /// <summary>"just now", "5 minutes ago", "3 days ago", "on Mar 4".</summary>
+    internal static string Ago(DateTime then, DateTime now)
+    {
+        var d = now - then;
+        if (d.TotalMinutes < 1) return "just now";
+        if (d.TotalHours < 1) return (int)d.TotalMinutes == 1 ? "a minute ago" : $"{(int)d.TotalMinutes} minutes ago";
+        if (d.TotalDays < 1) return (int)d.TotalHours == 1 ? "an hour ago" : $"{(int)d.TotalHours} hours ago";
+        if (d.TotalDays < 2) return "yesterday";
+        if (d.TotalDays < 30) return $"{(int)d.TotalDays} days ago";
+        return "on " + then.ToLocalTime().ToString(then.Year == now.Year ? "MMM d" : "MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     // a sentence field: its label above, the field across the card
@@ -1928,7 +2161,12 @@ public sealed unsafe partial class SettingsWindow
         {
             fbBusy = false;
             var res = t.IsFaulted ? new Feedback.Result("Couldn't send it. Try again later.", 0) : t.Result;
-            if (res.Ok) { fbSentAt = Ui.Clock.Now; fbSentReport = res.Report; fields["fbsub"].Set(""); fields["fbtext"].Set(""); fbLogs = false; }
+            if (res.Ok)
+            {
+                fbSentAt = Ui.Clock.Now; fbSentReport = res.Report; fields["fbsub"].Set(""); fields["fbtext"].Set(""); fbLogs = false;
+                fbThanksName ??= Feedback.FirstName();
+                fbHistAt = -1000;   // the list reads it back, so the new one is there with its status
+            }
             else fbError = res.Error;
             dirty = true;
         }));

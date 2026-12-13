@@ -18,6 +18,9 @@ public static partial class Scenarios
         public bool Paused;          // the developer paused feedback
         public int StatusAsks;
         public SemaphoreSlim Hold;   // set: the status answer waits until it's released
+        public JsonArray Mine = new();   // this computer's reports as /feedback/mine lists them
+        public HttpStatusCode MineCode = HttpStatusCode.OK;
+        public readonly List<JsonNode> MineAsks = new();
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
             if (Fail) throw new HttpRequestException("offline");
@@ -28,6 +31,12 @@ public static partial class Scenarios
                 var st = new JsonObject { ["app"] = "isola", ["paused"] = Paused };
                 if (Paused) st["message"] = "Feedback is paused for now. Please try again later.";
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(st.ToJsonString()) };
+            }
+            if (r.RequestUri!.AbsolutePath.EndsWith("/mine"))
+            {
+                MineAsks.Add(JsonNode.Parse(await r.Content!.ReadAsStringAsync(ct))!);
+                if (MineCode != HttpStatusCode.OK) return new HttpResponseMessage(MineCode);
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new JsonObject { ["user"] = "1953124684870734", ["reports"] = Mine.DeepClone() }.ToJsonString()) };
             }
             if (Paused) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{\"message\":\"Feedback is paused for now. Please try again later.\",\"paused\":true}") };
             var b = JsonNode.Parse(await r.Content!.ReadAsStringAsync(ct))!;

@@ -32,6 +32,15 @@ public static class Program
                 Console.WriteLine($"  a read took {rsw.Elapsed.TotalMilliseconds:0.0} ms, {(System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime - cpu0).TotalMilliseconds:0.0} ms of CPU");
                 Thread.Sleep(1000);
                 Console.WriteLine($"cpu {s.Cpu * 100:0.0}%  gpu {s.Gpu * 100:0.0}% {s.GpuTemp:0.0}C  ram {s.Ram * 100:0}%  down {s.Down / 1024:0} KB/s  up {s.Up / 1024:0} KB/s  gpu users {s.GpuByPid.Count(p => p.Value > 0.005)}");
+                Console.WriteLine($"  cores {s.Cores.Length} [{string.Join(" ", s.Cores.Select(c => (c * 100).ToString("0")))}]  clock {s.CpuMhz:0} MHz  uptime {s.Uptime}");
+                Console.WriteLine($"  ram {s.RamUsed / (1 << 30):0.0}/{s.RamTotal / (1 << 30):0.0} GB  committed {s.Committed / (1 << 30):0.0}/{s.CommitLimit / (1 << 30):0.0} GB  cached {s.Cached / (1 << 30):0.0} GB  disk {s.Disk * 100:0}%");
+                foreach (var g in s.Gpus) Console.WriteLine($"  gpu {g.Name}: {g.Use * 100:0}%  decode {g.Decode * 100:0}%  vram {g.VramUsed / (1 << 20):0}/{g.VramTotal / (1 << 20):0} MB  {g.Temp:0}C");
+                foreach (var d in s.Disks) Console.WriteLine($"  disk {d.Letters}: {d.Busy * 100:0}%  read {d.Read / 1024:0} KB/s  write {d.Write / 1024:0} KB/s");
+                foreach (var d in s.Drives) Console.WriteLine($"  drive {d.Letter}: {d.Free / (1L << 30):0} GB free of {d.Total / (1L << 30):0}{(d.Windows ? " (Windows)" : "")}");
+                Console.WriteLine($"  adapters {s.Adapters.Count}  wifi bars {s.WifiBars}");
+                if (s.Battery is { } b) Console.WriteLine($"  battery {b.Percent}%  charging {b.Charging}  ac {b.OnAc}  rate {b.RateW:0.0} W  left {b.SecondsLeft / 60:0} min  health {b.Health * 100:0}%  cycles {b.Cycles}");
+                if (i == 1) perf.WantApps = true;
+                if (s.TopCpu != null) Console.WriteLine("  top cpu: " + string.Join(", ", s.TopCpu.Take(5).Select(a => $"{a.Name} {a.Cpu * 100:0.0}% ({a.Processes})")) + "\n  top mem: " + string.Join(", ", s.TopMemory.Take(5).Select(a => $"{a.Name} {a.Memory / (1 << 20):0} MB")));
                 Thread.Sleep(1000);
             }
             return 0;

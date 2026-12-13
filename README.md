@@ -57,7 +57,8 @@ running, so Isola is:
 * **Easy.** Install it and it works: it finds your music, notifications and
   devices by itself. Nothing to configure unless you want to.
 * **Listening.** Settings -> Feedback sends a bug or an idea straight to the
-  developer, privately, and every one gets read.
+  developer, privately, and every one gets read. You hear back on the island
+  when it's planned, fixed or closed.
 
 ## What it does
 
@@ -295,6 +296,10 @@ Click the island and scroll sideways through the tabs:
 * **Recent**: every notification, call and notice the island showed since
   Isola started
 
+Settings -> Widgets lists the tabs: drag one by its grip to move it, or clear
+its check to hide it. A tab shows only once it has something to show: Home
+waits for Home Assistant, and Weather waits for a city or Home Assistant.
+
 | | |
 |---|---|
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/media-dark.png"><img src="assets/readme/media-light.png" alt="Now Playing with a video playing in the browser" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/home-dark.png"><img src="assets/readme/home-light.png" alt="Home Assistant tiles" width="420"></picture> |
@@ -399,13 +404,11 @@ There are two ways to get Isola, both free and updated with every release.
 **From the Microsoft Store.** [Get Isola Notch](https://apps.microsoft.com/detail/9NW22R7PVDQT?mode=direct)
 (the Store name; "Isola" was taken), or run `winget install 9NW22R7PVDQT`. The
 Store signs and updates it, and when an update is waiting in the Store, the
-island says so; click the notice to open Isola's Store page. It doesn't hide Windows' own notification popups,
-because the Store doesn't allow apps to change those settings; Settings ->
-Notifications opens Windows' page where you can turn them off yourself. About
+island says so; click the notice to open Isola's Store page. About
 once a month a notice asks whether you'd leave a review; ignore it and it goes
-away after 15 seconds.
+away after 15 seconds. Once you've sent a review it stops asking.
 
-**From GitHub.** The full version, which can also hide Windows' popups for you:
+**From GitHub.** This version updates itself from the releases here:
 
 1. Download `IsolaSetup.exe` from the
    [latest release](https://github.com/Scriptily/isola-notch/releases/latest).
@@ -467,6 +470,13 @@ computer's specs (Windows, the processor, graphics, memory, drives and screens)
 at its top and your name, folders and addresses taken out. It reaches the developer privately and gets a
 report number. You can send one a day, so each one gets read.
 
+Under the form, **Your feedback** lists what you've sent and what became of
+each: open, planned, fixed, done, not planned, a duplicate, or couldn't be
+reproduced, with the developer's reply when there is one. When the status
+changes, the island tells you, at launch or while Isola is running. A change
+has to stand for ten minutes first, and you only hear where it ended up, so a
+report closed by mistake and reopened a minute later never reaches you.
+
 Security problems go through
 [private vulnerability reporting](https://github.com/Scriptily/isola-notch/security/advisories/new)
 instead (see [SECURITY.md](SECURITY.md)).
@@ -483,7 +493,7 @@ Isola has no account, no telemetry and no analytics. It talks only to:
 | LRCLIB | lyrics on, when you hover or open the island on a song | the song's title, artist, album and length |
 | GitHub | update checks when Isola starts and once a day; with downloads on, the download tools' releases at the same times; the release notes when you open What's new | nothing about you |
 | The site a link points to | when you download from a link | the link, as a browser would, without your sign-ins |
-| Isola's feedback service | when you open Settings -> Feedback, to see whether it's open (nothing about you); and when you press Send feedback | what you wrote, a one-way ID made from your computer, the app and Windows versions, and the log if you attach it |
+| Isola's feedback service | when you open Settings -> Feedback, to see whether it's open (nothing about you); when you press Send feedback; and, once you've sent some, every few hours to see what became of it | what you wrote, a one-way ID made from your computer, the app and Windows versions, and the log if you attach it; to list your reports, only the one-way number |
 
 Notifications, media, the clipboard and Bluetooth are read on your computer and stay
 there. Your settings, notes, the shelf's list, the Spotify sign-in and Isola's
@@ -520,9 +530,11 @@ it otherwise, and uninstalling doesn't remove you from the group, since other
 tools may rely on it. Remove it in Computer Management -> Local Users and
 Groups if you want to.
 
-The Microsoft Store version doesn't change Windows' notification settings (the
-Store doesn't allow it). Its Settings link to Windows' own page instead, where
-you can turn off banners for the apps the island shows.
+The Microsoft Store version does the same. Windows keeps a packaged app's
+registry changes private, so the Store version makes these changes through a
+copy of Isola in its data folder, outside the package. That copy also runs the
+watcher, so the popups come back even if Isola is uninstalled while it's
+running.
 
 ## Build it yourself
 

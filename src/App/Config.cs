@@ -185,6 +185,10 @@ public sealed class Config
     public List<string> HaEntities { get; set; } = new();
     public int HaRefreshSeconds { get; set; } = 10;
 
+    // ---- the island's tabs (Settings -> Widgets -> Tabs) -------------------
+    public List<string> TabOrder { get; set; } = new();     // empty: the default order (IslandTabs)
+    public List<string> HiddenTabs { get; set; } = new();
+
     // ---- updates ------------------------------------------------------------
     public bool AutoUpdate { get; set; } = true;
 
@@ -288,6 +292,7 @@ public sealed class Config
         HaToken = (HaToken ?? "").Trim();
         SpotifyClientId = (SpotifyClientId ?? "").Trim();
         HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();
+        TabOrder ??= new(); HiddenTabs ??= new();
         WeatherSource = WeatherSource is "homeassistant" or "openmeteo" ? WeatherSource : "auto";
     }
 

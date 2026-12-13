@@ -148,6 +148,11 @@ public sealed partial class Feedback
             if (o?["Sent"] is JsonArray a) foreach (var h in a) if ((string)h is { Length: 64 } s) sent.Add(s);
             if ((string)o?["User"] is { } u && ValidUserId(u)) assignedId = u;
             if (o?["Reports"] is JsonArray r) foreach (var n in r) if (n?.GetValueKind() == System.Text.Json.JsonValueKind.Number) reports.Add((long)n);
+            looked = o?["Looked"]?.GetValueKind() == System.Text.Json.JsonValueKind.True;
+            if (o?["Told"] is JsonObject toldJson)
+            {
+                foreach (var (k, v) in toldJson) if (long.TryParse(k, out long num) && (string)v is { } st) told[num] = st;
+            }
         }
         catch { }
     }
@@ -163,6 +168,13 @@ public sealed partial class Feedback
                 ["User"] = assignedId,
                 ["Reports"] = new JsonArray(reports.Select(n => (JsonNode)n).ToArray()),
             };
+            if (looked) o["Looked"] = true;
+            if (told.Count > 0)
+            {
+                var t = new JsonObject();
+                foreach (var (k, v) in told) t[k.ToString(CultureInfo.InvariantCulture)] = v;
+                o["Told"] = t;
+            }
             Isola.Shared.Vault.WriteText(stateFile, o.ToJsonString());
         }
         catch { }
@@ -317,11 +329,157 @@ public sealed partial class Feedback
         }
     }
 
+    // ---- the thank-you --------------------------------------------------------------
+
+    /// <summary>
+    /// The first name on this Windows account ("Alex" from "Alex Morgan"), for the thank-you after sending. It's said
+    /// on this computer only and never sent anywhere. Null when the account has no name that reads as one.
+    /// </summary>
+    public static string FirstName() => FirstNameOf(DisplayName());
+
+    /// <summary>The account's display name as Windows has it; null if it has none.</summary>
+    internal static string DisplayName()
+    {
+        try
+        {
+            uint n = 256;
+            var buf = new char[n];
+            if (!GetUserNameEx(3 /* NameDisplay */, ref buf[0], ref n)) return null;
+            return new string(buf, 0, (int)Math.Min(n, (uint)buf.Length));
+        }
+        catch { return null; }
+    }
+
+    // no unsafe code: every app built from the template gets this file, and not every one allows it
+    [System.Runtime.InteropServices.LibraryImport("secur32.dll", EntryPoint = "GetUserNameExW", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf16)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static partial bool GetUserNameEx(int format, ref char name, ref uint size);
+
+    /// <summary>A display name's first name; null for an address, a handle with digits, or anything else that isn't one.</summary>
+    internal static string FirstNameOf(string display)
+    {
+        string s = (display ?? "").Trim();
+        // "Morgan, Alex": some work accounts put the family name first
+        if (s.IndexOf(',') is int comma and > 0) s = s[(comma + 1)..].Trim();
+        string first = s.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (first == null || first.Length is < 2 or > 20 || !char.IsLetter(first[0]) || !first.All(c => char.IsLetter(c) || c is '-' or '\'' or '\u2019')) return null;
+        return first;
+    }
+
+    // ---- what became of them: the list in Settings, and telling the person when it changes ----
+
+    /// <summary>One of this computer's reports as the hub has it now.</summary>
+    public sealed record Mine(long Number, string Kind, string Subject, string Status, string Reason, string Reply, bool Planned, DateTime Sent, DateTime Changed)
+    {
+        public bool Closed => Status == "closed";
+        /// <summary>What the person would be told, to compare with what they were: open, planned, or why it was closed (and the reply, if any).</summary>
+        public string State => (Closed ? "closed:" + (Reason ?? "done") : Planned ? "planned" : "open")
+            + (Closed && Reply is { Length: > 0 } r ? "|" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(r)))[..12] : "");
+        /// <summary>"Fixed", "Planned", "Open"...</summary>
+        public string Label => Closed ? ReasonLabel(Reason) : Planned ? "Planned" : "Open";
+    }
+
+    public static string ReasonLabel(string reason) => reason switch
+    {
+        "fixed" => "Fixed", "not-planned" => "Not planned", "duplicate" => "Duplicate", "cant-reproduce" => "Can't reproduce", _ => "Done",
+    };
+
+    /// <summary>
+    /// How long a change has to stand before the person hears of it: a report closed and reopened by mistake (one key
+    /// on the hub) is put right well within it, and then nothing is said.
+    /// </summary>
+    public static readonly TimeSpan Settle = TimeSpan.FromMinutes(10);
+    /// <summary>A change older than this, found the first time the list is read, happened before Isola told anyone: not news.</summary>
+    public static readonly TimeSpan OldNews = TimeSpan.FromDays(7);
+
+    /// <summary>This computer's reports as the hub last listed them, newest first; null until it has answered.</summary>
+    public IReadOnlyList<Mine> History { get; private set; }
+    /// <summary>A question about the list is on its way.</summary>
+    public bool Fetching => fetching > 0;
+    int fetching;
+    readonly Dictionary<long, string> told = new();
+    /// <summary>The list has been read once: from then on, every change is news (before, only recent ones are).</summary>
+    bool looked;
+
+    /// <summary>Whether this computer has ever sent anything (only then is there a list to ask for).</summary>
+    public bool HasSent => reports.Count > 0 || assignedId != null || lastSent != null;
+
+    /// <summary>Asks the hub for this computer's reports; false if it couldn't be reached (the last list stays).</summary>
+    public async Task<bool> RefreshHistoryAsync(string endpoint, string app = "isola")
+    {
+        if (string.IsNullOrEmpty(endpoint)) return false;
+        Interlocked.Increment(ref fetching);
+        try
+        {
+            var payload = new JsonObject { ["app"] = app, ["verifier"] = VerifierFrom(Hardware) }.ToJsonString();
+            using var body = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var resp = await http.PostAsync(endpoint + "/mine", body).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) { App.Log.W("feedback", $"the report list answered {(int)resp.StatusCode}"); return false; }
+            History = ParseMine(JsonNode.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false)));
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            App.Log.D("feedback", "couldn't read the report list: " + ex.Message);
+            return false;
+        }
+        finally { Interlocked.Decrement(ref fetching); }
+    }
+
+    internal static List<Mine> ParseMine(JsonNode j)
+    {
+        var list = new List<Mine>();
+        if (j?["reports"] is not JsonArray a) return list;
+        static DateTime At(JsonNode n) => n?.GetValueKind() == System.Text.Json.JsonValueKind.Number ? DateTimeOffset.FromUnixTimeMilliseconds((long)n).UtcDateTime : DateTime.MinValue;
+        foreach (var r in a)
+        {
+            if (r?["number"]?.GetValueKind() != System.Text.Json.JsonValueKind.Number) continue;
+            var sent = At(r["created_at"]);
+            var changed = At(r["changed_at"]);
+            list.Add(new Mine((long)r["number"], (string)r["kind"] ?? "bug", (string)r["subject"] ?? "", (string)r["status"] ?? "open",
+                (string)r["reason"], (string)r["reply"], r["planned"]?.GetValueKind() == System.Text.Json.JsonValueKind.True, sent, changed == DateTime.MinValue ? sent : changed));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// The reports with news for the person: their status differs from what they were last told, and has stood for
+    /// <see cref="Settle"/>. Each is then marked told, so it's said once. Closed and reopened again before it settled
+    /// is no news at all. The first time ever, changes older than <see cref="OldNews"/> are taken as known.
+    /// </summary>
+    public List<Mine> TakeNews()
+    {
+        var news = new List<Mine>();
+        if (History == null) return news;
+        bool first = !looked;
+        foreach (var r in History)
+        {
+            if (!told.TryGetValue(r.Number, out var was))
+                told[r.Number] = was = first && now() - r.Changed > OldNews ? r.State : "open";
+            if (r.State == was || now() - r.Changed < Settle) continue;
+            told[r.Number] = r.State;
+            news.Add(r);
+        }
+        looked = true;
+        Save();
+        return news;
+    }
+
+    /// <summary>When the next change still settling will have stood long enough (to look again then); null if none is.</summary>
+    public DateTime? NextSettled()
+    {
+        if (History == null) return null;
+        DateTime? next = null;
+        foreach (var r in History)
+            if ((!told.TryGetValue(r.Number, out var was) || was != r.State) && now() - r.Changed < Settle && (next == null || r.Changed + Settle < next)) next = r.Changed + Settle;
+        return next;
+    }
+
     void Record(string fp, long number)
     {
         lastSent = now();
         sent.Add(fp);
-        if (number > 0) reports.Add(number);
+        if (number > 0) { reports.Add(number); told[number] = "open"; }
         Save();
         App.Log.I("feedback", number > 0 ? $"feedback sent as report {number}" : "feedback sent");
     }

@@ -149,6 +149,8 @@ public sealed partial class MediaService : IMediaSourceEx
     public Func<int?> SpotifyVolume = () => null;
     /// <summary>Asks Spotify for its volume again (it throttles itself to one read every few seconds).</summary>
     public Action PollSpotify = () => { };
+    /// <summary>Reads Spotify's volume ahead of time while a Spotify song is current (see SpotifyService.Warm).</summary>
+    public Action WarmSpotify = () => { };
 
     /// <summary>
     /// What of an app's sound actually comes out. Its meter can read the music at full level while nothing
@@ -200,6 +202,8 @@ public sealed partial class MediaService : IMediaSourceEx
         // (only where its sound can't be captured: captured, its volume is already in the level)
         var spotify = playing.FirstOrDefault(i => i.IsSpotify);
         if (spotify != null && (playing.Count > 1 || Current?.IsSpotify == true) && audio?.CapturedPeak(spotify.SessionId, spotify.AppName, clock.Now) == null) PollSpotify();
+        // with its sound captured nothing above reads it, so the volume row had nothing the first time Now Playing opened
+        if (Current?.IsSpotify == true) WarmSpotify();
         if (Current is { Playing: true } c && clock.Now - levelLogAt > 5)
         {
             levelLogAt = clock.Now;

@@ -195,7 +195,7 @@ public sealed unsafe partial class App
         }
         else
         {
-            var media = new MediaService(clock, svc.Audio) { Ignored = () => cfg.MediaIgnoredApps, SpotifyVolume = () => svc.Spotify?.Volume, PollSpotify = () => svc.Spotify?.Poll(), Ducked = () => ducker.Factor };
+            var media = new MediaService(clock, svc.Audio) { Ignored = () => cfg.MediaIgnoredApps, SpotifyVolume = () => svc.Spotify?.Volume, PollSpotify = () => svc.Spotify?.Poll(), WarmSpotify = () => { if (cfg.SpotifyVolume) svc.Spotify?.Warm(); }, Ducked = () => ducker.Factor };
             svc.Media = media;
             media.Changed += () => { island.ActivityChanged(); island.UpdateGlowColors(); };
             media.TrackChanged += (o, n) => island.TrackChanged(o, n);
@@ -301,6 +301,9 @@ public sealed unsafe partial class App
 
         svc.Updates = new Updater(clock) { Cfg = () => cfg };
         svc.Feedback = new Feedback(Paths.FeedbackState);
+        // news of the person's own feedback: looked for a minute after launch, then every few hours, and again as
+        // soon as a change still settling will have stood long enough (Feedback.Settle)
+        Ui.After(FeedbackNewsFirst, CheckFeedbackNews);
         svc.Releases = new ReleaseNotes(clock);
         svc.Lyrics = new LyricsService(clock);
         svc.Lyrics.Changed += () => { island.Retarget(); island.Host.RequestFrame(); };
@@ -379,14 +382,21 @@ public sealed unsafe partial class App
             }
             Ui.After(45, CheckStore);
             var review = new ReviewAsk(Paths.ReviewState);
-            void AskForReview() { Ui.After(60, AskForReview); review.Tick(island, clock.Wall, () => Win32.ShellExecute(ReviewAsk.StoreReview)); }
+            // a click opens the Store's rating form; it says whether a review was sent (see ReviewAsk)
+            void OpenReview() => _ = ReviewAsk.StoreForm(host.Input).ContinueWith(t => Ui.Post(() =>
+                review.Clicked(t.Result, () => Win32.ShellExecute(ReviewAsk.StoreReview))));
+            void AskForReview() { if (review.Done.Length > 0) return; Ui.After(60, AskForReview); review.Tick(island, clock.Wall, OpenReview); }
             Ui.After(60, AskForReview);
         }
 
         // a previous run that never put Windows' banners back (power loss, both
         // it and its watcher killed): put them back before anything else
-        WindowsBanners.RestoreJournal(new RegistryBanners(), Paths.BannerJournal);
-        banners = new WindowsBanners(new RegistryBanners(), Paths.BannerJournal) { Exempt = a => WindowsBanners.DefaultExempt(a) || bannerExempt.Contains(a) };
+        // the Store version writes Windows' settings through its copy outside the package (OutsidePackage)
+        IBannerStore bannerStore = Packaging.IsPackaged ? new HelperBanners() : new RegistryBanners();
+        // moved from the Store version to this one: its copy has no use here (still in use: its watcher is finishing; next time)
+        if (!Packaging.IsPackaged && Directory.Exists(OutsidePackage.Dir)) try { Directory.Delete(OutsidePackage.Dir, true); } catch { }
+        WindowsBanners.RestoreJournal(bannerStore, Paths.BannerJournal);
+        banners = new WindowsBanners(bannerStore, Paths.BannerJournal) { Exempt = a => WindowsBanners.DefaultExempt(a) || bannerExempt.Contains(a) };
         foreach (var app in cfg.LiveNotificationApps) bannerExempt.Add(app);   // their banners stay Windows' (OnNotification)
         Ui.After(1.0, BannerTick);
         // the watcher runs always: it also brings the island back after a crash
@@ -446,7 +456,7 @@ public sealed unsafe partial class App
     // The Store version can't change Windows' real notification settings: its
     // registry writes go to a private copy (Microsoft didn't grant the capability
     // that turns that off), so Settings sends people to Windows' own page instead.
-    internal static bool BannersWanted(Config c, bool islandCanShow) => c.Notifications && c.HideWindowsBanners && islandCanShow && !Packaging.IsStore;
+    internal static bool BannersWanted(Config c, bool islandCanShow) => c.Notifications && c.HideWindowsBanners && islandCanShow;
 
     /// <summary>
     /// Every second: banners off only while the island can show notifications.
@@ -480,12 +490,17 @@ public sealed unsafe partial class App
     {
         if (guardStarted || Environment.ProcessPath == null) return;
         guardStarted = true;
+        // the Store version's watcher is its copy outside the package: there its writes reach Windows, and it
+        // outlives the package being closed or uninstalled; it's told where the journal really is
+        string exe = OutsidePackage.Helper();
+        if (exe == null) { Log.W("banners", "couldn't start the watcher; the next start restores anything left"); return; }
+        string extra = Packaging.IsPackaged ? $" --store --journal \"{Path.Combine(OutsidePackage.RealPath(Paths.Home), Path.GetFileName(Paths.BannerJournal))}\"" : "";
         // Two hops: a launcher that starts the watcher and exits at once, so the
         // watcher has no living parent and "End process tree" on the island
         // can't reach it. Each hop leaves the island's job object where allowed:
         // a tool that ended the island's job took the watcher with it, and the
         // banners stayed off until the next start restored them.
-        uint pid = Win32.StartDetached(Environment.ProcessPath, $"--banner-guard-launch {Environment.ProcessId}");
+        uint pid = Win32.StartDetached(exe, $"--banner-guard-launch {Environment.ProcessId}{extra}");
         if (pid != 0) Log.I("banners", "watcher started: Windows' popups come back and a crash restarts the island");
         else Log.W("banners", "couldn't start the watcher; the next start restores anything left");
     }
@@ -1447,6 +1462,33 @@ public sealed unsafe partial class App
     }
     bool restart;
 
+    internal const double FeedbackNewsFirst = 60, FeedbackNewsEvery = 6 * 3600;
+    int feedbackNewsRound;
+
+    /// <summary>Asks the hub what became of the reports sent from here and tells of any change that has settled.</summary>
+    void CheckFeedbackNews()
+    {
+        int round = ++feedbackNewsRound;   // a later look replaces the one scheduled before it
+        var fb = svc.Feedback;
+        if (fb == null || !fb.HasSent) { Ui.After(FeedbackNewsEvery, () => { if (round == feedbackNewsRound) CheckFeedbackNews(); }); return; }
+        _ = fb.RefreshHistoryAsync(Feedback.Endpoint).ContinueWith(_ => Ui.Post(() =>
+        {
+            settings?.Invalidate();
+            ShowFeedbackNews(fb.TakeNews());
+            double wait = FeedbackNewsEvery;
+            if (fb.NextSettled() is DateTime due) wait = Math.Clamp((due - DateTime.UtcNow).TotalSeconds + 5, 30, FeedbackNewsEvery);
+            Ui.After(wait, () => { if (round == feedbackNewsRound) CheckFeedbackNews(); });
+        }));
+    }
+
+    /// <summary>Tells of reports whose status changed and settled: one notice for the lot, opening Settings -> Feedback.</summary>
+    void ShowFeedbackNews(List<Feedback.Mine> news)
+    {
+        if (news.Count == 0) return;
+        Log.I("feedback", $"news of {news.Count} report(s): " + string.Join(", ", news.Select(n => $"#{n.Number} {n.State.Split('|')[0]}")));
+        island.Alert(Alerts.FeedbackNews(news, () => OpenSettings("Feedback")));
+    }
+
     void OpenSettings(string section)
     {
         if (settings == null || !settings.Alive)
@@ -1486,7 +1528,7 @@ public sealed unsafe partial class App
     public void ApplySettings(Config c)
     {
         HideFromLog(c);
-        bool mediaWas = cfg.Media, feedWas = FeedWanted(cfg), weatherWas = cfg.Weather;
+        bool mediaWas = cfg.Media, feedWas = FeedWanted(cfg), weatherWas = cfg.Weather, fahrenheitWas = cfg.Fahrenheit;
         string showWas = cfg.ShowOn;
         cfg = c;
         SaveConfig();
@@ -1504,6 +1546,7 @@ public sealed unsafe partial class App
         if (FeedWanted(cfg) && !feedWas) _ = svc.Notifications.StartAsync();
         if (!FeedWanted(cfg) && feedWas) svc.Notifications.Stop();
         if (cfg.Weather && !weatherWas) svc.Weather.Start();
+        else if (cfg.Weather && cfg.Fahrenheit != fahrenheitWas) svc.Weather.UnitsChanged(cfg.Fahrenheit);
         ReloadHotkeys();
         UpdateRawInput();
         SyncAutostart();

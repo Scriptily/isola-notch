@@ -14,20 +14,18 @@ namespace Isola.Island;
 /// </summary>
 public sealed partial class DashboardPage : Page
 {
-    sealed record TabDef(string Id, string Label, char Glyph, Func<Config, bool> Enabled, float Height);
-    static readonly TabDef[] AllTabs =
+    sealed record TabDef(string Id, float Height)
     {
-        new("media", "Now Playing", Glyph.Music, c => c.Media, 292),
-        new("sound", "Sound", Glyph.Volume3, c => true, 330),
-        new("home", "Home", Glyph.Home, c => c.HomeAssistant, 330),
-        new("weather", "Weather", Glyph.Sun, c => c.Weather, 312),   // the hours/days row needs its own 32
-        new("notes", "Notes", Glyph.Note, c => c.Notes, 320),
-        new("shelf", "Shelf", Glyph.Folder, c => c.Shelf, 336),
-        new("clipboard", "Clipboard", Glyph.Clipboard, c => c.Clipboard, 320),
-        new("timer", "Timer", Glyph.Timer, c => c.Timer, 270),
-        new("devices", "Devices", Glyph.Bluetooth, c => c.BluetoothAlerts || c.AirPods, 400),
-        new("recent", "Recent", Glyph.Bell, c => true, 360),
-    };
+        public string Label => IslandTabs.Get(Id).Label;
+        public char Glyph => IslandTabs.Get(Id).Glyph;
+    }
+    static readonly Dictionary<string, TabDef> AllTabs = new TabDef[]
+    {
+        new("media", 292), new("sound", 330), new("home", 330),
+        new("weather", 312),   // the hours/days row needs its own 32
+        new("notes", 320), new("shelf", 336), new("clipboard", 320), new("timer", 270), new("devices", 400), new("recent", 360),
+    }.ToDictionary(t => t.Id);
+    string visiting;   // a hidden tab opened by name (a note added from search, files dropped): shown until the island closes
     readonly Island isl;
     List<TabDef> tabs = new();
     int prevTab = -1; int dir = 1;
@@ -53,13 +51,16 @@ public sealed partial class DashboardPage : Page
     }
 
     public override string Key => "dashboard";
-    // The Home tab only shows when Home Assistant is set up and reachable: an
-    // empty Home tab with "not set up" was most people's first sight of it.
+    // The tabs come in your order, without the ones you've hidden (Settings -> Widgets -> Tabs), and only once
+    // they're set up: Home when Home Assistant is set up and reachable (an empty Home tab with "not set up" was most
+    // people's first sight of it), Weather once it has somewhere to read the weather from.
     // Tabs are chosen by position, so when the set changes the island stays on
     // the same tab by name instead of sliding onto its neighbor.
     List<TabDef> Tabs()
     {
-        var now = AllTabs.Where(t => t.Enabled(isl.Cfg) && (t.Id != "home" || isl.Svc?.Ha?.Usable == true)).ToList();
+        var ready = IslandTabs.Ordered(isl.Cfg.TabOrder).Where(Ready).Select(id => AllTabs[id]).ToList();
+        var now = ready.Where(t => !isl.Cfg.HiddenTabs.Contains(t.Id) || t.Id == visiting).ToList();
+        if (now.Count == 0) now = ready;   // every one hidden (by hand, in the file): never an island with no tabs
         if (tabs != null && !now.Select(t => t.Id).SequenceEqual(tabs.Select(t => t.Id)))
         {
             string was = tabs.ElementAtOrDefault(Math.Clamp(isl.Tab, 0, Math.Max(0, tabs.Count - 1)))?.Id;
@@ -69,7 +70,17 @@ public sealed partial class DashboardPage : Page
         tabs = now;
         return tabs;
     }
-    public int TabIndex(string id) => Math.Max(0, Tabs().FindIndex(t => t.Id == id));
+    bool Ready(string id) => IslandTabs.Unready(id, isl.Cfg, isl.Svc?.Ha?.Configured == true, isl.Svc?.Ha?.Usable == true) == null;
+
+    /// <summary>
+    /// A tab's place, to open it: one you've hidden is shown for this visit (opened by name, as adding a note from
+    /// search does), and goes from the strip again once the island closes.
+    /// </summary>
+    public int TabIndex(string id)
+    {
+        if (isl.Cfg.HiddenTabs.Contains(id) && visiting != id && AllTabs.ContainsKey(id) && Ready(id)) visiting = id;
+        return Math.Max(0, Tabs().FindIndex(t => t.Id == id));
+    }
     internal IReadOnlyList<string> TabIds => Tabs().Select(t => t.Id).ToList();
     public string CurrentTabId => CurrentId;
     string CurrentId => Tabs().ElementAtOrDefault(Math.Clamp(isl.Tab, 0, Math.Max(0, tabs.Count - 1)))?.Id ?? "media";
@@ -127,7 +138,22 @@ public sealed partial class DashboardPage : Page
         if (CurrentId == "sound") { isl.Svc?.Audio?.RefreshMixerAsync(() => isl.Host.RequestFrame()); lastMixer = isl.Clock.Now; }
         if (CurrentId == "home") RefreshHa(true);
     }
-    public override void Hidden(Island i) { noteFocused = false; timerFocused = false; linkFocused = false; convertFor = null; }
+    double lastWarm = double.NegativeInfinity;
+    /// <summary>
+    /// The island is about to open (it's hovered) or has just started: what the tabs read when they're shown is
+    /// read now, in the background, so the tab opens with it in place rather than a skeleton or a spinner that
+    /// fills in a moment later. At most every ten seconds; each read keeps its own throttle too.
+    /// </summary>
+    public void Warm()
+    {
+        if (isl.Clock.Now - lastWarm < 10) return;
+        lastWarm = isl.Clock.Now;
+        if (Ready("sound") && isl.Svc?.Audio is { } au && isl.Clock.Now - lastMixer > 10) { au.RefreshMixerAsync(() => { }); lastMixer = isl.Clock.Now; }
+        if (Ready("home")) RefreshHa(false);
+        if (SpotifyRow()) isl.Svc.Spotify.Warm();
+    }
+
+    public override void Hidden(Island i) { noteFocused = false; timerFocused = false; linkFocused = false; convertFor = null; visiting = null; }
 
     public override double AmbientInterval(Island i) => CurrentId switch
     {
@@ -526,7 +552,10 @@ public sealed partial class DashboardPage : Page
     // Spotify's own volume (the slider inside the app; see SpotifyService), on its
     // own row under the transport like the volume row in Apple's Now Playing.
     const float SpotifyRowH = 40;
-    bool SpotifyRow() => isl.Cfg.SpotifyVolume && isl.Svc?.Spotify != null && isl.Svc.Media?.Current is { } m && m.IsSpotify && !string.IsNullOrEmpty(m.Title);
+    // Only once Spotify is connected (or was, and its sign-in ran out: one click renews it). Never set up, the row was
+    // a "Connect Spotify" button under every Spotify song, for a feature most people never asked for.
+    bool SpotifyRow() => isl.Cfg.SpotifyVolume && isl.Svc?.Spotify is { } sp && (sp.Connected || sp.Connecting || sp.Expired)
+        && isl.Svc.Media?.Current is { } m && m.IsSpotify && !string.IsNullOrEmpty(m.Title);
 
     void SpotifyVolumeRow(Canvas c, Ux ux, Box row, float t)
     {
@@ -952,16 +981,36 @@ public sealed partial class DashboardPage : Page
             if (ws != null && ws.Status is "Loading…" or "")
             {
                 // the weather panel's shape, shimmering, until the first reading lands
-                double n = isl.Clock.Now;
-                Paint.Skeleton(c, new Box(p.X + 12, p.Y + 10, 46, 46), 23, n, t);
-                Paint.Skeleton(c, new Box(p.X + 78, p.Y + 10, 110, 46), 10, n, t);
-                Paint.Skeleton(c, new Box(p.X + 230, p.Y + 12, 120, 14), 7, n, t);
-                Paint.Skeleton(c, new Box(p.X + 230, p.Y + 34, 90, 10), 5, n, t * 0.8f);
-                Paint.Skeleton(c, new Box(p.X, p.Y + 84, p.W, 94), 16, n, t * 0.9f);
+                WeatherSkeleton(c, p, t);
+                ux.Anim("wx:reveal", 0, SpringSpec.Content); ux.Snap("wx:reveal", 0);
                 return;
             }
             Empty(c, p, Glyph.Cloud, "No weather yet", ws?.Status ?? "", t); return;
         }
+        // The reading replaces its skeleton through a blurred crossfade (4 px, about 200 ms), as if the placeholder
+        // came into focus. A reading that was already there when the tab opened just shows.
+        float rv = ux.Anim("wx:reveal", 1, SpringSpec.Content);
+        if (rv < 0.995f)
+        {
+            WeatherSkeleton(c, p, t * (1 - rv));
+            c.Blurred(4 * (1 - rv), () => WeatherBody(c, ux, p, t * rv, ws, w));
+            return;
+        }
+        WeatherBody(c, ux, p, t, ws, w);
+    }
+
+    void WeatherSkeleton(Canvas c, Box p, float t)
+    {
+        double n = isl.Clock.Now;
+        Paint.Skeleton(c, new Box(p.X + 12, p.Y + 10, 46, 46), 23, n, t);
+        Paint.Skeleton(c, new Box(p.X + 78, p.Y + 10, 110, 46), 10, n, t);
+        Paint.Skeleton(c, new Box(p.X + 230, p.Y + 12, 120, 14), 7, n, t);
+        Paint.Skeleton(c, new Box(p.X + 230, p.Y + 34, 90, 10), 5, n, t * 0.8f);
+        Paint.Skeleton(c, new Box(p.X, p.Y + 84, p.W, 94), 16, n, t * 0.9f);
+    }
+
+    void WeatherBody(Canvas c, Ux ux, Box p, float t, WeatherService ws, WeatherNow w)
+    {
         Paint.Weather(c, w.Icon, p.X + 34, p.Y + 34, 44, t);
         c.Text($"{w.Temp:0}°", new Box(p.X + 78, p.Y, 160, 66), 52, Col.White.A(t), FontWeight.SemiBold, HAlign.Left);
         c.Text(w.Condition, new Box(p.X + 230, p.Y + 8, p.W - 230, 22), 16, Col.White.A(0.92f * t), FontWeight.SemiBold);
@@ -1488,7 +1537,7 @@ public sealed partial class DashboardPage : Page
                 }
                 bool flash = copiedFlash == item.Id && isl.Clock.Now - copiedAt < 1.2;
                 // how long ago, like Recent and the shelf; the time itself on hover
-                c.Text(flash ? "Copied" : Ago(item.At, DateTime.Now), new Box(row.Right - 112, row.Y, 64, 40), 11, (flash ? Col.Hex(0x34c759) : Col.White).A(0.5f * t), FontWeight.SemiBold, HAlign.Right);
+                ux.SwapText(id + ":ago", flash ? "Copied" : Ago(item.At, DateTime.Now), new Box(row.Right - 112, row.Y, 64, 40), 11, (flash ? Col.Hex(0x34c759) : Col.White).A((flash ? 0.9f : 0.5f) * t), FontWeight.SemiBold, HAlign.Right);
                 if (flash) isl.Host.RequestFrame();
                 var ci = item;
                 ux.Add(id, new Box(row.X, row.Y, row.W - 40, row.H), () => { cb.Copy(ci); copiedFlash = ci.Id; copiedAt = isl.Clock.Now; }, 10).Tooltip = On("Copied", ci.At, DateTime.Now, isl.Cfg.Use24Hour);
@@ -1526,7 +1575,7 @@ public sealed partial class DashboardPage : Page
         c.Ring(cx, cy, 70, (tm.Running ? col : Col.White).A((tm.Running ? 0.18f : 0.1f) * t), 8);
         if (tm.Running) c.Arc(cx, cy, 70, 0, MathF.PI * 2 * Math.Max(0.001f, left), col.A(t), 8);
         double shown = tm.Running ? tm.Remaining(now) : (tm.Last > 0 ? tm.Last : 600);
-        c.Text(Paint.Time(shown), Box.Centered(cx, cy - 4, 140, 40), shown >= 3600 ? 26 : 30, Col.White.A((tm.Running ? 1 : 0.55f) * t), FontWeight.SemiBold, HAlign.Center);
+        ux.RollingText("timer:digits", Paint.Time(shown), Box.Centered(cx, cy - 4, 140, 40), shown >= 3600 ? 26 : 30, Col.White.A((tm.Running ? 1 : 0.55f) * t), FontWeight.SemiBold);
         // idle, the ring offers the last length again: click it to start
         if (!tm.Running)
         {
