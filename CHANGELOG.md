@@ -25,6 +25,13 @@ GitHub release notes.
   report closed by mistake and reopened soon after doesn't reach you.
 - Sending feedback ends with a thank-you and a small burst of confetti from
   the Send button.
+- A System tab on the island: processor, graphics card, memory and disk use,
+  each with its last minute, and the apps using the most processor or
+  memory. Click a tile for its last hour and details (each core, each graphics
+  card's video and memory use, each disk's reads and writes and free space).
+  A line at the top points out what needs a look, such as a drive nearly full
+  or one app taking most of the processor. Hover an app to end it; it asks
+  once more first, and Windows' own processes can't be ended from here.
 
 ### Changed
 

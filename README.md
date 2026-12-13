@@ -282,6 +282,11 @@ Click the island and scroll sideways through the tabs:
 * **Weather** from Home Assistant or [Open-Meteo](https://open-meteo.com/):
   the next hours or days, with highs, lows and rain. Click an hour or a day
   for its details
+* **System**: how busy the processor, graphics card, memory and disks are,
+  each with its last minute, and the apps using the most. Click a tile for
+  the last hour and the details behind it. When something needs a look (a
+  drive nearly full, one app taking half the processor), a line says so at
+  the top. Hover an app to end it; it asks once more before it does
 * **Notes** and to-dos
 * **Shelf**: drop files, text, links or images on the island to park them,
   then drag them back out anywhere. Each item shows how long it has been
@@ -305,7 +310,7 @@ waits for Home Assistant, and Weather waits for a city or Home Assistant.
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/media-dark.png"><img src="assets/readme/media-light.png" alt="Now Playing with a video playing in the browser" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/home-dark.png"><img src="assets/readme/home-light.png" alt="Home Assistant tiles" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/notes-dark.png"><img src="assets/readme/notes-light.png" alt="Notes and to-dos" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/timer-dark.png"><img src="assets/readme/timer-light.png" alt="A timer counting down" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/clipboard-dark.png"><img src="assets/readme/clipboard-light.png" alt="Clipboard history" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/devices-dark.png"><img src="assets/readme/devices-light.png" alt="Devices: AirPods battery per bud and case, and what's paired" width="420"></picture> |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/weather-dark.png"><img src="assets/readme/weather-light.png" alt="Weather" width="420"></picture> | |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/weather-dark.png"><img src="assets/readme/weather-light.png" alt="Weather" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/system-dark.png"><img src="assets/readme/system-light.png" alt="The System tab: processor, graphics, memory and disk tiles over the busiest apps" width="420"></picture> |
 
 ### Downloads and conversion
 
@@ -379,7 +384,9 @@ rights.
 
 It draws frames only while something moves, paced to your display, on the
 power-saving GPU. The drifting glow and the waveform are what keep it drawing;
-both can be turned off in Settings. A second, smaller process (about 23 MB)
+both can be turned off in Settings. The System tab reads the computer's
+counters every 5 seconds, so its last hour is ready when you open it, and
+every second while it's open; hidden, it reads nothing. A second, smaller process (about 23 MB)
 watches over it, so Windows' own notification banners come
 back if Isola ever stops (more on that [below](#what-it-changes-in-windows)).
 

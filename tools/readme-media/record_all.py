@@ -35,6 +35,7 @@ JOBS = [
     ("home", "expand:home", 6, 0, 5, True, [], ""),
     ("media", "expand:media", 7, 0, 5, True, [], "video"),
     ("weather", "expand:weather", 6, 0, 5, True, [], ""),
+    ("system", "expand:system", 6, 0, 5, True, [], ""),
     ("notes", "expand:notes", 6, 0, 5, True, [], ""),
     ("clipboard", "expand:clipboard", 6, 0, 5, True, [], ""),
     ("devices", "expand:devices", 6, 0, 5, True, [], ""),
@@ -67,6 +68,7 @@ def main(only):
                 env["ISOLA_SHOWCASE_DEVICES"] = "1"   # made-up Bluetooth devices (the sample config turns Bluetooth on)
                 # every take has a song (or the video) on, so Now Playing is among the tabs
                 env["ISOLA_SHOWCASE_MEDIA"] = str(sample_data.WORK / "media" / {"video": "tracks-video.json", "music": "tracks-music.json"}.get(needs, "tracks.json"))
+                env["ISOLA_SHOWCASE_PERF"] = "1"   # a made-up laptop in the System tab, never this one's apps
                 if name == "strip":
                     env["ISOLA_SHOWCASE_FPS"] = "141"
                 if needs == "tools":

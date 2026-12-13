@@ -271,7 +271,7 @@ public static unsafe partial class PerfExtras
 
     internal static readonly HashSet<string> NeverEnd = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Isola.exe", "Idle", "System", "Registry", "Memory Compression", "Secure System", "smss.exe", "csrss.exe", "wininit.exe",
+        "Isola.exe", "explorer.exe", "Idle", "System", "Registry", "Memory Compression", "Secure System", "smss.exe", "csrss.exe", "wininit.exe",
         "winlogon.exe", "services.exe", "lsass.exe", "svchost.exe", "dwm.exe", "fontdrvhost.exe", "LsaIso.exe", "MsMpEng.exe",
         "sihost.exe", "ctfmon.exe", "audiodg.exe", "spoolsv.exe", "WUDFHost.exe", "conhost.exe",
     };

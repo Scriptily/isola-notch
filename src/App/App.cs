@@ -208,8 +208,13 @@ public sealed unsafe partial class App
         svc.Timer.Load();
 
         // the game strip: the counters read on a worker, once a second, only while needed
-        svc.Perf = new PerfService(new RealPerf(), background: true) { FramesNow = () => games.Front != 0 ? FrameCounter.Rate(games.Front) : double.NaN };
+        // the README's pictures: a made-up laptop, with a minute of history already, never this one's apps or hardware
+        bool showcasePerf = Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_PERF") == "1";
+        IPerfSource perfSource = showcasePerf ? new ShowcasePerf() : new RealPerf();
+        svc.Perf = new PerfService(perfSource, background: true) { FramesNow = () => games.Front != 0 ? FrameCounter.Rate(games.Front) : double.NaN };
+        if (showcasePerf) { perfSource.WantApps = true; for (int i = 0; i < PerfService.HistoryLength; i++) svc.Perf.Apply(perfSource.Read()); }
         svc.Perf.Sampled += () => { LookForGame(); if (island.StripOn) host.RequestFrame(); };
+        svc.Perf.Want("history", SystemHistory(cfg));
         island.ShowcaseStrip = () =>
         {
             stripByKey = true;
@@ -956,8 +961,9 @@ public sealed unsafe partial class App
         UpdateCaptureExclusion();
         svc.Perf.Counting = FrameCounter.Running && game != 0;
         bool sample = cfg.GameStrip && (on || games.Watching || games.Known.Count > 0) || on;
-        if (sample && !svc.Perf.Running) svc.Perf.Start();
-        else if (!sample && svc.Perf.Running) svc.Perf.Stop();
+        // said every time rather than only when nothing samples: the System tab or the hour's history running the
+        // counters kept the strip from ever asking, and closing the tab then stopped them under a game
+        svc.Perf.Want("strip", sample ? PerfLevel.Full : PerfLevel.Off);
         UpdateRawInput();
     }
 
@@ -1525,6 +1531,12 @@ public sealed unsafe partial class App
     /// trace for every frame asked for, mid-drag.</summary>
     internal static bool AtRestForPerf(Mode m, double now, double previewAt) => m is Mode.Rest or Mode.Hidden && now - previewAt > 1;
 
+    /// <summary>
+    /// The System tab's last hour: a light reading every few seconds while the tab is on the island, so the hour is
+    /// there when it's opened. Hidden, nothing runs for it.
+    /// </summary>
+    internal static PerfLevel SystemHistory(Config c) => c.HiddenTabs.Contains("system") ? PerfLevel.Off : PerfLevel.Light;
+
     public void ApplySettings(Config c)
     {
         HideFromLog(c);
@@ -1537,6 +1549,7 @@ public sealed unsafe partial class App
         if (cfg.DeviceUseNotices) { if (!privacyOn) { sensors.Start(svc.Audio.Wrappers); privacy.Start(); } } else { privacy.Stop(); sensors.Dispose(); }
         if (cfg.AppCalls) svc.Calls?.Start(); else svc.Calls?.Stop();
         LookForGame();
+        svc.Perf?.Want("history", SystemHistory(cfg));
         privacyOn = cfg.DeviceUseNotices;
         if (cfg.ShowOn != showWas) displays.Refresh("screen setting"); else host.Place(displays.Laptop, cfg.Scale);
         svc.Clipboard.Max = cfg.ClipboardHistory;

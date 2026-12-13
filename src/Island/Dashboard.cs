@@ -23,6 +23,7 @@ public sealed partial class DashboardPage : Page
     {
         new("media", 292), new("sound", 330), new("home", 330),
         new("weather", 312),   // the hours/days row needs its own 32
+        new("system", 384),
         new("notes", 320), new("shelf", 336), new("clipboard", 320), new("timer", 270), new("devices", 400), new("recent", 360),
     }.ToDictionary(t => t.Id);
     string visiting;   // a hidden tab opened by name (a note added from search, files dropped): shown until the island closes
@@ -377,6 +378,7 @@ public sealed partial class DashboardPage : Page
             case "sound": Sound(c, ux, p, t); break;
             case "home": Home(c, ux, p, t); break;
             case "weather": Weather(c, ux, p, t); break;
+            case "system": SystemTab(c, ux, p, t); break;
             case "notes": Notes(c, ux, p, t); break;
             case "shelf": Shelf(c, ux, p, t); break;
             case "clipboard": Clipboard(c, ux, p, t); break;
