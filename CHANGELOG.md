@@ -23,8 +23,8 @@ GitHub release notes.
   changes, the island tells you, at launch or while Isola runs. A change has
   to stand for ten minutes first and you only hear how it ended up, so a
   report closed by mistake and reopened soon after doesn't reach you.
-- Sending feedback ends with a thank-you, by your first name when your
-  Windows account has one, and a small burst of confetti from the button.
+- Sending feedback ends with a thank-you and a small burst of confetti from
+  the Send button.
 
 ### Changed
 

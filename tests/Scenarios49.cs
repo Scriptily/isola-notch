@@ -151,7 +151,7 @@ public static partial class Scenarios
 
 public static partial class Scenarios
 {
-    [Scenario("Settings -> Feedback: sending says thank you (by name when there is one) with a burst of confetti that's over in 0.7 s, and the list below shows each report's status and the developer's reply, marking what changed")]
+    [Scenario("Settings -> Feedback: sending says thank you with a burst of confetti that's over in 0.7 s, and the list below shows each report's status and the developer's reply, marking what changed")]
     public static void FeedbackPageHistory()
     {
         var (fb, relay, clock, advance, file) = NewFeedback();
@@ -191,12 +191,6 @@ public static partial class Scenarios
             rig.W.UxForTest.Find("fb:all").Click();
             rig.Frames(2);
             False(rig.Has("fb:all"), "all shown");
-
-            Eq("Alex", Feedback.FirstNameOf("Alex Morgan"), "a first name");
-            Eq("Alex", Feedback.FirstNameOf("Morgan, Alex"), "family name first");
-            Eq("Zoë", Feedback.FirstNameOf("Zoë"), "a name alone, with its accent");
-            Eq("Mary-Jane", Feedback.FirstNameOf(" Mary-Jane Watts "), "hyphenated");
-            True(Feedback.FirstNameOf("alex.morgan@contoso.com") == null && Feedback.FirstNameOf("user4417") == null && Feedback.FirstNameOf("") == null && Feedback.FirstNameOf(null) == null, "no name from an address, a handle or nothing");
         }
         finally { File.Delete(file); }
     }

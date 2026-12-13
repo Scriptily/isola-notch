@@ -329,43 +329,6 @@ public sealed partial class Feedback
         }
     }
 
-    // ---- the thank-you --------------------------------------------------------------
-
-    /// <summary>
-    /// The first name on this Windows account ("Alex" from "Alex Morgan"), for the thank-you after sending. It's said
-    /// on this computer only and never sent anywhere. Null when the account has no name that reads as one.
-    /// </summary>
-    public static string FirstName() => FirstNameOf(DisplayName());
-
-    /// <summary>The account's display name as Windows has it; null if it has none.</summary>
-    internal static string DisplayName()
-    {
-        try
-        {
-            uint n = 256;
-            var buf = new char[n];
-            if (!GetUserNameEx(3 /* NameDisplay */, ref buf[0], ref n)) return null;
-            return new string(buf, 0, (int)Math.Min(n, (uint)buf.Length));
-        }
-        catch { return null; }
-    }
-
-    // no unsafe code: every app built from the template gets this file, and not every one allows it
-    [System.Runtime.InteropServices.LibraryImport("secur32.dll", EntryPoint = "GetUserNameExW", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf16)]
-    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    private static partial bool GetUserNameEx(int format, ref char name, ref uint size);
-
-    /// <summary>A display name's first name; null for an address, a handle with digits, or anything else that isn't one.</summary>
-    internal static string FirstNameOf(string display)
-    {
-        string s = (display ?? "").Trim();
-        // "Morgan, Alex": some work accounts put the family name first
-        if (s.IndexOf(',') is int comma and > 0) s = s[(comma + 1)..].Trim();
-        string first = s.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-        if (first == null || first.Length is < 2 or > 20 || !char.IsLetter(first[0]) || !first.All(c => char.IsLetter(c) || c is '-' or '\'' or '\u2019')) return null;
-        return first;
-    }
-
     // ---- what became of them: the list in Settings, and telling the person when it changes ----
 
     /// <summary>One of this computer's reports as the hub has it now.</summary>

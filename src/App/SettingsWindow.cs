@@ -1872,7 +1872,6 @@ public sealed unsafe partial class SettingsWindow
     string fbError;
     double fbSentAt = -10, fbCopiedAt = -10, fbSpinAt = -10, fbHistAt = -1000;
     long fbSentReport;
-    string fbThanksName;
     float fbBurstX, fbBurstY;
     bool fbHistAll;
     /// <summary>Reports whose status changed since the person last heard: marked on this visit to the page.</summary>
@@ -1970,14 +1969,14 @@ public sealed unsafe partial class SettingsWindow
     /// <summary>When the button turned to Sent: the spinner keeps a short minimum, and the celebration waits for the check.</summary>
     double SentShownAt => Math.Max(fbSentAt, fbSpinAt + MinSpin);
 
-    /// <summary>The thank-you after sending: by name when the account has one, the report's number, and that its status will come back here.</summary>
+    /// <summary>The thank-you after sending: the report's number, and that its status will come back here.</summary>
     void FeedbackThanks(Box b)
     {
         float t = (float)Math.Clamp((Ui.Clock.Now - SentShownAt) / 0.45, 0, 1);
         if (t < 1) dirty = true;
         // each line follows the one before (and the second rises a little as it comes)
         float l1 = (float)Ease.OutCubic(Math.Clamp(t / 0.7f, 0, 1)), l2 = (float)Ease.OutCubic(Math.Clamp((t - 0.18f) / 0.7f, 0, 1));
-        string title = fbThanksName is { } n ? $"Thank you, {n}!" : "Thank you!";
+        const string title = "Thank you!";
         string line = fbSentReport > 0 ? $"Report #{fbSentReport} is with the developer. Its status shows up below when it changes." : "It's with the developer now.";
         canvas.Blurred(4 * (1 - l1), () => canvas.Text(title, new Box(b.X, b.Y + 4 + 4 * (1 - l1), b.W, 18), 13.5f, Col.White.A(0.95f), FontWeight.SemiBold), l1);
         canvas.Blurred(4 * (1 - l2), () => canvas.Text(line, new Box(b.X, b.Y + 23 + 4 * (1 - l2), b.W, 17), 12, Col.White.A(0.6f), FontWeight.Medium), l2);
@@ -2164,7 +2163,6 @@ public sealed unsafe partial class SettingsWindow
             if (res.Ok)
             {
                 fbSentAt = Ui.Clock.Now; fbSentReport = res.Report; fields["fbsub"].Set(""); fields["fbtext"].Set(""); fbLogs = false;
-                fbThanksName ??= Feedback.FirstName();
                 fbHistAt = -1000;   // the list reads it back, so the new one is there with its status
             }
             else fbError = res.Error;
