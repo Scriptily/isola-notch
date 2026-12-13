@@ -21,7 +21,15 @@ anywhere:
 - Your clipboard history (Win+V), if the Clipboard tab is on, and the clips
   you pin there
 - Bluetooth devices and battery levels, including AirPods
-- The files you drop on the shelf, your notes, your timer and stopwatch
+- The files you drop on the shelf, your notes and reminders, your timer and
+  stopwatch, and the apps you pin to the launcher
+- The names and sizes of files your browser is downloading to your Downloads
+  folder, while it downloads (Settings -> Live Activities -> Browser
+  downloads). Finished ones join the download history; nothing is read from
+  the browser itself
+- Wi-Fi, Bluetooth, Windows' Focus, the power mode and the built-in screen's
+  brightness, for the Controls tab, read from Windows and switched only when
+  you press them
 - The screen, only when you start a capture (a screenshot, a recording,
   copying text or picking a color). Screenshots and recordings go to your
   clipboard and Isola's `Captures` folder, and a recording is made by

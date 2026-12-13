@@ -73,6 +73,7 @@
   "DuckMedia": true,
   "HoldWhileFocused": false,
   "Downloads": true,
+  "BrowserDownloads": true,
   "DownloadTo": "downloads",
   "DownloadFolder": "",
   "DownloadQuality": "1080",

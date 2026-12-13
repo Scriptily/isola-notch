@@ -85,6 +85,11 @@ GitHub release notes.
 - Pin up to six apps to the launcher (Tab on an app, then Pin to the
   launcher). They wait under the search bar before you type, and Ctrl+1 to
   Ctrl+6 opens them.
+- Browser downloads in the island. A file Chrome, Edge or Firefox is
+  downloading to your Downloads folder shows in the pill with its speed, then
+  the usual Downloaded notice with Open. Canceled downloads leave quietly, and a
+  paused one steps out until it picks up again. Settings -> Live Activities ->
+  Browser downloads.
 
 ### Changed
 

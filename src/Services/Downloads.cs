@@ -26,6 +26,8 @@ public sealed class DownloadJob
     public double Progress { get; set; }
     public double Speed { get; set; }        // bytes a second, while downloading
     public double Eta { get; set; } = -1;    // seconds, or -1
+    /// <summary>A browser's download: how much has come so far (its whole size isn't known).</summary>
+    [JsonIgnore] public long Bytes { get; set; }
     /// <summary>The picked video's height (1080), once yt-dlp has chosen; 0 before, or for sound alone.</summary>
     public int Height { get; set; }
     public string Output { get; set; } = "";
@@ -83,13 +85,13 @@ public sealed class Downloads
         catch (Exception ex) { Log.W("downloads", "history unreadable: " + ex.Message); }
         // anything that was running when Isola last closed didn't finish
         foreach (var j in Jobs.Where(j => j.Active)) { j.State = "failed"; j.Error = "Isola closed before it finished"; j.Finished ??= DateTime.Now; }
-        tools.InUse = () => Jobs.Any(j => j.State is "running");
+        tools.InUse = () => Jobs.Any(j => j.State is "running" && j.Kind != "browser");
     }
 
     public int ActiveCount { get { lock (gate) return Jobs.Count(j => j.Active); } }
     public DownloadJob Current { get { lock (gate) return Jobs.FirstOrDefault(j => j.State == "running") ?? Jobs.FirstOrDefault(j => j.Active); } }
     /// <summary>The overall progress of everything running, 0..1.</summary>
-    public double Overall { get { lock (gate) { var a = Jobs.Where(j => j.Active).ToList(); return a.Count == 0 ? 1 : a.Average(j => j.Progress); } } }
+    public double Overall { get { lock (gate) { var a = Jobs.Where(j => j.Active && j.Kind != "browser").ToList(); return a.Count == 0 ? 1 : a.Average(j => j.Progress); } } }
 
     // ---- asking ---------------------------------------------------------------------------------------
 
@@ -156,12 +158,15 @@ public sealed class Downloads
 
     // ---- running ------------------------------------------------------------------------------------
 
+    // a browser's downloads aren't the tools': they don't take a slot
+    internal int FreeSlots => MaxRunning - Jobs.Count(j => j.State is "starting" or "running" && j.Kind != "browser");
+
     void Pump()
     {
         List<DownloadJob> start;
         lock (gate)
         {
-            int free = MaxRunning - Jobs.Count(j => j.State is "starting" or "running");
+            int free = FreeSlots;
             start = Jobs.Where(j => j.State == "queued").Reverse().Take(Math.Max(0, free)).ToList();
             foreach (var j in start) { j.State = "starting"; j.Stage = "Starting"; }
         }
@@ -477,6 +482,37 @@ public sealed class Downloads
     void CleanTemp()
     {
         try { foreach (var f in Directory.EnumerateFiles(TempDir)) if (DateTime.Now - File.GetLastWriteTime(f) > TimeSpan.FromSeconds(2)) File.Delete(f); } catch { }
+    }
+
+    // ---- a browser's downloads (BrowserDownloads), shown alongside -----------------------------------
+
+    public DownloadJob AddBrowser(string partial, string title)
+    {
+        var j = new DownloadJob { Kind = "browser", Source = partial, Title = title, State = "running", Stage = "Downloading", Format = "" };
+        lock (gate) Jobs.Insert(0, j);
+        Ui.Post(() => Changed?.Invoke());
+        return j;
+    }
+
+    public void UpdateBrowser(DownloadJob j, string title, long bytes, double speed)
+    {
+        j.Title = title; j.Speed = speed; j.Bytes = bytes;
+        j.Stage = bytes > 0 ? Isola.Island.DashboardPage.Size(bytes) + " so far" : "Downloading";
+        Changed0();
+    }
+
+    public void FinishBrowser(DownloadJob j, string file)
+    {
+        lock (gate) { j.State = "done"; j.Stage = "Done"; j.Progress = 1; j.Output = file; j.Title = Path.GetFileName(file); j.Finished = DateTime.Now; while (Jobs.Count > MaxHistory) { int last = Jobs.FindLastIndex(x => !x.Active); if (last < 0) break; Jobs.RemoveAt(last); } }
+        Save();
+        Ui.Post(() => { Changed?.Invoke(); Finished?.Invoke(j); });
+    }
+
+    /// <summary>Canceled, stalled, or the setting turned off: off the list, with no notice and no history.</summary>
+    public void DropBrowser(DownloadJob j)
+    {
+        lock (gate) Jobs.Remove(j);
+        Ui.Post(() => Changed?.Invoke());
     }
 
     long lastChanged;

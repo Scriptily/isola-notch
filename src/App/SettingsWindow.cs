@@ -1217,6 +1217,9 @@ public sealed unsafe partial class SettingsWindow
             using (When("magic", work.AirPods))
                 Toggle(L, "magic", "Read live AirPods data from MagicPods", "Off, Isola reads the AirPods' own Bluetooth broadcasts", work.UseMagicPods, v => work.UseMagicPods = v);
         Toggle(L, "disp", "Display alerts", "When a screen connects or disconnects", work.DisplayAlerts, v => work.DisplayAlerts = v);
+        L.Header("Downloads");
+        Toggle(L, "browserdl", "Browser downloads", "Chrome, Edge and Firefox downloading to your Downloads folder: the file and its speed, then Open when it's done",
+            work.BrowserDownloads, v => work.BrowserDownloads = v);
         L.Header("System");
         Toggle(L, "bat", "Battery alerts", "Charger connected, unplugged, low and full", work.BatteryAlerts, v => work.BatteryAlerts = v);
         using (When("low", work.BatteryAlerts))

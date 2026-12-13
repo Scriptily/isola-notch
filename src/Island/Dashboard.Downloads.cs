@@ -153,7 +153,8 @@ public sealed partial class DashboardPage
 
         float right = row.Right - 10;
         // the action at the right end: cancel while it runs, then open, or try again
-        if (j.Active) { ux.IconButton(id + ":cancel", right - 13, cy, 26, Glyph.Close, () => isl.Svc.Downloads.Cancel(j), null, 10); right -= 32; }
+        // a browser's own download is canceled in the browser
+        if (j.Active && j.Kind != "browser") { ux.IconButton(id + ":cancel", right - 13, cy, 26, Glyph.Close, () => isl.Svc.Downloads.Cancel(j), null, 10); right -= 32; }
         else if (j.State == "done" && File.Exists(j.Output))
         {
             ux.IconButton(id + ":folder", right - 13, cy, 26, Glyph.Folder, () => Services.Shell.RevealInExplorer(j.Output), null, 11);

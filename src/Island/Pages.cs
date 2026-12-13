@@ -727,7 +727,7 @@ public sealed class CompactPage : Page
         if (isl.Cfg.AppCalls && s.Calls?.Current != null) l.Add("call");
         if (TimerOn(s)) l.Add("timer");
         if (s.Updates?.Phase != null) l.Add("update");
-        if (isl.Cfg.Downloads && s.Downloads?.ActiveCount > 0) l.Add("download");
+        if ((isl.Cfg.Downloads || isl.Cfg.BrowserDownloads) && s.Downloads?.ActiveCount > 0) l.Add("download");
         if (isl.Cfg.Downloads && s.Tools?.Fetching != null) l.Add("tools");
         return l;
     }
@@ -861,6 +861,8 @@ public sealed class CompactPage : Page
     {
         string s;
         if (j == null) s = "Starting";
+        // a browser's: its name and how fast (its whole size isn't known, so there's no percentage)
+        else if (j.Kind == "browser") s = speed >= 1000 ? $"{j.Title} · {DashboardPage.Size((long)speed)}/s" : j.Title;
         else if (j.State != "running" || j.Progress <= 0.001 || !j.Stage.StartsWith("Downloading", StringComparison.Ordinal)) s = j.Stage;
         else
         {

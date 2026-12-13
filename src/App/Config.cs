@@ -109,6 +109,7 @@ public sealed class Config
     public bool HoldWhileFocused { get; set; } = false;        // notices wait while media plays or something is fullscreen, then one summary
     /// <summary>Downloading and converting (yt-dlp and FFmpeg, fetched and kept up to date by Isola).</summary>
     public bool Downloads { get; set; } = true;
+    public bool BrowserDownloads { get; set; } = true;   // a browser's downloads in the island, from the Downloads folder
     /// <summary>Where finished files go: downloads (the Downloads folder), shelf, or folder (DownloadFolder).</summary>
     public string DownloadTo { get; set; } = "downloads";
     public string DownloadFolder { get; set; } = "";

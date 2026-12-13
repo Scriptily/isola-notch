@@ -375,6 +375,8 @@ public sealed unsafe partial class App
             ? Alerts.DownloadDone(job, () => Win32.ShellExecute(job.Output), () => Services.Shell.RevealInExplorer(job.Output))
             : Alerts.DownloadFailed(job, () => { try { svc.Downloads.Retry(job); } catch (Exception ex) { Log.W("downloads", ex.Message); } }));
         svc.Tools.Start();
+        browserDownloads = new BrowserDownloads(svc.Downloads, KnownFolders.Downloads, () => cfg.BrowserDownloads);
+        if (!Showcasing) browserDownloads.Start();
         // "is available, downloading" only for a download that's taking a while: a quick one finished and restarted
         // Isola within seconds, so it and "Updated to" after the restart read as the same notice twice
         svc.Updates.Found += v => Ui.After(Alerts.AnnounceUpdateAfter, () => { if (Alerts.AnnounceFound(svc.Updates.Phase, svc.Updates.Incoming, v, CompactPage.Pick(island))) island.Alert(Alerts.UpdateFound(Updater.Short(v))); });
@@ -1722,6 +1724,8 @@ public sealed unsafe partial class App
     /// behind every borderless game and stayed there.
     /// </summary>
     internal static bool KeepStripOver(Config c, bool stripOn) => stripOn;
+
+    BrowserDownloads browserDownloads;
 
     void SaveConfig()
     {

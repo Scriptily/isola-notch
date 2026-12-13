@@ -642,3 +642,101 @@ public static partial class Scenarios
         finally { SearchPage.Launch = was; }
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("a browser's downloads: Chrome's \"Unconfirmed\" file named, growing with its speed in the pill, finished into the history with the Downloaded notice; Firefox's .part; canceled, stalled and old leftover files stay out; the setting off clears them")]
+    public static void BrowserDownloadsSeen()
+    {
+        string home = Path.Combine(Path.GetTempPath(), "isola-bdl-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Combine(home, "Downloads");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var (isl, _, clock) = NewIsland();
+            var cfg = isl.Cfg;
+            var dl = new Downloads(Path.Combine(home, "downloads.json"), new DownloadTools(Path.Combine(home, "tools"), clock)) { Cfg = () => cfg };
+            isl.Svc.Downloads = dl;
+            var done = new List<DownloadJob>(); dl.Finished += done.Add;
+            void Grow(string name, int kb) { using var f = new FileStream(Path.Combine(folder, name), FileMode.Append); f.Write(new byte[kb * 1024]); }
+            File.WriteAllBytes(Path.Combine(folder, "old.crdownload"), new byte[5000]);   // left behind long ago
+            var bd = new BrowserDownloads(dl, folder, () => cfg.BrowserDownloads);
+            bd.Start();
+            void Tick(double s) { clock.Advance(s, isl); bd.Scan(); clock.Advance(0.05, isl); }
+
+            Tick(1);
+            Eq(0, dl.ActiveCount, "an old leftover isn't a download");
+            Grow("Unconfirmed 482913.crdownload", 200);
+            Tick(1);
+            Eq(1, dl.ActiveCount, "a new one is");
+            Eq("Download", dl.Current.Title, "not named yet");
+            string firstId = dl.Current.Id;
+            // Chrome names it once it's confirmed
+            File.Move(Path.Combine(folder, "Unconfirmed 482913.crdownload"), Path.Combine(folder, "Setup 2.4.exe.crdownload"));
+            Grow("Setup 2.4.exe.crdownload", 1000);
+            Tick(1);
+            Eq(1, dl.ActiveCount, "the same download under its name");
+            Eq("Setup 2.4.exe", dl.Current.Title, "named");
+            Eq(firstId, dl.Current.Id, "still the one it was, not a new one in its place");
+            Grow("Setup 2.4.exe.crdownload", 2000);
+            Tick(1);
+            True(dl.Current.Speed > 1_000_000, $"its speed ({dl.Current.Speed:0} B/s)");
+            Eq("download", CompactPage.Pick(isl), "in the pill");
+            Grow("second.msi.crdownload", 50); Grow("third.zip.crdownload", 50);
+            Tick(1);
+            Eq(3, dl.ActiveCount, "three at once");
+            Eq(Downloads.MaxRunning, dl.FreeSlots, "none of them takes a slot from Isola's own downloads");
+            File.Delete(Path.Combine(folder, "second.msi.crdownload")); File.Delete(Path.Combine(folder, "third.zip.crdownload"));
+            Grow("Setup 2.4.exe.crdownload", 1000);
+            Tick(1);
+            True(CompactPage.DownloadLabel(dl.Current, 1, dl.Current.Speed).StartsWith("Setup 2.4.exe · "), "the pill names it and its speed: " + CompactPage.DownloadLabel(dl.Current, 1, dl.Current.Speed));
+            True(dl.Current.Stage.EndsWith("so far"), "the panel says how much so far: " + dl.Current.Stage);
+            // done: renamed to the file
+            File.Move(Path.Combine(folder, "Setup 2.4.exe.crdownload"), Path.Combine(folder, "Setup 2.4.exe"));
+            Tick(1);
+            Eq(0, dl.ActiveCount, "finished");
+            Eq(1, done.Count, "the Downloaded notice");
+            Eq(Path.Combine(folder, "Setup 2.4.exe"), done[0].Output, "with its file to open");
+            True(dl.Jobs.Any(j => j.State == "done" && j.Kind == "browser"), "kept in the history");
+
+            // Firefox: name.part next to the file it becomes
+            File.WriteAllBytes(Path.Combine(folder, "photos.zip"), Array.Empty<byte>());
+            Grow("photos.zip.part", 300);
+            Tick(1);
+            Eq("photos.zip", dl.Current?.Title, "Firefox's");
+            File.Delete(Path.Combine(folder, "photos.zip.part"));
+            File.WriteAllBytes(Path.Combine(folder, "photos.zip"), new byte[4096]);
+            Tick(1);
+            Eq(2, done.Count, "finished too");
+
+            // canceled: the partial file goes, no file comes
+            Grow("movie.mkv.crdownload", 100);
+            Tick(1);
+            Eq(1, dl.ActiveCount, "downloading");
+            File.Delete(Path.Combine(folder, "movie.mkv.crdownload"));
+            Tick(1);
+            Eq(0, dl.ActiveCount, "canceled: gone");
+            Eq(2, done.Count, "without a notice");
+            False(dl.Jobs.Any(j => j.Title == "movie.mkv"), "or a place in the history");
+
+            // stalled (paused): out of the pill after a while, back when it grows
+            Grow("big.iso.crdownload", 100);
+            Tick(1);
+            for (int k = 0; k < 22; k++) Tick(1);
+            Eq(0, dl.ActiveCount, "stalled: out of the pill");
+            Grow("big.iso.crdownload", 100);
+            Tick(1);
+            Eq(1, dl.ActiveCount, "resumed: back");
+
+            // the setting off: nothing shown
+            cfg.BrowserDownloads = false;
+            Tick(1);
+            Eq(0, dl.ActiveCount, "off: cleared");
+            Grow("big.iso.crdownload", 100);
+            Tick(1);
+            Eq(0, dl.ActiveCount, "and nothing new");
+            bd.Dispose();
+        }
+        finally { try { Directory.Delete(home, true); } catch { } }
+    }
+}
