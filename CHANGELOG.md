@@ -58,6 +58,11 @@ GitHub release notes.
   `--seconds`. It's off by default (Settings -> Notifications -> Scripts). It
   goes through a named pipe that only your Windows account can open, so other
   users and other computers can't reach it.
+- Scroll over the resting or hover island to change the volume, 2% a notch
+  like the volume keys (Settings -> Notifications -> System). The wheel also
+  moves the volume sliders in the Sound tab and Spotify's, and dims a Home
+  Assistant light 5% a notch. A scroll that starts on a list keeps scrolling
+  it, so passing over a slider or a light doesn't change it.
 
 ### Changed
 
@@ -84,6 +89,8 @@ GitHub release notes.
   placeholder filling in a moment later.
 
 ### Fixed
+- Dragging a Home Assistant light's brightness on its tile showed it at full
+  brightness until the light reported back.
 
 - The Fahrenheit setting works with Home Assistant weather. Isola showed the weather in whatever unit Home Assistant sent, so the setting only changed Open-Meteo. Every source is now shown in °F, mph and inches (or °C, km/h and mm), and changing the setting updates the Weather tab at once rather than at the next refresh.
 - Turning Weather off left its last temperature on the island's clock.

@@ -48,6 +48,7 @@
   "LowBatteryPercent": 20,
   "PerfAlerts": false,
   "VolumeHud": true,
+  "ScrollVolume": true,
   "CapsLockHud": true,
   "KeyboardLayoutHud": true,
   "Notifications": false,

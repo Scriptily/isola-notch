@@ -593,7 +593,7 @@ public sealed partial class DashboardPage : Page
         c.Icon(Glyph.Volume3, x1 - 48, row.CY, 13, Col.White.A(0.6f * t));
         c.Text($"{v}%", new Box(x1 - 34, row.Y, 34, row.H), 11, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
         var track = new Box(x0 + 26, row.CY - 6, x1 - 68 - (x0 + 26), 12);
-        ux.Slider("spvol", track, v / 100f, (f, fin) => sp.SetVolume((int)Math.Round(f * 100), fin), Col.White.A((sp.SupportsVolume ? 0.9f : 0.4f) * t), 4.5f);
+        ux.Slider("spvol", track, v / 100f, (f, fin) => sp.SetVolume((int)Math.Round(f * 100), fin), Col.White.A((sp.SupportsVolume ? 0.9f : 0.4f) * t), 4.5f, wheelStep: sp.SupportsVolume ? 0.05f : 0);
         // under the slider: whose volume this is when it's another device, or that
         // Spotify's six-month sign-in is nearly up (it can't be renewed silently)
         var ub = new Box(track.X, row.Bottom - 12, track.W, 12);
@@ -634,7 +634,7 @@ public sealed partial class DashboardPage : Page
             c.Circle(row.X + 9, row.CY, 6.5f, (d.Default ? Paint.Accent(isl) : Col.White.A(0.15f)).A(t));
             if (d.Default) c.Circle(row.X + 9, row.CY, 2.6f, Col.White.A(t));
             c.Text(d.Name, new Box(row.X + 24, row.Y, 180, row.H), 12.5f, Col.White.A((d.Default ? 0.95f : 0.7f) * t), d.Default ? FontWeight.SemiBold : FontWeight.Medium);
-            ux.Slider("outvol:" + d.Id, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), d.Muted ? 0 : d.Volume, (v, fin) => au.SetDeviceVolume(dd, v), Col.White.A(0.9f * t), 4);
+            ux.Slider("outvol:" + d.Id, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), d.Muted ? 0 : d.Volume, (v, fin) => au.SetDeviceVolume(dd, v), Col.White.A(0.9f * t), 4, wheelStep: 0.02f);
             c.Text($"{Math.Round(d.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
             ux.IconButton("outmute:" + d.Id, row.Right - 20, row.CY, 30, d.Muted ? Glyph.Mute : Glyph.Volume3, () => au.ToggleDeviceMute(dd), d.Muted ? Col.Hex(0xff453a) : null, 13);
             y += 42;
@@ -652,7 +652,7 @@ public sealed partial class DashboardPage : Page
             else c.Icon(Glyph.App, row.X + 12, row.CY, 16, Col.White.A(0.6f * t));
             c.Text(app.Name, new Box(row.X + 32, row.Y, 175, row.H), 12.5f, Col.White.A((app.Active ? 0.92f : 0.6f) * t), FontWeight.Medium);
             if (app.Active) c.Circle(row.X + 210, row.CY, 2.5f, Col.Hex(0x34c759).A(t));
-            ux.Slider("appvol:" + app.Key, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), app.Muted ? 0 : app.Volume, (v, fin) => au.SetAppVolume(aa, v), (app.Muted ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 4);
+            ux.Slider("appvol:" + app.Key, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), app.Muted ? 0 : app.Volume, (v, fin) => au.SetAppVolume(aa, v), (app.Muted ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 4, wheelStep: 0.02f);
             c.Text($"{Math.Round(app.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
             ux.IconButton("appmute:" + app.Key, row.Right - 20, row.CY, 30, app.Muted ? Glyph.Mute : Glyph.Volume2, () => au.ToggleAppMute(aa), app.Muted ? Col.Hex(0xff453a) : null, 13);
             y += 40;
@@ -831,6 +831,8 @@ public sealed partial class DashboardPage : Page
     /// tile with dark text and the device's color in its icon disc. A light's
     /// brightness is a soft fill rising from the left that you drag to set.
     /// </summary>
+    /// <summary>A light's brightness from the wheel, sent once the notches stop.</summary>
+    long brightnessSend;
     void Tile(Canvas c, Ux ux, HomeAssistant ha, HaEntity e, Box b, float t, bool offline)
     {
         string id = "ha:" + e.Id;
@@ -876,6 +878,15 @@ public sealed partial class DashboardPage : Page
             {
                 double v = Math.Clamp((x - bb.X) / bb.W, 0.01, 1);
                 if (fin) ha.SetBrightness(e, v); else { e.State = "on"; e.Attr["brightness"] = (int)(v * 255); }
+            };
+            // the wheel dims it 5% a notch: shown at once, sent once the notches stop, not a request per notch
+            z.Wheel = (d, hz) =>
+            {
+                double cur = e.On ? e.Brightness : 0;
+                double v = Math.Clamp(cur + Math.Sign(d) * 0.05, 0.01, 1);
+                e.State = "on"; e.Attr["brightness"] = (int)Math.Round(v * 255);
+                Ui.Cancel(ref brightnessSend);
+                brightnessSend = Ui.After(0.35, () => ha.SetBrightness(e, v));
             };
 
         // icon disc

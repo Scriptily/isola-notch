@@ -1714,9 +1714,30 @@ public sealed partial class Island : ITouchTarget
     public void Wheel(float x, float y, float delta, bool horizontal)
     {
         MarkActive();
-        if (Ux.WheelAt(x, y, delta, horizontal)) return;
+        if (Ux.WheelAt(x, y, delta, horizontal, Clock.Now)) return;
         if (Mode == Mode.Expanded && horizontal) { P.Dashboard.Swipe(this, delta > 0 ? 1 : -1); return; }
+        if (!horizontal) ScrollVolume(delta);
     }
+
+    /// <summary>
+    /// The wheel over the resting or hover island turns Windows' volume, 2% a notch like the volume keys, with the
+    /// volume bar to show it; turning it up unmutes, as the keys do. A touchpad's small steps add up to a notch.
+    /// </summary>
+    void ScrollVolume(float delta)
+    {
+        if (!Cfg.ScrollVolume || Mode is not (Mode.Rest or Mode.Peek or Mode.Hud) || Svc?.Audio is not { } au) return;
+        if (Mode == Mode.Hud && CurrentHud.kind is not (HudKind.Volume or HudKind.Mute)) return;
+        wheelRest += delta;
+        int notches = (int)(wheelRest / 120);
+        if (notches == 0) return;
+        wheelRest -= notches * 120;
+        float v = Math.Clamp(MathF.Round((au.Volume + notches * 0.02f) * 50) / 50, 0, 1);
+        if (au.Muted && notches > 0) au.ToggleMute();
+        au.SetVolume(v);
+        Log.D("island", $"wheel volume {v:P0}");
+        if (Cfg.VolumeHud) Hud(au.Muted ? HudKind.Mute : HudKind.Volume, v);
+    }
+    float wheelRest;
 
     /// <summary>
     /// The island follows a press-and-drag 1:1 through a rubber band (harder to

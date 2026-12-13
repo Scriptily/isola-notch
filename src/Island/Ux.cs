@@ -353,12 +353,26 @@ public sealed class Ux
         z.RightClick(); return true;
     }
 
-    public bool WheelAt(float x, float y, float delta, bool horizontal)
+    /// <summary>
+    /// The wheel goes to the topmost zone under the pointer that takes it. Given <paramref name="now"/>, a scroll keeps
+    /// going to the zone it started on while the notches keep coming (as browsers do): scrolling a list past a volume
+    /// slider or a light goes on scrolling the list instead of changing them on the way.
+    /// </summary>
+    public bool WheelAt(float x, float y, float delta, bool horizontal, double now = double.NaN)
     {
-        for (int i = live.Count - 1; i >= 0; i--)
-            if (live[i].Wheel != null && (!horizontal || live[i].Horizontal) && live[i].Box.Contains(x, y)) { live[i].Wheel(delta, horizontal); RequestFrame(); return true; }
-        return false;
+        Zone z = null;
+        if (!double.IsNaN(now) && now - wheelAt < LatchSeconds && wheelZone != null)
+            z = live.FirstOrDefault(q => q.Id == wheelZone && q.Wheel != null && (!horizontal || q.Horizontal) && q.Box.Contains(x, y));
+        if (z == null)
+            for (int i = live.Count - 1; i >= 0; i--)
+                if (live[i].Wheel != null && (!horizontal || live[i].Horizontal) && live[i].Box.Contains(x, y)) { z = live[i]; break; }
+        wheelZone = z?.Id; wheelAt = now;
+        if (z == null) return false;
+        z.Wheel(delta, horizontal); RequestFrame(); return true;
     }
+    /// <summary>How long after its last notch a scroll still belongs to the zone it started on.</summary>
+    public const double LatchSeconds = 0.5;
+    string wheelZone; double wheelAt = double.NegativeInfinity;
 
     public void CancelPress() { Pressed = null; Dragging = null; }
 
@@ -487,10 +501,14 @@ public sealed class Ux
         (glyph ? 26 : 12) + C.Measure(text, fontSize, FontWeight.SemiBold).w + 14 + 2;
 
     /// <summary>Horizontal slider / progress scrubber. Calls onChange with 0..1 while dragging and once more with final=true.</summary>
-    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false)
+    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0)
     {
         var z = Add(id, track.Inset(0, -8), null, 6);
         z.Drag = (x, y, fin) => onChange(Math.Clamp((x - track.X) / track.W, 0, 1), fin);
+        // a level (volume) moves a step per wheel notch; a position (a song's) doesn't, a scroll would lose your place
+        // (notches faster than the frames add up: each starts from where the last one left it, not from this frame's value)
+        float cur = value;
+        if (wheelStep > 0) z.Wheel = (d, hz) => { cur = Math.Clamp(cur + Math.Sign(d) * wheelStep * Math.Max(1, Math.Abs(d) / 120f), 0, 1); onChange(cur, true); };
         float h = HoverT(id), d = Anim("drag:" + id, Dragging == id ? 1 : 0, SpringSpec.Snappy);
         float th = thickness * (1 + 0.6f * Math.Max(h, d));
         var bar = new Box(track.X, track.CY - th / 2, track.W, th);

@@ -1225,6 +1225,7 @@ public sealed unsafe partial class SettingsWindow
             ("vol", "Volume", work.VolumeHud, (Action<bool>)(v => work.VolumeHud = v)),
             ("caps", "Caps Lock", work.CapsLockHud, v => work.CapsLockHud = v),
             ("lay", "Keyboard language", work.KeyboardLayoutHud, v => work.KeyboardLayoutHud = v) });
+        Toggle(L, "wheelvol", "Scroll over the island for volume", null, work.ScrollVolume, v => work.ScrollVolume = v);
         L.End();
     }
 

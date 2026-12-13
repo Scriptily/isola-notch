@@ -69,6 +69,8 @@ public sealed class Config
     /// <summary>A notice when the computer has struggled for a minute (the processor maxed, memory or the Windows drive nearly full, a part hot).</summary>
     public bool PerfAlerts { get; set; } = false;
     public bool VolumeHud { get; set; } = true;
+    /// <summary>Scrolling over the resting or hover island turns the volume.</summary>
+    public bool ScrollVolume { get; set; } = true;
     public bool CapsLockHud { get; set; } = true;
     public bool KeyboardLayoutHud { get; set; } = true;
     public bool Notifications { get; set; } = false;

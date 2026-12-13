@@ -24,7 +24,11 @@ public sealed class HaEntity
     /// showed as a switch, and a tap turned it off instead of running it).</summary>
     public bool Runs => Domain is "scene" or "script" or "button" or "input_button" or "automation";
     public string DeviceClass => Str("device_class");
-    public double? Num(string k) => Attr.TryGetPropertyValue(k, out var n) && n is JsonValue v && v.TryGetValue(out double d) ? d : null;
+    // a number set here (a brightness while it's dragged) is held as an int, which TryGetValue<double> refuses: the
+    // tile read the light as full while it was dimmed
+    public double? Num(string k) => Attr.TryGetPropertyValue(k, out var n) && n is JsonValue v
+        ? v.TryGetValue(out double d) ? d : v.TryGetValue(out int i) ? i : v.TryGetValue(out long l) ? l : null
+        : null;
     public string Str(string k) => Attr.TryGetPropertyValue(k, out var n) && n is JsonValue v && v.TryGetValue(out string s) ? s : null;
     public List<string> List(string k) => Attr.TryGetPropertyValue(k, out var n) && n is JsonArray a ? a.Select(x => x?.ToString() ?? "").ToList() : new();
     /// <summary>Light brightness 0..1 (HA reports 0..255).</summary>
