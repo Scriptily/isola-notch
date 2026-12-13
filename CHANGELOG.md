@@ -91,7 +91,6 @@ GitHub release notes.
 ### Fixed
 - Dragging a Home Assistant light's brightness on its tile showed it at full
   brightness until the light reported back.
-
 - The Fahrenheit setting works with Home Assistant weather. Isola showed the weather in whatever unit Home Assistant sent, so the setting only changed Open-Meteo. Every source is now shown in °F, mph and inches (or °C, km/h and mm), and changing the setting updates the Weather tab at once rather than at the next refresh.
 - Turning Weather off left its last temperature on the island's clock.
 
