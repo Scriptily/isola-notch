@@ -44,6 +44,12 @@ GitHub release notes.
 - The hover card with nothing playing can show how busy the computer is
   instead of the weather. On Auto it keeps the clock and the weather, and adds
   a line when something needs a look, like a drive nearly full.
+- An optional notice when the computer has struggled for a minute: the
+  processor maxed, memory or the Windows drive nearly full, or a part running
+  hot. Clicking it opens the System tab. It's off by default, under
+  Settings -> Notifications -> Your computer, and stays quiet while you play.
+- The performance strip can also show the graphics card's memory, disk use
+  and the battery, with what the game draws from it while unplugged.
 
 ### Changed
 

@@ -1246,6 +1246,10 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "calls", "Phone calls", "Incoming calls from Phone Link, with answer and decline", work.Calls, v => work.Calls = v);
         Toggle(L, "appcalls", "Calls in apps", "Discord, Teams, Zoom or a meeting in your browser: how long it's gone, and the microphone's mute", work.AppCalls, v => work.AppCalls = v);
         L.End();
+        L.Header("Your computer");
+        Toggle(L, "perfalerts", "When the computer is struggling", "A notice when the processor stays maxed, memory or the Windows drive is nearly full, or a part runs hot, for a minute or more",
+            work.PerfAlerts, v => work.PerfAlerts = v);
+        L.End();
         L.Header("Privacy");
         Toggle(L, "devuse", "Show when the camera or microphone is used", "Names the app as it starts and stops. Apps that use them all day only show once in a while",
             work.DeviceUseNotices, v => work.DeviceUseNotices = v);
@@ -1263,8 +1267,8 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "strip", "Performance strip in games", "FPS, CPU, GPU, memory and network in a slim strip while a game is in front. Videos and browsers don't count, and other fullscreen apps still step the island aside",
             work.GameStrip, v => work.GameStrip = v);
         using (When("stripitems", work.GameStrip))
-            Chips(L, "stripitems", "In the strip", "With none picked, it shows the time", "frames per second, CPU and GPU use and temperature, memory, network speed",
-                new[] { ("fps", "FPS"), ("cpu", "CPU"), ("cputemp", "CPU temp"), ("gpu", "GPU"), ("gputemp", "GPU temp"), ("ram", "Memory"), ("down", "Download"), ("up", "Upload"), ("time", "Time") }
+            Chips(L, "stripitems", "In the strip", "With none picked, it shows the time", "frames per second, CPU and GPU use and temperature, graphics memory, memory, disk, network speed, battery",
+                new[] { ("fps", "FPS"), ("cpu", "CPU"), ("cputemp", "CPU temp"), ("gpu", "GPU"), ("gputemp", "GPU temp"), ("vram", "GPU memory"), ("ram", "Memory"), ("disk", "Disk"), ("down", "Download"), ("up", "Upload"), ("battery", "Battery"), ("time", "Time") }
                 .Select(p => (p.Item1, p.Item2, work.StripItems.Contains(p.Item1), (Action<bool>)(v =>
                 {
                     var l = work.StripItems.Where(x => x != p.Item1).ToList();

@@ -46,6 +46,7 @@
   "DisplayAlerts": true,
   "BatteryAlerts": true,
   "LowBatteryPercent": 20,
+  "PerfAlerts": false,
   "VolumeHud": true,
   "CapsLockHud": true,
   "KeyboardLayoutHud": true,

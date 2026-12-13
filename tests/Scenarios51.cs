@@ -126,3 +126,52 @@ public static partial class Scenarios
         Eq("system", rig.Shown.HoverShows, "and the hover card's choice");
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("performance alerts: told only after a minute, once while it lasts, again only after it clears and half an hour has passed; the most pressing first; a short spike never")]
+    public static void PerfAlertsTiming()
+    {
+        var a = new PerfAlerts();
+        var full = new List<(string, string)> { ("C: is nearly full: 3.2 GB left", "disk") };
+        var both = new List<(string, string)> { ("The processor is at 97%", "cpu"), ("C: is nearly full: 3.2 GB left", "disk") };
+        var none = new List<(string, string)>();
+        Eq(null, a.Feed(both, 0), "not at once");
+        Eq(null, a.Feed(both, 30), "nor half a minute in");
+        Eq("The processor is at 97%", a.Feed(both, 61)?.text, "a minute in: the most pressing");
+        Eq("C: is nearly full: 3.2 GB left", a.Feed(both, 66)?.text, "then the next, a reading later (one notice at a time)");
+        Eq(null, a.Feed(both, 400), "each told once while it lasts");
+        Eq(null, a.Feed(full, 405), "the processor calms down");
+        Eq(null, a.Feed(both, 410), "maxed again: a minute has to pass again");
+        Eq(null, a.Feed(both, 480), "and half an hour since it was told");
+        Eq("The processor is at 97%", a.Feed(both, 61 + PerfAlerts.Quiet + 1)?.text, "then it's told again");
+        Eq(null, a.Feed(full, 5000), "the drive, still full all along, isn't repeated");
+        var b = new PerfAlerts();
+        for (double t = 0; t < 50; t += 5) Eq(null, b.Feed(both, t), "a spike");
+        Eq(null, b.Feed(none, 55), "that clears before the minute");
+        Eq(null, b.Feed(both, 60), "starts over when it comes back");
+
+        var alert = Alerts.PerfAlert(("The processor is at 97%", "cpu"), () => { });
+        Eq("perf-alert", alert.Key, "one notice key, so a second replaces the first");
+        Eq(PerfLevel.Light, App.App.RestReadings(new Config { HoverShows = "clock", PerfAlerts = true }), "turned on, the light reading runs for it");
+        Eq(false, new Config().PerfAlerts, "off by default");
+    }
+
+    [Scenario("the strip's new readings: the card's memory, the disk and the battery (with what a game draws from it unplugged), each only when chosen and readable")]
+    public static void StripNewReadings()
+    {
+        var (isl, _, clock) = NewIsland(new Config { Style = "notch", StripItems = new() { "cpu", "vram", "ram", "disk", "battery", "time" } });
+        var src = new ShowcasePerf();
+        isl.Svc.Perf = new PerfService(src); isl.Svc.Perf.Want("test", PerfLevel.Full);
+        isl.SetStrip(true, false, "");
+        using var off = new Offscreen(1200, 120);
+        for (int i = 0; i < 120; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+        var cols = PerfStrip.Columns(isl).Select(c => c.Item1).ToList();
+        Eq("cpu vram ram disk battery time", string.Join(" ", cols), "in the strip's own order");
+        if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir) off.SavePng(Path.Combine(dir, "strip-new.png"));
+        isl.Cfg.StripItems = new() { "cpu", "time" };
+        Eq("cpu time", string.Join(" ", PerfStrip.Columns(isl).Select(c => c.Item1)), "unchosen, they're not there");
+        var cfg = new Config { StripItems = new() { "battery", "bogus", "vram" } }; cfg.Normalize();
+        Eq("vram battery", string.Join(" ", cfg.StripItems), "a config keeps the real ones, in order");
+    }
+}

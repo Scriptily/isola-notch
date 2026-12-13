@@ -17,10 +17,10 @@ public static class PerfStrip
     public const float H = 30, Pad = 16, Gap = 14, RowH = 36;
 
     /// <summary>Everything the strip can show, in its order.</summary>
-    public static readonly string[] Items = { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram", "down", "up", "time" };
+    public static readonly string[] Items = { "fps", "cpu", "cputemp", "gpu", "gputemp", "vram", "ram", "disk", "down", "up", "battery", "time" };
 
     /// <summary>The columns shown, left to right, and how wide each is (sized for its widest value: "100% 100°C", "12.3 MB/s", "12:59 PM").</summary>
-    static List<(string id, float w)> Columns(Island isl)
+    internal static List<(string id, float w)> Columns(Island isl)
     {
         var cols = new List<(string, float)>();
         var want = isl.Cfg.StripItems ?? new();
@@ -34,9 +34,12 @@ public static class PerfStrip
         bool cpuTemp = On("cputemp") && perf != null && perf.SeenCpuTemp, gpuTemp = On("gputemp") && perf != null && perf.SeenGpuTemp;
         if (On("cpu") || cpuTemp) cols.Add(("cpu", 30 + (On("cpu") ? 36 : 0) + (cpuTemp ? 44 : 0)));
         if (On("gpu") || gpuTemp) cols.Add(("gpu", 30 + (On("gpu") ? 36 : 0) + (gpuTemp ? 44 : 0)));
+        if (On("vram") && s?.Gpus.Count > 0) cols.Add(("vram", 86));
         if (On("ram")) cols.Add(("ram", 70));
+        if (On("disk")) cols.Add(("disk", 72));
         if (On("down")) cols.Add(("down", 82));
         if (On("up")) cols.Add(("up", 82));
+        if (On("battery") && s?.Battery != null) cols.Add(("battery", 104));
         if (On("time")) cols.Add(("time", isl.Cfg.Use24Hour ? 40 : 62));
         if (cols.Count == 0) cols.Add(("time", isl.Cfg.Use24Hour ? 40 : 62));   // nothing chosen: at least the time
         return cols;
@@ -120,6 +123,29 @@ public static class PerfStrip
                     Graph(isl, c, col, perf?.Ram, 0, 1, Load(s?.Ram ?? double.NaN), t);
                     Cell(c, col, "RAM", Pct(s?.Ram ?? double.NaN), Load(s?.Ram ?? double.NaN), label, t);
                     break;
+                case "vram":
+                {
+                    // the busiest card's own memory, used: games run out of it before they run out of memory
+                    var g = s.Gpus[0];
+                    double share = g.VramTotal > 0 ? g.VramUsed / g.VramTotal : double.NaN;
+                    Cell(c, col, "VRAM", double.IsNaN(g.VramUsed) ? "\u2013" : DashboardPage.Size(g.VramUsed), Load(share), label, t, 40);
+                    break;
+                }
+                case "disk":
+                    Graph(isl, c, col, perf?.Disk, 0, 1, Load(s?.Disk ?? double.NaN), t);
+                    Cell(c, col, "DISK", Pct(s?.Disk ?? double.NaN), Load(s?.Disk ?? double.NaN), label, t, 37);
+                    break;
+                case "battery":
+                {
+                    // the level, and what the game draws from it while unplugged
+                    var b = s.Battery;
+                    bool low = !b.OnAc && b.Percent <= 20;
+                    string v = $"{b.Percent:0}%" + (!b.OnAc && b.RateW < -0.5 ? $" {-b.RateW:0} W" : "");
+                    Cell(c, col, "BAT", v, low ? Red : b.Charging ? Green : Col.White, label, t);
+                    // charging: a bolt after the level, as the status row has
+                    if (b.Charging) c.BoltShape(col.X + 29 + c.Measure(v, 12, FontWeight.SemiBold).w + 7, col.CY, 10, Green.A(t));
+                    break;
+                }
                 case "down":
                     c.Icon('', col.X + 5, col.CY, 10, label);   // arrow down (the chevron read as a letter)
                     c.Text(Rate(s?.Down ?? double.NaN), new Box(col.X + 14, col.Y, col.W - 14, col.H), 12, Col.White.A(0.92f * t), FontWeight.SemiBold);
@@ -137,9 +163,9 @@ public static class PerfStrip
     }
 
     /// <summary>A label, then its number: "CPU 34%".</summary>
-    static void Cell(Canvas c, Box col, string name, string value, Color4 tint, Color4 label, float t)
+    static void Cell(Canvas c, Box col, string name, string value, Color4 tint, Color4 label, float t, float lw = 0)
     {
-        float lw = name.Length == 3 && name != "RAM" ? 29 : 31;
+        if (lw <= 0) lw = name.Length == 3 && name != "RAM" ? 29 : 31;
         c.Text(name, new Box(col.X, col.Y, lw + 2, col.H), 11, label, FontWeight.Medium);
         c.Text(value, new Box(col.X + lw, col.Y, col.W - lw, col.H), 12, tint.A(0.95f * t), FontWeight.SemiBold);
     }

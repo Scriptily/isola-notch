@@ -455,6 +455,13 @@ public static class Alerts
         };
     }
 
+    /// <summary>The computer struggling for a minute (Settings, off by default), in the System tab's words; opens the tab.</summary>
+    public static Alert PerfAlert((string text, string kind) said, Action open) => new()
+    {
+        Key = "perf-alert", Kind = "info", Title = said.text, Subtitle = "Click to see what's using it",
+        Glyph = '\uE9D9', Accent = Isola.Island.DashboardPage.KindColor(said.kind), Seconds = 6, Sound = Sounds.Notice, Opens = open,
+    };
+
     public static Alert Updated(string version) => new()
     {
         Key = "updated", Kind = "info", Title = $"Updated to v{version}", Subtitle = "Isola", Glyph = Glyph.Check, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3.5,

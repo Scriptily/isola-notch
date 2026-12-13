@@ -213,7 +213,7 @@ public sealed unsafe partial class App
         IPerfSource perfSource = showcasePerf ? new ShowcasePerf() : new RealPerf();
         svc.Perf = new PerfService(perfSource, background: true) { FramesNow = () => games.Front != 0 ? FrameCounter.Rate(games.Front) : double.NaN };
         if (showcasePerf) { perfSource.WantApps = true; for (int i = 0; i < PerfService.HistoryLength; i++) svc.Perf.Apply(perfSource.Read()); }
-        svc.Perf.Sampled += () => { LookForGame(); if (island.StripOn) host.RequestFrame(); };
+        svc.Perf.Sampled += () => { LookForGame(); if (island.StripOn) host.RequestFrame(); CheckPerfAlerts(); };
         svc.Perf.Want("history", SystemHistory(cfg));
         svc.Perf.Want("rest", RestReadings(cfg));
         island.ShowcaseStrip = () =>
@@ -1544,7 +1544,21 @@ public sealed unsafe partial class App
     /// (System, or Auto's line when the computer struggles): the same light reading every few seconds.
     /// </summary>
     internal static PerfLevel RestReadings(Config c) =>
-        IdlePage.SlotNeedsPerf(c.RestLeft) || IdlePage.SlotNeedsPerf(c.RestRight) || c.HoverShows != "clock" ? PerfLevel.Light : PerfLevel.Off;
+        IdlePage.SlotNeedsPerf(c.RestLeft) || IdlePage.SlotNeedsPerf(c.RestRight) || c.HoverShows != "clock" || c.PerfAlerts ? PerfLevel.Light : PerfLevel.Off;
+
+    readonly PerfAlerts perfAlerts = new();
+
+    /// <summary>
+    /// The computer struggling for a minute: a notice that opens the System tab (when turned on). Not while a game is
+    /// in front: the strip shows its numbers, and a notice over the game is the last thing wanted.
+    /// </summary>
+    void CheckPerfAlerts()
+    {
+        if (!cfg.PerfAlerts || svc.Perf?.Now is not { } s || games.Front != 0) return;
+        if (perfAlerts.Feed(DashboardPage.Insights(s), clock.Now) is not { } said) return;
+        Log.I("perf", "alert: " + said.text);
+        island.Alert(Alerts.PerfAlert(said, () => island.Expand(island.P.Dashboard.TabIndex("system"))));
+    }
 
     public void ApplySettings(Config c)
     {

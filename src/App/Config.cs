@@ -66,6 +66,8 @@ public sealed class Config
     public bool DisplayAlerts { get; set; } = true;
     public bool BatteryAlerts { get; set; } = true;
     public int LowBatteryPercent { get; set; } = 20;
+    /// <summary>A notice when the computer has struggled for a minute (the processor maxed, memory or the Windows drive nearly full, a part hot).</summary>
+    public bool PerfAlerts { get; set; } = false;
     public bool VolumeHud { get; set; } = true;
     public bool CapsLockHud { get; set; } = true;
     public bool KeyboardLayoutHud { get; set; } = true;
@@ -263,6 +265,8 @@ public sealed class Config
         RestLeft = Isola.Island.IdlePage.SlotKinds.Contains(RestLeft) ? RestLeft : "auto";
         RestRight = Isola.Island.IdlePage.SlotKinds.Contains(RestRight) ? RestRight : "auto";
         HoverShows = HoverShows is "clock" or "system" ? HoverShows : "auto";
+        // only readings the strip knows, in its own order (a hand-edited name it doesn't know drew an empty column)
+        StripItems = Isola.Island.PerfStrip.Items.Where((StripItems ?? new()).Contains).ToList();
         SoundsWhilePlaying = SoundsWhilePlaying is "quiet" or "mute" ? SoundsWhilePlaying : "full";
         GlowIntensity = Math.Clamp(double.IsFinite(GlowIntensity) ? GlowIntensity : 0.75, 0, 1);
         // always three colors, written the one way; one that can't be read (a hand-edited file) is the default's
