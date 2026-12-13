@@ -569,7 +569,7 @@ public sealed class CompactPage : Page
     public static (float w, float h, float r) SizeFor(string kind) => kind switch
     {
         "timer" or "download" => (250, 34, 17),
-        "call" => (270, 34, 17),
+        "call" or "agent" => (270, 34, 17),
         "update" or "tools" => (270, 34, 17),
         "alert" => (360, 34, 17),
         "hud" => (250, 34, 17),
@@ -657,7 +657,7 @@ public sealed class CompactPage : Page
     public override (float, float, float) Size(Island isl) => WithUnder(isl, kind switch
     {
         "timer" or "download" => (250, 34, 17),
-        "call" => (270, 34, 17),
+        "call" or "agent" => (270, 34, 17),
         "perf" => (PerfStrip.Width(isl), PerfStrip.H, PerfStrip.H / 2),
         "update" or "tools" => (270, 34, 17),
         _ => (318, 34, 17),
@@ -726,6 +726,7 @@ public sealed class CompactPage : Page
         if (s == null) return l;
         if (isl.Cfg.AppCalls && s.Calls?.Current != null) l.Add("call");
         if (TimerOn(s)) l.Add("timer");
+        if (isl.Cfg.AgentNotices && s.Agents?.WorkingCount(isl.Clock.Now) > 0) l.Add("agent");
         if (s.Updates?.Phase != null) l.Add("update");
         if ((isl.Cfg.Downloads || isl.Cfg.BrowserDownloads) && s.Downloads?.ActiveCount > 0) l.Add("download");
         if (isl.Cfg.Downloads && s.Tools?.Fetching != null) l.Add("tools");
@@ -794,6 +795,24 @@ public sealed class CompactPage : Page
                 timeRight = pp.X - 10;
             }
             c.Text(Paint.Time(tm.Remaining(now)), new Box(timeRight - 78, a.Y, 78, a.H), 14, col.A(t), FontWeight.SemiBold, HAlign.Right);
+            return;
+        }
+        if (kind == "agent")
+        {
+            var working = isl.Svc.Agents.Working(now);
+            if (working.Count == 0) return;
+            var first = working[0];
+            // something AI at work: its sparkle drifts through the hues instead of a spinner
+            float ph = (float)(now / 2.5 % Alerts.AgentHues.Length);
+            int h0 = (int)ph % Alerts.AgentHues.Length;   // float rounding can land on the length itself
+            var col = Col.Mix(Alerts.AgentHues[h0], Alerts.AgentHues[(h0 + 1) % Alerts.AgentHues.Length], (float)Ease.InOutSine(ph - h0));
+            float pulse = 0.5f + 0.5f * MathF.Sin((float)now * 2.4f);
+            c.Fill(Box.Centered(a.X + 19, a.CY, 22, 22), col.A((0.10f + 0.08f * pulse) * t), 11);
+            c.Icon(Glyph.Sparkle, a.X + 19, a.CY, 13, col.A(t));
+            string label = working.Count > 1 ? $"{working.Count} agents working"
+                : first.Agent + (string.IsNullOrEmpty(first.Project) ? "" : " \u00b7 " + first.Project);
+            c.Text(label, new Box(a.X + 36, a.Y, a.W - 36 - 64, a.H), 12.5f, Col.White.A(0.75f * t), FontWeight.SemiBold);
+            c.Text(Paint.Time(now - first.Since), new Box(a.Right - 64, a.Y, 50, a.H), 14, Col.White.A(0.6f * t), FontWeight.SemiBold, HAlign.Right);
             return;
         }
         if (kind is "update" or "tools")

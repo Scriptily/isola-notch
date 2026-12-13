@@ -139,6 +139,8 @@ public sealed class Config
     public bool HideFromSharing { get; set; } = false;
     /// <summary>Scripts can post notices to the island (`Isola.exe notify`), through a pipe only this account can open.</summary>
     public bool ScriptNotices { get; set; } = false;
+    /// <summary>AI coding agents (Claude Code, Codex, Cursor, others) tell the island what they're doing and ask it to run things.</summary>
+    public bool AgentNotices { get; set; } = false;
     /// <summary>What the strip shows, left to right: fps, cpu, cputemp, gpu, gputemp, ram, down, up, time.</summary>
     public List<string> StripItems { get; set; } = new() { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram", "down", "up", "time" };
     /// <summary>Over a game the island animates its changes (off: it changes in one frame, the fewest drawn over the game).</summary>

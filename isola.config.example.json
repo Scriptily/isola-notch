@@ -91,6 +91,7 @@
   "StripInCaptures": false,
   "HideFromSharing": false,
   "ScriptNotices": false,
+  "AgentNotices": false,
   "StripItems": [
     "fps",
     "cpu",

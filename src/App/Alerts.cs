@@ -514,6 +514,53 @@ public static class Alerts
         Seconds = n.Seconds, Sound = Sounds.Notice,
     };
 
+    /// <summary>The agents' color: OKLCH lightness 80%, like the System tab's, its hues drifting while one works.</summary>
+    public static readonly Color4[] AgentHues = { Col.Hex(0xd9a3ff), Col.Hex(0x91bbff), Col.Hex(0x75d78d), Col.Hex(0xffa659) };
+
+    static string Asks(AgentEvent e) => e.Tool switch
+    {
+        "Bash" or "PowerShell" or "shell" or "exec_command" => "wants to run a command",
+        "Write" or "Edit" or "MultiEdit" or "NotebookEdit" or "apply_patch" => "wants to edit a file",
+        "Read" => "wants to read a file",
+        "WebFetch" => "wants to open a page",
+        "WebSearch" => "wants to search the web",
+        null or "" => "is asking",
+        _ => "wants to use " + e.Tool,
+    };
+
+    /// <summary>An agent asking to use a tool: Allow or Deny here, or close it to answer in the agent instead.</summary>
+    public static Alert AgentAsks(AgentEvent e, string key, Action allow, Action deny) => new()
+    {
+        Key = key, Kind = "agent", Glyph = Glyph.Sparkle, Accent = AgentHues[0], Priority = 2,
+        Title = e.Agent + " " + Asks(e),
+        Subtitle = e.Detail ?? "",
+        Detail = string.IsNullOrEmpty(e.Project) ? "" : "In " + e.Project,
+        Sticky = true, MaxSeconds = AgentChannel.AnswerWithin.TotalSeconds - 30, Seconds = 30, Sound = Sounds.Notice,
+        Actions =
+        {
+            new AlertAction { Label = "Deny", Glyph = Glyph.Close, Tint = Col.White, Run = deny },
+            new AlertAction { Label = "Allow", Glyph = Glyph.Check, Tint = Col.Hex(0x34c759), Primary = true, Run = allow },
+        },
+    };
+
+    /// <summary>An agent finished its turn: what it said last, under the project's name.</summary>
+    public static Alert AgentDone(AgentEvent e) => new()
+    {
+        Key = "agent-done:" + e.Agent + e.Session, Kind = "agent", Glyph = Glyph.Check, Accent = AgentHues[2],
+        Title = e.Agent + " finished", Subtitle = string.IsNullOrEmpty(e.Project) ? e.Message ?? "" : e.Project,
+        Detail = string.IsNullOrEmpty(e.Project) ? "" : e.Message ?? "",
+        Seconds = 8, Sound = Sounds.Notice,
+    };
+
+    /// <summary>An agent waiting on you in its own window (a question, or it's been idle at the prompt).</summary>
+    public static Alert AgentInput(AgentEvent e) => new()
+    {
+        Key = "agent-input:" + e.Agent + e.Session, Kind = "agent", Glyph = Glyph.Bell, Accent = AgentHues[3],
+        Title = e.Agent + " needs you", Subtitle = e.Message ?? e.Project ?? "",
+        Detail = e.Message != null && !string.IsNullOrEmpty(e.Project) ? "In " + e.Project : "",
+        Seconds = 10, Sound = Sounds.Notice,
+    };
+
     /// <summary>The computer struggling for a minute (Settings, off by default), in the System tab's words; opens the tab.</summary>
     public static Alert PerfAlert((string text, string kind) said, Action open) => new()
     {

@@ -221,6 +221,7 @@ public sealed unsafe partial class App
         svc.Perf.Want("history", SystemHistory(cfg));
         svc.Perf.Want("rest", RestReadings(cfg));
         UpdateScriptChannel();
+        UpdateAgentChannel();
         island.ShowcaseStrip = () =>
         {
             stripByKey = true;
@@ -1585,6 +1586,33 @@ public sealed unsafe partial class App
         else if (!cfg.ScriptNotices && scripts != null) { scripts.Dispose(); scripts = null; Log.I("script", "stopped listening"); }
     }
 
+    AgentChannel agents;
+    AgentDesk agentDesk;
+
+    /// <summary>Listens for the AI coding agents while the setting is on; off, the pipe doesn't exist.</summary>
+    void UpdateAgentChannel()
+    {
+        if (cfg.AgentNotices && agents == null)
+        {
+            agentDesk ??= new AgentDesk(island, svc.Agents, () => clock.Now);
+            agents = new AgentChannel(agentDesk.On);
+            agents.Withdrawn += agentDesk.Withdraw;
+            agents.Start();
+            Log.I("agents", "listening for AI coding agents");
+        }
+        else if (!cfg.AgentNotices && agents != null)
+        {
+            agents.Dispose(); agents = null;
+            svc.Agents.Clear();
+            island.ActivityChanged();
+            Log.I("agents", "stopped listening");
+        }
+    }
+
+    /// <summary>The exe the agents' hooks run: Isola itself, or for the Store version its copy outside the package
+    /// (an app's own exe inside WindowsApps can't be started by path from another program).</summary>
+    internal static string AgentExe() => (Packaging.IsStore ? OutsidePackage.Helper() : null) ?? Environment.ProcessPath;
+
     /// <summary>
     /// The computer struggling for a minute: a notice that opens the System tab (when turned on). Not while a game is
     /// in front: the strip shows its numbers, and a notice over the game is the last thing wanted.
@@ -1600,7 +1628,7 @@ public sealed unsafe partial class App
     public void ApplySettings(Config c)
     {
         HideFromLog(c);
-        bool mediaWas = cfg.Media, feedWas = FeedWanted(cfg), weatherWas = cfg.Weather, fahrenheitWas = cfg.Fahrenheit;
+        bool mediaWas = cfg.Media, feedWas = FeedWanted(cfg), weatherWas = cfg.Weather, fahrenheitWas = cfg.Fahrenheit, agentsWas = cfg.AgentNotices;
         string showWas = cfg.ShowOn;
         cfg = c;
         SaveConfig();
@@ -1612,6 +1640,9 @@ public sealed unsafe partial class App
         svc.Perf?.Want("history", SystemHistory(cfg));
         svc.Perf?.Want("rest", RestReadings(cfg));
         UpdateScriptChannel();
+        UpdateAgentChannel();
+        // turned off: the agents' hooks come out of their settings too, so nothing calls an Isola that won't answer
+        if (agentsWas && !cfg.AgentNotices) foreach (var k in AgentSetup.Agents) if (AgentSetup.Connected(k)) AgentSetup.Disconnect(k);
         privacyOn = cfg.DeviceUseNotices;
         if (cfg.ShowOn != showWas) displays.Refresh("screen setting"); else host.Place(displays.Laptop, cfg.Scale);
         svc.Clipboard.Max = cfg.ClipboardHistory;

@@ -10,6 +10,9 @@ public static class Program
     {
         // A script's notice for the running island: sent and done, without the log (the island owns that file)
         if (args.Length > 0 && args[0] == "notify") return Services.ScriptChannel.Notify(args);
+        // an AI coding agent's hook, or any agent's event: handed to the running island and done
+        if (args.Length > 0 && args[0] == "agent") return Services.AgentChannel.Hook(args);
+        if (args.Length > 0 && args[0] == "agent-event") return Services.AgentChannel.Event(args);
         // The banner watcher and the uninstaller's restore run before anything
         // else, without the log (the running island owns that file).
         int li = Array.IndexOf(args, "--banner-guard-launch");

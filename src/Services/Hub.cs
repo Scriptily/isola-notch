@@ -19,6 +19,7 @@ public sealed class Hub
     public CountdownTimer Timer;
     public ReminderClock ReminderClock;
     public LapTimer Stopwatch;
+    public AgentSessions Agents = new();
     /// <summary>How hard the computer is working, for the game strip.</summary>
     public PerfService Perf;
     /// <summary>Calls in apps on this computer (Discord, Teams, a meeting in a browser).</summary>

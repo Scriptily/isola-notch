@@ -228,6 +228,24 @@ public sealed class Canvas
         C.DrawGeometry(g, Brush(c), h * 0.12f, RoundCap);   // rounds the corners a touch
     }
 
+    /// <summary>A four-point sparkle h across, its sides curving in toward the middle, centered on cx, cy.</summary>
+    public void SparkleShape(float cx, float cy, float h, Color4 c)
+    {
+        float r = h / 2, k = r * 0.16f;
+        using var g = Gfx.D2DFactory.CreatePathGeometry();
+        using (var s = g.Open())
+        {
+            Vector2 P(float x, float y) => new(cx + x, cy + y);
+            s.BeginFigure(P(0, -r), FigureBegin.Filled);
+            s.AddQuadraticBezier(new QuadraticBezierSegment { Point1 = P(k, -k), Point2 = P(r, 0) });
+            s.AddQuadraticBezier(new QuadraticBezierSegment { Point1 = P(k, k), Point2 = P(0, r) });
+            s.AddQuadraticBezier(new QuadraticBezierSegment { Point1 = P(-k, k), Point2 = P(-r, 0) });
+            s.AddQuadraticBezier(new QuadraticBezierSegment { Point1 = P(-k, -k), Point2 = P(0, -r) });
+            s.EndFigure(FigureEnd.Closed); s.Close();
+        }
+        C.FillGeometry(g, Brush(c));
+    }
+
     /// <summary>A lightning bolt h tall, centered on cx, cy: the charging sign, drawn (the icon font's is a battery).</summary>
     public void BoltShape(float cx, float cy, float h, Color4 c)
     {
@@ -962,6 +980,8 @@ public sealed class Canvas
     public void Icon(char glyph, float cx, float cy, float size, Color4 color)
     {
         if (color.A <= 0.003f || Culled(cx - size, cy - size, 2 * size, 2 * size)) return;
+        // the icon font has no sparkle (its codepoint is a lightning bolt): drawn, a big star and a small one
+        if (glyph == Glyph.Sparkle) { SparkleShape(cx + size * 0.08f, cy + size * 0.08f, size * 0.92f, color); SparkleShape(cx - size * 0.38f, cy - size * 0.38f, size * 0.36f, color); return; }
         var fmt = Format(size, FontWeight.Normal, IconFont, false, HAlign.Center, false, false);
         var l = Layout(glyph.ToString(), fmt, size * 2, size * 2);
         var m = l.Metrics;

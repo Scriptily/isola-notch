@@ -634,7 +634,8 @@ public static partial class Scenarios
     {
         var (isl, host, clock) = NewIsland();
         var cb = new Isola.Services.ClipboardHistory();
-        cb.Showcase(new[] { new Isola.Services.ClipItem { Id = "c1", Kind = "text", Text = "Some copied text", At = DateTime.Now.AddMinutes(-5) } });
+        var copiedAt = DateTime.Now.AddMinutes(-5);
+        cb.Showcase(new[] { new Isola.Services.ClipItem { Id = "c1", Kind = "text", Text = "Some copied text", At = copiedAt } });
         isl.Svc.Clipboard = cb;
         isl.Expand(isl.P.Dashboard.TabIndex("clipboard"));
         using var off = new Offscreen(1000, 700);
@@ -642,7 +643,9 @@ public static partial class Scenarios
         Step(0.8);
         var row = isl.Ux.Find("clip:c1");
         True(row != null, "the row is there");
-        True(row.Tooltip?.StartsWith("Copied today at ") == true, "its time on hover: " + row.Tooltip);
+        // five minutes ago is yesterday when the tests run just after midnight
+        string day = copiedAt.Date == DateTime.Today ? "today" : "yesterday";
+        True(row.Tooltip?.StartsWith($"Copied {day} at ") == true, "its time on hover: " + row.Tooltip);
         True(Isola.Island.DashboardPage.Ago(DateTime.Now.AddMinutes(-5), DateTime.Now) == "5m", "five minutes reads 5m");
         if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "clipboard-ages.png"));
     }

@@ -52,6 +52,16 @@ anywhere:
 - Notices from your own scripts (`Isola.exe notify`), if Settings ->
   Notifications -> Scripts is on. They come through a named pipe that only your
   Windows account can open. Isola doesn't listen on the network
+- What your AI coding agents report through their hooks, if Settings ->
+  Notifications -> AI coding agents is on and you connected the agent: when it
+  starts and finishes a task, its last message, the project folder's name, and
+  the command or file it asks to use. It comes through a named pipe only your
+  Windows account can open, stays in Recent while Isola runs, and is never
+  written to disk or the log (the log names only the agent and what kind of
+  thing it asked for). Connecting an agent adds Isola's hooks to that agent's own settings
+  file (`.claude\settings.json`, `.codex\hooks.json` or `.cursor\hooks.json`
+  in your user folder), and disconnecting takes them out, leaving the rest of
+  the file as it was
 
 Your settings, notes, shelf and log are stored in `%LOCALAPPDATA%\Isola` for
 your Windows account only. Everything Isola keeps there for itself (the

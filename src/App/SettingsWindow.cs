@@ -584,10 +584,14 @@ public sealed unsafe partial class SettingsWindow
     {
         readonly SettingsWindow s; readonly Canvas c; public float X, Y, W;
         bool inCard; float cardTop;
+        // a note just drawn (what follows keeps its distance), and where the last card ended (a note tucks under it)
+        bool afterNote; float cardEnd = float.NaN;
         public Layout(SettingsWindow s, Canvas c, float x, float y, float w) { this.s = s; this.c = c; X = x; Y = y; W = w; }
-        public void Header(string t) { End(); s.currentHeader = t; c.Text(t.ToUpperInvariant(), new Box(X + 4, Y, W, 18), 11, Col.White.A(0.5f), FontWeight.Bold); Y += 24; }
-        void Begin() { if (!inCard) { inCard = true; cardTop = Y; } }
-        public void End() { if (inCard) { inCard = false; Y += 14; } }
+        public void Header(string t) { End(); Clear(); s.currentHeader = t; c.Text(t.ToUpperInvariant(), new Box(X + 4, Y, W, 18), 11, Col.White.A(0.5f), FontWeight.Bold); Y += 24; }
+        void Begin() { if (!inCard) { Clear(); inCard = true; cardTop = Y; } }
+        public void End() { if (inCard) { inCard = false; Y += 14; cardEnd = Y; } }
+        /// <summary>The room after a note, before the next header or card: it sat right on top of the next title.</summary>
+        void Clear() { if (afterNote) { afterNote = false; Y += 12; } cardEnd = float.NaN; }
         public Box Row(float h = 52)
         {
             Begin();
@@ -596,12 +600,17 @@ public sealed unsafe partial class SettingsWindow
             Y += h + 3;
             return b;
         }
-        // as tall as its text wraps to (a fixed line cut a longer note off with "...")
+        // as tall as its text wraps to (a fixed line cut a longer note off with "..."). A note about the card above
+        // sits close under it, in line with the card's text rather than with the section titles, so it reads as the
+        // card's footnote and not as the start of what comes next
         public void Note(string t, float h = 18)
         {
-            float hh = Math.Max(h, c.Measure(t, 11.5f, FontWeight.Normal, W - 8, true).h);
-            c.Text(t, new Box(X + 4, Y, W - 8, hh + 2), 11.5f, Col.White.A(0.48f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
-            Y += hh + 6;
+            End();
+            if (Y == cardEnd) Y -= 6;
+            float hh = Math.Max(h, c.Measure(t, 11.5f, FontWeight.Normal, W - 40, true).h);
+            c.Text(t, new Box(X + 20, Y, W - 40, hh + 2), 11.5f, Col.White.A(0.48f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+            Y += hh + 4;
+            afterNote = true; cardEnd = float.NaN;
         }
     }
 
@@ -1133,6 +1142,33 @@ public sealed unsafe partial class SettingsWindow
         else ux.Pill("b:" + id, pill, label, click, Col.White);
     }
 
+    // what each agent's settings say, read again every few seconds (not every frame: they're files)
+    readonly Dictionary<string, (bool on, bool there)> agentState = new();
+    double agentStateAt = -10;
+
+    void AgentRow(Layout L, AgentSetup.Kind k)
+    {
+        double now = Ui.Clock.Now;
+        if (now - agentStateAt > 3)
+        {
+            agentStateAt = now;
+            foreach (var a in AgentSetup.Agents) agentState[a.Id] = (AgentSetup.Connected(a), AgentSetup.Installed(a));
+        }
+        var (on, there) = agentState.TryGetValue(k.Id, out var st) ? st : (false, false);
+        string sub = on ? (k.Id == "codex" ? "Connected. Codex asks you to trust its hooks once, in /hooks" : k.Asks ? "Connected" : "Connected. Cursor still asks to run things in its own window")
+            : there ? "Not connected" : "Not found on this PC";
+        Button(L, "agent-" + k.Id, k.Name, sub, on ? "Disconnect" : "Connect", () =>
+        {
+            bool ok = on ? AgentSetup.Disconnect(k) : AgentSetup.Connect(k, App.AgentExe());
+            if (!ok) agentNote = $"Couldn't change {k.Name}'s settings. Its file may not be valid JSON.";
+            else agentNote = null;
+            agentStateAt = -10;
+            Changed();
+        });
+        if (agentNote != null && k == AgentSetup.Agents[^1]) L.Note(agentNote);
+    }
+    string agentNote;
+
     // ---- sections -----------------------------------------------------------
 
     void Appearance(Layout L)
@@ -1258,6 +1294,13 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "scripts", "Notices from scripts", "Your scripts and scheduled tasks can show a notice: Isola.exe notify \"Backup done\" \"212 files\". Only programs running as you can send one",
             work.ScriptNotices, v => work.ScriptNotices = v);
         L.End();
+        L.Header("AI coding agents");
+        Toggle(L, "agents", "Show what agents are doing", "A notice when one finishes or needs you. When one asks to run something, allow or deny it from the island",
+            work.AgentNotices, v => work.AgentNotices = v);
+        using (When("agentlist", work.AgentNotices))
+            foreach (var k in AgentSetup.Agents) AgentRow(L, k);
+        L.End();
+        L.Note("Any other agent can call Isola.exe agent-event --agent Hermes --event done. With --event permission it waits for Allow or Deny.");
         L.Header("Privacy");
         Toggle(L, "sharehide", "Hide from screen sharing", "Meetings, streams, recordings and screenshots leave the island out. You still see it",
             work.HideFromSharing, v => work.HideFromSharing = v);

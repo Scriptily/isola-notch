@@ -1139,7 +1139,8 @@ public sealed partial class Island : ITouchTarget
         if (a == null) return;
         a.Created = Clock.Now;
         // notifications and calls carry people's names and words: the log keeps only what kind and from which app
-        Log.I("alert", a.Kind is "notification" or "call" or "summary" ? $"{a.Kind} from {a.Subtitle}" : $"{a.Kind}: {a.Title} | {a.Subtitle}");
+        // an agent's notice names the agent and what it wants; the command itself (a token in it) and its words stay out
+        Log.I("alert", a.Kind is "notification" or "call" or "summary" ? $"{a.Kind} from {a.Subtitle}" : a.Kind == "agent" ? $"agent: {a.Title}" : $"{a.Kind}: {a.Title} | {a.Subtitle}");
         if (Hold(a)) return;
         // with the strip up, nothing covers it: a notification, a call, the timer, a device all come in the pill
         // under it, one line each, and the strip stays (a new song's popup isn't needed: its pill changes in place)

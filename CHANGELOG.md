@@ -90,6 +90,15 @@ GitHub release notes.
   the usual Downloaded notice with Open. Canceled downloads leave quietly, and a
   paused one steps out until it picks up again. Settings -> Live Activities ->
   Browser downloads.
+- AI coding agents in the island. Claude Code, Codex and Cursor show a pill
+  while they work, and a notice when one finishes (with its last message) or
+  is waiting for you. When Claude Code or Codex asks to run a command or edit
+  a file, the question comes to the island with Allow and Deny. Close it and
+  the agent asks in its own window as usual. Connect each agent under
+  Settings -> Notifications -> AI coding agents; Isola adds its hooks to the
+  agent's own settings and takes them out again when you disconnect or turn
+  the setting off. Other agents and harnesses can use
+  `Isola.exe agent-event`. Off by default.
 
 ### Changed
 
@@ -116,6 +125,9 @@ GitHub release notes.
   placeholder filling in a moment later.
 
 ### Fixed
+- Notes under a group of settings sat right on top of the next section's
+  title. They now sit just under the group they belong to, in line with its
+  text, with room before the next section.
 - A notice with two buttons cut off the end of its second line. Its width
   now allows for each button beside the text.
 - Dragging a Home Assistant light's brightness on its tile showed it at full
