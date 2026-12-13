@@ -104,7 +104,7 @@ public sealed partial class DashboardPage
         c.Text(Footer(s), new Box(p.X, footY, p.W, 16), 10.5f, Col.White.A(0.4f * t), FontWeight.Medium);
     }
 
-    static Color4 KindColor(string kind) => kind switch { "gpu" => GpuColor, "ram" => RamColor, "disk" => DiskColor, "battery" => Col.Hex(0x75d78d), _ => CpuColor };
+    internal static Color4 KindColor(string kind) => kind switch { "gpu" => GpuColor, "ram" => RamColor, "disk" => DiskColor, "battery" => Col.Hex(0x75d78d), _ => CpuColor };
     static string KindName(string kind) => kind switch { "gpu" => "Graphics", "ram" => "Memory", "disk" => "Disk", _ => "Processor" };
 
     /// <summary>The tile's number and the line under it.</summary>

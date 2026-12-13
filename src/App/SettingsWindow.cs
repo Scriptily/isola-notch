@@ -1142,7 +1142,13 @@ public sealed unsafe partial class SettingsWindow
         Seg(L, "face", "When idle, show", null, new[] { "Eyes", "Clock", "Nothing" }, new[] { "eyes", "clock", "none" }, work.IdleFace, v => work.IdleFace = v);
         using (When("eyes", work.IdleFace == "eyes"))
             Toggle(L, "eyes", "Eyes follow the pointer", (work.IdleFace == "eyes" ? "They look toward the cursor when it's near" : "When idle shows the eyes"), work.EyesFollowCursor, v => work.EyesFollowCursor = v);
+        // either side of it: Auto keeps the date and the weather beside the clock, and brings the battery when it matters
+        var slots = Isola.Island.IdlePage.SlotKinds.Select((k, i) => (Isola.Island.IdlePage.SlotLabels[i], k, true, (string)null)).ToArray();
+        Choice(L, "restl", "On its left", work.IdleFace == "clock" ? "Auto shows the date" : "Auto leaves it empty", slots, work.RestLeft, v => work.RestLeft = v);
+        Choice(L, "restr", "On its right", work.IdleFace == "clock" ? "Auto shows the weather, or the battery when it's low or charging" : "Auto shows the battery when it's low or charging", slots, work.RestRight, v => work.RestRight = v);
+        Seg(L, "hover", "Hover with nothing playing", "Auto adds a line when the computer is struggling", new[] { "Auto", "Clock", "System" }, new[] { "auto", "clock", "system" }, work.HoverShows, v => work.HoverShows = v);
         Toggle(L, "24h", "24-hour clock", "The idle clock, the strip and times across the island", work.Use24Hour, v => work.Use24Hour = v);
+        Toggle(L, "statusrow", "Time and battery at the top", "Along the top of the open island and the song's hover card", work.StatusRow, v => work.StatusRow = v);
         Slider(L, "scale", "Size", "Scales the whole island on top of Windows' display scaling", work.Scale, 0.8, 1.4, v => $"{v * 100:0}%", v => work.Scale = v, 0.05);
         L.Header("Glow");
         // one slider for the rim, all the way down is off (a switch and a strength slider were two rows for one thing)

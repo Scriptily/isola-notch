@@ -32,6 +32,18 @@ GitHub release notes.
   A line at the top points out what needs a look, such as a drive nearly full
   or one app taking most of the processor. Hover an app to end it; it asks
   once more first, and Windows' own processes can't be ended from here.
+- The time, date and battery along the top of the open island and the song's
+  hover card, like a phone's status bar. Hovering the time shows your time
+  zone, and hovering the battery shows how long it has left. A computer
+  without a battery shows only the time. Settings -> Appearance -> "Time and
+  battery at the top" turns it off.
+- You choose what sits either side of the resting island's eyes or clock:
+  the date, the time, the battery, the weather, or how busy the processor,
+  memory, graphics card or network is. On Auto, the clock keeps the date and
+  the weather, and the battery shows up only when it's low or charging.
+- The hover card with nothing playing can show how busy the computer is
+  instead of the weather. On Auto it keeps the clock and the weather, and adds
+  a line when something needs a look, like a drive nearly full.
 
 ### Changed
 

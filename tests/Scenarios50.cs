@@ -1,6 +1,8 @@
 using Isola.Island;
 using Isola.Services;
 using Isola.App;
+using Isola.Native;
+using Isola.Render;
 
 namespace Isola.Tests;
 
@@ -154,5 +156,77 @@ public static partial class Scenarios
         n = src.Reads;
         clock.Advance(30);
         Eq(n, src.Reads, "and nothing is read");
+    }
+}
+
+public static partial class Scenarios
+{
+    [Scenario("the time, date and battery along the top of the open island and the song's hover card: the time zone on hovering the time, what's left on hovering the battery, no battery on a desktop, none of it when turned off")]
+    public static void StatusRowShows()
+    {
+        var (isl, host, clock) = NewIsland();
+        var power = new Power { S = new SYSTEM_POWER_STATUS { ACLineStatus = 0, BatteryFlag = 0, BatteryLifePercent = 78, BatteryLifeTime = 9000 } };
+        isl.Svc.Battery = new BatteryService(power); isl.Svc.Battery.Refresh();
+        string dir = Environment.GetEnvironmentVariable("ISOLA_SHOTS");
+        using var off = new Offscreen(1000, 560);
+        void Step(double s) { for (double d = 0; d < s; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+        void Shot(string name) { if (dir is { Length: > 0 }) off.SavePng(Path.Combine(dir, name + ".png")); }
+        string Tip(string id) { var z = isl.Ux.Find(id); True(z != null, "there is " + id); return z.Tooltip; }
+
+        isl.Expand(isl.P.Dashboard.TabIndex("notes"));
+        Step(1);
+        Shot("status-open");
+        Eq(Paint.ZoneText(TimeZoneInfo.Local, clock.Wall), Tip("dash:status:time"), "the time names the time zone");
+        Eq("2 h 30 min left", Tip("dash:status:battery"), "the battery, what's left");
+        float withRow = isl.Ux.Find("tab:notes").Box.Y, tall = isl.P.Dashboard.Size(isl).Item2;
+        True(isl.Ux.Find("dash:status:time").Box.Bottom <= withRow, "the row sits above the tabs");
+
+        power.S = new SYSTEM_POWER_STATUS { ACLineStatus = 1, BatteryFlag = 8, BatteryLifePercent = 12, BatteryLifeTime = -1 };
+        isl.Svc.Battery.Refresh(); Step(0.3);
+        Eq("Charging", Tip("dash:status:battery"), "charging says so");
+        Shot("status-charging");
+
+        // a desktop: the time, no battery
+        isl.Svc.Battery = new BatteryService(new Power { S = new SYSTEM_POWER_STATUS { ACLineStatus = 1, BatteryFlag = 128, BatteryLifePercent = 255, BatteryLifeTime = -1 } });
+        isl.Svc.Battery.Refresh(); Step(0.3);
+        True(isl.Ux.Find("dash:status:time") != null && isl.Ux.Find("dash:status:battery") == null, "a desktop shows the time and no battery");
+
+        // turned off: the tabs move up into its room and the island is that much shorter
+        isl.Cfg.StatusRow = false; Step(1);
+        True(isl.Ux.Find("dash:status:time") == null, "off, no row");
+        Eq(withRow - Paint.StatusRowH, isl.Ux.Find("tab:notes").Box.Y, "the tabs where they were before");
+        Eq(tall - Paint.StatusRowH, isl.P.Dashboard.Size(isl).Item2, "and the island shorter by the row");
+        isl.Cfg.StatusRow = true;
+
+        // the hover card: over a song, the row; over the glance, its own big clock says it (the time zone on its clock)
+        isl.CloseToRest("test"); Step(1);
+        isl.SetMode(Mode.Peek, "hover"); Step(1);
+        True(isl.Ux.Find("peek:status:time") == null, "no row over the glance");
+        Eq(Paint.ZoneText(TimeZoneInfo.Local, clock.Wall), Tip("peek:time"), "the glance's clock names the time zone");
+        isl.Svc.Battery = new BatteryService(power); isl.Svc.Battery.Refresh();
+        isl.Svc.Media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Paper Lanterns", Artist = "The Lamplighters", Playing = true } };
+        Step(1);
+        True(isl.Ux.Find("peek:status:time") != null, "over a song, the row");
+        Shot("status-peek");
+        float peekH = isl.P.Peek.Size(isl).Item2;
+        isl.Cfg.StatusRow = false; Step(0.5);
+        Eq(peekH - Paint.StatusRowH, isl.P.Peek.Size(isl).Item2, "the card is the row shorter without it");
+    }
+
+    [Scenario("the time zone in words: Windows' name for it and its offset from UTC")]
+    public static void ZoneWords()
+    {
+        var india = TimeZoneInfo.CreateCustomTimeZone("t1", new TimeSpan(5, 30, 0), "India", "India Standard Time");
+        Eq("India Standard Time, UTC+05:30", Paint.ZoneText(india, new DateTime(2026, 6, 1, 12, 0, 0)), "ahead of UTC");
+        var nf = TimeZoneInfo.CreateCustomTimeZone("t2", new TimeSpan(-3, -30, 0), "Newfoundland", "Newfoundland Standard Time");
+        Eq("Newfoundland Standard Time, UTC-03:30", Paint.ZoneText(nf, new DateTime(2026, 1, 1, 12, 0, 0)), "behind it");
+        var plain = TimeZoneInfo.CreateCustomTimeZone("t3", TimeSpan.Zero, "UTC", "UTC");
+        Eq("UTC", Paint.ZoneText(plain, new DateTime(2026, 1, 1)), "UTC itself is just UTC");
+        var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1),
+            TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 2, 0, 0), 3, 5, DayOfWeek.Sunday),
+            TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 3, 0, 0), 10, 5, DayOfWeek.Sunday));
+        var cet = TimeZoneInfo.CreateCustomTimeZone("t4", TimeSpan.FromHours(1), "Central Europe", "Central European Standard Time", "Central European Summer Time", new[] { rule });
+        Eq("Central European Summer Time, UTC+02:00", Paint.ZoneText(cet, new DateTime(2026, 7, 1, 12, 0, 0)), "its summer name and offset in summer");
+        Eq("Central European Standard Time, UTC+01:00", Paint.ZoneText(cet, new DateTime(2026, 12, 1, 12, 0, 0)), "and in winter its own");
     }
 }

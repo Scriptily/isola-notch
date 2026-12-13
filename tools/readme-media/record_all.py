@@ -69,6 +69,7 @@ def main(only):
                 # every take has a song (or the video) on, so Now Playing is among the tabs
                 env["ISOLA_SHOWCASE_MEDIA"] = str(sample_data.WORK / "media" / {"video": "tracks-video.json", "music": "tracks-music.json"}.get(needs, "tracks.json"))
                 env["ISOLA_SHOWCASE_PERF"] = "1"   # a made-up laptop in the System tab, never this one's apps
+                env["ISOLA_SHOWCASE_TIME"] = "2026-06-09T09:41:00"   # a made-up time of day, never the recording's
                 if name == "strip":
                     env["ISOLA_SHOWCASE_FPS"] = "141"
                 if needs == "tools":

@@ -30,6 +30,9 @@ python tools\readme-media\logos.py                # the logos and wordmarks
 | `logos.py` | The icon with the name, with and without the tagline, and the name alone |
 | `social.py` | The repository's social preview (1280x640) from the Store's hero art; upload it in Settings -> General -> Social preview |
 
+`ISOLA_SHOWCASE_PERF` (a made-up laptop for the System tab and the battery) and
+`ISOLA_SHOWCASE_TIME` (a made-up time of day) keep this computer out of every take.
+
 Two more switches for recordings: `ISOLA_SHOWCASE_MEDIA` (a tracks.json in
 `.work/media`) shows real songs playing without playing anything, and
 `ISOLA_TOOLS` points at a copy of the download tools so a take downloads for

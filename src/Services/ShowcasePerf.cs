@@ -1,4 +1,12 @@
+using Isola.Native;
+
 namespace Isola.Services;
+
+/// <summary>The README's pictures' battery: 78% and on battery, with about four hours left.</summary>
+public sealed class ShowcasePower : IPowerSource
+{
+    public SYSTEM_POWER_STATUS Read() => new() { ACLineStatus = 0, BatteryFlag = 0, BatteryLifePercent = 78, BatteryLifeTime = 4 * 3600 + 12 * 60 };
+}
 
 /// <summary>
 /// A made-up laptop, busy in a believable way, the readings moving a little each second: what the System tab shows in

@@ -16,6 +16,12 @@ public sealed class Config
     public string Style { get; set; } = "notch";           // "notch" (blends into the top edge) or "pill" (a floating island)
     public string IdleFace { get; set; } = "eyes";         // "eyes", "clock" or "none"
     public bool EyesFollowCursor { get; set; } = true;
+    // either side of the resting island's face: "auto", "none", "date", "time", "battery", "weather", "cpu", "ram", "gpu", "net"
+    public string RestLeft { get; set; } = "auto";
+    public string RestRight { get; set; } = "auto";
+    // the hover card with nothing playing: "auto" (the clock and weather, and a line when the computer is struggling),
+    // "clock" (the clock and weather only) or "system" (the clock and how busy the computer is)
+    public string HoverShows { get; set; } = "auto";
     public bool Glow { get; set; } = true;                 // colorful rim along the island's lower edge
     public double GlowIntensity { get; set; } = 0.75;
     public string GlowColors { get; set; } = "auto";       // "auto" (album art), "aurora", "sunset", "ocean", "mono", "custom"
@@ -169,6 +175,8 @@ public sealed class Config
     public string City { get; set; } = "";
     public bool Fahrenheit { get; set; } = false;
     public bool Use24Hour { get; set; } = false;
+    /// <summary>The time, date and battery along the top of the open island and the hover card.</summary>
+    public bool StatusRow { get; set; } = true;
     public bool Notes { get; set; } = true;
     public bool Shelf { get; set; } = true;
     public bool Clipboard { get; set; } = true;
@@ -252,6 +260,9 @@ public sealed class Config
         }
         Style = Style is "pill" ? "pill" : "notch";
         IdleFace = IdleFace is "clock" or "none" ? IdleFace : "eyes";
+        RestLeft = Isola.Island.IdlePage.SlotKinds.Contains(RestLeft) ? RestLeft : "auto";
+        RestRight = Isola.Island.IdlePage.SlotKinds.Contains(RestRight) ? RestRight : "auto";
+        HoverShows = HoverShows is "clock" or "system" ? HoverShows : "auto";
         SoundsWhilePlaying = SoundsWhilePlaying is "quiet" or "mute" ? SoundsWhilePlaying : "full";
         GlowIntensity = Math.Clamp(double.IsFinite(GlowIntensity) ? GlowIntensity : 0.75, 0, 1);
         // always three colors, written the one way; one that can't be read (a hand-edited file) is the default's

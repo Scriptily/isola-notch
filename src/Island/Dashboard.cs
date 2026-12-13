@@ -116,6 +116,7 @@ public sealed partial class DashboardPage : Page
         if (t[isl.Tab].Id == "media") h += LyricsRoom(isl.Svc?.Media?.Current);
         h += Extras(t[isl.Tab].Id).Count * CompactPage.ActivityRowH;
         h += isl.InlineRoom;   // a notice came in: a row for it at the bottom (and its buttons' rows)
+        if (Paint.StatusRowOn(isl)) h += Paint.StatusRowH;   // the time and battery along the top
         if (t[isl.Tab].Id == "weather" && wxDetail >= 0) h += WxDetailH - 94;   // an hour or day opened into its details
         // never wider than its screen (a small screen at a large scale is narrower than 620)
         return (Math.Min(620, isl.Host.WindowWidth - 24), h, 40);
@@ -252,7 +253,10 @@ public sealed partial class DashboardPage : Page
         // Every tab's width is a spring: the chosen tab grows to show its label
         // while the others glide aside, instead of being shoved in one frame.
         // Recent isn't in the row: the bell beside settings opens it, where a bell is expected.
-        float stripY = a.Y + 14, stripH = 32;
+        // the time, date and battery along the top edge, a phone's status bar; the tabs under it
+        float status = Paint.StatusRowOn(isl) ? Paint.StatusRowH : 0;
+        if (status > 0) Paint.StatusRow(isl, c, ux, new Box(a.X + 27, a.Y + 10, a.W - 54, status), t, "dash:status");
+        float stripY = a.Y + 14 + status, stripH = 32;
         const float iconW = 38, gap = 4;
         var row = Enumerable.Range(0, tl.Count).Where(k => tl[k].Id != "recent").ToList();
         int recentIdx = tl.FindIndex(tb => tb.Id == "recent");

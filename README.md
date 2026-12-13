@@ -305,6 +305,11 @@ Settings -> Widgets lists the tabs: drag one by its grip to move it, or clear
 its check to hide it. A tab shows only once it has something to show: Home
 waits for Home Assistant, and Weather waits for a city or Home Assistant.
 
+The time and date run along the top of the open island, as on a phone, with
+the battery on the right on a laptop. Hover the time for your time zone, or
+the battery for how long it has left. The song's hover card has the same row.
+Settings -> Appearance turns it off.
+
 | | |
 |---|---|
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/media-dark.png"><img src="assets/readme/media-light.png" alt="Now Playing with a video playing in the browser" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/home-dark.png"><img src="assets/readme/home-light.png" alt="Home Assistant tiles" width="420"></picture> |
@@ -349,6 +354,14 @@ on hover stay visible after a touch. Settings scrolls with a finger too.
 
 ### Make it your own
 
+Either side of the resting island's eyes or clock can show the date, the
+time, the battery, the weather, or how busy the processor, memory, graphics
+card or network is. On Auto, the clock keeps the date and the weather beside
+it, and the battery shows up only when it's low or charging. Hovering with
+nothing playing shows the clock and the weather, how busy the computer is,
+or (on Auto) the clock with a line when something needs a look, like a drive
+nearly full.
+
 Notch or floating pill, which tabs show, what pops up and for how long, the
 sounds, the shortcuts, when it hides: it's all in Settings (the gear on the
 dashboard, or the tray icon), and every change applies as you make it. The
@@ -384,10 +397,11 @@ rights.
 
 It draws frames only while something moves, paced to your display, on the
 power-saving GPU. The drifting glow and the waveform are what keep it drawing;
-both can be turned off in Settings. The System tab reads the computer's
-counters every 5 seconds, so its last hour is ready when you open it, and
-every second while it's open; hidden, it reads nothing. A second, smaller process (about 23 MB)
-watches over it, so Windows' own notification banners come
+both can be turned off in Settings. The System tab and the hover card read
+the computer's counters every 5 seconds, so the tab's last hour is ready when
+you open it, and every second while the tab is open. With the tab hidden and
+the hover card set to Clock, nothing reads them. A second, smaller process
+(about 23 MB) watches over it, so Windows' own notification banners come
 back if Isola ever stops (more on that [below](#what-it-changes-in-windows)).
 
 ## Works even better with

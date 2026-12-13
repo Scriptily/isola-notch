@@ -215,6 +215,7 @@ public sealed unsafe partial class App
         if (showcasePerf) { perfSource.WantApps = true; for (int i = 0; i < PerfService.HistoryLength; i++) svc.Perf.Apply(perfSource.Read()); }
         svc.Perf.Sampled += () => { LookForGame(); if (island.StripOn) host.RequestFrame(); };
         svc.Perf.Want("history", SystemHistory(cfg));
+        svc.Perf.Want("rest", RestReadings(cfg));
         island.ShowcaseStrip = () =>
         {
             stripByKey = true;
@@ -230,7 +231,8 @@ public sealed unsafe partial class App
         svc.Calls.Changed += () => island.ActivityChanged();
         if (cfg.AppCalls) svc.Calls.Start();
 
-        svc.Battery = new BatteryService { LowThreshold = () => cfg.LowBatteryPercent };
+        // the README's pictures: a made-up battery too, not this laptop's
+        svc.Battery = new BatteryService(showcasePerf ? new ShowcasePower() : null) { LowThreshold = () => cfg.LowBatteryPercent };
         svc.Battery.Refresh();
         svc.Battery.Event += e => { if (cfg.BatteryAlerts) BatteryAlert(e); };
 
@@ -1537,6 +1539,13 @@ public sealed unsafe partial class App
     /// </summary>
     internal static PerfLevel SystemHistory(Config c) => c.HiddenTabs.Contains("system") ? PerfLevel.Off : PerfLevel.Light;
 
+    /// <summary>
+    /// The resting island's readings (a slot showing the processor, memory, graphics or network) and the hover card's
+    /// (System, or Auto's line when the computer struggles): the same light reading every few seconds.
+    /// </summary>
+    internal static PerfLevel RestReadings(Config c) =>
+        IdlePage.SlotNeedsPerf(c.RestLeft) || IdlePage.SlotNeedsPerf(c.RestRight) || c.HoverShows != "clock" ? PerfLevel.Light : PerfLevel.Off;
+
     public void ApplySettings(Config c)
     {
         HideFromLog(c);
@@ -1550,6 +1559,7 @@ public sealed unsafe partial class App
         if (cfg.AppCalls) svc.Calls?.Start(); else svc.Calls?.Stop();
         LookForGame();
         svc.Perf?.Want("history", SystemHistory(cfg));
+        svc.Perf?.Want("rest", RestReadings(cfg));
         privacyOn = cfg.DeviceUseNotices;
         if (cfg.ShowOn != showWas) displays.Refresh("screen setting"); else host.Place(displays.Laptop, cfg.Scale);
         svc.Clipboard.Max = cfg.ClipboardHistory;

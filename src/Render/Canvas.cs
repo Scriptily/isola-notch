@@ -228,6 +228,22 @@ public sealed class Canvas
         C.DrawGeometry(g, Brush(c), h * 0.12f, RoundCap);   // rounds the corners a touch
     }
 
+    /// <summary>A lightning bolt h tall, centered on cx, cy: the charging sign, drawn (the icon font's is a battery).</summary>
+    public void BoltShape(float cx, float cy, float h, Color4 c)
+    {
+        using var g = Gfx.D2DFactory.CreatePathGeometry();
+        using (var s = g.Open())
+        {
+            Vector2 P(float x, float y) => new(cx + x * h, cy + y * h);
+            s.BeginFigure(P(0.12f, -0.5f), FigureBegin.Filled);
+            s.AddLine(P(-0.28f, 0.07f)); s.AddLine(P(-0.02f, 0.07f)); s.AddLine(P(-0.12f, 0.5f));
+            s.AddLine(P(0.28f, -0.07f)); s.AddLine(P(0.02f, -0.07f));
+            s.EndFigure(FigureEnd.Closed); s.Close();
+        }
+        C.FillGeometry(g, Brush(c));
+        C.DrawGeometry(g, Brush(c), h * 0.06f, RoundCap);
+    }
+
     ID2D1StrokeStyle roundCap;
     public ID2D1StrokeStyle RoundCap => roundCap ??= Gfx.D2DFactory.CreateStrokeStyle(new StrokeStyleProperties
     { StartCap = CapStyle.Round, EndCap = CapStyle.Round, DashCap = CapStyle.Round, LineJoin = LineJoin.Round });

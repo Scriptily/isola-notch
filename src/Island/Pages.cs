@@ -108,6 +108,72 @@ public static class Paint
 
     public static string Clock(DateTime t, bool h24) => h24 ? t.ToString("HH:mm") : t.ToString("h:mm");
 
+    /// <summary>The status row's height: the time and date on the left, the battery on the right.</summary>
+    public const float StatusRowH = 18;
+    /// <summary>Whether the open island and the song's hover card carry the status row.</summary>
+    public static bool StatusRowOn(Island isl) => isl.Cfg.StatusRow;
+
+    /// <summary>
+    /// The time zone in words, for the time's tooltip: the name Windows gives it right now (its summer name in summer)
+    /// and its offset, "Central European Summer Time, UTC+02:00". Windows' own names, so they read as in its settings.
+    /// </summary>
+    public static string ZoneText(TimeZoneInfo tz, DateTime wall)
+    {
+        bool summer = tz.IsDaylightSavingTime(wall);
+        var off = tz.GetUtcOffset(wall);
+        string sign = off < TimeSpan.Zero ? "-" : "+";
+        string name = summer ? tz.DaylightName : tz.StandardName;
+        string utc = off == TimeSpan.Zero ? "UTC" : $"UTC{sign}{off.Duration().Hours:00}:{off.Duration().Minutes:00}";
+        return string.IsNullOrWhiteSpace(name) || name == utc ? utc : $"{name}, {utc}";
+    }
+
+    /// <summary>
+    /// A phone's status bar in the island: the time and the date on the left, the battery's level and a small battery
+    /// on the right (only on a computer with one). Hovering the time names the time zone; hovering the battery, how
+    /// long it has left or that it's charging.
+    /// </summary>
+    public static void StatusRow(Island isl, Canvas c, Ux ux, Box row, float t, string ids)
+    {
+        if (t <= 0.01f) return;
+        var w = isl.Clock.Wall;
+        string time = Clock(w, isl.Cfg.Use24Hour), date = w.ToString("ddd, MMM d", System.Globalization.CultureInfo.InvariantCulture);
+        float tw = c.Measure(time, 12, FontWeight.SemiBold).w, dw = c.Measure(date, 12, FontWeight.Medium).w;
+        c.Text(time, new Box(row.X, row.Y, tw + 4, row.H), 12, Col.White.A(0.92f * t), FontWeight.SemiBold);
+        c.Text(date, new Box(row.X + tw + 7, row.Y, dw + 4, row.H), 12, Col.White.A(0.55f * t), FontWeight.Medium);
+        ux.Add(ids + ":time", new Box(row.X - 4, row.Y - 2, tw + dw + 15, row.H + 4), () => { }, 6, CursorKind.Arrow).Tooltip = ZoneText(TimeZoneInfo.Local, w);
+        var bat = isl.Svc?.Battery;
+        if (bat == null || !bat.Present || bat.Percent < 0) return;
+        bool low = !bat.OnAc && bat.Percent <= bat.LowThreshold();
+        float right = MiniBattery(c, row.Right, row.CY, bat, t, fromLeft: false) - 5;
+        string pct = bat.Percent + "%";
+        float pw = c.Measure(pct, 12, FontWeight.SemiBold).w;
+        c.Text(pct, new Box(right - pw - 2, row.Y, pw + 2, row.H), 12, (low ? Col.Hex(0xff453a) : Col.White).A(0.92f * t), FontWeight.SemiBold, HAlign.Right);
+        ux.Add(ids + ":battery", new Box(right - pw - 6, row.Y - 2, row.Right - right + pw + 8, row.H + 4), () => { }, 6, CursorKind.Arrow).Tooltip =
+            PeekPage.BatteryCaption(bat.Charging, bat.PluggedIn, bat.SecondsLeft);
+    }
+
+    /// <summary>
+    /// A small battery (the body, its cap, the charge inside: green while charging, red when low on battery) with a
+    /// bolt on the side of its number while it charges. Drawn from x toward the number (fromLeft: x is its left edge,
+    /// else its right edge); returns the edge on the number's side.
+    /// </summary>
+    public static float MiniBattery(Canvas c, float x, float cy, BatteryService bat, float t, bool fromLeft, float bw = 23, float bh = 11.5f)
+    {
+        bool low = !bat.OnAc && bat.Percent <= bat.LowThreshold();
+        var green = Col.Hex(0x34c759);
+        const float Cap = 2.6f, BoltGap = 13;
+        float bx = fromLeft ? x + (bat.Charging ? BoltGap : 0) : x - Cap - bw, by = cy - bh / 2;
+        c.Stroke(new Box(bx, by, bw, bh), Col.White.A(0.42f * t), bh * 0.3f, 1.1f);
+        c.Fill(new Box(bx + bw + 1, cy - bh * 0.17f, 1.6f, bh * 0.35f), Col.White.A(0.42f * t), 0.8f);
+        float lvl = Math.Clamp(bat.Percent / 100f, 0, 1);
+        var fill = bat.Charging ? green : low ? Col.Hex(0xff453a) : Col.White.A(0.9f);
+        if (lvl > 0) c.Fill(new Box(bx + 2, by + 2, Math.Max(2, (bw - 4) * lvl), bh - 4), fill.A(fill.A * t), 1.6f);
+        // a bolt while it charges (held on the charger without charging, nothing: full, or a charge limit)
+        if (bat.Charging) c.BoltShape(fromLeft ? x + 4 : bx - 10, cy, bh * 0.95f, green.A(t));
+        if (fromLeft) return bx + bw + Cap;
+        return bat.Charging ? bx - 13 : bx;
+    }
+
     public static Color4 Accent(Island isl)
     {
         var m = isl.Svc?.Media?.Current;
@@ -331,17 +397,16 @@ public sealed class HelloPage : Page
 // Idle: the pill at rest. Eyes that blink, look at the cursor, doze, and wake.
 // ============================================================================
 
-public sealed class IdlePage : Page
+public sealed partial class IdlePage : Page
 {
     double nextBlink, blinkStart = -10, lastNear = double.NaN, happyStart = -10;
     bool asleep;
     static readonly Random rng = new();
     public override string Key => "idle";
-    // the clock face is wider: the date on the left and the weather on the right of the time
-    public override (float, float, float) Size(Island isl) => isl.Cfg.IdleFace == "clock"
-        ? (isl.Cfg.Style == "notch" ? (ClockW + 14, 32, 12) : (ClockW, 34, 17))
-        : isl.Cfg.Style == "notch" ? (200, 32, 12) : (186, 34, 17);
-    internal const float ClockW = 276;
+    // as wide as the face in the middle and the slots either side need (the clock with the date and the weather, the
+    // eyes alone); the notch a little wider, its corners flaring into the edge
+    public override (float, float, float) Size(Island isl) =>
+        isl.Cfg.Style == "notch" ? (RestWidth(isl) + 14, 32, 12) : (RestWidth(isl), 34, 17);
 
     // Eyes look at the cursor while it's near and moving. Their direction comes
     // straight from the pointer's position, so a pointer resting near the top of
@@ -365,9 +430,11 @@ public sealed class IdlePage : Page
         isl.Cfg.IdleFace != "eyes" || !isl.Cfg.EyesFollowCursor ? double.PositiveInfinity : Near(isl, out _, out _) ? 1 / 30.0 : 0.15;
     public override double AmbientInterval(Island isl)
     {
-        if (isl.Cfg.IdleFace == "clock") return 1.0;
+        // the clock, and the slots' time and readings, once a second
+        if (isl.Cfg.IdleFace == "clock" || (SlotsMove(isl) && isl.Cfg.IdleFace != "eyes")) return 1.0;
         if (isl.Cfg.IdleFace != "eyes") return 0;
         double now = isl.Clock.Now;
+        if (SlotsMove(isl) && now - blinkStart >= 0.26 && now - happyStart >= 1.3 && !asleep) return Math.Clamp(nextBlink - now, 1 / 45.0, 1.0);
         if (now - blinkStart < 0.26 || now - happyStart < 1.3) return 1 / 45.0;
         if (asleep) return 0.9;                              // the z drifts slowly
         return Math.Clamp(nextBlink - now, 1 / 45.0, 8);     // nothing to draw until then
@@ -386,8 +453,8 @@ public sealed class IdlePage : Page
     }
 
     /// <summary>
-    /// The time with AM/PM (smaller, dimmer) in the middle, today's date on the left and the weather on the right,
-    /// like a lock screen at a glance. It was the time alone, which said little.
+    /// The time with AM/PM (smaller, dimmer) in the middle; the slots either side (the date and the weather unless
+    /// chosen otherwise) make it a lock screen at a glance. It was the time alone, which said little.
     /// </summary>
     static void ClockFace(Island isl, Canvas c, Box a, float t)
     {
@@ -400,20 +467,13 @@ public sealed class IdlePage : Page
         c.Text(time, new Box(x0, a.Y, tw + 2, a.H), 15, Col.White.A(0.95f * t), FontWeight.SemiBold);
         // AM/PM sits on the time's baseline, a size down
         if (ampm != null) c.Text(ampm, new Box(x0 + tw + 3, a.Y + 1.5f, aw + 2, a.H), 10, Col.White.A(0.5f * t), FontWeight.Bold);
-        const float Pad = 16;
-        c.Text(w.ToString("ddd d MMM", inv), new Box(a.X + Pad, a.Y, 90, a.H), 11.5f, Col.White.A(0.55f * t), FontWeight.SemiBold);
-        if (isl.Svc?.Weather?.Shown(isl.Cfg) is { } wx)
-        {
-            string temp = $"{wx.Temp:0}°";
-            float pw = c.Measure(temp, 11.5f, FontWeight.SemiBold).w;
-            c.Text(temp, new Box(a.Right - Pad - pw, a.Y, pw + 2, a.H), 11.5f, Col.White.A(0.75f * t), FontWeight.SemiBold);
-            Paint.Weather(c, wx.Icon, a.Right - Pad - pw - 11, a.CY, 15, t);
-        }
     }
 
     public override void Draw(Island isl, Canvas c, Ux ux, Box a, float t)
     {
         double now = isl.Clock.Now;
+        DrawSlot(isl, c, a, Slot(isl, true), true, t);
+        DrawSlot(isl, c, a, Slot(isl, false), false, t);
         if (isl.Cfg.IdleFace == "none") return;
         if (isl.Cfg.IdleFace == "clock") { ClockFace(isl, c, a, t); return; }
         bool near = Near(isl, out float dx, out float dy);
@@ -995,8 +1055,10 @@ public sealed class PeekPage : Page
     {
         last = isl;
         float rows = CompactPage.Running(isl).Count * CompactPage.ActivityRowH;   // what's running, under the card
-        return HasMedia(isl) ? (440, CardH + rows + PeekLyricsRoom(isl), 40) : (380, 96 + rows, 34);
+        return HasMedia(isl) ? (440, CardH + StatusRoom(isl) + rows + PeekLyricsRoom(isl), 40) : (380, 96 + (GlanceInsight(isl) != null ? InsightH : 0) + rows, 34);
     }
+    /// <summary>The status row above the song's card (none over the glance: its big clock, date and battery say it).</summary>
+    float StatusRoom(Island isl) => HasMedia(isl) && Paint.StatusRowOn(isl) ? Paint.StatusRowH : 0;
     public override double AmbientInterval(Island isl) => CompactPage.Running(isl).Count > 0 ? 1 / 30.0 : HasMedia(isl) ? (isl.Svc.Media.Current.Playing ? 1 / 30.0 : 0.5) : 1.0;
 
     public override void Draw(Island isl, Canvas c, Ux ux, Box a, float t)
@@ -1009,24 +1071,69 @@ public sealed class PeekPage : Page
         float lyrT = HasMedia(isl) ? PeekLyricsRoom(isl) : 0;
         // (around it as laid out, at the island's target: against its moving height the card shrank as the island did,
         // and the buttons rose and came back down on every skip to a song without lyrics)
+        float sr = StatusRoom(isl);
+        if (sr > 0) Paint.StatusRow(isl, c, ux, new Box(a.X + 26, a.Y + 10, a.W - 52, sr), Paint.Trail(t, 0), "peek:status");
         float topH = HasMedia(isl) ? CardH - (isl.CurrentHeight + isl.HeightToGo - a.H) : a.H - rows;
-        float lyrH = HasMedia(isl) && (lyrT > 0 || peekShowing) ? Math.Max(0, a.H - isl.HeightToGo - rows - topH) : 0;
+        float lyrH = HasMedia(isl) && (lyrT > 0 || peekShowing) ? Math.Max(0, a.H - isl.HeightToGo - rows - topH - sr) : 0;
         peekShowing = lyrH > 1;
-        var top = new Box(a.X, a.Y, a.W, Math.Min(a.H - rows, HasMedia(isl) ? topH : a.H - rows));
+        var top = new Box(a.X, a.Y + sr, a.W, Math.Min(a.H - rows - sr, HasMedia(isl) ? topH : a.H - rows));
         if (HasMedia(isl)) MediaCard(isl, c, ux, top, t, false);
-        else Glance(isl, c, top, t);
+        else Glance(isl, c, ux, top, t);
         // the lyrics under the card's buttons, above what's running
         float pad = lyrT > 0 && running.Count == 0 && isl.VisualizerRoom ? LyricsView.BarsPad : 0;
         if (HasMedia(isl)) peekLyrics.Draw(isl, c, ux, new Box(a.X + 24, top.Bottom - 8, a.W - 48, Math.Max(0, lyrH - 4 - pad)), isl.Svc.Media.Current, t, false);
         if (rows > 0) CompactPage.ActivityRows(isl, c, ux, running, new Box(a.X + 16, top.Bottom - 4 + lyrH, a.W - 32, rows), t);
     }
 
-    static void Glance(Island isl, Canvas c, Box a, float t)
+    const float InsightH = 26;
+
+    /// <summary>
+    /// On Auto, the computer struggling (an app taking most of the processor, memory or the Windows drive nearly full,
+    /// a card running hot) says so under the glance, in the System tab's words: the most pressing thing only.
+    /// </summary>
+    internal static (string text, string kind)? GlanceInsight(Island isl)
+    {
+        if (isl?.Cfg.HoverShows != "auto" || isl.Svc?.Perf is not { Level: not PerfLevel.Off, Now: { } s }) return null;
+        var said = DashboardPage.Insights(s);
+        return said.Count > 0 ? said[0] : null;
+    }
+
+    /// <summary>"System": how busy the processor, memory and graphics card are, as rings where the weather would be.</summary>
+    static void SystemGlance(Island isl, Canvas c, Box a, PerfSample s, float t)
+    {
+        var rings = new List<(string label, double v, Color4 col)> { ("CPU", s.Cpu, DashboardPage.CpuColor), ("RAM", s.Ram, DashboardPage.RamColor) };
+        if (!double.IsNaN(s.Gpu)) rings.Add(("GPU", s.Gpu, DashboardPage.GpuColor));
+        const float R = 15, Step = 54;
+        float cx = a.Right - 24 - R - 4 - (rings.Count - 1) * Step;
+        foreach (var (label, v, col) in rings)
+        {
+            c.Ring(cx, a.Y + 38, R, Col.White.A(0.16f * t), 3);
+            if (v > 0) c.Arc(cx, a.Y + 38, R, 0, MathF.PI * 2 * (float)Math.Clamp(v, 0, 1), col.A(t), 3);
+            c.Text(double.IsNaN(v) ? "--" : $"{v * 100:0}", Box.Centered(cx, a.Y + 38, R * 2.4f, R * 2), R * 0.72f, Col.White.A(0.92f * t), FontWeight.SemiBold, HAlign.Center);
+            c.Text(label, Box.Centered(cx, a.Y + 66, 40, 16), 10.5f, Col.White.A(0.5f * t), FontWeight.Medium, HAlign.Center);
+            cx += Step;
+        }
+    }
+
+    static void Glance(Island isl, Canvas c, Ux ux, Box a, float t)
     {
         var w = isl.Clock.Wall;
         string date = w.ToString("dddd, MMMM d");
-        c.Text(Paint.Clock(w, isl.Cfg.Use24Hour), new Box(a.X + 24, a.Y + 14, 150, 44), 34, Col.White.A(t), FontWeight.SemiBold, HAlign.Left, VAlign.Top);
+        string clock = Paint.Clock(w, isl.Cfg.Use24Hour);
+        c.Text(clock, new Box(a.X + 24, a.Y + 14, 150, 44), 34, Col.White.A(t), FontWeight.SemiBold, HAlign.Left, VAlign.Top);
+        // the time zone on hovering the clock or the date, as in the status row
+        ux.Add("peek:time", new Box(a.X + 20, a.Y + 14, Math.Max(c.Measure(clock, 34, FontWeight.SemiBold).w, c.Measure(date, 12.5f, FontWeight.Medium).w) + 12, 64), () => { }, 8, CursorKind.Arrow).Tooltip =
+            Paint.ZoneText(TimeZoneInfo.Local, w);
         c.Text(date, new Box(a.X + 26, a.Y + 56 + 4 * (1 - Paint.Trail(t, 1)), 200, 20), 12.5f, Col.White.A(0.6f * Paint.Trail(t, 1)), FontWeight.Medium);
+        // the computer struggling (Auto): one line under the clock, its dot in the reading's color, trailing in last
+        if (GlanceInsight(isl) is { } line)
+        {
+            float lt = Paint.Trail(t, 2);
+            var row = new Box(a.X + 26, a.Y + 86 + 4 * (1 - lt), a.W - 52, 18);
+            c.Circle(row.X + 3, row.CY, 3, DashboardPage.KindColor(line.kind).A(lt));
+            c.Text(line.text, new Box(row.X + 13, row.Y, row.W - 13, row.H), 12, Col.White.A(0.8f * lt), FontWeight.Medium);
+        }
+        if (isl.Cfg.HoverShows == "system" && isl.Svc?.Perf?.Now is { } ps) { SystemGlance(isl, c, a, ps, t); return; }
         // The weather mirrors the clock: the temperature on the clock's line at
         // the same inset from the right, the condition on the date's line flush
         // with it, and the icon just before the temperature. It used to float at
