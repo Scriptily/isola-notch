@@ -1303,7 +1303,8 @@ public sealed partial class AlertPage : Page
         if (cur.ButtonRow || cur.Reply != null || cur.Progress >= 0)
             return (440, (string.IsNullOrEmpty(cur.Detail) ? 62 : 70 + 16 * DetailLines(cur.Detail)) + Under(cur), 32);
         if (!string.IsNullOrEmpty(cur.Detail)) return (440, 70 + 16 * DetailLines(cur.Detail, cur.Actions.Count), 32);
-        return (Math.Clamp(140 + Math.Max(TextW(cur.Title, 14), TextW(cur.Subtitle, 12)), 290, 440), 62, 31);
+        // each button past the first takes 54 DIP from the text beside it, so it's added back
+        return (Math.Clamp(140 + 54 * Math.Max(0, cur.Actions.Count - 1) + Math.Max(TextW(cur.Title, 14), TextW(cur.Subtitle, 12)), 290, 440), 62, 31);
     }
     static float TextW(string s, float px) => string.IsNullOrEmpty(s) ? 0 : s.Length * px * 0.55f;
 

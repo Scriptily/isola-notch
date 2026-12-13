@@ -300,6 +300,26 @@ public static class Alerts
         };
     }
 
+    /// <summary>A reminder that's due: it stays until it's dealt with, as Windows' reminders do.</summary>
+    public static Alert Reminder(Note n, DateTime now, bool h24, Action snooze, Action done)
+    {
+        var due = n.Due ?? now;
+        bool late = (now - due).TotalMinutes >= 2;
+        string at = due.ToString(h24 ? "HH:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+        return new Alert
+        {
+            Key = "reminder:" + n.Created.Ticks, Kind = "reminder", Glyph = Glyph.Bell, Accent = Col.Hex(0xff9f0a), Priority = 2,
+            Title = n.Text,
+            Subtitle = late ? $"Missed at {at}" : n.Repeat switch { "daily" => "Every day", "weekdays" => "Every weekday", "weekly" => "Every " + due.ToString("dddd", System.Globalization.CultureInfo.InvariantCulture), _ => "Reminder" },
+            Sticky = true, MaxSeconds = 600, Seconds = 30, Sound = Sounds.Notice,
+            Actions =
+            {
+                new AlertAction { Label = "In 10 min", Glyph = Glyph.Timer, Tint = Col.White, Run = snooze },
+                new AlertAction { Label = "Done", Glyph = Glyph.Check, Tint = Col.Hex(0xff9f0a), Primary = true, Run = done },
+            },
+        };
+    }
+
     public static readonly Color4 FocusColor = Col.Hex(0xff6b5a), BreakColor = Col.Hex(0x34c759);
 
     /// <summary>A focus session ended and its break has started.</summary>

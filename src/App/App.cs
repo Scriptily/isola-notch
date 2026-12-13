@@ -244,6 +244,15 @@ public sealed unsafe partial class App
         svc.Shelf = new ShelfStore(Paths.Shelf);
         svc.Shelf.Changed += () => host.RequestFrame();
         svc.Notes.Changed += () => host.RequestFrame();
+        svc.ReminderClock = new ReminderClock(svc.Notes) { Wall = () => clock.Wall };
+        svc.ReminderClock.Due += n =>
+        {
+            string key = "reminder:" + n.Created.Ticks;
+            island.Alert(Alerts.Reminder(n, clock.Wall, cfg.Use24Hour,
+                snooze: () => { island.DismissAlert(key); svc.ReminderClock.Snooze(n); },
+                done: () => { island.DismissAlert(key); svc.ReminderClock.Done(n); }));
+        };
+        svc.ReminderClock.Start();
         svc.Clipboard = new ClipboardHistory { Max = cfg.ClipboardHistory };
         svc.ClipPins = new ClipPins(Paths.ClipPins);
         svc.ClipPins.Changed += () => host.RequestFrame();

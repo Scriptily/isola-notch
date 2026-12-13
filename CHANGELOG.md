@@ -72,6 +72,11 @@ GitHub release notes.
   every fourth break is longer. After a break, the island asks before the next
   session. The stopwatch keeps laps. Both show in the island's pill and keep
   going across a restart. "Focus" and "Stopwatch" are in the launcher too.
+- Reminders in Notes. Type "remind me to call Sam at 5", "stretch in 20 min"
+  after "remind me", "pay rent on friday" or "standup every weekday at 9:30",
+  in Notes or the launcher. The island calls each one on time with In 10 min
+  and Done, and a repeating one moves to its next time. One that comes due
+  while the PC sleeps or Isola is closed is called as soon as it can be.
 
 ### Changed
 
@@ -98,6 +103,8 @@ GitHub release notes.
   placeholder filling in a moment later.
 
 ### Fixed
+- A notice with two buttons cut off the end of its second line. Its width
+  now allows for each button beside the text.
 - Dragging a Home Assistant light's brightness on its tile showed it at full
   brightness until the light reported back.
 - The Fahrenheit setting works with Home Assistant weather. Isola showed the weather in whatever unit Home Assistant sent, so the setting only changed Open-Meteo. Every source is now shown in °F, mph and inches (or °C, km/h and mm), and changing the setting updates the Weather tab at once rather than at the next refresh.

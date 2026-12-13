@@ -263,6 +263,15 @@ public static class Launcher
             it.Actions.Add(("Add note", Render.Glyph.Add, "Enter", it.Run));
             list.Add(it);
         }
+        // "remind me to call Sam at 5", "remind stretch in 20 min"
+        if (head is "remind" or "reminder" && isl.Svc?.Notes != null && Reminders.Parse(s, isl.Clock.Wall) is { } rem)
+        {
+            string when = Reminders.When(rem.Due, rem.Repeat, isl.Clock.Wall, isl.Cfg.Use24Hour);
+            var it = new LItem { Title = $"Remind me: {rem.What}", Subtitle = when + " \u00b7 in Notes", Tag = "Reminder", Icon = "\uEA8F", Score = 960, Answer = true };
+            it.Run = () => { isl.Svc.Notes.AddReminder(rem); isl.Expand(isl.P.Dashboard.TabIndex("notes")); };
+            it.Actions.Add(("Remind me", Render.Glyph.Bell, "Enter", it.Run));
+            list.Add(it);
+        }
         // "timer 10m", "timer 1:30", "t 90s"
         if ((head is "timer" or "t" or "countdown") && isl.Cfg.Timer && isl.Svc?.Timer != null && CountdownTimer.Parse(rest) is double secs)
         {

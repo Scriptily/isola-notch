@@ -30,7 +30,10 @@ public sealed partial class DashboardPage : Page
     readonly Island isl;
     List<TabDef> tabs = new();
     int prevTab = -1; int dir = 1;
-    readonly TextBox noteBox = new() { Placeholder = "Add a note or to-do…", MaxLength = 400 };
+    readonly TextBox noteBox = new() { Placeholder = "Add a note, or \u201cremind me to \u2026 at 5\u201d", MaxLength = 400 };
+    double noteBadAt = -10;
+    internal string NoteTextForTest => noteBox.Text;
+    internal bool NoteHintForTest => isl.Clock.Now - noteBadAt < 3;
     bool noteFocused;
     readonly TextBox timerBox = new() { Placeholder = "Any length: 7m, 1:30, 1h 20m", MaxLength = 24 };
     bool timerFocused;
@@ -44,7 +47,18 @@ public sealed partial class DashboardPage : Page
     {
         this.isl = isl;
         requestFrame = () => isl.Host.RequestFrame();
-        noteBox.Submit = () => { isl.Svc?.Notes?.Add(noteBox.Text); noteBox.Set(""); isl.Ux.Kick("notes:added", 1); };
+        noteBox.Submit = () =>
+        {
+            var notes = isl.Svc?.Notes; if (notes == null) return;
+            // "remind me ..." with a time is a reminder; without one, it says what's missing rather than guess
+            if (Reminders.Asks(noteBox.Text))
+            {
+                if (Reminders.Parse(noteBox.Text, isl.Clock.Wall) is { } r) notes.AddReminder(r);
+                else { noteBadAt = isl.Clock.Now; isl.Ux.Kick("notes:shake", 1); return; }
+            }
+            else notes.Add(noteBox.Text);
+            noteBox.Set(""); isl.Ux.Kick("notes:added", 1); noteBadAt = -10;
+        };
         noteBox.Escape = () => { noteFocused = false; isl.ReleaseKeyboard(); };
         timerBox.Submit = () => StartTyped();
         timerBox.Escape = () => { timerFocused = false; isl.ReleaseKeyboard(); };
@@ -1141,7 +1155,8 @@ public sealed partial class DashboardPage : Page
     {
         var notes = isl.Svc?.Notes;
         if (notes == null) return;
-        var field = new Box(p.X, p.Y, p.W, 36);
+        float nshake = ux.Anim("notes:shake", 0, SpringSpec.Wobbly) * 6;
+        var field = new Box(p.X + nshake, p.Y, p.W, 36);
         float fh = ux.HoverT("notes:field");
         c.Fill(field, Col.White.A((noteFocused ? 0.13f : 0.08f + 0.04f * fh) * t), 12);
         if (noteFocused) c.Stroke(field, Paint.Accent(isl).A(0.6f * t), 12, 1.2f);
@@ -1150,7 +1165,9 @@ public sealed partial class DashboardPage : Page
         noteBox.Draw(c, tb, 13, noteFocused, isl.Clock.Now, Paint.Accent(isl));
         ux.Add("notes:field", field, () => { noteFocused = true; isl.TakeKeyboard(); noteBox.Touch(isl.Clock.Now); }, 12, CursorKind.IBeam);
         int done = notes.Items.Count(n => n.Done);
-        c.Text(notes.Items.Count == 0 ? "" : $"{done}/{notes.Items.Count} done", new Box(p.X + 4, p.Y + 44, 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
+        bool noTime = isl.Clock.Now - noteBadAt < 3;
+        if (noTime) c.Text("Add when: at 5, in 20 min, tomorrow, every day at 8am", new Box(p.X + 4, p.Y + 44, p.W - 100, 16), 11, Col.Hex(0xff6b5a).A(t), FontWeight.SemiBold);
+        else c.Text(notes.Items.Count == 0 ? "" : $"{done}/{notes.Items.Count} done", new Box(p.X + 4, p.Y + 44, 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
         if (done > 0) ux.Pill("notes:clear", new Box(p.Right - 92, p.Y + 42, 92, 22), "Clear done", notes.ClearDone, Col.White, '\0', false, 11);
         var list = new Box(p.X, p.Y + 70, p.W, p.H - 70);
         float sc = ux.Anim("scroll:notes", scroll.GetValueOrDefault("notes"), ScrollSpring, 0.05);
@@ -1181,11 +1198,25 @@ public sealed partial class DashboardPage : Page
                 // the whole row, up to its right end where the age and the delete button sit: entering from there
                 // found nothing (the button only comes in once the note is hovered)
                 ux.Add(rid, row, () => notes.Toggle(nn), 10).Tooltip = On("Added", nn.Created, DateTime.Now, isl.Cfg.Use24Hour);
-                // how long ago it was added, like the other lists; it gives way to the delete button on hover
-                if (!ux.TouchMode && h < 0.95f)
+                // how long ago it was added, like the other lists; it gives way to the delete button on hover. A
+                // reminder shows when it's due instead (orange once it's past), with a bell
+                float textW = row.W - 80;
+                if (n.Due is DateTime due && !n.Done)
+                {
+                    string when = Reminders.When(due, n.Repeat, isl.Clock.Wall, isl.Cfg.Use24Hour);
+                    bool past = due <= isl.Clock.Wall;
+                    float ww = c.Measure(when, 11, FontWeight.SemiBold).w;
+                    float right = row.Right - 36 * h - 10;
+                    var wc = (past ? Col.Hex(0xff9f0a) : Col.White).A((past ? 0.95f : 0.55f) * t);
+                    c.Text(when, new Box(right - ww, row.Y, ww, row.H), 11, wc, FontWeight.SemiBold, HAlign.Right);
+                    c.Icon(Glyph.Bell, right - ww - 10, row.CY, 10, wc);
+                    textW = right - ww - 22 - (row.X + 34);
+                    ux.Find(rid)!.Tooltip = (n.Repeat != "" ? "Repeats; next " : "Due ") + On("", due, isl.Clock.Wall, isl.Cfg.Use24Hour).TrimStart();
+                }
+                else if (!ux.TouchMode && h < 0.95f)
                     c.Text(Ago(n.Created, DateTime.Now), new Box(row.Right - 44, row.Y, 34, row.H), 11, Col.White.A(0.4f * (1 - h) * t), FontWeight.SemiBold, HAlign.Right);
                 float slide = i == 0 ? added * 14 : 0;
-                c.Text(n.Text, new Box(row.X + 34 - slide, row.Y, row.W - 80, row.H), 13, Col.White.A((n.Done ? 0.4f : 0.92f) * t), FontWeight.Normal);
+                c.Text(n.Text, new Box(row.X + 34 - slide, row.Y, textW, row.H), 13, Col.White.A((n.Done ? 0.4f : 0.92f) * t), FontWeight.Normal);
                 if (n.Done) c.Line(row.X + 34, row.CY + 1, row.X + 34 + Math.Min(row.W - 80, c.Measure(n.Text, 13).w) * dt, row.CY + 1, Col.White.A(0.4f * t), 1.2f);
                 if (h > 0.05f || ux.TouchMode) ux.IconButton(rid + ":del", row.Right - 18, row.CY, 26, Glyph.Delete, () => notes.Remove(nn), null, 11);
             }

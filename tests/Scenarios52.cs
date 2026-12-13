@@ -351,3 +351,144 @@ public static partial class Scenarios
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("reminders are read the way people say them: at 5 (the next 5), in 20 min, tomorrow, on friday, tonight, every day, weekdays, every monday; a number that isn't a time stays in the text; no time is no reminder")]
+    public static void ReminderParsing()
+    {
+        var now = new DateTime(2026, 11, 18, 15, 0, 0);   // a Wednesday, 3 pm
+        string R(string s)
+        {
+            var r = Reminders.Parse(s, now);
+            return r == null ? "null" : $"{r.What} | {r.Due:ddd yyyy-MM-dd HH:mm}{(r.Repeat == "" ? "" : " | " + r.Repeat)}";
+        }
+        Eq("call Sam | Wed 2026-11-18 17:00", R("remind me to call Sam at 5"), "at 5 in the afternoon is 5 pm today");
+        Eq("call Sam | Thu 2026-11-19 08:00", R("remind me to call Sam at 8am"), "8 am has passed: tomorrow");
+        Eq("call Sam | Wed 2026-11-18 20:00", R("remind me to call Sam at 8"), "a bare 8 at 3 pm: tonight");
+        Eq("stretch | Wed 2026-11-18 15:20", R("remind me to stretch in 20 min"), "in 20 min");
+        Eq("check the oven | Wed 2026-11-18 16:30", R("Remind me in 1h 30m to check the oven"), "in 1h 30m, anywhere in the sentence");
+        Eq("dentist | Thu 2026-11-19 17:00", R("remind me dentist tomorrow at 5"), "tomorrow at 5 is the afternoon");
+        Eq("dentist | Thu 2026-11-19 09:00", R("remind me dentist tomorrow"), "tomorrow alone: 9 am");
+        Eq("pay rent | Fri 2026-11-20 09:00", R("remind me to pay rent on friday"), "on friday: this Friday");
+        Eq("pay rent | Wed 2026-11-25 09:00", R("remind me to pay rent wednesday"), "a weekday that's today and past 9: next week's");
+        Eq("take out the trash | Wed 2026-11-18 20:00", R("remind me to take out the trash tonight"), "tonight: 8 pm");
+        Eq("water the plants | Thu 2026-11-19 08:00 | daily", R("remind me to water the plants every day at 8am"), "every day at 8am: from tomorrow");
+        Eq("standup | Thu 2026-11-19 09:30 | weekdays", R("standup every weekday at 9:30"), "weekdays");
+        Eq("team sync | Mon 2026-11-23 10:00 | weekly", R("remind me team sync every monday at 10"), "every monday at 10");
+        Eq("vitamins | Wed 2026-11-18 17:00 | daily", R("remind me vitamins daily at 5"), "daily at 5: 5 pm");
+        Eq("buy 2 eggs | Wed 2026-11-18 18:00", R("remind me to buy 2 eggs at 6pm"), "the 2 in the text stays");
+        Eq("meeting | Wed 2026-11-18 17:30", R("remind me meeting at 17:30"), "24-hour times");
+        Eq("lunch | Thu 2026-11-19 12:00", R("remind me lunch at noon"), "noon has passed: tomorrow");
+        Eq("null", R("remind me to call Sam"), "no time: not a reminder");
+        Eq("null", R("remind me at 5"), "nothing to remind of");
+        Eq("null", R("remind me x at 13pm"), "13 pm isn't a time");
+        True(Reminders.Asks("Remind me to go") && !Reminders.Asks("buy milk at 5"), "only \"remind ...\" asks for one in the notes field");
+
+        // repeats roll on; how it's shown
+        Eq(new DateTime(2026, 11, 23, 9, 30, 0), Reminders.Next(new DateTime(2026, 11, 20, 9, 30, 0), "weekdays", now), "weekdays skip the weekend");
+        Eq(new DateTime(2026, 11, 19, 8, 0, 0), Reminders.Next(new DateTime(2026, 11, 10, 8, 0, 0), "daily", now), "a daily one missed for days: the next one ahead");
+        Eq("5:00 PM", Reminders.When(new DateTime(2026, 11, 18, 17, 0, 0), "", now, false), "today: the time");
+        Eq("Tomorrow 9:00 AM", Reminders.When(new DateTime(2026, 11, 19, 9, 0, 0), "", now, false), "tomorrow");
+        Eq("Fri 09:00", Reminders.When(new DateTime(2026, 11, 20, 9, 0, 0), "", now, true), "this week: the day");
+        Eq("Dec 5 9:00 AM", Reminders.When(new DateTime(2026, 12, 5, 9, 0, 0), "", now, false), "later: the date");
+        Eq("Weekdays 9:30 AM", Reminders.When(new DateTime(2026, 11, 19, 9, 30, 0), "weekdays", now, false), "a repeat says so");
+    }
+}
+
+public static partial class Scenarios
+{
+    [Scenario("reminders: typed in Notes, shown with their time, called once when due with In 10 min and Done; snoozed it comes back, done it's ticked off, a repeating one moves to its next time; one missed while closed is called at start")]
+    public static void ReminderFlow()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-remind-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var (isl, _, clock) = NewIsland();
+            var notes = new NotesStore(Path.Combine(dir, "notes.json"));
+            isl.Svc.Notes = notes;
+            var rc = new ReminderClock(notes) { Wall = () => clock.Wall };
+            var called = new List<Note>();
+            rc.Due += called.Add;
+            rc.Start();
+            using var off = new Offscreen(1000, 520);
+            string shots = Environment.GetEnvironmentVariable("ISOLA_SHOTS");
+            void Step(double s) { for (double k = 0; k < s; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); } }
+            void Wait(double s) { for (double k = 0; k < s; k += 1) clock.Advance(1, isl); }
+            isl.Expand(isl.P.Dashboard.TabIndex("notes")); Step(0.5);
+            var dash = isl.P.Dashboard;
+            isl.Ux.Find("notes:field").Click();
+            void Type(string s) { foreach (char ch in s) dash.OnChar(isl, ch); dash.OnKey(isl, 0x0D, false, false); Step(0.3); }
+            Type("remind me to call Sam");
+            Eq(0, notes.Items.Count, "no time: nothing added");
+            True(isl.P.Dashboard.NoteTextForTest == "remind me to call Sam", "the text stays, to add the time to");
+            True(isl.P.Dashboard.NoteHintForTest, "and it says what's missing");
+            Type(" in 5 min");
+            Type("buy bread");
+            Type("remind me to stand up every day at 4pm");
+            Eq(3, notes.Items.Count, "two reminders and a note");
+            False(isl.P.Dashboard.NoteHintForTest, "the hint goes once one is added");
+            var sam = notes.Items.First(n => n.Text == "call Sam");
+            var stand = notes.Items.First(n => n.Text == "stand up");
+            Near((sam.Due.Value - clock.Wall).TotalMinutes, 5, 0.1, "Sam in five minutes");
+            Eq("daily", stand.Repeat, "standing up every day");
+            Eq(null, notes.Items.First(n => n.Text == "buy bread").Due, "bread is just a note");
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "notes-reminders.png"));
+
+            Wait(4 * 60);
+            Eq(0, called.Count, "not before its time");
+            Wait(70);
+            Eq(1, called.Count, "called when due");
+            True(ReferenceEquals(sam, called[0]), "Sam");
+            Wait(120);
+            Eq(1, called.Count, "once");
+            var alert = Alerts.Reminder(sam, clock.Wall, false, () => rc.Snooze(sam), () => rc.Done(sam));
+            True(alert.Sticky && alert.Actions.Any(a => a.Label == "In 10 min") && alert.Actions.Any(a => a.Label == "Done"), "it stays, with In 10 min and Done");
+            Eq("Missed at 3:05 PM", alert.Subtitle, "two minutes late, it says when it was due");
+            isl.CloseToRest("test"); Step(0.5);
+            isl.Alert(alert); Step(0.8);
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "reminder-alert.png"));
+            // its two buttons don't eat into "Missed at 3:05 PM": the popup grows for the second one
+            True(isl.Shape.W >= 300, $"wide enough for its text and two buttons ({isl.Shape.W:0})");
+            alert.Actions.First(a => a.Label == "In 10 min").Run();
+            Wait(9 * 60); Eq(1, called.Count, "snoozed: quiet for ten minutes");
+            Wait(70); Eq(2, called.Count, "then again");
+            rc.Done(sam);
+            True(sam.Done, "Done ticks it off");
+
+            // the daily one: due at 4 pm (the clock started at 3), done it moves to tomorrow
+            Wait(50 * 60);
+            True(called.Contains(stand), "standing up, at 4");
+            var at = stand.Due.Value;
+            rc.Done(stand);
+            True(!stand.Done && stand.Due == at.AddDays(1), "a repeating one isn't ticked off: tomorrow at 4");
+
+            // from the launcher too
+            var li = Launcher.Answers("remind me to stretch at 6pm", isl).FirstOrDefault(x => x.Tag == "Reminder");
+            Eq("Remind me: stretch", li?.Title, "the launcher offers it");
+            True(li.Subtitle.StartsWith("6:00 PM"), "with its time: " + li.Subtitle);
+            li.Run();
+            True(notes.Items.Any(n => n.Text == "stretch" && n.Due?.Hour == 18), "and Enter adds it");
+            False(Launcher.Answers("remind me to stretch", isl).Any(x => x.Tag == "Reminder"), "not without a time");
+
+            // the PC sleeps through one: the wall clock jumps an hour while timers stood still; it's called within a
+            // minute of waking, not an hour late
+            var nap = notes.AddReminder(new ReminderAsk("feed the cat", clock.Wall.AddMinutes(30), ""));
+            Wait(1);
+            clock.Wall = clock.Wall.AddHours(1);
+            Wait(61);
+            True(called.Contains(nap), "a reminder slept through is called on waking");
+
+            // missed while closed: called as soon as Isola starts
+            notes.AddReminder(new ReminderAsk("water the plants", clock.Wall.AddMinutes(-30), ""));
+            var later = new NotesStore(Path.Combine(dir, "notes.json"));
+            var rc2 = new ReminderClock(later) { Wall = () => clock.Wall };
+            var called2 = new List<Note>(); rc2.Due += called2.Add;
+            rc2.Start(); Wait(1);
+            True(called2.Any(n => n.Text == "water the plants"), "a reminder missed while closed is called at start");
+            False(called2.Any(n => n.Text == "call Sam"), "a done one isn't");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+}

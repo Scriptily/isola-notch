@@ -17,6 +17,7 @@ public sealed class Hub
 {
     public IMediaSourceEx Media;
     public CountdownTimer Timer;
+    public ReminderClock ReminderClock;
     public LapTimer Stopwatch;
     /// <summary>How hard the computer is working, for the game strip.</summary>
     public PerfService Perf;
@@ -386,6 +387,9 @@ public sealed class Note
     public string Text { get; set; } = "";
     public bool Done { get; set; }
     public DateTime Created { get; set; } = DateTime.Now;
+    /// <summary>A reminder's time (null for a plain note), and how it repeats: "", daily, weekdays, weekly.</summary>
+    public DateTime? Due { get; set; }
+    public string Repeat { get; set; } = "";
 }
 
 public sealed class NotesStore
@@ -403,6 +407,9 @@ public sealed class NotesStore
     public void Toggle(Note n) { n.Done = !n.Done; Save(); }
     public void Remove(Note n) { Items.Remove(n); Save(); }
     public void ClearDone() { Items.RemoveAll(n => n.Done); Save(); }
+    public Note AddReminder(ReminderAsk r) { var n = new Note { Text = r.What, Due = r.Due, Repeat = r.Repeat }; Items.Insert(0, n); Save(); return n; }
+    public void SetDue(Note n, DateTime due) { n.Due = due; Save(); }
+    public void MarkDone(Note n) { n.Done = true; Save(); }
     void Save()
     {
         try { Isola.Shared.Vault.WriteText(file, JsonSerializer.Serialize(Items, StoreJson.Default.ListNote)); }
