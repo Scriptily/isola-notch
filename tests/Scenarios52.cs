@@ -110,3 +110,96 @@ public static partial class Scenarios
         finally { listener.Stop(); }
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("clipboard pins and search: a pin sits above the history (shown once), stays through Clear all and a restart, is stored encrypted, copies back (text and pictures); the search finds any part ignoring case and accents, Enter copies the first match, Esc clears then leaves")]
+    public static void ClipboardPinsAndSearch()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-pins-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string png = Path.Combine(dir, "pic.png");
+            using (var pic = new Offscreen(40, 20)) { pic.Draw(c => c.Fill(new Box(0, 0, 40, 20), Col.Hex(0x0a84ff), 0)); pic.SavePng(png); }
+            byte[] picBytes = File.ReadAllBytes(png);
+            ClipItem[] Items() => new[]
+            {
+                new ClipItem { Id = "c1", Kind = "text", Text = "Invoice 2041 for Northwind Traders", At = DateTime.Now.AddMinutes(-2) },
+                new ClipItem { Id = "c4", Kind = "image", Text = "Image", Image = picBytes, At = DateTime.Now.AddMinutes(-2.5) },
+                new ClipItem { Id = "c5", Kind = "files", Text = "report.pdf", At = DateTime.Now.AddMinutes(-3) },
+                new ClipItem { Id = "c2", Kind = "text", Text = "Café on Maple Street", At = DateTime.Now.AddMinutes(-5) },
+                new ClipItem { Id = "c3", Kind = "text", Text = "lunch order: two soups", At = DateTime.Now.AddMinutes(-9) },
+            };
+            var (isl, _, clock) = NewIsland();
+            var cb = new ClipboardHistory(); cb.Showcase(Items());
+            var copiedText = new List<string>(); var copiedPics = new List<(int w, int h, bool png)>();
+            cb.TextWriter = copiedText.Add; cb.ImageWriter = (s, p) => { copiedPics.Add((s.W, s.H, p != null)); return true; };
+            string file = Path.Combine(dir, "clip-pins.json");
+            isl.Svc.Clipboard = cb; isl.Svc.ClipPins = new ClipPins(file);
+            isl.Expand(isl.P.Dashboard.TabIndex("clipboard"));
+            using var off = new Offscreen(1000, 700);
+            void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            Ux.Zone Z(string id) => isl.Ux.Find(id);
+            Step(0.8);
+            True(Z("clip:c1:pin") != null && Z("clip:c4:pin") != null, "text and pictures can be pinned");
+            True(Z("clip:c5") != null && Z("clip:c5:pin") == null, "copied files can't (they couldn't be put back from here)");
+
+            Z("clip:c1:pin").Click(); Step(0.5);
+            var pin = isl.Svc.ClipPins.Items.Single();
+            True(Z("clip:c1") == null, "pinned, it isn't in the history list as well");
+            var pz = Z("clip:pin:" + pin.Id);
+            True(pz != null && pz.Box.Y < Z("clip:c4").Box.Y, "it's at the top, above the history");
+            True(Z("clip:pin:" + pin.Id + ":del") == null && Z("clip:pin:" + pin.Id + ":pin") != null, "a pin's button unpins it; it has no delete of its own");
+            False(File.ReadAllText(file).Contains("Northwind"), "the pins file is encrypted: no copied text in it");
+            Eq(1, new ClipPins(file).Items.Count, "and read back after a restart");
+            if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "clip-pinned.png"));
+
+            pz.Click(); Step(0.1);
+            Eq("Invoice 2041 for Northwind Traders", copiedText.LastOrDefault(), "a click on a pin copies it");
+
+            Z("clip:c4:pin").Click(); Step(0.3);
+            var picPin = isl.Svc.ClipPins.Items.First();
+            Z("clip:pin:" + picPin.Id).Click(); Step(0.1);
+            Eq((40, 20, true), copiedPics.LastOrDefault(), "a pinned picture goes back as a 40 x 20 bitmap, with its PNG");
+            Z("clip:pin:" + picPin.Id + ":pin").Click(); Step(0.3);
+            Eq(1, isl.Svc.ClipPins.Items.Count, "unpinned");
+            True(Z("clip:c4") != null, "and it's back in the history");
+
+            cb.Clear(); Step(0.4);
+            Eq(0, cb.Items.Count, "Clear all empties the history");
+            True(Z("clip:pin:" + pin.Id) != null, "the pin stays, as Win+V's do");
+            True(Z("clip:clear") == null, "nothing left to clear");
+
+            // search
+            cb.Showcase(Items()); Step(0.3);
+            var dash = isl.P.Dashboard;
+            Z("clip:field").Click();
+            foreach (char ch in "CAFE") dash.OnChar(isl, ch);
+            Step(0.3);
+            True(Z("clip:c2") != null, "CAFE finds Café");
+            True(Z("clip:c3") == null && Z("clip:pin:" + pin.Id) == null, "the rest are hidden, pins too");
+            dash.OnKey(isl, 0x0D, false, false); Step(0.1);
+            Eq("Café on Maple Street", copiedText.LastOrDefault(), "Enter copies the first match");
+            foreach (char ch in "zzz") dash.OnChar(isl, ch);
+            Step(0.2);
+            True(!isl.Ux.LiveForTest.Any(z => System.Text.RegularExpressions.Regex.IsMatch(z.Id, @"^clip:(c\d|pin:)")), "nothing matches: no rows");
+            dash.OnKey(isl, 0x1B, false, false); Step(0.2);
+            True(Z("clip:c4") != null && Z("clip:pin:" + pin.Id) != null, "Esc clears the search: everything's back");
+            True(isl.KeyboardTaken, "still typing in it");
+            dash.OnKey(isl, 0x1B, false, false); Step(0.1);
+            False(isl.KeyboardTaken, "a second Esc leaves the field");
+            // the store on its own: a second pin of the same clip unpins it; files aren't pinned; it stops at its limit
+            var store = new ClipPins(Path.Combine(dir, "other.json"));
+            var one = new ClipItem { Id = "x", Kind = "text", Text = "same words" };
+            True(store.Toggle(one) && store.IsPinned(new ClipItem { Id = "y", Kind = "text", Text = "same words" }), "pinned, and the same words copied again are that pin");
+            True(store.Toggle(one) && store.Items.Count == 0, "toggled again: unpinned");
+            False(store.Toggle(new ClipItem { Id = "f", Kind = "files", Text = "a.txt" }), "files aren't pinned");
+            for (int k = 0; k < ClipPins.Max; k++) store.Toggle(new ClipItem { Id = "n" + k, Kind = "text", Text = "note " + k });
+            False(store.Toggle(new ClipItem { Id = "z", Kind = "text", Text = "one more" }), $"{ClipPins.Max} pins at most");
+            True(DashboardPage.ClipMatches("Invoice 2041", "2041") && !DashboardPage.ClipMatches("Invoice", "invoices"), "any part matches, nothing more");
+            Eq("CREME BRULEE A ZURICH", DashboardPage.Fold("Crème brûlée à Zürich"), "accents off, case folded");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+}

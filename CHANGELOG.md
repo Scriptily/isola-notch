@@ -63,6 +63,10 @@ GitHub release notes.
   moves the volume sliders in the Sound tab and Spotify's, and dims a Home
   Assistant light 5% a notch. A scroll that starts on a list keeps scrolling
   it, so passing over a slider or a light doesn't change it.
+- Clipboard pins and search. Pin text or a picture and it stays at the top of
+  the Clipboard tab, through Clear all and restarts. Pins are stored encrypted
+  to your Windows account. The search field finds any part of what you copied,
+  ignoring case and accents, and Enter copies the first match.
 
 ### Changed
 

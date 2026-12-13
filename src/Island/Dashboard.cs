@@ -49,6 +49,7 @@ public sealed partial class DashboardPage : Page
         timerBox.Submit = () => StartTyped();
         timerBox.Escape = () => { timerFocused = false; isl.ReleaseKeyboard(); };
         InitDownloads();
+        InitClipboard();
     }
 
     public override string Key => "dashboard";
@@ -155,7 +156,7 @@ public sealed partial class DashboardPage : Page
         if (SpotifyRow()) isl.Svc.Spotify.Warm();
     }
 
-    public override void Hidden(Island i) { noteFocused = false; timerFocused = false; linkFocused = false; convertFor = null; visiting = null; }
+    public override void Hidden(Island i) { noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convertFor = null; visiting = null; }
 
     public override double AmbientInterval(Island i) => CurrentId switch
     {
@@ -168,7 +169,7 @@ public sealed partial class DashboardPage : Page
         // the spinner and the bar of a download in progress (its progress also asks for frames)
         // the ages under the items move on a minute at a time, so it's drawn again every half minute while open
         "recent" => isl.History.Count > 0 ? 30 : 0,   // the ages move on a minute at a time
-        "clipboard" => isl.Svc?.Clipboard?.Items.Count > 0 ? 30 : 0,
+        "clipboard" => clipFocused ? 0.5 : isl.Svc?.Clipboard?.Items.Count > 0 || isl.Svc?.ClipPins?.Items.Count > 0 ? 30 : 0,
         "shelf" => isl.Svc?.Downloads?.ActiveCount > 0 ? 1 / 30.0 : linkFocused ? 0.5 : isl.Svc?.Shelf?.Items.Count > 0 ? 30 : 0,
         _ => 0,
     };
@@ -188,7 +189,7 @@ public sealed partial class DashboardPage : Page
         isl.Tab = idx;
         isl.Ux.Forget("tabx");
         isl.Ux.ClearZones();
-        noteFocused = false; timerFocused = false; linkFocused = false; convertFor = null;
+        noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convertFor = null;
         Shown(isl);
         isl.Retarget();
         isl.MarkActive();
@@ -232,6 +233,7 @@ public sealed partial class DashboardPage : Page
         if (noteFocused) return noteBox.Key(vk, ctrl, shift, isl.Clock.Now);
         if (timerFocused) return timerBox.Key(vk, ctrl, shift, isl.Clock.Now);
         if (linkFocused) return linkBox.Key(vk, ctrl, shift, isl.Clock.Now);
+        if (clipFocused) return clipBox.Key(vk, ctrl, shift, isl.Clock.Now);
         if (vk == 0x25) { Swipe(i, -1); return true; }
         if (vk == 0x27) { Swipe(i, 1); return true; }
         return false;
@@ -241,6 +243,7 @@ public sealed partial class DashboardPage : Page
         if (noteFocused) { noteBox.Char(ch, isl.Clock.Now); return true; }
         if (timerFocused) { timerBox.Char(ch, isl.Clock.Now); return true; }
         if (linkFocused) { linkBox.Char(ch, isl.Clock.Now); return true; }
+        if (clipFocused) { clipBox.Char(ch, isl.Clock.Now); return true; }
         return false;
     }
 
@@ -1501,68 +1504,6 @@ public sealed partial class DashboardPage : Page
         try { b = File.Exists(path) && new FileInfo(path).Length < 30_000_000 ? File.ReadAllBytes(path) : null; } catch { b = null; }
         if (imageCache.Count > 40) imageCache.Clear();
         return imageCache[path] = b;
-    }
-
-    // ==== Clipboard: Windows' history (Win+V) ===============================
-    void Clipboard(Canvas c, Ux ux, Box p, float t)
-    {
-        var cb = isl.Svc?.Clipboard;
-        if (cb == null) return;
-        if (cb.Items.Count == 0 && !cb.Loaded)
-        {
-            // the first read of the history is still out: rows in its shape, not "empty"
-            for (int k = 0; k < 4; k++) Paint.SkeletonRow(c, new Box(p.X, p.Y + 26 + k * 48, p.W, 44), isl.Clock.Now, t * (1 - 0.18f * k), k);
-            return;
-        }
-        if (cb.Items.Count == 0)
-        {
-            Empty(c, p, Glyph.Clipboard, "Clipboard history is empty", cb.WindowsHistory ? "Things you copy show up here - the same list as Win+V." : "Windows clipboard history is off. Turn it on to see the Win+V list here.", t);
-            if (!cb.WindowsHistory) ux.Pill("clip:enable", Box.Centered(p.CX, p.Bottom - 18, 190, 30), "Clipboard settings", () => Native.Win32.ShellExecute("ms-settings:clipboard"), Col.White, Glyph.Settings);
-            return;
-        }
-        c.Text(cb.WindowsHistory ? "Windows clipboard history · click to copy" : "Copied text (memory only) · click to copy", new Box(p.X, p.Y - 2, 360, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
-        ux.Pill("clip:clear", new Box(p.Right - 80, p.Y - 4, 80, 22), "Clear all", cb.Clear, Col.Hex(0xff453a), '\0', false, 11);
-        var list = new Box(p.X, p.Y + 26, p.W, p.H - 26);
-        float sc = ux.Anim("scroll:clip", scroll.GetValueOrDefault("clip"), ScrollSpring, 0.05);
-        float rowH = 44;
-        float total = cb.Items.Sum(i => i.Kind == "image" ? 84f : rowH);
-        var clipScroll = ux.Add("clip:scroll", list, null, 0, CursorKind.Arrow); clipScroll.ScrollPx = 44; clipScroll.Wheel = (d, h) => { scroll["clip"] = Math.Clamp(scroll.GetValueOrDefault("clip") - d / 120f * 44, 0, Math.Max(0, total - list.H)); isl.Host.RequestFrame(); };
-        Bar(c, ux, "clip", list, sc, total, t);
-        if (Paint.Scrolls(total, list.H)) list = new Box(list.X, list.Y, list.W - Paint.ScrollLane, list.H);
-        c.FadeScroll(list, sc, total - list.H);
-        float y = list.Y - sc;
-        foreach (var item in cb.Items.ToList())
-        {
-            float hgt = item.Kind == "image" ? 80 : 40;
-            var row = new Box(list.X, y, list.W, hgt);
-            if (row.Bottom >= list.Y && row.Y <= list.Bottom)
-            {
-                string id = "clip:" + item.Id;
-                float h = ux.HoverT(id);
-                c.Fill(row, Col.White.A((0.05f + 0.06f * h) * t), 10);
-                char g = item.Kind switch { "image" => '\uEB9F', "files" => Glyph.Folder, "text" => Glyph.Note, _ => Glyph.Clipboard };
-                c.Icon(g, row.X + 18, row.Y + 20, 13, Col.White.A(0.5f * t));
-                if (item.Kind == "image")
-                {
-                    var img = Paint.Image(c, "clipimg:" + item.Id, item.Image);
-                    if (img != null) c.Image(img, new Box(row.X + 36, row.Y + 6, 120, hgt - 12), t, 8);
-                }
-                else
-                {
-                    string one = item.Text.Replace("\r", " ").Replace("\n", " ⏎ ").Replace("\t", " ");
-                    c.Text(one, new Box(row.X + 36, row.Y, row.W - 150, hgt), 12.5f, Col.White.A(0.88f * t), FontWeight.Normal);
-                }
-                bool flash = copiedFlash == item.Id && isl.Clock.Now - copiedAt < 1.2;
-                // how long ago, like Recent and the shelf; the time itself on hover
-                ux.SwapText(id + ":ago", flash ? "Copied" : Ago(item.At, DateTime.Now), new Box(row.Right - 112, row.Y, 64, 40), 11, (flash ? Col.Hex(0x34c759) : Col.White).A((flash ? 0.9f : 0.5f) * t), FontWeight.SemiBold, HAlign.Right);
-                if (flash) isl.Host.RequestFrame();
-                var ci = item;
-                ux.Add(id, new Box(row.X, row.Y, row.W - 40, row.H), () => { cb.Copy(ci); copiedFlash = ci.Id; copiedAt = isl.Clock.Now; }, 10).Tooltip = On("Copied", ci.At, DateTime.Now, isl.Cfg.Use24Hour);
-                ux.IconButton(id + ":del", row.Right - 20, row.Y + 20, 26, Glyph.Delete, () => cb.Delete(ci), null, 11);
-            }
-            y += hgt + 4;
-        }
-        c.Unfade();
     }
 
     // ==== Timer ============================================================

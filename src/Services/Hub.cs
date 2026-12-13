@@ -27,6 +27,7 @@ public sealed class Hub
     public BatteryService Battery;
     public ShelfStore Shelf;
     public ClipboardHistory Clipboard;
+    public ClipPins ClipPins;
     public NotesStore Notes;
     public HomeAssistant Ha;
     public FileSearch Search;
@@ -401,6 +402,8 @@ public sealed class ClipItem
     public byte[] Image;                  // encoded thumbnail for images
     public DateTime At;
     internal Windows.ApplicationModel.DataTransfer.ClipboardHistoryItem Source;
+    /// <summary>What it's the same clip as, for its pin (worked out once: a picture's is a hash of its bytes).</summary>
+    internal string PinKey;
 }
 
 /// <summary>
@@ -522,8 +525,14 @@ public sealed class ClipboardHistory
             Log.D("clip", "copy from history -> " + r);
             if (r == Windows.ApplicationModel.DataTransfer.SetHistoryItemAsContentStatus.Success) return;
         }
-        if (i.Kind == "text") { selfSet = i.Text; Win32.SetClipboardText(i.Text); }
+        if (i.Kind == "text") CopyText(i.Text);
     }
+
+    /// <summary>Puts text on the clipboard, without it coming back as a new copy in the memory-only list.</summary>
+    public void CopyText(string s) { selfSet = s; TextWriter(s); }
+    /// <summary>Where text and pictures go when copied from here: the clipboard (tests catch them instead).</summary>
+    internal Action<string> TextWriter = Win32.SetClipboardText;
+    internal Func<Isola.Shell.Shot, byte[], bool> ImageWriter = Isola.Shell.ScreenGrab.ToClipboard;
 
     public void Delete(ClipItem i)
     {
@@ -544,4 +553,5 @@ public sealed class ClipboardHistory
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(List<Note>))]
 [JsonSerializable(typeof(List<ShelfItem>))]
+[JsonSerializable(typeof(List<PinnedClip>))]
 public partial class StoreJson : JsonSerializerContext { }

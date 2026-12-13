@@ -34,6 +34,7 @@ public sealed class Ux
 
     readonly List<Zone> building = new();
     List<Zone> live = new();
+    internal IReadOnlyList<Zone> LiveForTest => live;
     /// <summary>How many zones are in this frame so far (to mark where a block of controls starts).</summary>
     public int ZoneCount => building.Count;
     /// <summary>The zones of the last frame drawn (tests).</summary>

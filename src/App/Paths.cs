@@ -38,6 +38,7 @@ public static class Paths
     public static string Config => Path.Combine(Home, "isola.config.json");
     public static string LogFile => Path.Combine(Home, "isola.log");
     public static string Notes => Path.Combine(Home, "notes.json");
+    public static string ClipPins => Path.Combine(Home, "clip-pins.json");
     public static string Shelf => Path.Combine(Home, "shelf.json");
     /// <summary>Screenshots and screen recordings taken with Isola's capture tool.</summary>
     public static string Captures => Path.Combine(Home, "Captures");

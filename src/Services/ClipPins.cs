@@ -1,0 +1,99 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Isola.App;
+using Isola.Render;
+using Isola.Shell;
+using Vortice.WIC;
+
+namespace Isola.Services;
+
+/// <summary>Something kept from the clipboard: text, or a picture as the bytes Windows' history gave.</summary>
+public sealed class PinnedClip
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Kind { get; set; } = "text";   // text, image
+    public string Text { get; set; } = "";
+    public byte[] Image { get; set; }
+    public DateTime At { get; set; } = DateTime.Now;
+}
+
+/// <summary>
+/// The Clipboard tab's pins: what you copy often, kept above the history. Windows has its own pins in Win+V, but no
+/// way for another app to read or set them, so Isola keeps its own. They stay through "Clear all" and restarts, in
+/// a file encrypted to this Windows account like the notes, since what's copied is often private.
+/// </summary>
+public sealed class ClipPins
+{
+    public const int Max = 30;
+    /// <summary>A picture bigger than this isn't kept (a screenshot of a 4K screen is about 8 MB as PNG).</summary>
+    public const int MaxImageBytes = 12_000_000;
+    readonly string file;
+    public List<PinnedClip> Items { get; private set; } = new();
+    public event Action Changed;
+    readonly Dictionary<string, string> keys = new();
+
+    public ClipPins(string path)
+    {
+        file = path;
+        try { if (Isola.Shared.Vault.ReadText(file) is { } text) Items = JsonSerializer.Deserialize(text, StoreJson.Default.ListPinnedClip) ?? new(); }
+        catch (Exception ex) { Log.W("clip", "clip-pins.json unreadable, starting empty (kept as .broken): " + ex.Message); try { File.Copy(file, file + ".broken", true); } catch { } }
+    }
+
+    /// <summary>What makes two clips the same one: the text itself, or the picture's bytes (hashed once).</summary>
+    public static string Key(string kind, string text, byte[] image) =>
+        kind == "image" && image != null ? "i:" + Convert.ToHexString(SHA256.HashData(image)) : "t:" + text;
+
+    string KeyOf(PinnedClip p) => keys.TryGetValue(p.Id, out var k) ? k : keys[p.Id] = Key(p.Kind, p.Text, p.Image);
+    public static string KeyOf(ClipItem i) => i.PinKey ??= Key(i.Kind, i.Text, i.Image);
+
+    /// <summary>Text and pictures can be pinned; copied files and other formats can't be put back from here.</summary>
+    public static bool CanPin(ClipItem i) => i.Kind == "text" && i.Text.Length > 0 || i.Kind == "image" && i.Image is { Length: > 0 and <= MaxImageBytes };
+
+    public PinnedClip Find(ClipItem i) { string k = KeyOf(i); return Items.FirstOrDefault(p => KeyOf(p) == k); }
+    public bool IsPinned(ClipItem i) => Find(i) != null;
+
+    /// <summary>Pins the clip, or unpins it if it's pinned. False when it can't be pinned or the pins are full.</summary>
+    public bool Toggle(ClipItem i)
+    {
+        if (Find(i) is { } have) { Remove(have); return true; }
+        if (!CanPin(i) || Items.Count >= Max) return false;
+        Items.Insert(0, new PinnedClip { Kind = i.Kind, Text = i.Kind == "image" ? "Image" : i.Text, Image = i.Kind == "image" ? i.Image : null, At = DateTime.Now });
+        Save();
+        return true;
+    }
+
+    public void Remove(PinnedClip p) { Items.Remove(p); keys.Remove(p.Id); Save(); }
+
+    /// <summary>A pin as a clipboard row, so the tab draws both the same way.</summary>
+    public static ClipItem AsItem(PinnedClip p) => new() { Id = "pin:" + p.Id, Kind = p.Kind, Text = p.Text, Image = p.Image, At = p.At };
+
+    /// <summary>Puts a pin back on the clipboard: its text, or its picture as a bitmap and PNG.</summary>
+    public static bool Copy(PinnedClip p, Action<string> setText, Func<Shot, byte[], bool> setImage)
+    {
+        if (p.Kind == "text") { setText(p.Text); return true; }
+        if (p.Image == null) return false;
+        try
+        {
+            Gfx.InitImaging();
+            var (w, h, px) = Gfx.DecodeImage(p.Image, frame =>
+            {
+                var size = frame.Size;
+                using var conv = Gfx.Wic.CreateFormatConverter();
+                conv.Initialize(frame, PixelFormat.Format32bppBGRA, BitmapDitherType.None, null, 0, BitmapPaletteType.Custom);
+                var buf = new byte[size.Width * size.Height * 4];
+                conv.CopyPixels((uint)(size.Width * 4), buf);
+                return (size.Width, size.Height, buf);
+            });
+            bool png = p.Image.Length > 8 && p.Image[0] == 0x89 && p.Image[1] == (byte)'P' && p.Image[2] == (byte)'N' && p.Image[3] == (byte)'G';
+            return setImage(new Shot(0, 0, w, h, px), png ? p.Image : null);
+        }
+        catch (Exception ex) { Log.W("clip", "couldn't put the pinned picture back: " + ex.Message); return false; }
+    }
+
+    void Save()
+    {
+        try { Isola.Shared.Vault.WriteText(file, JsonSerializer.Serialize(Items, StoreJson.Default.ListPinnedClip)); }
+        catch (Exception ex) { Log.W("clip", "pins save failed: " + ex.Message); }
+        Changed?.Invoke();
+    }
+}
