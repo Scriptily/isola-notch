@@ -492,3 +492,88 @@ public static partial class Scenarios
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 }
+
+/// <summary>Switches that only remember what they were asked: nothing on the PC running the tests is touched.</summary>
+sealed class FakeSwitches : QuickSwitches
+{
+    public readonly List<string> Asked = new();
+    public FakeSwitches(bool power = true, int? brightness = 40)
+    {
+        Set(wifi: true, focusSupported: true, powerAvailable: power, mode: power ? 1 : -1, brightness: brightness);
+    }
+    public void Set(bool? wifi = null, bool? focusSupported = null, bool? powerAvailable = null, int? mode = null, int? brightness = -1)
+    {
+        if (wifi != null) WifiOn = wifi; if (focusSupported != null) FocusSupported = focusSupported.Value;
+        if (powerAvailable != null) PowerAvailable = powerAvailable.Value; if (mode != null) PowerMode = mode.Value;
+        if (brightness != -1) Brightness = brightness;
+        RaiseChanged();
+    }
+    public void WindowsSetsFocus(bool on) { FocusOn = on; RaiseFocus(on); RaiseChanged(); }
+    public override Task StartAsync() => Task.CompletedTask;
+    public int Refreshes;
+    public override void Refresh() => Refreshes++;
+    public override Task SetWifi(bool on) { Asked.Add("wifi " + on); WifiOn = on; RaiseChanged(); return Task.CompletedTask; }
+    public override void SetFocus(bool on) { Asked.Add("focus " + on); WindowsSetsFocus(on); }
+    public override void SetPowerMode(int i) { Asked.Add("power " + i); PowerMode = i; RaiseChanged(); }
+    public override void SetBrightness(int level) { Asked.Add("bright " + level); Brightness = level; RaiseChanged(); }
+}
+
+public static partial class Scenarios
+{
+    [Scenario("the Controls tab: Wi-Fi, Focus and the power mode switch from their tiles, brightness and volume from sliders; what Windows can't do here isn't offered (no screen to dim, another power plan); read again while shown")]
+    public static void ControlsTab()
+    {
+        var (isl, _, clock) = NewIsland();
+        var sw = new FakeSwitches();
+        isl.Svc.Switches = sw;
+        sw.FocusChanged += isl.SetWindowsFocus;
+        using var off = new Offscreen(1000, 520);
+        string shots = Environment.GetEnvironmentVariable("ISOLA_SHOTS");
+        void Step(double s) { for (double k = 0; k < s; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); } }
+        isl.Expand(isl.P.Dashboard.TabIndex("controls")); Step(0.6);
+        Ux.Zone Z(string id) => isl.Ux.Find(id);
+        if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "controls.png"));
+        True(Z("ctl:wifi") != null && Z("ctl:focus") != null && Z("ctl:night") != null, "the tiles");
+        Eq(null, Z("ctl:bt"), "no Bluetooth here: its tile can't be pressed");
+
+        Z("ctl:wifi").Click(); Step(0.2);
+        Z("ctl:focus").Click(); Step(0.2);
+        Z("ctl:power:2").Click(); Step(0.2);
+        Eq("wifi False|focus True|power 2", string.Join("|", sw.Asked), "each tile does what it says");
+        True(isl.WindowsFocus, "Focus on: the island knows");
+        Z("ctl:focus").Click(); Step(0.2);
+        Eq("focus False", sw.Asked.Last(), "pressed again, it ends");
+        False(isl.WindowsFocus, "and the island lets notices through again");
+        Z("ctl:focus").Click(); Step(0.2);
+
+        // Windows' Focus holds the island's notices like Windows' own banners; a call still rings
+        isl.CloseToRest("test"); Step(0.5);
+        isl.Alert(new Alert { Key = "n1", Kind = "notification", Title = "Sam", Subtitle = "Messages", Detail = "lunch?", Sound = Sounds.Notification });
+        Step(0.5);
+        Eq(1, isl.HeldAlerts.Count, "a notification waits");
+        isl.Alert(new Alert { Key = "call", Kind = "call", Title = "Alex", Priority = 3, Sticky = true, MaxSeconds = 30 });
+        Step(0.3);
+        Eq("call", isl.CurrentAlert?.Kind, "a call comes through");
+        isl.DismissAlert("call"); Step(0.5);
+        sw.WindowsSetsFocus(false);   // ended from Windows' own Focus
+        Step(2);
+        Eq(0, isl.HeldAlerts.Count, "Focus over: what waited comes back");
+        False(isl.WindowsFocus, "and the island knows that too");
+
+        // brightness and volume
+        isl.Expand(isl.P.Dashboard.TabIndex("controls")); Step(0.6);
+        var b = Z("ctl:bright").Box;
+        isl.Wheel(b.CX, b.CY, 120, false); Step(0.1);
+        Eq("bright 42", sw.Asked.Last(), "the wheel over the slider: 2% a notch");
+        int before = sw.Refreshes;
+        Step(4.5);
+        True(sw.Refreshes >= before + 2, "read again every 2 s while shown");
+
+        // a desktop: no built-in screen, a power plan other than Balanced
+        sw.Set(powerAvailable: false, mode: -1, brightness: null); Step(0.3);
+        Eq(null, Z("ctl:bright"), "no brightness without a screen Windows can dim");
+        True(Z("ctl:power:plan") != null && Z("ctl:power:0") == null, "the power mode is the plan's: a link to its settings, no switch");
+        sw.Set(focusSupported: false); Step(0.3);
+        Eq(null, Z("ctl:focus"), "Focus can't be pressed where Windows hasn't got it");
+    }
+}

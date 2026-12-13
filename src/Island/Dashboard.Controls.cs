@@ -1,0 +1,115 @@
+using Isola.App;
+using Isola.Render;
+using Isola.Services;
+using Vortice.Mathematics;
+using Box = Isola.Render.Box;
+using FontWeight = Vortice.DirectWrite.FontWeight;
+
+namespace Isola.Island;
+
+// The Controls tab: Wi-Fi, Bluetooth, Windows' Focus and Night light as tiles, the power mode, and sliders for the
+// built-in screen's brightness and the volume.
+public sealed partial class DashboardPage
+{
+    double lastSwitchRead = -10;
+
+    void Controls(Canvas c, Ux ux, Box p, float t)
+    {
+        var sw = isl.Svc?.Switches;
+        if (sw == null) { Empty(c, p, Glyph.ToggleOn, "Controls unavailable", "Windows didn't answer.", t); return; }
+        // the power mode and brightness change from Windows too, with no event to say so: read again while shown
+        if (isl.Clock.Now - lastSwitchRead > 2) { sw.Refresh(); lastSwitchRead = isl.Clock.Now; }
+        var bt = isl.Svc.Bluetooth;
+        var accent = Paint.Accent(isl);
+
+        float gap = 10, tw = (p.W - gap * 3) / 4, th = 72;
+        float y = p.Y;
+        Tile(c, ux, "ctl:wifi", new Box(p.X, y, tw, th), Glyph.Wifi, "Wi-Fi",
+            sw.WifiOn == null ? "No Wi-Fi" : sw.WifiSwitching ? "Switching…" : sw.WifiOn == true ? "On" : "Off",
+            sw.WifiOn == true, sw.WifiOn != null && !sw.WifiSwitching, () => _ = sw.SetWifi(sw.WifiOn != true), t);
+        bool btOn = bt?.RadioOn == true;
+        Tile(c, ux, "ctl:bt", new Box(p.X + (tw + gap), y, tw, th), Glyph.Bluetooth, "Bluetooth",
+            bt?.Available != true ? "No Bluetooth" : bt.Switching ? "Switching…" : btOn ? "On" : "Off",
+            btOn, bt?.Available == true && !bt.Switching, () => _ = bt.SetRadio(!btOn), t);
+        Tile(c, ux, "ctl:focus", new Box(p.X + 2 * (tw + gap), y, tw, th), '\uE7ED', "Focus",
+            !sw.FocusSupported ? "Needs Windows 11" : sw.FocusOn ? "On" : "Off",
+            sw.FocusOn, sw.FocusSupported, () => sw.SetFocus(!sw.FocusOn), t,
+            tip: "Windows' Focus: do not disturb, and the island keeps notices in Recent until it ends");
+        // Windows has no interface for night light that apps may use: its settings page, said with an arrow
+        Tile(c, ux, "ctl:night", new Box(p.X + 3 * (tw + gap), y, tw, th), Glyph.Moon, "Night light", "Settings",
+            false, true, () => Native.Win32.ShellExecute("ms-settings:nightlight"), t, link: true);
+        y += th + 14;
+
+        // power mode: Windows offers it with the Balanced plan only, and greys it out otherwise
+        c.Text("POWER MODE", new Box(p.X, y, 200, 16), 10.5f, Col.White.A(0.45f * t), FontWeight.Bold);
+        y += 20;
+        var seg = new Box(p.X, y, p.W, 32);
+        if (sw.PowerAvailable)
+        {
+            c.Fill(seg, Col.White.A(0.07f * t), seg.H / 2);
+            float pw = seg.W / 3;
+            if (sw.PowerMode >= 0)
+            {
+                float knob = ux.Anim("ctl:power", sw.PowerMode, SpringSpec.Snappy);
+                c.Fill(new Box(seg.X + 2 + knob * pw, seg.Y + 2, pw - 4, seg.H - 4), Col.White.A(0.16f * t), (seg.H - 4) / 2);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                var part = new Box(seg.X + i * pw, seg.Y, pw, seg.H);
+                c.Text(QuickSwitches.PowerNames[i], part, 12, Col.White.A((sw.PowerMode == i ? 0.95f : 0.55f) * t), FontWeight.SemiBold, HAlign.Center);
+                int k = i;
+                ux.Add("ctl:power:" + i, part, () => sw.SetPowerMode(k), seg.H / 2);
+            }
+        }
+        else
+        {
+            float h = ux.HoverT("ctl:power:plan");
+            c.Fill(seg, Col.White.A((0.05f + 0.03f * h) * t), seg.H / 2);
+            c.Text("Set by your power plan", seg.Inset(16, 0), 12, Col.White.A(0.5f * t), FontWeight.Medium);
+            c.Icon(Glyph.Forward, seg.Right - 18 + 3 * h, seg.CY, 11, Col.White.A(0.5f * t));
+            ux.Add("ctl:power:plan", seg, () => Native.Win32.ShellExecute("ms-settings:powersleep"), seg.H / 2);
+        }
+        y += seg.H + 14;
+
+        // the built-in screen (none on a desktop: the row isn't there), then the volume
+        if (sw.Brightness is int level)
+        {
+            SliderRow(c, ux, "ctl:bright", new Box(p.X, y, p.W, 34), Glyph.Brightness, level / 100f,
+                (v, fin) => sw.SetBrightness((int)Math.Round(v * 100)), null, $"{level}", t);
+            y += 38;
+        }
+        var au = isl.Svc.Audio;
+        if (au != null)
+            SliderRow(c, ux, "ctl:vol", new Box(p.X, y, p.W, 34), au.Muted ? Glyph.Mute : Glyph.Volume3, au.Muted ? 0 : au.Volume,
+                (v, fin) => { if (au.Muted && v > 0) au.ToggleMute(); au.SetVolume(v); }, au.ToggleMute, $"{Math.Round(au.Volume * 100)}", t,
+                iconTint: au.Muted ? Col.Hex(0xff453a) : null);
+    }
+
+    /// <summary>A switch as a tile: its icon, name and state, filled with the accent while on.</summary>
+    void Tile(Canvas c, Ux ux, string id, Box b, char glyph, string label, string state, bool on, bool enabled, Action click, float t,
+        string tip = null, bool link = false)
+    {
+        float h = enabled ? ux.HoverT(id) : 0;
+        float pr = ux.PressT(id);
+        var bb = b.Scale(1 - 0.03f * pr);
+        float onT = ux.Anim(id + ":on", on ? 1 : 0, SpringSpec.Snappy);
+        float a = (enabled ? 1 : 0.45f) * t;
+        c.Fill(bb, Col.White.A((0.08f + 0.04f * h) * (1 - onT) * a), 16);
+        if (onT > 0.01f) c.Fill(bb, Paint.Accent(isl).A(onT * a), 16);
+        c.Icon(glyph, bb.X + 22, bb.Y + 22, 15, Col.White.A((0.75f + 0.25f * onT) * a));
+        if (link) c.Icon(Glyph.Forward, bb.Right - 18 + 3 * h, bb.Y + 22, 10, Col.White.A(0.5f * a));
+        c.Text(label, new Box(bb.X + 14, bb.Y + 36, bb.W - 20, 18), 12.5f, Col.White.A(0.95f * a), FontWeight.SemiBold);
+        c.Text(state, new Box(bb.X + 14, bb.Y + 52, bb.W - 20, 15), 11, Col.White.A((0.55f + 0.25f * onT) * a), FontWeight.Medium);
+        if (enabled) { var z = ux.Add(id, b, click, 16); if (tip != null) z.Tooltip = tip; }
+    }
+
+    /// <summary>An icon (a button when <paramref name="iconClick"/> is given), a slider and its value.</summary>
+    void SliderRow(Canvas c, Ux ux, string id, Box row, char glyph, float value, Action<float, bool> set, Action iconClick, string shown, float t,
+        Color4? iconTint = null)
+    {
+        if (iconClick != null) ux.IconButton(id + ":icon", row.X + 16, row.CY, 32, glyph, iconClick, iconTint, 14);
+        else c.Icon(glyph, row.X + 16, row.CY, 14, Col.White.A(0.75f * t));
+        ux.Slider(id, new Box(row.X + 42, row.CY - 6, row.W - 42 - 48, 12), value, set, Col.White.A(0.9f * t), 5, wheelStep: 0.02f);
+        c.Text(shown, new Box(row.Right - 40, row.Y, 40, row.H), 12, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
+    }
+}

@@ -1176,14 +1176,26 @@ public sealed partial class Island : ITouchTarget
     public IReadOnlyList<Alert> HeldAlerts => held;
 
     // focused until both are over: the media stopped and nothing fullscreen (a paused video left fullscreen still holds)
-    public bool Focused => Cfg.HoldWhileFocused && (Svc?.Media?.Current is { Playing: true } || AnyFullscreen || StripInGame);
+    bool BusyFocused => Cfg.HoldWhileFocused && (Svc?.Media?.Current is { Playing: true } || AnyFullscreen || StripInGame);
+    /// <summary>Holding notices: Windows' Focus is on, or (with the setting) media plays or something is fullscreen.</summary>
+    public bool Focused => WindowsFocus || BusyFocused;
+    /// <summary>Windows' Focus (do not disturb) is on: notices wait, as Windows' own banners do; calls still ring.</summary>
+    public bool WindowsFocus { get; private set; }
+
+    public void SetWindowsFocus(bool on)
+    {
+        if (WindowsFocus == on) return;
+        WindowsFocus = on;
+        Log.I("island", on ? "Windows' Focus started: notices wait" : "Windows' Focus ended");
+        CheckHeld();
+    }
 
     static bool Holdable(Alert a) => a.Kind == "call" || (a.Priority < 2 && a.Kind is not ("track" or "hud") && a.Sound != Services.Sounds.Low);
 
     bool Hold(Alert a)
     {
         // the island being used isn't being focused elsewhere: shown as usual
-        if (!Focused || !Holdable(a) || Mode is Mode.Peek or Mode.Expanded or Mode.Search) return false;
+        if (!Focused || !Holdable(a) || (a.Kind == "call" && !BusyFocused) || Mode is Mode.Peek or Mode.Expanded or Mode.Search) return false;
         Remember(a);
         held.RemoveAll(h => h.Key == a.Key && a.Key != "");
         held.Add(a);

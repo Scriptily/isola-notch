@@ -24,6 +24,7 @@ public sealed partial class DashboardPage : Page
         new("media", 292), new("sound", 330), new("home", 330),
         new("weather", 312),   // the hours/days row needs its own 32
         new("system", 384),
+        new("controls", 300),
         new("notes", 320), new("shelf", 336), new("clipboard", 320), new("timer", 270), new("devices", 400), new("recent", 360),
     }.ToDictionary(t => t.Id);
     string visiting;   // a hidden tab opened by name (a note added from search, files dropped): shown until the island closes
@@ -184,6 +185,7 @@ public sealed partial class DashboardPage : Page
         // the spinner and the bar of a download in progress (its progress also asks for frames)
         // the ages under the items move on a minute at a time, so it's drawn again every half minute while open
         "recent" => isl.History.Count > 0 ? 30 : 0,   // the ages move on a minute at a time
+        "controls" => 2,   // the power mode and brightness are read again every 2 s while shown
         "clipboard" => clipFocused ? 0.5 : isl.Svc?.Clipboard?.Items.Count > 0 || isl.Svc?.ClipPins?.Items.Count > 0 ? 30 : 0,
         "shelf" => isl.Svc?.Downloads?.ActiveCount > 0 ? 1 / 30.0 : linkFocused ? 0.5 : isl.Svc?.Shelf?.Items.Count > 0 ? 30 : 0,
         _ => 0,
@@ -401,6 +403,7 @@ public sealed partial class DashboardPage : Page
             case "home": Home(c, ux, p, t); break;
             case "weather": Weather(c, ux, p, t); break;
             case "system": SystemTab(c, ux, p, t); break;
+            case "controls": Controls(c, ux, p, t); break;
             case "notes": Notes(c, ux, p, t); break;
             case "shelf": Shelf(c, ux, p, t); break;
             case "clipboard": Clipboard(c, ux, p, t); break;

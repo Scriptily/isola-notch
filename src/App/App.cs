@@ -293,6 +293,11 @@ public sealed unsafe partial class App
         svc.Bluetooth.RadioChanged += on => { if (cfg.BluetoothAlerts) island.Alert(Alerts.BluetoothRadio(on)); };
         svc.Bluetooth.DeviceChanged += OnBtDevice;
         svc.Bluetooth.Changed += () => host.RequestFrame();
+        svc.Switches = new QuickSwitches();
+        svc.Switches.Changed += () => host.RequestFrame();
+        // Windows' Focus is do not disturb: the island holds its notices too, however Focus was started
+        svc.Switches.FocusChanged += on => island.SetWindowsFocus(on);
+        if (Showcasing) svc.Switches.Showcase(); else _ = svc.Switches.StartAsync();
         // recordings (development only): made-up devices, so a take never shows anyone's own
         bool showDevices = Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_DEVICES") == "1";
         if (showDevices)

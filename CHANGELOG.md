@@ -77,6 +77,11 @@ GitHub release notes.
   in Notes or the launcher. The island calls each one on time with In 10 min
   and Done, and a repeating one moves to its next time. One that comes due
   while the PC sleeps or Isola is closed is called as soon as it can be.
+- A Controls tab with switches for Wi-Fi, Bluetooth and Windows' Focus (do not
+  disturb), the power mode, and sliders for the built-in screen's brightness
+  and the volume. Night light opens its settings page, since Windows doesn't
+  let apps switch it. While Focus is on, however it was turned on, the island
+  holds notices in Recent until it ends; calls still come through.
 
 ### Changed
 

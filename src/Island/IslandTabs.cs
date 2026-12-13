@@ -18,6 +18,7 @@ public static class IslandTabs
         new("home", "Home", Isola.Render.Glyph.Home),
         new("weather", "Weather", Isola.Render.Glyph.Sun),
         new("system", "System", '\uE9D9'),
+        new("controls", "Controls", Isola.Render.Glyph.ToggleOn),
         new("notes", "Notes", Isola.Render.Glyph.Note),
         new("shelf", "Shelf", Isola.Render.Glyph.Folder),
         new("clipboard", "Clipboard", Isola.Render.Glyph.Clipboard),

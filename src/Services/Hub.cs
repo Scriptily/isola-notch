@@ -34,6 +34,7 @@ public sealed class Hub
     public HomeAssistant Ha;
     public FileSearch Search;
     public BluetoothService Bluetooth;
+    public QuickSwitches Switches;
     public AirPodsService AirPods;
     public NotificationFeed Notifications;
     public AudioService Audio;
