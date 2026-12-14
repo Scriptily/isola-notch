@@ -90,18 +90,23 @@ GitHub release notes.
   every fourth break is longer. After a break, the island asks before the next
   session. The stopwatch keeps laps. Both show in the island's pill and keep
   going across a restart. "Focus" and "Stopwatch" are in the launcher too.
-- A Controls tab with switches for Wi-Fi, Bluetooth and Windows' Focus (do not
-  disturb), the power mode, and sliders for the built-in screen's brightness
-  and the volume. Night light opens its settings page, since Windows doesn't
-  let apps switch it. While Focus is on, however it was turned on, the island
-  holds notices in Recent until it ends; calls still come through.
+- A Controls tab with switches for Wi-Fi, Bluetooth, night light and Windows'
+  Focus (do not disturb), the power mode, and sliders for the built-in
+  screen's brightness and the volume. On a laptop the power mode is the one
+  for how it's running now, plugged in or on battery, and the tab says which.
+  Windows lets only some apps start Focus; where it refuses Isola, the Focus
+  tile opens Windows' Focus page instead and says "In Settings". The Store
+  version opens night light's settings page, since it can't change it.
+  While Focus is on, however it was turned on, the island holds notices in
+  Recent until it ends; calls still come through.
 - Clipboard pins and search. Pin text or a picture and it stays at the top of
   the Clipboard tab, through Clear all and restarts. Pins are stored encrypted
   to your Windows account. The search field finds any part of what you copied,
   ignoring case and accents, and Enter copies the first match.
 - A Mirror tab: your camera's picture, flipped like a mirror, to check
-  yourself before a call. The camera turns on only while the tab is open and
-  off the moment you leave it; swiping past the tab doesn't turn it on. It
+  yourself before a call. The camera stays off until you press "Turn on
+  camera", each time you open the tab, so landing on it by accident never
+  shows your picture. It turns off the moment you leave the tab. It
   looks through a camera another app is already using, and says so when
   Windows' privacy settings block it. Off by default, under Settings ->
   Widgets -> Tools, and greyed out there while Windows blocks the camera.
@@ -157,6 +162,12 @@ GitHub release notes.
 
 ### Changed
 
+- A day or hour opened in the Weather tab fills the island: the temperature
+  (with the low, for a day) and how it compares with now or today, a curve of
+  the hours or days around it to click through, arrows to step, and tiles
+  for feels like, chance of rain, rain, humidity, wind, UV, and sunrise and
+  sunset, with meters for rain, humidity and UV. Before, it was a short list
+  of readings with a lot of empty space.
 - The Shelf is laid out as a grid of tiles, four to a row, each with a
   picture or icon, its name, and one line on what it is ("MP4 · 48.2 MB", "7
   words", a link's site, a picture's size, or "Moved or deleted"). Its

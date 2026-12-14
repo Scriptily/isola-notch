@@ -522,6 +522,8 @@ sealed class FakeSwitches : QuickSwitches
     public override Task SetWifi(bool on) { Asked.Add("wifi " + on); WifiOn = on; RaiseChanged(); return Task.CompletedTask; }
     public override void SetFocus(bool on) { Asked.Add("focus " + on); WindowsSetsFocus(on); }
     public override void SetPowerMode(int i) { Asked.Add("power " + i); PowerMode = i; RaiseChanged(); }
+    public override void SetNightLight(bool on) { Asked.Add("night " + on); if (NightLightOn != null) NightLightOn = on; RaiseChanged(); }
+    public void NightLightCan(bool? state) { NightLightOn = state; RaiseChanged(); }
     public override void SetBrightness(int level) { Asked.Add("bright " + level); Brightness = level; RaiseChanged(); }
 }
 

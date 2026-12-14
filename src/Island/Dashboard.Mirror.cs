@@ -8,16 +8,40 @@ using FontWeight = Vortice.DirectWrite.FontWeight;
 namespace Isola.Island;
 
 // The Mirror tab: the camera's picture, flipped like a mirror, for a check before a call. The camera runs only while
-// this tab is on screen (CameraMirror lets it go when the tab stops being drawn).
+// this tab is on screen (CameraMirror lets it go when the tab stops being drawn), and only once asked for each time the
+// tab is opened: landing on it by a stray click or scroll never shows the camera.
 public sealed partial class DashboardPage
 {
     ID2D1Bitmap1 mirrorBmp;
     int mirrorNo = -1, mirrorGen, mirrorW, mirrorH;
+    // asked for on this visit; a visit ends when the tab has gone undrawn a moment (another tab, the island closed)
+    bool mirrorAsked;
+    double mirrorSeen = double.NegativeInfinity;
+    const double MirrorVisitGap = 0.25;
 
     void MirrorTab(Canvas c, Ux ux, Box p, float t)
     {
         var m = isl.Svc?.Mirror;
         if (m == null) return;
+        double now = isl.Clock.Now;
+        if (now - mirrorSeen > MirrorVisitGap) mirrorAsked = false;
+        mirrorSeen = now;
+
+        // 16:9, as tall as the panel allows, centered
+        float h = p.H - 6, w = h * 16 / 9;
+        if (w > p.W) (w, h) = (p.W, p.W * 9 / 16);
+        var box = new Box(p.CX - w / 2, p.Y + 2, w, h);
+        const float r = 16;
+        if (!mirrorAsked)
+        {
+            DropMirror();
+            c.Fill(box, Col.White.A(0.05f * t), r);
+            Empty(c, new Box(box.X, box.Y, box.W, box.H - 30), Glyph.Video, "Camera off", "It turns on only when you ask, each time you open this tab.", t);
+            float bw = ux.PillWidth("Turn on camera", true, 12);
+            ux.Pill("mirror:start", new Box(box.CX - bw / 2, box.Bottom - 52, bw, 32), "Turn on camera", () => { mirrorAsked = true; isl.Host.RequestFrame(); },
+                Col.White, Glyph.Video, false, 12);
+            return;
+        }
         m.Want();
         var f = m.Frame;
         if (f.px == null) DropMirror();
@@ -35,11 +59,6 @@ public sealed partial class DashboardPage
             mirrorNo = f.no;
         }
 
-        // 16:9, as tall as the panel allows, centered
-        float h = p.H - 6, w = h * 16 / 9;
-        if (w > p.W) (w, h) = (p.W, p.W * 9 / 16);
-        var box = new Box(p.CX - w / 2, p.Y + 2, w, h);
-        const float r = 16;
         bool live = m.Current == CameraMirror.State.On && mirrorBmp != null;
         float shown = ux.Anim("mirror:in", live ? 1 : 0, SpringSpec.Content);
         c.Fill(box, Col.White.A(0.05f * t), r);

@@ -104,7 +104,7 @@ Click the island and scroll sideways through its tabs:
   meeting and a Join button for Teams, Zoom, Meet and Webex
 * **System**: processor, graphics, memory and disks, the busiest apps, and a
   line when something needs a look
-* **Controls**: Wi-Fi, Bluetooth, Focus, the power mode, brightness and volume
+* **Controls**: Wi-Fi, Bluetooth, Focus, night light, the power mode, brightness and volume
 * **Reminders**: to-dos, and a reminder for any with a time in it ("call Sam
   at 5"), or one picked from the quick times
 * **Shelf**: drop files, text or links on it, and drag them out again later

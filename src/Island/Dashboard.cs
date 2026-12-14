@@ -201,7 +201,7 @@ public sealed partial class DashboardPage : Page
         isl.Host.RequestFrame();
     }
 
-    public override void Hidden(Island i) { StopPrompter(); isl.Svc?.Mirror?.Stop(); DropMirror(); noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; visiting = null; timerMode = null; }
+    public override void Hidden(Island i) { StopPrompter(); isl.Svc?.Mirror?.Stop(); DropMirror(); mirrorAsked = false; noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; visiting = null; timerMode = null; }
 
     public override double AmbientInterval(Island i) => prompt != null ? 1 / 60.0 : CurrentId switch
     {
@@ -1497,7 +1497,9 @@ public sealed partial class DashboardPage : Page
                 {
                     string when = Reminders.When(due, n.Repeat, isl.Clock.Wall, isl.Cfg.Use24Hour);
                     bool past = due <= isl.Clock.Wall;
-                    float ww = c.Measure(when, 11, FontWeight.SemiBold).w;
+                    // a few pixels over the measured width: laid out in exactly that much, the text rounds a hair
+                    // wider and loses its end to an ellipsis ("Sat 9:00 A…")
+                    float ww = MathF.Ceiling(c.Measure(when, 11, FontWeight.SemiBold).w) + 4;
                     float right = row.Right - 36 * h - 10;
                     var wc = (past ? Col.Hex(0xff9f0a) : Col.White).A((past ? 0.95f : 0.55f) * t);
                     c.Text(when, new Box(right - ww, row.Y, ww, row.H), 11, wc, FontWeight.SemiBold, HAlign.Right);

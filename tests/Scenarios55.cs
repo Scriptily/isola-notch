@@ -63,7 +63,7 @@ public static partial class Scenarios
         Eq((960, 540), (fit.w, fit.h), "960 wide is kept as it is");
     }
 
-    [Scenario("the mirror tab: the camera starts only after the tab has been open a moment, shows its picture, and is let go when the tab or the island is left; swiping past doesn't start it; a blocked camera, none at all, and one that opens after you've left")]
+    [Scenario("the mirror tab: the camera stays off until asked, every time the tab is opened (a stray click or scroll onto it never shows the camera); asked, it starts only after the tab has been open a moment, shows its picture, and is let go when the tab or the island is left; swiping past doesn't start it; a blocked camera, none at all, and one that opens after you've left")]
     public static void MirrorTab()
     {
         var (isl, _, clock) = NewIsland(new Config { Mirror = true });
@@ -79,8 +79,14 @@ public static partial class Scenarios
         void Step(double s) { for (double k = 0; k < s; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); } }
         int mirror = isl.P.Dashboard.TabIndex("mirror");
         True(mirror >= 0, "the tab is there with the mirror on");
+        int asks = 0;
+        void Ask() { asks++; var z = isl.Ux.Find("mirror:start"); True(z != null, $"it asks first (ask {asks})"); z.Click(); }
 
-        isl.Expand(mirror); Step(0.2);
+        isl.Expand(mirror); Step(2);
+        Eq(0, cam.Opens, "opened: the camera stays off");
+        Eq(CameraMirror.State.Off, isl.Svc.Mirror.Current, "not even starting");
+        if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "mirror-ask.png"));
+        Ask(); Step(0.2);
         Eq(0, cam.Opens, "a fifth of a second in: the camera isn't on yet");
         if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "mirror-starting.png"));
         Step(0.3);
@@ -101,8 +107,10 @@ public static partial class Scenarios
         Eq(1, cam.Opens, "passing through the tab doesn't light the camera");
 
         // back, then the island closes: off at once
-        isl.Expand(mirror); Step(0.6);
-        Eq(2, cam.Opens, "back on the tab: on again");
+        isl.Expand(mirror); Step(1);
+        Eq(1, cam.Opens, "back on the tab: it asks again rather than coming on");
+        Ask(); Step(0.6);
+        Eq(2, cam.Opens, "asked: on again");
         isl.CloseToRest("test");
         Eq(2, cam.Closes, "the island closed: off right away");
         Step(2);
@@ -111,7 +119,7 @@ public static partial class Scenarios
         // a camera slow to open, left before it did: closed the moment it opens
         var slow = new TaskCompletionSource<bool>();
         cam.Gate = () => slow.Task;
-        isl.Expand(mirror); Step(0.5);
+        isl.Expand(mirror); Step(0.5); Ask(); Step(0.5);
         Eq(3, cam.Opens, "asked for");
         isl.CloseToRest("test"); Step(0.2);
         slow.SetResult(true);
@@ -121,7 +129,7 @@ public static partial class Scenarios
 
         // privacy settings block it
         cam.Fails = new UnauthorizedAccessException("blocked");
-        isl.Expand(mirror); Step(0.8);
+        isl.Expand(mirror); Step(0.5); Ask(); Step(0.8);
         Eq(CameraMirror.State.Blocked, isl.Svc.Mirror.Current, "blocked");
         True(isl.Ux.Find("mirror:privacy") != null, "with a way to the privacy settings");
         var opened = new List<string>(); isl.OpenLink = opened.Add;
@@ -134,7 +142,7 @@ public static partial class Scenarios
 
         // no camera at all
         cam.Fails = null; cam.None = true;
-        isl.Expand(mirror); Step(0.8);
+        isl.Expand(mirror); Step(0.5); Ask(); Step(0.8);
         Eq(CameraMirror.State.NoCamera, isl.Svc.Mirror.Current, "no camera");
         isl.CloseToRest("test"); Step(0.3);
 

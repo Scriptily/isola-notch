@@ -32,16 +32,26 @@ public sealed partial class DashboardPage
             bt?.Available != true ? "No Bluetooth" : bt.Switching ? "Switching…" : btOn ? "On" : "Off",
             btOn, bt?.Available == true && !bt.Switching, () => _ = bt.SetRadio(!btOn), t);
         Tile(c, ux, "ctl:focus", new Box(p.X + 2 * (tw + gap), y, tw, th), '\uE7ED', "Focus",
-            !sw.FocusSupported ? "Needs Windows 11" : sw.FocusOn ? "On" : "Off",
+            !sw.FocusSupported ? "Needs Windows 11" : sw.FocusOn ? "On" : sw.FocusOpens ? "In Settings" : "Off",
             sw.FocusOn, sw.FocusSupported, () => sw.SetFocus(!sw.FocusOn), t,
-            tip: "Windows' Focus: do not disturb, and the island keeps notices in Recent until it ends");
-        // Windows has no interface for night light that apps may use: its settings page, said with an arrow
-        Tile(c, ux, "ctl:night", new Box(p.X + 3 * (tw + gap), y, tw, th), Glyph.Moon, "Night light", "Settings",
-            false, true, () => Native.Win32.ShellExecute("ms-settings:nightlight"), t, link: true);
+            tip: sw.FocusOpens ? "Opens Windows' Focus page: Windows doesn't let Isola start it. The island keeps notices in Recent while it's on"
+                : "Windows' Focus: do not disturb, and the island keeps notices in Recent until it ends");
+        // night light switched here; where Windows' record of it can't be set (the Store version), its settings page,
+        // said with an arrow
+        if (sw.NightLightOn is bool night)
+            Tile(c, ux, "ctl:night", new Box(p.X + 3 * (tw + gap), y, tw, th), Glyph.Moon, "Night light", night ? "On" : "Off",
+                night, true, () => sw.SetNightLight(!night), t, tip: "Warmer colors, easier on the eyes at night");
+        else
+            Tile(c, ux, "ctl:night", new Box(p.X + 3 * (tw + gap), y, tw, th), Glyph.Moon, "Night light", "Settings",
+                false, true, () => sw.SetNightLight(true), t, link: true);
         y += th + 14;
 
         // power mode: Windows offers it with the Balanced plan only, and greys it out otherwise
-        c.Text("POWER MODE", new Box(p.X, y, 200, 16), 10.5f, Col.White.A(0.45f * t), FontWeight.Bold);
+        // a laptop keeps one for plugged in and one for on battery (Settings -> System -> Power & battery): this sets
+        // the one in use now, and says which
+        var bat = isl.Svc?.Battery;
+        string which = bat is { Present: true } ? (bat.OnAc ? " \u00b7 PLUGGED IN" : " \u00b7 ON BATTERY") : "";
+        c.Text("POWER MODE" + which, new Box(p.X, y, 300, 16), 10.5f, Col.White.A(0.45f * t), FontWeight.Bold);
         y += 20;
         var seg = new Box(p.X, y, p.W, 32);
         if (sw.PowerAvailable)

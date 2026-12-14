@@ -3,6 +3,8 @@ using System.IO.Compression;
 using Isola.App;
 using Isola.Island;
 using Isola.Services;
+using Col = Isola.Render.Col;
+using Box = Isola.Render.Box;
 using Vortice.WIC;
 
 namespace Isola.Tests;
@@ -1075,5 +1077,77 @@ public static partial class Scenarios
         if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "wx-day.png"));
         Eq(0, dash.WxDetailForTest, "today opened");
         Eq("Moderate", DashboardPage.UvWord(5), "UV in words");
+    }
+    [Scenario("Focus when Windows won't let Isola start it (its Focus interface answers apps it hasn't unlocked \"access denied\"): the tile opens Windows' Focus page instead of doing nothing, says so from then on, and goes straight there next time; a Focus that starts works as before")]
+    public static void FocusFallsBackToSettings()
+    {
+        var sw = new QuickSwitches();
+        var opened = new List<string>(); int calls = 0;
+        sw.Open = opened.Add;
+        sw.FocusCall = on => { calls++; throw new UnauthorizedAccessException("Access is denied."); };
+        sw.SetFocus(true);
+        Eq(1, calls, "it tries Windows first");
+        Eq(QuickSwitches.FocusPage, opened.LastOrDefault(), "denied: Windows' Focus page opens");
+        True(sw.FocusOpens, "and the tile knows it opens Settings now");
+        sw.SetFocus(true);
+        Eq(1, calls, "the next press doesn't try again");
+        Eq(2, opened.Count, "it goes straight to the page");
+
+        var ok = new QuickSwitches(); var opened2 = new List<string>(); bool? started = null;
+        ok.Open = opened2.Add; ok.FocusCall = on => started = on;
+        ok.SetFocus(true);
+        Eq(true, started, "allowed: Focus starts");
+        Eq(0, opened2.Count, "with no page opened");
+        False(ok.FocusOpens, "and the tile stays a switch");
+
+        // the tile says it
+        var (isl, _, clock) = NewIsland(new Config());
+        var fake = new FakeSwitches();
+        isl.Svc.Switches = fake;
+        using var off = new Offscreen(1000, 560);
+        isl.Expand(isl.P.Dashboard.TabIndex("controls"));
+        for (int k = 0; k < 60; k++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+        True(isl.Ux.Find("ctl:focus")?.Tooltip?.StartsWith("Windows' Focus") == true, "a switch while Windows lets it be");
+    }
+    [Scenario("night light from the island: the record Windows keeps is written with its on flag and a fresh stamp, read back as on or off (a record never written is off), and the Controls tile switches it; the Store version, which can't write it, opens its settings page")]
+    public static void NightLightSwitches()
+    {
+        var at = new DateTimeOffset(2026, 12, 14, 16, 45, 0, TimeSpan.Zero);
+        var on = QuickSwitches.NightLightRecord(true, at);
+        var off = QuickSwitches.NightLightRecord(false, at);
+        Eq(43, on.Length, "on: 43 bytes, as Windows writes it");
+        Eq(41, off.Length, "off: 41");
+        Eq((byte)0x15, on[18], "the inner record's length says on");
+        Eq((byte)0x13, off[18], "and off");
+        Eq(true, QuickSwitches.NightLightFrom(on), "read back: on");
+        Eq(false, QuickSwitches.NightLightFrom(off), "read back: off");
+        Eq(false, QuickSwitches.NightLightFrom(new byte[] { 0x43, 0x42, 0x01, 0x00, 0x0A, 0x02, 0x01, 0x00, 0x2A, 0x2A, 0x00, 0x00, 0x00 }), "never turned on: off");
+        // one as Windows left it on a laptop after it was turned off
+        var windowsOff = Convert.FromHexString("434201000A0201002A0681E6FFD8062A2B0E1343420100D00A02C614E6FCB4A6A734000000000000000000".Substring(0, 82));
+        Eq(false, QuickSwitches.NightLightFrom(windowsOff), "Windows' own off record");
+        Eq(null, QuickSwitches.NightLightFrom(new byte[] { 1, 2, 3 }), "something else: unknown");
+
+        var (isl, _, clock) = NewIsland(new Config());
+        var sw = new FakeSwitches();
+        isl.Svc.Switches = sw;
+        using var offs = new Offscreen(1000, 560);
+        void Run(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); offs.Draw(c => isl.Render(c)); } }
+        sw.NightLightCan(false);
+        isl.Expand(isl.P.Dashboard.TabIndex("controls")); Run(1);
+        isl.Ux.Find("ctl:night").Click(); Run(0.3);
+        Eq("night True", sw.Asked.LastOrDefault(), "the tile turns it on");
+        Eq(true, sw.NightLightOn, "and shows it on");
+        if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir) offs.SavePng(Path.Combine(dir, "controls-night.png"));
+        isl.Ux.Find("ctl:night").Click(); Run(0.3);
+        Eq("night False", sw.Asked.LastOrDefault(), "and off again");
+        sw.NightLightCan(null); Run(0.3);
+        isl.Ux.Find("ctl:night").Click(); Run(0.3);
+        Eq("night True", sw.Asked.LastOrDefault(), "where it can't be set, the same press goes to Windows (which opens the settings page)");
+
+        // the real switches, where the record can't be written: the page
+        var real = new QuickSwitches(); var opened = new List<string>();
+        real.Open = opened.Add;
+        real.SetNightLight(true);
+        Eq("ms-settings:nightlight", opened.LastOrDefault(), "unknown (as in the Store version): its settings page");
     }
 }
