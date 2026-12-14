@@ -1033,4 +1033,47 @@ public static partial class Scenarios
         }
         finally { Reminders.DayFirst = was; }
     }
+    [Scenario("an hour or day of the weather opened up: what it is and how it compares with now, a curve of the hours (or days, with lows) around it with any other a click away, arrows stepping through them, and its readings as tiles with meters for rain, humidity and UV")]
+    public static void WeatherDetailExpanded()
+    {
+        var (isl, _, clock) = NewIsland(new Config { City = "Springfield" });
+        var start = clock.Wall.Date.AddHours(clock.Wall.Hour);
+        var w = new WeatherNow { Temp = 23, High = 24, Low = 20, Condition = "Partly cloudy", Icon = "partly-day", Humidity = 40, Wind = 17, WindUnit = "km/h", Location = "Home", Source = "Open-Meteo", Updated = DateTime.Now,
+            Sunrise = clock.Wall.Date.AddHours(6.5), Sunset = clock.Wall.Date.AddHours(17) };
+        double[] temps = { 23, 23, 22, 21, 20, 19, 18, 18, 17, 17, 16, 16 };
+        for (int h = 0; h < 12; h++)
+            w.Hourly.Add(new Forecast { At = start.AddHours(h), Label = start.AddHours(h).ToString("htt", System.Globalization.CultureInfo.InvariantCulture).ToLowerInvariant(), Condition = h < 4 ? "Partly cloudy" : "Cloudy", Icon = h < 3 ? "partly-day" : "cloud",
+                Temp = temps[h], FeelsLike = temps[h] - 1, Precip = h * 7, PrecipAmount = h > 6 ? 0.4 : 0, Humidity = 40 + h * 3, Wind = 14, Uv = Math.Max(0, 4 - h) });
+        for (int d = 0; d < 7; d++)
+            w.Daily.Add(new Forecast { At = clock.Wall.Date.AddDays(d), Label = d == 0 ? "Today" : clock.Wall.Date.AddDays(d).ToString("ddd"), Condition = "Sunny", Icon = "sun", Temp = 24 + d % 3, Low = 15 + d % 2, Precip = d * 10, Uv = 5 + d % 3, Humidity = 50 });
+        isl.Svc.Weather = new WeatherService(clock, null) { Now = w };
+        using var off = new Offscreen(1000, 700);
+        string shots = Environment.GetEnvironmentVariable("ISOLA_SHOTS");
+        void Run(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+        isl.Expand(isl.P.Dashboard.TabIndex("weather")); Run(1.5);
+        var dash = isl.P.Dashboard;
+        float shut = isl.Shape.H;
+        isl.Ux.Find("wx:f3").Click(); Run(1);
+        Eq(3, dash.WxDetailForTest, "the hour opened");
+        True(isl.Shape.H > shut + 90, $"the island grows to show it ({shut:0} to {isl.Shape.H:0})");
+        if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "wx-hour.png"));
+        var pts = isl.Ux.LiveForTest.Where(z => z.Id.StartsWith("wx:pt:")).Select(z => int.Parse(z.Id[6..])).OrderBy(k => k).ToList();
+        Eq(6, pts.Count, $"six hours around it on the curve ({string.Join(",", pts)})");
+        False(pts.Contains(3), "the open one is marked, not a button");
+        isl.Ux.Find("wx:next").Click(); Run(0.6);
+        Eq(4, dash.WxDetailForTest, "the arrow steps to the next hour");
+        isl.Ux.Find("wx:pt:1").Click(); Run(0.6);
+        Eq(1, dash.WxDetailForTest, "a point on the curve opens that hour");
+        isl.Ux.Find("wx:pt:0").Click(); Run(0.6);
+        Eq(0, dash.WxDetailForTest, "the first hour");
+        True(isl.Ux.Find("wx:prev") == null && isl.Ux.Find("wx:next") != null, "at the first: no step back, only on");
+        isl.Ux.Find("wx:close").Click(); Run(0.8);
+        Eq(-1, dash.WxDetailForTest, "closed");
+        Near(shut, isl.Shape.H, 1, "and the island back to its size");
+        isl.Ux.Find("wx:days").Click(); Run(0.6);
+        isl.Ux.Find("wx:f0").Click(); Run(1);
+        if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "wx-day.png"));
+        Eq(0, dash.WxDetailForTest, "today opened");
+        Eq("Moderate", DashboardPage.UvWord(5), "UV in words");
+    }
 }

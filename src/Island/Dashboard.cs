@@ -1249,7 +1249,7 @@ public sealed partial class DashboardPage : Page
         if (wxDetail >= list.Count) wxDetail = -1;
         if (list.Count > 0)
         {
-            if (wxDetail >= 0) WeatherDetail(c, ux, w, list[wxDetail], new Box(p.X, y0 - 8, p.W, WxDetailH), t);
+            if (wxDetail >= 0) WeatherDetail(c, ux, w, list, wxDetail, new Box(p.X, y0 - 8, p.W, WxDetailH), t);
             else WeatherRow(c, ux, w, list, new Box(p.X, y0 - 8, p.W, 94), t);
         }
         c.Text($"{w.Location} · {w.Source} · updated {Ago(w.Updated, DateTime.Now)}", new Box(p.X, p.Bottom - 16, p.W - 40, 16), 10.5f, Col.White.A(0.35f * t), FontWeight.Medium);
@@ -1258,7 +1258,7 @@ public sealed partial class DashboardPage : Page
 
     bool wxDays;          // the forecast shows days (else hours)
     int wxDetail = -1;    // the hour or day opened into its details, or -1
-    const float WxDetailH = 176;
+    const float WxDetailH = 200;
 
     /// <summary>The hours or days in a row; each opens its details when clicked.</summary>
     void WeatherRow(Canvas c, Ux ux, WeatherNow w, List<Forecast> list, Box card, float t)
@@ -1270,7 +1270,7 @@ public sealed partial class DashboardPage : Page
         {
             var f = list[i]; int idx = i;
             var cell = new Box(card.X + cw * i + 3, card.Y + 3, cw - 6, card.H - 6);
-            ux.Add("wx:f" + i, cell, () => { wxDetail = idx; ux.Forget("wx:in"); isl.Retarget(); }, 12);
+            ux.Add("wx:f" + i, cell, () => { wxDetail = idx; wxShown = -1; ux.Forget("wx:in"); isl.Retarget(); }, 12);
             float h = ux.HoverT("wx:f" + i), pr = ux.PressT("wx:f" + i);
             var cb = cell.Scale(1 - 0.03f * pr);
             if (h > 0.01f) c.Fill(cb, Col.White.A(0.06f * h * t), 12);
@@ -1292,41 +1292,143 @@ public sealed partial class DashboardPage : Page
         }
     }
 
-    /// <summary>One hour or day opened up: its sky, temperatures and the rest, in from 97%; a click folds it back.</summary>
-    void WeatherDetail(Canvas c, Ux ux, WeatherNow w, Forecast f, Box card, float t)
+    /// <summary>
+    /// One hour or day opened up, in from 97%. On the left what it is: its sky, its temperature and how that compares
+    /// with now. On the right the hours (or days) around it as a temperature curve, this one marked, any other a click
+    /// away, with arrows to step through them. Along the bottom its readings as tiles, the ones with a scale (rain,
+    /// humidity, UV) with a meter. It was a few values scattered over an empty card.
+    /// </summary>
+    void WeatherDetail(Canvas c, Ux ux, WeatherNow w, List<Forecast> list, int idx, Box card, float t)
     {
+        var f = list[idx];
         float a = ux.AnimFrom("wx:in", 0, 1, SpringSpec.Content);
         var b = card.Scale(0.97f + 0.03f * a);
         c.Push(null, a);
         c.Fill(b, Col.White.A(0.07f * t), 16);
-        ux.Add("wx:detail", b, () => { wxDetail = -1; isl.Retarget(); }, 16);
-        ux.IconButton("wx:close", b.Right - 22, b.Y + 22, 26, Glyph.Close, () => { wxDetail = -1; isl.Retarget(); }, null, 10);
-        Paint.Weather(c, f.Icon, b.X + 46, b.Y + 50, 40, t);
-        string when = wxDays ? (f.Label == "Today" ? "Today" : f.At.ToString("dddd, MMM d")) : (f.At.Date == DateTime.Today ? "Today " : f.At.ToString("ddd ")) + f.Label;
-        c.Text(when, new Box(b.X + 90, b.Y + 18, 260, 18), 12, Col.White.A(0.55f * t), FontWeight.SemiBold);
-        c.Text(f.Condition, new Box(b.X + 90, b.Y + 36, 260, 22), 16, Col.White.A(0.95f * t), FontWeight.SemiBold);
-        string temps = wxDays && !double.IsNaN(f.Low) ? $"{f.Temp:0}° / {f.Low:0}°" : $"{f.Temp:0}°";
-        c.Text(temps, new Box(b.X + 90, b.Y + 58, 260, 30), 24, Col.White.A(t), FontWeight.SemiBold);
-        // the details, two columns of label and value
-        var rows = new List<(string k, string v)>();
-        string pu = w.PrecipUnit, wu = w.WindUnit.Length > 0 ? " " + w.WindUnit : "";
-        if (!double.IsNaN(f.FeelsLike)) rows.Add(("Feels like", $"{f.FeelsLike:0}°"));
-        if (!double.IsNaN(f.Precip)) rows.Add(("Chance of rain", $"{f.Precip:0}%"));
-        if (!double.IsNaN(f.PrecipAmount)) rows.Add(("Rain", $"{f.PrecipAmount:0.#} {pu}"));
-        if (!double.IsNaN(f.Humidity)) rows.Add(("Humidity", $"{f.Humidity:0}%"));
-        if (!double.IsNaN(f.Wind)) rows.Add(("Wind", $"{f.Wind:0}{wu}"));
-        if (!double.IsNaN(f.Uv)) rows.Add(("UV index", $"{f.Uv:0}"));
-        if (wxDays && f.Label == "Today" && w.Sunrise is DateTime sr && w.Sunset is DateTime ss)
-            rows.Add(("Sun", $"{sr.ToString(isl.Cfg.Use24Hour ? "HH:mm" : "h:mm")} to {ss.ToString(isl.Cfg.Use24Hour ? "HH:mm" : "h:mm tt")}"));
-        float gx = b.X + 330, gw = (b.Right - 18 - gx) / 2, gy = b.Y + 46;
-        for (int i = 0; i < rows.Count && i < 8; i++)
+        // stepping to another: the new one slides in a little from the side it came from, out of a blur
+        if (wxShown != idx) { wxFrom = wxShown < 0 ? 0 : Math.Sign(idx - wxShown); wxShown = idx; ux.Forget("wx:step"); }
+        float st = wxFrom == 0 ? 1 : ux.AnimFrom("wx:step", 0, 1, SpringSpec.Snappy);
+        void Go(int k) { if (k >= 0 && k < list.Count) { wxDetail = k; isl.Host.RequestFrame(); } }
+        ux.IconButton("wx:close", b.Right - 22, b.Y + 22, 26, Glyph.Close, () => { wxDetail = -1; wxShown = -1; isl.Retarget(); }, null, 10, tooltip: "Close");
+        ux.IconButton("wx:next", b.Right - 52, b.Y + 22, 26, Glyph.Right, () => Go(idx + 1), null, 10, idx < list.Count - 1, tooltip: wxDays ? "Next day" : "Next hour");
+        ux.IconButton("wx:prev", b.Right - 80, b.Y + 22, 26, Glyph.Left, () => Go(idx - 1), null, 10, idx > 0, tooltip: wxDays ? "Day before" : "Hour before");
+
+        // what it is
+        float slide = (1 - st) * 10 * wxFrom;
+        c.Blurred(4 * (1 - st), () =>
         {
-            float x = gx + (i % 2) * gw, y = gy + (i / 2) * 32;
-            c.Text(rows[i].k, new Box(x, y, gw - 8, 14), 10.5f, Col.White.A(0.45f * t), FontWeight.SemiBold);
-            c.Text(rows[i].v, new Box(x, y + 14, gw - 8, 18), 13, Col.White.A(0.92f * t), FontWeight.SemiBold);
+            float lx = b.X + 18 + slide;
+            string when = wxDays ? (idx == 0 ? "Today" : idx == 1 ? "Tomorrow" : f.At.ToString("dddd, MMM d"))
+                : (idx == 0 ? "Now" : (f.At.Date == isl.Clock.Wall.Date ? "Today " : f.At.Date == isl.Clock.Wall.Date.AddDays(1) ? "Tomorrow " : f.At.ToString("ddd ")) + f.Label);
+            c.Text(when, new Box(lx, b.Y + 14, 220, 16), 11.5f, Col.White.A(0.55f * t), FontWeight.SemiBold);
+            Paint.Weather(c, f.Icon, lx + 22, b.Y + 62, 38, t);
+            string temp = $"{f.Temp:0}°";
+            float tw = c.Measure(temp, 34, FontWeight.SemiBold).w;
+            c.Text(temp, new Box(lx + 52, b.Y + 38, tw + 6, 44), 34, Col.White.A(t), FontWeight.SemiBold);
+            if (wxDays && !double.IsNaN(f.Low))
+                c.Text($"/ {f.Low:0}°", new Box(lx + 56 + tw, b.Y + 52, 80, 24), 16, Col.White.A(0.5f * t), FontWeight.SemiBold);
+            c.Text(f.Condition, new Box(lx, b.Y + 88, 220, 20), 14, Col.White.A(0.92f * t), FontWeight.SemiBold);
+            // compared with now (an hour) or with today (a day), the way people say it
+            string cmp = "";
+            if (!wxDays && idx > 0 && !double.IsNaN(w.Temp)) cmp = Compare(f.Temp - w.Temp, "now");
+            else if (wxDays && idx > 0 && list.Count > 0 && !double.IsNaN(list[0].Temp)) cmp = Compare(f.Temp - list[0].Temp, "today");
+            else if (!double.IsNaN(f.FeelsLike) && Math.Abs(f.FeelsLike - f.Temp) >= 1) cmp = $"Feels like {f.FeelsLike:0}°";
+            if (cmp.Length > 0) c.Text(cmp, new Box(lx, b.Y + 108, 220, 16), 11.5f, Col.White.A(0.5f * t), FontWeight.Medium);
+        }, 1);
+
+        // the hours or days around it, as a curve
+        var g = new Box(b.X + 250, b.Y + 46, b.Right - 18 - (b.X + 250), 62);
+        WeatherCurve(c, ux, list, idx, g, t, Go);
+
+        // its readings, as tiles
+        var tiles = new List<(string k, string v, double meter, Color4 col)>();
+        string pu = w.PrecipUnit, wu = w.WindUnit.Length > 0 ? " " + w.WindUnit : "";
+        if (!double.IsNaN(f.FeelsLike)) tiles.Add(("Feels like", $"{f.FeelsLike:0}°", double.NaN, Col.White));
+        if (!double.IsNaN(f.Precip)) tiles.Add(("Chance of rain", $"{f.Precip:0}%", f.Precip / 100, Col.Hex(0x64d2ff)));
+        if (!double.IsNaN(f.PrecipAmount) && (f.PrecipAmount > 0 || double.IsNaN(f.Precip))) tiles.Add(("Rain", $"{f.PrecipAmount:0.#} {pu}", double.NaN, Col.White));
+        if (!double.IsNaN(f.Humidity)) tiles.Add(("Humidity", $"{f.Humidity:0}%", f.Humidity / 100, Col.Hex(0x5ac8c8)));
+        if (!double.IsNaN(f.Wind)) tiles.Add(("Wind", $"{f.Wind:0}{wu}", double.NaN, Col.White));
+        if (!double.IsNaN(f.Uv)) tiles.Add(("UV index", $"{f.Uv:0} · {UvWord(f.Uv)}", Math.Min(1, f.Uv / 11), UvColor(f.Uv)));
+        if (wxDays && idx == 0 && w.Sunrise is DateTime sr && w.Sunset is DateTime ss)
+        {
+            string fmt = isl.Cfg.Use24Hour ? "HH:mm" : "h:mm tt";
+            tiles.Add(("Sunrise and sunset", $"{sr.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture)} – {ss.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture)}", double.NaN, Col.White));
         }
-        if (rows.Count == 0) c.Text("No more detail from this source", new Box(gx, gy, b.Right - gx - 18, 18), 12, Col.White.A(0.45f * t));
+        if (tiles.Count > 6) tiles = tiles.Take(6).ToList();
+        // 10 in from the card's edges: 16 - 10 = 6 for the tiles' corners
+        var row = new Box(b.X + 10, b.Bottom - 10 - 54, b.W - 20, 54);
+        if (tiles.Count == 0) c.Text("No more detail from this source", row, 12, Col.White.A(0.45f * t), FontWeight.Medium, HAlign.Center);
+        float gap = 6, tw2 = (row.W - gap * (tiles.Count - 1)) / Math.Max(1, tiles.Count);
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            var (k, v, meter, col) = tiles[i];
+            var tb = new Box(row.X + i * (tw2 + gap), row.Y, tw2, row.H);
+            c.Fill(tb, Col.White.A(0.05f * t), 6);
+            c.Text(k, new Box(tb.X + 10, tb.Y + 7, tb.W - 16, 14), 10.5f, Col.White.A(0.5f * t), FontWeight.SemiBold);
+            c.Text(v, new Box(tb.X + 10, tb.Y + 21, tb.W - 16, 20), 13.5f, Col.White.A(0.95f * t), FontWeight.SemiBold);
+            if (!double.IsNaN(meter))
+            {
+                var m = new Box(tb.X + 10, tb.Bottom - 9, tb.W - 20, 3);
+                c.Fill(m, Col.White.A(0.1f * t), 1.5f);
+                float fw = (float)Math.Clamp(meter, 0, 1) * m.W;
+                if (fw > 0.5f) c.Fill(new Box(m.X, m.Y, Math.Max(3, fw), m.H), col.A(0.9f * t), 1.5f);
+            }
+        }
         c.Pop();
+    }
+    internal int WxDetailForTest => wxDetail;
+    int wxShown = -1, wxFrom;   // the hour or day the detail drew last, and which way it was stepped to
+
+    static string Compare(double d, string than)
+    {
+        int r = (int)Math.Round(d);
+        return r == 0 ? $"About the same as {than}" : $"{Math.Abs(r)}° {(r > 0 ? "warmer" : "cooler")} than {than}";
+    }
+    internal static string UvWord(double uv) => uv < 3 ? "Low" : uv < 6 ? "Moderate" : uv < 8 ? "High" : uv < 11 ? "Very high" : "Extreme";
+    static Color4 UvColor(double uv) => uv < 3 ? Col.Hex(0x34c759) : uv < 6 ? Col.Hex(0xffd60a) : uv < 8 ? Col.Hex(0xff9f0a) : uv < 11 ? Col.Hex(0xff453a) : Col.Hex(0xbf5af2);
+
+    /// <summary>
+    /// Up to seven hours (or days) around the open one as a temperature line, days with their lows as a dimmer line
+    /// under the highs. Each point shows its temperature above and its time below; the open one is marked, and a
+    /// click on any other opens it.
+    /// </summary>
+    void WeatherCurve(Canvas c, Ux ux, List<Forecast> list, int idx, Box g, float t, Action<int> go)
+    {
+        int n = Math.Min(7, list.Count);
+        if (n < 2) return;
+        int start = Math.Clamp(idx - n / 2, 0, list.Count - n);
+        var pts = list.Skip(start).Take(n).ToList();
+        bool lows = wxDays && pts.All(p => !double.IsNaN(p.Low));
+        double lo = pts.Min(p => lows ? p.Low : p.Temp), hi = pts.Max(p => p.Temp);
+        if (hi - lo < 4) { double mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }   // a flat day stays flat-looking
+        float top = g.Y + 14, bot = g.Bottom - 16;
+        float step = g.W / n;
+        float X(int i) => g.X + step * (i + 0.5f);
+        float Y(double v) => bot - (bot - top) * (float)((v - lo) / (hi - lo));
+        var accent = Paint.Accent(isl);
+        using var fill = c.Linear(new System.Numerics.Vector2(0, top), new System.Numerics.Vector2(0, bot + 8), (0, accent.A(0.32f * t)), (1, accent.A(0)));
+        for (int i = 1; i < n; i++)
+        {
+            float xa = X(i - 1), xb = X(i), ya = Y(pts[i - 1].Temp), yb = Y(pts[i].Temp);
+            c.Fill(new Box(xa, Math.Min(ya, yb), xb - xa + 0.6f, bot + 8 - Math.Min(ya, yb)), fill);
+            c.Line(xa, ya, xb, yb, accent.A(0.9f * t), 2, c.RoundCap);
+            if (lows) c.Line(xa, Y(pts[i - 1].Low), xb, Y(pts[i].Low), Col.White.A(0.3f * t), 1.5f, c.RoundCap);
+        }
+        for (int i = 0; i < n; i++)
+        {
+            int k = start + i; bool sel = k == idx;
+            float x = X(i), y = Y(pts[i].Temp);
+            var col = new Box(x - step / 2, g.Y, step, g.H + 4);
+            if (!sel) { int kk = k; ux.Add("wx:pt:" + k, col, () => go(kk), 8).Tooltip = null; }
+            float h = sel ? 0 : ux.HoverT("wx:pt:" + k);
+            if (sel) c.Fill(col.Inset(3, 0), Col.White.A(0.06f * t), 8);
+            else if (h > 0.01f) c.Fill(col.Inset(3, 0), Col.White.A(0.04f * h * t), 8);
+            c.Circle(x, y, sel ? 4.5f : 2.5f, (sel ? Col.White : accent).A(t));
+            if (lows) c.Circle(x, Y(pts[i].Low), 2, Col.White.A(0.45f * t));
+            c.Text($"{pts[i].Temp:0}°", Box.Centered(x, y - 12, step, 14), 10.5f, Col.White.A((sel ? 0.95f : 0.55f) * t), FontWeight.SemiBold, HAlign.Center);
+            string lbl = wxDays ? (k == 0 ? "Today" : pts[i].At.ToString("ddd", System.Globalization.CultureInfo.InvariantCulture)) : (k == 0 ? "Now" : pts[i].Label);
+            c.Text(lbl, Box.Centered(x, g.Bottom - 4, step, 14), 10.5f, Col.White.A((sel ? 0.92f : 0.45f) * t), FontWeight.SemiBold, HAlign.Center);
+        }
     }
 
     // ==== Notes ============================================================
