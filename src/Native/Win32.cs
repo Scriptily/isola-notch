@@ -186,6 +186,9 @@ public static unsafe partial class Win32
     public const uint SND_ASYNC = 0x1, SND_NODEFAULT = 0x2, SND_MEMORY = 0x4, SND_LOOP = 0x8, SND_ALIAS = 0x10000, SND_FILENAME = 0x20000;
     [LibraryImport("winmm.dll", EntryPoint = "PlaySoundW")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool PlaySoundMem(nint sound, nint module, uint flags);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool ScreenToClient(nint h, ref POINT p);
+    [StructLayout(LayoutKind.Sequential)] public struct INPUT_MESSAGE_SOURCE { public int deviceType, originId; }
+    public const int IMDT_TOUCHPAD = 0x10;
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool GetCurrentInputMessageSource(out INPUT_MESSAGE_SOURCE src);
     [LibraryImport("user32.dll")] public static partial nint SetCapture(nint h);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool ReleaseCapture();
     [LibraryImport("user32.dll")] public static partial nint LoadCursorW(nint inst, nint id);

@@ -1764,11 +1764,15 @@ public sealed partial class Island : ITouchTarget
         }
     }
 
-    public void Wheel(float x, float y, float delta, bool horizontal)
+    public void Wheel(float x, float y, float delta, bool horizontal, bool touchpad = false)
     {
         MarkActive();
+        // a swipe that started on the tabs stays with them: switching tabs rebuilds the zones under the pointer,
+        // and the fingers drift down onto the panel as they go
+        if (Mode == Mode.Expanded && P.Dashboard.TabSwipeOn) { P.Dashboard.WheelTabs(this, delta, horizontal, touchpad); return; }
+        if (Mode == Mode.Expanded && Ux.Find("tab:wheel") is { } strip && strip.Box.Contains(x, y)) { P.Dashboard.WheelTabs(this, delta, horizontal, touchpad); return; }
         if (Ux.WheelAt(x, y, delta, horizontal, Clock.Now)) return;
-        if (Mode == Mode.Expanded && horizontal) { P.Dashboard.WheelTabs(this, delta, true); return; }
+        if (Mode == Mode.Expanded && horizontal) { P.Dashboard.WheelTabs(this, delta, true, touchpad); return; }
         if (!horizontal) ScrollVolume(delta);
     }
 

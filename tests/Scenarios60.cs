@@ -523,52 +523,69 @@ public static partial class Scenarios
         }
         finally { off.Dispose(); try { Directory.Delete(home, true); } catch { } }
     }
-    [Scenario("over the tabs, a touchpad swipe (a stream of small wheel steps) moves one tab however long it runs, the next swipe one more; a brush of the pad moves none; each mouse notch moves one; a diagonal swipe still one; the wheel stops at the ends; a sideways swipe over a tab's panel too")]
+    [Scenario("over the tabs a touchpad moves with the fingers: a tab per stretch of travel, during the swipe, not after; notch-sized steps from a touchpad don't jump; a mouse notch is a tab; a flick can't race or keep going; turning back answers at once; the main direction decides; the ends hold; drifting onto the panel keeps the swipe; the pill leans toward the next tab and settles back")]
     public static void TabsWheelByGesture()
     {
         var (isl, _, clock) = NewIsland(new Config { Style = "notch" });
         using var off = new Offscreen(1000, 600);
         void Run(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
-        // wheel events come between frames, as on screen
+        // wheel steps come between frames, as on screen
         void Gap(double s) { clock.Advance(s, isl); off.Draw(c => isl.Render(c)); }
         Run(1);
         var ids = isl.P.Dashboard.TabIds.ToList();
-        True(ids.Count >= 5, "enough tabs: " + string.Join(",", ids));
+        True(ids.Count >= 10, "enough tabs: " + string.Join(",", ids));
         isl.Expand(2); Run(0.8);
         var strip = isl.Ux.Find("tab:wheel").Box;
-        // a sideways touchpad swipe: 40 steps of 6 to 14 every 12 ms (as a precision touchpad sends them)
-        void Swipe(float x, float y, int sign, bool horizontal, int steps = 40, int size = 10)
+        float step = DashboardPage.SwipeStep;
+        // a touchpad swipe of a given travel, in steps of about 10 every 10 ms
+        void Pad(float travel, int sign = 1, bool horizontal = true, float x = float.NaN, float y = float.NaN, bool end = true)
         {
-            for (int k = 0; k < steps; k++) { isl.Wheel(x, y, sign * (size - 4 + k % 9), horizontal); Gap(0.012); }
-            Run(0.4);
+            float left = travel; int k = 0;
+            while (left > 0) { float d = Math.Min(left, 7 + k++ % 7); left -= d; isl.Wheel(float.IsNaN(x) ? strip.CX : x, float.IsNaN(y) ? strip.CY : y, sign * d, horizontal, true); Gap(0.01); }
+            if (end) Run(0.4);
         }
-        Swipe(strip.CX, strip.CY, 1, true);
-        Eq(3, isl.Tab, "one swipe right: one tab, however many steps it sent");
-        Swipe(strip.CX, strip.CY, 1, true);
-        Eq(4, isl.Tab, "the next swipe: one more");
-        Swipe(strip.CX, strip.CY, -1, false);
-        Eq(5, isl.Tab, "a swipe down the pad (the wheel turned toward you): the next tab");
-        Swipe(strip.CX, strip.CY, 1, true, steps: 6, size: 8);
-        Eq(5, isl.Tab, "brushing the pad: no tab");
-        // a diagonal swipe: sideways steps and smaller up-and-down ones in between, the way a real one comes
+        int at = 2;
+        Pad(step * 1.2f); Eq(at += 1, isl.Tab, "a short swipe: one tab");
+        Pad(step * 4.3f); Eq(at += 4, isl.Tab, "a long one: four, as far as the fingers went");
+        Pad(step * 0.4f); Eq(at, isl.Tab, "brushing the pad: none");
+        // during a swipe, not after it: the tab changes while the fingers are still moving
+        Pad(step * 1.5f, -1, end: false); Eq(at -= 1, isl.Tab, "mid-swipe: already one back");
+        Pad(step * 1.0f, -1); Eq(at -= 1, isl.Tab, "and one more as it goes on, with no pause between");
+        // a touchpad's steps can be exactly a notch's size when moving fast: no jumping a tab per step
+        for (int k = 0; k < 4; k++) { isl.Wheel(strip.CX, strip.CY, 120, true, true); Gap(0.01); }
+        Run(0.4); Eq(at += 3, isl.Tab, "four notch-sized steps from the touchpad: 480 of travel, three tabs, not four");
+        // the same steps from a mouse: a tab a notch
+        for (int k = 0; k < 2; k++) { isl.Wheel(strip.CX, strip.CY, 120, false); Gap(0.03); }
+        Run(0.4); Eq(at -= 2, isl.Tab, "two mouse notches up: two tabs back");
+        // a flick: three huge steps; a step moves one tab at most and carries one more at most
+        for (int k = 0; k < 3; k++) { isl.Wheel(strip.CX, strip.CY, 900, true, true); Gap(0.01); }
+        Eq(at += 3, isl.Tab, "a flick: one tab a step");
+        Run(0.6); Eq(at, isl.Tab, "and nothing after the fingers stop");
+        // turning back answers at once instead of first undoing what had built up
+        Pad(step * 0.9f, 1, end: false); Pad(step * 1.1f, -1); Eq(at -= 1, isl.Tab, "turned back: one back, the way it went");
+        // the main direction decides: a sideways swipe's up-and-down doesn't count
         for (int k = 0; k < 40; k++)
         {
-            isl.Wheel(strip.CX, strip.CY, -12, true); Gap(0.006);
-            isl.Wheel(strip.CX, strip.CY, k % 2 == 0 ? 5 : -5, false); Gap(0.006);
+            isl.Wheel(strip.CX, strip.CY, -12, true, true); Gap(0.005);
+            isl.Wheel(strip.CX, strip.CY, k % 2 == 0 ? 9 : -9, false, true); Gap(0.005);
         }
-        Run(0.4);
-        Eq(4, isl.Tab, "a diagonal swipe left: one tab back, the up-and-down in it ignored");
-        // a mouse wheel: each notch is a tab, however quickly they come
-        for (int k = 0; k < 3; k++) { isl.Wheel(strip.CX, strip.CY, -120, false); Gap(0.03); }
-        Run(0.4);
-        Eq(7, isl.Tab, "three notches: three tabs");
-        for (int k = 0; k < 40; k++) { isl.Wheel(strip.CX, strip.CY, 120, false); Gap(0.03); }
-        Run(0.4);
-        Eq(0, isl.Tab, "spun hard back: stops at the first tab");
-        isl.Wheel(strip.CX, strip.CY, 120, false); Run(0.4);
-        Eq(0, isl.Tab, "and stays there instead of wrapping to the last");
-        var panel = new Isola.Render.Box(strip.X + 40, strip.Bottom + 60, strip.W - 80, 40);
-        Swipe(panel.CX, panel.CY, 1, true);
-        Eq(1, isl.Tab, "a sideways swipe over the panel: one tab too");
+        Run(0.4); Eq(at -= 3, isl.Tab, "a diagonal swipe left: 480 sideways, three tabs back");
+        // the fingers drift down onto the panel as they go: still the tabs, not the list under them
+        float panelY = strip.Bottom + 120;
+        Pad(step * 0.6f, -1, false, end: false); Pad(step * 1.6f, -1, false, strip.CX, panelY);
+        Eq(at += 2, isl.Tab, "a swipe down the pad drifting onto the panel: 2.2 steps of travel, two tabs; the swipe stayed with the tabs");
+        // a sideways swipe over the panel moves tabs too
+        Pad(step * 1.2f, 1, true, strip.CX, panelY); Eq(at += 1, isl.Tab, "sideways over the panel: one tab");
+        // the pill leans toward where the fingers are heading, and settles back once they stop
+        float rest = isl.Ux.AnimValue("tab:selx");
+        Pad(step * 0.8f, 1, end: false); Run(0.12);
+        float leaned = isl.Ux.AnimValue("tab:selx");
+        True(leaned > rest + 6, $"mid-swipe the pill leans toward the next tab ({rest:0} -> {leaned:0})");
+        Run(0.6);
+        Near(rest, isl.Ux.AnimValue("tab:selx"), 1, "and settles back when the fingers stop");
+        // the ends hold, and what was pulled past one isn't owed on the way back
+        Pad(step * 30, -1); Eq(0, isl.Tab, "a long swipe back: the first tab");
+        Pad(step * 3, -1); Eq(0, isl.Tab, "no wrapping round to the last");
+        Pad(step * 1.1f, 1); Eq(1, isl.Tab, "and one swipe forward is one tab");
     }
 }

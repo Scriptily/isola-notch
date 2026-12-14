@@ -201,38 +201,82 @@ public sealed partial class DashboardPage : Page
     public override bool WantsKeyboard => false;
 
     /// <summary>
-    /// The wheel or a touchpad moving between tabs. A mouse sends one event a notch, but a touchpad sends a swipe as a
-    /// stream of small ones (dozens for a short swipe), and taking each as a tab flew through all of them. So a swipe
-    /// is one gesture: its small steps add up until they amount to a step, it moves one tab, and the rest of it is
-    /// ignored until the fingers stop for a moment. Each whole notch of a mouse wheel still moves a tab. Both axes
-    /// count toward the same gesture (a sideways swipe is never perfectly flat), and the wheel stops at the first
-    /// and last tab instead of wrapping around.
+    /// The wheel or a touchpad moving between tabs, by how far the fingers travel. A touchpad sends a swipe as a
+    /// stream of small steps (and, moving fast, some exactly a wheel notch's size, so a notch-sized step doesn't
+    /// prove a mouse). The steps add up, and every <see cref="SwipeStep"/> of travel is one tab, so a short swipe
+    /// moves one and a long one several, in step with the fingers. A swipe in which every step is a whole notch is a
+    /// mouse wheel: a tab a notch. Pulled faster than that, a step still moves one tab at most and carries no more
+    /// than one more, so a flick can't race through them all or keep going after the fingers stop. Turning back
+    /// starts over from where it is, and the swipe follows its main direction: the up-and-down a sideways swipe
+    /// picks up doesn't count. On the way, the selection leans toward the next tab, so it moves with the fingers
+    /// rather than in jumps. The ends hold (no wrapping around).
     /// </summary>
-    public void WheelTabs(Island i, float delta, bool horizontal)
+    public void WheelTabs(Island i, float delta, bool horizontal, bool touchpad = false)
     {
         double now = isl.Clock.Now;
-        if (now - wheelLast > SwipeGap) { wheelSum = 0; wheelSpent = false; }
+        if (now - wheelLast > SwipeGap) EndSwipe();
         wheelLast = now;
-        int d = (delta > 0) != horizontal ? -1 : 1;
+        wheelEvents++;
+        if (horizontal) wheelH += Math.Abs(delta); else wheelV += Math.Abs(delta);
+        // the swipe's main direction decides; the other axis is the drift a swipe picks up
+        if (horizontal ? wheelV > wheelH : wheelH > wheelV) { Leaned(); return; }
         bool notch = Math.Abs(delta) >= 120 && delta % 120 == 0;
-        if (!notch)
-        {
-            if (wheelSpent) return;
-            wheelSum += d * Math.Abs(delta);
-            if (Math.Abs(wheelSum) < SwipeStep) return;
-            d = Math.Sign(wheelSum); wheelSpent = true;
-        }
+        if (!notch || touchpad) wheelPrecise = true;
+        float step = wheelPrecise ? SwipeStep : 120;
+        float d = ((delta > 0) != horizontal ? -1 : 1) * Math.Abs(delta);
+        if (wheelSum != 0 && Math.Sign(d) != Math.Sign(wheelSum)) wheelSum = 0;   // turning back answers at once
+        wheelSum += d;
         var t = Tabs();
-        int to = Math.Clamp(isl.Tab + d, 0, t.Count - 1);
-        if (to == isl.Tab) return;
-        Log.D("island", $"tab {t[to].Id} ({(notch ? "wheel" : "swipe")})");
-        Select(to);
+        if (Math.Abs(wheelSum) >= step)
+        {
+            int dir = Math.Sign(wheelSum);
+            wheelSum -= dir * step;
+            wheelSum = Math.Clamp(wheelSum, -step * 1.99f, step * 1.99f);
+            int to = Math.Clamp(isl.Tab + dir, 0, t.Count - 1);
+            if (to != isl.Tab) { wheelMoved++; Select(to); }
+        }
+        Leaned();
     }
-    double wheelLast = double.NegativeInfinity; float wheelSum; bool wheelSpent;
-    /// <summary>A pause this long ends a touchpad swipe; touchpads send its steps every 10 to 20 ms while the fingers move.</summary>
+
+    /// <summary>
+    /// How far toward the next tab the selection leans while a swipe is under way: a third of the way at most, and
+    /// a little at the first or last tab, as a rubber band. Zero once the swipe ends.
+    /// </summary>
+    float TabLean()
+    {
+        if (isl.Clock.Now - wheelLast > SwipeGap || wheelSum == 0) return 0;
+        float f = Math.Clamp(wheelSum / (wheelPrecise ? SwipeStep : 120), -1, 1);
+        return f * 0.33f;
+    }
+
+    void Leaned()
+    {
+        isl.Host.RequestFrame();
+        if (!leanCheck) { leanCheck = true; Ui.After(SwipeGap + 0.02, Settle); }
+    }
+
+    /// <summary>The lean settles back once the fingers stop: one check per swipe, not one per step.</summary>
+    void Settle()
+    {
+        double left = wheelLast + SwipeGap + 0.02 - isl.Clock.Now;
+        if (left > 0) { Ui.After(left, Settle); return; }
+        leanCheck = false;
+        isl.Host.RequestFrame();
+    }
+    bool leanCheck;
+
+    void EndSwipe()
+    {
+        if (wheelEvents > 0) Log.D("island", $"tabs swipe: {wheelEvents} steps, {wheelH:0} sideways, {wheelV:0} up/down, {(wheelPrecise ? "touchpad" : "wheel")}, {wheelMoved} tabs, now {Tabs().ElementAtOrDefault(isl.Tab)?.Id}");
+        wheelSum = 0; wheelH = wheelV = 0; wheelEvents = wheelMoved = 0; wheelPrecise = false;
+    }
+    double wheelLast = double.NegativeInfinity; float wheelSum, wheelH, wheelV; int wheelEvents, wheelMoved; bool wheelPrecise;
+    /// <summary>True while a swipe over the tabs is under way: the rest of it stays with the tabs wherever the pointer drifts.</summary>
+    public bool TabSwipeOn => wheelEvents > 0 && isl.Clock.Now - wheelLast <= SwipeGap;
+    /// <summary>A pause this long ends a swipe; touchpads send its steps every 8 to 16 ms while the fingers move.</summary>
     public const double SwipeGap = 0.2;
-    /// <summary>How far a touchpad swipe goes before it moves a tab: most of a notch, so brushing the pad doesn't.</summary>
-    public const float SwipeStep = 90;
+    /// <summary>How far a touchpad swipe travels per tab (a notch is 120): a short, deliberate swipe moves one.</summary>
+    public const float SwipeStep = 160;
 
     public void Swipe(Island i, int d)
     {
@@ -365,6 +409,14 @@ public sealed partial class DashboardPage : Page
         // the selection pill chases the chosen tab's live position, so pill and
         // label travel together instead of the pill arriving first (none while Recent is open)
         float selX = sel >= 0 ? ax0 + animW.Take(sel).Sum() + sel * gap : ax0;
+        // mid-swipe, the pill leans toward the tab the fingers are heading for (less at the ends, as a rubber band)
+        float lean = sel >= 0 ? TabLean() : 0;
+        if (lean != 0)
+        {
+            int nb = sel + Math.Sign(lean);
+            float reach = nb >= 0 && nb < row.Count ? (nb > sel ? animW[sel] + gap : animW[nb] + gap) : 24;
+            selX += lean * reach * (nb >= 0 && nb < row.Count ? 1 : 0.35f);
+        }
         float sx = ux.Anim("tab:selx", selX, SpringSpec.Snappy), sw = ux.Anim("tab:selw", sel >= 0 ? animW[sel] : 0, SpringSpec.Snappy);
         float pillA = ux.Anim("tab:pill", onRow ? 1 : 0, SpringSpec.Snappy);
         // the track: a recessed groove the tabs sit in, the chosen tab's pill inside it (3 px in: 19 - 3 = 16, the
@@ -407,7 +459,7 @@ public sealed partial class DashboardPage : Page
             if (stripOff > 1) ux.IconButton("tab:more-left", outer.X + ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Left, () => Swipe(i, -1), null, 10);
             if (aTotal - lane.W - stripOff > 1) ux.IconButton("tab:more-right", outer.Right - ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Right, () => Swipe(i, 1), null, 10);
         }
-        var tw = ux.Add("tab:wheel", new Box(a.X, stripY - 6, a.W, stripH + 12), null); tw.Horizontal = true; tw.Wheel = (d, hz) => WheelTabs(i, d, hz);
+        var tw = ux.Add("tab:wheel", new Box(a.X, stripY - 6, a.W, stripH + 12), null); tw.Horizontal = true; tw.Wheel = (d, hz) => WheelTabs(i, d, hz);   // Island.Wheel sends it here first, with the device it came from
 
         // ---- panel ------------------------------------------------------
         var panel = new Box(a.X + 22, stripY + stripH + 14, a.W - 44, a.Bottom - (stripY + stripH + 14) - 18);

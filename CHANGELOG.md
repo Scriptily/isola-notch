@@ -187,9 +187,12 @@ GitHub release notes.
 
 - A slight swipe on a touchpad over the open island's tabs raced through all
   of them. A touchpad sends a swipe as dozens of small scroll steps, and each
-  one moved a tab. A swipe now moves one tab, and the next swipe one more;
-  each click of a mouse wheel still moves one. Scrolling stops at the first
-  and last tab instead of wrapping around.
+  one moved a tab. The tabs now follow your fingers: every short stretch of
+  travel moves one tab while you swipe, the selection leans toward the next
+  tab on the way, and a quick flick can't race through them all or keep going
+  after you stop. A swipe that drifts off the tabs onto what's under them
+  stays with the tabs. Each click of a mouse wheel still moves one tab, and scrolling stops
+  at the first and last tab instead of wrapping around.
 - After the island tucked itself away for inactivity, a new pill (a timer,
   a download, a call, a meeting about to start) stayed out of sight; only
   media brought it back. Anything new in the pill now brings the island back,

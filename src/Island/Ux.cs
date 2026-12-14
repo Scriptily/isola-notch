@@ -138,6 +138,8 @@ public sealed class Ux
     }
 
     /// <summary>A spring keyed by name, retargeted every frame it is used.</summary>
+    /// <summary>Where an animation is now (tests).</summary>
+    internal float AnimValue(string key) => springs.TryGetValue(key, out var s) ? (float)s.Value : float.NaN;
     public float Anim(string key, double target, SpringSpec spec, double eps = 0.002)
     {
         touched.Add(key);
