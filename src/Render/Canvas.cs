@@ -1029,7 +1029,9 @@ public sealed class Canvas
         }
     }
 
-    public void Image(ID2D1Bitmap img, Box dst, float opacity = 1, float radius = 0)
+    /// <param name="smooth">Scaled down with high-quality cubic filtering (a picture with text in it shown well under
+    /// its own size: the plain linear one left it grainy).</param>
+    public void Image(ID2D1Bitmap img, Box dst, float opacity = 1, float radius = 0, bool smooth = false)
     {
         if (img == null || opacity <= 0.003f) return;
         var sz = img.Size;
@@ -1038,14 +1040,19 @@ public sealed class Canvas
         RawRectF src = sa > da
             ? new RawRectF((sz.Width - sz.Height * da) / 2, 0, (sz.Width + sz.Height * da) / 2, sz.Height)
             : new RawRectF(0, (sz.Height - sz.Width / da) / 2, sz.Width, (sz.Height + sz.Width / da) / 2);
+        void Draw()
+        {
+            if (smooth) C.DrawBitmap(img, dst.Raw, opacity, InterpolationMode.HighQualityCubic, src, null);
+            else C.DrawBitmap(img, dst.Raw, opacity, Vortice.Direct2D1.BitmapInterpolationMode.Linear, src);
+        }
         if (radius > 0)
         {
             using var g = Gfx.D2DFactory.CreateRoundedRectangleGeometry(new RoundedRectangle(dst.Raw, radius, radius));
             Push(g, 1);
-            C.DrawBitmap(img, dst.Raw, opacity, Vortice.Direct2D1.BitmapInterpolationMode.Linear, src);
+            Draw();
             Pop();
         }
-        else C.DrawBitmap(img, dst.Raw, opacity, Vortice.Direct2D1.BitmapInterpolationMode.Linear, src);
+        else Draw();
     }
 }
 

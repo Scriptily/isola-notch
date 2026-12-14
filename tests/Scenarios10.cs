@@ -18,14 +18,16 @@ public static partial class Scenarios
         public readonly ID2D1Bitmap1 Target;
         public readonly Canvas Canvas = new();
         readonly int w, h;
-        public Offscreen(int w, int h)
+        /// <param name="scale">Pixels per DIP, as on a screen scaled that much (2: drawn as at 200%).</param>
+        public Offscreen(int w, int h, float scale = 1)
         {
             if (Gfx.D2DDevice == null) Gfx.Init(true);
-            this.w = w; this.h = h;
+            this.w = w = (int)(w * scale); this.h = h = (int)(h * scale);
             Ctx = Gfx.D2DDevice.CreateDeviceContext(DeviceContextOptions.None);
             Target = Ctx.CreateBitmap(new SizeI(w, h), IntPtr.Zero, 0,
-                new BitmapProperties1(new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, BitmapOptions.Target));
+                new BitmapProperties1(new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96 * scale, 96 * scale, BitmapOptions.Target));
             Ctx.Target = Target;
+            Ctx.Dpi = new Vortice.Mathematics.Size(96 * scale, 96 * scale);
         }
         public void Draw(Action<Canvas> draw)
         {

@@ -20,6 +20,13 @@ public static class Program
             Console.WriteLine("wrote " + args[1]);
             return 0;
         }
+        // the theme previews Settings shows, drawn by the real renderer (assets/themes)
+        if (args.Length >= 2 && args[0] == "--theme-previews")
+        {
+            Scenarios.MakeThemePreviews(args[1], args.Length > 2 ? args[2] : null);
+            Console.WriteLine("wrote " + args[1]);
+            return 0;
+        }
         // the real performance counters on this computer, a few samples (to check them against Task Manager)
         if (args.Length == 1 && args[0] == "--perf-probe")
         {

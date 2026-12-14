@@ -101,3 +101,95 @@ public static partial class Scenarios
         finally { SeaGlass.Effects = was; }
     }
 }
+
+public static partial class Scenarios
+{
+    /// <summary>
+    /// The theme previews Settings shows (assets/themes): each theme in each style, playing a song, drawn by the real
+    /// renderer over an abstract wallpaper with a light window behind the island, so Sea glass shows what it frosts.
+    /// Run with --theme-previews DIR after changing how a theme looks.
+    /// </summary>
+    internal static void MakeThemePreviews(string dir, string art)
+    {
+        Directory.CreateDirectory(dir);
+        var wasEffects = SeaGlass.Effects;
+        SeaGlass.Effects = () => true;
+        const int X0 = 186, CW = 528, CH = 297;
+        try
+        {
+            foreach (string style in new[] { "pill", "notch" })
+                foreach (string theme in Themes)
+                {
+                    var (isl, _, clock) = NewIsland(new Config { Style = style, Theme = theme, GlowColors = "auto" });
+                    isl.Svc.Media = new FakeMedia(clock)
+                    {
+                        Current = new MediaInfo
+                        {
+                            AppName = "Spotify", SessionId = "Spotify.exe", Title = "Slow Tide", Artist = "The Harbor Lights", Playing = true, Duration = 214, Position = 63,
+                            Art = art != null && File.Exists(art) ? File.ReadAllBytes(art) : null,
+                            Palette = new[] { Col.Hex(0xff5e78), Col.Hex(0xffaa3c), Col.Hex(0x5a50ff) },
+                        }
+                    };
+                    // drawn as at 200% (twice the pixels, text and edges sharp), shown smaller in Settings
+                    const int S = 2;
+                    using var off = new Offscreen(1000, 420, S);
+                    void Wallpaper(Canvas c)
+                    {
+                        using var bg = c.Linear(new Vector2(X0, 0), new Vector2(X0 + CW, CH), (0, Col.Hex(0x10183a)), (0.55f, Col.Hex(0x2a1548)), (1, Col.Hex(0x4a1838)));
+                        c.Fill(new Box(0, 0, 1000, 420), bg);
+                        foreach (var (x, y, rad, col) in new[] { (X0 + 60f, 230f, 200f, Col.Hex(0x2fd4c0)), (X0 + 470f, 30f, 180f, Col.Hex(0xff7a59)), (X0 + 280f, 310f, 220f, Col.Hex(0x7b5cff)) })
+                        {
+                            using var blob = c.Radial(new Vector2(x, y), rad, rad, (0, col.A(0.75f)), (1, col.A(0)));
+                            c.Fill(new Box(x - rad, y - rad, 2 * rad, 2 * rad), blob);
+                        }
+                        // a light window behind the island's right side: what Sea glass frosts, and what the others cover
+                        var win = new Box(X0 + 276, 34, 236, 280);
+                        c.Fill(win, Col.Hex(0xf2f3f7), 12);
+                        c.Fill(new Box(win.X, win.Y, win.W, 30), Col.Hex(0xe2e4ec), 12);
+                        for (int i = 0; i < 6; i++) c.Fill(new Box(win.X + 18, win.Y + 48 + i * 22, (i % 3 == 2 ? 120 : 180), 9), Col.Hex(0xb9bdcc), 4.5f);
+                        c.Fill(new Box(win.X + 18, win.Y + 190, 70, 26), Col.Hex(0x3a7bff), 8);
+                    }
+                    void Frame() => off.Draw(c =>
+                    {
+                        Wallpaper(c);
+                        if (isl.Glass is { } g)
+                        {
+                            // what Windows does on the real screen: the wallpaper blurred, in the island's shape
+                            using var shape = g.Notch ? Isola.Island.Island.NotchGeometry(g.Box, g.R) : Isola.Island.Island.PillGeometry(g.Box, g.R);
+                            c.Push(shape, g.A); c.Blurred(22, () => Wallpaper(c)); c.Pop();
+                        }
+                        isl.Render(c);
+                    });
+                    for (double k = 0; k < 1.2; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); Frame(); }
+                    isl.ActivityChanged();
+                    for (double k = 0; k < 1.0; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); Frame(); }
+                    // hovered: the song's card, where a theme's body, edge and light all show
+                    isl.Showcase("peek");
+                    for (double k = 0; k < 2.0; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); Frame(); }
+                    var px = off.Pixels(CH * S);
+                    var crop = new byte[CW * S * CH * S * 4];
+                    for (int y = 0; y < CH * S; y++) Buffer.BlockCopy(px, (y * 1000 * S + X0 * S) * 4, crop, y * CW * S * 4, CW * S * 4);
+                    for (int i = 3; i < crop.Length; i += 4) crop[i] = 255;
+                    SaveJpeg(crop, CW * S, CH * S, Path.Combine(dir, $"{style}-{theme}.jpg"));
+                }
+        }
+        finally { SeaGlass.Effects = wasEffects; }
+    }
+
+    static void SaveJpeg(byte[] bgra, int w, int h, string path)
+    {
+        Vortice.WIC.IWICBitmap bmp;
+        unsafe { fixed (byte* p = bgra) bmp = Gfx.Wic.CreateBitmapFromMemory((uint)w, (uint)h, Vortice.WIC.PixelFormat.Format32bppBGR, (uint)(w * 4), (uint)bgra.Length, (nint)p); }
+        using var _bmp = bmp;
+        using var file = File.Create(path);
+        using var stream = Gfx.Wic.CreateStream(file);
+        using var enc = Gfx.Wic.CreateEncoder(Vortice.WIC.ContainerFormat.Jpeg, stream);
+        using var frame = enc.CreateNewFrame(out var props);
+        props.Set("ImageQuality", 0.94f);
+        props.Set("JpegYCrCbSubsampling", (byte)3);   // 4:4:4: colored text and thin colored lines keep their color
+        frame.Initialize(props);
+        frame.WriteSource(bmp);
+        frame.Commit();
+        enc.Commit();
+    }
+}

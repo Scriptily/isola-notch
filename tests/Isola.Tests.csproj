@@ -21,6 +21,8 @@
   <ItemGroup>
     <Compile Include="..\src\**\*.cs" Exclude="..\src\App\Program.cs" LinkBase="src" />
     <Compile Include="*.cs" />
+    <!-- the theme previews, embedded under the same names as in the app -->
+    <EmbeddedResource Include="..\assets\themes\*.jpg" LogicalName="themes.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

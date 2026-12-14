@@ -113,6 +113,7 @@ public sealed unsafe partial class SettingsWindow
     void Opened()
     {
         work = getCfg().Clone();
+        themeView = -1;   // the theme carousel opens on the theme in use
         dirty = true;
         if (Sections[section].name == "Home Assistant") _ = svc.Ha?.RefreshAsync(true);
         // whether feedback is open, asked every time: paused or resumed while Settings was closed, its page showed
@@ -126,6 +127,7 @@ public sealed unsafe partial class SettingsWindow
     internal void TypeSearchForTest(string q) { searchBox.Set(q); scrollTarget = 0; dirty = true; }
     internal void DrawForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, float w, float h) { canvas.Begin(ctx); DrawPage(w, h); }
     internal Config WorkForTest => work;
+    internal object ThemeShotForTest(string style, string theme) => ThemeShot(style, theme);
     internal void ScrollForTest(float y) { scrollTarget = y; dirty = true; }
     internal int ColorOpenForTest => colorOpen;
     internal void KeyForTest(int vk) => KeyDown(vk, false, false);
@@ -1187,14 +1189,131 @@ public sealed unsafe partial class SettingsWindow
         _ => "Colored light rising from the island's lower edge",
     };
 
+    // ---- the theme carousel ---------------------------------------------------------------------------------
+
+    const float ThemeCardW = 192, ThemeCardH = 108, ThemePitch = 212, ThemeRadius = 10;
+
+    /// <summary>
+    /// The themes side by side, each a picture of the island in it (in the style chosen above). The arrows only browse
+    /// (greyed out at the ends); a click on a card is what changes the theme, so stepping through quickly doesn't
+    /// restyle the island at every step. Sea glass waits, dimmed and saying why, while Windows draws no blur
+    /// (transparency effects off, or the energy saver).
+    /// </summary>
+    void ThemeCarousel(Layout L)
+    {
+        string noGlass = Isola.Render.SeaGlass.Why();
+        string sub = ThemeLine(work.Theme, noGlass);
+        float subH = Math.Min(2 * SubLineH, canvas.Measure(sub, 11.5f, FontWeight.Normal, L.W - 40, true).h);
+        float head = 16 + TitleH + 2 + subH + 14;
+        var b = L.Row(head + ThemeCardH + 10 + 20 + 16);
+        Indexed("theme", "Theme", sub, b);
+        canvas.Text("Theme", new Box(b.X + 20, b.Y + 16, b.W - 40, TitleH), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
+        canvas.Text(sub, new Box(b.X + 20, b.Y + 16 + TitleH + 2, b.W - 40, subH + 2), 11.5f, Col.White.A(0.5f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+
+        int n = Themes.Length, sel = Math.Max(0, Array.FindIndex(Themes, t => t.value == work.Theme));
+        // which card is in the middle: the theme in use until the arrows move it, and again once one is picked
+        if (themeView < 0 || work.Theme != themeViewFor) { themeView = sel; themeViewFor = work.Theme; }
+        bool Can(int i) => Themes[i].value != "glass" || noGlass == null;
+        void Pick(int i) { themeView = i; if (work.Theme == Themes[i].value) return; work.Theme = themeViewFor = Themes[i].value; Changed(); Preview(); }
+        // (from where the view is now, not as last drawn: two quick clicks are two steps)
+        void Step(int dir) { themeView = Math.Clamp(themeView + dir, 0, n - 1); dirty = true; }
+
+        // the strip slides to the chosen card; its ends fade out (transparent, then solid from 15% to 85%)
+        var lane = new Box(b.X + 56, b.Y + head - 4, b.W - 112, ThemeCardH + 10 + 20 + 8);
+        float pos = ux.Anim("theme:pos", themeView, SpringSpec.Content);
+        float cy = lane.Y + 4 + ThemeCardH / 2;
+        canvas.FadeClipX(lane, 1, 1, lane.W * 0.15f);
+        for (int i = 0; i < n; i++)
+        {
+            float cx = lane.CX + (i - pos) * ThemePitch;
+            if (cx + ThemeCardW / 2 < lane.X || cx - ThemeCardW / 2 > lane.Right) continue;
+            var (label, value) = Themes[i];
+            bool chosen = i == sel, ok = Can(i);
+            string zid = "theme:" + value;
+            // the ones beside it sit a touch smaller, so the chosen one reads as in front
+            float near = Math.Clamp(1 - Math.Abs(i - pos), 0, 1);
+            float hv = ux.HoverT(zid), pr = ux.PressT(zid);
+            float sc = (0.92f + 0.08f * near) * (1 - 0.03f * pr) * (1 + 0.015f * hv * (1 - near));
+            var card = Box.Centered(cx, cy, ThemeCardW * sc, ThemeCardH * sc);
+            // the ones mostly in view take clicks, on their part inside the strip; the slivers at the ends don't
+            if (ok && Shown(card) && Math.Abs(cx - lane.CX) <= lane.W / 2 - card.W / 4)
+            {
+                var hitBox = new Box(Math.Max(card.X, lane.X), card.Y, Math.Min(card.Right, lane.Right) - Math.Max(card.X, lane.X), card.H);
+                int k = i;
+                var z = ux.Add(zid, hitBox, () => Pick(k), ThemeRadius);
+                if (!chosen) z.Tooltip = "Use " + label;
+            }
+            canvas.Push(null, ok ? 1 : 0.42f);
+            var shot = ThemeShot(work.Style == "pill" ? "pill" : "notch", value);
+            if (shot != null) canvas.Image(shot, card, 1, ThemeRadius, smooth: true);
+            else canvas.Fill(card, Col.White.A(0.06f), ThemeRadius);
+            canvas.Stroke(card, Col.White.A(0.1f + 0.08f * hv), ThemeRadius, 1);
+            canvas.Pop();
+            // one that isn't in use answers the pointer with a faint ring: clicking it is what uses it
+            if (ok && !chosen && hv > 0.01f) canvas.Stroke(new Box(card.X - 3, card.Y - 3, card.W + 6, card.H + 6), Col.White.A(0.35f * hv), ThemeRadius + 3, 1.5f);
+            // the chosen one ringed, 3 px out, its corner following the card's (10 + 3)
+            float ring = ux.Anim("theme:ring:" + value, chosen ? 1 : 0, SpringSpec.Snappy);
+            if (ring > 0.01f)
+            {
+                canvas.Stroke(new Box(card.X - 3, card.Y - 3, card.W + 6, card.H + 6), Col.White.A(0.9f * ring), ThemeRadius + 3, 2);
+                // and a check in its corner, so the one in use reads as such even when browsing has moved it aside
+                float bx = card.Right - 13, by = card.Y + 13, br = 9 * (0.9f + 0.1f * ring);
+                canvas.Circle(bx, by, br, Col.White.A(ring));
+                canvas.Icon(Glyph.Check, bx, by, 10, Col.Black.A(ring));
+            }
+            canvas.Text(label, new Box(card.X - 10, card.Bottom + 9, card.W + 20, 18), 12.5f, Col.White.A(chosen ? 0.95f : ok ? 0.6f : 0.35f),
+                chosen ? FontWeight.SemiBold : FontWeight.Medium, HAlign.Center);
+            if (!ok)
+            {
+                string why = Isola.Render.SeaGlass.Why(brief: true);
+                var tag = Box.Centered(card.CX, card.CY, Math.Min(card.W - 16, canvas.Measure(why, 11, FontWeight.Medium).w + 20), 24);
+                canvas.Fill(tag, Col.Black.A(0.7f), 12);
+                canvas.Text(why, tag, 11, Col.White.A(0.85f), FontWeight.Medium, HAlign.Center);
+            }
+        }
+        canvas.Unfade();
+
+        // previous and next: round buttons at the ends, their chevrons nudging the way they go on hover; greyed out
+        // (and taking no clicks) at the first and last
+        foreach (var (id, dir, x, glyph, tip) in new[] { ("theme:prev", -1, b.X + 30f, Glyph.Left, "Previous themes"), ("theme:next", 1, b.Right - 30f, Glyph.Right, "More themes") })
+        {
+            var hit = Box.Centered(x, cy, 44, 44);
+            bool can = dir < 0 ? themeView > 0 : themeView < n - 1;
+            float on = ux.Anim("theme:can:" + id, can ? 1 : 0, SpringSpec.Snappy);
+            if (Shown(hit) && can) ux.Add(id, hit, () => Step(dir), 22).Tooltip = tip;
+            float hv = can ? ux.HoverT(id) : 0, pr = ux.PressT(id);
+            float r = 16 * (1 - 0.03f * pr);
+            canvas.Circle(x, cy, r, Col.White.A((0.08f + 0.07f * hv) * (0.45f + 0.55f * on)));
+            canvas.Icon(glyph, x + dir * 2 * hv, cy, 12, Col.White.A((0.75f + 0.25f * hv) * (0.3f + 0.7f * on)));
+        }
+    }
+
+    int themeView = -1;
+    string themeViewFor;
+    readonly Dictionary<string, Vortice.Direct2D1.ID2D1Bitmap1> themeShots = new();
+    int themeShotsGen = -1;
+
+    /// <summary>A theme's picture, from inside the exe, made once per graphics device.</summary>
+    Vortice.Direct2D1.ID2D1Bitmap1 ThemeShot(string style, string theme)
+    {
+        if (themeShotsGen != Gfx.Generation) { foreach (var x in themeShots.Values) x?.Dispose(); themeShots.Clear(); themeShotsGen = Gfx.Generation; }
+        string key = style + "-" + theme;
+        if (themeShots.TryGetValue(key, out var bmp)) return bmp;
+        byte[] data = null;
+        try
+        {
+            using var s = typeof(SettingsWindow).Assembly.GetManifestResourceStream("themes." + key + ".jpg");
+            if (s != null) { data = new byte[s.Length]; s.ReadExactly(data); }
+        }
+        catch (Exception ex) { Log.W("settings", "a theme's picture didn't load: " + ex.Message); }
+        return themeShots[key] = Canvas.Decode(canvas.C, data);
+    }
+
     void Appearance(Layout L)
     {
         L.Header("Style");
         Seg(L, "style", "Island style", "A floating pill, or a notch that melts into the top edge", new[] { "Island", "Notch" }, new[] { "pill", "notch" }, work.Style, v => work.Style = v);
-        // Sea glass waits, greyed out, while Windows draws no blur (transparency effects off, or the energy saver)
-        string noGlass = Isola.Render.SeaGlass.Why();
-        Choice(L, "theme", "Theme", ThemeLine(work.Theme, noGlass), Themes.Select(t => (t.label, t.value, t.value != "glass" || noGlass == null, t.value == "glass" ? Isola.Render.SeaGlass.Why(brief: true) : null)).ToArray(),
-            work.Theme, v => { work.Theme = v; Preview(); });
+        ThemeCarousel(L);
         Seg(L, "face", "When idle, show", null, new[] { "Eyes", "Clock", "Nothing" }, new[] { "eyes", "clock", "none" }, work.IdleFace, v => work.IdleFace = v);
         using (When("eyes", work.IdleFace == "eyes"))
             Toggle(L, "eyes", "Eyes follow the pointer", (work.IdleFace == "eyes" ? "They look toward the cursor when it's near" : "When idle shows the eyes"), work.EyesFollowCursor, v => work.EyesFollowCursor = v);

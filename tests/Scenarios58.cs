@@ -82,7 +82,7 @@ public static partial class Scenarios
         finally { SeaGlass.Effects = was; }
     }
 
-    [Scenario("Theme in Settings: one dropdown, Aurora first, then Sea glass, Halo, Tinted, Graphite and Ink; Sea glass greyed out while Windows' transparency effects or the energy saver keep it off, saying why; the glow's rows greyed out for Ink; found by searching \"blur\", \"transparent\" or \"theme\"")]
+    [Scenario("Theme in Settings: a carousel of pictures, Aurora first, then Sea glass, Halo, Tinted, Graphite and Ink, the arrows only browse and grey out at the ends, a click on a card is what uses it; each picture is in the island style chosen; Sea glass dimmed and skipped while Windows' transparency effects or the energy saver keep it off, saying why; the glow's rows greyed out for Ink; found by searching \"blur\", \"transparent\" or \"theme\"")]
     public static void ThemeSettings()
     {
         var was = SeaGlass.Effects;
@@ -94,20 +94,47 @@ public static partial class Scenarios
             using (var rig = new SettingsRig(new Hub(), new Config { Style = "notch" }))
             {
                 rig.W.GoTo("Appearance"); rig.Frames(10);
-                rig.W.UxForTest.Find("ch:theme").Click(); rig.Frames(6);
-                int glassRow = 1;
-                True(rig.W.UxForTest.Find("choice:" + glassRow) != null, "Sea glass can be picked, for the notch too");
-                rig.W.UxForTest.Find("choice:" + glassRow).Click(); rig.Frames(3);
-                Eq("glass", rig.W.WorkForTest.Theme, "picked");
-                rig.ScrollShot(rig.W.UxForTest.Find("ch:theme").Box.Y - 200, "settings-theme");
+                var ux = rig.W.UxForTest;
+                string theme() => rig.W.WorkForTest.Theme;
+                True(ux.Find("theme:aurora") != null, "Aurora's card, chosen by default");
+                float mid = ux.Find("theme:aurora").Box.CX;   // the one in use sits in the middle
+                rig.ScrollShot(ux.Find("theme:aurora").Box.Y - 160, "settings-theme");
+                Eq(null, ux.Find("theme:prev"), "at the first: Previous greyed out, taking no click");
 
-                effects = false; rig.Frames(6);
-                rig.W.UxForTest.Find("ch:theme").Click(); rig.Frames(6);
-                Eq(null, rig.W.UxForTest.Find("choice:" + glassRow), "transparency effects off: Sea glass can't be picked");
-                True(rig.W.UxForTest.Find("choice:0") != null, "the others still can");
-                rig.ScrollShot(rig.W.UxForTest.Find("ch:theme").Box.Y - 200, "settings-theme-noglass");
-                rig.W.UxForTest.Find("choice:away").Click(); rig.Frames(3);
+                // the arrows only browse: the theme stays until a card is clicked
+                var applied = (rig.Applies, rig.Previews);
+                for (int i = 0; i < 2; i++) { ux.Find("theme:next").Click(); }
+                rig.Frames(25);
+                Eq("aurora", theme(), "two steps on: still Aurora");
+                Eq(applied, (rig.Applies, rig.Previews), "and nothing applied or previewed while browsing");
+                Near(mid, ux.Find("theme:halo").Box.CX, 1.5, "two quick clicks, two steps: Halo in the middle");
+                rig.ScrollShot(ux.Find("theme:halo").Box.Y - 160, "settings-theme-browse");
+                ux.Find("theme:halo").Click(); rig.Frames(20);
+                Eq("halo", theme(), "a click on its card uses it");
+                for (int i = 0; i < 8; i++) { if (ux.Find("theme:next") is { } nx) { nx.Click(); rig.Frames(2); } }
+                rig.Frames(20);
+                Eq(null, ux.Find("theme:next"), "at the last: Next greyed out");
+                Near(mid, ux.Find("theme:ink").Box.CX, 1.5, "stopped at Ink, not round to the first");
+                Eq("halo", theme(), "still Halo, after browsing to the end");
+                True(ux.Find("theme:prev") != null, "Previous back once there's somewhere to go");
+                ux.Find("theme:ink").Click(); rig.Frames(20);
+                Eq("ink", theme(), "Ink used");
+                for (int i = 0; i < 4; i++) { ux.Find("theme:prev").Click(); rig.Frames(2); }
+                rig.Frames(20);
+                ux.Find("theme:glass").Click(); rig.Frames(20);
+                Eq("glass", theme(), "Sea glass used, for the notch too");
+                rig.ScrollShot(ux.Find("theme:glass").Box.Y - 160, "settings-theme-glass");
+
+                effects = false; rig.Frames(20);
+                rig.ScrollShot(ux.Find("theme:prev").Box.Y - 160, "settings-theme-noglass");
+                rig.W.WorkForTest.Theme = "aurora"; rig.Frames(20);
+                Eq(null, ux.Find("theme:glass"), "transparency effects off: Sea glass's card takes no click");
                 effects = true;
+
+                // the pictures follow the island style: the notch's and the pill's are different pictures
+                True(rig.W.ThemeShotForTest("notch", "halo") != null && rig.W.ThemeShotForTest("pill", "halo") != null, "a picture for each style, from inside the exe");
+                foreach (var t in SettingsWindow.Themes) foreach (var st in new[] { "pill", "notch" })
+                    True(rig.W.ThemeShotForTest(st, t.value) != null, $"{st}/{t.value}: its picture loads");
 
                 // Ink: the glow's rows greyed out; the waveform stays (Ink's bars are white)
                 rig.W.WorkForTest.Theme = "ink"; rig.Frames(10);

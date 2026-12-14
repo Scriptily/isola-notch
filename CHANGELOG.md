@@ -12,19 +12,39 @@ GitHub release notes.
 
 ### Added
 
-- You can put the island's tabs in your own order and hide the ones you don't
-  use, under Settings -> Widgets. Drag a tab by its grip to move it, or clear
-  its check to hide it. A hidden tab still opens when something sends you
-  there, like adding a note from search, and leaves again once the island
-  closes.
-- Settings -> Feedback lists the feedback you've sent, with what became of
-  each: open, planned, fixed, done, not planned, a duplicate, or couldn't be
-  reproduced, and the developer's reply when there is one. When a status
-  changes, the island tells you, at launch or while Isola runs. A change has
-  to stand for ten minutes first and you only hear how it ended up, so a
-  report closed by mistake and reopened soon after doesn't reach you.
-- Sending feedback ends with a thank-you and a small burst of confetti from
-  the Send button.
+- Themes, under Appearance -> Theme. Aurora is the look Isola has always had
+  and stays the default. Sea glass makes the island or the notch frosted,
+  with what's behind it showing through, blurred; Windows does the blur, so
+  it costs almost nothing. Halo lights a thin line around the edge, Tinted
+  washes the island in the glow's colors, Graphite makes it a raised dark
+  grey, and Ink is plain black with no color at all. Browse them with the
+  arrows, each with a picture of the island in it, and click one to use it.
+  The glow settings follow the theme and grey out for Ink. Sea glass turns
+  solid over games and is greyed out while Windows' transparency effects or
+  the energy saver keep blur off.
+- AI coding agents in the island. Claude Code, Codex and Cursor show a pill
+  while they work, and a notice when one finishes (with its last message) or
+  is waiting for you. When Claude Code or Codex asks to run a command or edit
+  a file, the question comes to the island with Allow and Deny. Close it and
+  the agent asks in its own window as usual. Connect each agent under
+  Settings -> Notifications -> AI coding agents; Isola adds its hooks to the
+  agent's own settings and takes them out again when you disconnect or turn
+  the setting off. Other agents and harnesses can use
+  `Isola.exe agent-event`. Off by default.
+- Your calendar in the island. Paste your calendar's iCal link (Google
+  Calendar's secret address, or a calendar published from Outlook) under
+  Settings -> Widgets -> Calendar. A Calendar tab lists the week, a notice
+  comes a few minutes before each meeting, and the pill shows it until it
+  starts. Meetings with a Teams, Zoom, Meet or Webex link get a Join button.
+  Repeating meetings, moved or skipped ones, and other time zones (including
+  daylight saving changes) come out at the right time. Off by default.
+- A teleprompter. Type "teleprompter" in search and your script scrolls up
+  in the island, right under the camera, after a 3-2-1. It reads what you
+  copied; or paste it with its Paste button or Ctrl+V, drop a text or
+  Markdown file on it, or open text kept on the Shelf from that card's
+  button. Space pauses, the arrow keys scroll or change the pace (in words a
+  minute), and Esc closes it. The island stays open while you read, and
+  notices and calls wait until you're done.
 - A System tab on the island: processor, graphics card, memory and disk use,
   each with its last minute, and the apps using the most processor or
   memory. Click a tile for its last hour and details (each core, each graphics
@@ -32,6 +52,57 @@ GitHub release notes.
   A line at the top points out what needs a look, such as a drive nearly full
   or one app taking most of the processor. Hover an app to end it; it asks
   once more first, and Windows' own processes can't be ended from here.
+- Browser downloads in the island. A file Chrome, Edge or Firefox is
+  downloading to your Downloads folder shows in the pill with its speed, then
+  the usual Downloaded notice with Open. Canceled downloads leave quietly, and a
+  paused one steps out until it picks up again. Settings -> Live Activities ->
+  Browser downloads.
+- Reminders in Notes. Type "remind me to call Sam at 5", "stretch in 20 min"
+  after "remind me", "pay rent on friday" or "standup every weekday at 9:30",
+  in Notes or the launcher. The island calls each one on time with In 10 min
+  and Done, and a repeating one moves to its next time. One that comes due
+  while the PC sleeps or Isola is closed is called as soon as it can be.
+- Focus sessions and a stopwatch in the Timer tab, beside the timer. A focus
+  session (25, 50 or 90 minutes) starts its break on its own when it ends, and
+  every fourth break is longer. After a break, the island asks before the next
+  session. The stopwatch keeps laps. Both show in the island's pill and keep
+  going across a restart. "Focus" and "Stopwatch" are in the launcher too.
+- A Controls tab with switches for Wi-Fi, Bluetooth and Windows' Focus (do not
+  disturb), the power mode, and sliders for the built-in screen's brightness
+  and the volume. Night light opens its settings page, since Windows doesn't
+  let apps switch it. While Focus is on, however it was turned on, the island
+  holds notices in Recent until it ends; calls still come through.
+- Clipboard pins and search. Pin text or a picture and it stays at the top of
+  the Clipboard tab, through Clear all and restarts. Pins are stored encrypted
+  to your Windows account. The search field finds any part of what you copied,
+  ignoring case and accents, and Enter copies the first match.
+- A Mirror tab: your camera's picture, flipped like a mirror, to check
+  yourself before a call. The camera turns on only while the tab is open and
+  off the moment you leave it; swiping past the tab doesn't turn it on. It
+  looks through a camera another app is already using, and says so when
+  Windows' privacy settings block it. Off by default, under Settings ->
+  Widgets -> Tools, and greyed out there while Windows blocks the camera.
+- Hide from screen sharing (Settings -> Notifications -> Privacy): meetings,
+  streams, recordings and screenshots leave the island out, while you still
+  see it.
+- Scroll over the resting or hover island to change the volume, 2% a notch
+  like the volume keys (Settings -> Notifications -> System). The wheel also
+  moves the volume sliders in the Sound tab and Spotify's, and dims a Home
+  Assistant light 5% a notch. A scroll that starts on a list keeps scrolling
+  it, so passing over a slider or a light doesn't change it.
+- Pin up to six apps to the launcher (Tab on an app, then Pin to the
+  launcher). They wait under the search bar before you type, and Ctrl+1 to
+  Ctrl+6 opens them.
+- You can put the island's tabs in your own order and hide the ones you don't
+  use, under Settings -> Widgets. Drag a tab by its grip to move it, or clear
+  its check to hide it. A hidden tab still opens when something sends you
+  there, like adding a note from search, and leaves again once the island
+  closes.
+- Notices from scripts: `Isola.exe notify "Backup done" "212 files"` shows a
+  notice on the island, with `--icon check|warning|error|bell|info` and
+  `--seconds`. It's off by default (Settings -> Notifications -> Scripts). It
+  goes through a named pipe that only your Windows account can open, so other
+  users and other computers can't reach it.
 - The time, date and battery along the top of the open island and the song's
   hover card, like a phone's status bar. Hovering the time shows your time
   zone, and hovering the battery shows how long it has left. A computer
@@ -50,83 +121,14 @@ GitHub release notes.
   Settings -> Notifications -> Your computer, and stays quiet while you play.
 - The performance strip can also show the graphics card's memory, disk use
   and the battery, with what the game draws from it while unplugged.
-- Hide from screen sharing (Settings -> Notifications -> Privacy): meetings,
-  streams, recordings and screenshots leave the island out, while you still
-  see it.
-- Notices from scripts: `Isola.exe notify "Backup done" "212 files"` shows a
-  notice on the island, with `--icon check|warning|error|bell|info` and
-  `--seconds`. It's off by default (Settings -> Notifications -> Scripts). It
-  goes through a named pipe that only your Windows account can open, so other
-  users and other computers can't reach it.
-- Scroll over the resting or hover island to change the volume, 2% a notch
-  like the volume keys (Settings -> Notifications -> System). The wheel also
-  moves the volume sliders in the Sound tab and Spotify's, and dims a Home
-  Assistant light 5% a notch. A scroll that starts on a list keeps scrolling
-  it, so passing over a slider or a light doesn't change it.
-- Clipboard pins and search. Pin text or a picture and it stays at the top of
-  the Clipboard tab, through Clear all and restarts. Pins are stored encrypted
-  to your Windows account. The search field finds any part of what you copied,
-  ignoring case and accents, and Enter copies the first match.
-- Focus sessions and a stopwatch in the Timer tab, beside the timer. A focus
-  session (25, 50 or 90 minutes) starts its break on its own when it ends, and
-  every fourth break is longer. After a break, the island asks before the next
-  session. The stopwatch keeps laps. Both show in the island's pill and keep
-  going across a restart. "Focus" and "Stopwatch" are in the launcher too.
-- Reminders in Notes. Type "remind me to call Sam at 5", "stretch in 20 min"
-  after "remind me", "pay rent on friday" or "standup every weekday at 9:30",
-  in Notes or the launcher. The island calls each one on time with In 10 min
-  and Done, and a repeating one moves to its next time. One that comes due
-  while the PC sleeps or Isola is closed is called as soon as it can be.
-- A Controls tab with switches for Wi-Fi, Bluetooth and Windows' Focus (do not
-  disturb), the power mode, and sliders for the built-in screen's brightness
-  and the volume. Night light opens its settings page, since Windows doesn't
-  let apps switch it. While Focus is on, however it was turned on, the island
-  holds notices in Recent until it ends; calls still come through.
-- Pin up to six apps to the launcher (Tab on an app, then Pin to the
-  launcher). They wait under the search bar before you type, and Ctrl+1 to
-  Ctrl+6 opens them.
-- Browser downloads in the island. A file Chrome, Edge or Firefox is
-  downloading to your Downloads folder shows in the pill with its speed, then
-  the usual Downloaded notice with Open. Canceled downloads leave quietly, and a
-  paused one steps out until it picks up again. Settings -> Live Activities ->
-  Browser downloads.
-- AI coding agents in the island. Claude Code, Codex and Cursor show a pill
-  while they work, and a notice when one finishes (with its last message) or
-  is waiting for you. When Claude Code or Codex asks to run a command or edit
-  a file, the question comes to the island with Allow and Deny. Close it and
-  the agent asks in its own window as usual. Connect each agent under
-  Settings -> Notifications -> AI coding agents; Isola adds its hooks to the
-  agent's own settings and takes them out again when you disconnect or turn
-  the setting off. Other agents and harnesses can use
-  `Isola.exe agent-event`. Off by default.
-- Your calendar in the island. Paste your calendar's iCal link (Google
-  Calendar's secret address, or a calendar published from Outlook) under
-  Settings -> Widgets -> Calendar. A Calendar tab lists the week, a notice
-  comes a few minutes before each meeting, and the pill shows it until it
-  starts. Meetings with a Teams, Zoom, Meet or Webex link get a Join button.
-  Repeating meetings, moved or skipped ones, and other time zones (including
-  daylight saving changes) come out at the right time. Off by default.
-- A Mirror tab: your camera's picture, flipped like a mirror, to check
-  yourself before a call. The camera turns on only while the tab is open and
-  off the moment you leave it; swiping past the tab doesn't turn it on. It
-  looks through a camera another app is already using, and says so when
-  Windows' privacy settings block it. Off by default, under Settings ->
-  Widgets -> Tools, and greyed out there while Windows blocks the camera.
-- Themes, under Appearance -> Theme. Aurora is the look Isola has always
-  had and stays the default. Sea glass makes the island or the notch frosted,
-  with what's behind it showing through, blurred; Windows does the blur, so it
-  costs almost nothing. Halo lights a thin line around the edge, Tinted washes
-  the island in the glow's colors, Graphite makes it a raised dark grey, and
-  Ink is plain black with no color at all. The glow settings follow the theme
-  and grey out for Ink. Sea glass turns solid over games and is greyed out
-  while Windows' transparency effects or the energy saver keep blur off.
-- A teleprompter. Type "teleprompter" in search and your script scrolls up
-  in the island, right under the camera, after a 3-2-1. It reads what you
-  copied; or paste it with its Paste button or Ctrl+V, drop a text or
-  Markdown file on it, or open text kept on the Shelf from that card's
-  button. Space pauses, the arrow keys scroll or change the pace (in words a
-  minute), and Esc closes it. The island stays open while you read, and
-  notices and calls wait until you're done.
+- Settings -> Feedback lists the feedback you've sent, with what became of
+  each: open, planned, fixed, done, not planned, a duplicate, or couldn't be
+  reproduced, and the developer's reply when there is one. When a status
+  changes, the island tells you, at launch or while Isola runs. A change has
+  to stand for ten minutes first and you only hear how it ended up, so a
+  report closed by mistake and reopened soon after doesn't reach you.
+- Sending feedback ends with a thank-you and a small burst of confetti from
+  the Send button.
 
 ### Changed
 
@@ -136,43 +138,44 @@ GitHub release notes.
   inside the track, with an arrow at each end that has more beyond it. A tab
   scrolled out of view no longer takes clicks meant for the bell or the
   buttons beside it.
-- The Microsoft Store version hides Windows' own notification popups and chime while the island shows notifications, as the GitHub version does. You used to have to turn them off yourself in Windows' settings. Windows keeps a packaged app's registry changes private, so the Store version makes these changes through a copy of Isola outside its package. The watcher that puts them back runs from that copy too, so the popups come back even if Isola is closed, crashes or is uninstalled while it's running.
-- The Weather tab stays off the island until it has somewhere to get the
-  weather from: a city, or Home Assistant. Before, it showed "No weather yet"
-  until you set one.
-- Spotify's volume row under Now Playing only shows once you've connected
-  Spotify. Before, every Spotify song had a "Connect Spotify" button under it.
 - Motion details: the timer's digits roll as they change, a cleared note or
   search dissolves word by word, the weather sharpens out of its loading
   placeholder, a finished download's check comes into focus out of a blur,
   a notification's message follows its title in, and lists in Settings open
   out of the button you pressed. Swapped icons also scale slightly as they
   crossfade.
-- The Microsoft Store version's monthly "Enjoying Isola?" notice opens the
-  Store's rating form right over the island, and stops for good once you send
-  a review. If the form can't open, the notice opens Isola's Store page
-  instead and doesn't ask again.
+- The Microsoft Store version hides Windows' own notification popups and chime while the island shows notifications, as the GitHub version does. You used to have to turn them off yourself in Windows' settings. Windows keeps a packaged app's registry changes private, so the Store version makes these changes through a copy of Isola outside its package. The watcher that puts them back runs from that copy too, so the popups come back even if Isola is closed, crashes or is uninstalled while it's running.
 - The island reads ahead what its tabs show. Spotify's volume is read in the
   background while a Spotify song plays, and hovering the island reads the
   Sound tab's devices and your Home Assistant tiles. Now Playing opens with
   its volume slider and the Sound tab with its devices, with no spinner or
   placeholder filling in a moment later.
+- The Weather tab stays off the island until it has somewhere to get the
+  weather from: a city, or Home Assistant. Before, it showed "No weather yet"
+  until you set one.
+- Spotify's volume row under Now Playing only shows once you've connected
+  Spotify. Before, every Spotify song had a "Connect Spotify" button under it.
+- The Microsoft Store version's monthly "Enjoying Isola?" notice opens the
+  Store's rating form right over the island, and stops for good once you send
+  a review. If the form can't open, the notice opens Isola's Store page
+  instead and doesn't ask again.
 
 ### Fixed
+
+- After the island tucked itself away for inactivity, a new pill (a timer,
+  a download, a call, a meeting about to start) stayed out of sight; only
+  media brought it back. Anything new in the pill now brings the island back,
+  and it stays out while that runs.
 - Buttons with an icon on the island kept their icon and label against the
   left edge, so a button wider than its label had all the spare room on the
   right ("Privacy settings", and others before it). Icon and label are now
   centered together, and in a narrow button the padding shrinks before the
   label is cut.
-- After the island tucked itself away for inactivity, a new pill (a timer,
-  a download, a call, a meeting about to start) stayed out of sight; only
-  media brought it back. Anything new in the pill now brings the island back,
-  and it stays out while that runs.
+- A notice with two buttons cut off the end of its second line. Its width
+  now allows for each button beside the text.
 - Notes under a group of settings sat right on top of the next section's
   title. They now sit just under the group they belong to, in line with its
   text, with room before the next section.
-- A notice with two buttons cut off the end of its second line. Its width
-  now allows for each button beside the text.
 - Dragging a Home Assistant light's brightness on its tile showed it at full
   brightness until the light reported back.
 - The Fahrenheit setting works with Home Assistant weather. Isola showed the weather in whatever unit Home Assistant sent, so the setting only changed Open-Meteo. Every source is now shown in °F, mph and inches (or °C, km/h and mm), and changing the setting updates the Weather tab at once rather than at the next refresh.
