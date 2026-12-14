@@ -267,31 +267,58 @@ public sealed class Canvas
     { StartCap = CapStyle.Round, EndCap = CapStyle.Round, DashCap = CapStyle.Round, LineJoin = LineJoin.Round });
 
     /// <summary>
-    /// Dither over a dark gradient: 8 bits a channel leave a dark gradient spread across hundreds of pixels only a few
-    /// shades to step through, and the steps show as bands. A fine grain of 0 to 2 shades, one texel a screen pixel,
-    /// breaks the band edges up without reading as noise. The tile is made once per graphics device.
+    /// An opaque left-to-right gradient, dithered: 8 bits a channel leave a dark gradient spread across hundreds of
+    /// pixels only a few shades to step through, and Direct2D rounds each pixel to the nearest, so the steps show as
+    /// bands. Worked out here instead, one value a device pixel across, with a little noise (-1 to +1 shade, most
+    /// often near 0) added before the rounding, the steps dissolve into a grain too fine to see. Noise laid over
+    /// the rounded gradient afterwards (as this first did) kept the steps under it. Stops blend in sRGB values, as
+    /// Direct2D's own gradients do. Made once per set of colors, 2048 texels across stretched to the box (each pixel
+    /// still lands on a dithered value, and the island growing or shrinking doesn't remake it), a tile 64 rows tall
+    /// repeating down at one texel a device pixel.
     /// </summary>
-    public void Grain(Box box)
+    public void DitheredLinearX(Box box, params (float pos, Color4 c)[] stops)
     {
-        if (grain == null || grainGen != Gfx.Generation)
+        float s = C.Dpi.Width / 96f;
+        const int w = 2048, H = 64;
+        var key = string.Join(";", stops.Select(st => $"{st.pos:0.###},{st.c.R:0.####},{st.c.G:0.####},{st.c.B:0.####}"));
+        if (dither == null || ditherGen != Gfx.Generation || ditherKey != key)
         {
-            grain?.Dispose(); grainBmp?.Dispose();
-            const int N = 128;
-            var px = new byte[N * N * 4];
-            var rnd = new Random(1234);
-            // white at alpha 0, 1 or 2 (premultiplied): adds up to two shades, more often one, like a triangle
-            for (int i = 0; i < N * N; i++) { byte k = (byte)(rnd.Next(2) + rnd.Next(2)); px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = px[i * 4 + 3] = k; }
-            grainBmp = FromBgra(C, px, N, N);
-            grain = C.CreateBitmapBrush(grainBmp, new BitmapBrushProperties1 { ExtendModeX = ExtendMode.Wrap, ExtendModeY = ExtendMode.Wrap, InterpolationMode = InterpolationMode.NearestNeighbor });
-            grainGen = Gfx.Generation;
+            dither?.Dispose(); ditherBmp?.Dispose();
+            var px = new byte[w * H * 4];
+            if (ditherNoise == null)
+            {
+                var rnd = new Random(1234);
+                ditherNoise = new float[w * H];
+                for (int i = 0; i < ditherNoise.Length; i++) ditherNoise[i] = (float)(rnd.NextDouble() + rnd.NextDouble() - 1);   // triangular, -1 to 1
+            }
+            var noise = ditherNoise;
+            for (int x = 0; x < w; x++)
+            {
+                float f = w == 1 ? 0 : x / (float)(w - 1);
+                int k = 0; while (k < stops.Length - 2 && f > stops[k + 1].pos) k++;
+                var (p0, c0) = stops[k]; var (p1, c1) = stops[Math.Min(k + 1, stops.Length - 1)];
+                float u = p1 > p0 ? Math.Clamp((f - p0) / (p1 - p0), 0, 1) : 0;
+                float r = (c0.R + (c1.R - c0.R) * u) * 255, g = (c0.G + (c1.G - c0.G) * u) * 255, bl = (c0.B + (c1.B - c0.B) * u) * 255;
+                for (int y = 0; y < H; y++)
+                {
+                    float n = noise[y * w + x];
+                    int o = (y * w + x) * 4;
+                    px[o] = (byte)Math.Clamp((int)MathF.Round(bl + n), 0, 255);
+                    px[o + 1] = (byte)Math.Clamp((int)MathF.Round(g + n), 0, 255);
+                    px[o + 2] = (byte)Math.Clamp((int)MathF.Round(r + n), 0, 255);
+                    px[o + 3] = 255;
+                }
+            }
+            ditherBmp = FromBgra(C, px, w, H);
+            dither = C.CreateBitmapBrush(ditherBmp, new BitmapBrushProperties1 { ExtendModeX = ExtendMode.Clamp, ExtendModeY = ExtendMode.Wrap, InterpolationMode = InterpolationMode.NearestNeighbor });
+            ditherGen = Gfx.Generation; ditherKey = key; DitherBuildsForTest++;
         }
-        // one texel a device pixel, whatever the scale
-        float s = 96f / C.Dpi.Width;
-        grain.Transform = Matrix3x2.CreateScale(s);
-        C.FillRectangle(box.Raw, grain);
+        // across the box's width, and one texel a device pixel down
+        dither.Transform = Matrix3x2.CreateScale(box.W / w, 1 / s) * Matrix3x2.CreateTranslation(box.X, box.Y);
+        C.FillRectangle(box.Raw, dither);
     }
-    ID2D1BitmapBrush1 grain; ID2D1Bitmap1 grainBmp; int grainGen = -1;
-    internal bool GrainMadeForTest => grain != null;
+    ID2D1BitmapBrush1 dither; ID2D1Bitmap1 ditherBmp; int ditherGen = -1; string ditherKey; static float[] ditherNoise;
+    internal int DitherBuildsForTest;
 
     public ID2D1LinearGradientBrush Linear(Vector2 a, Vector2 b, params (float pos, Color4 c)[] stops) =>
         C.CreateLinearGradientBrush(new LinearGradientBrushProperties(a, b), Stops(stops));

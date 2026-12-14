@@ -682,7 +682,7 @@ public static partial class Scenarios
             True(isl.Ux.Find("outvol:out1").Box.CY < s1.CY - 20, "the list scrolled");
         }
     }
-    [Scenario("Tinted's dark wash across the island is dithered: along a row of its body no shade runs on for more than a few pixels (8-bit banding stepped it in wide flat bands), at 100% and 150% scale")]
+    [Scenario("Tinted's dark wash is dithered before it's rounded to 8 bits: averaged down a column, the shade changes smoothly across the island, with no step where it jumps a whole shade (noise laid over an already-rounded gradient kept its bands)")]
     public static void TintedWashDithered()
     {
         foreach (float scale in new[] { 1f, 1.5f })
@@ -691,17 +691,26 @@ public static partial class Scenarios
             using var off = new Offscreen(1000, 560, scale);
             void Run(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
             Run(1);
+            int built = off.Canvas.DitherBuildsForTest;
             isl.Expand(isl.P.Dashboard.TabIndex("media")); Run(1.5);
+            Eq(built, off.Canvas.DitherBuildsForTest, "made once for its colors: the island growing doesn't remake it every frame");
+            if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir) off.SavePng(Path.Combine(dir, $"tinted-{scale * 100:0}.png"));
             var b = isl.Shape;
-            int y = (int)((b.Bottom - 40) * scale), x0 = (int)((b.X + 60) * scale), x1 = (int)((b.Right - 60) * scale);
-            var px = off.Pixels(y + 1);
-            int w = (int)(1000 * scale), longest = 0, run = 0, prev = -1;
-            for (int x = x0; x < x1; x++)
+            // an empty stretch near the bottom (under "Nothing playing"), 48 rows, between the rounded corners
+            int y0 = (int)((b.Bottom - 70) * scale), rows = 48, x0 = (int)((b.X + 60) * scale), x1 = (int)((b.Right - 60) * scale), w = (int)(1000 * scale);
+            var avg = new double[x1 - x0];
+            var px = off.Pixels(y0 + rows + 1);
+            for (int r = 0; r < rows; r++)
             {
-                int o = (y * w + x) * 4, v = px[o] | px[o + 1] << 8 | px[o + 2] << 16;
-                run = v == prev ? run + 1 : 1; prev = v; longest = Math.Max(longest, run);
+                for (int x = x0; x < x1; x++) { int o = ((y0 + r) * w + x) * 4; avg[x - x0] += (px[o] + px[o + 1] + px[o + 2]) / 3.0 / rows; }
             }
-            True(longest < 8, $"at {scale * 100:0}%: the longest stretch of one shade is {longest} px");
+            // a step: the average jumping by most of a shade within a few pixels. Dithered, it creeps up by the
+            // gradient's slope (a few hundredths a pixel) plus a little leftover noise
+            double worst = 0;
+            for (int x = 0; x + 4 < avg.Length; x++) worst = Math.Max(worst, Math.Abs(avg[x + 4] - avg[x]));
+            True(worst < 0.4, $"at {scale * 100:0}%: the column average moves at most {worst:0.00} of a shade over 4 px");
+            double span = Math.Abs(avg[^1] - avg[0]);
+            True(span > 2, $"and it is a gradient ({span:0.0} shades end to end)");
         }
     }
     [Scenario("the room under the time row only moves what's under it: with it and without it, every tab's controls (Now Playing with lyrics, without, with the visualizer off, a video, two players, nothing playing; Sound, System, Notes, Shelf, Convert, Timer, Controls) sit exactly 6 lower at the same size, and the island is 6 taller")]

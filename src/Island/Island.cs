@@ -2399,10 +2399,10 @@ public sealed partial class Island : ITouchTarget
                 break;
             case "tinted":
                 c.C.FillGeometry(shape, c.Brush(Col.Black));
-                using (var wash = c.Linear(new Vector2(box.X, 0), new Vector2(box.Right, 0),
-                    (0, Col.Mix(Col.Black, glow[0], 0.20f)), (0.5f, Col.Mix(Col.Black, glow[1], 0.13f)), (1, Col.Mix(Col.Black, glow[2], 0.20f))))
                 // dithered: so dark a wash across the whole island banded in steps
-                { c.Push(shape, 1); c.Fill(box, wash); c.Grain(box); c.Pop(); }
+                c.Push(shape, 1);
+                c.DitheredLinearX(box, (0, Col.Mix(Col.Black, glow[0], 0.20f)), (0.5f, Col.Mix(Col.Black, glow[1], 0.13f)), (1, Col.Mix(Col.Black, glow[2], 0.20f)));
+                c.Pop();
                 break;
             default:
                 c.C.FillGeometry(shape, c.Brush(Col.Black));
