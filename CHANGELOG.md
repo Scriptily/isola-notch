@@ -18,8 +18,9 @@ GitHub release notes.
   it costs almost nothing. Halo lights a thin line around the edge, Tinted
   washes the island in the glow's colors, Graphite makes it a raised dark
   grey, and Ink is plain black with no color at all. Tinted's wash is
-  dithered with a fine grain, so its dark gradient doesn't fall into bands. Browse them with the
-  arrows, each with a picture of the island in it, and click one to use it.
+  dithered with a fine grain, so its dark gradient doesn't fall into bands.
+  Browse them with the arrows, each with a picture of the island in it, and
+  click one to use it.
   The glow settings follow the theme and grey out for Ink. Sea glass turns
   solid over games and is greyed out while Windows' transparency effects or
   the energy saver keep blur off.
