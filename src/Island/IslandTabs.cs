@@ -20,7 +20,7 @@ public static class IslandTabs
         new("calendar", "Calendar", Isola.Render.Glyph.Calendar),
         new("system", "System", '\uE9D9'),
         new("controls", "Controls", Isola.Render.Glyph.ToggleOn),
-        new("notes", "Notes", Isola.Render.Glyph.Note),
+        new("notes", "Reminders", Isola.Render.Glyph.Note),   // notes and to-dos, with or without a time: named for what it does that a notepad doesn't
         new("shelf", "Shelf", Isola.Render.Glyph.Folder),
         new("downloads", "Downloads", Isola.Render.Glyph.Download),
         new("convert", "Convert", Isola.Render.Glyph.Convert),

@@ -260,7 +260,7 @@ public static class Launcher
         string head = sp > 0 ? s[..sp].ToLowerInvariant() : "", rest = sp > 0 ? s[(sp + 1)..].Trim() : "";
         if ((head is "note" or "todo" or "n") && rest.Length > 0 && isl.Svc?.Notes != null)
         {
-            var it = new LItem { Title = $"Add note: {rest}", Subtitle = "Saved to the island's Notes", Tag = "Note", Icon = "\uE70B", Score = 900, Answer = true };
+            var it = new LItem { Title = $"Add note: {rest}", Subtitle = "Saved to the island's Reminders", Tag = "Note", Icon = "\uE70B", Score = 900, Answer = true };
             it.Run = () => { isl.Svc.Notes.Add(rest); isl.Expand(isl.P.Dashboard.TabIndex("notes")); };
             it.Actions.Add(("Add note", Render.Glyph.Add, "Enter", it.Run));
             list.Add(it);
@@ -269,7 +269,7 @@ public static class Launcher
         if (head is "remind" or "reminder" && isl.Svc?.Notes != null && Reminders.Parse(s, isl.Clock.Wall) is { } rem)
         {
             string when = Reminders.When(rem.Due, rem.Repeat, isl.Clock.Wall, isl.Cfg.Use24Hour);
-            var it = new LItem { Title = $"Remind me: {rem.What}", Subtitle = when + " \u00b7 in Notes", Tag = "Reminder", Icon = "\uEA8F", Score = 960, Answer = true };
+            var it = new LItem { Title = $"Remind me: {rem.What}", Subtitle = when + " \u00b7 in Reminders", Tag = "Reminder", Icon = "\uEA8F", Score = 960, Answer = true };
             it.Run = () => { isl.Svc.Notes.AddReminder(rem); isl.Expand(isl.P.Dashboard.TabIndex("notes")); };
             it.Actions.Add(("Remind me", Render.Glyph.Bell, "Enter", it.Run));
             list.Add(it);
@@ -441,7 +441,7 @@ public static class Launcher
         new("Switch island style", "Pill ⇄ Notch", "\uE8AB", new[] { "style", "notch", "pill" }, i => () => { i.Cfg.Style = i.Cfg.Style == "pill" ? "notch" : "pill"; i.ApplyConfig(i.Cfg); i.SettingsChanged?.Invoke(); }),
         new("Clear clipboard history", "Windows clipboard history", "\uE894", new[] { "clear clipboard" }, i => () => i.Svc?.Clipboard?.Clear()),
         new("Open shelf", "Things you've kept", "\uE718", new[] { "shelf" }, i => () => i.Expand(i.P.Dashboard.TabIndex("shelf"))),
-        new("Open notes", "Notes and to-dos", "\uE70B", new[] { "notes", "todo" }, i => () => i.Expand(i.P.Dashboard.TabIndex("notes"))),
+        new("Open reminders", "Notes, to-dos and reminders", "\uE70B", new[] { "reminders", "notes", "todo" }, i => () => i.Expand(i.P.Dashboard.TabIndex("notes"))),
         new("Teleprompter", "Reads what you copied, scrolling under the camera", "\uE8D2", new[] { "teleprompter", "prompter", "script" }, i => () => i.P.Dashboard.StartPrompter(Win32.GetClipboardText())),
         new("Sound mixer", "Devices and app volumes", "\uE9E9", new[] { "mixer", "volume", "sound", "audio" }, i => () => i.Expand(i.P.Dashboard.TabIndex("sound"))),
         new("Display settings", "Windows Settings", "\uE7F4", new[] { "display", "screen", "resolution" }, i => () => Win32.ShellExecute("ms-settings:display")),

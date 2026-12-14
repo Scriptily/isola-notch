@@ -32,7 +32,20 @@ public sealed partial class DashboardPage : Page
     readonly Island isl;
     List<TabDef> tabs = new();
     int prevTab = -1; int dir = 1;
-    readonly TextBox noteBox = new() { Placeholder = "Add a note, or \u201cremind me to \u2026 at 5\u201d", MaxLength = 400 };
+    readonly TextBox noteBox = new() { Placeholder = "Add a to-do, or a reminder like \u201ccall Sam at 5\u201d", MaxLength = 400 };
+    // a time picked from the quick times, for what's typed (or about to be); kept as a note anyway (the chip's x);
+    // the quick times showing
+    DateTime? noteWhen; bool noteAsNote, noteTimes;
+    /// <summary>The reminder what's typed would add, or null for a plain note: a time picked from the quick times, or
+    /// one read from the words ("at 20", "in 10 min", "every day at 8") unless the chip was closed.</summary>
+    internal ReminderAsk NotePending()
+    {
+        string text = noteBox.Text.Trim();
+        var read = !noteAsNote && Reminders.Sounds(text) ? Reminders.Parse(text, isl.Clock.Wall) : null;
+        if (noteWhen is DateTime at) return new ReminderAsk(read?.What ?? (text.Length > 0 ? text : ""), at, "");
+        return read;
+    }
+    internal bool NoteTimesForTest => noteTimes;
     double noteBadAt = -10;
     internal string NoteTextForTest => noteBox.Text;
     internal bool NoteHintForTest => isl.Clock.Now - noteBadAt < 3;
@@ -52,14 +65,14 @@ public sealed partial class DashboardPage : Page
         noteBox.Submit = () =>
         {
             var notes = isl.Svc?.Notes; if (notes == null) return;
-            // "remind me ..." with a time is a reminder; without one, it says what's missing rather than guess
-            if (Reminders.Asks(noteBox.Text))
-            {
-                if (Reminders.Parse(noteBox.Text, isl.Clock.Wall) is { } r) notes.AddReminder(r);
-                else { noteBadAt = isl.Clock.Now; isl.Ux.Kick("notes:shake", 1); return; }
-            }
+            // a time in it makes it a reminder, said with "remind me" or not (the chip showed which time); "remind me"
+            // without a time says what's missing rather than guess; a picked time with nothing typed waits for words
+            var r = NotePending();
+            if (r is { What.Length: > 0 }) notes.AddReminder(r);
+            else if (noteWhen != null || !noteAsNote && Reminders.Asks(noteBox.Text)) { noteBadAt = isl.Clock.Now; isl.Ux.Kick("notes:shake", 1); return; }
             else notes.Add(noteBox.Text);
             noteBox.Set(""); isl.Ux.Kick("notes:added", 1); noteBadAt = -10;
+            noteWhen = null; noteAsNote = false; noteTimes = false;
         };
         noteBox.Escape = () => { noteFocused = false; isl.ReleaseKeyboard(); };
         timerBox.Submit = () => StartTyped();
@@ -1313,14 +1326,25 @@ public sealed partial class DashboardPage : Page
         c.Fill(field, Col.White.A((noteFocused ? 0.13f : 0.08f + 0.04f * fh) * t), 12);
         if (noteFocused) c.Stroke(field, Paint.Accent(isl).A(0.6f * t), 12, 1.2f);
         c.Icon(Glyph.Add, field.X + 18, field.CY, 13, Col.White.A(0.6f * t));
-        var tb = new Box(field.X + 34, field.Y, field.W - 44, field.H);
+        var tb = new Box(field.X + 34, field.Y, field.W - 34 - 40, field.H);
         noteBox.Draw(c, tb, 13, noteFocused, isl.Clock.Now, Paint.Accent(isl));
-        ux.Add("notes:field", field, () => { noteFocused = true; isl.TakeKeyboard(); noteBox.Touch(isl.Clock.Now); }, 12, CursorKind.IBeam);
+        void Focus() { noteFocused = true; isl.TakeKeyboard(); noteBox.Touch(isl.Clock.Now); }
+        ux.Add("notes:field", field, Focus, 12, CursorKind.IBeam);
+        // the clock at the field's end: quick times for a reminder, for when typing one out is more than wanted
+        if (noteBox.Text.Length == 0 && noteWhen == null) noteAsNote = false;   // emptied: the next one is read afresh
+        var pending = NotePending();
+        if (pending == null || noteTimes || isl.Clock.Now - noteBadAt < 3) ux.Forget("notes:chip");
+        float timesT = ux.Anim("notes:times", noteTimes ? 1 : 0, SpringSpec.Snappy);
+        ux.IconButton("notes:when", field.Right - 20, field.CY, 30, Glyph.Clock, () => { noteTimes = !noteTimes; isl.Host.RequestFrame(); },
+            noteTimes || noteWhen != null ? Paint.Accent(isl) : null, 13, tooltip: "Remind me at a time");
         int done = notes.Items.Count(n => n.Done);
         bool noTime = isl.Clock.Now - noteBadAt < 3;
-        if (noTime) c.Text("Add when: at 5, in 20 min, tomorrow, every day at 8am", new Box(p.X + 4, p.Y + 44, p.W - 100, 16), 11, Col.Hex(0xff6b5a).A(t), FontWeight.SemiBold);
+        var under = new Box(p.X, p.Y + 42, p.W, 22);
+        if (noTime) c.Text(noteWhen != null ? "Type what to be reminded of" : "Add when: at 5, in 20 min, tomorrow, every day at 8am", new Box(p.X + 4, p.Y + 44, p.W - 100, 16), 11, Col.Hex(0xff6b5a).A(t), FontWeight.SemiBold);
+        else if (timesT > 0.02f && noteTimes) NoteTimes(c, ux, under, timesT * t, Focus);
+        else if (pending != null) NoteChip(c, ux, under, pending, t);
         else c.Text(notes.Items.Count == 0 ? "" : $"{done}/{notes.Items.Count} done", new Box(p.X + 4, p.Y + 44, 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
-        if (done > 0) ux.Pill("notes:clear", new Box(p.Right - 92, p.Y + 42, 92, 22), "Clear done", notes.ClearDone, Col.White, '\0', false, 11);
+        if (done > 0 && !noteTimes) ux.Pill("notes:clear", new Box(p.Right - 92, p.Y + 42, 92, 22), "Clear done", notes.ClearDone, Col.White, '\0', false, 11);
         var list = new Box(p.X, p.Y + 70, p.W, p.H - 70);
         float sc = ux.Anim("scroll:notes", scroll.GetValueOrDefault("notes"), ScrollSpring, 0.05);
         var notesScroll = ux.Add("notes:scroll", list, null, 0, CursorKind.Arrow); notesScroll.ScrollPx = 40; notesScroll.Wheel = (d, h) => { scroll["notes"] = Math.Clamp(scroll.GetValueOrDefault("notes") - d / 120f * 40, 0, Math.Max(0, notes.Items.Count * 38 - list.H)); isl.Host.RequestFrame(); };
@@ -1375,6 +1399,57 @@ public sealed partial class DashboardPage : Page
             y += 38;
         }
         c.Unfade();
+    }
+
+    /// <summary>The quick times under the field: soon, in an hour, this evening, tomorrow morning. Picking one sets
+    /// the time and puts the cursor in the field for what to be reminded of.</summary>
+    void NoteTimes(Canvas c, Ux ux, Box row, float t, Action focus)
+    {
+        var now = isl.Clock.Wall;
+        var picks = new List<(string label, DateTime at)> { ("In 20 min", now.AddMinutes(20)), ("In 1 hour", now.AddHours(1)) };
+        // this evening while there's some of it left: 6 PM, or 9 PM once 6 is near
+        var evening = now.Date.AddHours(now.Hour < 17 ? 18 : 21);
+        if (evening - now > TimeSpan.FromMinutes(45)) picks.Add(("Today " + Reminders.When(evening, "", now, isl.Cfg.Use24Hour), evening));
+        var morning = now.Date.AddDays(1).AddHours(9);
+        picks.Add((Reminders.When(morning, "", now, isl.Cfg.Use24Hour), morning));
+        float x = row.X;
+        foreach (var (label, at) in picks)
+        {
+            float w = c.Measure(label, 11.5f, FontWeight.SemiBold).w + 26;
+            var when = at;
+            c.Push(null, t);
+            ux.Pill("notes:at:" + label, new Box(x, row.Y, w, row.H), label, () => { noteWhen = when; noteTimes = false; noteAsNote = false; noteBadAt = -10; focus(); }, Col.White, '\0', false, 11.5f);
+            c.Pop();
+            x += w + 6;
+        }
+    }
+
+    /// <summary>What Enter will add, said before it's added: "Reminder · Today 8:00 PM", with an x to keep it a plain
+    /// note (or drop the picked time).</summary>
+    void NoteChip(Canvas c, Ux ux, Box row, ReminderAsk r, float t)
+    {
+        var now = isl.Clock.Wall;
+        string when = Reminders.When(r.Due, r.Repeat, now, isl.Cfg.Use24Hour);
+        if (r.Repeat == "" && r.Due.Date == now.Date) when = "Today " + when;
+        string label = "Reminder \u00b7 " + when;
+        float lw = c.Measure(label, 11.5f, FontWeight.SemiBold).w;
+        var accent = Paint.Accent(isl);
+        // it comes in from 0.97 as it's read, and goes when what's typed stops sounding like one
+        float show = ux.AnimFrom("notes:chip", 0, 1, SpringSpec.Snappy);
+        var chip = new Box(row.X, row.Y, 26 + lw + 30, row.H);
+        var oldT = c.Transform;
+        c.Transform = System.Numerics.Matrix3x2.CreateScale(0.97f + 0.03f * show, 0.97f + 0.03f * show, new System.Numerics.Vector2(chip.X, chip.CY)) * oldT;
+        c.Push(null, Math.Clamp(show, 0, 1));
+        c.Fill(chip, accent.A(0.18f * t), row.H / 2);
+        c.Icon(Glyph.Bell, chip.X + 14, chip.CY, 11, accent.A(t));
+        c.Text(label, new Box(chip.X + 26, chip.Y, lw + 2, chip.H), 11.5f, Col.White.A(0.92f * t), FontWeight.SemiBold);
+        ux.IconButton("notes:chip:off", chip.Right - 13, chip.CY, 20, Glyph.Close, () =>
+        {
+            if (noteWhen != null) noteWhen = null; else noteAsNote = true;
+            isl.Host.RequestFrame();
+        }, null, 9, tooltip: noteWhen != null ? "Drop the time" : "Keep it a plain to-do");
+        c.Pop();
+        c.Transform = oldT;
     }
 
     // ==== Shelf: your own storage =========================================

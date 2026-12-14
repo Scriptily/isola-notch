@@ -858,4 +858,92 @@ public static partial class Scenarios
         True(held.greenBeside > 8, $"and a plug beside it ({held.greenBeside} green pixels)");
         True(charging.greenFill > 30 && charging.greenBeside > 8, $"charging: green, with the bolt ({charging})");
     }
+    [Scenario("Reminders (the Notes tab, renamed): a time in what's typed makes it a reminder without \"remind me\", shown on a chip before Enter (\"at 20\" reads 8 PM today) with an x to keep it a plain to-do; a day alone or a bare number stays a note; the bell gives quick times that wait for words")]
+    public static void RemindersReadTimes()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-remind2-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var (isl, _, clock) = NewIsland();
+            var notes = new NotesStore(Path.Combine(dir, "notes.json"));
+            isl.Svc.Notes = notes;
+            using var off = new Offscreen(1000, 520);
+            string shots = Environment.GetEnvironmentVariable("ISOLA_SHOTS");
+            void Step(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            Eq("Reminders", IslandTabs.All.First(tb => tb.Id == "notes").Label, "the tab says what it's for");
+            isl.Expand(isl.P.Dashboard.TabIndex("notes")); Step(0.5);
+            var dash = isl.P.Dashboard;
+            isl.Ux.Find("notes:field").Click();
+            void Write(string s) { foreach (char ch in s) dash.OnChar(isl, ch); Step(0.3); }
+            void Enter() { dash.OnKey(isl, 0x0D, false, false); Step(0.3); }
+            void Clear() { while (dash.NoteTextForTest.Length > 0) dash.OnKey(isl, 0x08, false, false); Step(0.3); }
+            var today = clock.Wall.Date;
+
+            Write("stretch at 20");
+            True(isl.Ux.Find("notes:chip:off") != null, "a time in it: the chip says it'll be a reminder");
+            Eq(today.AddHours(20), dash.NotePending()?.Due, "at 20: 8 PM today");
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "reminders-chip.png"));
+            Enter();
+            var st = notes.Items.First();
+            Eq("stretch", st.Text, "added without its time in the words");
+            Eq(today.AddHours(20), st.Due, "due at 8 PM");
+
+            foreach (var plain in new[] { "Monday meeting notes", "buy 2 eggs" })
+            {
+                Write(plain);
+                True(isl.Ux.Find("notes:chip:off") == null, $"'{plain}': no chip");
+                Enter();
+                Eq(null, notes.Items.First().Due, $"'{plain}' is a plain to-do");
+            }
+
+            Write("call Sam at 5");
+            Eq(today.AddHours(17), dash.NotePending()?.Due, "at 5 in the afternoon: 5 PM");
+            isl.Ux.Find("notes:chip:off").Click(); Step(0.3);
+            Eq(null, dash.NotePending(), "the x keeps it a plain to-do");
+            Enter();
+            Eq("call Sam at 5", notes.Items.First().Text, "added as typed");
+            Eq(null, notes.Items.First().Due, "with no time");
+            Write("call Sam at 5");
+            True(dash.NotePending() != null, "the next one is read afresh");
+            isl.Ux.Find("notes:chip:off").Click(); Step(0.3);
+            Clear();
+            Write("stretch in 10 min");
+            True(dash.NotePending() != null, "and so is one typed after erasing a closed one");
+            Clear();
+
+            // the bell: quick times; one picked waits for what to be reminded of
+            isl.Ux.Find("notes:when").Click(); Step(0.3);
+            True(dash.NoteTimesForTest, "the bell shows the quick times");
+            var times = isl.Ux.LiveForTest.Where(z => z.Id.StartsWith("notes:at:")).Select(z => z.Id[9..]).ToList();
+            True(times.Count is >= 3 and <= 4, $"a few of them: {string.Join(", ", times)}");
+            Eq("In 20 min", times[0], "soonest first");
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "reminders-times.png"));
+            isl.Ux.Find("notes:at:In 1 hour").Click(); Step(0.3);
+            False(dash.NoteTimesForTest, "picked: the times close");
+            Enter();
+            True(dash.NoteHintForTest, "nothing typed: it asks for words instead of adding an empty reminder");
+            int before = notes.Items.Count;
+            Eq(before, notes.Items.Count, "and adds nothing");
+            Write("water the plants");
+            Enter();
+            Eq("water the plants", notes.Items.First().Text, "the words typed after picking");
+            Near((notes.Items.First().Due.Value - clock.Wall).TotalMinutes, 60, 1, "due in an hour");
+
+            // a picked time wins over one in the words, which come off
+            isl.Ux.Find("notes:when").Click(); Step(0.3);
+            isl.Ux.Find("notes:at:In 20 min").Click(); Step(0.3);
+            Write("call Sam at 5");
+            Near((dash.NotePending().Due - clock.Wall).TotalMinutes, 20, 1, "the picked time");
+            Enter();
+            Eq("call Sam", notes.Items.First().Text, "and the words without their time");
+
+            // "remind me" still works, and without a time still says what's missing
+            Write("remind me to call Sam");
+            Enter();
+            True(dash.NoteHintForTest, "remind me without a time: the hint");
+            Eq("remind me to call Sam", dash.NoteTextForTest, "the text stays to add the time to");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
 }

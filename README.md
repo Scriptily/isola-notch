@@ -90,7 +90,7 @@ Sea glass turns solid over games.
 
 ### Tabs
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tour-dark.webp"><img src="assets/readme/tour-light.webp" alt="Moving through the Notes, Timer, Clipboard and Shelf tabs while a timer runs"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tour-dark.webp"><img src="assets/readme/tour-light.webp" alt="Moving through the Reminders, Timer, Clipboard and Shelf tabs while a timer runs"></picture></p>
 
 Click the island and scroll sideways through its tabs:
 
@@ -105,7 +105,8 @@ Click the island and scroll sideways through its tabs:
 * **System**: processor, graphics, memory and disks, the busiest apps, and a
   line when something needs a look
 * **Controls**: Wi-Fi, Bluetooth, Focus, the power mode, brightness and volume
-* **Notes** and to-dos, with reminders: "remind me to call Sam at 5"
+* **Reminders**: to-dos, and a reminder for any with a time in it ("call Sam
+  at 5"), or one picked from the quick times
 * **Shelf**: drop files, text or links on it, and drag them out again later
 * **Downloads**: a video or its sound from a link
 * **Convert**: drop files to turn them into another format, make them
@@ -125,7 +126,7 @@ up.
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/media-dark.png"><img src="assets/readme/media-light.png" alt="Now Playing with a video playing in the browser" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/calendar-dark.png"><img src="assets/readme/calendar-light.png" alt="The Calendar tab: the next meeting with a Join button, then the rest of the week" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/system-dark.png"><img src="assets/readme/system-light.png" alt="The System tab: processor, graphics, memory and disk tiles over the busiest apps" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/controls-dark.png"><img src="assets/readme/controls-light.png" alt="The Controls tab: Wi-Fi, Bluetooth, Focus and power mode switches over brightness and volume sliders" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/home-dark.png"><img src="assets/readme/home-light.png" alt="Home Assistant tiles" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/weather-dark.png"><img src="assets/readme/weather-light.png" alt="Weather" width="420"></picture> |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/notes-dark.png"><img src="assets/readme/notes-light.png" alt="Notes and to-dos" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/timer-dark.png"><img src="assets/readme/timer-light.png" alt="A timer counting down" width="420"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/notes-dark.png"><img src="assets/readme/notes-light.png" alt="Reminders and to-dos" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/timer-dark.png"><img src="assets/readme/timer-light.png" alt="A timer counting down" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/shelf-dark.png"><img src="assets/readme/shelf-light.png" alt="The Shelf: a picture, a video, a song, a link and a note as tiles, each with its type and size" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/convert-dark.png"><img src="assets/readme/convert-light.png" alt="The Convert tab: two videos ready, with Compress picked and WebM, GIF, MP3, M4A, WAV and ZIP to choose from" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/clipboard-dark.png"><img src="assets/readme/clipboard-light.png" alt="Clipboard history" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/devices-dark.png"><img src="assets/readme/devices-light.png" alt="Devices: AirPods battery per bud and case, and what's paired" width="420"></picture> |
 

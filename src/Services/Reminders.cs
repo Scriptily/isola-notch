@@ -29,6 +29,17 @@ public static class Reminders
     public static bool Asks(string text) => Prefix.IsMatch(text ?? "");
 
     /// <summary>
+    /// Does this sound like a reminder without being asked: a time in it ("call Sam at 5", "stretch in 20 min",
+    /// "standup every weekday at 9:30")? A day alone doesn't count ("Monday's meeting notes" stays a note), and a bare
+    /// number isn't a time ("buy 2 eggs"). The Reminders tab shows what it read before it's added, to be undone with a click.
+    /// </summary>
+    public static bool Sounds(string text)
+    {
+        text ??= "";
+        return Asks(text) || Time.IsMatch(text) || Repeat.IsMatch(text) || In.Match(text) is { Success: true } m && CountdownTimer.Parse(m.Groups[1].Value) is double;
+    }
+
+    /// <summary>
     /// Reads a reminder. Null if there's no time in it or nothing left to be reminded of. Without "remind" in front
     /// it still reads one (the launcher's "remind" command passes what follows).
     /// </summary>

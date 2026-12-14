@@ -1613,7 +1613,7 @@ public sealed unsafe partial class SettingsWindow
                 + (state.Length > 0 ? " " + state + "." : ""));
         }
         L.Header("Tools");
-        Toggle(L, "notes", "Notes and to-dos", null, work.Notes, v => work.Notes = v);
+        Toggle(L, "notes", "Reminders", "To-dos, and a reminder when one has a time: \"call Sam at 5\"", work.Notes, v => work.Notes = v);
         Toggle(L, "shelf", "File shelf", "Drop files on the island to park them", work.Shelf, v => work.Shelf = v);
         Toggle(L, "clip", "Clipboard history", "Kept in memory only, never written to disk", work.Clipboard, v => work.Clipboard = v);
         Toggle(L, "timer", "Timer", "A countdown of any length; also \"timer 10m\" in search. Its sound is under Sounds", work.Timer, v => work.Timer = v);

@@ -73,9 +73,13 @@ GitHub release notes.
   the usual Downloaded notice with Open. Canceled downloads leave quietly, and a
   paused one steps out until it picks up again. Settings -> Live Activities ->
   Browser downloads.
-- Reminders in Notes. Type "remind me to call Sam at 5", "stretch in 20 min"
-  after "remind me", "pay rent on friday" or "standup every weekday at 9:30",
-  in Notes or the launcher. The island calls each one on time with In 10 min
+- Reminders, in the tab that was called Notes. A to-do with a time in it
+  ("call Sam at 5", "stretch in 20 min", "standup every weekday at 9:30")
+  becomes a reminder; "remind me" in front isn't needed. Before you press
+  Enter, a chip under the box shows the time it read, and its x keeps the line
+  a plain to-do. The clock at the end of the box offers quick times: in 20
+  minutes, in an hour, this evening or tomorrow morning. "remind me ..." also
+  works in the launcher. The island calls each reminder on time with In 10 min
   and Done, and a repeating one moves to its next time. One that comes due
   while the PC sleeps or Isola is closed is called as soon as it can be.
 - Focus sessions and a stopwatch in the Timer tab, beside the timer. A focus
@@ -122,9 +126,10 @@ GitHub release notes.
   users and other computers can't reach it.
 - The time, date and battery along the top of the open island and the song's
   hover card, like a phone's status bar. Hovering the time shows your time
-  zone, and hovering the battery shows how long it has left. A computer
-  without a battery shows only the time. Settings -> Appearance -> "Time and
-  battery at the top" turns it off.
+  zone, and hovering the battery shows how long it has left. On the charger
+  the battery turns green, with a bolt while it charges and a plug while it's
+  full or held at a charge limit. A computer without a battery shows only the
+  time. Settings -> Appearance -> "Time and battery at the top" turns it off.
 - You choose what sits either side of the resting island's eyes or clock:
   the date, the time, the battery, the weather, or how busy the processor,
   memory, graphics card or network is. On Auto, the clock keeps the date and
@@ -163,9 +168,10 @@ GitHub release notes.
 - The open island's tabs sit together in their own track, with room between
   it and the search, bell and settings buttons on either side, so the buttons
   no longer read as more tabs. When more tabs are on than fit, they scroll
-  inside the track, with an arrow at each end that has more beyond it. A tab
-  scrolled out of view no longer takes clicks meant for the bell or the
-  buttons beside it.
+  inside the track, with an arrow at each end that has more beyond it; an end
+  with nothing beyond it has no arrow and no empty space, so the track fits
+  the first or last tab. A tab scrolled out of view no longer takes clicks
+  meant for the bell or the buttons beside it.
 - Motion details: the timer's digits roll as they change, a cleared note or
   search dissolves word by word, the weather sharpens out of its loading
   placeholder, a finished download's check comes into focus out of a blur,
@@ -196,8 +202,8 @@ GitHub release notes.
   travel moves one tab while you swipe, the selection leans toward the next
   tab on the way, and a quick flick can't race through them all or keep going
   after you stop. A swipe that drifts off the tabs onto what's under them
-  stays with the tabs. Each click of a mouse wheel still moves one tab, and scrolling stops
-  at the first and last tab instead of wrapping around.
+  stays with the tabs. Each click of a mouse wheel still moves one tab, and
+  scrolling stops at the first and last tab instead of wrapping around.
 - After the island tucked itself away for inactivity, a new pill (a timer,
   a download, a call, a meeting about to start) stayed out of sight; only
   media brought it back. Anything new in the pill now brings the island back,
@@ -216,6 +222,8 @@ GitHub release notes.
   brightness until the light reported back.
 - The Fahrenheit setting works with Home Assistant weather. Isola showed the weather in whatever unit Home Assistant sent, so the setting only changed Open-Meteo. Every source is now shown in °F, mph and inches (or °C, km/h and mm), and changing the setting updates the Weather tab at once rather than at the next refresh.
 - Turning Weather off left its last temperature on the island's clock.
+- On a 12-hour clock, the hover card's big clock now says AM or PM beside the
+  time. It showed a bare "3:00".
 - Converting a GIF to WebM always failed, and so did converting one to MP4
   when its width or height was an odd number. A GIF's frames carry a
   transparency layer the WebM encoder won't take, and MP4's needs even sides;
