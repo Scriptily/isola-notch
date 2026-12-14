@@ -8,16 +8,14 @@ using FontWeight = Vortice.DirectWrite.FontWeight;
 namespace Isola.Island;
 
 /// <summary>
-/// The Shelf tab's downloading: a link bar on top (paste, choose video or
-/// audio, press Enter), the job in progress under it, a Downloads panel with
-/// every job and its history, and Convert on any video or audio kept on the
-/// shelf.
+/// The Downloads tab: a link bar on top (paste, choose video or audio, press Enter) and every download under it,
+/// running ones first, with what each did. Conversions have their own list on the Convert tab.
 /// </summary>
 public sealed partial class DashboardPage
 {
     readonly TextBox linkBox = new() { Placeholder = "Paste a link to download a video or its audio", MaxLength = 2000 };
-    bool linkFocused, linkAudio, dlPanel;
-    ShelfItem convertFor;
+    bool linkFocused, linkAudio;
+    internal string LinkTextForTest => linkBox.Text;
     double linkBadAt = -10; string linkBad = "";
 
     static readonly Color4 Green = Col.Hex(0x34c759), Orange = Col.Hex(0xff9f0a), Blue = Col.Hex(0x0a84ff);
@@ -36,8 +34,12 @@ public sealed partial class DashboardPage
         Ui.After((link.Length / step + 2) * 0.05 + 0.6, StartLink);
     }
 
-    /// <summary>The next time the Shelf tab draws, it shows the Downloads panel.</summary>
-    public void OpenDownloads() { dlPanel = true; convertFor = null; }
+    /// <summary>A link dropped on the Downloads tab goes into its bar, ready for Enter (Video or Audio first).</summary>
+    public void LinkDropped(string url)
+    {
+        linkBox.Set(url.Trim(), true); linkFocused = true; noteFocused = false; timerFocused = false;
+        isl.TakeKeyboard(); linkBox.Touch(isl.Clock.Now); isl.Host.RequestFrame();
+    }
 
     void InitDownloads()
     {
@@ -56,24 +58,6 @@ public sealed partial class DashboardPage
     }
 
     void Bad(string why) { linkBadAt = isl.Clock.Now; linkBad = why; isl.Ux.Kick("link:shake", 14); isl.Host.RequestFrame(); }
-
-    /// <summary>
-    /// The job worth showing under the link bar: one running, or one that just ended. One that ended stays while the
-    /// island stays open (it went after eight seconds, under your eyes, with the file saved to Downloads and nothing
-    /// on the shelf pointing to it); closed and opened again, it's in the Downloads list.
-    /// </summary>
-    DownloadJob RowJob(Downloads dl)
-    {
-        var cur = dl.Current;
-        if (cur != null) { heldJob = cur.Id; heldOpen = isl.OpenedAt; return cur; }
-        var last = dl.Jobs.FirstOrDefault();
-        if (last == null || last.Active) return null;
-        bool fresh = last.Finished is DateTime f && (DateTime.Now - f).TotalSeconds < 8;
-        bool held = last.Id == heldJob && heldOpen.Equals(isl.OpenedAt) && isl.Mode == Mode.Expanded;
-        if (fresh && isl.Mode == Mode.Expanded && !held) { heldJob = last.Id; heldOpen = isl.OpenedAt; held = true; }
-        return fresh || held ? last : null;
-    }
-    string heldJob; double heldOpen = double.NaN;
 
     void LinkBar(Canvas c, Ux ux, Box b, float t)
     {
@@ -114,7 +98,7 @@ public sealed partial class DashboardPage
     }
 
     /// <summary>A job as a row: its ring or result, its name, what it's doing, and the one thing to do with it.</summary>
-    void JobRow(Canvas c, Ux ux, DownloadJob j, Box row, float t, bool panel)
+    void JobRow(Canvas c, Ux ux, DownloadJob j, Box row, float t)
     {
         string id = "job:" + j.Id;
         float h = ux.HoverT(id);
@@ -124,7 +108,7 @@ public sealed partial class DashboardPage
         var rz = ux.Add(id, row, () => { }, 12, CursorKind.Arrow);
         // when it finished, in full, on hover (the row says how long ago)
         if (!j.Active && j.Finished is DateTime fin)
-            rz.Tooltip = On(j.State == "done" ? "Downloaded" : j.State == "failed" ? "Failed" : "Canceled", fin, DateTime.Now, isl.Cfg.Use24Hour);
+            rz.Tooltip = On(j.State == "done" ? (j.IsConversion ? Finished(j.Format) : "Downloaded") : j.State == "failed" ? "Failed" : "Canceled", fin, DateTime.Now, isl.Cfg.Use24Hour);
         c.Fill(row, Col.White.A((0.06f + 0.03f * h) * t), 12);
         float cx = row.X + 22, cy = row.CY;
         char kindGlyph = j.Kind == "audio" ? Glyph.Music : j.Kind == "convert" ? Glyph.Convert : Glyph.Video;
@@ -166,7 +150,7 @@ public sealed partial class DashboardPage
             ux.Pill(id + ":retry", new Box(right - 84, cy - 13, 84, 26), "Try again", () => { try { isl.Svc.Downloads.Retry(j); } catch (Exception ex) { Log.W("downloads", ex.Message); } }, Col.White, '\0', false, 11.5f);
             right -= 90;
         }
-        if (panel && !j.Active && (h > 0.3f || ux.TouchMode)) { ux.IconButton(id + ":x", right - 11, cy, 22, Glyph.Delete, () => isl.Svc.Downloads.Remove(j), null, 10); right -= 26; }
+        if (!j.Active && (h > 0.3f || ux.TouchMode)) { ux.IconButton(id + ":x", right - 11, cy, 22, Glyph.Delete, () => isl.Svc.Downloads.Remove(j), null, 10); right -= 26; }
         var text = new Box(row.X + 42, row.Y, right - row.X - 46, row.H);
         c.Text(j.Label, new Box(text.X, row.Y + 5, text.W, 18), 12.5f, Col.White.A(0.92f * t), FontWeight.SemiBold);
         string desc = Describe(j) + (!j.Active && j.Finished is DateTime ago ? " · " + Ago(ago, DateTime.Now) : "");
@@ -188,7 +172,8 @@ public sealed partial class DashboardPage
         {
             string where = j.ToShelf ? "on the shelf" : Path.GetDirectoryName(j.Output) is { } d && string.Equals(d, KnownFolders.Downloads, StringComparison.OrdinalIgnoreCase) ? "in Downloads" : "in " + Path.GetFileName(Path.GetDirectoryName(j.Output));
             long size = File.Exists(j.Output) ? new FileInfo(j.Output).Length : 0;
-            return $"{Path.GetExtension(j.Output).TrimStart('.').ToUpperInvariant()} · {Size(size)} · {where}";
+            string saved = Downloads.Saved(j);
+            return $"{Path.GetExtension(j.Output).TrimStart('.').ToUpperInvariant()} · {Size(size)}{(saved != null ? " · " + saved : "")} · {where}";
         }
         if (j.State != "running" || j.Progress <= 0.001) return j.Stage;   // before there's anything to count, just what it's doing
         var parts = new List<string> { j.Stage, $"{j.Progress * 100:0}%" };
@@ -199,52 +184,43 @@ public sealed partial class DashboardPage
 
     internal static string Size(long b) => b >= 1_000_000_000 ? $"{b / 1e9:0.0} GB" : b >= 1_000_000 ? $"{b / 1e6:0.0} MB" : $"{Math.Max(1, b / 1000)} KB";
 
-    void DownloadsPanel(Canvas c, Ux ux, Box p, float t)
+    static string Finished(string format) => format switch { "small" => "Compressed", "zip" => "Zipped", _ => "Converted" };
+
+    /// <summary>The Downloads tab: the link bar, then the downloads (not conversions: they're on the Convert tab).</summary>
+    void DownloadsTab(Canvas c, Ux ux, Box p, float t)
     {
-        var dl = isl.Svc.Downloads;
-        c.Text("Downloads", new Box(p.X + 4, p.Y - 2, 200, 18), 13, Col.White.A(0.9f * t), FontWeight.SemiBold);
-        ux.Pill("dl:back", new Box(p.Right - 92, p.Y - 4, 92, 22), "Shelf", () => { dlPanel = false; isl.Host.RequestFrame(); }, Col.White, '\0', false, 11);
-        if (dl.Jobs.Any(j => !j.Active)) ux.Pill("dl:clear", new Box(p.Right - 92 - 108, p.Y - 4, 100, 22), "Clear history", dl.ClearHistory, Col.White, '\0', false, 11);
-        var list = new Box(p.X, p.Y + 26, p.W, p.H - 26);
-        if (dl.Jobs.Count == 0)
+        var dl = isl.Svc?.Downloads;
+        if (dl == null) return;
+        LinkBar(c, ux, new Box(p.X, p.Y, p.W, 36), t);
+        var jobs = dl.Jobs.Where(j => !j.IsConversion).ToList();
+        var rest = new Box(p.X, p.Y + 50, p.W, p.H - 50);
+        if (jobs.Count == 0)
         {
-            c.Text("Nothing downloaded yet. Paste a link above, or type \"download\" and a link in search.", list.Inset(10, 30), 12, Col.White.A(0.45f * t), FontWeight.Normal, HAlign.Center, VAlign.Top, true);
+            Empty(c, rest.Offset(0, -6), Glyph.Download, "Nothing downloaded yet", "Paste a link from YouTube or most other video sites, choose Video or Audio, and press Enter.", t);
             return;
         }
+        int running = jobs.Count(j => j.Active);
+        c.Text(running > 0 ? $"{running} downloading" : jobs.Count == 1 ? "1 download" : $"{jobs.Count} downloads", new Box(rest.X + 2, rest.Y - 2, 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
+        if (jobs.Any(j => !j.Active)) ux.Pill("dl:clear", new Box(rest.Right - 70, rest.Y - 4, 70, 22), "Clear", () => { dl.ClearHistory(kind: "download"); scroll["dl"] = 0; }, Col.White, '\0', false, 11);
+        JobList(c, ux, new Box(rest.X, rest.Y + 24, rest.W, rest.H - 24), jobs, "dl", t);
+    }
+
+    /// <summary>Jobs as rows, scrolling when there are more than fit.</summary>
+    void JobList(Canvas c, Ux ux, Box list, List<DownloadJob> jobs, string key, float t)
+    {
         const float rh = 50;
-        float sc = ux.Anim("scroll:dl", scroll.GetValueOrDefault("dl"), ScrollSpring, 0.05);
-        ux.Add("dl:scroll", list, null, 0, CursorKind.Arrow).Wheel = (d, h) => { scroll["dl"] = Math.Clamp(scroll.GetValueOrDefault("dl") - d / 120f * 50, 0, Math.Max(0, dl.Jobs.Count * rh - list.H)); isl.Host.RequestFrame(); };
-        Bar(c, ux, "dl", list, sc, dl.Jobs.Count * rh, t);
-        if (Paint.Scrolls(dl.Jobs.Count * rh, list.H)) list = new Box(list.X, list.Y, list.W - Paint.ScrollLane, list.H);
-        c.FadeScroll(list, sc, dl.Jobs.Count * rh - list.H);
-        for (int i = 0; i < dl.Jobs.Count; i++)
+        float content = jobs.Count * rh - 6;
+        float sc = ux.Anim("scroll:" + key, scroll.GetValueOrDefault(key), ScrollSpring, 0.05);
+        ux.Add(key + ":scroll", list, null, 0, CursorKind.Arrow).Wheel = (d, h) => { scroll[key] = Math.Clamp(scroll.GetValueOrDefault(key) - d / 120f * 50, 0, Math.Max(0, content - list.H)); isl.Host.RequestFrame(); };
+        Bar(c, ux, key, list, sc, content, t);
+        if (Paint.Scrolls(content, list.H)) list = new Box(list.X, list.Y, list.W - Paint.ScrollLane, list.H);
+        c.FadeScroll(list, sc, content - list.H);
+        for (int i = 0; i < jobs.Count; i++)
         {
             var row = new Box(list.X, list.Y + i * rh - sc, list.W, rh - 6);
             if (row.Bottom < list.Y || row.Y > list.Bottom) continue;
-            JobRow(c, ux, dl.Jobs[i], row, t, true);
+            JobRow(c, ux, jobs[i], row, t);
         }
         c.Unfade();
-    }
-
-    /// <summary>Converting a file on the shelf: the formats it can become, in place of the shelf's header.</summary>
-    void ConvertBar(Canvas c, Ux ux, Box b, float t)
-    {
-        var item = convertFor;
-        c.Text("Convert to", new Box(b.X + 4, b.Y - 2, 80, 18), 11, Col.White.A(0.55f * t), FontWeight.SemiBold);
-        float x = b.X + 76;
-        foreach (var f in Downloads.FormatsFor(item.Path))
-        {
-            string label = f == "small" ? "Smaller" : Downloads.FormatName(f);
-            float w = c.Measure(label, 11).w + 22;
-            if (x + w > b.Right - 80) break;
-            string fmt = f;
-            ux.Pill("conv:" + f, new Box(x, b.Y - 4, w, 22), label, () =>
-            {
-                try { isl.Svc.Downloads.Convert(item.Path, fmt); } catch (Exception ex) { Log.W("downloads", ex.Message); }
-                convertFor = null; isl.Host.RequestFrame();
-            }, Col.White, '\0', false, 11);
-            x += w + 6;
-        }
-        ux.Pill("conv:cancel", new Box(b.Right - 70, b.Y - 4, 70, 22), "Cancel", () => { convertFor = null; isl.Host.RequestFrame(); }, Col.White, '\0', false, 11);
     }
 }

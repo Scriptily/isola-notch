@@ -48,4 +48,46 @@ public static unsafe partial class FolderPicker
         catch { return null; }
         finally { Release(result); Release(start); Release(dlg); }
     }
+
+    /// <summary>Files chosen in Windows' own open dialog (several at once), or an empty list if canceled.</summary>
+    public static List<string> PickFiles(nint owner, string title, string startIn = null)
+    {
+        const uint FOS_ALLOWMULTISELECT = 0x200, FOS_FILEMUSTEXIST = 0x1000;
+        var picked = new List<string>();
+        nint dlg = 0, start = 0, results = 0;
+        try
+        {
+            if (CoCreateInstance(CLSID_FileOpenDialog, 0, 1, IID_IFileOpenDialog, out dlg) < 0) return picked;
+            var v = V(dlg);
+            uint opts = 0;
+            ((delegate* unmanaged[Stdcall]<nint, uint*, int>)v[10])(dlg, &opts);
+            ((delegate* unmanaged[Stdcall]<nint, uint, int>)v[9])(dlg, opts | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+            fixed (char* t = title) ((delegate* unmanaged[Stdcall]<nint, char*, int>)v[17])(dlg, t);
+            if (!string.IsNullOrEmpty(startIn) && Directory.Exists(startIn) && SHCreateItemFromParsingName(startIn, 0, IID_IShellItem, out start) >= 0)
+                ((delegate* unmanaged[Stdcall]<nint, nint, int>)v[12])(dlg, start);
+            if (((delegate* unmanaged[Stdcall]<nint, nint, int>)v[3])(dlg, owner) < 0) return picked;   // Show: canceled, or failed
+            if (((delegate* unmanaged[Stdcall]<nint, nint*, int>)v[27])(dlg, &results) < 0 || results == 0) return picked;   // IFileOpenDialog.GetResults
+            var a = V(results);
+            uint n = 0;
+            ((delegate* unmanaged[Stdcall]<nint, uint*, int>)a[7])(results, &n);   // IShellItemArray.GetCount
+            for (uint i = 0; i < n; i++)
+            {
+                nint item = 0;
+                if (((delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)a[8])(results, i, &item) < 0 || item == 0) continue;   // GetItemAt
+                try
+                {
+                    char* path = null;
+                    if (((delegate* unmanaged[Stdcall]<nint, uint, char**, int>)V(item)[5])(item, SIGDN_FILESYSPATH, &path) >= 0 && path != null)
+                    {
+                        picked.Add(new string(path));
+                        Marshal.FreeCoTaskMem((nint)path);
+                    }
+                }
+                finally { Release(item); }
+            }
+            return picked;
+        }
+        catch { return picked; }
+        finally { Release(results); Release(start); Release(dlg); }
+    }
 }

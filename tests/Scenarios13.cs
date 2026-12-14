@@ -197,68 +197,6 @@ public static partial class Scenarios
         if (!ok()) throw new Exception("timed out waiting: " + what);
     }
 
-    [Scenario("a finished download's row stays on the shelf while the island stays open (it vanished after eight seconds); closed and opened again, it's gone (it's in the Downloads list)")]
-    public static void FinishedRowHeldWhileOpen()
-    {
-        var (isl, host, clock) = NewIsland(new Config { Downloads = true, Shelf = true });
-        var (dl, started, home, cfg) = JobsWorld(clock);
-        try
-        {
-            isl.Svc.Downloads = dl; isl.Svc.Shelf = new ShelfStore(Path.Combine(home, "shelf.json"));
-            using var off = new Offscreen(1000, 700);
-            void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
-            bool Shown(DownloadJob j) => isl.Ux.Find("job:" + j.Id) != null;
-            DownloadJob Begin(string id)
-            {
-                var j = dl.Download("https://www.youtube.com/watch?v=" + id, audio: false);
-                Until(() => started.Count > 0 && started[^1].Args[^1].EndsWith(id), "started");
-                return j;
-            }
-            DownloadJob Finish(string id) => End(Begin(id), id);
-            DownloadJob End(DownloadJob j, string id)
-            {
-                Directory.CreateDirectory(cfg.DownloadFolder);
-                string file = Path.Combine(cfg.DownloadFolder, id + ".mp4"); File.WriteAllText(file, "video");
-                started[^1].Say("ISOLA|file|" + file); started[^1].End(0);
-                Until(() => j.State == "done", "done");
-                return j;
-            }
-            isl.Expand(isl.P.Dashboard.TabIndex("shelf")); Step(0.6);
-            var a = Finish("aaaaaaaaaaa"); Step(0.3);
-            True(Shown(a), "just finished: its row is there");
-            a.Finished = DateTime.Now.AddSeconds(-30); Step(0.3);
-            True(Shown(a), "long after, the island still open: still there");
-            isl.SetMode(Isola.Island.Mode.Rest, "test"); Step(0.6);
-            isl.Expand(isl.P.Dashboard.TabIndex("shelf")); Step(0.6);
-            False(Shown(a), "closed and opened again: gone (it's in the Downloads list)");
-
-            // what happened: watched on the shelf as it ran, the island closed as it finished and opened again a
-            // moment later: held for that opening
-            isl.SetMode(Isola.Island.Mode.Rest, "test"); Step(0.3);
-            var b = Begin("bbbbbbbbbbb");
-            isl.Expand(isl.P.Dashboard.TabIndex("shelf")); Step(0.6);
-            True(Shown(b), "running: there");
-            isl.SetMode(Isola.Island.Mode.Rest, "test"); Step(0.3);
-            End(b, "bbbbbbbbbbb");
-            isl.Expand(isl.P.Dashboard.TabIndex("shelf")); Step(0.6);
-            True(Shown(b), "opened just after it finished: there");
-            b.Finished = DateTime.Now.AddSeconds(-30); Step(0.3);
-            True(Shown(b), "and it stays while the island is open");
-
-            // the shelf empty: the Downloads list is still one click away
-            True(isl.Svc.Shelf.Items.Count == 0, "nothing kept");
-            isl.SetMode(Isola.Island.Mode.Rest, "test"); Step(0.3);
-            isl.Expand(isl.P.Dashboard.TabIndex("shelf")); Step(0.6);
-            var open = isl.Ux.Find("shelf:downloads");
-            True(open != null, "an empty shelf still has its Downloads button");
-            if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "shelf-empty-downloads.png"));
-            isl.MouseMove(open.Box.CX, open.Box.CY); isl.MouseDown(open.Box.CX, open.Box.CY); isl.MouseUp(open.Box.CX, open.Box.CY); Step(0.6);
-            True(isl.Ux.Find("dl:back") != null, "it opens the Downloads list");
-            True(Shown(a) && Shown(b), "with both downloads in it");
-        }
-        finally { try { Directory.Delete(home, true); } catch { } }
-    }
-
     [Scenario("a failed download's row lights up and shows its remove button wherever the pointer is on it, not only over its Try again button")]
     public static void FailedDownloadRowHovers()
     {
@@ -456,7 +394,7 @@ public static partial class Scenarios
         finally { try { Directory.Delete(home, true); } catch { } }
     }
 
-    [Scenario("only real web links are downloaded: no file:, no options, no spaces; conversions only of media files, to formats that make sense")]
+    [Scenario("only real web links are downloaded: no file:, no options, no spaces; conversions only of media and pictures, to formats that make sense")]
     public static void DownloadInputsAreChecked()
     {
         foreach (var good in new[] { "https://www.youtube.com/watch?v=jNQXAC9IVRw", "http://example.com/a.mp4", "https://x.com/user/status/123" })
@@ -471,9 +409,11 @@ public static partial class Scenarios
             True(threw, "refused before anything runs");
             string txt = Path.Combine(home, "notes.txt"); File.WriteAllText(txt, "x");
             threw = false; try { dl.Convert(txt, "mp3"); } catch (ArgumentException) { threw = true; }
-            True(threw, "a text file isn't converted");
-            Eq("mp3,m4a,wav", string.Join(",", Downloads.FormatsFor("song.flac")), "audio becomes audio");
-            Eq("mp3,gif,m4a,wav,webm,small", string.Join(",", Downloads.FormatsFor("clip.mp4")), "a video becomes anything but itself");
+            True(threw, "a text file isn't converted (only zipped)");
+            Eq("mp3,m4a,wav,small", string.Join(",", Downloads.FormatsFor("song.flac")), "audio becomes audio, or a smaller MP3");
+            Eq("small,webm,gif,mp3,m4a,wav", string.Join(",", Downloads.FormatsFor("clip.mp4")), "a video becomes anything but itself");
+            threw = false; try { dl.Convert(txt, "zip"); } catch (ArgumentException) { threw = true; }
+            False(threw, "but it can go in a ZIP");
             Eq(Path.Combine(home, "notes (2).txt"), Downloads.Unique(home, "notes", ".txt"), "names don't overwrite");
             var gif = Downloads.FfmpegArgs("in.mp4", "out.gif", "gif");
             True(string.Join(" ", gif).Contains("palettegen") && string.Join(" ", gif).Contains("dither"), "GIFs get their own palette, dithered, so they don't band");

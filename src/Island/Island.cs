@@ -45,6 +45,8 @@ public interface IIslandHost
     bool MouseButtonDown => false;
     /// <summary>The window with the keyboard now (to tell whether someone moved on to another app meanwhile).</summary>
     nint Foreground() => 0;
+    /// <summary>The island's own window, to own a dialog it opens (Windows' file picker).</summary>
+    nint Window => 0;
 }
 
 /// <summary>A piece of content the island can show. Pages are cheap; views swap them.</summary>
@@ -280,11 +282,17 @@ public sealed partial class Island : ITouchTarget
         return true;
     }
 
-    /// <summary>Opens the Shelf tab on its Downloads panel (after starting one from search, or the "downloads" command).</summary>
-    public void ShowDownloads()
+    /// <summary>Opens the Downloads tab (after starting one from search, or the "downloads" command).</summary>
+    public void ShowDownloads() => Expand(P.Dashboard.TabIndex("downloads"));
+
+    /// <summary>Opens the Convert tab, with <paramref name="files"/> ready to convert (from the Shelf, search, a drop or
+    /// Windows' file dialog), or on its list (after starting a conversion from search).</summary>
+    public void ShowConvert(IEnumerable<string> files = null)
     {
-        P.Dashboard.OpenDownloads();
-        Expand(P.Dashboard.TabIndex("shelf"));
+        if (!Cfg.Downloads || Svc?.Downloads == null) return;
+        if (files != null) P.Dashboard.StageConvert(files);
+        if (Mode == Mode.Hidden) Reveal("convert");
+        Expand(P.Dashboard.TabIndex("convert"));
     }
 
     /// <summary>Recompute targets: which page, what size, where.</summary>
@@ -1554,14 +1562,16 @@ public sealed partial class Island : ITouchTarget
         else if (head == "strip") ShowcaseStrip?.Invoke();
         // "call:Discord" or "call:Discord/muted": a call in that app, 4 minutes in (nothing is recorded)
         else if (head == "call" && Svc?.Calls != null) { Svc.Calls.Showcase(arg.Split('/')[0], arg.EndsWith("/muted"), Clock.Now - 247); ActivityChanged(); }
-        // "download:<link>": the Shelf, the link typed into its bar as if pasted, then downloaded (a real download)
+        // "download:<link>": the Downloads tab, the link typed into its bar as if pasted, then downloaded (a real download)
         else if (head == "download" || head == "audio")
         {
-            Showcase("expand:shelf");
+            Showcase("expand:downloads");
             Ui.After(0.9, () => P.Dashboard.ShowcaseLink(arg, head == "audio"));
         }
-        // "downloads": the Shelf's Downloads panel
+        // "downloads": the Downloads tab
         else if (head == "downloads") ShowDownloads();
+        // "convert:<path>|<path>": the Convert tab with those files ready
+        else if (head == "convert") ShowConvert(arg.Split('|', StringSplitOptions.RemoveEmptyEntries));
         // "rest": just the island at rest (with whatever live activity it has)
         else if (head == "rest") SetMode(Mode.Rest, "showcase");
         // "peek": the island as when hovered
@@ -1904,20 +1914,42 @@ public sealed partial class Island : ITouchTarget
 
     // ---- files dragged over the island (shelf) ------------------------------
     public bool DragHover { get; private set; }
-    public void DragEnter()
+    /// <summary>What's dragged includes files (not only text, a link or a picture): the Shelf offers to convert them.</summary>
+    public bool DragFiles { get; private set; }
+    bool Converts => Cfg.Downloads && Svc?.Downloads != null;
+    /// <summary>
+    /// Something dragged over the island: it opens on the Shelf, or stays on the Convert or Downloads tab when that's
+    /// the one open (they take drops too). With the shelf off, files go to Convert.
+    /// </summary>
+    public void DragEnter(bool files = true)
     {
-        if (!Cfg.Shelf || Blocked) return;
-        DragHover = true; MarkActive();
+        if (Blocked) return;
+        string on = Mode == Mode.Expanded ? P.Dashboard.CurrentTabId : null;
+        string tab = on == "convert" && Converts || on == "downloads" && Converts ? on : Cfg.Shelf ? "shelf" : files && Converts ? "convert" : null;
+        if (tab == null) return;
+        DragHover = true; DragFiles = files; MarkActive();
         if (Mode == Mode.Hidden) Reveal("file drag");
-        Expand(P.Dashboard.TabIndex("shelf"));
+        Expand(P.Dashboard.TabIndex(tab));
     }
+    /// <summary>The drag moved: the Shelf lights the side it's over.</summary>
+    public void DragOver() { if (DragHover) Host.RequestFrame(); }
     public void DragLeave() { DragHover = false; Host.RequestFrame(); }
     public void Drop(Shell.DropPayload d)
     {
         DragHover = false;
         // on the open teleprompter, text or a text file is its new script, not something for the shelf
         if (Prompting && P.Dashboard.PromptDrop(d)) { squish.Kick(2.5); Host.RequestFrame(); return; }
-        var sh = Svc?.Shelf;
+        string on = Mode == Mode.Expanded ? P.Dashboard.CurrentTabId : null;
+        // files on the Convert tab, or on the Shelf's Convert side: ready to convert
+        var (px, py, _) = Host.Cursor();
+        if (d.Files.Count > 0 && Converts && (on == "convert" || on == "shelf" && P.Dashboard.ConvertDropAt(px, py) || !Cfg.Shelf))
+        {
+            ShowConvert(d.Files); squish.Kick(2.5); Host.RequestFrame(); return;
+        }
+        // a link on the Downloads tab: into its bar, ready to download
+        string link = d.Url ?? (d.Text?.Trim() is { } tx && Services.Downloads.IsLink(tx) ? tx : null);
+        if (on == "downloads" && link != null && Converts) { P.Dashboard.LinkDropped(link); squish.Kick(2.5); Host.RequestFrame(); return; }
+        var sh = Cfg.Shelf ? Svc?.Shelf : null;
         if (sh != null)
         {
             if (d.Files.Count > 0) sh.Add(d.Files);

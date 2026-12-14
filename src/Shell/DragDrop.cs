@@ -38,7 +38,9 @@ public sealed class DropPayload
 [GeneratedComClass]
 public sealed partial class DropTarget : IDropTarget
 {
-    public Action Enter, Leave;
+    /// <summary>Something droppable came over the island (true when it includes files), moved, or left.</summary>
+    public Action<bool> Enter;
+    public Action Over, Leave;
     public Action<DropPayload> Dropped;
     bool accept;
     const uint DROPEFFECT_COPY = 1, DROPEFFECT_LINK = 4;
@@ -50,10 +52,10 @@ public sealed partial class DropTarget : IDropTarget
         accept = Has(dataObj, (ushort)Win32.CF_HDROP) || Has(dataObj, 13) || Has(dataObj, CF_URLW) || Has(dataObj, CF_PNG);
         // the shelf keeps a reference or a copy; it never moves the source
         effect = !accept ? 0 : (effect & DROPEFFECT_COPY) != 0 ? DROPEFFECT_COPY : DROPEFFECT_LINK;
-        if (accept) Enter?.Invoke();
+        if (accept) Enter?.Invoke(Has(dataObj, (ushort)Win32.CF_HDROP));
         return 0;
     }
-    public int DragOver(uint keys, POINTL pt, ref uint effect) { effect = !accept ? 0 : (effect & DROPEFFECT_COPY) != 0 ? DROPEFFECT_COPY : DROPEFFECT_LINK; return 0; }
+    public int DragOver(uint keys, POINTL pt, ref uint effect) { effect = !accept ? 0 : (effect & DROPEFFECT_COPY) != 0 ? DROPEFFECT_COPY : DROPEFFECT_LINK; if (accept) Over?.Invoke(); return 0; }
     public int DragLeave() { if (accept) Leave?.Invoke(); accept = false; return 0; }
     public int Drop(nint dataObj, uint keys, POINTL pt, ref uint effect)
     {

@@ -38,11 +38,23 @@ GitHub release notes.
   starts. Meetings with a Teams, Zoom, Meet or Webex link get a Join button.
   Repeating meetings, moved or skipped ones, and other time zones (including
   daylight saving changes) come out at the right time. Off by default.
+- A Convert tab. Drop files on it, paste them, pick them from a folder or take
+  them from the Shelf, one or many at once, and it offers what suits them: a
+  video becomes an MP4, WebM, GIF or just its sound, a song an MP3, M4A, WAV
+  or FLAC, a picture a PNG, JPG, WebP or icon (ICO). The likeliest choice
+  comes first and a file is never offered its own format. Compress makes any
+  of them smaller (a video up to 1280 px wide, a picture up to 2560 px, a song
+  at a lower bitrate, a GIF with fewer colors) and says how much it saved; if
+  a file can't get any smaller, it says so and keeps nothing. ZIP puts files
+  and folders in one archive. Pictures and ZIPs are made by Windows itself, so
+  they work before the download tools are installed. In search, "convert",
+  "compress" and "zip" offer what's on the Shelf or a path you type, and
+  "convert clip to gif" picks the file by name.
 - A teleprompter. Type "teleprompter" in search and your script scrolls up
   in the island, right under the camera, after a 3-2-1. It reads what you
   copied; or paste it with its Paste button or Ctrl+V, drop a text or
-  Markdown file on it, or open text kept on the Shelf from that card's
-  button. Space pauses, the arrow keys scroll or change the pace (in words a
+  Markdown file on it, or pick a note or text file from the Shelf with From
+  Shelf. Space pauses, the arrow keys scroll or change the pace (in words a
   minute), and Esc closes it. The island stays open while you read, and
   notices and calls wait until you're done.
 - A System tab on the island: processor, graphics card, memory and disk use,
@@ -132,6 +144,17 @@ GitHub release notes.
 
 ### Changed
 
+- The Shelf is laid out as a grid of tiles, four to a row, each with a
+  picture or icon, its name, and one line on what it is ("MP4 · 48.2 MB", "7
+  words", a link's site, a picture's size, or "Moved or deleted"). Its
+  buttons (remove, convert, use as a teleprompter script, copy a picture's
+  text) show only when you hover a tile, and Paste, Capture and Clear sit in
+  one small row at the top. Dragging files over the Shelf splits it in two:
+  drop on the left to keep them, on the right to convert them.
+- Downloads have their own tab, with the link bar at the top and every
+  download under it, newest first. Conversions moved to the Convert tab. Each
+  tab's Clear clears only its own list. Both grow to fit what they list
+  instead of opening at a fixed height.
 - The open island's tabs sit together in their own track, with room between
   it and the search, bell and settings buttons on either side, so the buttons
   no longer read as more tabs. When more tabs are on than fit, they scroll
@@ -180,6 +203,11 @@ GitHub release notes.
   brightness until the light reported back.
 - The Fahrenheit setting works with Home Assistant weather. Isola showed the weather in whatever unit Home Assistant sent, so the setting only changed Open-Meteo. Every source is now shown in °F, mph and inches (or °C, km/h and mm), and changing the setting updates the Weather tab at once rather than at the next refresh.
 - Turning Weather off left its last temperature on the island's clock.
+- Converting a GIF to WebM always failed, and so did converting one to MP4
+  when its width or height was an odd number. A GIF's frames carry a
+  transparency layer the WebM encoder won't take, and MP4's needs even sides;
+  Isola now converts the frames to the usual video format first and rounds
+  the sides down to even.
 
 ## [1.12.11] - 2026-12-12
 

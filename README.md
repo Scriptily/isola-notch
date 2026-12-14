@@ -107,6 +107,9 @@ Click the island and scroll sideways through its tabs:
 * **Controls**: Wi-Fi, Bluetooth, Focus, the power mode, brightness and volume
 * **Notes** and to-dos, with reminders: "remind me to call Sam at 5"
 * **Shelf**: drop files, text or links on it, and drag them out again later
+* **Downloads**: a video or its sound from a link
+* **Convert**: drop files to turn them into another format, make them
+  smaller, or zip them
 * **Clipboard**: your clipboard history, with pins and search
 * **Timer**: a timer, focus sessions with breaks, and a stopwatch
 * **Mirror**: your camera, to check yourself before a call. The camera is on
@@ -123,6 +126,7 @@ up.
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/system-dark.png"><img src="assets/readme/system-light.png" alt="The System tab: processor, graphics, memory and disk tiles over the busiest apps" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/controls-dark.png"><img src="assets/readme/controls-light.png" alt="The Controls tab: Wi-Fi, Bluetooth, Focus and power mode switches over brightness and volume sliders" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/home-dark.png"><img src="assets/readme/home-light.png" alt="Home Assistant tiles" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/weather-dark.png"><img src="assets/readme/weather-light.png" alt="Weather" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/notes-dark.png"><img src="assets/readme/notes-light.png" alt="Notes and to-dos" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/timer-dark.png"><img src="assets/readme/timer-light.png" alt="A timer counting down" width="420"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/shelf-dark.png"><img src="assets/readme/shelf-light.png" alt="The Shelf: a picture, a video, a song, a link and a note as tiles, each with its type and size" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/convert-dark.png"><img src="assets/readme/convert-light.png" alt="The Convert tab: two videos ready, with Compress picked and WebM, GIF, MP3, M4A, WAV and ZIP to choose from" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/clipboard-dark.png"><img src="assets/readme/clipboard-light.png" alt="Clipboard history" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/devices-dark.png"><img src="assets/readme/devices-light.png" alt="Devices: AirPods battery per bud and case, and what's paired" width="420"></picture> |
 
 ### Search and quick answers
@@ -133,9 +137,9 @@ up.
 files (any file on the disk with [Everything](https://www.voidtools.com/)
 running), and answers math (`15% of 80`), units (`10 km to mi`), colors and
 time zones as you type. Over 60 commands cover power, Windows settings and
-Isola itself: `note buy milk`, `timer 10m`, `vol 40`, `teleprompter`. Pin up
-to six apps there and open them with `Ctrl+1` to `Ctrl+6`. Type `help` for
-the full list.
+Isola itself: `note buy milk`, `timer 10m`, `vol 40`, `convert clip to gif`,
+`teleprompter`. Pin up to six apps there and open them with `Ctrl+1` to
+`Ctrl+6`. Type `help` for the full list.
 
 With web answers on (off at first), it also suggests Google searches and
 answers definitions, translations and "who is" questions without opening a
@@ -160,14 +164,20 @@ graphics use and temperature, memory, network and the time, each over a graph
 of its last minute. Nothing is injected into the game, so anti-cheat isn't
 touched. `Ctrl+Alt+F` shows or hides it.
 
-### Downloads
+### Downloads and conversion
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/downloads-dark.webp"><img src="assets/readme/downloads-light.webp" alt="A YouTube link pasted into the Shelf, found, downloaded and ready to open (the wait sped up)"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/downloads-dark.webp"><img src="assets/readme/downloads-light.webp" alt="A YouTube link pasted into the Downloads tab, found, downloaded and ready to open (the wait sped up)"></picture></p>
 
-Paste a link from YouTube or most video and music sites into the Shelf's bar
-and download it as video or audio. Anything on the Shelf converts to MP4,
-MP3, GIF and more. Downloads from Chrome, Edge and Firefox show in the pill
-too. The tools ([yt-dlp](https://github.com/yt-dlp/yt-dlp),
+Paste a link from YouTube or most video and music sites into the Downloads
+tab and save it as video or audio. Downloads from Chrome, Edge and Firefox
+show in the pill too.
+
+The Convert tab takes files dropped on it, pasted, picked from a folder or
+taken from the Shelf, and offers what suits them: a video becomes an MP4,
+WebM, GIF or just its sound, a song an MP3, M4A, WAV or FLAC, a picture a
+PNG, JPG, WebP or icon. Compress makes any of them smaller, and ZIP puts
+several in one archive. Drag files over the Shelf to send them either way.
+Pictures and ZIPs are made by Windows itself; the rest uses the tools. The tools ([yt-dlp](https://github.com/yt-dlp/yt-dlp),
 [FFmpeg](https://ffmpeg.org/) and [QuickJS](https://github.com/quickjs-ng/quickjs))
 are fetched from GitHub the first time, checked against their checksums.
 Download only what you have the right to keep.
@@ -175,7 +185,8 @@ Download only what you have the right to keep.
 ### Teleprompter
 
 Type `teleprompter` in the launcher and your script scrolls up right under
-the camera. Paste it, drop a text file on it, or open text from the Shelf.
+the camera. Paste it, drop a text file on it, or pick a note or text file
+from the Shelf.
 Space pauses and the arrow keys change the pace. Notices wait until you're
 done.
 

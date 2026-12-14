@@ -72,7 +72,8 @@ public sealed unsafe partial class Host : IIslandHost
         origEx = Win32.GetWindowLongPtr(Input, Win32.GWL_EXSTYLE);
         Surface = new Surface(Visual, 100, 100);
 
-        drop.Enter = () => Island?.DragEnter();
+        drop.Enter = files => Island?.DragEnter(files);
+        drop.Over = () => Island?.DragOver();
         drop.Leave = () => Island?.DragLeave();
         drop.Dropped = files => Island?.Drop(files);
         nint unk = cw.GetOrCreateComInterfaceForObject(drop, CreateComInterfaceFlags.None);
@@ -368,6 +369,7 @@ public sealed unsafe partial class Host : IIslandHost
 
     public void OpenSettings(string section = null) => OpenSettingsRequested?.Invoke(section);
     public nint Foreground() => Win32.GetForegroundWindow();
+    public nint Window => Input;
 
     public void ShowContextMenu(float x, float y)
     {

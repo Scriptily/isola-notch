@@ -36,9 +36,15 @@ public sealed class DownloadJob
     public DateTime? Finished { get; set; }
     /// <summary>Kept on the shelf when done.</summary>
     public bool ToShelf { get; set; }
+    /// <summary>A ZIP's files (a conversion's one file is <see cref="Source"/>).</summary>
+    public List<string> Sources { get; set; } = new();
+    /// <summary>How big the file was before a conversion, to say how much smaller it came out.</summary>
+    public long SourceBytes { get; set; }
 
     [JsonIgnore] public bool Active => State is "queued" or "starting" or "running";
     [JsonIgnore] public string Label => Title.Length > 0 ? Title : Kind == "convert" ? Path.GetFileName(Source) : Source;
+    /// <summary>A conversion (or ZIP) rather than a download.</summary>
+    [JsonIgnore] public bool IsConversion => Kind == "convert";
 }
 
 /// <summary>A program run for a job: its output a line at a time, its end, and a way to stop it (tests stand in their own).</summary>
@@ -113,16 +119,44 @@ public sealed class Downloads
     { ".mp4", ".mkv", ".webm", ".mov", ".avi", ".wmv", ".flv", ".m4v", ".mpg", ".mpeg", ".ts", ".3gp", ".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus", ".wma", ".aiff", ".gif" };
     public static bool IsMedia(string path) => !string.IsNullOrEmpty(path) && MediaExtensions.Contains(Path.GetExtension(path));
     public static bool IsAudioOnly(string path) => Path.GetExtension(path).ToLowerInvariant() is ".mp3" or ".m4a" or ".aac" or ".wav" or ".flac" or ".ogg" or ".opus" or ".wma" or ".aiff";
-    /// <summary>The formats a file can become: audio can't become a video or a GIF.</summary>
-    public static IEnumerable<string> FormatsFor(string path) => ConvertFormats.Where(f => !(IsAudioOnly(path) && f is "mp4" or "gif" or "webm" or "small") && !string.Equals("." + f, Path.GetExtension(path), StringComparison.OrdinalIgnoreCase));
-    public static string FormatName(string f) => f switch { "small" => "a smaller MP4", "webm" => "WebM", "opus" => "Opus", _ => f.ToUpperInvariant() };
+    /// <summary>The formats a file can become (<see cref="Convertible.Options"/>), a ZIP aside: audio can't become a
+    /// video or a GIF, nothing becomes its own format.</summary>
+    public static IEnumerable<string> FormatsFor(string path) => Convertible.Options(Convertible.KindOf(path), Path.GetExtension(path)).Select(o => o.Id).Where(f => f != "zip");
+    public static string FormatName(string f) => f switch { "small" => "a smaller file", "webm" => "WebM", "webp" => "WebP", "opus" => "Opus", "zip" => "a ZIP", _ => f.ToUpperInvariant() };
+    /// <summary>How much smaller a finished conversion came out ("62% smaller"), when it did by a tenth or more;
+    /// null otherwise.</summary>
+    public static string Saved(DownloadJob j)
+    {
+        if (!j.IsConversion || j.State != "done" || j.SourceBytes <= 0 || !File.Exists(j.Output)) return null;
+        double r = 1 - (double)new FileInfo(j.Output).Length / j.SourceBytes;
+        return r >= 0.1 ? $"{r * 100:0}% smaller" : null;
+    }
+    /// <summary>What a conversion job is doing, as its row says it: "Converting to MP3", "Compressing", "Zipping".</summary>
+    public static string Doing(string format) => format switch { "small" => "Compressing", "zip" => "Zipping", _ => "Converting to " + FormatName(format) };
 
     public DownloadJob Convert(string path, string format)
     {
+        if (format == "zip") return Zip(new[] { path });
         if (!File.Exists(path)) throw new ArgumentException("That file isn't there any more.");
-        if (!IsMedia(path)) throw new ArgumentException("Only video and audio files can be converted.");
+        if (Convertible.KindOf(path) == "other") throw new ArgumentException("Only videos, audio, GIFs and pictures can be converted. Any file can go in a ZIP.");
         if (!FormatsFor(path).Contains(format)) throw new ArgumentException($"{Path.GetFileName(path)} can't become {FormatName(format)}.");
-        var job = new DownloadJob { Kind = "convert", Source = Path.GetFullPath(path), Format = format, Title = Path.GetFileNameWithoutExtension(path), ToShelf = Cfg().DownloadTo == "shelf" };
+        var job = new DownloadJob { Kind = "convert", Source = Path.GetFullPath(path), Format = format, Title = Path.GetFileNameWithoutExtension(path), ToShelf = Cfg().DownloadTo == "shelf", SourceBytes = new FileInfo(path).Length };
+        return Add(job);
+    }
+
+    /// <summary>Files and folders into one ZIP, named after the only one or the first ("Photos and 3 more").</summary>
+    public DownloadJob Zip(IReadOnlyList<string> paths)
+    {
+        var there = paths.Where(p => File.Exists(p) || Directory.Exists(p)).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (there.Count == 0) throw new ArgumentException("Those files aren't there any more.");
+        string first = Path.GetFileNameWithoutExtension(Path.TrimEndingDirectorySeparator(there[0]));
+        var job = new DownloadJob
+        {
+            Kind = "convert", Format = "zip", Source = there[0], Sources = there,
+            Title = there.Count == 1 ? first : $"{first} and {there.Count - 1} more",
+            ToShelf = Cfg().DownloadTo == "shelf",
+            SourceBytes = there.Sum(p => File.Exists(p) ? new FileInfo(p).Length : 0),
+        };
         return Add(job);
     }
 
@@ -151,10 +185,17 @@ public sealed class Downloads
         Save(); Pump();
     }
 
-    public DownloadJob Retry(DownloadJob job) => job.Kind == "convert" ? Convert(job.Source, job.Format) : Download(job.Source, job.Kind == "audio");
+    public DownloadJob Retry(DownloadJob job) => job.Kind != "convert" ? Download(job.Source, job.Kind == "audio")
+        : job.Format == "zip" ? Zip(job.Sources.Count > 0 ? job.Sources : new List<string> { job.Source }) : Convert(job.Source, job.Format);
 
     public void Remove(DownloadJob job) { if (job.Active) Cancel(job); lock (gate) Jobs.Remove(job); Save(); }
-    public void ClearHistory() { lock (gate) Jobs.RemoveAll(j => !j.Active); Save(); }
+    /// <summary>Forgets finished jobs: all, or only downloads ("download") or only conversions ("convert"), as each
+    /// tab clears its own list.</summary>
+    public void ClearHistory(string kind = null)
+    {
+        lock (gate) Jobs.RemoveAll(j => !j.Active && (kind == null || (kind == "convert") == j.IsConversion));
+        Save();
+    }
 
     // ---- running ------------------------------------------------------------------------------------
 
@@ -177,7 +218,9 @@ public sealed class Downloads
     {
         try
         {
-            if (!tools.Ready)
+            // pictures and ZIPs are done here, with nothing to fetch
+            bool needsTools = !(job.Kind == "convert" && Convertible.InProcess(job.Format, Convertible.KindOf(job.Source)));
+            if (needsTools && !tools.Ready)
             {
                 job.Stage = "Getting the download tools (once, about 130 MB)"; Changed0();
                 if (!await tools.CheckAsync(true).ConfigureAwait(false)) throw new JobFailed(tools.Status);
@@ -188,7 +231,8 @@ public sealed class Downloads
             Directory.CreateDirectory(TempDir);
             job.State = "running"; Changed0();
             var began = DateTime.Now.AddSeconds(-2);
-            string output = job.Kind == "convert" ? await ConvertAsync(job, dest).ConfigureAwait(false) : await DownloadAsync(job, dest).ConfigureAwait(false);
+            string output = job.Kind != "convert" ? await DownloadAsync(job, dest).ConfigureAwait(false)
+                : needsTools ? await ConvertAsync(job, dest).ConfigureAwait(false) : await Task.Run(() => HereAsync(job, dest)).ConfigureAwait(false);
             if (job.State == "cancelled") return;
             // the name came back garbled after all: the file it means is the one just written with that name, its
             // unreadable characters aside
@@ -415,26 +459,37 @@ public sealed class Downloads
 
     static double Num(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : -1;
 
-    /// <summary>FFmpeg's arguments for a conversion (each its own argument).</summary>
-    public static List<string> FfmpegArgs(string input, string output, string format)
+    /// <summary>FFmpeg's arguments for a conversion (each its own argument). Compress ("small") is per kind: a smaller
+    /// MP4 for a video, a 96 kbps MP3 for audio, fewer colors and frames for a GIF.</summary>
+    public static List<string> FfmpegArgs(string input, string output, string format, string kind = null)
     {
+        kind ??= Convertible.KindOf(input);
         var a = new List<string> { "-hide_banner", "-nostdin", "-y", "-progress", "pipe:1", "-nostats", "-i", input };
+        if (format == "small" && kind == "audio") format = "mp3-96";
+        if (format == "small" && kind == "gif") format = "gif-small";
         a.AddRange(format switch
         {
             "mp3" => new[] { "-vn", "-c:a", "libmp3lame", "-q:a", "2" },
+            "mp3-96" => new[] { "-vn", "-c:a", "libmp3lame", "-b:a", "96k" },
+            "flac" => new[] { "-vn", "-c:a", "flac" },
+            "webp" => new[] { "-frames:v", "1", "-c:v", "libwebp", "-quality", "82" },
+            // 64 colors, a lighter dither and only the changed part of each frame: a quarter smaller than 128 colors
+            "gif-small" => new[] { "-vf", "fps=10,scale='min(480,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle", "-loop", "0" },
             "m4a" => new[] { "-vn", "-c:a", "aac", "-b:a", "192k" },
             "wav" => new[] { "-vn", "-c:a", "pcm_s16le" },
-            "webm" => new[] { "-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1", "-c:a", "libopus", "-b:a", "128k" },
+            // a GIF's frames are BGRA, which VP9 won't take: 4:2:0 like any video
+            "webm" => new[] { "-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1", "-pix_fmt", "yuv420p", "-c:a", "libopus", "-b:a", "128k" },
             // full colors in a GIF: a palette made for this clip, dithered, so gradients don't band
             "gif" => new[] { "-vf", "fps=15,scale='min(640,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a", "-loop", "0" },
             "small" => new[] { "-c:v", "libx264", "-preset", "medium", "-crf", "28", "-vf", "scale='min(1280,iw)':-2", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart" },
-            _ => new[] { "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart" },
+            // even sides (H.264 needs them; a GIF often has odd ones)
+            _ => new[] { "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart" },
         });
         a.Add(output);
         return a;
     }
 
-    public static string Extension(string format) => format == "small" ? ".mp4" : "." + format;
+    public static string Extension(string format, string source = null) => Convertible.Extension(format, Convertible.KindOf(source ?? ".mp4"));
 
     /// <summary>A name in the folder that isn't taken: "clip.mp3", then "clip (2).mp3".</summary>
     public static string Unique(string dir, string stem, string ext)
@@ -446,12 +501,13 @@ public sealed class Downloads
 
     async Task<string> ConvertAsync(DownloadJob job, string dest)
     {
-        string stem = Path.GetFileNameWithoutExtension(job.Source) + (job.Format == "small" ? " (smaller)" : "");
-        string final = Unique(dest, stem, Extension(job.Format));
-        string work = Path.Combine(TempDir, job.Id + Extension(job.Format));
+        string stem = Path.GetFileNameWithoutExtension(job.Source) + (job.Format == "small" ? " (compressed)" : "");
+        string ext = Extension(job.Format, job.Source);
+        string final = Unique(dest, stem, ext);
+        string work = Path.Combine(TempDir, job.Id + ext);
         double duration = 0;
         string last = null;
-        job.Stage = "Converting to " + FormatName(job.Format);
+        job.Stage = Doing(job.Format);
         var p = Start(job, tools.PathOf("ffmpeg"), FfmpegArgs(job.Source, work, job.Format));
         p.Line += line =>
         {
@@ -464,8 +520,51 @@ public sealed class Downloads
         int code = await p.Exit.ConfigureAwait(false);
         if (job.State == "cancelled") { try { File.Delete(work); } catch { } return null; }
         if (code != 0) { try { File.Delete(work); } catch { } throw new JobFailed(last != null && last.Length < 200 ? "FFmpeg: " + last : $"FFmpeg stopped (code {code})."); }
+        NotBigger(job, work);
         File.Move(work, final);
         return final;
+    }
+
+    /// <summary>A picture or a ZIP, done in this process: written to the work folder, then moved into place, so a
+    /// canceled or failed one leaves nothing half-written where you'd look.</summary>
+    string HereAsync(DownloadJob job, string dest)
+    {
+        job.Stage = Doing(job.Format); Changed0();
+        string ext = job.Format == "zip" ? ".zip" : Extension(job.Format, job.Source);
+        string stem = job.Format == "zip" ? (job.Sources.Count > 1 ? Path.GetFileNameWithoutExtension(Path.TrimEndingDirectorySeparator(job.Sources[0])) + " and more" : Path.GetFileNameWithoutExtension(Path.TrimEndingDirectorySeparator(job.Source)))
+            : Path.GetFileNameWithoutExtension(job.Source) + (job.Format == "small" ? " (compressed)" : "");
+        string work = Path.Combine(TempDir, job.Id + ext);
+        try
+        {
+            if (job.Format == "zip") Convertible.Zip(job.Sources.Count > 0 ? job.Sources : new List<string> { job.Source }, work, f => { job.Progress = Math.Min(0.99, f); Changed0(); }, () => job.State == "cancelled");
+            else
+            {
+                if (!File.Exists(job.Source)) throw new JobFailed("That file isn't there any more.");
+                Convertible.ConvertPicture(job.Source, work, job.Format);
+            }
+        }
+        catch (JobFailed) { try { File.Delete(work); } catch { } throw; }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(work); } catch { }
+            throw new JobFailed(ex is InvalidOperationException ? ex.Message : "Couldn't write it: " + ex.Message);
+        }
+        if (job.State == "cancelled") { try { File.Delete(work); } catch { } return null; }
+        NotBigger(job, work);
+        string final = Unique(dest, stem, ext);
+        File.Move(work, final);
+        return final;
+    }
+
+    /// <summary>
+    /// Compress that came out no smaller (a flat screenshot as a JPG, a GIF that was already lean) isn't kept: a
+    /// "compressed" file bigger than its original would only mislead. It fails saying so.
+    /// </summary>
+    static void NotBigger(DownloadJob job, string work)
+    {
+        if (job.Format != "small" || job.SourceBytes <= 0 || !File.Exists(work) || new FileInfo(work).Length < job.SourceBytes) return;
+        try { File.Delete(work); } catch { }
+        throw new JobFailed("It's already as small as it gets: compressed, it came out no smaller.");
     }
 
     IJobProcess Start(DownloadJob job, string exe, IReadOnlyList<string> args)

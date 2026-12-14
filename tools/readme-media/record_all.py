@@ -31,6 +31,9 @@ JOBS = [
     # a real download: the waits (finding the video, the transfer) are sped up six times
     ("downloads", f"download:{VIDEO};downloads@3.2", 34, 0, 20, False, ["--from-open", "150", "--squeeze", "4"], "tools"),
     ("tour", "timer:754;expand:notes@0.1;expand:timer@1.8;expand:clipboard@3.5;expand:shelf@5.2", 7, 1.75, 30, False, ["--from-open", "150"], "media"),
+    # two videos ready on the Convert tab, with what they can become
+    ("convert", "convert:" + str(sample_data.WORK / "shelf-files" / "Holiday clip.mp4") + "|" + str(sample_data.WORK / "shelf-files" / "Trip to the coast.mov"), 6, 0, 5, True, [], ""),
+    ("shelf", "expand:shelf", 6, 0, 5, True, [], ""),
     ("home", "expand:home", 6, 0, 5, True, [], ""),
     ("media", "expand:media", 7, 0, 5, True, [], "video"),
     ("weather", "expand:weather", 6, 0, 5, True, [], ""),

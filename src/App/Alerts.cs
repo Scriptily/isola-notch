@@ -201,9 +201,11 @@ public static class Alerts
     /// <summary>A download or conversion finished: open it, or show it in its folder.</summary>
     public static Alert DownloadDone(DownloadJob job, Action open, Action reveal) => new()
     {
-        Key = "download:" + job.Id, Kind = "download", Title = job.Kind == "convert" ? "Converted" : "Downloaded",
-        // the file's name already says what it is; on the shelf, say where it went
-        Subtitle = job.ToShelf ? job.Label : Path.GetFileName(job.Output), Detail = job.ToShelf ? "On your shelf" : "",
+        Key = "download:" + job.Id, Kind = "download",
+        Title = !job.IsConversion ? "Downloaded" : job.Format == "small" ? "Compressed" : job.Format == "zip" ? "Zipped" : "Converted",
+        // the file's name already says what it is; on the shelf, say where it went; compressed, by how much
+        Subtitle = job.ToShelf ? job.Label : Path.GetFileName(job.Output),
+        Detail = string.Join(" · ", new[] { Services.Downloads.Saved(job), job.ToShelf ? "On your shelf" : null }.Where(x => x != null)),
         Glyph = Glyph.Download, Accent = Col.Hex(0x34c759), Seconds = 6, Sound = Services.Sounds.Notification,
         Actions =
         {
@@ -215,7 +217,7 @@ public static class Alerts
     /// <summary>It didn't work: why, in words, and a way to try again.</summary>
     public static Alert DownloadFailed(DownloadJob job, Action retry) => new()
     {
-        Key = "download:" + job.Id, Kind = "download", Title = job.Kind == "convert" ? "Couldn't convert it" : "Couldn't download it",
+        Key = "download:" + job.Id, Kind = "download", Title = !job.IsConversion ? "Couldn't download it" : job.Format == "small" ? "Couldn't compress it" : job.Format == "zip" ? "Couldn't make the ZIP" : "Couldn't convert it",
         Subtitle = job.Error, Detail = job.Label,
         Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 8,
         Actions = { new AlertAction { Label = "Try again", Glyph = Glyph.Refresh, Tint = Col.Hex(0x0a84ff), Primary = true, Run = retry } },

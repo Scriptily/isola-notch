@@ -251,14 +251,19 @@ public sealed class SearchPage : Page
         if (exe) it.Actions.Add(("Run as administrator", Glyph.Shield, "Ctrl+Shift+Enter", () => Open(r, "runas")));
         it.Actions.Add(("Open file location", Glyph.Folder, "Ctrl+Enter", () => { Services.Shell.RevealInExplorer(path); isl.CloseToRest("search reveal"); }));
         it.Actions.Add(("Copy path", Glyph.Copy, "", () => { Win32.SetClipboardText(path); isl.CloseToRest("search copy"); }));
-        // a video or a song found by search can be converted from here
+        // a video, song, GIF or picture found by search can be converted from here: its likeliest format and Compress,
+        // and the Convert tab for every other choice (a ZIP among them)
         var dl = isl?.Svc?.Downloads;
-        if (dl != null && isl.Cfg.Downloads && !r.IsFolder && Services.Downloads.IsMedia(path))
-            foreach (var f in Services.Downloads.FormatsFor(path).Where(f => f is "mp3" or "mp4" or "gif").Take(2))
+        if (dl != null && isl.Cfg.Downloads && !r.IsFolder && !exe && Services.Convertible.KindOf(path) != "other")
+        {
+            var opts = Services.Convertible.Options(Services.Convertible.KindOf(path), System.IO.Path.GetExtension(path));
+            foreach (var o in opts.Where(o => o.Id != "zip").Take(1).Concat(opts.Where(o => o.Id == "small")))
             {
-                string to = f;
-                it.Actions.Add(($"Convert to {Services.Downloads.FormatName(to)}", Glyph.Convert, "", () => { try { dl.Convert(path, to); isl.ShowDownloads(); } catch (Exception ex) { App.Log.W("downloads", ex.Message); } }));
+                string to = o.Id;
+                it.Actions.Add((to == "small" ? "Compress" : $"Convert to {o.Label}", Glyph.Convert, "", () => { try { dl.Convert(path, to); isl.ShowConvert(); } catch (Exception ex) { App.Log.W("downloads", ex.Message); } }));
             }
+            it.Actions.Add(("More formats", Glyph.Convert, "", () => isl.ShowConvert(new[] { path })));
+        }
         it.Actions.Add(("Keep on shelf", Glyph.Pin, "", () => { isl.Svc?.Shelf?.Add(new[] { path }); isl.CloseToRest("kept"); }));
         if (exe)
         {

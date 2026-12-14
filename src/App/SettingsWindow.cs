@@ -2399,14 +2399,14 @@ public sealed unsafe partial class SettingsWindow
     void DownloadsSection(Layout L)
     {
         var tools = svc.Tools; var dl = svc.Downloads;
-        Toggle(L, "dlon", "Downloads and conversion", "Save a video or its audio from a link, and convert what's on your shelf", work.Downloads, v => work.Downloads = v);
+        Toggle(L, "dlon", "Downloads and conversion", "Save a video or its audio from a link; convert, compress or zip files", work.Downloads, v => work.Downloads = v);
         if (!work.Downloads)
         {
-            L.Note("Off: the Shelf's link bar and the download commands are gone, and the tools aren't updated. They stay installed until you remove them below.");
+            L.Note("Off: the Downloads and Convert tabs and their commands are gone, and the tools aren't updated. They stay installed until you remove them below.");
             if (tools != null) RemoveTools(L, tools, "");
             return;
         }
-        L.Note("Paste a link in the Shelf's bar, or type download and a link in search (audio and a link for just the sound). Hover a video or song on the shelf to convert it, or type convert in search.", 34);
+        L.Note("Paste a link on the Downloads tab, or type download and a link in search (audio and a link for just the sound). Drop files on the Convert tab, or type convert, compress or zip in search.", 34);
         // where and how downloads are saved only matter with downloads on
         using (When("dlopts", work.Downloads))
         {

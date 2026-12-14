@@ -76,9 +76,24 @@ def write(style="notch", hello=False, media=False, focus=False, calendar=False):
     ]
     (HOME / "notes.json").write_text(json.dumps(notes, indent=1), encoding="utf-8")
 
-    # the shelf: a video and a song to convert, a link and a note
+    # the shelf: a video and a song to convert, a picture, a link and a note. The files are real (empty but for their
+    # size, so the tiles say "MP4 · 48.2 MB"); the picture is a plain gradient drawn here
     files = WORK / "shelf-files"
+    files.mkdir(parents=True, exist_ok=True)
+    for name, size in (("Holiday clip.mp4", 48_200_000), ("Podcast episode 12.mp3", 31_400_000), ("Trip to the coast.mov", 44_100_000)):
+        with open(files / name, "wb") as f:
+            f.truncate(size)
+    sketch = files / "Evening sky.png"
+    if not sketch.exists():
+        from PIL import Image
+        img = Image.new("RGB", (640, 400))
+        top, bottom = (255, 159, 90), (94, 72, 196)
+        for y in range(400):
+            k = y / 399
+            img.paste(tuple(round(a + (b - a) * k) for a, b in zip(top, bottom)), (0, y, 640, y + 1))
+        img.save(sketch)
     shelf = [
+        {"Kind": "file", "Path": str(sketch), "Added": (now - timedelta(minutes=12)).isoformat()},
         {"Kind": "file", "Path": str(files / "Holiday clip.mp4"), "Added": (now - timedelta(minutes=30)).isoformat()},
         {"Kind": "file", "Path": str(files / "Podcast episode 12.mp3"), "Added": (now - timedelta(minutes=50)).isoformat()},
         {"Kind": "link", "Text": "https://github.com/Scriptily/isola-notch", "Title": "Isola on GitHub", "Added": (now - timedelta(days=3)).isoformat()},

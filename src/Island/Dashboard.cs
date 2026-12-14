@@ -26,7 +26,7 @@ public sealed partial class DashboardPage : Page
         new("calendar", 320),
         new("system", 384),
         new("controls", 300),
-        new("notes", 320), new("shelf", 336), new("clipboard", 320), new("timer", 270), new("mirror", 300), new("devices", 400), new("recent", 360),
+        new("notes", 320), new("shelf", 330), new("downloads", 330), new("convert", 352), new("clipboard", 320), new("timer", 270), new("mirror", 300), new("devices", 400), new("recent", 360),
     }.ToDictionary(t => t.Id);
     string visiting;   // a hidden tab opened by name (a note added from search, files dropped): shown until the island closes
     readonly Island isl;
@@ -111,8 +111,8 @@ public sealed partial class DashboardPage : Page
     internal static float StripOffset(float total, float lane, float selStart, float selW)
         => total <= lane ? 0 : Math.Clamp(selStart + selW / 2 - lane / 2, 0, total - lane);
 
-    /// <summary>What's running that this tab doesn't already show (the Shelf shows downloads, Timer the timer).</summary>
-    List<string> Extras(string tab) => CompactPage.Running(isl).Where(k => !(k == "download" && tab == "shelf") && !(k == "timer" && tab == "timer")).ToList();
+    /// <summary>What's running that this tab doesn't already show (Downloads and Convert show their jobs, Timer the timer).</summary>
+    List<string> Extras(string tab) => CompactPage.Running(isl).Where(k => !(k == "download" && tab is "downloads" or "convert") && !(k == "timer" && tab == "timer")).ToList();
 
     public override (float, float, float) Size(Island i)
     {
@@ -131,6 +131,7 @@ public sealed partial class DashboardPage : Page
         // room for the app chips: the same count the layout uses (sessions with something to show)
         if (t[isl.Tab].Id == "media" && (isl.Svc?.Media?.Sessions.Count(s => !string.IsNullOrEmpty(s.Title)) ?? 0) > 1) h += 34;
         if (t[isl.Tab].Id == "media" && SpotifyRow()) h += SpotifyRowH;
+        if (FitHeight(t[isl.Tab].Id) is float fit) h = fit;
         if (t[isl.Tab].Id == "media") h += LyricsRoom(isl.Svc?.Media?.Current);
         h += Extras(t[isl.Tab].Id).Count * CompactPage.ActivityRowH;
         h += isl.InlineRoom;   // a notice came in: a row for it at the bottom (and its buttons' rows)
@@ -173,7 +174,7 @@ public sealed partial class DashboardPage : Page
         if (SpotifyRow()) isl.Svc.Spotify.Warm();
     }
 
-    public override void Hidden(Island i) { StopPrompter(); isl.Svc?.Mirror?.Stop(); DropMirror(); noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convertFor = null; visiting = null; timerMode = null; }
+    public override void Hidden(Island i) { StopPrompter(); isl.Svc?.Mirror?.Stop(); DropMirror(); noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; visiting = null; timerMode = null; }
 
     public override double AmbientInterval(Island i) => prompt != null ? 1 / 60.0 : CurrentId switch
     {
@@ -191,7 +192,10 @@ public sealed partial class DashboardPage : Page
         "recent" => isl.History.Count > 0 ? 30 : 0,   // the ages move on a minute at a time
         "controls" => 2,   // the power mode and brightness are read again every 2 s while shown
         "clipboard" => clipFocused ? 0.5 : isl.Svc?.Clipboard?.Items.Count > 0 || isl.Svc?.ClipPins?.Items.Count > 0 ? 30 : 0,
-        "shelf" => isl.Svc?.Downloads?.ActiveCount > 0 ? 1 / 30.0 : linkFocused ? 0.5 : isl.Svc?.Shelf?.Items.Count > 0 ? 30 : 0,
+        "shelf" => isl.Svc?.Shelf?.Items.Count > 0 ? 30 : 0,
+        // a job's spinner, ring and bar move while one runs; the ages in its list move on a minute at a time
+        "downloads" => isl.Svc?.Downloads?.ActiveCount > 0 ? 1 / 30.0 : linkFocused ? 0.5 : isl.Svc?.Downloads?.Jobs.Count > 0 ? 30 : 0,
+        "convert" => isl.Svc?.Downloads?.ActiveCount > 0 ? 1 / 30.0 : isl.Svc?.Downloads?.Jobs.Count > 0 ? 30 : 0,
         _ => 0,
     };
     public override bool WantsKeyboard => false;
@@ -210,7 +214,7 @@ public sealed partial class DashboardPage : Page
         isl.Tab = idx;
         isl.Ux.Forget("tabx");
         isl.Ux.ClearZones();
-        noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convertFor = null;
+        noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; promptShelf = false;
         Shown(isl);
         isl.Retarget();
         isl.MarkActive();
@@ -439,6 +443,8 @@ public sealed partial class DashboardPage : Page
             case "controls": Controls(c, ux, p, t); break;
             case "notes": Notes(c, ux, p, t); break;
             case "shelf": Shelf(c, ux, p, t); break;
+            case "downloads": DownloadsTab(c, ux, p, t); break;
+            case "convert": ConvertTab(c, ux, p, t); break;
             case "clipboard": Clipboard(c, ux, p, t); break;
             case "timer": Timer(c, ux, p, t); break;
             case "devices": Devices(c, ux, p, t); break;
@@ -1265,13 +1271,12 @@ public sealed partial class DashboardPage : Page
     string shelfFlash; double shelfFlashAt; string shelfFlashId;
     ShelfItem keptItem; double keptAt;
 
-    /// <summary>Shows the Shelf (not its Downloads panel) scrolled to <paramref name="it"/>, marked for a moment.</summary>
+    /// <summary>Shows the Shelf scrolled to <paramref name="it"/>, marked for a moment.</summary>
     public void ShowKept(ShelfItem it)
     {
-        dlPanel = false; convertFor = null;
         keptItem = it; keptAt = isl.Clock.Now;
         int i = isl.Svc?.Shelf?.Items.IndexOf(it) ?? -1;
-        scroll["shelf"] = i < 0 ? 0 : (i / 5) * 96;
+        scroll["shelf"] = i < 0 ? 0 : (i / ShelfCols) * ShelfRowH;
     }
 
     /// <summary>How long it has been on the shelf, as short as fits in an item's corner: "now", "5m", "3h", "3d",
@@ -1367,89 +1372,118 @@ public sealed partial class DashboardPage : Page
     }
     void Flash(string id, string word) { if (word == null) return; shelfFlash = word; shelfFlashId = id; shelfFlashAt = isl.Clock.Now; }
 
+    /// <summary>A tile's second line: what it is in a few words ("PNG · 1.2 MB", "Note · 42 words", a link's site).</summary>
+    internal static string TileLine(ShelfItem it)
+    {
+        switch (it.Kind)
+        {
+            case "text":
+            {
+                int words = it.Text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length;
+                return words == 1 ? "1 word" : $"{words:N0} words";
+            }
+            case "link": return Host(it.Text).Replace("www.", "");
+            case "image":
+            {
+                var (w, h) = PngSize(it.Path);
+                return w > 0 ? $"{w} × {h}" : "PNG";
+            }
+            default:
+                if (Directory.Exists(it.Path)) return "Folder";
+                if (!File.Exists(it.Path)) return "Moved or deleted";
+                string ext = Path.GetExtension(it.Path).TrimStart('.').ToUpperInvariant();
+                return (ext.Length > 0 ? ext : "File") + " · " + Size(new FileInfo(it.Path).Length);
+        }
+    }
+
+    /// <summary>Keeps whatever is on the clipboard: copied files, a picture or screenshot, or text and links; an empty
+    /// clipboard says so.</summary>
+    void PasteToShelf()
+    {
+        var shelf = isl.Svc?.Shelf; if (shelf == null) return;
+        var files = ClipboardFiles();
+        if (files.Count > 0) { shelf.Add(files); return; }
+        var png = ClipboardPng();
+        if (png != null) { shelf.AddImage(png); return; }
+        var tx = ClipboardText();
+        if (!string.IsNullOrWhiteSpace(tx)) { shelf.AddText(tx); return; }
+        isl.Alert(new Alert { Key = "shelf:empty", Kind = "info", Title = "Nothing to keep", Subtitle = "The clipboard is empty", Glyph = Glyph.Clipboard, Accent = Col.Gray(0.6f), Seconds = 2.2, Sound = Services.Sounds.Notice });
+    }
+
+    /// <summary>
+    /// The Shelf, Downloads and Convert tabs as tall as what they show (a row of tiles, a few jobs, the files about to
+    /// be converted), so one item doesn't sit above a long empty space; null for the tabs with one height. The panel
+    /// starts 78 below the island's top edge, so a tab's height is its content plus that.
+    /// </summary>
+    float? FitHeight(string id)
+    {
+        const float Top = 78;
+        switch (id)
+        {
+            case "shelf":
+            {
+                int n = isl.Svc?.Shelf?.Items.Count ?? 0;
+                if (n == 0) return 300;
+                return Top + 26 + Math.Clamp((int)Math.Ceiling(n / (double)ShelfCols), 1, 2) * ShelfRowH - 8 + 4;
+            }
+            case "downloads":
+            {
+                int n = isl.Svc?.Downloads?.Jobs.Count(j => !j.IsConversion) ?? 0;
+                return n == 0 ? 270 : Top + 50 + 24 + Math.Clamp(n, 2, 4) * 50 - 6 + 4;
+            }
+            case "convert":
+            {
+                if (convShelf) return Top + 26 + Math.Clamp(ShelfFiles().Count, 1, 4) * 44 - 4 + 14 + 34;
+                if (staged.Count > 0) return Top + 26 + Math.Min(StagedRows, staged.Count) * StagedRowH - 4 + 14 + 30 + 14 + 34;
+                int n = isl.Svc?.Downloads?.Jobs.Count(j => j.IsConversion) ?? 0;
+                return n == 0 ? 330 : Top + 48 + 14 + 24 + Math.Clamp(n, 2, 4) * 50 - 6 + 4;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>The Shelf's grid: four across, each tile a preview with its name and one line under it.</summary>
+    const int ShelfCols = 4; const float ShelfRowH = 118;
+
     void Shelf(Canvas c, Ux ux, Box p, float t)
     {
         var shelf = isl.Svc?.Shelf;
         if (shelf == null) return;
-        float drop = ux.Anim("shelf:drop", isl.DragHover ? 1 : 0, SpringSpec.Snappy);
-        if (drop > 0.01f)
-        {
-            c.Fill(p.Inset(-6), Paint.Accent(isl).A(0.12f * drop * t), 18);
-            c.Stroke(p.Inset(-6), Paint.Accent(isl).A(0.7f * drop * t), 18, 1.6f);
-        }
-        // keeps whatever is on the clipboard: copied files, a picture or screenshot, or text and links (it only
-        // took text, so a copied file or screenshot silently did nothing); an empty clipboard says so
-        void Paste()
-        {
-            var files = Native.Win32.GetClipboardFiles();
-            if (files.Count > 0) { shelf.Add(files); return; }
-            var png = Native.Win32.GetClipboardPng();
-            if (png != null) { shelf.AddImage(png); return; }
-            var tx = Native.Win32.GetClipboardText();
-            if (!string.IsNullOrWhiteSpace(tx)) { shelf.AddText(tx); return; }
-            isl.Alert(new Alert { Key = "shelf:empty", Kind = "info", Title = "Nothing to keep", Subtitle = "The clipboard is empty", Glyph = Glyph.Clipboard, Accent = Col.Gray(0.6f), Seconds = 2.2, Sound = Services.Sounds.Notice });
-        }
-        var dl = isl.Svc?.Downloads;
-        if (isl.Cfg.Downloads && dl != null)
-        {
-            LinkBar(c, ux, new Box(p.X, p.Y, p.W, 36), t);
-            float top = p.Y + 46;
-            if (dlPanel) { DownloadsPanel(c, ux, new Box(p.X, top, p.W, p.Bottom - top), t); return; }
-            if (RowJob(dl) is { } job) { JobRow(c, ux, job, new Box(p.X, top, p.W, 44), t, false); top += 52; }
-            p = new Box(p.X, top, p.W, p.Bottom - top);
-        }
+        bool convertible = isl.Cfg.Downloads && isl.Svc?.Downloads != null;
         if (shelf.Items.Count == 0)
         {
-            // the button gets its own row under the message (with a download showing above, it sat on the text)
             var msg = new Box(p.X, p.Y, p.W, p.H - 46);
-            Empty(c, msg, '\uE896', isl.DragHover ? "Drop to keep it here" : "Your shelf is empty",
-                "Drag files, highlighted text, links or images onto the island to keep them here while you work - separate from the clipboard, and kept until you remove them.", t);
-            // as wide as their icons and words, evenly padded (a fixed width left room on the right), side by side
-            float pw = 26 + c.Measure("Add what's on the clipboard", 12.5f, FontWeight.SemiBold).w + 10;   // 10 after the words, as before the icon
+            Empty(c, msg, Glyph.Folder, isl.DragHover ? "Drop to keep it here" : "Your shelf is empty",
+                "Drag files, text, links or pictures onto the island to keep them here while you work. They stay until you remove them.", t);
             string capLabel = Recording ? "Stop recording" : "Capture the screen";
-            float cw0 = 26 + c.Measure(capLabel, 12.5f, FontWeight.SemiBold).w + 10;
-            // the Downloads list, reachable with nothing kept (its button only came with the shelf's own, once
-            // something was on it): there when there's something in it
-            bool dlList = isl.Cfg.Downloads && dl != null && dl.Jobs.Count > 0;
-            string dlLabel = dl?.ActiveCount > 0 ? $"Downloads ({dl.ActiveCount})" : "Downloads";
-            float dw = dlList ? 26 + c.Measure(dlLabel, 12.5f, FontWeight.SemiBold).w + 10 : 0;
-            float both = pw + 8 + cw0 + (dlList ? 8 + dw : 0), x0 = p.CX - both / 2;
-            ux.Pill("shelf:paste", new Box(x0, p.Bottom - 37, pw, 30), "Add what's on the clipboard", Paste, Col.White, Glyph.Clipboard);
-            ux.Pill("shelf:capture", new Box(x0 + pw + 8, p.Bottom - 37, cw0, 30), capLabel, Capture, Col.White, Recording ? Glyph.Stop : '\uE722');
-            if (dlList) ux.Pill("shelf:downloads", new Box(x0 + pw + 8 + cw0 + 8, p.Bottom - 37, dw, 30), dlLabel, () => { dlPanel = true; isl.Host.RequestFrame(); }, Col.White, Glyph.Download);
+            float pw = ux.PillWidth("Paste", true), cw0 = ux.PillWidth(capLabel, true);
+            float x0 = p.CX - (pw + 8 + cw0) / 2;
+            ux.Pill("shelf:paste", new Box(x0, p.Bottom - 37, pw, 30), "Paste", PasteToShelf, Col.White, Glyph.Clipboard);
+            ux.Pill("shelf:capture", new Box(x0 + pw + 8, p.Bottom - 37, cw0, 30), capLabel, Capture, Col.White, Recording ? Glyph.Stop : '');
+            ux.Find("shelf:paste").Tooltip = "Keep what's on the clipboard";
+            ShelfDrop(c, ux, p, t, convertible);
             return;
         }
-        if (convertFor != null && shelf.Items.Contains(convertFor)) ConvertBar(c, ux, p, t);
-        else
-        {
-            convertFor = null;
-            bool dlOn = isl.Cfg.Downloads && dl != null;
-            ux.Pill("shelf:paste", new Box(p.Right - 186, p.Y - 4, 108, 22), "Add clipboard", Paste, Col.White, '\0', false, 11);
-            if (dlOn) ux.Pill("shelf:downloads", new Box(p.Right - 290, p.Y - 4, 96, 22), dl.ActiveCount > 0 ? $"Downloads ({dl.ActiveCount})" : "Downloads", () => { dlPanel = true; isl.Host.RequestFrame(); }, Col.White, '\0', false, 11);
-            // capture mode, one click from the shelf its pictures land on (and its stop while recording)
-            float capW = Recording ? 110 : 74, capX = (dlOn ? p.Right - 290 : p.Right - 186) - 8 - capW;
-            ux.Pill("shelf:capture", new Box(capX, p.Y - 4, capW, 22), Recording ? "Stop recording" : "Capture", Capture, Col.White, '\0', false, 11);
-            // the longest wording that fits beside the buttons, rather than one cut off mid-word
-            float room = capX - p.X - 6;
-            int n = shelf.Items.Count;
-            string kept = new[] { $"{n} kept · click to open or copy · drag out to use", $"{n} kept · click to open, drag out to use", $"{n} kept · drag out to use", $"{n} kept" }
-                .First(x => c.Measure(x, 11, FontWeight.SemiBold).w <= room || x == $"{n} kept");
-            c.Text(kept, new Box(p.X, p.Y - 2, room, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
-            ux.Pill("shelf:clear", new Box(p.Right - 70, p.Y - 4, 70, 22), "Clear", shelf.Clear, Col.White, '\0', false, 11);
-        }
+        // the header: how many, and three quiet buttons (their words are in their tooltips)
+        int n = shelf.Items.Count;
+        c.Text(n == 1 ? "1 item" : $"{n} items", new Box(p.X + 2, p.Y - 2, 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
+        float hx = p.Right - 12;
+        ux.IconButton("shelf:clear", hx, p.Y + 6, 26, Glyph.Delete, shelf.Clear, null, 11, tooltip: "Remove everything");
+        ux.IconButton("shelf:capture", hx - 30, p.Y + 6, 26, Recording ? Glyph.Stop : '', Capture, null, 11, tooltip: Recording ? "Stop recording" : "Capture the screen");
+        ux.IconButton("shelf:paste", hx - 60, p.Y + 6, 26, Glyph.Clipboard, PasteToShelf, null, 11, tooltip: "Keep what's on the clipboard");
+
         var grid = new Box(p.X, p.Y + 26, p.W, p.H - 26);
-        float shelfH = (float)Math.Ceiling(shelf.Items.Count / 5.0) * 96;
-        float shelfTarget = scroll.GetValueOrDefault("shelf");
-        Bar(c, ux, "shelf", grid, ux.Anim("scroll:shelf", shelfTarget, ScrollSpring, 0.05), shelfH, t);
-        if (Paint.Scrolls(shelfH, grid.H)) grid = new Box(grid.X, grid.Y, grid.W - Paint.ScrollLane, grid.H);
-        int cols = 5; float cw = grid.W / cols, ch = 96;
+        float shelfH = (float)Math.Ceiling(n / (double)ShelfCols) * ShelfRowH - 8;
         float sc = ux.Anim("scroll:shelf", scroll.GetValueOrDefault("shelf"), ScrollSpring, 0.05);
-        ux.Add("shelf:scroll", grid, null, 0, CursorKind.Arrow).Wheel = (d, h) => { scroll["shelf"] = Math.Clamp(scroll.GetValueOrDefault("shelf") - d / 120f * 50, 0, Math.Max(0, (float)Math.Ceiling(shelf.Items.Count / (double)cols) * ch - grid.H)); isl.Host.RequestFrame(); };
-        c.FadeScroll(grid, sc, (float)Math.Ceiling(shelf.Items.Count / (double)cols) * ch - grid.H);
-        for (int i = 0; i < shelf.Items.Count; i++)
+        Bar(c, ux, "shelf", grid, sc, shelfH, t);
+        if (Paint.Scrolls(shelfH, grid.H)) grid = new Box(grid.X, grid.Y, grid.W - Paint.ScrollLane, grid.H);
+        float cw = (grid.W + 8) / ShelfCols;
+        ux.Add("shelf:scroll", grid, null, 0, CursorKind.Arrow).Wheel = (d, h) => { scroll["shelf"] = Math.Clamp(scroll.GetValueOrDefault("shelf") - d / 120f * 50, 0, Math.Max(0, shelfH - grid.H)); isl.Host.RequestFrame(); };
+        c.FadeScroll(grid, sc, shelfH - grid.H);
+        for (int i = 0; i < n; i++)
         {
             var it = shelf.Items[i];
-            var cell = new Box(grid.X + (i % cols) * cw + 4, grid.Y + (i / cols) * ch - sc, cw - 8, ch - 8);
+            var cell = new Box(grid.X + (i % ShelfCols) * cw, grid.Y + (i / ShelfCols) * ShelfRowH - sc, cw - 8, ShelfRowH - 8);
             if (cell.Bottom < grid.Y || cell.Y > grid.Bottom) continue;
             string id = "shelf:" + it.Kind + it.Path + it.Text.GetHashCode() + it.Added.Ticks;
             float h = ux.HoverT(id), pr = ux.PressT(id);
@@ -1457,46 +1491,13 @@ public sealed partial class DashboardPage : Page
             float appear = ux.AnimFrom(id + ":in", 0, 1, SpringSpec.Content);
             var cb = cell.Scale((0.97f + 0.03f * appear) * (1 - 0.03f * pr));
             if (appear < 0.999f) c.Push(null, appear);
-            c.Fill(cb, Col.White.A((0.06f + 0.06f * h) * t), 14);
-            switch (it.Kind)
-            {
-                case "text":
-                    c.Icon(Glyph.Note, cb.X + 16, cb.Y + 16, 12, Col.Hex(0xffd60a).A(t));
-                    c.Text(it.Text.Trim(), new Box(cb.X + 10, cb.Y + 28, cb.W - 20, cb.H - 34), 10.5f, Col.White.A(0.85f * t), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
-                    break;
-                case "link":
-                    c.Icon(Glyph.Globe, cb.X + 16, cb.Y + 16, 12, Col.Hex(0x64d2ff).A(t));
-                    c.Text(it.Name, new Box(cb.X + 10, cb.Y + 28, cb.W - 20, 30), 10.5f, Col.White.A(0.9f * t), FontWeight.SemiBold, HAlign.Left, VAlign.Top, true);
-                    c.Text(Host(it.Text), new Box(cb.X + 10, cb.Bottom - 20, cb.W - 20, 14), 9.5f, Col.White.A(0.45f * t), FontWeight.Medium);
-                    break;
-                case "image":
-                {
-                    var img = Paint.Image(c, "shelfimg:" + it.Path, ImageBytes(it.Path));
-                    if (img != null) c.Image(img, cb.Inset(4), t, 11);
-                    else c.Icon('\uEB9F', cb.CX, cb.CY, 24, Col.White.A(0.6f * t));
-                    break;
-                }
-                default:
-                {
-                    var ic = AppIcon(c, it.Path, 48);
-                    // a little smaller and lower than it was, so the age in the corner has its own row above it
-                    var ib = Box.Centered(cb.CX, cb.Y + 38, 32, 32).Scale(1 + 0.06f * h);
-                    if (ic != null) c.Image(ic, ib, (it.Exists ? 1 : 0.35f) * t);
-                    else c.Icon(it.IsFolder ? Glyph.Folder : Glyph.File, ib.CX, ib.CY, 22, Col.White.A(0.7f * t));
-                    c.Text(it.Name, new Box(cb.X + 6, cb.Y + 58, cb.W - 12, 28), 10.5f, Col.White.A((it.Exists ? 0.85f : 0.4f) * t), FontWeight.Medium, HAlign.Center, VAlign.Top, true);
-                    break;
-                }
-            }
-            // how long it has been here, in the top-right corner (the remove button takes that spot on hover, and the
-            // hover shows the full time instead); on a picture it gets a dark backing so it reads over the image
-            if (h < 0.4f && !ux.TouchMode)
-            {
-                string ago = Ago(it.Added, DateTime.Now);
-                float aw = c.Measure(ago, 9, FontWeight.SemiBold).w;
-                var ab = new Box(cb.Right - aw - 16, cb.Y + 6, aw + 10, 15);
-                if (it.Kind == "image") c.Fill(ab, Col.Black.A(0.55f * t), 7.5f);
-                c.Text(ago, ab, 9, Col.White.A((it.Kind == "image" ? 0.85f : 0.4f) * (1 - h / 0.4f) * t), FontWeight.SemiBold, HAlign.Center);
-            }
+            c.Fill(cb, Col.White.A((0.055f + 0.05f * h) * t), 14);
+            // the preview fills the top, inset 6 (its corners 14 - 6 = 8); the name and a line under it
+            var pv = new Box(cb.X + 6, cb.Y + 6, cb.W - 12, cb.H - 48);
+            ShelfPreview(c, it, pv, h, t);
+            float alive = it.Exists || it.Kind is "text" or "link" ? 1 : 0.45f;
+            c.Text(it.Kind == "text" ? "Note" : it.Kind == "image" ? "Picture" : it.Name, new Box(cb.X + 9, cb.Bottom - 40, cb.W - 18, 17), 11.5f, Col.White.A(0.92f * alive * t), FontWeight.SemiBold);
+            c.Text(TileLine(it), new Box(cb.X + 9, cb.Bottom - 23, cb.W - 18, 15), 10.5f, Col.White.A(0.5f * alive * t), FontWeight.Medium);
             if (keptItem == it)
             {
                 // just kept from a notice: an accent ring that fades, so the eye lands on it
@@ -1526,21 +1527,98 @@ public sealed partial class DashboardPage : Page
                 ux.CancelPress();
                 if (ii.Kind is "text" or "link") isl.Host.StartTextDrag(ii.Text); else isl.Host.StartFileDrag(new[] { ii.Path });
             };
-            if (h > 0.4f || ux.TouchMode) ux.IconButton(id + ":x", cb.Right - 12, cb.Y + 12, 20, Glyph.Close, () => shelf.Remove(ii), null, 9);
-            // a video or a song can be converted, right from the shelf
-            if ((h > 0.4f || ux.TouchMode) && isl.Cfg.Downloads && isl.Svc?.Downloads != null && ii.Kind == "file" && Downloads.IsMedia(ii.Path) && ii.Exists)
-                ux.IconButton(id + ":conv", cb.X + 12, cb.Y + 12, 20, Glyph.Convert, () => { convertFor = ii; isl.Host.RequestFrame(); }, null, 9);
-            // text, or a text file, can be read out in the teleprompter
-            if ((h > 0.4f || ux.TouchMode) && (ii.Kind == "text" ? ii.Text.Contains(' ') : ii.Kind == "file" && IsScriptFile(ii.Path) && ii.Exists))
+            if (!(h > 0.4f || ux.TouchMode)) continue;
+            // on hover: remove in the top corner, and what this one can do along the preview's foot, side by side, a
+            // whole hit area (36) apart so no button takes another's click
+            ux.IconButton(id + ":x", pv.Right - 13, pv.Y + 13, 24, Glyph.Close, () => shelf.Remove(ii), Col.Black, 9, tooltip: "Remove");
+            float ax = pv.X + 15;
+            void Act(string suffix, char g, Action run, string tip)
             {
-                ux.IconButton(id + ":prompt", cb.X + 12, cb.Y + 12, 20, '\uE8D2', () => StartPrompter(ii.Kind == "text" ? ii.Text : ReadScript(ii.Path)), null, 9);
-                ux.Find(id + ":prompt").Tooltip = "Read in the teleprompter";
+                ux.IconButton(id + suffix, ax, pv.Bottom - 15, 26, g, run, Col.Black, 11, tooltip: tip);
+                ax += Ux.MinHit;
             }
+            // anything kept as a file can be converted (or at least zipped) on the Convert tab
+            if (convertible && ii.Exists && ii.Kind is "file" or "image") Act(":conv", Glyph.Convert, () => isl.ShowConvert(new[] { ii.Path }), "Convert");
+            // text, or a text file, can be read out in the teleprompter
+            if (ii.Kind == "text" ? ii.Text.Contains(' ') : ii.Kind == "file" && IsScriptFile(ii.Path) && ii.Exists)
+                Act(":prompt", '', () => StartPrompter(ii.Kind == "text" ? ii.Text : ReadScript(ii.Path)), "Read in the teleprompter");
             // a picture's text can be copied out of it
-            if ((h > 0.4f || ux.TouchMode) && ii.Exists && IsPicture(ii))
-                ux.IconButton(id + ":ocr", cb.X + 12, cb.Y + 12, 20, '', () => CopyText(ii, iid), null, 9);
+            if (ii.Exists && IsPicture(ii)) Act(":ocr", '\uE8D2', () => CopyText(ii, iid), "Copy the text in it");
         }
         c.Unfade();
+        ShelfDrop(c, ux, p, t, convertible);
+    }
+
+    static string FirstLine(string s)
+    {
+        s = s.Trim();
+        int nl = s.IndexOf('\n');
+        return (nl > 0 ? s[..nl] : s).Trim();
+    }
+
+    /// <summary>A tile's preview: a picture's own, a note's words, a link's site, a file's icon.</summary>
+    void ShelfPreview(Canvas c, ShelfItem it, Box pv, float h, float t)
+    {
+        c.Fill(pv, Col.White.A(0.05f * t), 8);
+        switch (it.Kind)
+        {
+            case "text":
+                c.Text(it.Text.Trim(), pv.Inset(9, 7), 10.5f, Col.White.A(0.78f * t), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+                break;
+            case "link":
+                c.Circle(pv.CX, pv.CY, 17, Col.Hex(0x64d2ff).A(0.16f * t));
+                c.Icon(Glyph.Globe, pv.CX, pv.CY, 16, Col.Hex(0x64d2ff).A(t));
+                break;
+            default:
+                if (IsPicture(it) && it.Exists && Paint.Image(c, "shelfimg:" + it.Path, ImageBytes(it.Path)) is { } img)
+                {
+                    c.Image(img, pv, t, 8, smooth: true);
+                    break;
+                }
+                var ic = it.Exists && !it.IsFolder ? AppIcon(c, it.Path, 48) : null;
+                var ib = Box.Centered(pv.CX, pv.CY, 34, 34).Scale(1 + 0.06f * h);
+                if (ic != null) c.Image(ic, ib, (it.Exists ? 1 : 0.35f) * t);
+                else c.Icon(it.IsFolder ? Glyph.Folder : Glyph.File, ib.CX, ib.CY, 24, Col.White.A((it.Exists ? 0.7f : 0.3f) * t));
+                break;
+        }
+    }
+
+    /// <summary>
+    /// While something is dragged over the Shelf: the whole tab takes it, and with files (and conversion on), a
+    /// "Convert" side to drop them on instead, lit while the pointer is over it.
+    /// </summary>
+    void ShelfDrop(Canvas c, Ux ux, Box p, float t, bool convertible)
+    {
+        float drop = ux.Anim("shelf:drop", isl.DragHover ? 1 : 0, SpringSpec.Snappy);
+        if (drop <= 0.01f) return;
+        var accent = Paint.Accent(isl);
+        var all = p.Inset(-6);
+        if (!(convertible && isl.DragFiles))
+        {
+            c.Fill(all, accent.A(0.12f * drop * t), 18);
+            c.Stroke(all, accent.A(0.7f * drop * t), 18, 1.6f);
+            return;
+        }
+        c.Fill(all, Col.Black.A(0.97f * drop * t), 18);
+        var (mx, my, _) = isl.Host.Cursor();
+        var keep = new Box(all.X, all.Y, all.W * 0.58f - 5, all.H);
+        var conv = new Box(keep.Right + 10, all.Y, all.Right - keep.Right - 10, all.H);
+        convDropZone = conv; convDropDrawn = isl.Clock.Now;
+        bool onConv = conv.Contains(mx, my);
+        void Side(Box b, char g, string title, string sub, bool on, string key)
+        {
+            float k = ux.Anim("shelf:drop:" + key, on ? 1 : 0, SpringSpec.Snappy);
+            c.Fill(b, accent.A((0.08f + 0.14f * k) * drop * t), 18);
+            c.Stroke(b, accent.A((0.3f + 0.5f * k) * drop * t), 18, 1 + 0.6f * k);
+            float s = 1 + 0.08f * k;
+            c.Circle(b.CX, b.CY - 22, 22 * s, accent.A((0.2f + 0.15f * k) * drop * t));
+            c.Icon(g, b.CX, b.CY - 22, 18 * s, Col.White.A(drop * t));
+            c.Text(title, new Box(b.X, b.CY + 8, b.W, 20), 13.5f, Col.White.A((0.7f + 0.3f * k) * drop * t), FontWeight.SemiBold, HAlign.Center);
+            c.Text(sub, new Box(b.X + 12, b.CY + 28, b.W - 24, 18), 11, Col.White.A(0.5f * drop * t), FontWeight.Medium, HAlign.Center);
+        }
+        Side(keep, Glyph.Folder, "Keep on the shelf", "Here until you remove it", !onConv, "keep");
+        Side(conv, Glyph.Convert, "Convert", "Format, size or ZIP", onConv, "conv");
+        isl.Host.RequestFrame();
     }
 
     bool Recording => isl.Recording?.Invoke() == true;

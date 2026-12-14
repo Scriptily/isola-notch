@@ -1,5 +1,6 @@
 using Isola.App;
 using Isola.Render;
+using Isola.Services;
 using Box = Isola.Render.Box;
 using FontWeight = Vortice.DirectWrite.FontWeight;
 
@@ -67,6 +68,41 @@ public sealed partial class DashboardPage
         SetScript(text);
         Log.I("prompter", d.Files.Count > 0 ? "script from a dropped file" : "script from dropped text");
         return true;
+    }
+
+    bool promptShelf;   // choosing a script from the shelf
+
+    /// <summary>What on the shelf can be read out: notes with more than a word, and text or Markdown files still there.</summary>
+    List<ShelfItem> ShelfScripts() => isl.Svc?.Shelf?.Items.Where(i => i.Kind == "text" ? i.Text.Contains(' ') : i.Kind == "file" && IsScriptFile(i.Path) && i.Exists).ToList() ?? new();
+
+    /// <summary>A shelf item as the script: a note's words, or a file's.</summary>
+    internal void ScriptFromShelf(ShelfItem i)
+    {
+        string text = i.Kind == "text" ? i.Text : ReadScript(i.Path);
+        promptShelf = false;
+        if (string.IsNullOrWhiteSpace(text)) return;
+        SetScript(text);
+        Log.I("prompter", "script from the shelf");
+    }
+
+    /// <summary>Picking a script from the shelf, in place of the script.</summary>
+    void PromptShelfPicker(Canvas c, Ux ux, Box view, float t)
+    {
+        var items = ShelfScripts();
+        c.Text("From your shelf", new Box(view.X + 2, view.Y - 3, 200, 18), 12.5f, Col.White.A(0.9f * t), FontWeight.SemiBold);
+        ux.Pill("prompt:shelf-back", new Box(view.Right - 80, view.Y - 5, 80, 24), "Back", () => { promptShelf = false; isl.Host.RequestFrame(); }, Col.White, '\0', false, 11);
+        string Line(ShelfItem i)
+        {
+            string text = i.Kind == "text" ? i.Text : ReadScript(i.Path) ?? "";
+            int words = text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length;
+            string w = words == 1 ? "1 word" : $"{words:N0} words";
+            return i.Kind == "text" ? "Note · " + w : $"{Path.GetExtension(i.Path).TrimStart('.').ToUpperInvariant()} file · {w}";
+        }
+        var byKey = new Dictionary<string, ShelfItem>();
+        foreach (var i in items) byKey.TryAdd(i.Kind == "text" ? "text:" + i.Added.Ticks + ":" + i.Text.GetHashCode() : i.Path, i);
+        PickList(c, ux, new Box(view.X, view.Y + 26, view.W, view.H - 26), "promptpick",
+            byKey.Select(kv => (kv.Key, kv.Value.Kind == "text" ? FirstLine(kv.Value.Text) : kv.Value.Name, Line(kv.Value), (bool?)null)).ToList(),
+            key => ScriptFromShelf(byKey[key]), t, key => key.StartsWith("text:") ? Glyph.Note : Glyph.File);
     }
 
     /// <summary>A script from the clipboard (the Paste buttons and Ctrl+V).</summary>
@@ -168,12 +204,17 @@ public sealed partial class DashboardPage
         float top = Paint.StatusRowOn(isl) ? Paint.StatusRowH + 10 : 18;
         var view = new Box(a.X + 44, a.Y + top, a.W - 88, a.H - top - 52);
         p.ViewH = view.H;
-        if (p.Words == 0)
+        bool fromShelf = ShelfScripts().Count > 0;
+        if (!fromShelf) promptShelf = false;
+        if (promptShelf) PromptShelfPicker(c, ux, view, t);
+        else if (p.Words == 0)
         {
-            // three ways in: this button, Ctrl+V, or a text file dropped here (and the Shelf's text has its own button)
-            Empty(c, view.Inset(0, -18), '', "Nothing to read yet", "Paste your script, or drop a text file here.", t);
-            float pw = ux.PillWidth("Paste script", true);
-            ux.Pill("prompt:paste-big", new Box(view.CX - pw / 2, view.Bottom - 30, pw, 30), "Paste script", PasteScript, Col.White, Glyph.Clipboard);
+            // four ways in: these buttons, Ctrl+V, or a text file dropped here
+            Empty(c, view.Inset(0, -18), '\uE8D2', "Nothing to read yet", fromShelf ? "Paste your script, pick one from your shelf, or drop a text file here." : "Paste your script, or drop a text file here.", t);
+            float pw = ux.PillWidth("Paste script", true), sw = fromShelf ? ux.PillWidth("From Shelf", true) : 0;
+            float x0 = view.CX - (pw + (fromShelf ? 8 + sw : 0)) / 2;
+            ux.Pill("prompt:paste-big", new Box(x0, view.Bottom - 30, pw, 30), "Paste script", PasteScript, Col.White, Glyph.Clipboard);
+            if (fromShelf) ux.Pill("prompt:shelf-big", new Box(x0 + pw + 8, view.Bottom - 30, sw, 30), "From Shelf", () => { promptShelf = true; scroll["promptpick"] = 0; isl.Host.RequestFrame(); }, Col.White, Glyph.Folder);
         }
         else
         {
@@ -214,18 +255,22 @@ public sealed partial class DashboardPage
         // the controls along the bottom: paste, play or pause, the pace, back to the top, close
         float cy = a.Bottom - 28;
         bool playing = p.Playing && now >= p.GoAt;
-        // nothing to read yet: only the pace and close (the big Paste button above does the rest)
-        bool script = p.Words > 0;
+        // nothing to read yet: only the pace and close (the big buttons above do the rest)
+        bool script = p.Words > 0 && !promptShelf;
+        // with something on the shelf to read, its button joins the left end and the row shifts to stay centered
+        bool shelfBtn = script && fromShelf;
+        float bx = a.CX + (shelfBtn ? 28 : 0);
         if (script)
         {
-            ux.IconButton("prompt:paste", a.CX - 168, cy, 32, Glyph.Clipboard, PasteScript, null, 13);
-            ux.IconButton("prompt:top", a.CX + 112, cy, 32, Glyph.Up, () => { p.Offset = 0; p.Last = double.NaN; }, null, 13);
+            if (shelfBtn) { ux.IconButton("prompt:shelf", bx - 224, cy, 32, Glyph.Folder, () => { promptShelf = true; scroll["promptpick"] = 0; }, null, 13); ux.Find("prompt:shelf").Tooltip = "A script from your shelf"; }
+            ux.IconButton("prompt:paste", bx - 168, cy, 32, Glyph.Clipboard, PasteScript, null, 13);
+            ux.IconButton("prompt:top", bx + 112, cy, 32, Glyph.Up, () => { p.Offset = 0; p.Last = double.NaN; }, null, 13);
         }
-        if (script) ux.IconButton("prompt:play", a.CX - 112, cy, 32, playing || now < p.GoAt && p.Playing ? Glyph.Pause : Glyph.Play, TogglePrompt, null, 13);
-        ux.IconButton("prompt:slower", a.CX - 52, cy, 28, '', () => Pace(-WpmStep), null, 11);
-        c.Text($"{Wpm} wpm", new Box(a.CX - 36, cy - 9, 72, 18), 12, Col.White.A(0.8f * t), FontWeight.SemiBold, HAlign.Center);
-        ux.IconButton("prompt:faster", a.CX + 52, cy, 28, Glyph.Add, () => Pace(WpmStep), null, 11);
-        ux.IconButton("prompt:close", a.CX + (script ? 168 : 112), cy, 32, Glyph.Close, () => { StopPrompter(); isl.CloseToRest("teleprompter closed"); }, null, 12);
+        if (script) ux.IconButton("prompt:play", bx - 112, cy, 32, playing || now < p.GoAt && p.Playing ? Glyph.Pause : Glyph.Play, TogglePrompt, null, 13);
+        ux.IconButton("prompt:slower", bx - 52, cy, 28, '\uE738', () => Pace(-WpmStep), null, 11);
+        c.Text($"{Wpm} wpm", new Box(bx - 36, cy - 9, 72, 18), 12, Col.White.A(0.8f * t), FontWeight.SemiBold, HAlign.Center);
+        ux.IconButton("prompt:faster", bx + 52, cy, 28, Glyph.Add, () => Pace(WpmStep), null, 11);
+        ux.IconButton("prompt:close", bx + (script ? 168 : 112), cy, 32, Glyph.Close, () => { StopPrompter(); isl.CloseToRest("teleprompter closed"); }, null, 12);
         if (script)
         {
             ux.Find("prompt:paste").Tooltip = "Paste a new script (Ctrl+V)";

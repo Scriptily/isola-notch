@@ -224,6 +224,10 @@ public static class Program
         // the real thing, end to end, over the network: the tools from GitHub, a real video, every conversion
         //   dotnet run -c Release -- --try-downloads <folder> [link]
         if (args.Length >= 2 && args[0] == "--try-downloads") return TryDownloads(args[1], args.Length > 2 ? args[2] : "https://www.youtube.com/watch?v=jNQXAC9IVRw");
+        // every conversion the Convert tab offers, run for real with an FFmpeg already on this PC (no network): sample
+        // files made by FFmpeg itself, each turned into everything it can become, the results read back
+        //   dotnet run -c Release -- --try-converts <folder> <folder with ffmpeg.exe and yt-dlp.exe>
+        if (args.Length >= 3 && args[0] == "--try-converts") return TryConverts(args[1], args[2]);
         string filter = args.Length > 0 ? args[0] : null;
         var all = typeof(Scenarios).GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Select(m => (m, a: m.GetCustomAttribute<ScenarioAttribute>()))
@@ -300,6 +304,50 @@ public static class Program
     }
 
     static T Pump<T>(Task<T> t) { while (!t.IsCompleted) { Ui.Drain(); Thread.Sleep(50); } Ui.Drain(); return t.Result; }
+
+    static int TryConverts(string root, string toolsFrom)
+    {
+        Directory.CreateDirectory(root);
+        string tdir = Path.Combine(root, "download-tools");
+        Directory.CreateDirectory(tdir);
+        foreach (var f in Directory.EnumerateFiles(toolsFrom)) File.Copy(f, Path.Combine(tdir, Path.GetFileName(f)), true);
+        var clock = new App.RealClock(); Ui.Clock = clock;
+        App.Log.Init(Path.Combine(root, "try.log"));
+        var tools = new Services.DownloadTools(tdir, clock);
+        if (!tools.Ready) { Console.WriteLine("tools not there: " + tdir); return 1; }
+        string ffmpeg = tools.PathOf("ffmpeg"), src = Path.Combine(root, "in");
+        Directory.CreateDirectory(src);
+        void Make(string name, params string[] a)
+        {
+            var psi = new ProcessStartInfo(ffmpeg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true };
+            foreach (var x in new[] { "-hide_banner", "-y" }.Concat(a).Append(Path.Combine(src, name))) psi.ArgumentList.Add(x);
+            using var pr = Process.Start(psi)!; pr.StandardError.ReadToEnd(); pr.WaitForExit();
+        }
+        // the GIF's sides are odd on purpose: GIFs often have them, and H.264 refuses them
+        Make("Sample clip.mov", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30:duration=4", "-f", "lavfi", "-i", "sine=frequency=440:duration=4", "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest");
+        Make("Sample song.flac", "-f", "lavfi", "-i", "sine=frequency=330:duration=6", "-c:a", "flac");
+        Make("Sample loop.gif", "-f", "lavfi", "-i", "testsrc=size=321x241:rate=15:duration=2");
+        // detailed, like a photo (a flat test card is smaller as a PNG than any JPG, so Compress rightly refuses it)
+        Make("Sample photo.png", "-f", "lavfi", "-i", "mandelbrot=size=3200x2000", "-frames:v", "1");
+        var cfg = new App.Config { DownloadTo = "folder", DownloadFolder = Path.Combine(root, "out") };
+        var dl = new Services.Downloads(Path.Combine(root, "downloads.json"), tools) { Cfg = () => cfg };
+        int fails = 0;
+        foreach (var file in Directory.EnumerateFiles(src).OrderBy(f => f))
+            foreach (var o in Services.Convertible.Options(Services.Convertible.KindOf(file), Path.GetExtension(file)))
+            {
+                var sw = Stopwatch.StartNew();
+                var j = dl.Convert(file, o.Id);
+                while (j.Active && sw.Elapsed.TotalMinutes < 3) { Ui.Drain(); Thread.Sleep(30); }
+                Ui.Drain();
+                string probe = j.State == "done" ? Probe(ffmpeg, j.Output) : "";
+                bool ok = j.State == "done" && File.Exists(j.Output) && new FileInfo(j.Output).Length > 100 && (o.Id == "zip" || probe.Contains("Stream"));
+                if (!ok) fails++;
+                string size = j.State == "done" ? $"{new FileInfo(file).Length / 1024} KB -> {new FileInfo(j.Output).Length / 1024} KB" : j.Error;
+                Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {Path.GetFileName(file),-18} -> {o.Id,-5} {sw.Elapsed.TotalSeconds,4:0.0}s  {(j.State == "done" ? Path.GetFileName(j.Output) : "")}  {size}  {probe}");
+            }
+        Console.WriteLine(fails == 0 ? "all good" : $"{fails} FAILED");
+        return fails;
+    }
 
     static string Probe(string ffmpeg, string file)
     {

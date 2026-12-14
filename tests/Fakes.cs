@@ -34,6 +34,7 @@ public sealed class FakeHost : IIslandHost
     public float Width = 900;
     public nint Fg;   // the window with the keyboard
     public nint Foreground() => Fg;
+    public nint Window => 77;
     public float WindowWidth => Width;
     public float WindowHeight => 560;
     public int Frames, KeyboardTakes;

@@ -1,0 +1,526 @@
+using System.IO.Compression;
+using Isola.App;
+using Isola.Island;
+using Isola.Services;
+using Vortice.WIC;
+
+namespace Isola.Tests;
+
+/// <summary>The Convert tab, the Downloads tab and the Shelf as they were redesigned: what files can become, the ways
+/// in, and the jobs that do it.</summary>
+public static partial class Scenarios
+{
+    /// <summary>A picture <paramref name="w"/> by <paramref name="h"/>: red on the left half, transparent on the right.</summary>
+    static void HalfClearPng(string path, int w, int h)
+    {
+        var px = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w / 2; x++) { int i = (y * w + x) * 4; px[i + 2] = 230; px[i + 1] = 40; px[i] = 30; px[i + 3] = 255; }
+        File.WriteAllBytes(path, Png.Encode(px, w, h));
+    }
+
+    /// <summary>A picture file's size and the color of one pixel (B, G, R, A), read back with Windows' imaging.</summary>
+    static (int w, int h, byte[] bgra) ReadPicture(string path, int x, int y)
+    {
+        using var wic = new IWICImagingFactory();
+        using var dec = wic.CreateDecoderFromFileName(path, FileAccess.Read, DecodeOptions.CacheOnLoad);
+        using var frame = dec.GetFrame(0);
+        using var conv = wic.CreateFormatConverter();
+        conv.Initialize(frame, Vortice.WIC.PixelFormat.Format32bppBGRA, BitmapDitherType.None, null, 0, BitmapPaletteType.Custom);
+        int w = frame.Size.Width, h = frame.Size.Height;
+        var all = new byte[w * h * 4];
+        conv.CopyPixels((uint)(w * 4), all);
+        return (w, h, all.Skip((y * w + x) * 4).Take(4).ToArray());
+    }
+
+    [Scenario("convert options follow the file: each kind only what it can become (never itself), the likeliest first; files of different kinds share Compress and ZIP; anything else only zips")]
+    public static void ConvertOptionsPerKind()
+    {
+        string Ids(string path) => string.Join(",", Convertible.OptionsFor(new[] { path }).Select(o => o.Id));
+        Eq("small,webm,gif,mp3,m4a,wav,zip", Ids("clip.mp4"), "an MP4 is compressed first");
+        Eq("mp4,small,webm,gif,mp3,m4a,wav,zip", Ids("clip.mov"), "any other video becomes an MP4 first");
+        Eq("mp3,m4a,wav,small,zip", Ids("song.flac"), "audio becomes audio");
+        Eq("m4a,wav,flac,small,zip", Ids("song.mp3"), "an MP3 isn't offered as an MP3");
+        Eq("mp4,webm,small,zip", Ids("loop.gif"), "a GIF becomes a video, or a smaller GIF");
+        Eq("jpg,webp,ico,small,zip", Ids("shot.png"), "a PNG becomes a JPG first");
+        Eq("png,webp,ico,small,zip", Ids("photo.jpeg"), "a JPG becomes a PNG first");
+        Eq("png,jpg,webp,ico,small,zip", Ids("phone.heic"), "a HEIC photo becomes a PNG or a JPG");
+        Eq("zip", Ids("report.pdf"), "anything else only zips");
+        Eq("small,zip", string.Join(",", Convertible.OptionsFor(new[] { "clip.mp4", "song.mp3", "shot.png" }).Select(o => o.Id)), "videos, songs and pictures together: Compress or ZIP");
+        Eq("zip", string.Join(",", Convertible.OptionsFor(new[] { "clip.mp4", "report.pdf" }).Select(o => o.Id)), "with a document among them: only ZIP");
+        Eq("webp,ico,small,zip", string.Join(",", Convertible.OptionsFor(new[] { "a.png", "b.png", "c.jpg" }).Select(o => o.Id)), "two PNGs and a JPG: neither PNG nor JPG");
+        True(Convertible.OptionsFor(new[] { "a.mp4", "b.png" }).First(o => o.Id == "small").Hint.Contains("own kind"), "mixed, Compress says each stays its own kind");
+        Eq(".jpg", Convertible.Extension("small", "image"), "a compressed picture is a JPG");
+        Eq(".mp3", Convertible.Extension("small", "audio"), "a compressed song an MP3");
+        Eq(".gif", Convertible.Extension("small", "gif"), "a compressed GIF a GIF");
+        Eq(".mp4", Convertible.Extension("small", "video"), "a compressed video an MP4");
+        Eq("mp3,m4a,wav,small", string.Join(",", Downloads.FormatsFor("song.flac")), "the jobs' own list is the same, a ZIP aside");
+        var song = string.Join(" ", Downloads.FfmpegArgs("in.flac", "out.mp3", "small"));
+        True(song.Contains("libmp3lame") && song.Contains("96k"), "Compress on a song: a 96 kbps MP3: " + song);
+        var gif = string.Join(" ", Downloads.FfmpegArgs("in.gif", "out.gif", "small"));
+        True(gif.Contains("max_colors=64") && gif.Contains("fps=10"), "Compress on a GIF: fewer colors and frames: " + gif);
+        var video = string.Join(" ", Downloads.FfmpegArgs("in.mp4", "out.mp4", "small"));
+        True(video.Contains("libx264") && !video.Contains("max_colors"), "Compress on a video: a smaller MP4");
+        True(string.Join(" ", Downloads.FfmpegArgs("in.gif", "out.mp4", "mp4")).Contains("trunc(iw/2)*2"), "a GIF into an MP4 gets even sides (H.264 needs them)");
+        True(string.Join(" ", Downloads.FfmpegArgs("in.wav", "out.flac", "flac")).Contains("-c:a flac"), "FLAC");
+        True(Convertible.InProcess("jpg", "image") && Convertible.InProcess("zip", "video") && !Convertible.InProcess("webp", "image") && !Convertible.InProcess("mp3", "video"),
+            "pictures and ZIPs are done here; WebP and media by FFmpeg");
+    }
+
+    [Scenario("pictures convert with Windows' own imaging, no tools needed: a JPG gets a white background, Compress fits 2560 px, an ICO is 256 px; a picture Windows can't open fails with a sentence")]
+    public static void PicturesConvertHere()
+    {
+        var (_, _, clock) = NewIsland();
+        var (dl, started, home, cfg) = JobsWorld(clock);
+        // the tools aren't there: pictures don't need them
+        foreach (var f in Directory.EnumerateFiles(Path.Combine(home, "download-tools"))) File.Delete(f);
+        try
+        {
+            string png = Path.Combine(home, "Banner.png");
+            HalfClearPng(png, 3000, 1500);
+            DownloadJob Run(string src, string fmt)
+            {
+                var j = dl.Convert(src, fmt);
+                Until(() => !j.Active, fmt + " done");
+                return j;
+            }
+            var jpg = Run(png, "jpg");
+            Eq("done", jpg.State, "converted: " + jpg.Error);
+            Eq(0, started.Count, "nothing was run for it");
+            Eq(Path.Combine(cfg.DownloadFolder, "Banner.jpg"), jpg.Output, "named after the original");
+            var (w, h, left) = ReadPicture(jpg.Output, 10, 10);
+            Eq((3000, 1500), (w, h), "full size");
+            True(left[2] > 200 && left[1] < 80, "the red stays red: " + string.Join(",", left));
+            var right = ReadPicture(jpg.Output, 2900, 700).bgra;
+            True(right.Take(3).All(b => b > 245), "the clear half is white, not black: " + string.Join(",", right));
+
+            // Compress: on a detailed picture (grain, like a photo's), a JPG no wider than 2560
+            string photo = Path.Combine(home, "Harbor.png");
+            var rnd = new Random(7); var grain = new byte[3000 * 1500 * 4];
+            for (int i = 0; i < grain.Length; i += 4) { byte v = (byte)(90 + rnd.Next(60)); grain[i] = v; grain[i + 1] = (byte)(v + 20); grain[i + 2] = (byte)(v + 40); grain[i + 3] = 255; }
+            File.WriteAllBytes(photo, Png.Encode(grain, 3000, 1500));
+            var small = Run(photo, "small");
+            Eq("done", small.State, "compressed: " + small.Error);
+            Eq(Path.Combine(cfg.DownloadFolder, "Harbor (compressed).jpg"), small.Output, "Compress: a JPG, named so");
+            Eq((2560, 1280), (ReadPicture(small.Output, 0, 0).w, ReadPicture(small.Output, 0, 0).h), "no wider than 2560, in proportion");
+            True(new FileInfo(small.Output).Length < new FileInfo(photo).Length / 2, "and much smaller");
+            // a flat picture is smaller as a PNG than as any JPG: Compress says so and leaves nothing
+            string icon = Path.Combine(home, "Badge.png"); HalfClearPng(icon, 120, 80);
+            var flat = Run(icon, "small");
+            Eq("failed", flat.State, $"nothing to gain ({new FileInfo(icon).Length} bytes as a PNG)");
+            True(flat.Error.Contains("already as small"), "it says so: " + flat.Error);
+            False(File.Exists(Path.Combine(cfg.DownloadFolder, "Badge (compressed).jpg")), "no bigger \"compressed\" file left behind");
+
+            var ico = Run(png, "ico");
+            var bytes = File.ReadAllBytes(ico.Output);
+            Eq("0,0,1,0,1,0", string.Join(",", bytes.Take(6)), "an icon file with one image");
+            Eq((byte)0, bytes[6], "256 wide (0 means 256)");
+            True(bytes.Skip(22).Take(4).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47 }), "a PNG inside");
+            Eq((256, 128), (ReadPicture(ico.Output, 0, 0).w, ReadPicture(ico.Output, 0, 0).h), "Windows reads it back, 256 px across");
+            True(ReadPicture(ico.Output, 250, 64).bgra[3] == 0, "and the icon keeps its transparency");
+
+            var back = Run(jpg.Output, "png");
+            Eq("done", back.State, "a JPG becomes a PNG too");
+            Eq((3000, 1500), (ReadPicture(back.Output, 0, 0).w, ReadPicture(back.Output, 0, 0).h), "full size");
+
+            string heic = Path.Combine(home, "Phone photo.heic"); File.WriteAllBytes(heic, new byte[] { 0, 0, 0, 24, 1, 2, 3 });
+            var bad = Run(heic, "jpg");
+            Eq("failed", bad.State, "not a picture Windows can open");
+            True(bad.Error.Contains("HEIF Image Extensions"), "and it says what would help: " + bad.Error);
+            True(!Directory.EnumerateFiles(dl.TempDir).Any(), "nothing left in the work folder");
+
+            // how much smaller, said only when it's worth saying
+            var j2 = new DownloadJob { Kind = "convert", State = "done", Output = small.Output, SourceBytes = new FileInfo(small.Output).Length * 4 };
+            Eq("75% smaller", Downloads.Saved(j2), "a quarter of the size");
+            j2.SourceBytes = new FileInfo(small.Output).Length + 10;
+            Eq(null, Downloads.Saved(j2), "barely smaller: nothing to say");
+        }
+        finally { try { Directory.Delete(home, true); } catch { } }
+    }
+
+    [Scenario("ZIPs: files and folders into one archive, two files with the same name both kept, named after the first; done without tools, kept across restarts and retried as they were")]
+    public static void ZipJobs()
+    {
+        var (_, _, clock) = NewIsland();
+        var (dl, started, home, cfg) = JobsWorld(clock);
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(home, "a")); Directory.CreateDirectory(Path.Combine(home, "b"));
+            Directory.CreateDirectory(Path.Combine(home, "Trip", "day 1"));
+            string a = Path.Combine(home, "a", "photo.jpg"), b = Path.Combine(home, "b", "photo.jpg");
+            File.WriteAllText(a, "first"); File.WriteAllText(b, "second");
+            File.WriteAllText(Path.Combine(home, "Trip", "day 1", "notes.txt"), "beach");
+            var job = dl.Zip(new[] { a, b, Path.Combine(home, "Trip"), Path.Combine(home, "gone.txt") });
+            Until(() => !job.Active, "zipped");
+            Eq("done", job.State, "done: " + job.Error);
+            Eq(0, started.Count, "nothing run for it");
+            Eq("photo and 2 more", job.Title, "titled after the first and how many more");
+            Eq(Path.Combine(cfg.DownloadFolder, "photo and more.zip"), job.Output, "named after the first");
+            using (var z = ZipFile.OpenRead(job.Output))
+            {
+                Eq("Trip/day 1/notes.txt,photo (2).jpg,photo.jpg", string.Join(",", z.Entries.Select(e => e.FullName).OrderBy(x => x, StringComparer.Ordinal)), "both photos, and the folder with what's in it");
+                using var r = new StreamReader(z.GetEntry("photo (2).jpg").Open());
+                Eq("second", r.ReadToEnd(), "the second one under its own name");
+            }
+            var one = dl.Convert(a, "zip");
+            Until(() => !one.Active, "one file zipped");
+            Eq(Path.Combine(cfg.DownloadFolder, "photo.zip"), one.Output, "one file: a ZIP of its own name");
+            var twice = dl.Convert(a, "zip");
+            Until(() => !twice.Active, "zipped again");
+            Eq(Path.Combine(cfg.DownloadFolder, "photo (2).zip"), twice.Output, "again: beside the first, not over it");
+
+            // kept across a restart, with what went in, so Try again makes the same ZIP
+            var again = new Downloads(Path.Combine(home, "downloads.json"), new DownloadTools(Path.Combine(home, "download-tools"), clock)) { Cfg = () => cfg };
+            var kept = again.Jobs.First(j => j.Id == job.Id);
+            Eq(3, kept.Sources.Count, "what went in is remembered (the missing one left out)");
+            var retry = again.Retry(kept);
+            Until(() => !retry.Active, "retried");
+            Eq("done", retry.State, "retried: " + retry.Error);
+            using (var z = ZipFile.OpenRead(retry.Output)) Eq(3, z.Entries.Count, "the same three");
+            bool threw = false; try { dl.Zip(new[] { Path.Combine(home, "nothing.txt") }); } catch (ArgumentException) { threw = true; }
+            True(threw, "nothing there: refused");
+        }
+        finally { try { Directory.Delete(home, true); } catch { } }
+    }
+
+    /// <summary>The island with Downloads and the Shelf on, a fake job runner, and a frame stepper.</summary>
+    static (Island.Island isl, FakeHost host, FakeClock clock, Downloads dl, List<FakeJob> started, string home, Config cfg, Offscreen off, Action<double> step) ConvertWorld()
+    {
+        var (isl, host, clock) = NewIsland(new Config { Downloads = true, Shelf = true });
+        var (dl, started, home, cfg) = JobsWorld(clock);
+        isl.Cfg.DownloadTo = cfg.DownloadTo; isl.Cfg.DownloadFolder = cfg.DownloadFolder;
+        isl.Svc.Downloads = dl; isl.Svc.Shelf = new ShelfStore(Path.Combine(home, "shelf.json"));
+        var off = new Offscreen(1000, 700);
+        void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+        return (isl, host, clock, dl, started, home, cfg, off, Step);
+    }
+
+    static void Tap(Island.Island isl, string id, Action<double> step)
+    {
+        var z = isl.Ux.Find(id) ?? throw new Exception("no " + id + " on screen");
+        isl.MouseMove(z.Box.CX, z.Box.CY); step(0.05);
+        isl.MouseDown(z.Box.CX, z.Box.CY); isl.MouseUp(z.Box.CX, z.Box.CY); step(0.4);
+    }
+
+    static void Shot(Offscreen off, string name)
+    {
+        if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, name + ".png"));
+    }
+
+    [Scenario("the Convert tab: files chosen, pasted, dropped or picked from the shelf; it offers what they can become with the likeliest picked; one button starts them all and they're listed under")]
+    public static void ConvertTabFlow()
+    {
+        var (isl, host, clock, dl, started, home, cfg, off, Step) = ConvertWorld();
+        var (choose, clipFiles, clipPng, clipText) = (DashboardPage.ChooseFiles, DashboardPage.ClipboardFiles, DashboardPage.ClipboardPng, DashboardPage.ClipboardText);
+        try
+        {
+            var d = isl.P.Dashboard;
+            string clip = Path.Combine(home, "Beach day.mp4"), song = Path.Combine(home, "Voice memo.m4a"), shot = Path.Combine(home, "Screenshot 2026-12-01.png"), doc = Path.Combine(home, "Itinerary.pdf");
+            File.WriteAllBytes(clip, new byte[180_000]); File.WriteAllBytes(song, new byte[42_000]); HalfClearPng(shot, 320, 200); File.WriteAllText(doc, "pdf");
+            isl.Expand(d.TabIndex("convert")); Step(0.8);
+            Eq("convert", d.CurrentTabId, "the Convert tab");
+            True(isl.Ux.Find("conv:choose") != null && isl.Ux.Find("conv:paste") != null, "empty: choose files and paste");
+            True(isl.Ux.Find("conv:shelf") == null, "nothing on the shelf: no From Shelf");
+            Shot(off, "convert-empty");
+
+            // Windows' dialog, several files at once
+            nint owner = -1;
+            DashboardPage.ChooseFiles = o => { owner = o; return new List<string> { clip, song }; };
+            Tap(isl, "conv:choose", Step); Step(0.5);
+            Eq(2, d.StagedForTest.Count, "both chosen files are in");
+            Eq("small,mp3,wav,zip", string.Join(",", Convertible.OptionsFor(d.StagedForTest).Select(o => o.Id)), "a video and a song: what both can become (their sound, as MP3 or WAV), Compress or ZIP");
+            True(isl.Ux.Find("conv:to:mp3") != null && isl.Ux.Find("conv:to:zip") != null && isl.Ux.Find("conv:to:gif") == null && isl.Ux.Find("conv:to:m4a") == null, "only those are offered");
+            Shot(off, "convert-mixed");
+
+            // the song taken out: the video's own choices, an MP4's likeliest picked
+            var row = isl.Ux.Find("conv:f:" + song);
+            isl.MouseMove(row.Box.X + 60, row.Box.CY); Step(0.05); isl.MouseMove(row.Box.X + 61, row.Box.CY); Step(0.4);
+            Tap(isl, "conv:f:" + song + ":x", Step);
+            Eq(1, d.StagedForTest.Count, "removed");
+            Eq("small", d.ConvChoiceForTest, "an MP4: Compress picked");
+            True(isl.Ux.Find("conv:to:gif") != null && isl.Ux.Find("conv:to:mp4") == null, "a video's formats, not its own");
+            Tap(isl, "conv:to:gif", Step);
+            Eq("gif", d.ConvChoiceForTest, "GIF picked");
+            // a picture added: GIF isn't something both can be, so the likeliest of what they share; taken out, GIF again
+            d.StageConvert(new[] { shot }); Step(0.3);
+            Eq("small", d.ConvChoiceForTest, "with a picture: Compress");
+            row = isl.Ux.Find("conv:f:" + shot);
+            isl.MouseMove(row.Box.X + 60, row.Box.CY); Step(0.05); isl.MouseMove(row.Box.X + 61, row.Box.CY); Step(0.4);
+            Tap(isl, "conv:f:" + shot + ":x", Step);
+            Eq("gif", d.ConvChoiceForTest, "taken out: your GIF is picked again");
+            Shot(off, "convert-staged");
+            Tap(isl, "conv:go", Step);
+            Until(() => started.Count == 1, "FFmpeg started");
+            True(started[0].Args.Contains("-loop") || string.Join(" ", started[0].Args).Contains("palettegen"), "making a GIF");
+            Eq(0, d.StagedForTest.Count, "started: the list is cleared");
+            var job = dl.Jobs.First(j => j.IsConversion);
+            Step(0.4);
+            True(isl.Ux.Find("job:" + job.Id) != null, "and its row shows on the Convert tab");
+            True(isl.Ux.Find("conv:choose") != null, "with the ways in still on top");
+            started[0].Say("  Duration: 00:00:10.00, start: 0.000000, bitrate: 312 kb/s");
+            started[0].Say("out_time_us=4000000"); Step(0.3);
+            Shot(off, "convert-jobs");
+
+            // pasted files
+            DashboardPage.ClipboardFiles = () => new List<string> { shot };
+            Tap(isl, "conv:paste", Step);
+            Eq(shot, d.StagedForTest.SingleOrDefault(), "the copied picture is in");
+            Eq("jpg", d.ConvChoiceForTest, "a PNG: JPG picked");
+            // a copied picture with no file (a screenshot): saved, then in
+            DashboardPage.ClipboardFiles = () => new List<string>();
+            DashboardPage.ClipboardPng = () => File.ReadAllBytes(shot);
+            Tap(isl, "conv:more-paste", Step);
+            Eq(2, d.StagedForTest.Count, "the pasted picture joined it");
+            True(d.StagedForTest[1].Contains("Pasted picture"), "saved as a picture file: " + d.StagedForTest[1]);
+            Tap(isl, "conv:restart", Step);
+            Eq(0, d.StagedForTest.Count, "Start over empties it");
+
+            // from the shelf: what's there that's a file, ticked
+            isl.Svc.Shelf.Add(new[] { doc, shot });
+            isl.Svc.Shelf.AddText("not a file");
+            Step(0.4);
+            Tap(isl, "conv:shelf", Step);
+            True(isl.Ux.Find("convpick:" + doc) != null && isl.Ux.Find("convpick:" + shot) != null, "the shelf's files are listed");
+            Eq(2, isl.Ux.Zones.Count(z => z.Id.StartsWith("convpick:") && !z.Id.EndsWith(":scroll")), "and only its files, not its text");
+            True(isl.Ux.Find("conv:pick-add") == null, "nothing ticked: Add isn't a button yet");
+            Tap(isl, "convpick:" + doc, Step);
+            Tap(isl, "convpick:" + shot, Step);
+            Step(0.3);
+            Shot(off, "convert-from-shelf");
+            Tap(isl, "conv:pick-add", Step);
+            Eq(2, d.StagedForTest.Count, "both added");
+            Eq("zip", d.ConvChoiceForTest, "a document among them: ZIP");
+            Tap(isl, "conv:go", Step);
+            var zip = dl.Jobs.First(j => j.Format == "zip");
+            Until(() => !zip.Active, "zipped");
+            Eq("done", zip.State, "a ZIP of them: " + zip.Error);
+
+            // dropped on the tab
+            isl.DragEnter(true); Step(0.3);
+            Eq("convert", d.CurrentTabId, "a drag over the open Convert tab stays on it");
+            isl.Drop(new Isola.Shell.DropPayload { Files = { clip } }); Step(0.4);
+            Eq(clip, d.StagedForTest.SingleOrDefault(), "dropped on the Convert tab: ready to convert");
+            Eq(2, isl.Svc.Shelf.Items.Count(i => i.Kind == "file"), "and not kept on the shelf");
+            True(owner == host.Window, "the dialog belongs to the island's window");
+        }
+        finally
+        {
+            (DashboardPage.ChooseFiles, DashboardPage.ClipboardFiles, DashboardPage.ClipboardPng, DashboardPage.ClipboardText) = (choose, clipFiles, clipPng, clipText);
+            off.Dispose(); try { Directory.Delete(home, true); } catch { }
+        }
+    }
+
+    [Scenario("files dragged over the Shelf: a Convert side to drop them on (lit under the pointer); dropped there they're ready on the Convert tab, dropped elsewhere they're kept")]
+    public static void ShelfDropToConvert()
+    {
+        var (isl, host, clock, dl, started, home, cfg, off, Step) = ConvertWorld();
+        try
+        {
+            var d = isl.P.Dashboard;
+            string clip = Path.Combine(home, "Clip.mov"); File.WriteAllBytes(clip, new byte[1000]);
+            string note = Path.Combine(home, "Plan.txt"); File.WriteAllText(note, "a plan");
+            isl.Svc.Shelf.AddText("Groceries: oats, lemons");
+            isl.DragEnter(true); Step(0.6);
+            Eq("shelf", d.CurrentTabId, "a drag opens the Shelf");
+            var p = isl.P.Dashboard;
+            // the pointer over the right-hand side, then the left
+            var box = isl.Ux.Find("shelf:scroll").Box;
+            host.Pointer = (box.Right - 60, box.CY, true); isl.DragOver(); Step(0.4);
+            Shot(off, "shelf-drag-convert");
+            True(d.ConvertDropAt(box.Right - 60, box.CY), "the right side is Convert");
+            False(d.ConvertDropAt(box.X + 60, box.CY), "the left side keeps");
+            isl.Drop(new Isola.Shell.DropPayload { Files = { clip } }); Step(0.5);
+            Eq("convert", d.CurrentTabId, "dropped on Convert: the Convert tab");
+            Eq(clip, d.StagedForTest.SingleOrDefault(), "with the file ready");
+            Eq(0, isl.Svc.Shelf.Items.Count(i => i.Kind == "file"), "not kept");
+
+            isl.SetMode(Isola.Island.Mode.Rest, "test"); Step(0.5);
+            isl.DragEnter(true); Step(0.6);
+            host.Pointer = (box.X + 60, box.CY, true); isl.DragOver(); Step(0.3);
+            Shot(off, "shelf-drag-keep");
+            isl.Drop(new Isola.Shell.DropPayload { Files = { note } }); Step(0.3);
+            Eq(1, isl.Svc.Shelf.Items.Count(i => i.Kind == "file"), "dropped on the left: kept");
+            Eq("shelf", d.CurrentTabId, "on the Shelf");
+
+            // text has nothing to convert: no Convert side
+            isl.DragEnter(false); Step(0.4);
+            host.Pointer = (box.Right - 60, box.CY, true); isl.DragOver(); Step(0.3);
+            False(d.ConvertDropAt(box.Right - 60, box.CY), "dragging text: no Convert side");
+            isl.Drop(new Isola.Shell.DropPayload { Text = "kept words" }); Step(0.3);
+            True(isl.Svc.Shelf.Items.Any(i => i.Text == "kept words"), "text is kept");
+
+            // conversion off: the Shelf takes everything, as before
+            isl.Cfg.Downloads = false;
+            isl.DragEnter(true); Step(0.4);
+            False(d.ConvertDropAt(box.Right - 60, box.CY), "conversion off: no Convert side");
+        }
+        finally { off.Dispose(); try { Directory.Delete(home, true); } catch { } }
+    }
+
+    [Scenario("the Shelf's tiles: a preview, a name and one line each; hovered, its own actions side by side (none on top of another), each taking its own click; Convert opens the Convert tab with it")]
+    public static void ShelfTileActions()
+    {
+        var (isl, host, clock, dl, started, home, cfg, off, Step) = ConvertWorld();
+        try
+        {
+            var d = isl.P.Dashboard;
+            string pic = Path.Combine(home, "Whiteboard.png"); HalfClearPng(pic, 400, 300);
+            string txt = Path.Combine(home, "Talk.txt"); File.WriteAllText(txt, "Good morning, everyone. Thanks for coming.");
+            string zip = Path.Combine(home, "Backup.zip"); File.WriteAllBytes(zip, new byte[12_000]);
+            isl.Svc.Shelf.Add(new[] { pic, txt, zip });
+            isl.Svc.Shelf.AddText("Welcome to the quarterly review");
+            isl.Svc.Shelf.AddLink("https://example.com/report", "Report");
+            isl.Expand(d.TabIndex("shelf")); Step(0.8);
+            Shot(off, "shelf-grid");
+            True(isl.Ux.Find("shelf:paste")?.Tooltip != null && isl.Ux.Find("shelf:capture") != null && isl.Ux.Find("shelf:clear") != null, "the header's buttons, each with words in its tooltip");
+            Eq("400 × 300", DashboardPage.TileLine(new ShelfItem { Kind = "image", Path = pic }), "a kept picture says its size");
+            Eq("ZIP · 12 KB", DashboardPage.TileLine(isl.Svc.Shelf.Items.First(i => i.Path == zip)), "a file its type and size");
+            Eq("5 words", DashboardPage.TileLine(isl.Svc.Shelf.Items.First(i => i.Kind == "text")), "a note its length");
+            Eq("example.com", DashboardPage.TileLine(isl.Svc.Shelf.Items.First(i => i.Kind == "link")), "a link its site");
+            var expect = new Dictionary<string, string[]>
+            {
+                [pic] = new[] { ":x", ":conv", ":ocr" },
+                [txt] = new[] { ":x", ":conv", ":prompt" },
+                [zip] = new[] { ":x", ":conv" },
+            };
+            foreach (var it in isl.Svc.Shelf.Items.ToList())
+            {
+                string id = "shelf:" + it.Kind + it.Path + it.Text.GetHashCode() + it.Added.Ticks;
+                var card = isl.Ux.Find(id);
+                True(card != null, "a tile for " + (it.Name ?? it.Kind));
+                isl.MouseMove(card.Box.X + 8, card.Box.Bottom - 8); Step(0.05); isl.MouseMove(card.Box.X + 9, card.Box.Bottom - 8); Step(0.4);
+                var acts = new[] { ":x", ":conv", ":prompt", ":ocr" }.Select(s => (s, z: isl.Ux.Find(id + s))).Where(a => a.z != null).ToList();
+                if (expect.TryGetValue(it.Path ?? "", out var want)) Eq(string.Join(",", want.OrderBy(x => x)), string.Join(",", acts.Select(a => a.s).OrderBy(x => x)), "its actions: " + it.Name);
+                foreach (var a in acts)
+                    foreach (var b in acts.Where(b => b.s != a.s))
+                    {
+                        var (ab, bb) = (a.z.Box, b.z.Box);
+                        bool overlap = ab.X < bb.Right - 4 && bb.X < ab.Right - 4 && ab.Y < bb.Bottom - 4 && bb.Y < ab.Bottom - 4;
+                        False(overlap, $"{a.s} and {b.s} don't sit on each other");
+                    }
+                foreach (var a in acts) Eq(id + a.s, isl.Ux.HitTest(a.z.Box.CX, a.z.Box.CY)?.Id, a.s + " takes its own click");
+                if (it.Path == pic) Shot(off, "shelf-hover-picture");
+            }
+            // Convert from a tile: the Convert tab, with it
+            var pi = isl.Svc.Shelf.Items.First(i => i.Path == pic);
+            string pid = "shelf:" + pi.Kind + pi.Path + pi.Text.GetHashCode() + pi.Added.Ticks;
+            var pc = isl.Ux.Find(pid);
+            isl.MouseMove(pc.Box.X + 8, pc.Box.Bottom - 8); Step(0.05); isl.MouseMove(pc.Box.X + 9, pc.Box.Bottom - 8); Step(0.4);
+            Tap(isl, pid + ":conv", Step);
+            Eq("convert", d.CurrentTabId, "Convert opens the Convert tab");
+            Eq(pic, d.StagedForTest.SingleOrDefault(), "with the picture ready");
+            Eq(5, isl.Svc.Shelf.Items.Count, "and it stays on the shelf");
+        }
+        finally { off.Dispose(); try { Directory.Delete(home, true); } catch { } }
+    }
+
+    [Scenario("the Downloads tab: the link bar and every download (not conversions) with its history, a link dropped on it goes into the bar, an empty one says how to start")]
+    public static void DownloadsTab()
+    {
+        var (isl, host, clock, dl, started, home, cfg, off, Step) = ConvertWorld();
+        try
+        {
+            var d = isl.P.Dashboard;
+            isl.ShowDownloads(); Step(0.8);
+            Eq("downloads", d.CurrentTabId, "the Downloads tab");
+            True(isl.Ux.Find("link:field") != null, "its link bar");
+            True(isl.Ux.Find("dl:clear") == null, "nothing yet: no Clear");
+            Shot(off, "downloads-empty");
+            var j = dl.Download("https://www.youtube.com/watch?v=aaaaaaaaaaa", audio: false);
+            Until(() => started.Count == 1, "started");
+            Step(0.3);
+            True(isl.Ux.Find("job:" + j.Id) != null, "running: listed");
+            Directory.CreateDirectory(cfg.DownloadFolder);
+            string file = Path.Combine(cfg.DownloadFolder, "Clip.mp4"); File.WriteAllText(file, "video");
+            started[0].Say("ISOLA|file|" + file); started[0].End(0);
+            Until(() => j.State == "done", "done");
+            string src = Path.Combine(home, "a.mov"); File.WriteAllText(src, "v");
+            var conv = dl.Convert(src, "mp4");
+            Until(() => started.Count == 2, "FFmpeg started");
+            File.WriteAllText(started[1].Args[^1], "mp4 data"); started[1].Say("progress=end"); started[1].End(0);
+            Until(() => conv.State == "done", "converted");
+            Step(0.4);
+            True(isl.Ux.Find("job:" + j.Id) != null, "finished: still listed");
+            True(isl.Ux.Find("job:" + conv.Id) == null, "a conversion isn't on this list");
+            Shot(off, "downloads-tab");
+            isl.SetMode(Isola.Island.Mode.Rest, "test"); Step(0.5);
+            isl.ShowDownloads(); Step(0.6);
+            True(isl.Ux.Find("job:" + j.Id) != null, "closed and opened again: still listed (it's the history)");
+            Tap(isl, "dl:clear", Step);
+            True(!dl.Jobs.Contains(j), "Clear forgets finished downloads");
+            True(dl.Jobs.Contains(conv), "but not the conversions");
+            isl.Drop(new Isola.Shell.DropPayload { Url = "https://www.youtube.com/watch?v=bbbbbbbbbbb" }); Step(0.3);
+            Eq("https://www.youtube.com/watch?v=bbbbbbbbbbb", d.LinkTextForTest, "a link dropped on it is in the bar, ready for Enter");
+            Eq(0, isl.Svc.Shelf.Items.Count, "and not kept on the shelf");
+        }
+        finally { off.Dispose(); try { Directory.Delete(home, true); } catch { } }
+    }
+
+    [Scenario("the teleprompter can read something kept on the shelf: From Shelf lists its notes and text files, a click makes it the script")]
+    public static void PrompterFromShelf()
+    {
+        var (isl, host, clock, dl, started, home, cfg, off, Step) = ConvertWorld();
+        try
+        {
+            var d = isl.P.Dashboard;
+            d.StartPrompter(""); Step(0.8);
+            True(isl.Ux.Find("prompt:shelf-big") == null, "nothing on the shelf to read: no From Shelf");
+            string md = Path.Combine(home, "Keynote.md"); File.WriteAllText(md, "# Hello\n\nWelcome, **everyone**.");
+            isl.Svc.Shelf.Add(new[] { md, Path.Combine(home, "missing.txt") });
+            isl.Svc.Shelf.AddText("Thanks for joining the call today");
+            isl.Svc.Shelf.AddText("one");
+            Step(0.4);
+            Shot(off, "prompter-empty-shelf");
+            Tap(isl, "prompt:shelf-big", Step);
+            var rows = isl.Ux.Zones.Where(z => z.Id.StartsWith("promptpick:") && !z.Id.EndsWith(":scroll")).ToList();
+            Eq(2, rows.Count, "the Markdown file and the note with words (not a one-word note)");
+            Shot(off, "prompter-from-shelf");
+            Tap(isl, "promptpick:" + md, Step);
+            Eq("Hello\n\nWelcome, everyone.", d.PromptText, "the file, read without its marks");
+            True(isl.Ux.Find("prompt:shelf") != null, "with a script, From Shelf is a button in the row");
+            var row = new[] { "prompt:shelf", "prompt:paste", "prompt:play", "prompt:slower", "prompt:faster", "prompt:top", "prompt:close" }.Select(id => isl.Ux.Find(id).Box).ToList();
+            for (int i = 1; i < row.Count; i++) True(row[i].X >= row[i - 1].Right - 1, "the row's buttons don't overlap");
+            Tap(isl, "prompt:shelf", Step);
+            var note = isl.Ux.Zones.First(z => z.Id.StartsWith("promptpick:text:"));
+            Tap(isl, note.Id, Step);
+            Eq("Thanks for joining the call today", d.PromptText, "a note becomes the script");
+        }
+        finally { isl.P.Dashboard.StopPrompter(); off.Dispose(); try { Directory.Delete(home, true); } catch { } }
+    }
+
+    [Scenario("the command palette converts: convert, compress and zip offer what's on the shelf, a typed path or a fresh download; each runs on the Convert tab; Convert files opens it")]
+    public static void PaletteConverts()
+    {
+        var (isl, host, clock, dl, started, home, cfg, off, Step) = ConvertWorld();
+        try
+        {
+            string photo = Path.Combine(home, "Sunset.jpg"), clip = Path.Combine(home, "Clip.mp4"), doc = Path.Combine(home, "Notes.pdf");
+            HalfClearPng(photo, 64, 64); File.WriteAllText(clip, "v"); File.WriteAllText(doc, "d");
+            isl.Svc.Shelf.Add(new[] { photo, clip });
+            List<string> Titles(string q) => Launcher.Answers(q, isl).Where(i => i.Tag == "Convert").Select(i => i.Title).ToList();
+            var all = Titles("compress");
+            True(all.Contains("Compress Sunset.jpg") && all.Contains("Compress Clip.mp4"), "compress: each on the shelf: " + string.Join(" | ", all));
+            True(Titles("convert png").SequenceEqual(new[] { "Convert Sunset.jpg to PNG" }), "convert png: only what can become one: " + string.Join(" | ", Titles("convert png")));
+            True(Titles("convert clip to gif").SequenceEqual(new[] { "Convert Clip.mp4 to GIF" }), "a file named in the query: just that one: " + string.Join(" | ", Titles("convert clip to gif")));
+            var zips = Titles("zip");
+            True(zips.First() == "Zip everything on your shelf", "zip: the whole shelf first: " + string.Join(" | ", zips));
+            True(Titles("convert \"" + doc + "\"").Contains("Zip Notes.pdf"), "a typed path that isn't media: zip it");
+            var plain = Titles("convert");
+            True(plain.Contains("Convert Clip.mp4 to WebM") || plain.Contains("Compress Clip.mp4"), "convert alone: the likeliest and Compress: " + string.Join(" | ", plain));
+            True(Launcher.Answers("convert files", isl).Any(i => i.Title == "Convert files"), "Convert files is a command");
+            True(Launcher.Answers("downloads", isl).Any(i => i.Title == "Downloads"), "and Downloads");
+            var go = Launcher.Answers("convert png", isl).First(i => i.Title == "Convert Sunset.jpg to PNG");
+            go.Run(); Step(0.6);
+            var job = dl.Jobs.First(j => j.Format == "png");
+            Until(() => !job.Active, "converted");
+            Eq("done", job.State, "it ran: " + job.Error);
+            Eq("convert", isl.P.Dashboard.CurrentTabId, "on the Convert tab, where it's listed");
+            var more = Launcher.Answers("compress", isl).First(i => i.Title == "Compress Clip.mp4").Actions.First(a => a.Item1 == "More formats");
+            more.Item4(); Step(0.4);
+            Eq(clip, isl.P.Dashboard.StagedForTest.SingleOrDefault(), "More formats: ready on the Convert tab");
+            Launcher.Answers("convert files", isl).First(i => i.Title == "Convert files").Run(); Step(0.4);
+            Eq("convert", isl.P.Dashboard.CurrentTabId, "Convert files opens the tab");
+        }
+        finally { off.Dispose(); try { Directory.Delete(home, true); } catch { } }
+    }
+}

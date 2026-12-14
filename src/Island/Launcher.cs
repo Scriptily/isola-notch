@@ -47,7 +47,9 @@ public static class Launcher
         ("Timer", "timer 10m, t 90s, timer 1:30", "\uE916", "timer 10m"),
         ("Shelf", "shelf some text to keep", "\uE718", "shelf "),
         ("Download", "Paste a link, or: download <link>, audio <link> (MP3)", "\uE896", "download "),
-        ("Convert", "convert mp3, convert gif: a video or song on your shelf", "\uE8AB", "convert "),
+        ("Convert", "convert mp3, convert png: what's on your shelf, or a path", "\uE8AB", "convert "),
+        ("Compress", "compress: a video, song or picture on your shelf, smaller", "\uE8AB", "compress"),
+        ("Zip", "zip: everything on your shelf, or one file, into a ZIP", "\uE8AB", "zip"),
         ("Web search", "g, yt, w, gh, maps, ddg, claude… then your search", "\uE721", "g "),
         ("Open a website", "Type an address: github.com", "\uE71B", "github.com"),
         ("Volume", "vol 40", "\uE767", "vol 40"),
@@ -318,8 +320,9 @@ public static class Launcher
     // ---- downloading and converting ------------------------------------------------
     static readonly Dictionary<string, string> FormatWords = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["mp3"] = "mp3", ["mp4"] = "mp4", ["gif"] = "gif", ["m4a"] = "m4a", ["wav"] = "wav", ["webm"] = "webm",
-        ["small"] = "small", ["smaller"] = "small", ["compress"] = "small", ["audio"] = "mp3", ["video"] = "mp4",
+        ["mp3"] = "mp3", ["mp4"] = "mp4", ["gif"] = "gif", ["m4a"] = "m4a", ["wav"] = "wav", ["webm"] = "webm", ["flac"] = "flac",
+        ["png"] = "png", ["jpg"] = "jpg", ["jpeg"] = "jpg", ["webp"] = "webp", ["ico"] = "ico", ["icon"] = "ico", ["zip"] = "zip",
+        ["small"] = "small", ["smaller"] = "small", ["compress"] = "small", ["shrink"] = "small", ["audio"] = "mp3", ["video"] = "mp4",
     };
 
     /// <summary>
@@ -348,37 +351,53 @@ public static class Launcher
         if (head is "download" or "dl" or "get" or "video" or "save" && Downloads.IsLink(rest)) { Offer(rest, false, 990); Offer(rest, true, 980); return; }
         if (head is "audio" or "mp3" or "music" or "song" or "m4a" && Downloads.IsLink(rest)) { Offer(rest, true, 990); return; }
         if (Downloads.IsLink(s)) { Offer(s, false, 939); Offer(s, true, 938); return; }   // under "Open" (940): a link is usually typed to open it
-        if (head is "convert" or "conv" or "to" or "make" or "gif" or "compress")
+        if (head is "convert" or "conv" or "to" or "make" or "gif" or "compress" or "shrink" or "zip")
         {
-            // what to convert: a file typed in, or what's on the shelf and what was just downloaded
+            // into what: a format named anywhere in it ("convert png", "compress", "zip")
             string fmt = null;
-            var words = (head is "gif" or "compress" ? head + " " + rest : rest).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w != "to").ToList();
+            var words = (head is "gif" or "compress" or "shrink" or "zip" ? head + " " + rest : rest).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w != "to").ToList();
             foreach (var w in words) if (FormatWords.TryGetValue(w.TrimStart('.'), out var f)) { fmt = f; break; }
+            // what: a path typed in, then what's kept on the shelf, then what was just downloaded or converted
             var files = new List<string>();
             string typed = rest.Trim('"');
-            if (typed.Length > 3 && File.Exists(typed) && Downloads.IsMedia(typed)) files.Add(Path.GetFullPath(typed));
-            files.AddRange(isl.Svc.Shelf?.Items.Where(i => i.Kind == "file" && Downloads.IsMedia(i.Path) && File.Exists(i.Path)).Select(i => i.Path) ?? Enumerable.Empty<string>());
-            files.AddRange(dl.Jobs.Where(j => j.State == "done" && File.Exists(j.Output) && Downloads.IsMedia(j.Output)).Select(j => j.Output));
-            files = files.Distinct(StringComparer.OrdinalIgnoreCase).Take(5).ToList();
-            if (files.Count == 0)
-            {
-                list.Add(new LItem { Title = "Nothing to convert yet", Subtitle = "Keep a video or a song on the shelf (drag it onto the island), or download one", Tag = "Convert", Icon = "\uE8AB", Score = 900, Answer = true });
-                return;
-            }
+            if (typed.Length > 3 && (File.Exists(typed) || Directory.Exists(typed))) files.Add(Path.GetFullPath(typed));
+            files.AddRange(isl.Svc.Shelf?.Items.Where(i => i.Kind is "file" or "image" && i.Exists).Select(i => i.Path) ?? Enumerable.Empty<string>());
+            files.AddRange(dl.Jobs.Where(j => j.State == "done" && File.Exists(j.Output)).Select(j => j.Output));
+            files = files.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            // (the tab itself is the "Convert files" command, listed with these)
             double score = 960;
-            foreach (var f in files)
-            foreach (var to in fmt != null ? new[] { fmt } : new[] { "mp3", "mp4", "gif" })
+            // everything on the shelf in one archive
+            var shelfFiles = isl.Svc.Shelf?.Items.Where(i => i.Kind is "file" or "image" && i.Exists).Select(i => i.Path).ToList() ?? new();
+            if (fmt == "zip" && shelfFiles.Count > 1)
             {
-                if (!Downloads.FormatsFor(f).Contains(to)) continue;
-                string file = f, target = to;
-                var it = new LItem
+                var all = new LItem
                 {
-                    Title = $"Convert {Path.GetFileName(f)} to {Downloads.FormatName(to)}", Subtitle = Path.GetDirectoryName(f) ?? "",
-                    Tag = "Convert", Icon = "\uE8AB", Score = score--, Answer = true,
-                    Run = () => { try { dl.Convert(file, target); isl.ShowDownloads(); } catch (Exception ex) { Log.W("downloads", ex.Message); } },
+                    Title = $"Zip everything on your shelf", Subtitle = $"{shelfFiles.Count} files into one ZIP", Tag = "Convert", Icon = "\uE8AB", Score = score--, Answer = true,
+                    Run = () => { try { dl.Zip(shelfFiles); isl.ShowConvert(); } catch (Exception ex) { Log.W("downloads", ex.Message); } },
                 };
-                it.Actions.Add(("Convert", Render.Glyph.Convert, "Enter", it.Run));
-                list.Add(it);
+                all.Actions.Add(("Zip", Render.Glyph.Convert, "Enter", all.Run));
+                list.Add(all);
+            }
+            foreach (var f in files.Take(5))
+            {
+                var opts = Convertible.Options(Directory.Exists(f) ? "other" : Convertible.KindOf(f), Path.GetExtension(f));
+                // the one asked for; or, asked for nothing, the likeliest and Compress (just ZIP for other files)
+                var offer = fmt != null ? opts.Where(o => o.Id == fmt) : opts.Where(o => o.Id != "zip").Take(1).Concat(opts.Where(o => o.Id == "small")).DistinctBy(o => o.Id).ToList();
+                if (fmt == null && !offer.Any()) offer = opts.Where(o => o.Id == "zip");   // not media: it can still be zipped
+                foreach (var o in offer)
+                {
+                    string file = f, target = o.Id, name = Path.GetFileName(f);
+                    var it = new LItem
+                    {
+                        Title = target switch { "small" => $"Compress {name}", "zip" => $"Zip {name}", _ => $"Convert {name} to {o.Label}" },
+                        Subtitle = (o.Hint.Length > 0 ? o.Hint + " · " : "") + (Path.GetDirectoryName(f) ?? ""),
+                        Tag = "Convert", Icon = "\uE8AB", Score = score--, Answer = true,
+                        Run = () => { try { dl.Convert(file, target); isl.ShowConvert(); } catch (Exception ex) { Log.W("downloads", ex.Message); } },
+                    };
+                    it.Actions.Add((target == "small" ? "Compress" : target == "zip" ? "Zip" : "Convert", Render.Glyph.Convert, "Enter", it.Run));
+                    it.Actions.Add(("More formats", Render.Glyph.More, "", () => isl.ShowConvert(new[] { file })));
+                    list.Add(it);
+                }
             }
         }
     }
@@ -415,7 +434,8 @@ public static class Launcher
         new("Timer", "Set a timer of any length", "\uE916", new[] { "timer", "countdown", "alarm" }, i => () => i.Expand(i.P.Dashboard.TabIndex("timer"))),
         new("Focus", "Focus sessions with breaks between them", "\uE916", new[] { "focus", "pomodoro", "work session" }, i => () => { i.Svc?.Timer?.StartFocus(); i.Expand(i.P.Dashboard.TabIndex("timer")); }),
         new("Stopwatch", "Count up, with laps", "\uE916", new[] { "stopwatch", "lap" }, i => () => { if (i.Svc?.Stopwatch is { Running: false } sw) sw.Start(); i.Expand(i.P.Dashboard.TabIndex("timer")); }),
-        new("Downloads", "Downloads and conversions, with their history", "\uE896", new[] { "downloads", "download history" }, i => () => i.ShowDownloads()),
+        new("Downloads", "Save videos and songs from a link, with what you've downloaded", "\uE896", new[] { "downloads", "download history" }, i => () => i.ShowDownloads()),
+        new("Convert files", "Change a file's format, make it smaller, or zip files", "\uE8AB", new[] { "convert files", "file converter", "converter", "compress files", "zip files" }, i => () => i.ShowConvert()),
         new("Island settings", "Isola", "\uE713", new[] { "settings", "preferences", "island settings" }, i => () => i.Host.OpenSettings()),
         new("Hide the island", "Isola", "\uED1A", new[] { "hide island", "hide" }, i => () => i.SetMode(Mode.Hidden, "command")),
         new("Switch island style", "Pill ⇄ Notch", "\uE8AB", new[] { "style", "notch", "pill" }, i => () => { i.Cfg.Style = i.Cfg.Style == "pill" ? "notch" : "pill"; i.ApplyConfig(i.Cfg); i.SettingsChanged?.Invoke(); }),
