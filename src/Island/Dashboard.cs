@@ -200,6 +200,40 @@ public sealed partial class DashboardPage : Page
     };
     public override bool WantsKeyboard => false;
 
+    /// <summary>
+    /// The wheel or a touchpad moving between tabs. A mouse sends one event a notch, but a touchpad sends a swipe as a
+    /// stream of small ones (dozens for a short swipe), and taking each as a tab flew through all of them. So a swipe
+    /// is one gesture: its small steps add up until they amount to a step, it moves one tab, and the rest of it is
+    /// ignored until the fingers stop for a moment. Each whole notch of a mouse wheel still moves a tab. Both axes
+    /// count toward the same gesture (a sideways swipe is never perfectly flat), and the wheel stops at the first
+    /// and last tab instead of wrapping around.
+    /// </summary>
+    public void WheelTabs(Island i, float delta, bool horizontal)
+    {
+        double now = isl.Clock.Now;
+        if (now - wheelLast > SwipeGap) { wheelSum = 0; wheelSpent = false; }
+        wheelLast = now;
+        int d = (delta > 0) != horizontal ? -1 : 1;
+        bool notch = Math.Abs(delta) >= 120 && delta % 120 == 0;
+        if (!notch)
+        {
+            if (wheelSpent) return;
+            wheelSum += d * Math.Abs(delta);
+            if (Math.Abs(wheelSum) < SwipeStep) return;
+            d = Math.Sign(wheelSum); wheelSpent = true;
+        }
+        var t = Tabs();
+        int to = Math.Clamp(isl.Tab + d, 0, t.Count - 1);
+        if (to == isl.Tab) return;
+        Log.D("island", $"tab {t[to].Id} ({(notch ? "wheel" : "swipe")})");
+        Select(to);
+    }
+    double wheelLast = double.NegativeInfinity; float wheelSum; bool wheelSpent;
+    /// <summary>A pause this long ends a touchpad swipe; touchpads send its steps every 10 to 20 ms while the fingers move.</summary>
+    public const double SwipeGap = 0.2;
+    /// <summary>How far a touchpad swipe goes before it moves a tab: most of a notch, so brushing the pad doesn't.</summary>
+    public const float SwipeStep = 90;
+
     public void Swipe(Island i, int d)
     {
         var t = Tabs(); if (t.Count == 0) return;
@@ -373,7 +407,7 @@ public sealed partial class DashboardPage : Page
             if (stripOff > 1) ux.IconButton("tab:more-left", outer.X + ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Left, () => Swipe(i, -1), null, 10);
             if (aTotal - lane.W - stripOff > 1) ux.IconButton("tab:more-right", outer.Right - ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Right, () => Swipe(i, 1), null, 10);
         }
-        var tw = ux.Add("tab:wheel", new Box(a.X, stripY - 6, a.W, stripH + 12), null); tw.Horizontal = true; tw.Wheel = (d, hz) => Swipe(i, (d > 0) != hz ? -1 : 1);
+        var tw = ux.Add("tab:wheel", new Box(a.X, stripY - 6, a.W, stripH + 12), null); tw.Horizontal = true; tw.Wheel = (d, hz) => WheelTabs(i, d, hz);
 
         // ---- panel ------------------------------------------------------
         var panel = new Box(a.X + 22, stripY + stripH + 14, a.W - 44, a.Bottom - (stripY + stripH + 14) - 18);

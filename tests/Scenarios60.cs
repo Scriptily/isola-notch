@@ -523,4 +523,52 @@ public static partial class Scenarios
         }
         finally { off.Dispose(); try { Directory.Delete(home, true); } catch { } }
     }
+    [Scenario("over the tabs, a touchpad swipe (a stream of small wheel steps) moves one tab however long it runs, the next swipe one more; a brush of the pad moves none; each mouse notch moves one; a diagonal swipe still one; the wheel stops at the ends; a sideways swipe over a tab's panel too")]
+    public static void TabsWheelByGesture()
+    {
+        var (isl, _, clock) = NewIsland(new Config { Style = "notch" });
+        using var off = new Offscreen(1000, 600);
+        void Run(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+        // wheel events come between frames, as on screen
+        void Gap(double s) { clock.Advance(s, isl); off.Draw(c => isl.Render(c)); }
+        Run(1);
+        var ids = isl.P.Dashboard.TabIds.ToList();
+        True(ids.Count >= 5, "enough tabs: " + string.Join(",", ids));
+        isl.Expand(2); Run(0.8);
+        var strip = isl.Ux.Find("tab:wheel").Box;
+        // a sideways touchpad swipe: 40 steps of 6 to 14 every 12 ms (as a precision touchpad sends them)
+        void Swipe(float x, float y, int sign, bool horizontal, int steps = 40, int size = 10)
+        {
+            for (int k = 0; k < steps; k++) { isl.Wheel(x, y, sign * (size - 4 + k % 9), horizontal); Gap(0.012); }
+            Run(0.4);
+        }
+        Swipe(strip.CX, strip.CY, 1, true);
+        Eq(3, isl.Tab, "one swipe right: one tab, however many steps it sent");
+        Swipe(strip.CX, strip.CY, 1, true);
+        Eq(4, isl.Tab, "the next swipe: one more");
+        Swipe(strip.CX, strip.CY, -1, false);
+        Eq(5, isl.Tab, "a swipe down the pad (the wheel turned toward you): the next tab");
+        Swipe(strip.CX, strip.CY, 1, true, steps: 6, size: 8);
+        Eq(5, isl.Tab, "brushing the pad: no tab");
+        // a diagonal swipe: sideways steps and smaller up-and-down ones in between, the way a real one comes
+        for (int k = 0; k < 40; k++)
+        {
+            isl.Wheel(strip.CX, strip.CY, -12, true); Gap(0.006);
+            isl.Wheel(strip.CX, strip.CY, k % 2 == 0 ? 5 : -5, false); Gap(0.006);
+        }
+        Run(0.4);
+        Eq(4, isl.Tab, "a diagonal swipe left: one tab back, the up-and-down in it ignored");
+        // a mouse wheel: each notch is a tab, however quickly they come
+        for (int k = 0; k < 3; k++) { isl.Wheel(strip.CX, strip.CY, -120, false); Gap(0.03); }
+        Run(0.4);
+        Eq(7, isl.Tab, "three notches: three tabs");
+        for (int k = 0; k < 40; k++) { isl.Wheel(strip.CX, strip.CY, 120, false); Gap(0.03); }
+        Run(0.4);
+        Eq(0, isl.Tab, "spun hard back: stops at the first tab");
+        isl.Wheel(strip.CX, strip.CY, 120, false); Run(0.4);
+        Eq(0, isl.Tab, "and stays there instead of wrapping to the last");
+        var panel = new Isola.Render.Box(strip.X + 40, strip.Bottom + 60, strip.W - 80, 40);
+        Swipe(panel.CX, panel.CY, 1, true);
+        Eq(1, isl.Tab, "a sideways swipe over the panel: one tab too");
+    }
 }

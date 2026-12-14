@@ -1768,7 +1768,7 @@ public sealed partial class Island : ITouchTarget
     {
         MarkActive();
         if (Ux.WheelAt(x, y, delta, horizontal, Clock.Now)) return;
-        if (Mode == Mode.Expanded && horizontal) { P.Dashboard.Swipe(this, delta > 0 ? 1 : -1); return; }
+        if (Mode == Mode.Expanded && horizontal) { P.Dashboard.WheelTabs(this, delta, true); return; }
         if (!horizontal) ScrollVolume(delta);
     }
 
