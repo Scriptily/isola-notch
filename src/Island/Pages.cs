@@ -107,6 +107,10 @@ public static class Paint
     }
 
     public static string Clock(DateTime t, bool h24) => h24 ? t.ToString("HH:mm") : t.ToString("h:mm");
+    /// <summary>"AM" or "PM" on a 12-hour clock, nothing on a 24-hour one (3:00 alone could be either).</summary>
+    public static string Meridiem(DateTime t, bool h24) => h24 ? "" : t.ToString("tt", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>The time with its AM or PM: "3:00 PM", or "15:00".</summary>
+    public static string TimeText(DateTime t, bool h24) => h24 ? Clock(t, true) : Clock(t, false) + " " + Meridiem(t, false);
 
     /// <summary>The status row's height: the time and date on the left, the battery on the right.</summary>
     public const float StatusRowH = 18;
@@ -136,7 +140,7 @@ public static class Paint
     {
         if (t <= 0.01f) return;
         var w = isl.Clock.Wall;
-        string time = Clock(w, isl.Cfg.Use24Hour), date = w.ToString("ddd, MMM d", System.Globalization.CultureInfo.InvariantCulture);
+        string time = TimeText(w, isl.Cfg.Use24Hour), date = w.ToString("ddd, MMM d", System.Globalization.CultureInfo.InvariantCulture);
         float tw = c.Measure(time, 12, FontWeight.SemiBold).w, dw = c.Measure(date, 12, FontWeight.Medium).w;
         c.Text(time, new Box(row.X, row.Y, tw + 4, row.H), 12, Col.White.A(0.92f * t), FontWeight.SemiBold);
         c.Text(date, new Box(row.X + tw + 7, row.Y, dw + 4, row.H), 12, Col.White.A(0.55f * t), FontWeight.Medium);
@@ -1196,10 +1200,13 @@ public sealed class PeekPage : Page
     {
         var w = isl.Clock.Wall;
         string date = w.ToString("dddd, MMMM d");
-        string clock = Paint.Clock(w, isl.Cfg.Use24Hour);
+        string clock = Paint.Clock(w, isl.Cfg.Use24Hour), mer = Paint.Meridiem(w, isl.Cfg.Use24Hour);
         c.Text(clock, new Box(a.X + 24, a.Y + 14, 150, 44), 34, Col.White.A(t), FontWeight.SemiBold, HAlign.Left, VAlign.Top);
+        // AM or PM beside the digits on a 12-hour clock, smaller and dimmer, on their baseline
+        float clockW = c.Measure(clock, 34, FontWeight.SemiBold).w, mw = mer.Length > 0 ? c.Measure(mer, 15, FontWeight.SemiBold).w + 5 : 0;
+        if (mer.Length > 0) c.Text(mer, new Box(a.X + 24 + clockW + 5, a.Y + 14 + 34 * 0.95f - 15 * 0.95f, 60, 20), 15, Col.White.A(0.6f * t), FontWeight.SemiBold, HAlign.Left, VAlign.Top);
         // the time zone on hovering the clock or the date, as in the status row
-        ux.Add("peek:time", new Box(a.X + 20, a.Y + 14, Math.Max(c.Measure(clock, 34, FontWeight.SemiBold).w, c.Measure(date, 12.5f, FontWeight.Medium).w) + 12, 64), () => { }, 8, CursorKind.Arrow).Tooltip =
+        ux.Add("peek:time", new Box(a.X + 20, a.Y + 14, Math.Max(clockW + mw, c.Measure(date, 12.5f, FontWeight.Medium).w) + 12, 64), () => { }, 8, CursorKind.Arrow).Tooltip =
             Paint.ZoneText(TimeZoneInfo.Local, w);
         c.Text(date, new Box(a.X + 26, a.Y + 56 + 4 * (1 - Paint.Trail(t, 1)), 200, 20), 12.5f, Col.White.A(0.6f * Paint.Trail(t, 1)), FontWeight.Medium);
         // the computer struggling (Auto): one line under the clock, its dot in the reading's color, trailing in last

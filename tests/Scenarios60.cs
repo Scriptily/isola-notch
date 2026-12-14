@@ -1,3 +1,4 @@
+using System.Net;
 using System.IO.Compression;
 using Isola.App;
 using Isola.Island;
@@ -702,5 +703,131 @@ public static partial class Scenarios
             }
             True(longest < 8, $"at {scale * 100:0}%: the longest stretch of one shade is {longest} px");
         }
+    }
+    [Scenario("the room under the time row only moves what's under it: with it and without it, every tab's controls (Now Playing with lyrics, without, with the visualizer off, a video, two players, nothing playing; Sound, System, Notes, Shelf, Convert, Timer, Controls) sit exactly 6 lower at the same size, and the island is 6 taller")]
+    public static void TimeRowRoomShiftsOnly()
+    {
+        var song = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Test Song", Artist = "Test Band", Album = "Test Album", Duration = 180, Position = 14, Playing = true };
+        var video = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Artist = "A channel", Duration = 600, Position = 30, Playing = true };
+        var cases = new List<(string name, string tab, Action<Config> cfg, MediaInfo media)>
+        {
+            ("song with lyrics", "media", c => { }, song),
+            ("lyrics off", "media", c => c.Lyrics = false, song),
+            ("visualizer off", "media", c => c.MediaWaveform = false, song),
+            ("visualizer and lyrics off", "media", c => { c.MediaWaveform = false; c.Lyrics = false; }, song),
+            ("a video", "media", c => { }, video),
+            ("nothing playing", "media", c => { }, null),
+        };
+        foreach (var tab in new[] { "sound", "system", "notes", "shelf", "convert", "timer", "controls" }) cases.Add((tab, tab, c => { }, null));
+        (List<(string id, Isola.Render.Box box)> zones, float h, float stripBottom) Lay(string tab, Action<Config> setup, MediaInfo m, float gap)
+        {
+            DashboardPage.StatusGap = gap;
+            var cfg = new Config(); setup(cfg);
+            var (isl, _, clock) = NewIsland(cfg);
+            var lib = new FakeLrcLib { Answer = u => u.Contains("/api/get") ? (HttpStatusCode.OK, Record("Test Song", "Test Band", "Test Album", 180, Lrc, LyricsFile)) : (HttpStatusCode.OK, "[]") };
+            isl.Svc.Lyrics = new LyricsService(clock, lib);
+            if (m != null) isl.Svc.Media = new FakeMedia(clock) { Current = m };
+            if (m != null && cfg.Lyrics) for (int i = 0; i < 200 && isl.Svc.Lyrics.For(m).state == LyricsService.State.Loading; i++) Thread.Sleep(10);
+            using var off = new Offscreen(1000, 700);
+            void Run(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            Run(0.5);
+            isl.Expand(isl.P.Dashboard.TabIndex(tab)); Run(2.5);
+            var strip = isl.Ux.Find("tab:wheel").Box;
+            return (isl.Ux.LiveForTest.Select(z => (z.Id, z.Box)).ToList(), isl.Shape.H, strip.Bottom);
+        }
+        var heights = new Dictionary<string, float>();
+        try
+        {
+            foreach (var (name, tab, setup, m) in cases)
+            {
+                var a = Lay(tab, setup, m, 0);
+                var b = Lay(tab, setup, m, 6);
+                Near(a.h + 6, b.h, 0.6, $"{name}: the island 6 taller");
+                var under = a.zones.Where(z => z.box.Y >= a.stripBottom && !z.id.StartsWith("dash:status")).ToList();
+                if (m != null) True(under.Count >= 3, $"{name}: the player's controls under the tabs ({string.Join(", ", under.Select(z => z.id))})");
+                heights[name] = b.h;
+                foreach (var (id, box) in under)
+                {
+                    var other = b.zones.FirstOrDefault(z => z.id == id);
+                    True(other.id != null, $"{name}: {id} still there");
+                    Near(box.Y + 6, other.box.Y, 0.6, $"{name}: {id} 6 lower");
+                    Near(box.H, other.box.H, 0.6, $"{name}: {id} the same height");
+                    Near(box.W, other.box.W, 0.6, $"{name}: {id} the same width");
+                }
+            }
+            True(heights["song with lyrics"] > heights["lyrics off"] + 40, $"the lyrics were really there ({heights["song with lyrics"]} vs {heights["lyrics off"]})");
+        }
+        finally { DashboardPage.StatusGap = 6; }
+    }
+    [Scenario("a scrolling tab row keeps an arrow's room only at an end with tabs beyond it: at the first tab the track hugs it on the left (no empty slot) with an arrow on the right, at the last the other way round, in the middle both")]
+    public static void TabTrackEndsHug()
+    {
+        var cfg = new Config { Theme = "tinted", Calendar = true, CalendarLinks = new() { "https://calendar.example.com/a.ics" }, Mirror = true, Media = true, Weather = true, City = "Lisbon", BluetoothAlerts = true };
+        var (isl, _, clock) = NewIsland(cfg);
+        using var off = new Offscreen(1000, 420);
+        void Run(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+        var ids = isl.P.Dashboard.TabIds.Where(id => id != "recent").ToList();
+        var search = new Isola.Render.Box(); var bell = new Isola.Render.Box();
+        (float left, float right) Gaps()
+        {
+            // the track's ends: from the buttons' circles, as the row lays it out (TrackGap from each)
+            search = isl.Ux.Find("dash:search").Box; bell = isl.Ux.Find("dash:recent").Box;
+            float trackL = search.CX + 16 + DashboardPage.TrackGap - DashboardPage.TrackPad, trackR = bell.CX - 16 - DashboardPage.TrackGap + DashboardPage.TrackPad;
+            var tabs = ids.Select(id => isl.Ux.Find("tab:" + id)?.Box).Where(b => b != null).Select(b => b.Value).ToList();
+            return (tabs.Min(b => b.X) - trackL, trackR - tabs.Max(b => b.Right));
+        }
+        isl.Expand(isl.P.Dashboard.TabIndex(ids[0])); Run(1.5);
+        string shots = Environment.GetEnvironmentVariable("ISOLA_SHOTS");
+        if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "track-first.png"));
+        var (l, r) = Gaps();
+        True(l <= DashboardPage.TrackPad + 1, $"at the first tab: it starts at the track's edge, no empty slot ({l:0.0} px)");
+        True(isl.Ux.Find("tab:more-left") == null && isl.Ux.Find("tab:more-right") != null, "and only the right arrow");
+        isl.Expand(isl.P.Dashboard.TabIndex(ids[^1])); Run(1.5);
+        if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "track-last.png"));
+        (l, r) = Gaps();
+        True(isl.Ux.Find("tab:more-right") == null && isl.Ux.Find("tab:more-left") != null, "at the last tab: only the left arrow");
+        var last = isl.Ux.Find("tab:" + ids[^1]).Box;
+        float trackR2 = bell.CX - 16 - DashboardPage.TrackGap + DashboardPage.TrackPad;
+        True(trackR2 - last.Right <= DashboardPage.TrackPad + 1, $"and the last tab ends at the track's edge ({trackR2 - last.Right:0.0} px)");
+        isl.Expand(isl.P.Dashboard.TabIndex(ids[ids.Count / 2])); Run(1.5);
+        True(isl.Ux.Find("tab:more-left") != null && isl.Ux.Find("tab:more-right") != null, "in the middle: both arrows, each in its room");
+    }
+    [Scenario("on a 12-hour clock the time says AM or PM: in the row along the top of the open island and beside the hover card's big clock (it read a bare 3:00); a 24-hour clock has none")]
+    public static void TwelveHourSaysAmPm()
+    {
+        Eq("3:00 PM", Paint.TimeText(new DateTime(2026, 11, 14, 15, 0, 0), false), "afternoon");
+        Eq("9:05 AM", Paint.TimeText(new DateTime(2026, 11, 14, 9, 5, 0), false), "morning");
+        Eq("15:00", Paint.TimeText(new DateTime(2026, 11, 14, 15, 0, 0), true), "24-hour: none");
+        float RowW(bool h24)
+        {
+            var (isl, _, clock) = NewIsland(new Config { Use24Hour = h24 });
+            using var off = new Offscreen(1000, 560);
+            isl.Expand(isl.P.Dashboard.TabIndex("notes"));
+            for (int k = 0; k < 60; k++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+            return isl.Ux.Find("dash:status:time").Box.W;
+        }
+        // "3:00 PM" is wider than "15:00" by the AM or PM's width less a digit's
+        float w12 = RowW(false), w24 = RowW(true);
+        True(w12 > w24 + 10, $"the open island's time row carries PM ({w12:0} wide, {w24:0} on a 24-hour clock)");
+
+        // the hover card: something light just right of the big digits, on a 12-hour clock only
+        int Lit(bool h24)
+        {
+            var (isl, _, clock) = NewIsland(new Config { Use24Hour = h24 });
+            using var off = new Offscreen(1000, 560);
+            void Step(double s) { for (double d = 0; d < s; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            Step(0.5);
+            isl.SetMode(Mode.Peek, "hover"); Step(1);
+            var z = isl.Ux.Find("peek:time").Box;
+            if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir) off.SavePng(Path.Combine(dir, h24 ? "glance-24.png" : "glance-12.png"));
+            // the digits "3:00" end about 70 px in; PM sits after them on the digits' lower half
+            int n = 0;
+            for (int x = (int)z.X + 82; x < (int)z.X + 112; x++)
+                for (int y = (int)z.Y + 16; y < (int)z.Y + 36; y++)
+                    if (off.Pixel(x, y).r > 120) n++;
+            return n;
+        }
+        int lit12 = Lit(false);
+        True(lit12 > 20, $"the hover card's clock says PM beside its digits ({lit12} lit pixels there)");
     }
 }

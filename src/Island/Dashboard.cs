@@ -135,7 +135,7 @@ public sealed partial class DashboardPage : Page
         if (t[isl.Tab].Id == "media") h += LyricsRoom(isl.Svc?.Media?.Current);
         h += Extras(t[isl.Tab].Id).Count * CompactPage.ActivityRowH;
         h += isl.InlineRoom;   // a notice came in: a row for it at the bottom (and its buttons' rows)
-        if (Paint.StatusRowOn(isl)) h += Paint.StatusRowH;   // the time and battery along the top
+        if (Paint.StatusRowOn(isl)) h += Paint.StatusRowH + StatusGap;   // the time and battery along the top
         if (t[isl.Tab].Id == "weather" && wxDetail >= 0) h += WxDetailH - 94;   // an hour or day opened into its details
         // never wider than its screen (a small screen at a large scale is narrower than 620)
         return (Math.Min(620, isl.Host.WindowWidth - 24), h, 40);
@@ -363,8 +363,9 @@ public sealed partial class DashboardPage : Page
         // while the others glide aside, instead of being shoved in one frame.
         // Recent isn't in the row: the bell beside settings opens it, where a bell is expected.
         // the time, date and battery along the top edge, a phone's status bar; the tabs under it
-        float status = Paint.StatusRowOn(isl) ? Paint.StatusRowH : 0;
-        if (status > 0) Paint.StatusRow(isl, c, ux, new Box(a.X + 27, a.Y + 10, a.W - 54, status), t, "dash:status");
+        // with room between it and the tabs (its box ended a pixel above the track, and the time hugged the tabs)
+        float status = Paint.StatusRowOn(isl) ? Paint.StatusRowH + StatusGap : 0;
+        if (status > 0) Paint.StatusRow(isl, c, ux, new Box(a.X + 27, a.Y + 10, a.W - 54, Paint.StatusRowH), t, "dash:status");
         float stripY = a.Y + 14 + status, stripH = 32;
         const float iconW = 38, gap = 4;
         var row = Enumerable.Range(0, tl.Count).Where(k => tl[k].Id != "recent").ToList();
@@ -386,15 +387,27 @@ public sealed partial class DashboardPage : Page
         bool overflow = aTotal > lane.W;
         float stripOff = 0;
         // scrolling, the arrows at the track's ends get room of their own and the tabs scroll between them: over
-        // the tabs, an arrow sat on top of one cut off at the edge
+        // the tabs, an arrow sat on top of one cut off at the edge. Only an end with tabs beyond it has an arrow, and
+        // only that end keeps the room: at the start or the end of the row the track hugs the tabs there, as it does
+        // when nothing scrolls (an empty slot sat between the track's edge and the first tab)
         var outer = lane;
-        if (overflow) lane = new Box(lane.X + ArrowRoom, lane.Y, lane.W - 2 * ArrowRoom, lane.H);
+        float roomL = 0, roomR = 0;
+        if (overflow)
+        {
+            roomL = ux.Anim("tab:roomL", moreLeft ? ArrowRoom : 0, SpringSpec.Snappy);
+            roomR = ux.Anim("tab:roomR", moreRight ? ArrowRoom : 0, SpringSpec.Snappy);
+            lane = new Box(lane.X + roomL, lane.Y, lane.W - roomL - roomR, lane.H);
+        }
         if (overflow)
         {
             float selStart = sel >= 0 ? animW.Take(sel).Sum() + sel * gap : 0;
-            stripOff = ux.Anim("tab:strip", StripOffset(aTotal, lane.W, selStart, sel >= 0 ? animW[sel] : 0), SpringSpec.Smooth);
+            float target = StripOffset(aTotal, lane.W, selStart, sel >= 0 ? animW[sel] : 0);
+            stripOff = ux.Anim("tab:strip", target, SpringSpec.Smooth);
             ax0 = lane.X - stripOff;
+            // decided by where it's heading, so the room opens or closes as the row sets off, not after it lands
+            moreLeft = target > 1; moreRight = aTotal - lane.W - target > 1;
         }
+        else moreLeft = moreRight = false;
         // search on the left; the bell (Recent) and settings on the right
         ux.IconButton("dash:search", a.X + 34, stripY + stripH / 2, 32, Glyph.Search, () => isl.OpenSearch(), null, 14, isl.Cfg.Search);
         ux.IconButton("dash:settings", a.Right - 34, stripY + stripH / 2, 32, Glyph.Settings, () => isl.Host.OpenSettings(), null, 14);
@@ -456,8 +469,9 @@ public sealed partial class DashboardPage : Page
             c.Unfade();
             // more tabs out of view that way: a chevron over the faded end says so, and steps one tab toward them
             float more = 24;
-            if (stripOff > 1) ux.IconButton("tab:more-left", outer.X + ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Left, () => Swipe(i, -1), null, 10);
-            if (aTotal - lane.W - stripOff > 1) ux.IconButton("tab:more-right", outer.Right - ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Right, () => Swipe(i, 1), null, 10);
+            // each arrow fades in and out with its room
+            if (roomL > 1) { c.Push(null, roomL / ArrowRoom); ux.IconButton("tab:more-left", outer.X + ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Left, () => Swipe(i, -1), null, 10); c.Pop(); }
+            if (roomR > 1) { c.Push(null, roomR / ArrowRoom); ux.IconButton("tab:more-right", outer.Right - ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Right, () => Swipe(i, 1), null, 10); c.Pop(); }
         }
         var tw = ux.Add("tab:wheel", new Box(a.X, stripY - 6, a.W, stripH + 12), null); tw.Horizontal = true; tw.Wheel = (d, hz) => WheelTabs(i, d, hz);   // Island.Wheel sends it here first, with the device it came from
 
@@ -510,6 +524,9 @@ public sealed partial class DashboardPage : Page
 
     /// <summary>The tab track's padding around the tabs, and the room between it and the buttons beside it.</summary>
     internal const float TrackPad = 3, TrackGap = 16, ArrowRoom = 22;
+    /// <summary>Between the time row and the tabs in the open island.</summary>
+    internal static float StatusGap = 6;   // static, not const: a test lays the island out with and without it
+    bool moreLeft, moreRight;   // tabs out of view that way, as of the last frame (its arrow's room opens)
 
     Ux ghost;
     Ux Ghost(Canvas c) { ghost ??= new Ux { ReduceMotion = true }; ghost.BeginFrame(c); return ghost; }
@@ -662,6 +679,8 @@ public sealed partial class DashboardPage : Page
         // height, the card shrank as the island did and the buttons rose 36 px and came back down with every song
         // that had no lyrics after one that did
         float around = isl.CurrentHeight + isl.HeightToGo - (p.H + Extras("media").Count * CompactPage.ActivityRowH + isl.InlineRoom);
+        // the room under the time row is added to the island's height and taken back here: the card is the size it was
+        if (Paint.StatusRowOn(isl)) around -= StatusGap;
         float cardH = Tabs()[isl.Tab].Height - around + 14;
         // the lyrics take what the island has grown into so far: the panel as tall as the island is right now
         float panelNow = p.H - isl.HeightToGo;

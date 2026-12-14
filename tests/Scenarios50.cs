@@ -194,8 +194,8 @@ public static partial class Scenarios
         // turned off: the tabs move up into its room and the island is that much shorter
         isl.Cfg.StatusRow = false; Step(1);
         True(isl.Ux.Find("dash:status:time") == null, "off, no row");
-        Eq(withRow - Paint.StatusRowH, isl.Ux.Find("tab:notes").Box.Y, "the tabs where they were before");
-        Eq(tall - Paint.StatusRowH, isl.P.Dashboard.Size(isl).Item2, "and the island shorter by the row");
+        Eq(withRow - Paint.StatusRowH - DashboardPage.StatusGap, isl.Ux.Find("tab:notes").Box.Y, "the tabs where they were before");
+        Eq(tall - Paint.StatusRowH - DashboardPage.StatusGap, isl.P.Dashboard.Size(isl).Item2, "and the island shorter by the row and the room under it");
         isl.Cfg.StatusRow = true;
 
         // the hover card: over a song, the row; over the glance, its own big clock says it (the time zone on its clock)
