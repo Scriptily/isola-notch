@@ -53,24 +53,24 @@ public static partial class Scenarios
             Step(2);
 
             // End: hidden until the row is hovered, asks on the first press, ends on the second
-            Hover("sys:app:0");
-            Click("sys:end:0");
+            Hover("sys:app:chrome.exe");
+            Click("sys:end:chrome.exe");
             Eq(0, ended.Count, "the first press only asks");
             Shot("system-end-ask");
-            Click("sys:end:0");
+            Click("sys:end:chrome.exe");
             for (int i = 0; i < 200 && ended.Count == 0; i++) Thread.Sleep(5);
             Eq("chrome.exe", ended.Single(), "the second ends it, by its program file");
-            Hover("sys:app:0");
-            Click("sys:end:0");
+            Hover("sys:app:chrome.exe");
+            Click("sys:end:chrome.exe");
             Step(5);
-            Click("sys:end:0");
+            Click("sys:end:chrome.exe");
             Thread.Sleep(50);
             Eq(1, ended.Count, "a first press forgotten after a few seconds asks again rather than ending");
             Click("sys:bycpu");
-            Hover("sys:app:3");
-            True(isl.Ux.Find("sys:end:3") == null, "Windows Explorer can't be ended from here");
-            Hover("sys:app:2");
-            True(isl.Ux.Find("sys:end:2") != null, "while the app above it can");
+            Hover("sys:app:explorer.exe");
+            True(isl.Ux.Find("sys:end:explorer.exe") == null, "Windows Explorer can't be ended from here");
+            Hover("sys:app:Spotify.exe");
+            True(isl.Ux.Find("sys:end:Spotify.exe") != null, "while the app above it can");
             True(!Isola.Services.PerfExtras.CanEnd("explorer.exe") && !Isola.Services.PerfExtras.CanEnd("Isola.exe"), "nor Isola, nor the taskbar");
 
             // by memory

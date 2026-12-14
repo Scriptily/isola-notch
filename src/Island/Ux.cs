@@ -29,6 +29,12 @@ public sealed class Ux
         public float ScrollPx = 50;
         /// <summary>Scrolls by steps whatever the delta (search results): a finger sends a notch every ScrollPx.</summary>
         public bool Notched;
+        /// <summary>
+        /// A scroll area with more than fits (the default). Over a control inside it (a slider, a light's tile), the
+        /// wheel scrolls the list: scrolling a list must never work its controls on the way. Only a list with
+        /// nothing to scroll lets the wheel reach them.
+        /// </summary>
+        public bool Overflows = true;
         internal float PanRest;
     }
 
@@ -369,6 +375,13 @@ public sealed class Ux
         if (z == null)
             for (int i = live.Count - 1; i >= 0; i--)
                 if (live[i].Wheel != null && (!horizontal || live[i].Horizontal) && live[i].Box.Contains(x, y)) { z = live[i]; break; }
+        // a control in a list that scrolls: the list takes it
+        if (z != null && (z.Click != null || z.Drag != null))
+            for (int i = live.Count - 1; i >= 0; i--)
+            {
+                var q = live[i];
+                if (q.Wheel != null && q.Click == null && q.Drag == null && q.Overflows && (!horizontal || q.Horizontal) && q.Box.Contains(x, y)) { z = q; break; }
+            }
         wheelZone = z?.Id; wheelAt = now;
         if (z == null) return false;
         z.Wheel(delta, horizontal); RequestFrame(); return true;

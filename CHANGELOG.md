@@ -63,7 +63,9 @@ GitHub release notes.
   card's video and memory use, each disk's reads and writes and free space).
   A line at the top points out what needs a look, such as a drive nearly full
   or one app taking most of the processor. Hover an app to end it; it asks
-  once more first, and Windows' own processes can't be ended from here.
+  once more first, and Windows' own processes can't be ended from here. The
+  list holds still while the pointer is on it, so the app you're about to
+  end doesn't move away.
 - Browser downloads in the island. A file Chrome, Edge or Firefox is
   downloading to your Downloads folder shows in the pill with its speed, then
   the usual Downloaded notice with Open. Canceled downloads leave quietly, and a
@@ -100,8 +102,9 @@ GitHub release notes.
 - Scroll over the resting or hover island to change the volume, 2% a notch
   like the volume keys (Settings -> Notifications -> System). The wheel also
   moves the volume sliders in the Sound tab and Spotify's, and dims a Home
-  Assistant light 5% a notch. A scroll that starts on a list keeps scrolling
-  it, so passing over a slider or a light doesn't change it.
+  Assistant light 5% a notch, but in a list with more than fits, the wheel
+  always scrolls the list: scrolling never changes a slider or a light on the
+  way.
 - Pin up to six apps to the launcher (Tab on an app, then Pin to the
   launcher). They wait under the search bar before you type, and Ctrl+1 to
   Ctrl+6 opens them.

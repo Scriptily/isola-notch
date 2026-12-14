@@ -52,7 +52,7 @@ public static partial class Scenarios
         Eq(true, new Config().ScrollVolume, "on by default");
     }
 
-    [Scenario("the wheel over a volume slider moves it 2% a notch, but a scroll that started on the list keeps scrolling the list past the sliders (latched until the notches stop)")]
+    [Scenario("a scroll in the Sound tab scrolls its list past the sliders when it has more than fits; in a short list, the wheel over a slider moves it 2% a notch and keeps it until the notches stop")]
     public static void SliderWheelLatch()
     {
         var (isl, _, clock) = NewIsland(new Config { Style = "notch" });
@@ -75,8 +75,15 @@ public static partial class Scenarios
         True(isl.Ux.Find("outvol:out1").Box.CY < y0 - 40, $"the list scrolled ({y0} -> {isl.Ux.Find("outvol:out1").Box.CY})");
         Run(0.6);
         var s = isl.Ux.Find("outvol:out1").Box;
+        isl.Wheel(s.CX, s.CY, 120, false); Run(0.3);
+        Near(0.5, au.Outputs[1].Volume, 0.001, "a new scroll starting on a slider, in a list with more than fits: the list's, not the slider's");
+        // a list short enough to fit: nothing to scroll, so the wheel works the slider, and keeps it while the notches come
+        while (au.Apps.Count > 1) au.Apps.RemoveAt(au.Apps.Count - 1);
+        while (au.Outputs.Count > 2) au.Outputs.RemoveAt(au.Outputs.Count - 1);
+        Run(1);
+        s = isl.Ux.Find("outvol:out1").Box;
         isl.Wheel(s.CX, s.CY, 120, false); Run(0.1);
-        Near(0.52, au.Outputs[1].Volume, 0.001, "a new scroll on the slider: 2% up");
+        Near(0.52, au.Outputs[1].Volume, 0.001, "a short list: 2% up");
         isl.Wheel(s.CX, s.CY, -120, false); isl.Wheel(s.CX, s.CY, -120, false); Run(0.1);
         Near(0.48, au.Outputs[1].Volume, 0.001, "and it keeps the wheel while the notches come");
         Near(s.CY, isl.Ux.Find("outvol:out1").Box.CY, 0.5, "the list stayed put meanwhile");

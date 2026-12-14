@@ -92,13 +92,20 @@ public sealed partial class DashboardPage
             string[] kinds = { "cpu", "gpu", "ram", "disk" };
             for (int i = 0; i < 4; i++) SystemTile(c, ux, kinds[i], new Box(p.X + i * (tw + 10), p.Y, tw, SysTileH), t, perf, s);
             float y = p.Y + SysTileH + 12;
-            // a plain sentence when something stands out; nothing when all is well
-            foreach (var (text, kind) in Insights(s).Take(2))
+            // a plain sentence when something stands out; nothing when all is well. While the pointer is on the apps
+            // below, their room holds: an app crossing 40% would add or drop a line each second and shift the list
+            // under the pointer
+            var said = Insights(s).Take(2).ToList();
+            bool hold = SysHolding(ux);
+            int room = hold ? sysInsightRoom : said.Count;
+            sysInsightRoom = room;
+            for (int k = 0; k < Math.Min(room, said.Count); k++)
             {
+                var (text, kind) = said[k];
                 c.Circle(p.X + 7, y + 9, 3, KindColor(kind).A(t));
                 c.Text(text, new Box(p.X + 18, y, p.W - 20, 18), 12.5f, Col.White.A(0.85f * t), FontWeight.Medium);
-                y += 22;
             }
+            y += room * 22;
             SystemApps(c, ux, new Box(p.X, y + 4, p.W, footY - 8 - (y + 4)), t, s);
         }
         c.Text(Footer(s), new Box(p.X, footY, p.W, 16), 10.5f, Col.White.A(0.4f * t), FontWeight.Medium);
@@ -282,6 +289,7 @@ public sealed partial class DashboardPage
         var apps = sysByMemory ? s.TopMemory : s.TopCpu;
         float y = area.Y + 26;
         int rows = Math.Max(0, Math.Min(SysApps, (int)((area.Bottom - y) / SysAppRowH)));
+        apps = HeldApps(ux, apps, rows);
         if (apps == null)
         {
             // the list costs more to read than the counters: it comes a moment after them
@@ -296,7 +304,8 @@ public sealed partial class DashboardPage
             var a = apps[i];
             var row = new Box(area.X, y, area.W, SysAppRowH - 4);
             y += SysAppRowH;
-            string rid = "sys:app:" + i;
+            // keyed by the app, not the place: the hover and End stay with it
+            string key = AppKey(a), rid = "sys:app:" + key;
             // hoverable (a zone with no action isn't): hovering the row brings up its End
             ux.Add(rid, row, () => { }, 10, CursorKind.Arrow);
             float h = ux.HoverT(rid);
@@ -317,11 +326,11 @@ public sealed partial class DashboardPage
             // End asks twice: the first press turns it red and says what it will do
             bool asking = sysEnding == a.Exe;
             var eb = new Box(row.Right - endW + 6, row.CY - 11, endW - 10, 22);
-            float shown = asking ? 1 : Math.Max(h, ux.HoverT("sys:end:" + i));
+            float shown = asking ? 1 : Math.Max(h, ux.HoverT("sys:end:" + key));
             if (shown < 0.02f) continue;
             string exe = a.Exe, label = asking ? "End app?" : "End";
             c.Push(null, shown);
-            ux.Pill("sys:end:" + i, eb, label, () =>
+            ux.Pill("sys:end:" + key, eb, label, () =>
             {
                 if (sysEnding != exe) { sysEnding = exe; sysEndingAt = isl.Clock.Now; return; }
                 sysEnding = null;
@@ -332,6 +341,40 @@ public sealed partial class DashboardPage
         }
         if (apps.Count == 0) c.Text("Nothing busy right now", new Box(area.X + 2, y, area.W, 20), 12, Col.White.A(0.45f * t), FontWeight.Medium);
     }
+
+    static string AppKey(AppUse a) => string.IsNullOrEmpty(a.Exe) ? a.Name : a.Exe;
+
+    /// <summary>
+    /// The list re-sorts with every reading (once a second), so the app under the pointer slid away mid-hover and its
+    /// End went with it, or a row's End came and went as an app that can't be ended moved in. While the pointer is
+    /// over the list, or an End waits for its second press, the order holds: each app keeps its row and its numbers
+    /// update in place. An app that's gone (ended) leaves; a new one waits. It re-sorts a moment after the pointer
+    /// leaves.
+    /// </summary>
+    List<AppUse> HeldApps(Ux ux, List<AppUse> fresh, int rows)
+    {
+        if (fresh == null) return null;
+        bool hold = SysHolding(ux) && sysHeld != null && sysHeldByMemory == sysByMemory;
+        if (!hold)
+        {
+            sysHeld = fresh.Take(rows).Select(AppKey).ToList(); sysHeldByMemory = sysByMemory;
+            return fresh;
+        }
+        var byKey = fresh.GroupBy(AppKey).ToDictionary(g => g.Key, g => g.First());
+        sysHeld.RemoveAll(k => !byKey.ContainsKey(k));
+        return sysHeld.Select(k => byKey[k]).ToList();
+    }
+    /// <summary>Whether the pointer is on the apps (or was a moment ago), or an End waits for its second press.</summary>
+    bool SysHolding(Ux ux)
+    {
+        string hot = ux.Hot;
+        bool over = hot != null && (hot.StartsWith("sys:app:", StringComparison.Ordinal) || hot.StartsWith("sys:end:", StringComparison.Ordinal));
+        if (over || sysEnding != null) sysOverAt = isl.Clock.Now;
+        return isl.Clock.Now - sysOverAt < 0.4;
+    }
+    List<string> sysHeld; bool sysHeldByMemory; double sysOverAt = double.NegativeInfinity; int sysInsightRoom;
+    /// <summary>The busiest apps' order as shown (tests).</summary>
+    internal IReadOnlyList<string> SysHeldForTest => sysHeld;
 
     // ---- a tile opened up --------------------------------------------------------------
 

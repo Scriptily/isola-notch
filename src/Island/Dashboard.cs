@@ -763,7 +763,7 @@ public sealed partial class DashboardPage : Page
         var view = p.Inset(0, -4);
         Bar(c, ux, "sound", view, sc, contentH, t);
         if (Paint.Scrolls(contentH, view.H)) p = new Box(p.X, p.Y, p.W - Paint.ScrollLane, p.H);
-        var soundScroll = ux.Add("sound:scroll", view, null, 0, CursorKind.Arrow); soundScroll.ScrollPx = 40; soundScroll.Wheel = (d, h) => { scroll["sound"] = Math.Clamp(scroll.GetValueOrDefault("sound") - d / 120f * 40, 0, Math.Max(0, contentH - view.H)); isl.Host.RequestFrame(); };
+        var soundScroll = ux.Add("sound:scroll", view, null, 0, CursorKind.Arrow); soundScroll.ScrollPx = 40; soundScroll.Overflows = contentH > view.H + 0.5f; soundScroll.Wheel = (d, h) => { scroll["sound"] = Math.Clamp(scroll.GetValueOrDefault("sound") - d / 120f * 40, 0, Math.Max(0, contentH - view.H)); isl.Host.RequestFrame(); };
         c.FadeScroll(view, sc, contentH - view.H);
         float y = p.Y - sc;
         c.Text("OUTPUT", new Box(p.X, y, 200, 16), 10.5f, Col.White.A(0.45f * t), FontWeight.Bold);
@@ -863,7 +863,8 @@ public sealed partial class DashboardPage : Page
         int cols = 4; float gap = 10, tw = (grid.W - gap * (cols - 1)) / cols, th = TileH;
         int k = 0;
         float sc = ux.Anim("scroll:home", scroll.GetValueOrDefault("home"), ScrollSpring, 0.05);
-        ux.Add("ha:scroll", grid, null, 0, CursorKind.Arrow).Wheel = (d, h) => { haMenu = null; scroll["home"] = Math.Clamp(scroll.GetValueOrDefault("home") - d / 120f * 50, 0, Math.Max(0, homeH - grid.H)); isl.Host.RequestFrame(); };
+        var haScroll = ux.Add("ha:scroll", grid, null, 0, CursorKind.Arrow); haScroll.Overflows = homeH > grid.H + 0.5f;
+        haScroll.Wheel = (d, h) => { haMenu = null; scroll["home"] = Math.Clamp(scroll.GetValueOrDefault("home") - d / 120f * 50, 0, Math.Max(0, homeH - grid.H)); isl.Host.RequestFrame(); };
         Bar(c, ux, "home", homeView, sc, homeH, t);
         c.FadeScroll(grid.Inset(-4, -2), sc, homeH - grid.H);
         foreach (var id in isl.Cfg.HaEntities)
@@ -1019,7 +1020,10 @@ public sealed partial class DashboardPage : Page
         }
 
         var z = ux.Add(id, bb, dead || e.ReadOnly ? null : () => { ha.Tap(e); if (stateless) ux.Kick(id + ":ripple", 6); }, R, e.ReadOnly ? CursorKind.Arrow : CursorKind.Hand);
+        // only a dimmable light takes a drag or the wheel. (Without braces here the wheel went to every tile: a
+        // scroll over a climate, a script or a switch sent it a light's brightness, and the grid couldn't scroll.)
         if (e.Domain == "light" && e.Dimmable && !dead)
+        {
             z.Drag = (x, y, fin) =>
             {
                 double v = Math.Clamp((x - bb.X) / bb.W, 0.01, 1);
@@ -1034,6 +1038,7 @@ public sealed partial class DashboardPage : Page
                 Ui.Cancel(ref brightnessSend);
                 brightnessSend = Ui.After(0.35, () => ha.SetBrightness(e, v));
             };
+        }
 
         // icon disc
         var ic = new Box(bb.X + P, bb.Y + P, 28, 28);

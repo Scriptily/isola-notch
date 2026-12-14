@@ -588,4 +588,97 @@ public static partial class Scenarios
         Pad(step * 3, -1); Eq(0, isl.Tab, "no wrapping round to the last");
         Pad(step * 1.1f, 1); Eq(1, isl.Tab, "and one swipe forward is one tab");
     }
+    sealed class ShufflingApps : IPerfSource
+    {
+        public List<AppUse> Apps = new();
+        public bool WantApps { get; set; }
+        public PerfSample Read() => new() { Cpu = 0.2, Ram = 0.4, TopCpu = Apps.OrderByDescending(a => a.Cpu).ToList(), TopMemory = Apps.OrderByDescending(a => a.Memory).ToList() };
+        public void Dispose() { }
+    }
+
+    [Scenario("the System tab's busiest apps hold still under the pointer: as the readings re-sort them, the hovered app keeps its row and its End, its number updating in place; an ended app leaves; a moment after the pointer leaves, they re-sort")]
+    public static void SystemAppsHoldUnderPointer()
+    {
+        var (isl, _, clock) = NewIsland();
+        var src = new ShufflingApps();
+        const double G = 1 << 30;
+        src.Apps = new() { new("Paint Studio", "paintstudio.exe", 0.30, 1 * G, 3, 10), new("Mail", "mail.exe", 0.20, 1 * G, 2, 11),
+                           new("Music", "music.exe", 0.10, 1 * G, 2, 12), new("Notes", "notes.exe", 0.05, 1 * G, 1, 13) };
+        isl.Svc.Perf = new PerfService(src);
+        using var off = new Offscreen(1000, 560);
+        void Step(double s) { for (double d = 0; d < s; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+        isl.Expand(isl.P.Dashboard.TabIndex("system"));
+        Step(2.5);
+        var mail = isl.Ux.Find("sys:app:mail.exe");
+        True(mail != null, "Mail's row");
+        float mailY = mail.Box.CY;
+        isl.MouseMove(mail.Box.CX, mail.Box.CY); Step(0.4);
+        True(isl.Ux.Find("sys:end:mail.exe") != null, "hovered: its End");
+        // Mail gets busiest, Paint Studio drops to the bottom: the list would re-sort under the pointer
+        src.Apps[1] = src.Apps[1] with { Cpu = 0.55 };   // over 40%: a line about it would appear above the list src.Apps[0] = src.Apps[0] with { Cpu = 0.01 };
+        Step(3);
+        Near(mailY, isl.Ux.Find("sys:app:mail.exe").Box.CY, 0.5, "Mail stays where the pointer is, though Mail now takes over 40% (its line waits)");
+        True(isl.Ux.Find("sys:end:mail.exe") != null, "and so does its End, through three readings");
+        True(isl.P.Dashboard.SysHeldForTest.SequenceEqual(new[] { "paintstudio.exe", "mail.exe", "music.exe", "notes.exe" }), "the order held: " + string.Join(",", isl.P.Dashboard.SysHeldForTest));
+        // the pointer moves down to another row and back across the gap between rows: still held
+        var music = isl.Ux.Find("sys:app:music.exe").Box;
+        for (float y = mailY; y <= music.CY; y += 2) { isl.MouseMove(mail.Box.CX, y); Step(1 / 60.0); }
+        True(isl.P.Dashboard.SysHeldForTest.First() == "paintstudio.exe", "moving between rows, nothing re-sorts");
+        // an app that's gone leaves
+        src.Apps.RemoveAt(2); Step(1.2);
+        True(isl.Ux.Find("sys:app:music.exe") == null, "Music, ended, left the list");
+        // the pointer leaves: a moment later, the busiest first
+        isl.MouseMove(5, 5); Step(1.5);
+        True(isl.Ux.Find("sys:app:mail.exe").Box.CY < isl.Ux.Find("sys:app:paintstudio.exe").Box.CY, "after the pointer left, Mail rose above Paint Studio");
+        True(DashboardPage.Insights(isl.Svc.Perf.Now).Any(x => x.text.StartsWith("Mail is using")), "and the line about Mail shows");
+    }
+
+    [Scenario("scrolling a list never works the controls in it: over a light's tile in a Home grid with more than fits, or a volume slider in the Sound tab, the wheel scrolls the list; only a light takes the wheel at all (a climate or script tile never gets a brightness); with nothing to scroll, the wheel still dims a light")]
+    public static void ScrollingListsSkipControls()
+    {
+        var ids = new List<string> { "light.desk", "climate.lounge", "script.movie_time" };
+        for (int k = 0; k < 14; k++) ids.Add($"switch.plug_{k}");
+        var (ha, fake, clock, listener) = Ha(ids.ToArray());
+        try
+        {
+            fake.Entity("light.desk", "on", "Desk Lamp", "\"brightness\":128,\"supported_color_modes\":[\"brightness\"]");
+            fake.Entity("climate.lounge", "cool", "Lounge AC", "\"hvac_modes\":[\"off\",\"cool\"],\"temperature\":22");
+            fake.Entity("script.movie_time", "off", "Movie time", "");
+            for (int k = 0; k < 14; k++) fake.Entity($"switch.plug_{k}", "off", $"Plug {k}", "");
+            Refresh(ha, clock);
+            var (isl, _, iclock) = NewIsland(new Config { HaEntities = ids });
+            isl.Svc.Ha = ha;
+            isl.Expand(isl.P.Dashboard.TabIndex("home"));
+            using var off = new Offscreen(1000, 520);
+            void Run(double s) { for (double k = 0; k < s; k += 1 / 60.0) { iclock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            Run(0.8);
+            double before = ha.Entities["light.desk"].Brightness;
+            var lamp = isl.Ux.Find("ha:light.desk").Box;
+            for (int k = 0; k < 3; k++) { isl.Wheel(lamp.CX, lamp.CY, -120, false); Run(0.05); }
+            Run(0.6);
+            Near(before, ha.Entities["light.desk"].Brightness, 0.001, "the lamp kept its brightness");
+            True(isl.Ux.Find("ha:light.desk").Box.CY < lamp.CY - 20, "the grid scrolled instead");
+            True(isl.Ux.Find("ha:climate.lounge").Wheel == null && isl.Ux.Find("ha:script.movie_time").Wheel == null, "a climate or script tile doesn't take the wheel");
+            for (int i = 0; i < 40 && fake.Calls.Count == 0; i++) Thread.Sleep(5);
+            Eq(0, fake.Calls.Count, "nothing sent to Home Assistant: " + string.Join(", ", fake.Calls));
+        }
+        finally { listener.Stop(); }
+
+        // the Sound tab's sliders, in a list with more than fits
+        {
+            var (isl, _, clock2) = NewIsland(new Config { Style = "notch" });
+            var au = new AudioService();
+            for (int i = 0; i < 4; i++) au.Outputs.Add(new OutputDevice { Id = "out" + i, Name = "Speakers " + (i + 1), Default = i == 0, Volume = 0.5f });
+            for (int i = 0; i < 6; i++) au.Apps.Add(new AppSession { Key = "app" + i, Name = "App " + (i + 1), Volume = 0.8f, Active = true });
+            isl.Svc.Audio = au;
+            using var off = new Offscreen(1000, 600);
+            void Run(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock2.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            Run(1);
+            isl.Expand(isl.P.Dashboard.TabIndex("sound")); Run(1.2);
+            var s1 = isl.Ux.Find("outvol:out1").Box;
+            isl.Wheel(s1.CX, s1.CY, -120, false); Run(0.3);
+            Near(0.5, au.Outputs[1].Volume, 0.001, "the slider under the pointer didn't move");
+            True(isl.Ux.Find("outvol:out1").Box.CY < s1.CY - 20, "the list scrolled");
+        }
+    }
 }
