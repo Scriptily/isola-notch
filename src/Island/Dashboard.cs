@@ -187,6 +187,20 @@ public sealed partial class DashboardPage : Page
         if (SpotifyRow()) isl.Svc.Spotify.Warm();
     }
 
+    /// <summary>A text box on a tab has the caret.</summary>
+    internal bool AnyFieldFocused => noteFocused || timerFocused || linkFocused || clipFocused;
+    /// <summary>
+    /// Takes the caret out of whichever box has it, as clicking away from a text box does everywhere else: a click on
+    /// the island that isn't on a text box, or one in another window. The teleprompter keeps the keyboard it needs.
+    /// </summary>
+    internal void BlurFields()
+    {
+        if (!AnyFieldFocused) return;
+        noteFocused = timerFocused = linkFocused = clipFocused = false;
+        if (!Prompting) isl.ReleaseKeyboard();
+        isl.Host.RequestFrame();
+    }
+
     public override void Hidden(Island i) { StopPrompter(); isl.Svc?.Mirror?.Stop(); DropMirror(); noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; visiting = null; timerMode = null; }
 
     public override double AmbientInterval(Island i) => prompt != null ? 1 / 60.0 : CurrentId switch
@@ -1335,7 +1349,7 @@ public sealed partial class DashboardPage : Page
         var pending = NotePending();
         if (pending == null || noteTimes || isl.Clock.Now - noteBadAt < 3) ux.Forget("notes:chip");
         float timesT = ux.Anim("notes:times", noteTimes ? 1 : 0, SpringSpec.Snappy);
-        ux.IconButton("notes:when", field.Right - 20, field.CY, 30, Glyph.Clock, () => { noteTimes = !noteTimes; isl.Host.RequestFrame(); },
+        ux.IconButton("notes:when", field.Right - 20, field.CY, 30, Glyph.Clock, () => { noteTimes = !noteTimes; if (noteBox.Text.Length > 0) Focus(); isl.Host.RequestFrame(); },
             noteTimes || noteWhen != null ? Paint.Accent(isl) : null, 13, tooltip: "Remind me at a time");
         int done = notes.Items.Count(n => n.Done);
         bool noTime = isl.Clock.Now - noteBadAt < 3;
@@ -1446,6 +1460,7 @@ public sealed partial class DashboardPage : Page
         ux.IconButton("notes:chip:off", chip.Right - 13, chip.CY, 20, Glyph.Close, () =>
         {
             if (noteWhen != null) noteWhen = null; else noteAsNote = true;
+            noteFocused = true; isl.TakeKeyboard();   // back to typing: the x is part of the box
             isl.Host.RequestFrame();
         }, null, 9, tooltip: noteWhen != null ? "Drop the time" : "Keep it a plain to-do");
         c.Pop();

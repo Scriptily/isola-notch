@@ -73,9 +73,12 @@ GitHub release notes.
   the usual Downloaded notice with Open. Canceled downloads leave quietly, and a
   paused one steps out until it picks up again. Settings -> Live Activities ->
   Browser downloads.
-- Reminders, in the tab that was called Notes. A to-do with a time in it
-  ("call Sam at 5", "stretch in 20 min", "standup every weekday at 9:30")
-  becomes a reminder; "remind me" in front isn't needed. Before you press
+- Reminders, in the tab that was called Notes. A to-do with a time or date in
+  it becomes a reminder, without "remind me" in front: "call Sam at 5",
+  "stretch in 20 min", "call Sarah on Saturday", "dentist Dec 3 at 4", "pay
+  rent on the 1st", "taxes 4/15", "follow up in 2 weeks" or "standup every
+  weekday at 9:30". Numbers are read as dates in the order Windows writes
+  them, and "1/2 cup" stays a plain to-do. Before you press
   Enter, a chip under the box shows the time it read, and its x keeps the line
   a plain to-do. The clock at the end of the box offers quick times: in 20
   minutes, in an hour, this evening or tomorrow morning. "remind me ..." also
@@ -221,6 +224,9 @@ GitHub release notes.
 - Dragging a Home Assistant light's brightness on its tile showed it at full
   brightness until the light reported back.
 - The Fahrenheit setting works with Home Assistant weather. Isola showed the weather in whatever unit Home Assistant sent, so the setting only changed Open-Meteo. Every source is now shown in °F, mph and inches (or °C, km/h and mm), and changing the setting updates the Weather tab at once rather than at the next refresh.
+- Clicking away from a text box on the island (a note, the timer, a link, the
+  clipboard search) left the caret in it, and typing went on into it. A click
+  anywhere else on the island, or in another window, now takes the caret out.
 - Turning Weather off left its last temperature on the island's clock.
 - On a 12-hour clock, the hover card's big clock now says AM or PM beside the
   time. It showed a bare "3:00".

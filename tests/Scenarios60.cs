@@ -867,7 +867,7 @@ public static partial class Scenarios
         True(held.greenBeside > 8, $"and a plug beside it ({held.greenBeside} green pixels)");
         True(charging.greenFill > 30 && charging.greenBeside > 8, $"charging: green, with the bolt ({charging})");
     }
-    [Scenario("Reminders (the Notes tab, renamed): a time in what's typed makes it a reminder without \"remind me\", shown on a chip before Enter (\"at 20\" reads 8 PM today) with an x to keep it a plain to-do; a day alone or a bare number stays a note; the bell gives quick times that wait for words")]
+    [Scenario("Reminders (the Notes tab, renamed): a time in what's typed makes it a reminder without \"remind me\", shown on a chip before Enter (\"at 20\" reads 8 PM today) with an x to keep it a plain to-do; so does a day said as when (\"on saturday\", \"tomorrow\"), while a weekday that only names something or a bare number stays a note; clicking off the box takes its caret; the bell gives quick times that wait for words")]
     public static void RemindersReadTimes()
     {
         string dir = Path.Combine(Path.GetTempPath(), "isola-remind2-" + Guid.NewGuid().ToString("N"));
@@ -904,6 +904,20 @@ public static partial class Scenarios
                 True(isl.Ux.Find("notes:chip:off") == null, $"'{plain}': no chip");
                 Enter();
                 Eq(null, notes.Items.First().Due, $"'{plain}' is a plain to-do");
+            }
+
+            // a day said as when (the test clock's Saturday, 3 PM): this morning has gone, so next Saturday at 9
+            foreach (var (typed, what, due) in new[] {
+                ("call sarah on saturday", "call sarah", today.AddDays(7).AddHours(9)),
+                ("dentist tomorrow", "dentist", today.AddDays(1).AddHours(9)),
+                ("pay rent next friday", "pay rent", today.AddDays(6).AddHours(9)),
+                ("book flights on monday at 6pm", "book flights", today.AddDays(2).AddHours(18)) })
+            {
+                Write(typed);
+                True(isl.Ux.Find("notes:chip:off") != null, $"'{typed}': the chip");
+                Enter();
+                Eq(what, notes.Items.First().Text, $"'{typed}': what");
+                Eq(due, notes.Items.First().Due, $"'{typed}': when");
             }
 
             Write("call Sam at 5");
@@ -947,6 +961,27 @@ public static partial class Scenarios
             Enter();
             Eq("call Sam", notes.Items.First().Text, "and the words without their time");
 
+            // clicking away from the box takes the caret out: on the list, or in another window
+            Clear();
+            True(dash.AnyFieldFocused, "typing: the box has the caret");
+            var row = isl.Ux.LiveForTest.First(z => z.Id.StartsWith("note:") && !z.Id.EndsWith(":del")).Box;
+            isl.MouseDown(row.Right - 60, row.CY + 40 > isl.Shape.Bottom ? row.CY : row.CY + 40); isl.MouseUp(row.Right - 60, row.CY + 40 > isl.Shape.Bottom ? row.CY : row.CY + 40); Step(0.3);
+            False(dash.AnyFieldFocused, "a click on the island off the box: no caret");
+            dash.OnChar(isl, 'x'); Step(0.1);
+            Eq("", dash.NoteTextForTest, "and typing no longer goes into it");
+            var fld = isl.Ux.Find("notes:field").Box;
+            isl.MouseDown(fld.X + 60, fld.CY); isl.MouseUp(fld.X + 60, fld.CY); Step(0.3);
+            True(dash.AnyFieldFocused, "a click in the box: the caret again");
+            Write("call Sam at 5");
+            var x = isl.Ux.Find("notes:chip:off").Box;
+            isl.MouseDown(x.CX, x.CY); isl.MouseUp(x.CX, x.CY); Step(0.3);
+            True(dash.AnyFieldFocused, "the chip's x is part of the box: still typing");
+            Clear();
+            isl.KeyboardLost(); Step(0.3);
+            False(dash.AnyFieldFocused, "another window clicked: no caret either");
+            isl.Expand(isl.P.Dashboard.TabIndex("notes")); Step(0.5);   // (not hovered, the island closed)
+            isl.Ux.Find("notes:field").Click(); Step(0.3);
+
             // "remind me" still works, and without a time still says what's missing
             Write("remind me to call Sam");
             Enter();
@@ -954,5 +989,48 @@ public static partial class Scenarios
             Eq("remind me to call Sam", dash.NoteTextForTest, "the text stays to add the time to");
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+    [Scenario("reminders read dates the way people write them: dec 20, December 3rd, 5 jan (next year once gone), the 20th of November, the 1st, 12/20 or 20/12 as Windows orders dates, 2027-04-15, in 3 days, in 2 weeks, next week, next month, at 5.30; and leave alone what isn't one: 1/2 cup, version 3.14, Feb 30, a date already gone")]
+    public static void RemindersReadDates()
+    {
+        var now = new DateTime(2026, 11, 14, 15, 0, 0);   // a Saturday afternoon
+        bool was = Reminders.DayFirst;
+        try
+        {
+            Reminders.DayFirst = false;
+            foreach (var (text, what, due) in new[] {
+                ("call mom on dec 20", "call mom", new DateTime(2026, 12, 20, 9, 0, 0)),
+                ("dentist December 3rd at 4", "dentist", new DateTime(2026, 12, 3, 16, 0, 0)),
+                ("renew passport 5 jan", "renew passport", new DateTime(2027, 1, 5, 9, 0, 0)),
+                ("party on the 20th of November at 8pm", "party", new DateTime(2026, 11, 20, 20, 0, 0)),
+                ("pay rent on the 1st", "pay rent", new DateTime(2026, 12, 1, 9, 0, 0)),
+                ("lunch the 14th at noon", "lunch", new DateTime(2026, 12, 14, 12, 0, 0)),
+                ("submit report 12/20", "submit report", new DateTime(2026, 12, 20, 9, 0, 0)),
+                ("taxes 2027-04-15", "taxes", new DateTime(2027, 4, 15, 9, 0, 0)),
+                ("taxes on 4/15/2027 at 10am", "taxes", new DateTime(2027, 4, 15, 10, 0, 0)),
+                ("call the bank on 12/5", "call the bank", new DateTime(2026, 12, 5, 9, 0, 0)),
+                ("water plants in 3 days", "water plants", new DateTime(2026, 11, 17, 9, 0, 0)),
+                ("follow up in 2 weeks", "follow up", new DateTime(2026, 11, 28, 9, 0, 0)),
+                ("dentist next week", "dentist", new DateTime(2026, 11, 16, 9, 0, 0)),
+                ("review budget next month", "review budget", new DateTime(2026, 12, 1, 9, 0, 0)),
+                ("meet Ana at 5.30", "meet Ana", new DateTime(2026, 11, 14, 17, 30, 0)),
+            })
+            {
+                True(Reminders.Sounds(text), $"'{text}' sounds like a reminder");
+                var r = Reminders.Parse(text, now);
+                True(r != null, $"'{text}' is read");
+                Eq(what, r.What, $"'{text}': what");
+                Eq(due, r.Due, $"'{text}': when");
+            }
+            Reminders.DayFirst = true;
+            Eq(new DateTime(2026, 12, 20, 9, 0, 0), Reminders.Parse("submit report 20/12", now)?.Due, "days first where Windows writes them so");
+            Eq(new DateTime(2026, 12, 20, 9, 0, 0), Reminders.Parse("submit report 12/20", now)?.Due, "and 12/20 still, the only way it's a date");
+            Reminders.DayFirst = false;
+            foreach (var plain in new[] { "1/2 cup flour", "read version 3.14 notes", "Feb 30 trivia", "Monday meeting notes", "buy 2 eggs" })
+                False(Reminders.Sounds(plain), $"'{plain}' stays a note");
+            Eq(null, Reminders.Parse("event 2020-01-01", now), "a date already gone: no reminder");
+            Eq("Jan 5, 2027 9:00 AM", Reminders.When(new DateTime(2027, 1, 5, 9, 0, 0), "", now, false), "another year says so");
+        }
+        finally { Reminders.DayFirst = was; }
     }
 }

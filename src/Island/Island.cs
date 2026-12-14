@@ -1720,6 +1720,9 @@ public sealed partial class Island : ITouchTarget
     {
         MarkActive();
         Ui.Cancel(ref hoverTimer);
+        // a click anywhere but a text box takes the caret out of the one that has it (it stayed, and typing went on
+        // into a box no longer looked at); a button that goes on typing (the reminder chip's x) puts it back
+        if (Mode == Mode.Expanded && P.Dashboard.AnyFieldFocused && Ux.HitTest(x, y) is not { Cursor: CursorKind.IBeam }) P.Dashboard.BlurFields();
         if (Ux.Down(x, y)) return;
         squish.Kick(-1.2);
         pressedBackground = true;
@@ -1912,6 +1915,8 @@ public sealed partial class Island : ITouchTarget
     {
         if (!KeyboardTaken) return;
         KeyboardTaken = false;
+        // another window was clicked: the island, staying open under the pointer, no longer has the caret either
+        P.Dashboard.BlurFields();
         if (Mode == Mode.Search) CloseToRest("focus lost");
         else if (!Hovering && Mode is Mode.Expanded) CloseToRest("focus lost");
     }
