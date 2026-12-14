@@ -40,7 +40,7 @@ public static partial class Scenarios
             True(bellEdge > trackR + 8, "the bell stands apart from the last tab");
             if (many)
             {
-                True(tabs.Sum(b => b.W) > bellEdge - searchEdge - 2 * DashboardPage.TrackGap, "every tab on: more than fits, so the row scrolls");
+                True(tabs.Count < isl.P.Dashboard.TabIds.Count - 1 || tabs.Any(b => b.W < 37), $"every tab on: more than fits, so some are out of view ({tabs.Count} of {isl.P.Dashboard.TabIds.Count - 1} in it)");
                 // right beside the buttons is the island itself, not tabs: the scrolling row stops short of them
                 var nearSearch = off.Pixel((int)searchEdge + 6, (int)y); var nearBell = off.Pixel((int)bellEdge - 6, (int)y);
                 True(Math.Abs(nearSearch.r - island.r) <= 2 && Math.Abs(nearBell.r - island.r) <= 2, $"room kept by the buttons: the island there, not the track ({nearSearch.r}, {nearBell.r} vs {island.r})");
@@ -49,6 +49,15 @@ public static partial class Scenarios
             {
                 // tabs hidden on both sides (Now Playing first, Devices last): a chevron at each end, stepping a tab over
                 True(isl.Ux.Find("tab:more-left") != null && isl.Ux.Find("tab:more-right") != null, "chevrons show there are more tabs either side");
+                // the arrows sit in room of their own, and no tab, in view or scrolled out, takes clicks under them or
+                // under the buttons beside the track
+                var arrows = new[] { isl.Ux.Find("tab:more-left").Box, isl.Ux.Find("tab:more-right").Box };
+                var buttons = new[] { isl.Ux.Find("dash:search").Box, isl.Ux.Find("dash:recent").Box, isl.Ux.Find("dash:settings").Box };
+                foreach (var tb in tabs)
+                {
+                    foreach (var ar in arrows) True(Math.Abs(tb.CX - ar.CX) > 20, $"no tab under an arrow (tab at {tb.CX:0}, arrow at {ar.CX:0})");
+                    foreach (var bt in buttons) True(tb.Right <= bt.CX - 10 || tb.X >= bt.CX + 10, $"no tab's click area over a button (tab {tb.X:0}-{tb.Right:0}, button at {bt.CX:0})");
+                }
             }
             else True(isl.Ux.Find("tab:more-left") == null && isl.Ux.Find("tab:more-right") == null, "a few tabs: all in view, no chevrons");
             var chosen = isl.Ux.Find("tab:notes").Box;

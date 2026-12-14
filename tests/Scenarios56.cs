@@ -126,11 +126,14 @@ public static partial class Scenarios
 
             d.StartPrompter(null); Step(0.6);
             True(isl.Ux.Find("prompt:paste-big") != null, "empty: a Paste button, not just Ctrl+V");
+            True(isl.Ux.Find("prompt:play") == null && isl.Ux.Find("prompt:top") == null && isl.Ux.Find("prompt:paste") == null, "and no play or back-to-the-top with nothing to read");
+            True(isl.Ux.Find("prompt:close") != null && isl.Ux.Find("prompt:faster") != null, "the pace and close stay");
             if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "prompter-empty.png"));
 
             isl.Drop(new Isola.Shell.DropPayload { Text = "Hello there.\nThis is the script." });
             Eq("Hello there.\nThis is the script.", d.PromptText, "dropped text is the script");
             Eq(0, isl.Svc.Shelf.Items.Count, "and not kept on the shelf");
+            Step(0.1);
             True(isl.Ux.Find("prompt:paste") != null && isl.Ux.Find("prompt:top") != null, "with a script: paste and back-to-the-top beside the controls");
 
             var md = Path.Combine(home, "talk.md");

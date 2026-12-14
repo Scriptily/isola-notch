@@ -214,16 +214,24 @@ public sealed partial class DashboardPage
         // the controls along the bottom: paste, play or pause, the pace, back to the top, close
         float cy = a.Bottom - 28;
         bool playing = p.Playing && now >= p.GoAt;
-        ux.IconButton("prompt:paste", a.CX - 168, cy, 32, Glyph.Clipboard, PasteScript, null, 13);
-        ux.IconButton("prompt:top", a.CX + 112, cy, 32, Glyph.Up, () => { p.Offset = 0; p.Last = double.NaN; }, null, 13);
-        ux.IconButton("prompt:play", a.CX - 112, cy, 32, playing || now < p.GoAt && p.Playing ? Glyph.Pause : Glyph.Play, TogglePrompt, null, 13);
+        // nothing to read yet: only the pace and close (the big Paste button above does the rest)
+        bool script = p.Words > 0;
+        if (script)
+        {
+            ux.IconButton("prompt:paste", a.CX - 168, cy, 32, Glyph.Clipboard, PasteScript, null, 13);
+            ux.IconButton("prompt:top", a.CX + 112, cy, 32, Glyph.Up, () => { p.Offset = 0; p.Last = double.NaN; }, null, 13);
+        }
+        if (script) ux.IconButton("prompt:play", a.CX - 112, cy, 32, playing || now < p.GoAt && p.Playing ? Glyph.Pause : Glyph.Play, TogglePrompt, null, 13);
         ux.IconButton("prompt:slower", a.CX - 52, cy, 28, '', () => Pace(-WpmStep), null, 11);
         c.Text($"{Wpm} wpm", new Box(a.CX - 36, cy - 9, 72, 18), 12, Col.White.A(0.8f * t), FontWeight.SemiBold, HAlign.Center);
         ux.IconButton("prompt:faster", a.CX + 52, cy, 28, Glyph.Add, () => Pace(WpmStep), null, 11);
-        ux.IconButton("prompt:close", a.CX + 168, cy, 32, Glyph.Close, () => { StopPrompter(); isl.CloseToRest("teleprompter closed"); }, null, 12);
-        ux.Find("prompt:paste").Tooltip = "Paste a new script (Ctrl+V)";
-        ux.Find("prompt:top").Tooltip = "Back to the top (Home)";
-        ux.Find("prompt:play").Tooltip = "Play or pause (Space)";
+        ux.IconButton("prompt:close", a.CX + (script ? 168 : 112), cy, 32, Glyph.Close, () => { StopPrompter(); isl.CloseToRest("teleprompter closed"); }, null, 12);
+        if (script)
+        {
+            ux.Find("prompt:paste").Tooltip = "Paste a new script (Ctrl+V)";
+            ux.Find("prompt:top").Tooltip = "Back to the top (Home)";
+            ux.Find("prompt:play").Tooltip = "Play or pause (Space)";
+        }
         ux.Find("prompt:slower").Tooltip = "Slower (Left)";
         ux.Find("prompt:faster").Tooltip = "Faster (Right)";
         ux.Find("prompt:close").Tooltip = "Close (Esc)";

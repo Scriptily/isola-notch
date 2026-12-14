@@ -303,6 +303,10 @@ public sealed partial class DashboardPage : Page
         // buttons, keeping the chosen tab in view, its edges fading where more are hidden
         bool overflow = aTotal > lane.W;
         float stripOff = 0;
+        // scrolling, the arrows at the track's ends get room of their own and the tabs scroll between them: over
+        // the tabs, an arrow sat on top of one cut off at the edge
+        var outer = lane;
+        if (overflow) lane = new Box(lane.X + ArrowRoom, lane.Y, lane.W - 2 * ArrowRoom, lane.H);
         if (overflow)
         {
             float selStart = sel >= 0 ? animW.Take(sel).Sum() + sel * gap : 0;
@@ -327,7 +331,7 @@ public sealed partial class DashboardPage : Page
         float pillA = ux.Anim("tab:pill", onRow ? 1 : 0, SpringSpec.Snappy);
         // the track: a recessed groove the tabs sit in, the chosen tab's pill inside it (3 px in: 19 - 3 = 16, the
         // pill's own radius); scrolling, it spans the lane and the tabs fade at its ends
-        var track = overflow ? new Box(lane.X - TrackPad, stripY - TrackPad, lane.W + 2 * TrackPad, stripH + 2 * TrackPad)
+        var track = overflow ? new Box(outer.X - TrackPad, stripY - TrackPad, outer.W + 2 * TrackPad, stripH + 2 * TrackPad)
             : new Box(ax0 - TrackPad, stripY - TrackPad, aTotal + 2 * TrackPad, stripH + 2 * TrackPad);
         c.Fill(track, Col.White.A(0.06f * t), track.H / 2);
         if (overflow) c.FadeClipX(new Box(lane.X, lane.Y, lane.W, lane.H), Math.Clamp(stripOff / 12, 0, 1), Math.Clamp((aTotal - lane.W - stripOff) / 12, 0, 1), 20);
@@ -339,7 +343,10 @@ public sealed partial class DashboardPage : Page
             var tb = tl[k]; int idx = k;
             var b = new Box(x, stripY, animW[j], stripH);
             x += animW[j] + gap;
-            ux.Add("tab:" + tb.Id, b, () => Select(idx), stripH / 2);
+            // only the part in view takes clicks: a tab scrolled out under the bell took the bell's clicks
+            var zb = b;
+            if (overflow) { float l = Math.Max(b.X, lane.X), r = Math.Min(b.Right, lane.Right); zb = new Box(l, b.Y, Math.Max(0, r - l), b.H); }
+            if (zb.W >= 8) ux.Add("tab:" + tb.Id, zb, () => Select(idx), stripH / 2);
             float h = ux.HoverT("tab:" + tb.Id), p = ux.PressT("tab:" + tb.Id);
             bool isSel = k == isl.Tab;
             if (!isSel && h > 0.01f) c.Fill(b, Col.White.A(0.07f * h * t), stripH / 2);
@@ -359,8 +366,8 @@ public sealed partial class DashboardPage : Page
             c.Unfade();
             // more tabs out of view that way: a chevron over the faded end says so, and steps one tab toward them
             float more = 24;
-            if (stripOff > 1) ux.IconButton("tab:more-left", lane.X + 10, stripY + stripH / 2, more, Glyph.Left, () => Swipe(i, -1), null, 10);
-            if (aTotal - lane.W - stripOff > 1) ux.IconButton("tab:more-right", lane.Right - 10, stripY + stripH / 2, more, Glyph.Right, () => Swipe(i, 1), null, 10);
+            if (stripOff > 1) ux.IconButton("tab:more-left", outer.X + ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Left, () => Swipe(i, -1), null, 10);
+            if (aTotal - lane.W - stripOff > 1) ux.IconButton("tab:more-right", outer.Right - ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Right, () => Swipe(i, 1), null, 10);
         }
         var tw = ux.Add("tab:wheel", new Box(a.X, stripY - 6, a.W, stripH + 12), null); tw.Horizontal = true; tw.Wheel = (d, hz) => Swipe(i, (d > 0) != hz ? -1 : 1);
 
@@ -412,7 +419,7 @@ public sealed partial class DashboardPage : Page
     }
 
     /// <summary>The tab track's padding around the tabs, and the room between it and the buttons beside it.</summary>
-    internal const float TrackPad = 3, TrackGap = 16;
+    internal const float TrackPad = 3, TrackGap = 16, ArrowRoom = 22;
 
     Ux ghost;
     Ux Ghost(Canvas c) { ghost ??= new Ux { ReduceMotion = true }; ghost.BeginFrame(c); return ghost; }
