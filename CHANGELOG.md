@@ -122,6 +122,10 @@ GitHub release notes.
 
 ### Changed
 
+- The open island's tabs sit together in their own track, with room between
+  it and the search, bell and settings buttons on either side, so the buttons
+  no longer read as more tabs. When more tabs are on than fit, they scroll
+  inside the track, with an arrow at each end that has more beyond it.
 - The Microsoft Store version hides Windows' own notification popups and chime while the island shows notifications, as the GitHub version does. You used to have to turn them off yourself in Windows' settings. Windows keeps a packaged app's registry changes private, so the Store version makes these changes through a copy of Isola outside its package. The watcher that puts them back runs from that copy too, so the popups come back even if Isola is closed, crashes or is uninstalled while it's running.
 - The Weather tab stays off the island until it has somewhere to get the
   weather from: a city, or Home Assistant. Before, it showed "No weather yet"
