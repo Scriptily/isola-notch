@@ -681,4 +681,26 @@ public static partial class Scenarios
             True(isl.Ux.Find("outvol:out1").Box.CY < s1.CY - 20, "the list scrolled");
         }
     }
+    [Scenario("Tinted's dark wash across the island is dithered: along a row of its body no shade runs on for more than a few pixels (8-bit banding stepped it in wide flat bands), at 100% and 150% scale")]
+    public static void TintedWashDithered()
+    {
+        foreach (float scale in new[] { 1f, 1.5f })
+        {
+            var (isl, _, clock) = NewIsland(new Config { Theme = "tinted" });
+            using var off = new Offscreen(1000, 560, scale);
+            void Run(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            Run(1);
+            isl.Expand(isl.P.Dashboard.TabIndex("media")); Run(1.5);
+            var b = isl.Shape;
+            int y = (int)((b.Bottom - 40) * scale), x0 = (int)((b.X + 60) * scale), x1 = (int)((b.Right - 60) * scale);
+            var px = off.Pixels(y + 1);
+            int w = (int)(1000 * scale), longest = 0, run = 0, prev = -1;
+            for (int x = x0; x < x1; x++)
+            {
+                int o = (y * w + x) * 4, v = px[o] | px[o + 1] << 8 | px[o + 2] << 16;
+                run = v == prev ? run + 1 : 1; prev = v; longest = Math.Max(longest, run);
+            }
+            True(longest < 8, $"at {scale * 100:0}%: the longest stretch of one shade is {longest} px");
+        }
+    }
 }

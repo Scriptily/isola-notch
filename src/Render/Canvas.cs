@@ -266,6 +266,33 @@ public sealed class Canvas
     public ID2D1StrokeStyle RoundCap => roundCap ??= Gfx.D2DFactory.CreateStrokeStyle(new StrokeStyleProperties
     { StartCap = CapStyle.Round, EndCap = CapStyle.Round, DashCap = CapStyle.Round, LineJoin = LineJoin.Round });
 
+    /// <summary>
+    /// Dither over a dark gradient: 8 bits a channel leave a dark gradient spread across hundreds of pixels only a few
+    /// shades to step through, and the steps show as bands. A fine grain of 0 to 2 shades, one texel a screen pixel,
+    /// breaks the band edges up without reading as noise. The tile is made once per graphics device.
+    /// </summary>
+    public void Grain(Box box)
+    {
+        if (grain == null || grainGen != Gfx.Generation)
+        {
+            grain?.Dispose(); grainBmp?.Dispose();
+            const int N = 128;
+            var px = new byte[N * N * 4];
+            var rnd = new Random(1234);
+            // white at alpha 0, 1 or 2 (premultiplied): adds up to two shades, more often one, like a triangle
+            for (int i = 0; i < N * N; i++) { byte k = (byte)(rnd.Next(2) + rnd.Next(2)); px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = px[i * 4 + 3] = k; }
+            grainBmp = FromBgra(C, px, N, N);
+            grain = C.CreateBitmapBrush(grainBmp, new BitmapBrushProperties1 { ExtendModeX = ExtendMode.Wrap, ExtendModeY = ExtendMode.Wrap, InterpolationMode = InterpolationMode.NearestNeighbor });
+            grainGen = Gfx.Generation;
+        }
+        // one texel a device pixel, whatever the scale
+        float s = 96f / C.Dpi.Width;
+        grain.Transform = Matrix3x2.CreateScale(s);
+        C.FillRectangle(box.Raw, grain);
+    }
+    ID2D1BitmapBrush1 grain; ID2D1Bitmap1 grainBmp; int grainGen = -1;
+    internal bool GrainMadeForTest => grain != null;
+
     public ID2D1LinearGradientBrush Linear(Vector2 a, Vector2 b, params (float pos, Color4 c)[] stops) =>
         C.CreateLinearGradientBrush(new LinearGradientBrushProperties(a, b), Stops(stops));
     public ID2D1RadialGradientBrush Radial(Vector2 center, float rx, float ry, params (float pos, Color4 c)[] stops) =>
