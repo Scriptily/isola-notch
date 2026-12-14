@@ -355,7 +355,7 @@ public sealed partial class Island : ITouchTarget
 
     double GlowTarget()
     {
-        if (!Cfg.Glow || Mode is Mode.Hidden or Mode.Off) return 0;
+        if (!Cfg.Glow || Cfg.Theme == "ink" || Mode is Mode.Hidden or Mode.Off) return 0;
         if (StripInGame && Mode == Mode.Rest) return 0;
         double k = Cfg.GlowIntensity;
         return Mode switch { Mode.Rest => 0.75 * k, Mode.Peek => 0.9 * k, Mode.Hello => 1.0 * k, Mode.Alert => 0.85 * k, Mode.Hud => 0.6 * k, _ => 0.55 * k };
@@ -2075,15 +2075,18 @@ public sealed partial class Island : ITouchTarget
         try { RenderFrame(c); } finally { loaderShown = c.LoaderDrawn; marqueeShown = c.MarqueeMoved; marqueeGliding = c.MarqueeGliding; c.StillText = false; }
     }
 
-    /// <summary>The frosted glass under the pill this frame (DIPs, the window's), or null for none.</summary>
-    public (Box Box, float R, float A)? Glass { get; private set; }
-    /// <summary>How much of the pill's black lets the glass through: enough tint left that white text stays readable over a bright window.</summary>
+    /// <summary>The frosted glass under the island this frame (DIPs, the window's): the pill's box and corners, or the notch's shape; null for none.</summary>
+    public (Box Box, float R, float A, bool Notch)? Glass { get; private set; }
+    /// <summary>How much of the body's black lets the glass through: enough tint left that white text stays readable over a bright window.</summary>
     internal const float GlassTint = 0.55f;
     /// <summary>
-    /// Sea glass shows: chosen, Windows drawing its blur, and not over a game (the island stays plain black there, as
-    /// it stays still).
+    /// Sea glass shows: the theme, Windows drawing its blur, and not over a game. Over a game the island is plain
+    /// black and Windows' backdrop is let go altogether (<see cref="GlassWanted"/>): a window asking Windows to blur
+    /// what's behind it makes Windows compose the game under it, which costs frames and can flicker a G-Sync screen.
     /// </summary>
-    internal bool GlassOn => Cfg.Glass && !glassUnavailable && !StripInGame && !GameOnScreen && Isola.Render.SeaGlass.Effects();
+    internal bool GlassOn => GlassWanted && !glassUnavailable;
+    /// <summary>Whether the glass should exist at all (its window target kept, even while the island is out of sight).</summary>
+    public bool GlassWanted => Cfg.Theme == "glass" && !StripInGame && !GameOnScreen && Isola.Render.SeaGlass.Effects();
     bool glassUnavailable;
     /// <summary>Windows couldn't give the glass: the pill goes back to solid black, not a tint over the bare desktop.</summary>
     public void GlassUnavailable() { if (glassUnavailable) return; glassUnavailable = true; Host.RequestFrame(); }
@@ -2095,9 +2098,9 @@ public sealed partial class Island : ITouchTarget
         float notch = (float)styleT.Value;
         float r = Math.Min(Radius, box.H / 2);
         float vis = (float)Math.Clamp(presence.Value, 0, 1);
-        // the pill's share of the shape (the notch stays black: it blends into the screen's edge)
-        float glass = GlassOn ? 1 - notch : 0;
-        Glass = glass > 0.001f && box.Bottom > 0.5f && vis > 0.002f ? (box, r, glass * vis) : null;
+        // in the pill's shape or the notch's (its ears too), whichever the island is closer to while it changes
+        float glass = GlassOn ? 1 : 0;
+        Glass = glass > 0.001f && box.Bottom > 0.5f && vis > 0.002f ? (box, r, glass * vis, notch > 0.5f) : null;
 
         // The hidden-state indicator: a small neutral pill left behind at the top
         // edge. It used to sit on a slightly larger fill in the glow's color, meant
@@ -2131,23 +2134,26 @@ public sealed partial class Island : ITouchTarget
                     c.DropShadow(16, new Color4(0, 0, 0, 0.55f * shadowAmt * vis), 6, () => c.C.FillGeometry(pill, c.Brush(Col.Black)));
                 // the body: pure black, so on the OLED it is simply pixels switched off
                 // (with Sea glass, a tint over the frosted desktop instead)
-                if (notch < 0.999f) { c.Push(null, (1 - notch) * vis * (1 - glass * (1 - GlassTint))); c.C.FillGeometry(pill, c.Brush(Col.Black)); c.Pop(); }
-                if (notchGeo != null) { c.Push(null, notch * vis); c.C.FillGeometry(notchGeo, c.Brush(Col.Black)); c.Pop(); }
+                if (notch < 0.999f) { c.Push(null, (1 - notch) * vis * (1 - glass * (1 - GlassTint))); FillBody(c, pill, box); c.Pop(); }
+                if (notchGeo != null) { c.Push(null, notch * vis * (1 - glass * (1 - GlassTint))); FillBody(c, notchGeo, box); c.Pop(); }
             }
             // The shadow and body (the blurred, expensive part) are cached while
             // the shape is still; the glow is cheap gradients, drawn live so it
             // can drift.
             bool still = W.Settled && H.Settled && R.Settled && Y.Settled && styleT.Settled && presence.Settled && squish.Settled && lean.Settled && pull.Settled;
-            string key = still ? $"{box.X:0.0},{box.Y:0.0},{box.W:0.0},{box.H:0.0},{r:0.0},{notch:0.00},{vis:0.00},{glass:0.00},{Gfx.Generation}" : null;
+            // (Tinted's body follows the song's colors: drawn live)
+            if (Cfg.Theme == "tinted") still = false;
+            string key = still ? $"{box.X:0.0},{box.Y:0.0},{box.W:0.0},{box.H:0.0},{r:0.0},{notch:0.00},{vis:0.00},{glass:0.00},{Cfg.Theme},{Gfx.Generation}" : null;
             if (still && key == chromeKey && chromeBmp != null) c.DrawBitmapAtOrigin(chromeBmp);
             else if (still) { chromeBmp = c.Snapshot(chromeBmp, Chrome); chromeKey = key; c.DrawBitmapAtOrigin(chromeBmp); }
             else { chromeKey = null; Chrome(); }
-            if (g > 0.01f) DrawGlow(c, box, r, clip, g, beat);
+            if (g > 0.01f || beat > 0.01f) DrawTheme(c, box, r, clip, g, beat);
             // a hairline highlight that catches the edge, like light on glass:
             // clipped to the shape, so only its inner half shows and nothing
             // spills past the island's outline
             // (brighter on glass, where the edge is what tells the island from what's behind it)
-            if (notch < 0.5f) { c.Push(pill, 1); c.C.DrawGeometry(pill, c.Brush(Col.White.A((0.08f + 0.12f * glass) * vis * (1 - notch))), 1.5f); c.Pop(); }
+            float rim = Cfg.Theme switch { "graphite" => 0.12f, "ink" => 0.05f, _ => 0.08f };
+            if (notch < 0.5f) { c.Push(pill, 1); c.C.DrawGeometry(pill, c.Brush(Col.White.A((rim + 0.12f * glass) * vis * (1 - notch))), 1.5f); c.Pop(); }
 
             // content
             RowShape = ShapeWithEars(box, notch > 0.5f);
@@ -2224,7 +2230,8 @@ public sealed partial class Island : ITouchTarget
         get
         {
             var m = Svc?.Media;
-            return m?.Current != null && Cfg.MediaWaveform && Cfg.Glow &&
+            // the bars rise out of the glow, in its colors; Ink draws them white, with no glow to rise from
+            return m?.Current != null && Cfg.MediaWaveform && (Cfg.Glow || Cfg.Theme == "ink") &&
                 (Mode == Mode.Peek || (Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "media") || (Mode == Mode.Expanded && P.Dashboard.CurrentTabId == "media"));
         }
     }
@@ -2300,6 +2307,16 @@ public sealed partial class Island : ITouchTarget
         using var edge = c.Linear(new Vector2(box.X, 0), new Vector2(box.Right, 0),
             (0, glow[0].A(0)), (st[0], glow[0].A(0.9f * g)), (st[1], glow[1].A(g)), (st[2], glow[2].A(0.9f * g)), (1, glow[2].A(0)));
         c.Fill(new Box(box.X, box.Bottom - 2.2f, box.W, 2.2f), edge);
+        DrawBars(c, box, beat, edge);
+        c.Pop();
+        // Everything above is drawn inside the island's shape. There used to be
+        // an "outer halo" here too, the pools again just past the lower edge,
+        // which left a colored haze hanging under the island on any wallpaper.
+    }
+
+    /// <summary>The music bars rising from the lower edge, in <paramref name="brush"/> (already clipped to the shape).</summary>
+    void DrawBars(Canvas c, Box box, float beat, ID2D1Brush brush)
+    {
         if (beat > 0.01f)
         {
             // a little visualizer: thin bars rising from the lower edge in the artwork's colors. With the
@@ -2323,13 +2340,75 @@ public sealed partial class Island : ITouchTarget
                     float center = 1 - Math.Abs(i - n / 2f) / (n / 2f) * 0.55f;
                     bh = (3 + 26 * beat * wob * center) * scale;
                 }
-                c.Fill(new Box(box.X + i * bw + bw * 0.3f, box.Bottom - bh, bw * 0.4f, bh), edge, bw * 0.2f);
+                c.Fill(new Box(box.X + i * bw + bw * 0.3f, box.Bottom - bh, bw * 0.4f, bh), brush, bw * 0.2f);
             }
         }
+    }
+
+    // ---- themes (a prototype: Config.Theme, not in Settings yet) ----------------------------------------------
+
+    /// <summary>The body: black, or Graphite's lifted grey, or Tinted's deep wash of the glow's colors.</summary>
+    void FillBody(Canvas c, ID2D1Geometry shape, Box box)
+    {
+        // the whole shape, the notch's ears included: filled over the island's box alone, they were left black
+        var rb = shape.GetBounds();
+        box = new Box(rb.Left, Math.Max(rb.Top, box.Y - 1), rb.Right - rb.Left, box.Bottom - Math.Max(rb.Top, box.Y - 1));
+        switch (Cfg.Theme)
+        {
+            case "graphite":
+                c.C.FillGeometry(shape, c.Brush(Col.Hex(0x1d1e22)));
+                // light from above: the top a touch lighter, as a raised surface catches it
+                using (var hi = c.Linear(new Vector2(0, box.Y), new Vector2(0, box.Y + Math.Min(40, box.H)), (0, Col.White.A(0.05f)), (1, Col.White.A(0))))
+                { c.Push(shape, 1); c.Fill(box, hi); c.Pop(); }
+                break;
+            case "tinted":
+                c.C.FillGeometry(shape, c.Brush(Col.Black));
+                using (var wash = c.Linear(new Vector2(box.X, 0), new Vector2(box.Right, 0),
+                    (0, Col.Mix(Col.Black, glow[0], 0.20f)), (0.5f, Col.Mix(Col.Black, glow[1], 0.13f)), (1, Col.Mix(Col.Black, glow[2], 0.20f))))
+                { c.Push(shape, 1); c.Fill(box, wash); c.Pop(); }
+                break;
+            default:
+                c.C.FillGeometry(shape, c.Brush(Col.Black));
+                break;
+        }
+    }
+
+    /// <summary>The light on the island, per theme; the music bars in all of them.</summary>
+    void DrawTheme(Canvas c, Box box, float r, ID2D1Geometry clip, float g, float beat)
+    {
+        string th = Cfg.Theme;
+        if (th is "aurora" or "glass") { if (g > 0.01f) DrawGlow(c, box, r, clip, g, beat); return; }   // as it always was
+        var xs = BlobX();
+        var st = EdgeStops(xs);
+        using var edge = c.Linear(new Vector2(box.X, 0), new Vector2(box.Right, 0),
+            (0, glow[0].A(0)), (st[0], glow[0].A(0.9f * g)), (st[1], glow[1].A(g)), (st[2], glow[2].A(0.9f * g)), (1, glow[2].A(0)));
+        c.Push(clip, 1);
+        switch (th)
+        {
+            case "halo":
+                // the rim lit all the way round, softest furthest in: strokes on the outline, clipped to its inside
+                // (its colors where the pools are, so they drift along it as they do along Aurora's edge)
+                foreach (var (w, a) in new[] { (12f, 0.06f), (6f, 0.14f), (2.6f, 0.85f) })
+                {
+                    using var ring = c.Linear(new Vector2(box.X, 0), new Vector2(box.Right, 0), (0, glow[0].A(a * g)), (st[0], glow[0].A(a * g)), (st[1], glow[1].A(a * g)), (st[2], glow[2].A(a * g)), (1, glow[2].A(a * g)));
+                    c.C.DrawGeometry(clip, ring, w);
+                }
+                break;
+            case "graphite":
+            case "tinted":
+                // one thin line of the color along the lower edge, nothing more
+                c.Fill(new Box(box.X, box.Bottom - 1.6f, box.W, 1.6f), edge);
+                break;
+        }
         c.Pop();
-        // Everything above is drawn inside the island's shape. There used to be
-        // an "outer halo" here too, the pools again just past the lower edge,
-        // which left a colored haze hanging under the island on any wallpaper.
+        if (th == "ink") DrawBarsWhite(c, box, clip, beat);
+        else { c.Push(clip, 1); DrawBars(c, box, beat, edge); c.Pop(); }
+    }
+
+    void DrawBarsWhite(Canvas c, Box box, ID2D1Geometry clip, float beat)
+    {
+        if (beat <= 0.01f) return;
+        c.Push(clip, 1); DrawBars(c, box, beat, c.Brush(Col.White.A(0.55f))); c.Pop();
     }
 
     /// <summary>

@@ -107,6 +107,8 @@ public sealed unsafe partial class App
         host.ContextMenuRequested = (x, y) => Menu(x, y);
 
         island = new Island.Island(cfg, host, clock) { Svc = svc };
+        // Windows' transparency or the energy saver switched: Sea glass comes or goes, and Settings says so
+        Isola.Render.SeaGlass.EffectsChanged += () => Ui.Post(() => { host.RequestFrame(); settings?.Invalidate(); });
         island.SaveConfig = SaveConfig;
         if (ZoneDir != null) { island.Ux.DumpFile = Path.Combine(ZoneDir, "island.txt"); island.Ux.Origin = () => (host.Left, host.Top, host.Scale); }
         host.Island = island;
@@ -2010,13 +2012,22 @@ public sealed unsafe partial class App
         {
             if (glass == null && !glassFailed) { glass = Isola.Render.SeaGlass.For(host.Visual); glassFailed = glass == null; }
             float s = host.Scale;
+            if (g.Notch)
+                // the notch's own outline, ears and all, in the window's pixels (made again only when it changes)
+                glass?.PlaceShape(() =>
+                {
+                    using var shape = Island.Island.NotchGeometry(g.Box, g.R);
+                    return Gfx.D2DFactory.CreateTransformedGeometry(shape, System.Numerics.Matrix3x2.CreateScale(s));
+                }, FormattableString.Invariant($"{g.Box.X:0.0},{g.Box.Y:0.0},{g.Box.W:0.0},{g.Box.H:0.0},{g.R:0.0},{s}"), g.A);
             // half a pixel in, under the body's soft edge, so no frosted rim shows past it
-            glass?.Place(g.Box.X * s + 0.5f, g.Box.Y * s + 0.5f, g.Box.W * s - 1, g.Box.H * s - 1, Math.Max(0, g.R * s - 0.5f), g.A);
+            else glass?.Place(g.Box.X * s + 0.5f, g.Box.Y * s + 0.5f, g.Box.W * s - 1, g.Box.H * s - 1, Math.Max(0, g.R * s - 0.5f), g.A);
             if (glassFailed) island.GlassUnavailable();
         }
         else if (glass != null)
         {
-            if (!island.Cfg.Glass) { glass.Dispose(); glass = null; Log.I("glass", "off"); }
+            // another theme, Windows' effects off, or a game on screen: Windows' backdrop let go altogether, not
+            // just hidden (asking for it makes Windows compose what's under the window, a game included)
+            if (!island.GlassWanted) { glass.Dispose(); glass = null; Log.I("glass", "off"); }
             else glass.Place(0, 0, 0, 0, 0, 0);
         }
     }

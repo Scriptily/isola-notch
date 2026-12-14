@@ -1,6 +1,6 @@
 {
   "Style": "notch",
-  "Glass": false,
+  "Theme": "aurora",
   "IdleFace": "eyes",
   "EyesFollowCursor": true,
   "RestLeft": "auto",

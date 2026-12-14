@@ -1036,7 +1036,8 @@ public sealed unsafe partial class SettingsWindow
             }
             canvas.Text(label, new Box(row.X + 12, row.Y, row.W - 40, row.H), 12.5f, Col.White.A(!ok ? 0.35f : cur ? 1 : 0.85f), cur ? FontWeight.SemiBold : FontWeight.Medium);
             // one this PC can't use says why, and can't be picked
-            if (!ok && !string.IsNullOrEmpty(why)) canvas.Text(why, new Box(row.X + 12, row.Y, row.W - 24, row.H), 11, Col.White.A(0.35f), FontWeight.Medium, HAlign.Right);
+            // (clear of the check, when the one that can't be picked now is the one chosen)
+            if (!ok && !string.IsNullOrEmpty(why)) canvas.Text(why, new Box(row.X + 12, row.Y, row.W - 24 - (cur ? 22 : 0), row.H), 11, Col.White.A(0.35f), FontWeight.Medium, HAlign.Right);
             if (cur) canvas.Icon(Glyph.Check, row.Right - 16, row.CY, 11, Col.White);
         }
         canvas.Pop();
@@ -1171,17 +1172,29 @@ public sealed unsafe partial class SettingsWindow
 
     // ---- sections -----------------------------------------------------------
 
+    /// <summary>The island's looks, in the order Settings offers them.</summary>
+    internal static readonly (string label, string value)[] Themes =
+        { ("Aurora", "aurora"), ("Sea glass", "glass"), ("Halo", "halo"), ("Tinted", "tinted"), ("Graphite", "graphite"), ("Ink", "ink") };
+
+    /// <summary>What the chosen look does, under the Theme row.</summary>
+    static string ThemeLine(string theme, string noGlass) => theme switch
+    {
+        "glass" => noGlass != null ? noGlass + ". Until then the island is solid" : "Frosted, with what's behind it showing through. Solid over games",
+        "halo" => "A thin line of light around the island's edge",
+        "tinted" => "The island takes on the glow's colors",
+        "graphite" => "A raised dark grey island with a fine colored edge",
+        "ink" => "Plain black, no color at all",
+        _ => "Colored light rising from the island's lower edge",
+    };
+
     void Appearance(Layout L)
     {
         L.Header("Style");
         Seg(L, "style", "Island style", "A floating pill, or a notch that melts into the top edge", new[] { "Island", "Notch" }, new[] { "pill", "notch" }, work.Style, v => work.Style = v);
-        // the floating pill only: the notch stays black, to melt into the screen's edge. Greyed out too while Windows
-        // draws no blur (transparency effects off, or the energy saver)
-        bool effects = Isola.Render.SeaGlass.Effects();
-        using (When("glass", work.Style == "pill" && effects))
-            Toggle(L, "glass", "Sea glass", work.Style != "pill" ? "For the floating island: the notch stays black, to melt into the screen's edge"
-                : !effects ? "Needs transparency effects: Settings -> Personalization -> Colors" : "The island turns frosted, with what's behind it showing through",
-                work.Glass && work.Style == "pill" && effects, v => work.Glass = v);
+        // Sea glass waits, greyed out, while Windows draws no blur (transparency effects off, or the energy saver)
+        string noGlass = Isola.Render.SeaGlass.Why();
+        Choice(L, "theme", "Theme", ThemeLine(work.Theme, noGlass), Themes.Select(t => (t.label, t.value, t.value != "glass" || noGlass == null, t.value == "glass" ? Isola.Render.SeaGlass.Why(brief: true) : null)).ToArray(),
+            work.Theme, v => { work.Theme = v; Preview(); });
         Seg(L, "face", "When idle, show", null, new[] { "Eyes", "Clock", "Nothing" }, new[] { "eyes", "clock", "none" }, work.IdleFace, v => work.IdleFace = v);
         using (When("eyes", work.IdleFace == "eyes"))
             Toggle(L, "eyes", "Eyes follow the pointer", (work.IdleFace == "eyes" ? "They look toward the cursor when it's near" : "When idle shows the eyes"), work.EyesFollowCursor, v => work.EyesFollowCursor = v);
@@ -1194,15 +1207,17 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "statusrow", "Time and battery at the top", "Along the top of the open island and the song's hover card", work.StatusRow, v => work.StatusRow = v);
         Slider(L, "scale", "Size", "Scales the whole island on top of Windows' display scaling", work.Scale, 0.8, 1.4, v => $"{v * 100:0}%", v => work.Scale = v, 0.05);
         L.Header("Glow");
-        // one slider for the rim, all the way down is off (a switch and a strength slider were two rows for one thing)
-        Slider(L, "glow", "Colorful rim", "A soft gradient along the island's edge", work.Glow ? work.GlowIntensity : 0, 0, 1, v => v <= 0.001 ? "Off" : $"{v * 100:0}%",
-            v => { work.Glow = v > 0.001; if (work.Glow) work.GlowIntensity = v; }, 0.05);
-        using (When("glow2", work.Glow))
+        // Ink has no color: the glow's rows wait, greyed out, saying why
+        bool colored = work.Theme != "ink";
+        using (When("glow1", colored))
+            Slider(L, "glow", "Colorful rim", colored ? "A soft gradient along the island's edge" : "The Ink theme has no color", work.Glow ? work.GlowIntensity : 0, 0, 1, v => v <= 0.001 ? "Off" : $"{v * 100:0}%",
+                v => { work.Glow = v > 0.001; if (work.Glow) work.GlowIntensity = v; }, 0.05);
+        using (When("glow2", work.Glow && colored))
             Seg(L, "glowc", "Glow colors", "Auto follows the album art of what's playing", new[] { "Auto", "Aurora", "Sunset", "Ocean", "Mono", "Custom" }, new[] { "auto", "aurora", "sunset", "ocean", "mono", "custom" }, work.GlowColors, v => work.GlowColors = v);
         // the three colors of Custom, each a circle that opens a color wheel; set while another choice is on, they wait
-        using (When("glow4", work.Glow && work.GlowColors == "custom"))
+        using (When("glow4", work.Glow && colored && work.GlowColors == "custom"))
             GlowSwatches(L);
-        using (When("glow3", work.Glow))
+        using (When("glow3", work.Glow && colored))
             Toggle(L, "glowdrift", "Glow drift", "Colors wander slowly along the edge; off, they hold still", work.GlowDrift, v => work.GlowDrift = v);
         L.Header("Motion");
         Toggle(L, "rm", "Reduce motion", "Springs settle without bouncing", work.ReduceMotion, v => work.ReduceMotion = v);
@@ -1246,7 +1261,7 @@ public sealed unsafe partial class SettingsWindow
     {
         L.Header("Media");
         Toggle(L, "media", "Now Playing", "Spotify, YouTube in Chrome, Plex - anything in Windows' media controls", work.Media, v => work.Media = v);
-        using (When("wave", work.Media && work.Glow))   // the bars rise out of the glow: no glow, no bars
+        using (When("wave", work.Media && (work.Glow || work.Theme == "ink")))   // the bars rise out of the glow (Ink's are white, glow or not)
             Toggle(L, "wave", "Live waveform", "Bars that move with the actual sound", work.MediaWaveform, v => work.MediaWaveform = v);
         using (When("lyrics", work.Media))
             Toggle(L, "lyrics", "Lyrics", "Timed lyrics for songs under Now Playing, from LRCLIB", work.Lyrics, v => work.Lyrics = v);

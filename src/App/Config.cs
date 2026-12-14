@@ -13,8 +13,10 @@ namespace Isola.App;
 public sealed class Config
 {
     // ---- look -------------------------------------------------------------
-    public string Style { get; set; } = "notch";
-    public bool Glass { get; set; }                         // Sea glass: the pill frosted, the desktop showing through           // "notch" (blends into the top edge) or "pill" (a floating island)
+    public string Style { get; set; } = "notch";          // "notch" (blends into the top edge) or "pill" (a floating island)
+    // the island's look: "aurora" (colored light rising from the lower edge), "glass" (Sea glass: frosted, the desktop
+    // blurred behind), "halo" (a lit outline), "tinted" (the body washed in the colors), "graphite" (a lifted grey body), "ink" (no color)
+    public string Theme { get; set; } = "aurora";
     public string IdleFace { get; set; } = "eyes";         // "eyes", "clock" or "none"
     public bool EyesFollowCursor { get; set; } = true;
     // either side of the resting island's face: "auto", "none", "date", "time", "battery", "weather", "cpu", "ram", "gpu", "net"
@@ -282,6 +284,7 @@ public sealed class Config
             Revision = 1;
         }
         Style = Style is "pill" ? "pill" : "notch";
+        Theme = Theme is "glass" or "halo" or "tinted" or "graphite" or "ink" ? Theme : "aurora";
         IdleFace = IdleFace is "clock" or "none" ? IdleFace : "eyes";
         RestLeft = Isola.Island.IdlePage.SlotKinds.Contains(RestLeft) ? RestLeft : "auto";
         RestRight = Isola.Island.IdlePage.SlotKinds.Contains(RestRight) ? RestRight : "auto";
