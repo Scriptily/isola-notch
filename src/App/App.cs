@@ -260,6 +260,8 @@ public sealed unsafe partial class App
         svc.Calendar.Due += (e, starting) =>
             island.Alert(Alerts.Meeting(e, clock.Wall, starting, cfg.Use24Hour, e.Join == null ? null : () => { island.DismissAlert("meeting:" + e.Key); island.Join(e.Join); }));
         UpdateCalendar(null);
+        svc.Mirror = new CameraMirror { Now = () => clock.Now };
+        svc.Mirror.Changed += () => host.RequestFrame();
         svc.Clipboard = new ClipboardHistory { Max = cfg.ClipboardHistory };
         svc.ClipPins = new ClipPins(Paths.ClipPins);
         svc.ClipPins.Changed += () => host.RequestFrame();

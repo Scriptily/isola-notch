@@ -43,7 +43,13 @@ anywhere:
 - Which apps are using a camera or recording from a microphone (as Windows
   reports it, the same as its own in-use indicators), to name them as they
   start and stop (Settings -> Notifications -> Privacy). Isola never
-  uses the camera or microphone itself
+  uses the microphone itself
+- Your camera's picture, only if you turn on the Mirror (Settings -> Widgets
+  -> Tools, off by default) and only while its tab is open on the island. It's
+  shown and dropped frame by frame: never saved, recorded or sent. The camera
+  is let go the moment you leave the tab or the island closes. Isola reads
+  Windows' camera privacy settings (not the camera) to grey the switch out
+  when the camera is blocked
 - MagicPods' log file, if MagicPods is installed, to read AirPods battery levels
 - The computer's load for the System tab, the performance strip and the
   optional struggling-computer notices: processor, graphics, memory, disk and

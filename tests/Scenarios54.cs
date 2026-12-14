@@ -238,6 +238,14 @@ public static partial class Scenarios
         True(isl.Ux.Find("cal:sync@example|" + new DateTime(2026, 12, 14, 10, 0, 0).Ticks) != null, "the tab lists the meeting");
         True(isl.Ux.Find("cal:sync@example|" + new DateTime(2026, 12, 14, 10, 0, 0).Ticks + ":join") != null, "with Join");
         if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "calendar-tab.png"));
+        // an all-day event's row has one line ("All day", its title): in the row's middle, not hanging at its top
+        var trip = isl.Ux.Find("cal:trip@example|" + new DateTime(2026, 12, 16).Ticks).Box;
+        int top = int.MaxValue, bottom = -1;
+        for (int py = (int)trip.Y + 2; py < (int)trip.Bottom - 2; py++)
+            for (int px = (int)trip.X + 18; px < (int)trip.Right - 12; px++)
+                if (off.Pixel(px, py).r > 150) { top = Math.Min(top, py); bottom = Math.Max(bottom, py); }
+        float above = top - trip.Y, below = trip.Bottom - 1 - bottom;
+        True(Math.Abs(above - below) <= 3, $"the all-day row's text is centered: {above:0} px above, {below:0} below");
         isl.CloseToRest("test"); Step(0.5);
 
         Wait(5 * 60 + 2);

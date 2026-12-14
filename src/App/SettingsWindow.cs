@@ -1476,6 +1476,11 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "shelf", "File shelf", "Drop files on the island to park them", work.Shelf, v => work.Shelf = v);
         Toggle(L, "clip", "Clipboard history", "Kept in memory only, never written to disk", work.Clipboard, v => work.Clipboard = v);
         Toggle(L, "timer", "Timer", "A countdown of any length; also \"timer 10m\" in search. Its sound is under Sounds", work.Timer, v => work.Timer = v);
+        // greyed out while Windows keeps apps from the camera: a switch that can't work isn't offered
+        string camBlocked = CameraPrivacy.Blocked(Ui.Clock.Now);
+        using (When("mirror", camBlocked == null))
+            Toggle(L, "mirror", "Mirror", camBlocked != null ? camBlocked + ": Settings -> Privacy & security -> Camera"
+                : "Your camera in a tab, to check yourself before a call. On only while the tab is open", work.Mirror && camBlocked == null, v => work.Mirror = v);
         L.End();
     }
 

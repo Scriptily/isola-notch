@@ -137,6 +137,7 @@
   "Clipboard": true,
   "ClipboardHistory": 24,
   "Timer": true,
+  "Mirror": false,
   "TimerSound": true,
   "Search": true,
   "SearchResults": 8,

@@ -106,6 +106,12 @@ GitHub release notes.
   starts. Meetings with a Teams, Zoom, Meet or Webex link get a Join button.
   Repeating meetings, moved or skipped ones, and other time zones (including
   daylight saving changes) come out at the right time. Off by default.
+- A Mirror tab: your camera's picture, flipped like a mirror, to check
+  yourself before a call. The camera turns on only while the tab is open and
+  off the moment you leave it; swiping past the tab doesn't turn it on. It
+  looks through a camera another app is already using, and says so when
+  Windows' privacy settings block it. Off by default, under Settings ->
+  Widgets -> Tools, and greyed out there while Windows blocks the camera.
 
 ### Changed
 
@@ -132,6 +138,11 @@ GitHub release notes.
   placeholder filling in a moment later.
 
 ### Fixed
+- Buttons with an icon on the island kept their icon and label against the
+  left edge, so a button wider than its label had all the spare room on the
+  right ("Privacy settings", and others before it). Icon and label are now
+  centered together, and in a narrow button the padding shrinks before the
+  label is cut.
 - After the island tucked itself away for inactivity, a new pill (a timer,
   a download, a call, a meeting about to start) stayed out of sight; only
   media brought it back. Anything new in the pill now brings the island back,

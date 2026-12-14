@@ -200,6 +200,8 @@ public sealed class Config
     public bool Clipboard { get; set; } = true;
     public int ClipboardHistory { get; set; } = 24;
     public bool Timer { get; set; } = true;
+    /// <summary>A Mirror tab with the camera's picture (the camera on only while that tab is open).</summary>
+    public bool Mirror { get; set; } = false;
     public bool TimerSound { get; set; } = true;            // the alarm when a timer ends (until dismissed, a minute at most)
     public bool Search { get; set; } = true;
     public int SearchResults { get; set; } = 8;

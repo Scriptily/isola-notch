@@ -65,6 +65,7 @@
     <Capability Name="privateNetworkClientServer" />
     <uap3:Capability Name="userNotificationListener" />
     <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="webcam" />
     <DeviceCapability Name="bluetooth" />
     <DeviceCapability Name="radios" />
   </Capabilities>

@@ -24,6 +24,7 @@ public static class IslandTabs
         new("shelf", "Shelf", Isola.Render.Glyph.Folder),
         new("clipboard", "Clipboard", Isola.Render.Glyph.Clipboard),
         new("timer", "Timer", Isola.Render.Glyph.Timer),
+        new("mirror", "Mirror", Isola.Render.Glyph.Camera),
         new("devices", "Devices", Isola.Render.Glyph.Bluetooth),
         new("recent", "Recent", Isola.Render.Glyph.Bell),
     };
@@ -49,6 +50,8 @@ public static class IslandTabs
         "shelf" when !c.Shelf => "The shelf is off below",
         "clipboard" when !c.Clipboard => "Clipboard history is off below",
         "timer" when !c.Timer => "The timer is off below",
+        "mirror" when !c.Mirror => "The mirror is off below",
+        "mirror" when Isola.Services.CameraPrivacy.Blocked(Ui.Clock.Now) is { } why => why,
         "devices" when !c.BluetoothAlerts && !c.AirPods => "Bluetooth alerts and AirPods are off in Live Activities",
         _ => null,
     };

@@ -492,14 +492,26 @@ public sealed class Ux
         var bb = b.Scale(s);
         C.Fill(bb, tint.A(selected ? 0.9f : 0.16f + 0.12f * h), bb.H / 2);
         var fg = selected ? Col.Black : Col.White;
-        float tx = bb.X + 12;
-        if (glyph != '\0') { C.Icon(glyph, bb.X + 16, bb.CY, 13, fg); tx += 14; }
-        C.Text(text, new Box(tx, bb.Y, bb.Right - tx - 10, bb.H), fontSize, fg.A(0.95f), FontWeight.SemiBold, glyph == '\0' ? HAlign.Center : HAlign.Left);
+        float need = (glyph == '\0' ? 0 : PillIcon) + C.Measure(text, fontSize, FontWeight.SemiBold).w + 2 * PillMinPad;
+        if (need > b.W + 0.5f && tooNarrow.Add(id)) Isola.App.Log.D("ux", $"pill {id} is {b.W:0} px wide, its \"{text}\" needs {need:0}: cut");
+        if (glyph == '\0') { C.Text(text, new Box(bb.X + PillMinPad, bb.Y, bb.W - 2 * PillMinPad, bb.H), fontSize, fg.A(0.95f), FontWeight.SemiBold, HAlign.Center); return; }
+        // the icon and its label centered together: whatever width the caller gave, the room left over is split
+        // evenly on both sides (drawn from the left edge, a pill wider than its label had all the spare room on its
+        // right, and every hand-picked width showed it)
+        // in a tight pill the padding gives way before the label does (it's only cut once even 6 px a side won't fit)
+        float tw = C.Measure(text, fontSize, FontWeight.SemiBold).w;
+        float gx = Math.Max(bb.X + PillMinPad, bb.CX - (PillIcon + tw) / 2);
+        C.Icon(glyph, gx + 6.5f, bb.CY, 13, fg);
+        C.Text(text, new Box(gx + PillIcon, bb.Y, bb.Right - PillMinPad - gx - PillIcon + 1, bb.H), fontSize, fg.A(0.95f), FontWeight.SemiBold, HAlign.Left);
     }
 
-    /// <summary>The width a Pill needs for its label (and glyph): the same room after the text as before the icon.</summary>
+    /// <summary>A pill's inside padding on each side, and the room its icon takes before the label.</summary>
+    public const float PillPad = 13, PillIcon = 18, PillMinPad = 6;
+    static readonly HashSet<string> tooNarrow = new();
+
+    /// <summary>The width a Pill needs for its label (and glyph), with the same room on both sides.</summary>
     public float PillWidth(string text, bool glyph, float fontSize = 12.5f) =>
-        (glyph ? 26 : 12) + C.Measure(text, fontSize, FontWeight.SemiBold).w + 14 + 2;
+        2 * PillPad + (glyph ? PillIcon : 0) + C.Measure(text, fontSize, FontWeight.SemiBold).w + 2;
 
     /// <summary>Horizontal slider / progress scrubber. Calls onChange with 0..1 while dragging and once more with final=true.</summary>
     public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0)

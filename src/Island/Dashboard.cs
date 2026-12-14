@@ -26,7 +26,7 @@ public sealed partial class DashboardPage : Page
         new("calendar", 320),
         new("system", 384),
         new("controls", 300),
-        new("notes", 320), new("shelf", 336), new("clipboard", 320), new("timer", 270), new("devices", 400), new("recent", 360),
+        new("notes", 320), new("shelf", 336), new("clipboard", 320), new("timer", 270), new("mirror", 300), new("devices", 400), new("recent", 360),
     }.ToDictionary(t => t.Id);
     string visiting;   // a hidden tab opened by name (a note added from search, files dropped): shown until the island closes
     readonly Island isl;
@@ -172,7 +172,7 @@ public sealed partial class DashboardPage : Page
         if (SpotifyRow()) isl.Svc.Spotify.Warm();
     }
 
-    public override void Hidden(Island i) { noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convertFor = null; visiting = null; timerMode = null; }
+    public override void Hidden(Island i) { isl.Svc?.Mirror?.Stop(); DropMirror(); noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convertFor = null; visiting = null; timerMode = null; }
 
     public override double AmbientInterval(Island i) => CurrentId switch
     {
@@ -184,6 +184,7 @@ public sealed partial class DashboardPage : Page
         "notes" => noteFocused ? 0.5 : isl.Svc?.Notes?.Items.Count > 0 ? 30 : 0,
         "weather" => 30,
         "calendar" => isl.Svc?.Calendar is { Loading: true } ? 1 / 30.0 : 30,   // "Now" moves on with the clock
+        "mirror" => 1 / 30.0,   // drawn every frame: that's also what keeps the camera on (CameraMirror.Want)
         // the spinner and the bar of a download in progress (its progress also asks for frames)
         // the ages under the items move on a minute at a time, so it's drawn again every half minute while open
         "recent" => isl.History.Count > 0 ? 30 : 0,   // the ages move on a minute at a time
@@ -405,6 +406,7 @@ public sealed partial class DashboardPage : Page
             case "home": Home(c, ux, p, t); break;
             case "weather": Weather(c, ux, p, t); break;
             case "calendar": CalendarTab(c, ux, p, t); break;
+            case "mirror": MirrorTab(c, ux, p, t); break;
             case "system": SystemTab(c, ux, p, t); break;
             case "controls": Controls(c, ux, p, t); break;
             case "notes": Notes(c, ux, p, t); break;
