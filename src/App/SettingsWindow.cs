@@ -1175,6 +1175,13 @@ public sealed unsafe partial class SettingsWindow
     {
         L.Header("Style");
         Seg(L, "style", "Island style", "A floating pill, or a notch that melts into the top edge", new[] { "Island", "Notch" }, new[] { "pill", "notch" }, work.Style, v => work.Style = v);
+        // the floating pill only: the notch stays black, to melt into the screen's edge. Greyed out too while Windows
+        // draws no blur (transparency effects off, or the energy saver)
+        bool effects = Isola.Render.SeaGlass.Effects();
+        using (When("glass", work.Style == "pill" && effects))
+            Toggle(L, "glass", "Sea glass", work.Style != "pill" ? "For the floating island: the notch stays black, to melt into the screen's edge"
+                : !effects ? "Needs transparency effects: Settings -> Personalization -> Colors" : "The island turns frosted, with what's behind it showing through",
+                work.Glass && work.Style == "pill" && effects, v => work.Glass = v);
         Seg(L, "face", "When idle, show", null, new[] { "Eyes", "Clock", "Nothing" }, new[] { "eyes", "clock", "none" }, work.IdleFace, v => work.IdleFace = v);
         using (When("eyes", work.IdleFace == "eyes"))
             Toggle(L, "eyes", "Eyes follow the pointer", (work.IdleFace == "eyes" ? "They look toward the cursor when it's near" : "When idle shows the eyes"), work.EyesFollowCursor, v => work.EyesFollowCursor = v);

@@ -1,5 +1,6 @@
 {
   "Style": "notch",
+  "Glass": false,
   "IdleFace": "eyes",
   "EyesFollowCursor": true,
   "RestLeft": "auto",

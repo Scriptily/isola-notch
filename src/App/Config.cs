@@ -13,7 +13,8 @@ namespace Isola.App;
 public sealed class Config
 {
     // ---- look -------------------------------------------------------------
-    public string Style { get; set; } = "notch";           // "notch" (blends into the top edge) or "pill" (a floating island)
+    public string Style { get; set; } = "notch";
+    public bool Glass { get; set; }                         // Sea glass: the pill frosted, the desktop showing through           // "notch" (blends into the top edge) or "pill" (a floating island)
     public string IdleFace { get; set; } = "eyes";         // "eyes", "clock" or "none"
     public bool EyesFollowCursor { get; set; } = true;
     // either side of the resting island's face: "auto", "none", "date", "time", "battery", "weather", "cpu", "ram", "gpu", "net"

@@ -24,6 +24,7 @@ public static class SettingsSearch
         (new[] { "startup", "boot", "login", "logon", "autostart", "launch", "signin" }, new[] { "start with windows" }),
         (new[] { "dark", "theme", "color", "colour", "colors", "colours", "rgb", "rim" }, new[] { "glow", "colorful rim" }),
         (new[] { "notch", "pill", "island", "shape", "look" }, new[] { "island style", "style" }),
+        (new[] { "glass", "frosted", "blur", "blurry", "transparent", "transparency", "translucent", "acrylic", "mica", "liquid" }, new[] { "sea glass" }),
         (new[] { "size", "scale", "bigger", "smaller", "zoom", "large", "small" }, new[] { "size" }),
         (new[] { "screen", "monitor", "display", "tv", "screens", "monitors", "displays" }, new[] { "show on", "screen", "display" }),
         (new[] { "screenshot", "screenshots", "capture", "snip", "snipping", "printscreen", "prtsc", "sharex", "region" }, new[] { "screen capture", "capture an area", "screenshots" }),

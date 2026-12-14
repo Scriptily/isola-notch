@@ -2075,6 +2075,19 @@ public sealed partial class Island : ITouchTarget
         try { RenderFrame(c); } finally { loaderShown = c.LoaderDrawn; marqueeShown = c.MarqueeMoved; marqueeGliding = c.MarqueeGliding; c.StillText = false; }
     }
 
+    /// <summary>The frosted glass under the pill this frame (DIPs, the window's), or null for none.</summary>
+    public (Box Box, float R, float A)? Glass { get; private set; }
+    /// <summary>How much of the pill's black lets the glass through: enough tint left that white text stays readable over a bright window.</summary>
+    internal const float GlassTint = 0.55f;
+    /// <summary>
+    /// Sea glass shows: chosen, Windows drawing its blur, and not over a game (the island stays plain black there, as
+    /// it stays still).
+    /// </summary>
+    internal bool GlassOn => Cfg.Glass && !glassUnavailable && !StripInGame && !GameOnScreen && Isola.Render.SeaGlass.Effects();
+    bool glassUnavailable;
+    /// <summary>Windows couldn't give the glass: the pill goes back to solid black, not a tint over the bare desktop.</summary>
+    public void GlassUnavailable() { if (glassUnavailable) return; glassUnavailable = true; Host.RequestFrame(); }
+
     void RenderFrame(Canvas c)
     {
         Ux.BeginFrame(c);
@@ -2082,6 +2095,9 @@ public sealed partial class Island : ITouchTarget
         float notch = (float)styleT.Value;
         float r = Math.Min(Radius, box.H / 2);
         float vis = (float)Math.Clamp(presence.Value, 0, 1);
+        // the pill's share of the shape (the notch stays black: it blends into the screen's edge)
+        float glass = GlassOn ? 1 - notch : 0;
+        Glass = glass > 0.001f && box.Bottom > 0.5f && vis > 0.002f ? (box, r, glass * vis) : null;
 
         // The hidden-state indicator: a small neutral pill left behind at the top
         // edge. It used to sit on a slightly larger fill in the glow's color, meant
@@ -2109,18 +2125,20 @@ public sealed partial class Island : ITouchTarget
             void Chrome()
             {
                 // depth: a soft shadow once the island is large enough to float over content
-                float shadowAmt = Ease.Clamp01((box.H - 60) / 80) is var sa ? (float)sa : 0;
+                // (none under glass: it would show through, darkening it from inside)
+                float shadowAmt = Ease.Clamp01((box.H - 60) / 80) is var sa ? (float)sa * (1 - glass) : 0;
                 if (shadowAmt > 0.01f && !StripInGame)
                     c.DropShadow(16, new Color4(0, 0, 0, 0.55f * shadowAmt * vis), 6, () => c.C.FillGeometry(pill, c.Brush(Col.Black)));
                 // the body: pure black, so on the OLED it is simply pixels switched off
-                if (notch < 0.999f) { c.Push(null, (1 - notch) * vis); c.C.FillGeometry(pill, c.Brush(Col.Black)); c.Pop(); }
+                // (with Sea glass, a tint over the frosted desktop instead)
+                if (notch < 0.999f) { c.Push(null, (1 - notch) * vis * (1 - glass * (1 - GlassTint))); c.C.FillGeometry(pill, c.Brush(Col.Black)); c.Pop(); }
                 if (notchGeo != null) { c.Push(null, notch * vis); c.C.FillGeometry(notchGeo, c.Brush(Col.Black)); c.Pop(); }
             }
             // The shadow and body (the blurred, expensive part) are cached while
             // the shape is still; the glow is cheap gradients, drawn live so it
             // can drift.
             bool still = W.Settled && H.Settled && R.Settled && Y.Settled && styleT.Settled && presence.Settled && squish.Settled && lean.Settled && pull.Settled;
-            string key = still ? $"{box.X:0.0},{box.Y:0.0},{box.W:0.0},{box.H:0.0},{r:0.0},{notch:0.00},{vis:0.00},{Gfx.Generation}" : null;
+            string key = still ? $"{box.X:0.0},{box.Y:0.0},{box.W:0.0},{box.H:0.0},{r:0.0},{notch:0.00},{vis:0.00},{glass:0.00},{Gfx.Generation}" : null;
             if (still && key == chromeKey && chromeBmp != null) c.DrawBitmapAtOrigin(chromeBmp);
             else if (still) { chromeBmp = c.Snapshot(chromeBmp, Chrome); chromeKey = key; c.DrawBitmapAtOrigin(chromeBmp); }
             else { chromeKey = null; Chrome(); }
@@ -2128,7 +2146,8 @@ public sealed partial class Island : ITouchTarget
             // a hairline highlight that catches the edge, like light on glass:
             // clipped to the shape, so only its inner half shows and nothing
             // spills past the island's outline
-            if (notch < 0.5f) { c.Push(pill, 1); c.C.DrawGeometry(pill, c.Brush(Col.White.A(0.08f * vis * (1 - notch))), 1.5f); c.Pop(); }
+            // (brighter on glass, where the edge is what tells the island from what's behind it)
+            if (notch < 0.5f) { c.Push(pill, 1); c.C.DrawGeometry(pill, c.Brush(Col.White.A((0.08f + 0.12f * glass) * vis * (1 - notch))), 1.5f); c.Pop(); }
 
             // content
             RowShape = ShapeWithEars(box, notch > 0.5f);

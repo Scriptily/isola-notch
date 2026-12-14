@@ -112,6 +112,11 @@ GitHub release notes.
   looks through a camera another app is already using, and says so when
   Windows' privacy settings block it. Off by default, under Settings ->
   Widgets -> Tools, and greyed out there while Windows blocks the camera.
+- Sea glass, for the floating island style: the island turns frosted, with
+  what's behind it showing through, blurred. Windows does the blur, so it
+  costs almost nothing. Turn it on under Appearance, below Island style. The
+  notch stays black, to melt into the screen's edge, and the island goes back
+  to black over games and whenever Windows' transparency effects are off.
 - A teleprompter. Type "teleprompter" in search and your script scrolls up
   in the island, right under the camera, after a 3-2-1. It reads what you
   copied; or paste it with its Paste button or Ctrl+V, drop a text or

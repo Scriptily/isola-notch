@@ -1998,6 +1998,29 @@ public sealed unsafe partial class App
 
     double lastGameFrame = double.NegativeInfinity;
 
+    Isola.Render.SeaGlass glass;
+    bool glassFailed;
+    /// <summary>
+    /// Sea glass follows the pill: Windows' blur under the island's window, clipped to the shape this frame drew. Made
+    /// the first time it's wanted, let go when it's turned off; if Windows can't give it, the island stays solid.
+    /// </summary>
+    void PlaceGlass()
+    {
+        if (island.Glass is { } g)
+        {
+            if (glass == null && !glassFailed) { glass = Isola.Render.SeaGlass.For(host.Visual); glassFailed = glass == null; }
+            float s = host.Scale;
+            // half a pixel in, under the body's soft edge, so no frosted rim shows past it
+            glass?.Place(g.Box.X * s + 0.5f, g.Box.Y * s + 0.5f, g.Box.W * s - 1, g.Box.H * s - 1, Math.Max(0, g.R * s - 0.5f), g.A);
+            if (glassFailed) island.GlassUnavailable();
+        }
+        else if (glass != null)
+        {
+            if (!island.Cfg.Glass) { glass.Dispose(); glass = null; Log.I("glass", "off"); }
+            else glass.Place(0, 0, 0, 0, 0, 0);
+        }
+    }
+
     void Frame()
     {
         // over a game the island takes no input at all: every click is the game's
@@ -2012,6 +2035,7 @@ public sealed unsafe partial class App
         canvas.Begin(ctx);
         try { island.Render(canvas); }
         catch (Exception ex) { Log.E("render", "frame failed", ex); }
+        PlaceGlass();
         // while Settings is moving, the island's frame goes out only if that doesn't wait for the display: two
         // waiting Presents in one pass took two refreshes, and a scroll in Settings missed one each time the
         // island drew (its eyes, its waveform). A dropped island frame is redrawn on the next pass.
