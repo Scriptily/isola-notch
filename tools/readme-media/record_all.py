@@ -25,7 +25,6 @@ JOBS = [
     ("lyrics", "expand:media", 6.9, 3.0, 30, False, ["--from-open", "150"], "media"),
     ("music", "peek;next@3.4", 7.85, 1.75, 30, False, ["--from-open", "150"], "music"),
     ("search", "search:who is ada lovelace", 6.5, 1.9, 25, False, ["--from-open", "150"], ""),
-    ("open", "expand:home;ha:light.kitchen@1.4;ha:switch.coffee_maker@2.5", 5, 1.65, 30, False, ["--from-open", "150"], ""),
     ("popups", "alert:11/2.3;alert:13/2.6@2.5;alert:0/2.8@5.3", 8.4, 1.65, 25, False, [], ""),
     # notices arriving while music plays wait, then come back as one summary once it's paused
     ("focus", "alert:11@0.2;alert:14@0.5;alert:0@0.8;pause@2.1", 6.5, 2.8, 25, False, [], "media"),
@@ -36,12 +35,12 @@ JOBS = [
     ("media", "expand:media", 7, 0, 5, True, [], "video"),
     ("weather", "expand:weather", 6, 0, 5, True, [], ""),
     ("system", "expand:system", 6, 0, 5, True, [], ""),
+    ("calendar", "expand:calendar", 6, 0, 5, True, [], ""),
+    ("controls", "expand:controls", 6, 0, 5, True, [], ""),
     ("notes", "expand:notes", 6, 0, 5, True, [], ""),
     ("clipboard", "expand:clipboard", 6, 0, 5, True, [], ""),
     ("devices", "expand:devices", 6, 0, 5, True, [], ""),
-    ("shelf", f"download:{VIDEO};audio:{VIDEO}@6;downloads@16", 22, 0, 5, True, [], "tools"),
     ("timer", "timer:754;expand:timer", 6, 0, 5, True, [], ""),
-    ("commands", "search:help", 6, 0, 5, True, [], ""),
     # the strip with a song under it, recorded after a minute so its graphs have filled
     ("strip", "strip", 6, 61, 20, False, [], "music"),
 ]
@@ -57,7 +56,7 @@ def main(only):
             for name, state, secs, delay, fps, still, extra, needs in JOBS:
                 if only and name not in only:
                     continue
-                sample_data.write("notch", hello=(name == "hello"), media=True, focus=(name == "focus"))
+                sample_data.write("notch", hello=(name == "hello"), media=True, focus=(name == "focus"), calendar=(name == "calendar"))
                 # animations as WebP: full color, so the glow's gradients stay smooth (GIF's 256 colors banded them)
                 out = OUT / f"{name}-{theme}.{'png' if still else 'webp'}"
                 cmd = [PY, str(HERE / "record.py"), state, str(secs), str(out), "--delay", str(delay), "--fps", str(fps), "--bg", bg, *extra]
@@ -70,6 +69,8 @@ def main(only):
                 env["ISOLA_SHOWCASE_MEDIA"] = str(sample_data.WORK / "media" / {"video": "tracks-video.json", "music": "tracks-music.json"}.get(needs, "tracks.json"))
                 env["ISOLA_SHOWCASE_PERF"] = "1"   # a made-up laptop in the System tab, never this one's apps
                 env["ISOLA_SHOWCASE_TIME"] = "2026-06-09T09:41:00"   # a made-up time of day, never the recording's
+                if name == "calendar":
+                    env["ISOLA_SHOWCASE_CALENDAR"] = "1"   # a made-up day of meetings, never a real calendar
                 if name == "strip":
                     env["ISOLA_SHOWCASE_FPS"] = "141"
                 if needs == "tools":

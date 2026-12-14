@@ -18,7 +18,7 @@ HOME = WORK / "home"
 PORT = 8125
 
 
-def write(style="notch", hello=False, media=False, focus=False):
+def write(style="notch", hello=False, media=False, focus=False, calendar=False):
     HOME.mkdir(parents=True, exist_ok=True)
     for f in HOME.iterdir():
         if f.suffix == ".log" or f.name.startswith(("timer", "isola.log")):
@@ -40,6 +40,9 @@ def write(style="notch", hello=False, media=False, focus=False):
         "Downloads": True, "DownloadTo": "folder", "DownloadFolder": str(WORK / "Downloads"), "DownloadQuality": "480", "DownloadCodec": "any",
         "WeatherSource": "homeassistant", "WeatherEntity": "weather.home",
         "HaBaseUrl": f"http://127.0.0.1:{PORT}", "HaToken": "sample",
+        # the Calendar tab only in its own take: its meeting pill would show in every other one. The link is never
+        # read (ISOLA_SHOWCASE_CALENDAR, set by record_all.py, shows a made-up day instead)
+        "Calendar": calendar, "CalendarLinks": ["https://calendar.example.com/sample.ics"] if calendar else [],
         "HaEntities": ["light.living_room", "light.desk_lamp", "light.kitchen", "scene.movie_night",
                        "climate.thermostat", "fan.bedroom_fan", "lock.front_door", "switch.coffee_maker"],
     })

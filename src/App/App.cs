@@ -1608,14 +1608,16 @@ public sealed unsafe partial class App
         bool want = cfg.Calendar && cfg.CalendarLinks.Count > 0;
         if (Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_CALENDAR") is { Length: > 0 })
         {
-            // recordings: a made-up day, never a real calendar
+            // recordings: a made-up day, never a real calendar. The next meeting is a few minutes off (so its pill
+            // shows); the rest fall on round times, as real meetings do
             var d = clock.Wall;
             DateTime At(double m) => d.AddMinutes(m).AddSeconds(-d.Second);
+            DateTime lunch = d.Date.AddHours(12.5) is var l && l > At(60) ? l : At(150);
             cal.Showcase(new[]
             {
                 new CalEvent("s1", "Design review", At(4), At(34), false, null, "https://meet.google.com/abc-defg-hij"),
-                new CalEvent("s2", "Lunch with Priya", At(150), At(210), false, "Corner Bistro", null),
-                new CalEvent("s3", "Sprint planning", At(24 * 60 - 60), At(24 * 60), false, null, "https://teams.microsoft.com/l/meetup-join/example"),
+                new CalEvent("s2", "Lunch with Priya", lunch, lunch.AddHours(1), false, "Corner Bistro", null),
+                new CalEvent("s3", "Sprint planning", d.Date.AddDays(1).AddHours(10), d.Date.AddDays(1).AddHours(11), false, null, "https://teams.microsoft.com/l/meetup-join/example"),
                 new CalEvent("s4", "Team offsite", d.Date.AddDays(2), d.Date.AddDays(3), true, null, null),
             });
             return;
