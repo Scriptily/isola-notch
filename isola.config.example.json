@@ -138,6 +138,7 @@
   "ClipboardHistory": 24,
   "Timer": true,
   "Mirror": false,
+  "PrompterWpm": 130,
   "TimerSound": true,
   "Search": true,
   "SearchResults": 8,

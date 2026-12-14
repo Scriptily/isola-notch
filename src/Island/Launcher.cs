@@ -422,6 +422,7 @@ public static class Launcher
         new("Clear clipboard history", "Windows clipboard history", "\uE894", new[] { "clear clipboard" }, i => () => i.Svc?.Clipboard?.Clear()),
         new("Open shelf", "Things you've kept", "\uE718", new[] { "shelf" }, i => () => i.Expand(i.P.Dashboard.TabIndex("shelf"))),
         new("Open notes", "Notes and to-dos", "\uE70B", new[] { "notes", "todo" }, i => () => i.Expand(i.P.Dashboard.TabIndex("notes"))),
+        new("Teleprompter", "Reads what you copied, scrolling under the camera", "\uE8D2", new[] { "teleprompter", "prompter", "script" }, i => () => i.P.Dashboard.StartPrompter(Win32.GetClipboardText())),
         new("Sound mixer", "Devices and app volumes", "\uE9E9", new[] { "mixer", "volume", "sound", "audio" }, i => () => i.Expand(i.P.Dashboard.TabIndex("sound"))),
         new("Display settings", "Windows Settings", "\uE7F4", new[] { "display", "screen", "resolution" }, i => () => Win32.ShellExecute("ms-settings:display")),
         new("Sound settings", "Windows Settings", "\uE767", new[] { "sound settings" }, i => () => Win32.ShellExecute("ms-settings:sound")),

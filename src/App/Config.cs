@@ -202,6 +202,8 @@ public sealed class Config
     public bool Timer { get; set; } = true;
     /// <summary>A Mirror tab with the camera's picture (the camera on only while that tab is open).</summary>
     public bool Mirror { get; set; } = false;
+    /// <summary>The teleprompter's pace, in words a minute (Left and Right change it while it runs).</summary>
+    public int PrompterWpm { get; set; } = 130;
     public bool TimerSound { get; set; } = true;            // the alarm when a timer ends (until dismissed, a minute at most)
     public bool Search { get; set; } = true;
     public int SearchResults { get; set; } = 8;
@@ -327,6 +329,7 @@ public sealed class Config
         PinnedApps = Isola.Island.PinnedApps.Normalize(PinnedApps);
         CalendarLinks = Isola.Services.CalendarService.Split(string.Join(" ", CalendarLinks ?? new()));
         if (CalendarLead is not (0 or 1 or 5 or 10 or 15)) CalendarLead = 5;
+        PrompterWpm = Math.Clamp(PrompterWpm / 10 * 10, Isola.Island.DashboardPage.WpmMin, Isola.Island.DashboardPage.WpmMax);
         HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();
         TabOrder ??= new(); HiddenTabs ??= new();
         WeatherSource = WeatherSource is "homeassistant" or "openmeteo" ? WeatherSource : "auto";

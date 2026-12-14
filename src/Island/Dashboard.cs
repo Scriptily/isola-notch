@@ -116,6 +116,7 @@ public sealed partial class DashboardPage : Page
 
     public override (float, float, float) Size(Island i)
     {
+        if (prompt != null) return (Math.Min(620, isl.Host.WindowWidth - 24), PromptH + (Paint.StatusRowOn(isl) ? Paint.StatusRowH : 0), 40);
         var t = Tabs(); if (t.Count == 0) return (420, 120, 36);
         isl.Tab = Math.Clamp(isl.Tab, 0, t.Count - 1);
         float h = t[isl.Tab].Height;
@@ -172,9 +173,9 @@ public sealed partial class DashboardPage : Page
         if (SpotifyRow()) isl.Svc.Spotify.Warm();
     }
 
-    public override void Hidden(Island i) { isl.Svc?.Mirror?.Stop(); DropMirror(); noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convertFor = null; visiting = null; timerMode = null; }
+    public override void Hidden(Island i) { StopPrompter(); isl.Svc?.Mirror?.Stop(); DropMirror(); noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convertFor = null; visiting = null; timerMode = null; }
 
-    public override double AmbientInterval(Island i) => CurrentId switch
+    public override double AmbientInterval(Island i) => prompt != null ? 1 / 60.0 : CurrentId switch
     {
         "media" => isl.Svc?.Media?.Current?.Playing == true ? 1 / 30.0 : 0.5,
         // a running stopwatch shows tenths
@@ -250,6 +251,7 @@ public sealed partial class DashboardPage : Page
 
     public override bool OnKey(Island i, int vk, bool ctrl, bool shift)
     {
+        if (prompt != null) return PromptKey(vk, ctrl, shift);
         if (noteFocused) return noteBox.Key(vk, ctrl, shift, isl.Clock.Now);
         if (timerFocused) return timerBox.Key(vk, ctrl, shift, isl.Clock.Now);
         if (linkFocused) return linkBox.Key(vk, ctrl, shift, isl.Clock.Now);
@@ -260,6 +262,7 @@ public sealed partial class DashboardPage : Page
     }
     public override bool OnChar(Island i, char ch)
     {
+        if (prompt != null) return PromptChar(ch);
         if (noteFocused) { noteBox.Char(ch, isl.Clock.Now); return true; }
         if (timerFocused) { timerBox.Char(ch, isl.Clock.Now); return true; }
         if (linkFocused) { linkBox.Char(ch, isl.Clock.Now); return true; }
@@ -269,6 +272,7 @@ public sealed partial class DashboardPage : Page
 
     public override void Draw(Island i, Canvas c, Ux ux, Box a, float t)
     {
+        if (prompt != null) { PrompterView(c, ux, a, t); return; }
         var tl = Tabs();
         if (tl.Count == 0) return;
         isl.Tab = Math.Clamp(isl.Tab, 0, tl.Count - 1);

@@ -44,6 +44,8 @@ anywhere:
   reports it, the same as its own in-use indicators), to name them as they
   start and stop (Settings -> Notifications -> Privacy). Isola never
   uses the microphone itself
+- The text you copied, when you open the teleprompter (or press Ctrl+V in
+  it), to show it. It's kept only while the teleprompter is open
 - Your camera's picture, only if you turn on the Mirror (Settings -> Widgets
   -> Tools, off by default) and only while its tab is open on the island. It's
   shown and dropped frame by frame: never saved, recorded or sent. The camera

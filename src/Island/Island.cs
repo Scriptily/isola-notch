@@ -1194,7 +1194,9 @@ public sealed partial class Island : ITouchTarget
     // focused until both are over: the media stopped and nothing fullscreen (a paused video left fullscreen still holds)
     bool BusyFocused => Cfg.HoldWhileFocused && (Svc?.Media?.Current is { Playing: true } || AnyFullscreen || StripInGame);
     /// <summary>Holding notices: Windows' Focus is on, or (with the setting) media plays or something is fullscreen.</summary>
-    public bool Focused => WindowsFocus || BusyFocused;
+    public bool Focused => WindowsFocus || BusyFocused || Prompting;
+    /// <summary>The teleprompter is up: notices wait until it's closed, as they do for Windows' Focus.</summary>
+    public bool Prompting => Mode == Mode.Expanded && P.Dashboard.Prompting;
     /// <summary>Windows' Focus (do not disturb) is on: notices wait, as Windows' own banners do; calls still ring.</summary>
     public bool WindowsFocus { get; private set; }
 
@@ -1211,7 +1213,8 @@ public sealed partial class Island : ITouchTarget
     bool Hold(Alert a)
     {
         // the island being used isn't being focused elsewhere: shown as usual
-        if (!Focused || !Holdable(a) || (a.Kind == "call" && !BusyFocused) || Mode is Mode.Peek or Mode.Expanded or Mode.Search) return false;
+        // the teleprompter is the island in use, but for reading a script: nothing comes over it, not even a call
+        if (!Focused || !Holdable(a) || (a.Kind == "call" && !BusyFocused && !Prompting) || (Mode is Mode.Peek or Mode.Expanded or Mode.Search && !Prompting)) return false;
         Remember(a);
         held.RemoveAll(h => h.Key == a.Key && a.Key != "");
         held.Add(a);
@@ -1692,7 +1695,7 @@ public sealed partial class Island : ITouchTarget
         if (Ux.Dragging != null) return;
         if (Mode is Mode.Peek or Mode.Expanded)
         {
-            if (Mode == Mode.Expanded && KeyboardTaken) return;   // typing a note: stay
+            if (Mode == Mode.Expanded && (KeyboardTaken || P.Dashboard.Prompting)) return;   // typing a note, or reading a script: stay
             // A second leave for the same departure (Windows' own notice arriving
             // after the polled one) must not restart the countdown.
             if (!was && collapseTimer != 0) return;
