@@ -1915,6 +1915,8 @@ public sealed partial class Island : ITouchTarget
     public void Drop(Shell.DropPayload d)
     {
         DragHover = false;
+        // on the open teleprompter, text or a text file is its new script, not something for the shelf
+        if (Prompting && P.Dashboard.PromptDrop(d)) { squish.Kick(2.5); Host.RequestFrame(); return; }
         var sh = Svc?.Shelf;
         if (sh != null)
         {

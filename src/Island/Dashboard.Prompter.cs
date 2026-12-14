@@ -28,6 +28,7 @@ public sealed partial class DashboardPage
     /// <summary>The teleprompter is up (the island stays open, and notices wait).</summary>
     public bool Prompting => prompt != null;
     internal double PromptOffset => prompt?.Offset ?? 0;
+    internal string PromptText => prompt?.Text;
     internal double PromptSpeed => prompt == null ? 0 : PxPerSecond(Wpm, prompt.Words, prompt.ContentH, prompt.LineH);
     internal bool PromptPlaying => prompt?.Playing == true && isl.Clock.Now >= prompt.GoAt;
 
@@ -55,6 +56,48 @@ public sealed partial class DashboardPage
         prompt.Playing = prompt.Words > 0;
         prompt.GoAt = isl.Clock.Now + PromptCountdown;
         prompt.Last = double.NaN;
+    }
+
+    /// <summary>A drop on the open teleprompter: text, or a text file, becomes the script. False when it isn't one.</summary>
+    public bool PromptDrop(Shell.DropPayload d)
+    {
+        if (prompt == null) return false;
+        string text = d.Files.Count > 0 ? ReadScript(d.Files[0]) : d.Text;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        SetScript(text);
+        Log.I("prompter", d.Files.Count > 0 ? "script from a dropped file" : "script from dropped text");
+        return true;
+    }
+
+    /// <summary>A script from the clipboard (the Paste buttons and Ctrl+V).</summary>
+    void PasteScript()
+    {
+        if (Native.Win32.GetClipboardText() is { } s && !string.IsNullOrWhiteSpace(s)) SetScript(s);
+    }
+
+    static readonly string[] ScriptFiles = { ".txt", ".text", ".md", ".markdown" };
+    internal static bool IsScriptFile(string path) => ScriptFiles.Contains(Path.GetExtension(path ?? "").ToLowerInvariant());
+
+    /// <summary>
+    /// A text or Markdown file's words, as they'd be read out: Markdown's marks (headings, bullets, emphasis, link
+    /// addresses) left out. Null for anything else, or past a megabyte (that's not a script).
+    /// </summary>
+    internal static string ReadScript(string path)
+    {
+        try
+        {
+            if (!IsScriptFile(path) || !File.Exists(path) || new FileInfo(path).Length > 1_000_000) return null;
+            string text = File.ReadAllText(path);
+            if (!path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase)) return text;
+            var lines = text.Replace("\r\n", "\n").Split('\n').Select(l =>
+            {
+                l = System.Text.RegularExpressions.Regex.Replace(l, @"^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)", "");
+                l = System.Text.RegularExpressions.Regex.Replace(l, @"!?\[([^\]]*)\]\([^)]*\)", "$1");
+                return l.Replace("**", "").Replace("__", "").Replace("`", "");
+            });
+            return string.Join("\n", lines);
+        }
+        catch (Exception ex) { Log.E("prompter", "couldn't read the script file", ex); return null; }
     }
 
     public void StopPrompter()
@@ -106,7 +149,7 @@ public sealed partial class DashboardPage
             case 0x24: p.Offset = 0; return true;                                          // Home
             case 0x25: Pace(-WpmStep); return true;                                        // Left: slower
             case 0x27: Pace(WpmStep); return true;                                         // Right: faster
-            case 0x56 when ctrl: SetScript(Native.Win32.GetClipboardText()); return true;   // Ctrl+V: a new script
+            case 0x56 when ctrl: PasteScript(); return true;                                // Ctrl+V: a new script
         }
         return true;   // the teleprompter has the keyboard: nothing falls through to the tabs
     }
@@ -127,7 +170,10 @@ public sealed partial class DashboardPage
         p.ViewH = view.H;
         if (p.Words == 0)
         {
-            Empty(c, view.Inset(0, -10), '', "Nothing to read yet", "Copy your script, then press Ctrl+V here.", t);
+            // three ways in: this button, Ctrl+V, or a text file dropped here (and the Shelf's text has its own button)
+            Empty(c, view.Inset(0, -18), '', "Nothing to read yet", "Paste your script, or drop a text file here.", t);
+            float pw = ux.PillWidth("Paste script", true);
+            ux.Pill("prompt:paste-big", new Box(view.CX - pw / 2, view.Bottom - 30, pw, 30), "Paste script", PasteScript, Col.White, Glyph.Clipboard);
         }
         else
         {
@@ -165,14 +211,18 @@ public sealed partial class DashboardPage
             }
         }
 
-        // the controls along the bottom: play or pause, the pace, close
+        // the controls along the bottom: paste, play or pause, the pace, back to the top, close
         float cy = a.Bottom - 28;
         bool playing = p.Playing && now >= p.GoAt;
+        ux.IconButton("prompt:paste", a.CX - 168, cy, 32, Glyph.Clipboard, PasteScript, null, 13);
+        ux.IconButton("prompt:top", a.CX + 112, cy, 32, Glyph.Up, () => { p.Offset = 0; p.Last = double.NaN; }, null, 13);
         ux.IconButton("prompt:play", a.CX - 112, cy, 32, playing || now < p.GoAt && p.Playing ? Glyph.Pause : Glyph.Play, TogglePrompt, null, 13);
         ux.IconButton("prompt:slower", a.CX - 52, cy, 28, '', () => Pace(-WpmStep), null, 11);
         c.Text($"{Wpm} wpm", new Box(a.CX - 36, cy - 9, 72, 18), 12, Col.White.A(0.8f * t), FontWeight.SemiBold, HAlign.Center);
         ux.IconButton("prompt:faster", a.CX + 52, cy, 28, Glyph.Add, () => Pace(WpmStep), null, 11);
-        ux.IconButton("prompt:close", a.CX + 112, cy, 32, Glyph.Close, () => { StopPrompter(); isl.CloseToRest("teleprompter closed"); }, null, 12);
+        ux.IconButton("prompt:close", a.CX + 168, cy, 32, Glyph.Close, () => { StopPrompter(); isl.CloseToRest("teleprompter closed"); }, null, 12);
+        ux.Find("prompt:paste").Tooltip = "Paste a new script (Ctrl+V)";
+        ux.Find("prompt:top").Tooltip = "Back to the top (Home)";
         ux.Find("prompt:play").Tooltip = "Play or pause (Space)";
         ux.Find("prompt:slower").Tooltip = "Slower (Left)";
         ux.Find("prompt:faster").Tooltip = "Faster (Right)";

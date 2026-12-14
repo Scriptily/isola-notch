@@ -109,4 +109,60 @@ public static partial class Scenarios
         isl.CloseToRest("test"); Step(0.5);
         False(d.Prompting, "the island closed: the teleprompter with it");
     }
+
+    [Scenario("a script gets into the teleprompter several ways: the Paste button, dropped text, a dropped text or Markdown file (its marks left out), or the Shelf's button on kept text; a drop goes to the Shelf as before when it isn't open")]
+    public static void PrompterScriptSources()
+    {
+        var (isl, _, clock) = NewIsland();
+        string home = Path.Combine(Path.GetTempPath(), "isola-prompter-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(home);
+        try
+        {
+            isl.Svc.Shelf = new ShelfStore(Path.Combine(home, "shelf.json"));
+            using var off = new Offscreen(1000, 380);
+            string shots = Environment.GetEnvironmentVariable("ISOLA_SHOTS");
+            void Step(double s) { for (double k = 0; k < s; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); } }
+            var d = isl.P.Dashboard;
+
+            d.StartPrompter(null); Step(0.6);
+            True(isl.Ux.Find("prompt:paste-big") != null, "empty: a Paste button, not just Ctrl+V");
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "prompter-empty.png"));
+
+            isl.Drop(new Isola.Shell.DropPayload { Text = "Hello there.\nThis is the script." });
+            Eq("Hello there.\nThis is the script.", d.PromptText, "dropped text is the script");
+            Eq(0, isl.Svc.Shelf.Items.Count, "and not kept on the shelf");
+            True(isl.Ux.Find("prompt:paste") != null && isl.Ux.Find("prompt:top") != null, "with a script: paste and back-to-the-top beside the controls");
+
+            var md = Path.Combine(home, "talk.md");
+            File.WriteAllText(md, "# Opening\n\nWelcome to **the demo**.\n\n- First, [search](https://example.com/search)\n- Then `notes`\n> A quote\n");
+            isl.Drop(new Isola.Shell.DropPayload { Files = { md } });
+            Eq("Opening\n\nWelcome to the demo.\n\nFirst, search\nThen notes\nA quote", d.PromptText, "a Markdown file, read without its marks");
+            var txt = Path.Combine(home, "talk.txt");
+            File.WriteAllText(txt, "Plain *words* stay as written.");
+            isl.Drop(new Isola.Shell.DropPayload { Files = { txt } });
+            Eq("Plain *words* stay as written.", d.PromptText, "a text file as it is");
+            var png = Path.Combine(home, "x.png"); File.WriteAllBytes(png, new byte[] { 1, 2, 3 });
+            isl.Drop(new Isola.Shell.DropPayload { Files = { png } });
+            Eq("Plain *words* stay as written.", d.PromptText, "a picture isn't a script: the script stays");
+            Eq(null, DashboardPage.ReadScript(png), "not read");
+            Eq(1, isl.Svc.Shelf.Items.Count, "it goes to the shelf, as any other drop does");
+
+            isl.KeyDown(0x1B, false, false); Step(0.5);
+            isl.Drop(new Isola.Shell.DropPayload { Text = "kept for later" });
+            Eq(2, isl.Svc.Shelf.Items.Count, "closed: text goes to the shelf as always");
+
+            // the Shelf's kept text has a teleprompter button
+            isl.Expand(d.TabIndex("shelf")); Step(0.8);
+            var item = isl.Svc.Shelf.Items.First(it => it.Kind == "text");
+            string cid = "shelf:" + item.Kind + item.Path + item.Text.GetHashCode() + item.Added.Ticks;   // as the Shelf names its cards
+            var card = isl.Ux.Find(cid);
+            isl.MouseMove(card.Box.CX, card.Box.CY); Step(0.5);
+            var btn = isl.Ux.Find(cid + ":prompt");
+            True(btn != null, "hovering kept text shows the teleprompter button");
+            btn.Click(); Step(0.5);
+            True(d.Prompting, "it opens the teleprompter");
+            Eq("kept for later", d.PromptText, "on that text");
+        }
+        finally { isl.CloseToRest("test"); try { Directory.Delete(home, true); } catch { } }
+    }
 }

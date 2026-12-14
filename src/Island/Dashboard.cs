@@ -1506,6 +1506,12 @@ public sealed partial class DashboardPage : Page
             // a video or a song can be converted, right from the shelf
             if ((h > 0.4f || ux.TouchMode) && isl.Cfg.Downloads && isl.Svc?.Downloads != null && ii.Kind == "file" && Downloads.IsMedia(ii.Path) && ii.Exists)
                 ux.IconButton(id + ":conv", cb.X + 12, cb.Y + 12, 20, Glyph.Convert, () => { convertFor = ii; isl.Host.RequestFrame(); }, null, 9);
+            // text, or a text file, can be read out in the teleprompter
+            if ((h > 0.4f || ux.TouchMode) && (ii.Kind == "text" ? ii.Text.Contains(' ') : ii.Kind == "file" && IsScriptFile(ii.Path) && ii.Exists))
+            {
+                ux.IconButton(id + ":prompt", cb.X + 12, cb.Y + 12, 20, '\uE8D2', () => StartPrompter(ii.Kind == "text" ? ii.Text : ReadScript(ii.Path)), null, 9);
+                ux.Find(id + ":prompt").Tooltip = "Read in the teleprompter";
+            }
             // a picture's text can be copied out of it
             if ((h > 0.4f || ux.TouchMode) && ii.Exists && IsPicture(ii))
                 ux.IconButton(id + ":ocr", cb.X + 12, cb.Y + 12, 20, '', () => CopyText(ii, iid), null, 9);

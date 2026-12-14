@@ -112,11 +112,13 @@ GitHub release notes.
   looks through a camera another app is already using, and says so when
   Windows' privacy settings block it. Off by default, under Settings ->
   Widgets -> Tools, and greyed out there while Windows blocks the camera.
-- A teleprompter. Copy your script and type "teleprompter" in search: it
-  scrolls up in the island, right under the camera, after a 3-2-1. Space
-  pauses, the arrow keys scroll or change the pace (in words a minute), Ctrl+V
-  swaps in a new script, and Esc closes it. The island stays open while you
-  read, and notices and calls wait until you're done.
+- A teleprompter. Type "teleprompter" in search and your script scrolls up
+  in the island, right under the camera, after a 3-2-1. It reads what you
+  copied; or paste it with its Paste button or Ctrl+V, drop a text or
+  Markdown file on it, or open text kept on the Shelf from that card's
+  button. Space pauses, the arrow keys scroll or change the pace (in words a
+  minute), and Esc closes it. The island stays open while you read, and
+  notices and calls wait until you're done.
 
 ### Changed
 
