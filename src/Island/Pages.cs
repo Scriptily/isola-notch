@@ -166,16 +166,31 @@ public static class Paint
         bool low = !bat.OnAc && bat.Percent <= bat.LowThreshold();
         var green = Col.Hex(0x34c759);
         const float Cap = 2.6f, BoltGap = 13;
-        float bx = fromLeft ? x + (bat.Charging ? BoltGap : 0) : x - Cap - bw, by = cy - bh / 2;
+        // on the charger: green, with a bolt while it charges and a plug while it's held there without charging (full,
+        // or a charge limit keeping it at 80%). Only charging used to count, so a laptop at its limit looked unplugged.
+        bool onPower = bat.Charging || bat.PluggedIn;
+        float bx = fromLeft ? x + (onPower ? BoltGap : 0) : x - Cap - bw, by = cy - bh / 2;
         c.Stroke(new Box(bx, by, bw, bh), Col.White.A(0.42f * t), bh * 0.3f, 1.1f);
         c.Fill(new Box(bx + bw + 1, cy - bh * 0.17f, 1.6f, bh * 0.35f), Col.White.A(0.42f * t), 0.8f);
         float lvl = Math.Clamp(bat.Percent / 100f, 0, 1);
-        var fill = bat.Charging ? green : low ? Col.Hex(0xff453a) : Col.White.A(0.9f);
+        var fill = onPower ? green : low ? Col.Hex(0xff453a) : Col.White.A(0.9f);
         if (lvl > 0) c.Fill(new Box(bx + 2, by + 2, Math.Max(2, (bw - 4) * lvl), bh - 4), fill.A(fill.A * t), 1.6f);
-        // a bolt while it charges (held on the charger without charging, nothing: full, or a charge limit)
-        if (bat.Charging) c.BoltShape(fromLeft ? x + 4 : bx - 10, cy, bh * 0.95f, green.A(t));
+        float ix = fromLeft ? x + 4 : bx - 10;
+        if (bat.Charging) c.BoltShape(ix, cy, bh * 0.95f, green.A(t));
+        else if (onPower) PlugShape(c, ix, cy, bh * 1.05f, green.A(t));
         if (fromLeft) return bx + bw + Cap;
-        return bat.Charging ? bx - 13 : bx;
+        return onPower ? bx - 13 : bx;
+    }
+
+    /// <summary>A plug standing upright, prongs up and its cord down, h tall: drawn, since the icon font's plug is a
+    /// battery with a plug in it, unreadable this small.</summary>
+    public static void PlugShape(Canvas c, float cx, float cy, float h, Color4 col)
+    {
+        float u = h / 10f, top = cy - h / 2;
+        c.Fill(new Box(cx - 2.4f * u, top, 1.3f * u, 3f * u), col, 0.5f * u);   // prongs
+        c.Fill(new Box(cx + 1.1f * u, top, 1.3f * u, 3f * u), col, 0.5f * u);
+        c.Fill(new Box(cx - 3.6f * u, top + 2.6f * u, 7.2f * u, 4.4f * u), col, 1.6f * u);   // body, narrowing into the cord
+        c.Fill(new Box(cx - 0.75f * u, top + 6.6f * u, 1.5f * u, 3.4f * u), col, 0.6f * u);   // cord
     }
 
     public static Color4 Accent(Island isl)

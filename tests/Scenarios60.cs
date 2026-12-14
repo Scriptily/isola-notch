@@ -830,4 +830,32 @@ public static partial class Scenarios
         int lit12 = Lit(false);
         True(lit12 > 20, $"the hover card's clock says PM beside its digits ({lit12} lit pixels there)");
     }
+    [Scenario("the battery shows it's on the charger even when it isn't charging (held at a charge limit, or full): green, with a plug beside it, as charging is green with a bolt; on battery, neither")]
+    public static void BatteryPluggedShowsIt()
+    {
+        string shots = Environment.GetEnvironmentVariable("ISOLA_SHOTS");
+        (int greenFill, int greenBeside) Look(byte ac, byte flag, string name)
+        {
+            var (isl, _, clock) = NewIsland();
+            isl.Svc.Battery = new BatteryService(new Power { S = new Isola.Native.SYSTEM_POWER_STATUS { ACLineStatus = ac, BatteryFlag = flag, BatteryLifePercent = 83, BatteryLifeTime = ac == 1 ? -1 : 9000 } });
+            isl.Svc.Battery.Refresh();
+            using var off = new Offscreen(1000, 560);
+            isl.Expand(isl.P.Dashboard.TabIndex("notes"));
+            for (int k = 0; k < 60; k++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "battery-" + name + ".png"));
+            // the battery sits at the row's right end: its body is the last 26 px, what's beside it the 16 before
+            var z = isl.Ux.Find("dash:status:battery").Box;
+            bool Green((int r, int g, int b) p) => p.g > 120 && p.g > p.r + 50 && p.g > p.b + 30;
+            int Count(float x0, float x1) { int n = 0; for (int x = (int)x0; x < (int)x1; x++) for (int y = (int)z.Y; y < (int)z.Bottom; y++) if (Green(off.Pixel(x, y))) n++; return n; }
+            float right = z.Right - 2;
+            return (Count(right - 26, right), Count(right - 26 - 16, right - 26));
+        }
+        var onBattery = Look(0, 0, "battery");
+        var held = Look(1, 1, "plugged");
+        var charging = Look(1, 8, "charging");
+        True(onBattery.greenFill == 0 && onBattery.greenBeside == 0, $"on battery: no green ({onBattery})");
+        True(held.greenFill > 30, $"held at a charge limit: the level fills green ({held.greenFill} green pixels)");
+        True(held.greenBeside > 8, $"and a plug beside it ({held.greenBeside} green pixels)");
+        True(charging.greenFill > 30 && charging.greenBeside > 8, $"charging: green, with the bolt ({charging})");
+    }
 }
