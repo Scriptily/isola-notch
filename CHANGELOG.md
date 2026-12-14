@@ -99,6 +99,13 @@ GitHub release notes.
   agent's own settings and takes them out again when you disconnect or turn
   the setting off. Other agents and harnesses can use
   `Isola.exe agent-event`. Off by default.
+- Your calendar in the island. Paste your calendar's iCal link (Google
+  Calendar's secret address, or a calendar published from Outlook) under
+  Settings -> Widgets -> Calendar. A Calendar tab lists the week, a notice
+  comes a few minutes before each meeting, and the pill shows it until it
+  starts. Meetings with a Teams, Zoom, Meet or Webex link get a Join button.
+  Repeating meetings, moved or skipped ones, and other time zones (including
+  daylight saving changes) come out at the right time. Off by default.
 
 ### Changed
 
@@ -125,6 +132,10 @@ GitHub release notes.
   placeholder filling in a moment later.
 
 ### Fixed
+- After the island tucked itself away for inactivity, a new pill (a timer,
+  a download, a call, a meeting about to start) stayed out of sight; only
+  media brought it back. Anything new in the pill now brings the island back,
+  and it stays out while that runs.
 - Notes under a group of settings sat right on top of the next section's
   title. They now sit just under the group they belong to, in line with its
   text, with room before the next section.

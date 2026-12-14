@@ -514,6 +514,23 @@ public static class Alerts
         Seconds = n.Seconds, Sound = Sounds.Notice,
     };
 
+    /// <summary>A meeting about to start (in so many minutes), or starting now; Join when it has a video-call link.</summary>
+    public static Alert Meeting(CalEvent e, DateTime now, bool starting, bool h24, Action join)
+    {
+        var col = Isola.Island.DashboardPage.CalendarColor;
+        int mins = Math.Max(1, (int)Math.Ceiling((e.Start - now).TotalMinutes - 0.01));
+        string range = $"{Isola.Island.DashboardPage.Clock(e.Start, h24)} \u2013 {Isola.Island.DashboardPage.Clock(e.End, h24)}";
+        string where = string.IsNullOrEmpty(e.Location) || e.Location.Contains("http", StringComparison.OrdinalIgnoreCase) ? "" : " \u00b7 " + e.Location;
+        var a = new Alert
+        {
+            Key = "meeting:" + e.Key, Kind = "meeting", Glyph = Glyph.Calendar, Accent = col, Priority = 1,
+            Title = starting ? e.Title + " is starting" : $"{e.Title} in {mins} min",
+            Subtitle = range + where, Seconds = starting ? 20 : 12, Sound = Sounds.Notice,
+        };
+        if (join != null && e.Join != null) a.Actions.Add(new AlertAction { Label = "Join", Glyph = Glyph.Video, Tint = col, Primary = true, Run = join });
+        return a;
+    }
+
     /// <summary>The agents' color: OKLCH lightness 80%, like the System tab's, its hues drifting while one works.</summary>
     public static readonly Color4[] AgentHues = { Col.Hex(0xd9a3ff), Col.Hex(0x91bbff), Col.Hex(0x75d78d), Col.Hex(0xffa659) };
 

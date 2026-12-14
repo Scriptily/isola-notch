@@ -141,6 +141,12 @@ public sealed class Config
     public bool ScriptNotices { get; set; } = false;
     /// <summary>AI coding agents (Claude Code, Codex, Cursor, others) tell the island what they're doing and ask it to run things.</summary>
     public bool AgentNotices { get; set; } = false;
+    /// <summary>Your calendar on the island: the week ahead from its iCal links, with a notice before each meeting.</summary>
+    public bool Calendar { get; set; } = false;
+    /// <summary>The calendars' iCal addresses (Google's secret address, Outlook's published one, any .ics link).</summary>
+    public List<string> CalendarLinks { get; set; } = new();
+    /// <summary>Minutes before a meeting to say so (0: only when it starts, for one with a Join link).</summary>
+    public int CalendarLead { get; set; } = 5;
     /// <summary>What the strip shows, left to right: fps, cpu, cputemp, gpu, gputemp, ram, down, up, time.</summary>
     public List<string> StripItems { get; set; } = new() { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram", "down", "up", "time" };
     /// <summary>Over a game the island animates its changes (off: it changes in one frame, the fewest drawn over the game).</summary>
@@ -317,6 +323,8 @@ public sealed class Config
         HaToken = (HaToken ?? "").Trim();
         SpotifyClientId = (SpotifyClientId ?? "").Trim();
         PinnedApps = Isola.Island.PinnedApps.Normalize(PinnedApps);
+        CalendarLinks = Isola.Services.CalendarService.Split(string.Join(" ", CalendarLinks ?? new()));
+        if (CalendarLead is not (0 or 1 or 5 or 10 or 15)) CalendarLead = 5;
         HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();
         TabOrder ??= new(); HiddenTabs ??= new();
         WeatherSource = WeatherSource is "homeassistant" or "openmeteo" ? WeatherSource : "auto";

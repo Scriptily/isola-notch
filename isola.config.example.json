@@ -92,6 +92,9 @@
   "HideFromSharing": false,
   "ScriptNotices": false,
   "AgentNotices": false,
+  "Calendar": false,
+  "CalendarLinks": [],
+  "CalendarLead": 5,
   "StripItems": [
     "fps",
     "cpu",

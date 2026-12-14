@@ -1454,6 +1454,23 @@ public sealed unsafe partial class SettingsWindow
             Text(L, "wxent", "Weather entity (Home Assistant)", "Leave empty for the first weather.* entity", work.WeatherEntity, v => work.WeatherEntity = v, "weather.home");
         using (When("f", work.Weather))
             Toggle(L, "f", "Fahrenheit", null, work.Fahrenheit, v => work.Fahrenheit = v);
+        L.Header("Calendar");
+        Toggle(L, "cal", "Calendar", "Your week in the island, and a notice before each meeting with Join", work.Calendar, v => work.Calendar = v);
+        using (When("callinks", work.Calendar))
+            Text(L, "callinks", "Calendar links", "Your calendar's iCal address. Add more than one with spaces between", string.Join(" ", work.CalendarLinks),
+                v => work.CalendarLinks = CalendarService.Split(v), "https://\u2026/basic.ics", secret: true);
+        using (When("callead", work.Calendar))
+            Seg(L, "callead", "Remind me", "Before a meeting starts", new[] { "Off", "1 min", "5 min", "10 min", "15 min" }, new[] { "0", "1", "5", "10", "15" },
+                work.CalendarLead.ToString(System.Globalization.CultureInfo.InvariantCulture), v => work.CalendarLead = int.Parse(v, System.Globalization.CultureInfo.InvariantCulture));
+        L.End();
+        if (work.Calendar)
+        {
+            var cal = svc.Calendar;
+            string state = cal == null || work.CalendarLinks.Count == 0 ? "" : cal.Loading ? "Reading your calendar\u2026" : cal.Status is { Length: > 0 } st ? st
+                : cal.Updated != null ? $"{cal.Events.Count} event{(cal.Events.Count == 1 ? "" : "s")} this week" : "";
+            L.Note("Google Calendar: Settings -> your calendar -> Secret address in iCal format. Outlook: Settings -> Calendar -> Shared calendars -> Publish a calendar, then the ICS link."
+                + (state.Length > 0 ? " " + state + "." : ""));
+        }
         L.Header("Tools");
         Toggle(L, "notes", "Notes and to-dos", null, work.Notes, v => work.Notes = v);
         Toggle(L, "shelf", "File shelf", "Drop files on the island to park them", work.Shelf, v => work.Shelf = v);

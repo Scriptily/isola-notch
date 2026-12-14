@@ -415,6 +415,9 @@ public sealed partial class Island : ITouchTarget
             // kept: the inactivity counts from when it stops keeping it, or, paused, from the pause (so a long
             // pause tucks it away at half an hour, not two minutes after)
             if (Mode == Mode.Rest && KeptByMedia()) { lastActivity = Svc.Media.Current is { Playing: false, Ended: false } ? Math.Max(lastActivity, pausedAt) : Clock.Now; ScheduleAutoHide(); return; }
+            // a timer running, a download, a call, an agent at work, a meeting about to start: its pill is the
+            // activity, and tucked away it was out of sight
+            if (Mode == Mode.Rest && CompactPage.Running(this).Count > 0) { lastActivity = Clock.Now; ScheduleAutoHide(); return; }
             if (Mode == Mode.Rest && !Hovering && Clock.Now - lastActivity >= Cfg.AutoHideMinutes * 60 - 0.01)
             { hidingByItself = true; SetMode(Mode.Hidden, $"no activity for {Cfg.AutoHideMinutes:0.#} min"); hidingByItself = false; }
             else ScheduleAutoHide();
@@ -750,6 +753,8 @@ public sealed partial class Island : ITouchTarget
     /// page; open, it can change the height: switching to Spotify adds its volume row, and without re-sizing
     /// the island squeezed the row against the controls until it was closed and opened again.
     /// </summary>
+    List<string> runningWas = new();
+
     public void ActivityChanged()
     {
         lastChangeAt = Clock.Now;
@@ -770,8 +775,16 @@ public sealed partial class Island : ITouchTarget
             double left = em.EndedAt + MediaShown.EndedFor - Clock.Now;
             if (left > 0) endedTimer = Ui.After(left + 0.05, ActivityChanged);
         }
+        // the same for something new in the pill (a meeting about to start, a timer, a download, an agent working)
+        var running = CompactPage.Running(this);
+        string started = running.FirstOrDefault(k => !runningWas.Contains(k));
+        runningWas = running;
         if (playingNow && !mediaWasPlaying && Mode == Mode.Hidden && HiddenByItself)
         { MarkActive(); SetMode(Mode.Rest, "media started"); }
+        else if (started != null && Mode == Mode.Hidden && HiddenByItself)
+        { MarkActive(); SetMode(Mode.Rest, started + " started"); }
+        else if (started != null && Mode == Mode.Alert && hiddenBeforeTransient && HiddenByItself)
+        { MarkActive(); hiddenBeforeTransient = false; Log.D("island", started + " started under a notice: the island stays out after it"); }
         // it started while a notice was over the tucked-away island: when the notice goes, the island stays out
         // (it went back to hidden, and a video played ten minutes with the island out of sight)
         else if (playingNow && !mediaWasPlaying && Mode == Mode.Alert && hiddenBeforeTransient && HiddenByItself)
@@ -1317,6 +1330,18 @@ public sealed partial class Island : ITouchTarget
         foreach (var (a, _) in History) if (a.Key == key) a.Gone = true;
         DismissAlert(key);
         Host.RequestFrame();
+    }
+
+    /// <summary>Opens a link the system's way (a browser, or Teams or Zoom for their own links); the tests watch it.</summary>
+    public Action<string> OpenLink = url => Native.Win32.ShellExecute(url);
+
+    /// <summary>Joins a meeting: its link opened, the island back to rest.</summary>
+    public void Join(string url)
+    {
+        if (string.IsNullOrEmpty(url)) return;
+        Log.I("calendar", "joining a meeting");
+        OpenLink(url);
+        CloseToRest("joined a meeting");
     }
 
     public void DismissAlert(string key)

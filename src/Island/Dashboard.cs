@@ -23,6 +23,7 @@ public sealed partial class DashboardPage : Page
     {
         new("media", 292), new("sound", 330), new("home", 330),
         new("weather", 312),   // the hours/days row needs its own 32
+        new("calendar", 320),
         new("system", 384),
         new("controls", 300),
         new("notes", 320), new("shelf", 336), new("clipboard", 320), new("timer", 270), new("devices", 400), new("recent", 360),
@@ -182,6 +183,7 @@ public sealed partial class DashboardPage : Page
         "home" => 1.0,
         "notes" => noteFocused ? 0.5 : isl.Svc?.Notes?.Items.Count > 0 ? 30 : 0,
         "weather" => 30,
+        "calendar" => isl.Svc?.Calendar is { Loading: true } ? 1 / 30.0 : 30,   // "Now" moves on with the clock
         // the spinner and the bar of a download in progress (its progress also asks for frames)
         // the ages under the items move on a minute at a time, so it's drawn again every half minute while open
         "recent" => isl.History.Count > 0 ? 30 : 0,   // the ages move on a minute at a time
@@ -402,6 +404,7 @@ public sealed partial class DashboardPage : Page
             case "sound": Sound(c, ux, p, t); break;
             case "home": Home(c, ux, p, t); break;
             case "weather": Weather(c, ux, p, t); break;
+            case "calendar": CalendarTab(c, ux, p, t); break;
             case "system": SystemTab(c, ux, p, t); break;
             case "controls": Controls(c, ux, p, t); break;
             case "notes": Notes(c, ux, p, t); break;

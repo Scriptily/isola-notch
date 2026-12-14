@@ -570,6 +570,7 @@ public sealed class CompactPage : Page
     {
         "timer" or "download" => (250, 34, 17),
         "call" or "agent" => (270, 34, 17),
+        "meeting" => (300, 34, 17),
         "update" or "tools" => (270, 34, 17),
         "alert" => (360, 34, 17),
         "hud" => (250, 34, 17),
@@ -658,6 +659,7 @@ public sealed class CompactPage : Page
     {
         "timer" or "download" => (250, 34, 17),
         "call" or "agent" => (270, 34, 17),
+        "meeting" => (300, 34, 17),
         "perf" => (PerfStrip.Width(isl), PerfStrip.H, PerfStrip.H / 2),
         "update" or "tools" => (270, 34, 17),
         _ => (318, 34, 17),
@@ -725,6 +727,7 @@ public sealed class CompactPage : Page
         var s = isl.Svc; var l = new List<string>();
         if (s == null) return l;
         if (isl.Cfg.AppCalls && s.Calls?.Current != null) l.Add("call");
+        if (isl.Cfg.Calendar && s.Calendar?.Soon(isl.Clock.Wall) != null) l.Add("meeting");
         if (TimerOn(s)) l.Add("timer");
         if (isl.Cfg.AgentNotices && s.Agents?.WorkingCount(isl.Clock.Now) > 0) l.Add("agent");
         if (s.Updates?.Phase != null) l.Add("update");
@@ -795,6 +798,26 @@ public sealed class CompactPage : Page
                 timeRight = pp.X - 10;
             }
             c.Text(Paint.Time(tm.Remaining(now)), new Box(timeRight - 78, a.Y, 78, a.H), 14, col.A(t), FontWeight.SemiBold, HAlign.Right);
+            return;
+        }
+        if (kind == "meeting" && isl.Svc.Calendar?.Soon(isl.Clock.Wall) is { } mt)
+        {
+            // a meeting about to start, or just started: its name, how soon, and Join when it has a link
+            var col = DashboardPage.CalendarColor;
+            var wall = isl.Clock.Wall;
+            c.Icon(Glyph.Calendar, a.X + 19, a.CY, 13, col.A(t));
+            double mins = (mt.Start - wall).TotalMinutes;
+            string when = mins > 0.5 ? $"in {Math.Ceiling(mins - 0.01):0} min" : "now";
+            float right = a.Right - 14;
+            if (ux != null && mt.Join != null)
+            {
+                var jb = new Box(a.Right - 62, a.CY - 11, 54, 22);
+                ux.Pill("act:meeting:join", jb, "Join", () => isl.Join(mt.Join), col, '\0', mins <= 0.5, 11);
+                right = jb.X - 8;
+            }
+            float ww = c.Measure(when, 12.5f, FontWeight.SemiBold).w;
+            c.Text(when, new Box(right - ww, a.Y, ww, a.H), 12.5f, (mins <= 0.5 ? col : Col.White).A((mins <= 0.5 ? 1f : 0.6f) * t), FontWeight.SemiBold, HAlign.Right);
+            c.Text(mt.Title, new Box(a.X + 36, a.Y, right - ww - 10 - (a.X + 36), a.H), 12.5f, Col.White.A(0.8f * t), FontWeight.SemiBold);
             return;
         }
         if (kind == "agent")

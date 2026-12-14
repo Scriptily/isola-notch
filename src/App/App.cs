@@ -255,6 +255,11 @@ public sealed unsafe partial class App
                 done: () => { island.DismissAlert(key); svc.ReminderClock.Done(n); }));
         };
         svc.ReminderClock.Start();
+        svc.Calendar = new CalendarService { Wall = () => clock.Wall };
+        svc.Calendar.Changed += () => { island.ActivityChanged(); host.RequestFrame(); };
+        svc.Calendar.Due += (e, starting) =>
+            island.Alert(Alerts.Meeting(e, clock.Wall, starting, cfg.Use24Hour, e.Join == null ? null : () => { island.DismissAlert("meeting:" + e.Key); island.Join(e.Join); }));
+        UpdateCalendar(null);
         svc.Clipboard = new ClipboardHistory { Max = cfg.ClipboardHistory };
         svc.ClipPins = new ClipPins(Paths.ClipPins);
         svc.ClipPins.Changed += () => host.RequestFrame();
@@ -1589,6 +1594,39 @@ public sealed unsafe partial class App
     AgentChannel agents;
     AgentDesk agentDesk;
 
+    /// <summary>The calendar read while it's on and has a link; read again at once when the links change.</summary>
+    void UpdateCalendar((bool on, string links, int lead)? was)
+    {
+        var cal = svc.Calendar;
+        if (cal == null) return;
+        foreach (var l in cfg.CalendarLinks) Log.Hide(l, "<calendar link>");
+        cal.LeadMinutes = cfg.CalendarLead;
+        bool want = cfg.Calendar && cfg.CalendarLinks.Count > 0;
+        if (Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_CALENDAR") is { Length: > 0 })
+        {
+            // recordings: a made-up day, never a real calendar
+            var d = clock.Wall;
+            DateTime At(double m) => d.AddMinutes(m).AddSeconds(-d.Second);
+            cal.Showcase(new[]
+            {
+                new CalEvent("s1", "Design review", At(4), At(34), false, null, "https://meet.google.com/abc-defg-hij"),
+                new CalEvent("s2", "Lunch with Priya", At(150), At(210), false, "Corner Bistro", null),
+                new CalEvent("s3", "Sprint planning", At(24 * 60 - 60), At(24 * 60), false, null, "https://teams.microsoft.com/l/meetup-join/example"),
+                new CalEvent("s4", "Team offsite", d.Date.AddDays(2), d.Date.AddDays(3), true, null, null),
+            });
+            return;
+        }
+        var now = (cfg.Calendar, string.Join(" ", cfg.CalendarLinks), cfg.CalendarLead);
+        if (was == now) return;
+        cal.Links = cfg.CalendarLinks.ToList();
+        Ui.Cancel(ref calendarSoon);
+        if (!want) { if (was?.on == true) cal.Stop(); return; }
+        // the links typed a key at a time: read once the typing stops, not at every letter
+        if (was is { on: true } w && w.links != now.Item2) calendarSoon = Ui.After(1.5, cal.Start);
+        else cal.Start();
+    }
+    long calendarSoon;
+
     /// <summary>Listens for the AI coding agents while the setting is on; off, the pipe doesn't exist.</summary>
     void UpdateAgentChannel()
     {
@@ -1629,6 +1667,7 @@ public sealed unsafe partial class App
     {
         HideFromLog(c);
         bool mediaWas = cfg.Media, feedWas = FeedWanted(cfg), weatherWas = cfg.Weather, fahrenheitWas = cfg.Fahrenheit, agentsWas = cfg.AgentNotices;
+        var calendarWas = (cfg.Calendar, string.Join(" ", cfg.CalendarLinks), cfg.CalendarLead);
         string showWas = cfg.ShowOn;
         cfg = c;
         SaveConfig();
@@ -1641,6 +1680,7 @@ public sealed unsafe partial class App
         svc.Perf?.Want("rest", RestReadings(cfg));
         UpdateScriptChannel();
         UpdateAgentChannel();
+        UpdateCalendar(calendarWas);
         // turned off: the agents' hooks come out of their settings too, so nothing calls an Isola that won't answer
         if (agentsWas && !cfg.AgentNotices) foreach (var k in AgentSetup.Agents) if (AgentSetup.Connected(k)) AgentSetup.Disconnect(k);
         privacyOn = cfg.DeviceUseNotices;
