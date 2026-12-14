@@ -355,7 +355,7 @@ public sealed class LapTimer
             var js = new System.Text.Json.Nodes.JsonObject { ["running"] = Running, ["paused"] = Paused, ["banked"] = banked };
             if (Running && !Paused) js["started"] = Wall().AddSeconds(startedAt - clock.Now).ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture);
             // JsonValue.Create(double), not Add(double): the generic Add needs serializer metadata the trimmed build doesn't have
-            var laps = new System.Text.Json.Nodes.JsonArray(); foreach (var l in Laps) laps.Add(System.Text.Json.Nodes.JsonValue.Create(l)); js["laps"] = laps;
+            var laps = new System.Text.Json.Nodes.JsonArray(); foreach (var l in Laps) laps.Add((System.Text.Json.Nodes.JsonNode)System.Text.Json.Nodes.JsonValue.Create(l)); js["laps"] = laps;
             Isola.Shared.Vault.WriteText(File, js.ToJsonString());
         }
         catch (Exception ex) { Log.W("timer", "couldn't save the stopwatch: " + ex.Message); }

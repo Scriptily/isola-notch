@@ -414,7 +414,7 @@ public static partial class AgentSetup
         {
             var list = hooks[ev] as JsonArray ?? new JsonArray();
             hooks[ev] = list;
-            list.Add(Entry(k, ev, exe));
+            list.Add((JsonNode)Entry(k, ev, exe));   // the JsonNode overload: the generic one needs serializer metadata a trimmed build lacks
         }
         return Save(k.File, root);
     }
