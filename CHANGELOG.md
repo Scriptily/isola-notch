@@ -171,7 +171,9 @@ GitHub release notes.
   them move: one swing every 11 to 18 seconds. Every theme moves in step,
   from Aurora's pools and Halo's rim to the music bars. Tinted's wash, a
   little stronger now, drifts with them and is still dithered, so it doesn't
-  band. They all hold still with Glow drift off or Reduce motion on.
+  band. The glow draws 30 frames a second while it drifts, and Tinted's wash
+  keeps up with every one of them, so it glides instead of stepping. They all
+  hold still with Glow drift off or Reduce motion on.
 
 - A day or hour opened in the Weather tab fills the island: the temperature
   (with the low, for a day) and how it compares with now or today, a curve of

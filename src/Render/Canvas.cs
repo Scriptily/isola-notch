@@ -314,18 +314,20 @@ public sealed class Canvas
     /// bands. Worked out here instead, one value a device pixel across, with a little noise (-1 to +1 shade, most
     /// often near 0) added before the rounding, the steps dissolve into a grain too fine to see. Noise laid over
     /// the rounded gradient afterwards (as this first did) kept the steps under it. Stops blend in sRGB values, as
-    /// Direct2D's own gradients do. Made once per set of colors, 2048 texels across stretched to the box (each pixel
-    /// still lands on a dithered value, and the island growing or shrinking doesn't remake it), a tile 64 rows tall
-    /// repeating down at one texel a device pixel.
+    /// Direct2D's own gradients do. Made again whenever the colors or stops change (every frame while the glow drifts:
+    /// remade only ten times a second, it moved on two frames in three and held on the third, and looked jumpy), so
+    /// it's kept small and refilled in place: as many texels across as the box has device pixels, rounded up to a
+    /// power of two (each pixel still lands on a dithered value, and the island growing or shrinking seldom changes
+    /// its size), a tile 32 rows tall repeating down at one texel a device pixel.
     /// </summary>
     /// <summary>
     /// The wash's picture, <paramref name="w"/> by <paramref name="h"/> (BGRA): the gradient worked out per texel in
     /// full precision with triangular noise added, then rounded to 8 bits, so down each column the shades average out
     /// to the gradient's true value between two 8-bit steps instead of all rounding to the same one (a band).
     /// </summary>
-    internal static byte[] DitherPixels((float pos, Color4 c)[] stops, int w, int h, bool noiseOn = true)
+    internal static byte[] DitherPixels((float pos, Color4 c)[] stops, int w, int h, bool noiseOn = true, byte[] into = null)
     {
-        var px = new byte[w * h * 4];
+        var px = into != null && into.Length == w * h * 4 ? into : new byte[w * h * 4];
         if (ditherNoise == null || ditherNoise.Length < w * h)
         {
             var rnd = new Random(1234);
@@ -361,20 +363,28 @@ public sealed class Canvas
     public void DitheredLinearX(Box box, params (float pos, Color4 c)[] stops)
     {
         float s = C.Dpi.Width / 96f;
-        const int w = 2048, H = 64;
-        var key = string.Join(";", stops.Select(st => $"{st.pos:0.###},{st.c.R:0.####},{st.c.G:0.####},{st.c.B:0.####}"));
+        const int H = 32;
+        int w = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Clamp((int)MathF.Ceiling(box.W * s), 256, 4096));
+        var key = w + "|" + string.Join(";", stops.Select(st => $"{st.pos:0.####},{st.c.R:0.####},{st.c.G:0.####},{st.c.B:0.####}"));
         if (dither == null || ditherGen != Gfx.Generation || ditherKey != key)
         {
-            dither?.Dispose(); ditherBmp?.Dispose();
-            ditherBmp = FromBgra(C, DitherPixels(stops, w, H), w, H);
-            dither = C.CreateBitmapBrush(ditherBmp, new BitmapBrushProperties1 { ExtendModeX = ExtendMode.Clamp, ExtendModeY = ExtendMode.Wrap, InterpolationMode = InterpolationMode.NearestNeighbor });
+            ditherPx = DitherPixels(stops, w, H, true, ditherPx);
+            if (dither != null && ditherGen == Gfx.Generation && ditherW == w)
+                unsafe { fixed (byte* p = ditherPx) ditherBmp.CopyFromMemory((nint)p, (uint)(w * 4)); }   // refilled in place
+            else
+            {
+                dither?.Dispose(); ditherBmp?.Dispose();
+                ditherBmp = FromBgra(C, ditherPx, w, H);
+                dither = C.CreateBitmapBrush(ditherBmp, new BitmapBrushProperties1 { ExtendModeX = ExtendMode.Clamp, ExtendModeY = ExtendMode.Wrap, InterpolationMode = InterpolationMode.NearestNeighbor });
+                ditherW = w;
+            }
             ditherGen = Gfx.Generation; ditherKey = key; DitherBuildsForTest++;
         }
         // across the box's width, and one texel a device pixel down
         dither.Transform = Matrix3x2.CreateScale(box.W / w, 1 / s) * Matrix3x2.CreateTranslation(box.X, box.Y);
         C.FillRectangle(box.Raw, dither);
     }
-    ID2D1BitmapBrush1 dither; ID2D1Bitmap1 ditherBmp; int ditherGen = -1; string ditherKey; static float[] ditherNoise;
+    ID2D1BitmapBrush1 dither; ID2D1Bitmap1 ditherBmp; int ditherGen = -1, ditherW; string ditherKey; byte[] ditherPx; static float[] ditherNoise;
     internal int DitherBuildsForTest;
 
     public ID2D1LinearGradientBrush Linear(Vector2 a, Vector2 b, params (float pos, Color4 c)[] stops) =>

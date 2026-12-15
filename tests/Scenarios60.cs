@@ -695,8 +695,8 @@ public static partial class Scenarios
             Run(1);
             int built = off.Canvas.DitherBuildsForTest;
             isl.Expand(isl.P.Dashboard.TabIndex("media")); Run(1.5);
-            // remade only as the glow drifts (a few times a second), never for the island's size: 90 frames, a dozen at most
-            True(off.Canvas.DitherBuildsForTest - built <= 1.5 * Isola.Island.Island.WashHz + 2, $"the island growing doesn't remake it every frame ({off.Canvas.DitherBuildsForTest - built} in 90 frames)");
+            // remade as the glow drifts (each frame), and seldom for the island's size alone
+            True(off.Canvas.DitherBuildsForTest - built <= 92, $"no more than once a frame ({off.Canvas.DitherBuildsForTest - built} in 90 frames)");
             if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir) off.SavePng(Path.Combine(dir, $"tinted-{scale * 100:0}.png"));
             var b = isl.Shape;
             // an empty stretch near the bottom (under "Nothing playing"), 48 rows, between the rounded corners
@@ -1223,7 +1223,7 @@ public static partial class Scenarios
         var offTile = Range("ctl:focus");
         True(offTile.lightest > 0.8f && offTile.darkest < 0.05f, $"a tile that's off, dark, keeps white words (lightest {offTile.lightest:0.00})");
     }
-    [Scenario("every theme's colors drift: Aurora's and Sea glass's pools, Halo's rim, the line along Tinted's and Graphite's lower edge, and Tinted's wash across the whole island (its dithered picture remade a few times a second, not every frame, and cheaply); with Glow drift off or Reduce motion on, all of them hold still; Ink has no color to move")]
+    [Scenario("every theme's colors drift: Aurora's and Sea glass's pools, Halo's rim, the line along Tinted's and Graphite's lower edge, and Tinted's wash across the whole island (its dithered picture refilled at every frame, so it moves as smoothly as the rest: remade ten times a second against 15 frames, it moved on two frames in three and looked jumpy; and cheaply); with Glow drift off or Reduce motion on, all of them hold still; Ink has no color to move")]
     public static void GlowsDriftEveryTheme()
     {
         foreach (var theme in new[] { "aurora", "glass", "halo", "tinted", "graphite", "ink" })
@@ -1246,7 +1246,7 @@ public static partial class Scenarios
                 {
                     int remade = off.Canvas.DitherBuildsForTest - built;
                     if (still) Eq(0, remade, $"tinted, {mode}: the wash isn't remade");
-                    else True(remade >= 6 * Isola.Island.Island.WashHz - 4 && remade <= 6 * Isola.Island.Island.WashHz + 2, $"tinted, drifting: the wash remade about {Isola.Island.Island.WashHz} times a second, not at every frame ({remade} in 6 s at 30 frames a second)");
+                    else True(remade >= 170 && remade <= 180, $"tinted, drifting: the wash follows the drift at every frame ({remade} of 180 frames in 6 s)");
                 }
             }
 
@@ -1257,11 +1257,11 @@ public static partial class Scenarios
             int n = 40;
             off.Draw(c => { for (int k = 0; k < n; k++) c.DitheredLinearX(new Isola.Render.Box(0, 0, 400, 60), (0, Col.Hex(0x101820)), (0.2f + k * 0.001f, Col.Hex(0x101820)), (0.5f, Col.Hex(0x0c1a10)), (0.8f, Col.Hex(0x1a1020)), (1, Col.Hex(0x1a1020))); });
             double ms = sw.Elapsed.TotalMilliseconds / n;
-            Console.WriteLine($"    the Tinted wash: {ms:0.00} ms to remake, {ms * Isola.Island.Island.WashHz:0.0} ms a second at {Isola.Island.Island.WashHz} a second");
-            True(ms < 6, $"remaking it is cheap ({ms:0.00} ms)");
+            Console.WriteLine($"    the Tinted wash: {ms:0.00} ms to remake, {ms * 30:0.0} ms a second at 30 frames a second");
+            True(ms < 1, $"remaking it is cheap ({ms:0.00} ms)");
         }
     }
-    [Scenario("Drift speed and Drift distance: the drift runs at the chosen pace, the colors go as far as chosen and stay apart, and a faster drift asks for a few more frames (up to 30 a second), never more; Reduce motion and Glow drift off still hold it still at any speed; a hand-edited value is brought into range")]
+    [Scenario("Drift speed and Drift distance: the drift runs at the chosen pace, the colors go as far as chosen and stay apart, and a faster drift asks for a few more frames (30 a second, up to 60), never more; Reduce motion and Glow drift off still hold it still at any speed; a hand-edited value is brought into range")]
     public static void DriftSpeedAndDistance()
     {
         // the pace: the drift clock runs that many times faster, and the picture moves more for it
@@ -1273,9 +1273,9 @@ public static partial class Scenarios
             for (int k = 0; k < 120; k++) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); }
             Near(4 * speed, isl.DriftClockForTest - from, 0.05 * speed, $"at {speed}×, 4 s of drift is {4 * speed:0.#} s of the usual");
             double every = isl.AmbientInterval;
-            double want = 1 / (15 * Math.Clamp(speed, 1, 2));
+            double want = 1 / (30 * Math.Clamp(speed, 1, 2));
             Near(want, every, 0.001, $"at {speed}×, a frame every {want * 1000:0} ms");
-            True(every >= 1 / 30.0 - 1e-6, "never more than 30 frames a second");
+            True(every >= 1 / 60.0 - 1e-6, "never more than 60 frames a second");
         }
         foreach (var (reduce, drift) in new[] { (true, true), (false, false) })
         {

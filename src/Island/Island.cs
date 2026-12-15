@@ -2040,11 +2040,11 @@ public sealed partial class Island : ITouchTarget
         {
             if (page == null || Mode is Mode.Hidden or Mode.Off) return 0;
             double a = page.AmbientInterval(this);
-            // the drifting glow is slow: 15 frames a second is plenty for it. Not over a game, where it holds still: these
-            // frames aren't held to the game's two a second, and each one drawn over a G-Sync game can make it flicker
-            // (faster than usual, a few more, up to 30, so it doesn't step)
+            // the drifting glow is slow, but at 15 frames a second it was seen to step: 30. Not over a game, where it
+            // holds still: these frames aren't held to the game's two a second, and each one drawn over a G-Sync game
+            // can make it flicker (faster than usual, a few more, up to 60, so it doesn't step)
             bool drifts = Cfg.GlowDrift && !Cfg.ReduceMotion && !StripInGame && !GameOnScreen;
-            double every = 1 / (15 * Math.Clamp(Cfg.GlowDriftSpeed, 1, 2));
+            double every = 1 / (30 * Math.Clamp(Cfg.GlowDriftSpeed, 1, 2));
             if (drifts && ((Cfg.Glow && glowAmt.Value > 0.01) || Cfg.Theme == "tinted")) a = a > 0 ? Math.Min(a, every) : every;
             // a spinner or skeleton on screen turns at 30 frames a second
             if (loaderShown) a = a > 0 ? Math.Min(a, 1 / 30.0) : 1 / 30.0;
@@ -2431,9 +2431,6 @@ public sealed partial class Island : ITouchTarget
     // ---- themes (a prototype: Config.Theme, not in Settings yet) ----------------------------------------------
 
     /// <summary>The body: black, or Graphite's lifted grey, or Tinted's deep wash of the glow's colors.</summary>
-    /// <summary>How many times a second the Tinted wash follows the drifting glow.</summary>
-    internal static double WashHz = 10;
-    long washSlot = long.MinValue; double washDrift;
 
     /// <param name="span">Where a wash across it runs from and to, when not its own width: the pill under the strip
     /// takes the strip's, so their colors line up.</param>
@@ -2455,12 +2452,9 @@ public sealed partial class Island : ITouchTarget
                 {
                     c.C.FillGeometry(shape, c.Brush(Col.Black));
                     // dithered: so dark a wash across the whole island banded in steps. Its colors sit where the
-                    // glow's pools are and drift with them; the dithered picture is remade for each new place, so it
-                    // follows them a few times a second (WashHz) rather than at every frame
-                    // (on the wall clock: by the drift clock, a faster drift would remake it that many times more often)
-                    long slot = (long)Math.Floor(Clock.Now * WashHz);
-                    if (slot != washSlot) { washSlot = slot; washDrift = DriftNow; }
-                    var st = EdgeStops(BlobX(washDrift, (float)Cfg.GlowDriftRange));
+                    // glow's pools are and drift with them, the dithered picture refilled for each frame's place
+                    // (see Canvas.DitheredLinearX)
+                    var st = EdgeStops(BlobX(DriftNow, (float)Cfg.GlowDriftRange));
                     Color4 c0 = Col.Mix(Col.Black, glow[0], 0.25f), c1 = Col.Mix(Col.Black, glow[1], 0.17f), c2 = Col.Mix(Col.Black, glow[2], 0.25f);
                     c.Push(shape, 1);
                     // run across the span (the shape clips it); past the span's ends it holds the end colors
