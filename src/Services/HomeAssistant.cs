@@ -360,7 +360,9 @@ public sealed class HomeAssistant
             case "scene": _ = Call("scene", "turn_on", e.Id); break;
             // runs its actions now, whatever its triggers and conditions (enabled or not: enabling is Home Assistant's)
             case "automation": _ = Call("automation", "trigger", e.Id); break;
-            case "script": _ = Call("script", "turn_on", e.Id, null, x => x.State = "on"); break;
+            // running until Home Assistant says it ran: on (still running) or a new last_triggered (a short script
+            // was done before anyone looked). Waiting for "on" alone kept a quick script "Running…" for the full 15 s
+            case "script": { string ran = e.Str("last_triggered"); _ = Call("script", "turn_on", e.Id, null, x => x.State = "on", s => s.On || s.Str("last_triggered") != ran); break; }
             case "button": _ = Call("button", "press", e.Id); break;
             case "input_button": _ = Call("input_button", "press", e.Id); break;
             // these report a step on the way (opening, locking, returning): any change from before counts as done

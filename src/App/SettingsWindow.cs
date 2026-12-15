@@ -189,7 +189,7 @@ public sealed unsafe partial class SettingsWindow
         caption = new GlassCaption(hwnd, () => scale, () => dirty = true, "Isola Settings", canMaximize: true);
         caption.Apply();
         Win32.GetClientRect(hwnd, out var rc);
-        surface = new Surface(hwnd, rc.Width, rc.Height) { Dpi = 96 * scale, Queue = FrameQueue, Lane = Gfx.SettingsLane() };
+        surface = new Surface(hwnd, rc.Width, rc.Height) { Dpi = 96 * scale, Queue = FrameQueue };
         Log.I("settings", "settings window opened");
     }
 

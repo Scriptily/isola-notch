@@ -96,6 +96,37 @@ public static partial class Scenarios
         finally { listener.Stop(); }
     }
 
+    [Scenario("a script tapped shows Running… until Home Assistant says it ran: still running, or already done with a new last run time (a short script was done before Isola looked, and stayed Running… for 15 s)")]
+    public static void HaScriptRanQuickly()
+    {
+        var (ha, fake, clock, listener) = Ha("script.warm", "script.long");
+        try
+        {
+            fake.Entity("script.warm", "off", "Warm up", "\"last_triggered\":\"2026-01-04T08:00:00+00:00\"");
+            fake.Entity("script.long", "off", "Slow wake", "\"last_triggered\":null");
+            Refresh(ha, clock);
+            ha.Tap(ha.Entities["script.warm"]);
+            Eq("Running…", Isola.Island.HaText.State(ha.Entities["script.warm"], false, DateTime.Now), "tapped: running at once");
+            clock.Advance(0.05);
+            Refresh(ha, clock);
+            Eq("Running…", Isola.Island.HaText.State(ha.Entities["script.warm"], false, DateTime.Now), "not run yet as far as Home Assistant says");
+            fake.Entity("script.warm", "off", "Warm up", "\"last_triggered\":\"2026-01-05T09:30:00+00:00\"");   // ran and finished
+            clock.Advance(1);
+            Refresh(ha, clock);
+            Eq("Tap to run", Isola.Island.HaText.State(ha.Entities["script.warm"], false, DateTime.Now), "it ran and finished: ready again in a second, not 15");
+            True(!ha.IsPending("script.warm"), "nothing left waiting");
+
+            ha.Tap(ha.Entities["script.long"]); clock.Advance(0.05);
+            fake.Entity("script.long", "on", "Slow wake", "\"last_triggered\":\"2026-01-05T09:31:00+00:00\"");
+            Refresh(ha, clock);
+            Eq("Running…", Isola.Island.HaText.State(ha.Entities["script.long"], false, DateTime.Now), "still running in Home Assistant: running");
+            fake.Entity("script.long", "off", "Slow wake", "\"last_triggered\":\"2026-01-05T09:31:00+00:00\"");
+            Refresh(ha, clock);
+            Eq("Tap to run", Isola.Island.HaText.State(ha.Entities["script.long"], false, DateTime.Now), "and done when it's done");
+        }
+        finally { listener.Stop(); }
+    }
+
     [Scenario("a temperature set confirms when Home Assistant reports it in its own number format (20 as 21.0)")]
     public static void HaTemperatureConfirms()
     {

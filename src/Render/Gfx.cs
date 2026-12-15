@@ -21,12 +21,13 @@ namespace Isola.Render;
 /// has to restart.
 ///
 /// The device comes in lanes (<see cref="Lane"/>): the island draws on the main one,
-/// Settings on one of its own. Two windows presenting in the same refresh from one
-/// device made the second Present wait about 6 ms, until close to the next refresh
-/// (whichever window went second, on any GPU), so with the island animating, Settings
-/// drew every other refresh while it scrolled. On devices of their own, both present
-/// at once. <see cref="Device"/> and the rest are the lane being drawn now: a surface
-/// enters its lane in Begin and leaves it in End.
+/// and every other kind of window (Settings, setup, capture, the recording controls)
+/// on one of its own, made the first time that window draws. Two windows presenting
+/// in the same refresh from one device made the second Present wait about 6 ms, until
+/// close to the next refresh (whichever window went second, on any GPU), so with the
+/// island animating, Settings drew every other refresh while it scrolled. On devices
+/// of their own, both present at once. <see cref="Device"/> and the rest are the lane
+/// being drawn now: a surface enters its lane in Begin and leaves it in End.
 /// </summary>
 public static class Gfx
 {
@@ -86,18 +87,20 @@ public static class Gfx
     public static void Enter(Lane l) => cur = l ?? main;
     public static void Leave() => cur = main;
 
-    static Lane settings;
+    static readonly Dictionary<string, Lane> lanes = new();
     /// <summary>
-    /// Settings' own lane, made the first time it's asked for, on the same GPU as the main one (WARP if that's what
-    /// the main one is). If it can't be made, Settings draws on the main lane as before.
+    /// A kind of window's own lane (by its window class), made the first time it's asked for, on the same GPU as the
+    /// main one (WARP if that's what the main one is), and kept: making a device takes tens of milliseconds, too
+    /// long to pay every time a capture opens. If it can't be made, the window draws on the main lane as before.
     /// </summary>
-    public static Lane SettingsLane()
+    public static Lane LaneFor(string name)
     {
-        if (settings != null) return settings;
-        settings = new Lane { Name = "Settings" };
-        try { Build(settings); Log.I("gfx", $"Settings draws on a device of its own (generation {settings.Generation})"); }
-        catch (Exception ex) { Borrow(settings); Log.W("gfx", "Settings couldn't have a device of its own; it shares the island's: " + ex.Message); }
-        return settings;
+        if (string.IsNullOrEmpty(name) || main == null) return main;
+        if (lanes.TryGetValue(name, out var l)) return l;
+        lanes[name] = l = new Lane { Name = name };
+        try { Build(l); Log.I("gfx", $"{name} draws on a device of its own (generation {l.Generation})"); }
+        catch (Exception ex) { Borrow(l); Log.W("gfx", $"{name} couldn't have a device of its own; it shares the island's: " + ex.Message); }
+        return l;
     }
 
     /// <summary>A lane made over the main lane's GPU (its adapter, or WARP).</summary>
@@ -138,7 +141,7 @@ public static class Gfx
     /// <summary>Give back the memory every lane's driver keeps for later (idle).</summary>
     public static void Trim()
     {
-        foreach (var l in new[] { main, settings })
+        foreach (var l in lanes.Values.Prepend(main))
         {
             if (l == null || l.Borrowed || l.DxgiDevice == null) continue;
             try { using var d3 = l.DxgiDevice.QueryInterfaceOrNull<IDXGIDevice3>(); d3?.Trim(); } catch { }
@@ -227,7 +230,7 @@ public static class Gfx
         main.Generation = ++generations;
         cur = main;
         // a lane sharing the main device has to follow it to the new one
-        if (settings is { Borrowed: true }) Borrow(settings);
+        foreach (var l in lanes.Values) if (l.Borrowed) Borrow(l);
         Log.I("gfx", $"device ready on {AdapterName} (generation {main.Generation})");
     }
 
@@ -334,8 +337,12 @@ public sealed class Surface : IDisposable
     /// with it, so drawing the next frame doesn't wait for one either.
     /// </summary>
     public int Queue { get; init; } = 1;
-    /// <summary>The device it draws on (null: the main one; see <see cref="Gfx.Lane"/>).</summary>
-    public Gfx.Lane Lane { get; init; }
+    /// <summary>
+    /// The device it draws on: unless set (the island sets the main one), a lane of its own for its kind of window
+    /// (see <see cref="Gfx.Lane"/>), so a new kind of window can't quietly share the island's device again.
+    /// </summary>
+    public Gfx.Lane Lane { get => lane ??= Gfx.LaneFor(Win32.ClassName(Hwnd)); init => lane = value; }
+    Gfx.Lane lane;
     internal static uint BuffersFor(int queue) => (uint)(Math.Clamp(queue, 1, 3) + 1);
 
     void Build()

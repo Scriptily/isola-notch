@@ -70,7 +70,7 @@ public sealed unsafe partial class Host : IIslandHost
         byHwnd[Visual] = this; byHwnd[Input] = this;
         SetLayeredWindowAttributes(Visual, 0, 255, 2);
         origEx = Win32.GetWindowLongPtr(Input, Win32.GWL_EXSTYLE);
-        Surface = new Surface(Visual, 100, 100);
+        Surface = new Surface(Visual, 100, 100) { Lane = Isola.Render.Gfx.Main };   // the other windows each get a device of their own (see Gfx)
 
         drop.Enter = files => Island?.DragEnter(files);
         drop.Over = () => Island?.DragOver();

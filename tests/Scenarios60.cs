@@ -1508,7 +1508,7 @@ public static partial class Scenarios
         Isola.Render.Canvas.LayersAsBefore = false;
     }
 
-    [Scenario("Settings draws on a graphics device of its own, so its Present doesn't wait behind the island's in the same refresh (on one device the second Present of a refresh waited about 6 ms and Settings scrolled at half the screen's rate); drawing it enters that device and leaving it goes back to the island's, recorded fades and all; a lost device is made again on its own lane, the island's untouched")]
+    [Scenario("Settings (and every other window but the island: setup, capture, the recording controls) draws on a graphics device of its own, so its Present doesn't wait behind the island's in the same refresh (on one device the second Present of a refresh waited about 6 ms and Settings scrolled at half the screen's rate); drawing it enters that device and leaving it goes back to the island's, recorded fades and all; a lost device is made again on its own lane, the island's untouched")]
     public static void SettingsOwnDevice()
     {
         if (Isola.Render.Gfx.D2DDevice == null) Isola.Render.Gfx.Init(true);
@@ -1556,6 +1556,25 @@ public static partial class Scenarios
             True(lane.Generation != main.Generation, "a generation of its own, so nothing cached on the other device is taken for its own");
         }
         finally { w.Close(); }
+
+        // every other kind of window gets a lane of its own by its window class, made once and shared by its kind;
+        // a surface told to use the main lane (the island) keeps it
+        nint a1 = Isola.Native.Win32.CreateWindowExW(0x00200000, "Static", "", 0x80000000, 0, 0, 200, 100, 0, 0, 0, 0);
+        nint a2 = Isola.Native.Win32.CreateWindowExW(0x00200000, "Static", "", 0x80000000, 0, 0, 200, 100, 0, 0, 0, 0);
+        nint b1 = Isola.Native.Win32.CreateWindowExW(0x00200000, "Button", "", 0x80000000, 0, 0, 200, 100, 0, 0, 0, 0);
+        try
+        {
+            var s1 = new Isola.Render.Surface(a1, 200, 100);
+            var s2 = new Isola.Render.Surface(a2, 200, 100);
+            var s3 = new Isola.Render.Surface(b1, 200, 100);
+            var isle = new Isola.Render.Surface(b1, 200, 100) { Lane = main };
+            True(s1.Lane != main && s3.Lane != main, "another window: not the island's device");
+            True(ReferenceEquals(s1.Lane, s2.Lane), "two windows of one kind share their kind's device");
+            True(!ReferenceEquals(s1.Lane, s3.Lane), "another kind of window, another device");
+            True(ReferenceEquals(isle.Lane, main), "the island keeps the main device");
+            Eq("Static", s1.Lane.Name, "named for its window class");
+        }
+        finally { Isola.Native.Win32.DestroyWindow(a1); Isola.Native.Win32.DestroyWindow(a2); Isola.Native.Win32.DestroyWindow(b1); }
     }
 
     [Scenario("the refresh watch learns a refresh from the shortest gap on any screen (60, 120, 144 Hz), counts gaps half again as long as missed, calls it behind past one in six, ignores pauses, and forgets on Clear")]
