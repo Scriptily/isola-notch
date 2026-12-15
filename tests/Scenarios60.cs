@@ -1508,6 +1508,56 @@ public static partial class Scenarios
         Isola.Render.Canvas.LayersAsBefore = false;
     }
 
+    [Scenario("Settings draws on a graphics device of its own, so its Present doesn't wait behind the island's in the same refresh (on one device the second Present of a refresh waited about 6 ms and Settings scrolled at half the screen's rate); drawing it enters that device and leaving it goes back to the island's, recorded fades and all; a lost device is made again on its own lane, the island's untouched")]
+    public static void SettingsOwnDevice()
+    {
+        if (Isola.Render.Gfx.D2DDevice == null) Isola.Render.Gfx.Init(true);
+        var G = typeof(Isola.Render.Gfx);
+        var main = Isola.Render.Gfx.Main;
+        var mon = new Isola.Shell.Monitor(0, "TEST", new Isola.Native.RECT(0, 0, 1600, 1000), 96);
+        var w = new SettingsWindow(null, new Hub(), () => new Config(), c => { });
+        w.CreateForTest(mon);
+        try
+        {
+            var lane = w.SurfaceForTest.Lane;
+            True(lane != null && lane != main, "Settings' surface is on a lane of its own");
+            False(lane.Borrowed, "with a device of its own");
+            True(!ReferenceEquals(lane.Device, main.Device) && !ReferenceEquals(lane.D2DDevice, main.D2DDevice), "not the island's device");
+
+            // a frame: the lane's device while drawing (a recorded fade makes its recording on it too), the main one after
+            bool was = Isola.Render.Gfx.Software;
+            Isola.Render.Gfx.Software = true;
+            try
+            {
+                var surf = w.SurfaceForTest;
+                var ctx = surf.Begin();
+                True(ReferenceEquals(Isola.Render.Gfx.D2DDevice, lane.D2DDevice), "drawing Settings: its own device");
+                var c = new Isola.Render.Canvas();
+                c.Begin(ctx);
+                c.FadeClip(new Box(0, 0, 300, 200), 1f, 1f, 28);
+                c.Push(null, 0.4f);
+                c.Fill(new Box(10, 10, 200, 150), new Vortice.Mathematics.Color4(1, 1, 1, 1), 12);
+                c.Pop();
+                c.Unfade();
+                surf.End();
+                True(ReferenceEquals(Isola.Render.Gfx.D2DDevice, main.D2DDevice), "after the frame: the island's device again");
+                True(c.FadesRecordedForTest == 1 && c.GroupsRecordedForTest == 1, "the fade and the group were recorded on Settings' device");
+                True(surf.LastPresentMs >= 0, "the frame presented");
+            }
+            finally { Isola.Render.Gfx.Software = was; }
+
+            // a lost device on Settings' lane: that lane alone is made again
+            int mainGen = main.Generation, laneGen = lane.Generation;
+            Isola.Render.Gfx.Enter(lane);
+            Isola.Render.Gfx.Recover("test");
+            Isola.Render.Gfx.Leave();
+            Eq(mainGen, main.Generation, "the island's device untouched");
+            True(lane.Generation != laneGen && lane.Device != null && !lane.Borrowed, "Settings' device made again");
+            True(lane.Generation != main.Generation, "a generation of its own, so nothing cached on the other device is taken for its own");
+        }
+        finally { w.Close(); }
+    }
+
     [Scenario("the refresh watch learns a refresh from the shortest gap on any screen (60, 120, 144 Hz), counts gaps half again as long as missed, calls it behind past one in six, ignores pauses, and forgets on Clear")]
     public static void RefreshWatchKeepsCount()
     {

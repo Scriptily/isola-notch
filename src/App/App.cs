@@ -2013,7 +2013,7 @@ public sealed unsafe partial class App
         long before = Environment.WorkingSet;
         GC.Collect(2, GCCollectionMode.Aggressive, true, true);
         GC.WaitForPendingFinalizers();
-        try { using var d3 = Gfx.DxgiDevice.QueryInterfaceOrNull<Vortice.DXGI.IDXGIDevice3>(); d3?.Trim(); } catch { }
+        Gfx.Trim();
         Win32.SetProcessWorkingSetSizeEx(Win32.GetCurrentProcess(), -1, -1, 0);
         Log.D("perf", $"idle trim: working set {before / 1048576.0:0} -> {Environment.WorkingSet / 1048576.0:0} MB");
     }

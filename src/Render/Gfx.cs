@@ -14,18 +14,41 @@ using FeatureLevel = Vortice.Direct3D.FeatureLevel;
 namespace Isola.Render;
 
 /// <summary>
-/// The process-wide GPU objects: one D3D11 device on the low-power adapter, the
-/// Direct2D device over it, DirectWrite, WIC and DirectComposition. Every window
-/// shares them. When the device is lost (driver update, GPU reset, a hybrid-GPU
-/// switch) <see cref="Recover"/> rebuilds everything and each surface rebuilds its
-/// swap chain on the next frame; nothing has to restart.
+/// The process-wide GPU objects: a D3D11 device on the low-power adapter, the
+/// Direct2D device over it, DirectWrite, WIC and DirectComposition. When the device
+/// is lost (driver update, GPU reset, a hybrid-GPU switch) <see cref="Recover"/>
+/// rebuilds it and each surface rebuilds its swap chain on the next frame; nothing
+/// has to restart.
+///
+/// The device comes in lanes (<see cref="Lane"/>): the island draws on the main one,
+/// Settings on one of its own. Two windows presenting in the same refresh from one
+/// device made the second Present wait about 6 ms, until close to the next refresh
+/// (whichever window went second, on any GPU), so with the island animating, Settings
+/// drew every other refresh while it scrolled. On devices of their own, both present
+/// at once. <see cref="Device"/> and the rest are the lane being drawn now: a surface
+/// enters its lane in Begin and leaves it in End.
 /// </summary>
 public static class Gfx
 {
-    public static ID3D11Device Device { get; private set; }
-    public static IDXGIDevice DxgiDevice { get; private set; }
+    /// <summary>One D3D11 device with its Direct2D device and DirectComposition device.</summary>
+    public sealed class Lane
+    {
+        public string Name;
+        public ID3D11Device Device;
+        public IDXGIDevice DxgiDevice;
+        public ID2D1Device D2DDevice;
+        public IDCompositionDevice DComp;
+        public int Generation;
+        /// <summary>Its own device couldn't be made: it draws on the main lane's (not its own to release).</summary>
+        public bool Borrowed;
+    }
+
+    static Lane main, cur;
+    static int generations;
+    public static ID3D11Device Device => cur?.Device;
+    public static IDXGIDevice DxgiDevice => cur?.DxgiDevice;
     public static D2DFactory D2DFactory { get; private set; }
-    public static ID2D1Device D2DDevice { get; private set; }
+    public static ID2D1Device D2DDevice => cur?.D2DDevice;
     public static IDWriteFactory DWrite { get; private set; }
     public static IWICImagingFactory Wic { get; private set; }
 
@@ -53,9 +76,74 @@ public static class Gfx
         }
         finally { pin.Free(); }
     }
-    public static IDCompositionDevice DComp { get; private set; }
+    public static IDCompositionDevice DComp => cur?.DComp;
     public static IDXGIFactory2 DxgiFactory { get; private set; }
-    public static int Generation { get; private set; }
+    /// <summary>Which device the lane being drawn is on: changes when a device is made again (and differs between lanes).</summary>
+    public static int Generation => cur?.Generation ?? 0;
+    /// <summary>The lane the island draws on.</summary>
+    public static Lane Main => main;
+    /// <summary>Draw on this lane (null: the main one) until <see cref="Leave"/>.</summary>
+    public static void Enter(Lane l) => cur = l ?? main;
+    public static void Leave() => cur = main;
+
+    static Lane settings;
+    /// <summary>
+    /// Settings' own lane, made the first time it's asked for, on the same GPU as the main one (WARP if that's what
+    /// the main one is). If it can't be made, Settings draws on the main lane as before.
+    /// </summary>
+    public static Lane SettingsLane()
+    {
+        if (settings != null) return settings;
+        settings = new Lane { Name = "Settings" };
+        try { Build(settings); Log.I("gfx", $"Settings draws on a device of its own (generation {settings.Generation})"); }
+        catch (Exception ex) { Borrow(settings); Log.W("gfx", "Settings couldn't have a device of its own; it shares the island's: " + ex.Message); }
+        return settings;
+    }
+
+    /// <summary>A lane made over the main lane's GPU (its adapter, or WARP).</summary>
+    static void Build(Lane l)
+    {
+        var levels = new[] { FeatureLevel.Level_11_1, FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0 };
+        ID3D11Device dev;
+        if (Software) D3D11.D3D11CreateDevice(IntPtr.Zero, DriverType.Warp, DeviceCreationFlags.BgraSupport, levels, out dev).CheckError();
+        else
+        {
+            using var ad = main.DxgiDevice.GetAdapter();
+            D3D11.D3D11CreateDevice(ad, DriverType.Unknown, DeviceCreationFlags.BgraSupport, levels, out dev).CheckError();
+        }
+        l.Device = dev;
+        l.DxgiDevice = dev.QueryInterface<IDXGIDevice>();
+        l.D2DDevice = D2DFactory.CreateDevice(l.DxgiDevice);
+        l.DComp = DCompositionCreate(l.DxgiDevice);
+        l.Borrowed = false;
+        l.Generation = ++generations;
+    }
+
+    static void Borrow(Lane l)
+    {
+        l.Device = main.Device; l.DxgiDevice = main.DxgiDevice; l.D2DDevice = main.D2DDevice; l.DComp = main.DComp;
+        l.Generation = main.Generation; l.Borrowed = true;
+    }
+
+    static void Release(Lane l)
+    {
+        if (l.Borrowed) { l.Device = null; l.DxgiDevice = null; l.D2DDevice = null; l.DComp = null; return; }
+        try { l.DComp?.Dispose(); } catch { }
+        try { l.D2DDevice?.Dispose(); } catch { }
+        try { l.DxgiDevice?.Dispose(); } catch { }
+        try { l.Device?.Dispose(); } catch { }
+        l.DComp = null; l.D2DDevice = null; l.DxgiDevice = null; l.Device = null;
+    }
+
+    /// <summary>Give back the memory every lane's driver keeps for later (idle).</summary>
+    public static void Trim()
+    {
+        foreach (var l in new[] { main, settings })
+        {
+            if (l == null || l.Borrowed || l.DxgiDevice == null) continue;
+            try { using var d3 = l.DxgiDevice.QueryInterfaceOrNull<IDXGIDevice3>(); d3?.Trim(); } catch { }
+        }
+    }
     public static string AdapterName { get; private set; } = "?";
     /// <summary>Software rendering (tests, or a machine with no usable GPU).</summary>
     public static bool Warp { get; private set; }
@@ -72,7 +160,7 @@ public static class Gfx
         DWrite ??= Vortice.DirectWrite.DWrite.DWriteCreateFactory<IDWriteFactory>(Vortice.DirectWrite.FactoryType.Shared);
         Wic ??= new IWICImagingFactory();
         // once: the Store version's replace question draws with it before the island starts
-        if (Device == null) CreateDevice();
+        if (main == null) CreateDevice();
     }
 
     /// <summary>
@@ -131,12 +219,16 @@ public static class Gfx
             else { AdapterName = adapter?.Description1.Description ?? "default"; Software = false; }
         }
         adapter?.Dispose();
-        Device = dev;
-        DxgiDevice = dev.QueryInterface<IDXGIDevice>();
-        D2DDevice = D2DFactory.CreateDevice(DxgiDevice);
-        DComp = DCompositionCreate(DxgiDevice);
-        Generation++;
-        Log.I("gfx", $"device ready on {AdapterName} (generation {Generation})");
+        main ??= new Lane { Name = "main" };
+        main.Device = dev;
+        main.DxgiDevice = dev.QueryInterface<IDXGIDevice>();
+        main.D2DDevice = D2DFactory.CreateDevice(main.DxgiDevice);
+        main.DComp = DCompositionCreate(main.DxgiDevice);
+        main.Generation = ++generations;
+        cur = main;
+        // a lane sharing the main device has to follow it to the new one
+        if (settings is { Borrowed: true }) Borrow(settings);
+        Log.I("gfx", $"device ready on {AdapterName} (generation {main.Generation})");
     }
 
     static IDCompositionDevice DCompositionCreate(IDXGIDevice dxgi)
@@ -148,14 +240,20 @@ public static class Gfx
         hr == unchecked((int)0x887A0005) /*REMOVED*/ || hr == unchecked((int)0x887A0007) /*RESET*/ ||
         hr == unchecked((int)0x887A0020) /*DRIVER_INTERNAL*/ || hr == unchecked((int)0x8899000C) /*D2DERR_RECREATE_TARGET*/;
 
+    /// <summary>The lane being drawn lost its device: make it again (the main lane, or a lane of its own).</summary>
     public static void Recover(string why)
     {
+        if (cur != null && cur != main && !cur.Borrowed)
+        {
+            var l = cur;
+            Log.W("gfx", $"recovering {l.Name}'s GPU device: " + why);
+            Release(l);
+            try { Build(l); Log.I("gfx", $"{l.Name}'s device ready (generation {l.Generation})"); }
+            catch (Exception ex) { Borrow(l); Log.W("gfx", $"{l.Name} couldn't have its device again; it shares the island's: " + ex.Message); }
+            return;
+        }
         Log.W("gfx", "recovering GPU device: " + why);
-        try { DComp?.Dispose(); } catch { }
-        try { D2DDevice?.Dispose(); } catch { }
-        try { DxgiDevice?.Dispose(); } catch { }
-        try { Device?.Dispose(); } catch { }
-        DComp = null; D2DDevice = null; DxgiDevice = null; Device = null;
+        if (main != null) Release(main);
         for (int i = 0; ; i++)
         {
             try { CreateDevice(); return; }
@@ -236,6 +334,8 @@ public sealed class Surface : IDisposable
     /// with it, so drawing the next frame doesn't wait for one either.
     /// </summary>
     public int Queue { get; init; } = 1;
+    /// <summary>The device it draws on (null: the main one; see <see cref="Gfx.Lane"/>).</summary>
+    public Gfx.Lane Lane { get; init; }
     internal static uint BuffersFor(int queue) => (uint)(Math.Clamp(queue, 1, 3) + 1);
 
     void Build()
@@ -295,6 +395,7 @@ public sealed class Surface : IDisposable
     /// <summary>Begin a frame. Coordinates are DIPs (the context's DPI is set).</summary>
     public ID2D1DeviceContext Begin()
     {
+        Gfx.Enter(Lane);
         if (swap == null || generation != Gfx.Generation) Build();
         Ctx.Dpi = new Vortice.Mathematics.Size(Dpi, Dpi);
         Ctx.UnitMode = UnitMode.Dips;
@@ -319,6 +420,12 @@ public sealed class Surface : IDisposable
 
     /// <param name="noWait">present only if that doesn't wait for the display: otherwise the frame is dropped (another window's smooth motion comes first)</param>
     public void End(bool noWait = false)
+    {
+        try { EndOnLane(noWait); }
+        finally { Gfx.Leave(); }
+    }
+
+    void EndOnLane(bool noWait)
     {
         if (!drawing) return;
         drawing = false;

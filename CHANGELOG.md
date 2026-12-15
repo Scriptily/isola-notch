@@ -227,6 +227,11 @@ GitHub release notes.
   muted microphone) stay red. Under the other themes, the island's accents
   follow Glow colors: the song's colors under Auto, or the palette you
   picked, so they match the glow.
+- Settings scrolls at your screen's full refresh rate while the island is
+  moving. Both drew on one graphics device, and when two windows hand Windows
+  a frame in the same refresh from one device, the second waits until about
+  the next refresh. Settings missed every other frame, so a scroll ran at 60
+  frames a second on a 120 Hz screen. Settings now has a device of its own.
 - Scrolling in Settings is smoother on a laptop with a faster second screen
   plugged in. Each frame had to wait until the one before it was on screen,
   and that wait often ran past the laptop's next refresh, so a scroll ran at

@@ -129,6 +129,9 @@ public sealed unsafe partial class SettingsWindow
     /// <summary>Frames this window lets wait for the screen (see Surface.Queue).</summary>
     internal const int FrameQueue = 2;
     internal void OpenForTest() => Opened();
+    /// <summary>The window made but not shown, and its surface (which device it draws on).</summary>
+    internal void CreateForTest(Monitor m) => Create(m);
+    internal Surface SurfaceForTest => surface;
     internal void TypeSearchForTest(string q) { searchBox.Set(q); scrollTarget = 0; dirty = true; }
     internal void DrawForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, float w, float h) { canvas.Begin(ctx); DrawPage(w, h); }
     internal Config WorkForTest => work;
@@ -186,7 +189,7 @@ public sealed unsafe partial class SettingsWindow
         caption = new GlassCaption(hwnd, () => scale, () => dirty = true, "Isola Settings", canMaximize: true);
         caption.Apply();
         Win32.GetClientRect(hwnd, out var rc);
-        surface = new Surface(hwnd, rc.Width, rc.Height) { Dpi = 96 * scale, Queue = FrameQueue };
+        surface = new Surface(hwnd, rc.Width, rc.Height) { Dpi = 96 * scale, Queue = FrameQueue, Lane = Gfx.SettingsLane() };
         Log.I("settings", "settings window opened");
     }
 
