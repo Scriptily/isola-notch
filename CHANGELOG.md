@@ -227,9 +227,10 @@ GitHub release notes.
   muted microphone) stay red. Under the other themes, the island's accents
   follow Glow colors: the song's colors under Auto, or the palette you
   picked, so they match the glow.
-- Scrolling in Settings is smooth again while the island is animating (a
-  song's visualizer, for one). Each frame waited for the screen twice, so
-  scrolling ran at half the screen's refresh rate.
+- Scrolling in Settings is smoother on a laptop with a faster second screen
+  plugged in. Each frame had to wait until the one before it was on screen,
+  and that wait often ran past the laptop's next refresh, so a scroll ran at
+  about 75 frames a second on a 120 Hz screen.
 - Closing an hour or day in the Weather tab fades it out, quicker than it
   opened, instead of cutting away in one frame. Switching between Hours and
   Days closes it the same way.

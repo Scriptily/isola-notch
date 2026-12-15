@@ -123,6 +123,8 @@ public sealed unsafe partial class SettingsWindow
 
     // ---- the page drawn off screen, for the tests ----
     internal Ux UxForTest => ux;
+    /// <summary>Frames this window lets wait for the screen (see Surface.Queue).</summary>
+    internal const int FrameQueue = 2;
     internal void OpenForTest() => Opened();
     internal void TypeSearchForTest(string q) { searchBox.Set(q); scrollTarget = 0; dirty = true; }
     internal void DrawForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, float w, float h) { canvas.Begin(ctx); DrawPage(w, h); }
@@ -181,7 +183,7 @@ public sealed unsafe partial class SettingsWindow
         caption = new GlassCaption(hwnd, () => scale, () => dirty = true, "Isola Settings", canMaximize: true);
         caption.Apply();
         Win32.GetClientRect(hwnd, out var rc);
-        surface = new Surface(hwnd, rc.Width, rc.Height) { Dpi = 96 * scale };
+        surface = new Surface(hwnd, rc.Width, rc.Height) { Dpi = 96 * scale, Queue = FrameQueue };
         Log.I("settings", "settings window opened");
     }
 

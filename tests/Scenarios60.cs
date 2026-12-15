@@ -1470,13 +1470,14 @@ public static partial class Scenarios
         Eq(Col.White, Isola.Island.Paint.Accent(i2), "Ink: white");
     }
 
-    [Scenario("a Present timed to the refresh that still waited (Windows holding it for this screen's own refresh) and has just returned stands for the refresh: the next frame doesn't wait for another (two waits a frame halved a scroll's rate); a Present that didn't wait, or one a while ago, gives nothing to go by and the wait stays")]
-    public static void PresentKeepsTheTime()
+    [Scenario("Settings' window lets two frames wait for the screen, with a buffer to match, so its Present doesn't hold up the next frame (on a 120 Hz laptop beside a 144 Hz TV a scroll ran at about 75 frames a second); the island and the rest keep one")]
+    public static void SettingsQueueDepth()
     {
-        True(Isola.Render.Surface.PresentKeptTime(4.2, 0.3), "waited 4.2 ms, returned 0.3 ms ago: that was the refresh");
-        False(Isola.Render.Surface.PresentKeptTime(0.1, 0.3), "didn't wait: wait for the screen");
-        False(Isola.Render.Surface.PresentKeptTime(4.2, 5), "returned 5 ms ago (the island drew in between): wait for the screen");
-        False(Isola.Render.Surface.PresentKeptTime(0, 0.1), "nothing presented yet: wait");
+        Eq(2u, Isola.Render.Surface.BuffersFor(1), "one waiting: two buffers, as before");
+        Eq(3u, Isola.Render.Surface.BuffersFor(2), "two waiting: three");
+        Eq(2u, Isola.Render.Surface.BuffersFor(0), "never fewer than two");
+        Eq(1, new Isola.Render.Surface(0, 10, 10).Queue, "a window's surface keeps one unless it asks");
+        Eq(2, SettingsWindow.FrameQueue, "Settings asks for two");
     }
 
     [Scenario("over a game, every theme's colors hold still (the strip alone and with the song's pill stacked under it, smooth transitions on or off): no frames asked for to drift them, which a G-Sync screen would flicker at, Tinted's wash not remade; the stacked pill wears the theme's body like the strip it hangs from; after the game the drift carries on from where it stopped")]

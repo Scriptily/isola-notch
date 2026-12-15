@@ -192,24 +192,8 @@ public sealed class Surface : IDisposable
     /// slower screen had one frame in six thrown away: a steady stutter. Paced to its own screen, each refresh
     /// shows one new frame.
     /// </summary>
-    /// <summary>
-    /// The last Present, though timed to a refresh, still waited a good while and has only just returned: Windows
-    /// held it for this screen's own refresh (it does, a screen at a time), so it returned at one. Waiting for the
-    /// screen again then waited a whole refresh more, every frame: with a scroll in Settings and the island drawing
-    /// too (its visualizer), frames came 14 ms apart on a 120 Hz screen, half its rate. A Present that doesn't
-    /// wait gives nothing to go by, and the wait comes back, so frames can't run ahead of the screen.
-    /// </summary>
-    internal static bool PresentKeptTime(double pacedPresentMs, double sinceMs) => pacedPresentMs > 2 && sinceMs >= 0 && sinceMs < 1.5;
-    double pacedPresentMs; long presentEnd;
-
     public bool WaitForScreenRefresh()
     {
-        if (presentEnd != 0 && PresentKeptTime(pacedPresentMs, System.Diagnostics.Stopwatch.GetElapsedTime(presentEnd).TotalMilliseconds))
-        {
-            pacedPresentMs = 0;   // once: the next frame's Present has to show it again
-            pacedByScreen = true;
-            return true;
-        }
         try
         {
             nint mon = Win32.MonitorFromWindow(Hwnd, 2 /* nearest */);
@@ -242,20 +226,30 @@ public sealed class Surface : IDisposable
 
     public Surface(nint hwnd, int w, int h) { Hwnd = hwnd; Width = Math.Max(1, w); Height = Math.Max(1, h); }
 
+    /// <summary>
+    /// How many frames may wait for the screen (1 unless set). Settings takes 2: on a 120 Hz laptop beside a
+    /// 144 Hz TV, Windows composes at 144 and each Present, timed to the laptop's refresh, waited ~5 ms for the
+    /// frame before it to be taken, so the next refresh was missed as often as not (a scroll at about 75 frames a
+    /// second). With room for one more, the Present returns at once, a frame later on screen. One more buffer
+    /// with it, so drawing the next frame doesn't wait for one either.
+    /// </summary>
+    public int Queue { get; init; } = 1;
+    internal static uint BuffersFor(int queue) => (uint)(Math.Clamp(queue, 1, 3) + 1);
+
     void Build()
     {
         Release();
         generation = Gfx.Generation;
         var desc = new SwapChainDescription1
         {
-            Width = (uint)Width, Height = (uint)Height, Format = Format.B8G8R8A8_UNorm, BufferCount = 2,
+            Width = (uint)Width, Height = (uint)Height, Format = Format.B8G8R8A8_UNorm, BufferCount = BuffersFor(Queue),
             SwapEffect = SwapEffect.FlipSequential, BufferUsage = Usage.RenderTargetOutput, SampleDescription = new SampleDescription(1, 0),
             AlphaMode = Vortice.DXGI.AlphaMode.Premultiplied, Scaling = Scaling.Stretch, Flags = SwapChainFlags.FrameLatencyWaitableObject,
         };
         swap = Gfx.DxgiFactory.CreateSwapChainForComposition(Gfx.Device, desc);
         using (var s2 = swap.QueryInterface<IDXGISwapChain2>())
         {
-            s2.MaximumFrameLatency = 1;
+            s2.MaximumFrameLatency = (uint)Math.Clamp(Queue, 1, 3);
             FrameWaitHandle = s2.FrameLatencyWaitableObject;
         }
         Ctx = Gfx.D2DDevice.CreateDeviceContext(DeviceContextOptions.None);
@@ -286,7 +280,7 @@ public sealed class Surface : IDisposable
         Width = w; Height = h;
         if (swap == null) return;
         Ctx.Target = null; backbuffer?.Dispose(); backbuffer = null;
-        var r = swap.ResizeBuffers(2, (uint)w, (uint)h, Format.B8G8R8A8_UNorm, SwapChainFlags.FrameLatencyWaitableObject);
+        var r = swap.ResizeBuffers(BuffersFor(Queue), (uint)w, (uint)h, Format.B8G8R8A8_UNorm, SwapChainFlags.FrameLatencyWaitableObject);
         if (r.Failure) { Log.W("gfx", $"ResizeBuffers 0x{r.Code:X8}; rebuilding surface"); Release(); return; }
         BindBackbuffer();
     }
@@ -341,8 +335,6 @@ public sealed class Surface : IDisposable
         if (noWait && p.Code == unchecked((int)0x887A000A)) { LastPresentMs = 0; return; }   // DXGI_ERROR_WAS_STILL_DRAWING: dropped
         LastPresentMs = System.Diagnostics.Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
         if (!noWait && sync == 1) presentAvg += (Math.Min(LastPresentMs, 20) - presentAvg) * 0.2;   // one that wasn't allowed to wait says nothing
-        if (!noWait && sync == 0) pacedPresentMs = LastPresentMs;
-        presentEnd = System.Diagnostics.Stopwatch.GetTimestamp();
         if (p.Failure && Gfx.IsDeviceLost(p.Code)) { Gfx.Recover($"Present 0x{p.Code:X8}"); Release(); }
     }
 
