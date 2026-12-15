@@ -177,6 +177,27 @@ public static partial class Scenarios
         public SYSTEM_POWER_STATUS Read() => S;
     }
 
+    [Scenario("the level follows the battery down on battery power: each change to the level, the charger or charging tells the island to draw again (it showed the level it was unplugged at, 83%, while Windows said 81%); the same reading again says nothing")]
+    public static void BatteryLevelFollows()
+    {
+        var power = new Power { S = new SYSTEM_POWER_STATUS { ACLineStatus = 1, BatteryFlag = 8, BatteryLifePercent = 83, BatteryLifeTime = -1 } };
+        var b = new BatteryService(power);
+        int changed = 0;
+        b.Changed += () => changed++;
+        b.Refresh();
+        Eq(83, b.Percent, "at startup: 83%");
+        Eq(0, changed, "the first reading isn't a change");
+        power.S = new SYSTEM_POWER_STATUS { ACLineStatus = 0, BatteryFlag = 0, BatteryLifePercent = 83, BatteryLifeTime = 9000 };
+        b.Refresh();
+        Eq(1, changed, "unplugged: a change");
+        power.S.BatteryLifePercent = 82; b.Refresh();
+        power.S.BatteryLifePercent = 81; b.Refresh();
+        Eq(81, b.Percent, "down to 81%");
+        Eq(3, changed, "each percent: a change");
+        b.Refresh();
+        Eq(3, changed, "the same reading again: nothing");
+    }
+
     [Scenario("plugged in at a charge limit isn't charging; a desktop has no battery at all")]
     public static void BatteryStates()
     {

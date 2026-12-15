@@ -243,6 +243,13 @@ public sealed unsafe partial class App
         svc.Battery = new BatteryService(showcasePerf ? new ShowcasePower() : null) { LowThreshold = () => cfg.LowBatteryPercent };
         svc.Battery.Refresh();
         svc.Battery.Event += e => { if (cfg.BatteryAlerts) BatteryAlert(e); };
+        svc.Battery.Changed += () => host.RequestFrame();
+        // the level as it drops: Windows' power-status message comes for the charger, not for each percent, so the
+        // island stayed at the level it was unplugged at. Windows says when the percentage changes; a read once a
+        // minute covers a machine where it doesn't
+        Win32.RegisterPowerSettingNotification(host.Input, BatteryPercentGuid, 0 /*DEVICE_NOTIFY_WINDOW_HANDLE*/);
+        void PollBattery() { svc.Battery.Refresh(); Ui.After(60, PollBattery); }
+        Ui.After(60, PollBattery);
 
         svc.Notes = new NotesStore(Paths.Notes);
         svc.Shelf = new ShelfStore(Paths.Shelf);
@@ -1359,7 +1366,7 @@ public sealed unsafe partial class App
                 Ui.After(0.5, () => { displays.Refresh("setting change"); RefreshTrayIcon(); });
                 break;
             case Win32.WM_POWERBROADCAST:
-                if (w == (nint)Win32.PBT_APMPOWERSTATUSCHANGE) svc.Battery.Refresh();
+                if (w == (nint)Win32.PBT_APMPOWERSTATUSCHANGE || w == (nint)Win32.PBT_POWERSETTINGCHANGE) svc.Battery.Refresh();
                 else if (w == (nint)Win32.PBT_APMRESUMEAUTOMATIC) { Log.I("app", "resumed from sleep"); Ui.After(1.5, () => { displays.Refresh("resume"); svc.Battery.Refresh(); host.RequestFrame(); }); }
                 else if (w == (nint)Win32.PBT_APMSUSPEND) Log.I("app", "going to sleep");
                 break;
@@ -1982,14 +1989,16 @@ public sealed unsafe partial class App
 
     bool AnythingMoving() => island.Step(0) || false;
     readonly RefreshWatch settingsPace = new();
+    /// <summary>GUID_BATTERY_PERCENTAGE_REMAINING: Windows tells the window each time the battery's percentage changes.</summary>
+    static readonly Guid BatteryPercentGuid = new("A7AD8041-B45A-4CAE-87A3-EECBB468A9E1");
 
     /// <summary>One refresh of the screen a window is on, in seconds, as Windows reports its rate; 0 if it doesn't.</summary>
     double RefreshPeriodOf(nint hwnd)
     {
         nint mon = Win32.MonitorFromWindow(hwnd, 2);
         var m = displays.Monitors.FirstOrDefault(x => x.Handle == mon);
-        var p = m == null ? null : displays.Paths.FirstOrDefault(x => x.GdiName == m.GdiName);
-        return p is { Hz: > 1 } ? 1 / p.Hz : 0;
+        double hz = m == null ? 0 : displays.RateOf(m.GdiName, clock.Now);
+        return hz > 1 ? 1 / hz : 0;
     }
     bool islandEased;
     double lastIslandFrame;

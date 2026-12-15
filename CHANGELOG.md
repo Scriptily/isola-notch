@@ -233,6 +233,16 @@ GitHub release notes.
   the next refresh. Settings missed every other frame, so a scroll ran at 60
   frames a second on a 120 Hz screen. Settings now has a device of its own,
   and so do setup, the capture overlay and the recording controls.
+- The battery level on the island follows the battery down while you're
+  unplugged. Windows tells apps when the charger comes or goes but not when
+  the level drops a percent, so the island kept showing the level from when
+  you unplugged. Isola now asks Windows to say when the percentage changes,
+  and reads it once a minute as well.
+- The island keeps its full frame rate on a laptop that drops its screen to
+  60 Hz on battery. Windows doesn't announce that switch, so Isola went on
+  timing frames for 120 Hz, took every frame for a late one, and slowed the
+  island to 30 frames a second while Settings was open. It now reads the
+  screen's rate again every second.
 - A Home Assistant script tapped in the Home tab no longer says "Running…"
   for 15 seconds after it's done. A short script finishes before Isola looks
   again, so Isola now also takes a new "last run" time as the sign it ran.

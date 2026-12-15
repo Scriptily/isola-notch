@@ -1577,6 +1577,27 @@ public static partial class Scenarios
         finally { Isola.Native.Win32.DestroyWindow(a1); Isola.Native.Win32.DestroyWindow(a2); Isola.Native.Win32.DestroyWindow(b1); }
     }
 
+    [Scenario("a screen's refresh rate is asked of Windows again after a second, without any display-change message: a laptop dropping to 60 Hz on battery sends none, and the 120 kept from before made every frame look like a missed refresh (the island held to 30 a second)")]
+    public static void RefreshRateFollowsBattery()
+    {
+        var fake = new FakeDisplays();
+        fake.Laptop();
+        var dw = new Isola.Shell.DisplayWatcher(fake);
+        dw.Refresh("startup");
+        Eq(120.0, dw.RateOf(@"\\.\DISPLAY1", 10), "plugged in: 120");
+        // on battery: Windows' paths say 60, and no message comes
+        fake.Paths[0] = fake.Paths[0] with { Hz = 60 };
+        Eq(120.0, dw.RateOf(@"\\.\DISPLAY1", 10.4), "asked again only after a second");
+        Eq(60.0, dw.RateOf(@"\\.\DISPLAY1", 11.1), "a second on: 60");
+        Eq(0.0, dw.RateOf(@"\\.\DISPLAY9", 11.2), "a screen it doesn't know: unknown");
+
+        // what the island's pacing makes of it: frames every 60 Hz refresh aren't missed ones
+        var w = new RefreshWatch { Known = 1 / dw.RateOf(@"\\.\DISPLAY1", 11.2) };
+        for (int i = 0; i < 60; i++) w.Refreshed(i / 60.0);
+        Eq(0, w.Missed, "at 60 Hz, a frame every refresh misses none");
+        False(w.Behind, "and the island isn't held back");
+    }
+
     [Scenario("the refresh watch learns a refresh from the shortest gap on any screen (60, 120, 144 Hz), counts gaps half again as long as missed, calls it behind past one in six, ignores pauses, and forgets on Clear")]
     public static void RefreshWatchKeepsCount()
     {

@@ -130,6 +130,22 @@ public sealed class DisplayWatcher
 
     public DisplayWatcher(IDisplaySource s) { src = s; }
 
+    double hzAt = double.NegativeInfinity;
+    /// <summary>
+    /// A screen's refresh rate now (0 if unknown), asked of Windows again when the last answer is over a second old.
+    /// A laptop that drops its panel to 60 Hz on battery sends no display-change message, so the rate kept from the
+    /// last one stayed 120: every frame at 60 looked like a missed refresh, and the island was held to 30 a second.
+    /// </summary>
+    public double RateOf(string gdiName, double now)
+    {
+        if (now - hzAt >= 1 || now < hzAt)
+        {
+            hzAt = now;
+            try { Paths = src.ActivePaths(); } catch { }
+        }
+        return Paths.FirstOrDefault(p => p.GdiName == gdiName)?.Hz ?? 0;
+    }
+
     public void Refresh(string why)
     {
         var paths = src.ActivePaths();

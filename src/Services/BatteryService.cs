@@ -22,6 +22,8 @@ public sealed class BatteryService
     /// <summary>Seconds of battery left on battery power, or -1 while Windows is still estimating (and on AC).</summary>
     public int SecondsLeft { get; private set; } = -1;
     public event Action<string> Event;   // "plugged", "unplugged", "low", "full"
+    /// <summary>The level, the charger or charging changed: whatever shows them draws again.</summary>
+    public event Action Changed;
     bool primed, lowFired;
     public Func<int> LowThreshold = () => 20;
 
@@ -40,7 +42,9 @@ public sealed class BatteryService
         SecondsLeft = present && !ac && s.BatteryLifeTime > 0 ? s.BatteryLifeTime : -1;
         bool wasAc = OnAc;
         int was = Percent;
+        bool wasCharging = Charging;
         Present = present; Percent = pct; OnAc = ac; Charging = charging;
+        if (primed && (pct != was || ac != wasAc || charging != wasCharging)) Changed?.Invoke();
         if (!primed) { primed = true; lowFired = pct >= 0 && pct <= LowThreshold(); Log.I("battery", $"{pct}% {(ac ? "on AC" : "on battery")}"); return; }
         if (!present) return;
         if (ac != wasAc) { Log.I("battery", ac ? $"charger connected at {pct}%" : $"charger disconnected at {pct}%"); Event?.Invoke(ac ? "plugged" : "unplugged"); }
