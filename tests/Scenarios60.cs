@@ -1323,7 +1323,7 @@ public static partial class Scenarios
         Eq((3.0, 1.0), (odd.GlowDriftSpeed, odd.GlowDriftRange), "out of range: brought back in");
     }
 
-    [Scenario("the glow rows in Settings are live where they change something and greyed out (taking no click) where they can't: no colors (Ink, or the rim off outside Tinted), Glow drift's speed and distance with drift off, all of drift with Reduce motion; Tinted's wash uses the colors and their drift with the rim off, so they stay live there")]
+    [Scenario("the glow rows in Settings are live where they change something and greyed out (taking no click) where they can't: no colors under Ink (Glow colors, the accents too, stays live with the rim off), drift with the rim off outside Tinted, Glow drift's speed and distance with drift off, all of drift with Reduce motion; Tinted's wash uses the colors and their drift with the rim off, so they stay live there")]
     public static void GlowRowsWhereTheyApply()
     {
         using var rig = new SettingsRig(new Hub(), new Config { Style = "notch" });
@@ -1342,7 +1342,7 @@ public static partial class Scenarios
         rig.ScrollShot(ux.Find("t:glowdrift").Box.Y - 300, "settings-glow");
         w.GlowDrift = false; Check("drift off", true, true, false);
         w.GlowDrift = true; w.ReduceMotion = true; Check("Reduce motion", true, false, false);
-        w.ReduceMotion = false; w.Glow = false; Check("rim off, Aurora", false, false, false);
+        w.ReduceMotion = false; w.Glow = false; Check("rim off, Aurora (the colors still the accents')", true, false, false);
         w.Theme = "tinted"; Check("rim off, Tinted", true, true, true);
         w.Theme = "ink"; w.Glow = true; Check("Ink", false, false, false);
         w.Theme = "aurora"; Check("back to Aurora", true, true, true);
@@ -1354,6 +1354,98 @@ public static partial class Scenarios
         True(rig.Previews > previews, "the island previews the speed while it's dragged");
         s.Drag(s.Box.X + s.Box.W * 0.9f, s.Box.CY, true); rig.Frames(2);
         True(rig.Cfg.GlowDriftSpeed > 2.4, $"let go near the right: kept ({rig.Cfg.GlowDriftSpeed}×)");
+    }
+
+    [Scenario("the theme colors the whole island, not just its body: under Ink every tab is grey (the song's controls, the System tab's readings, Home Assistant's tiles, Controls), only the alert red left to say something's wrong; under the others, the island's accents are the glow's colors (the song's under Auto, the chosen ones otherwise)")]
+    public static void ThemesColorTheIsland()
+    {
+        // the canvas's greys: the same lightness, the alert red kept
+        using (var o = new Offscreen(10, 10))
+        {
+            o.Canvas.Mono = true;
+            var blue = o.Canvas.Tone(Col.Hex(0x2f6bff));
+            True(Math.Abs(blue.R - blue.G) < 1e-4 && Math.Abs(blue.G - blue.B) < 1e-4, "a blue becomes a grey");
+            Near(Col.Luma(Col.Hex(0x2f6bff)), Col.Luma(blue), 0.002, "as light as it was");
+            var half = new Vortice.Mathematics.Color4(1, 0x45 / 255f, 0x3a / 255f, 0.5f);
+            Eq(half, o.Canvas.Tone(half), "the alert red stays");
+            o.Canvas.Mono = false;
+            Eq(Col.Hex(0x2f6bff), o.Canvas.Tone(Col.Hex(0x2f6bff)), "off, colors pass");
+        }
+
+        var (ha, fake, _, listener) = Ha("light.desk", "climate.ac", "switch.fan");
+        try
+        {
+            fake.Entity("light.desk", "on", "Desk lamp", "\"brightness\":200,\"rgb_color\":[255,140,0]");
+            fake.Entity("climate.ac", "cool", "Air conditioner", "\"current_temperature\":24,\"temperature\":22");
+            fake.Entity("switch.fan", "on", "Fan");
+            ha.RefreshAsync().Wait();
+            const double G = 1 << 30;
+            var tabs = new[] { "media", "sound", "home", "system", "controls", "weather", "timer", "notes", "calendar", "shelf", "clipboard" };
+            int Colored(string theme, string tab, out int seen)
+            {
+                var (isl, _, clock) = NewIsland(new Config { Theme = theme, GlowColors = "auto", HaEntities = new() { "light.desk", "climate.ac", "switch.fan" } });
+                isl.Svc.Media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Player", SessionId = "p", Title = "A song", Artist = "A band", Playing = true, Duration = 200, Position = 60, Palette = new[] { Col.Hex(0xff8a00), Col.Hex(0x22ccff), Col.Hex(0x8b5cf6) } } };
+                isl.Svc.Switches = new FakeSwitches();
+                isl.Svc.Ha = ha;
+                var src = new ShufflingApps();
+                src.Apps = new() { new("Paint Studio", "paintstudio.exe", 0.30, 1 * G, 3, 10), new("Mail", "mail.exe", 0.20, 1 * G, 2, 11) };
+                isl.Svc.Perf = new PerfService(src);
+                using var off = new Offscreen(1000, 560);
+                int idx = isl.P.Dashboard.TabIndex(tab);
+                isl.Expand(idx);
+                for (int k = 0; k < 120; k++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+                seen = isl.P.Dashboard.CurrentIdForTest == tab ? 1 : 0;
+                if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir && (tab is "media" or "system" or "home" or "controls")) off.SavePng(Path.Combine(dir, $"theme-{theme}-{tab}.png"));
+                var px = off.Pixels(560);
+                int colored = 0;
+                for (int o = 0; o < px.Length; o += 4)
+                {
+                    int b = px[o], g = px[o + 1], r = px[o + 2];
+                    if (Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) <= 10) continue;
+                    if (r > g + 10 && Math.Abs(g - b) <= 16) continue;   // the alert red, and its edges
+                    colored++;
+                }
+                return colored;
+            }
+            int shown = 0;
+            foreach (var tab in tabs)
+            {
+                int ink = Colored("ink", tab, out int seen);
+                if (seen == 0) continue;
+                shown++;
+                Eq(0, ink, $"Ink, the {tab} tab: no color left");
+                if (tab is "media" or "system" or "home" or "controls")
+                {
+                    int aurora = Colored("aurora", tab, out _);
+                    True(aurora > 300, $"Aurora, the {tab} tab: it has color to take away ({aurora} colored values)");
+                }
+            }
+            True(shown >= 6, $"the tabs were there to look at ({shown})");
+        }
+        finally { listener.Stop(); }
+
+        // the accents follow the theme's colors
+        var (i2, _, c2) = NewIsland(new Config { Theme = "aurora", GlowColors = "auto" });
+        i2.Svc.Media = new FakeMedia(c2) { Current = new MediaInfo { AppName = "Player", SessionId = "p", Title = "A song", Playing = true, Palette = new[] { Col.Hex(0xff8a00) } } };
+        Eq(Col.Legible(Col.Hex(0xff8a00)), Isola.Island.Paint.Accent(i2), "Auto: the song's color");
+        foreach (var preset in new[] { "ocean", "sunset", "aurora", "mono" })
+        {
+            i2.Cfg.GlowColors = preset;
+            Eq(Col.Legible(Isola.Island.Island.PaletteFor(preset)[0]), Isola.Island.Paint.Accent(i2), $"{preset}: the glow's own color, not the song's");
+        }
+        i2.Cfg.GlowColors = "custom"; i2.Cfg.GlowCustom = new() { "#E0457B", "#123456", "#654321" };
+        Eq(Col.Legible(Col.Hex(0xe0457b)), Isola.Island.Paint.Accent(i2), "Custom: its first color");
+        i2.Cfg.Theme = "ink"; i2.Cfg.GlowColors = "auto";
+        Eq(Col.White, Isola.Island.Paint.Accent(i2), "Ink: white");
+    }
+
+    [Scenario("a Present timed to the refresh that still waited (Windows holding it for this screen's own refresh) and has just returned stands for the refresh: the next frame doesn't wait for another (two waits a frame halved a scroll's rate); a Present that didn't wait, or one a while ago, gives nothing to go by and the wait stays")]
+    public static void PresentKeepsTheTime()
+    {
+        True(Isola.Render.Surface.PresentKeptTime(4.2, 0.3), "waited 4.2 ms, returned 0.3 ms ago: that was the refresh");
+        False(Isola.Render.Surface.PresentKeptTime(0.1, 0.3), "didn't wait: wait for the screen");
+        False(Isola.Render.Surface.PresentKeptTime(4.2, 5), "returned 5 ms ago (the island drew in between): wait for the screen");
+        False(Isola.Render.Surface.PresentKeptTime(0, 0.1), "nothing presented yet: wait");
     }
 
     [Scenario("over a game, every theme's colors hold still (the strip alone and with the song's pill stacked under it, smooth transitions on or off): no frames asked for to drift them, which a G-Sync screen would flicker at, Tinted's wash not remade; the stacked pill wears the theme's body like the strip it hangs from; after the game the drift carries on from where it stopped")]

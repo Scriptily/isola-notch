@@ -193,12 +193,10 @@ public static class Paint
         c.Fill(new Box(cx - 0.75f * u, top + 6.6f * u, 1.5f * u, 3.4f * u), col, 0.6f * u);   // cord
     }
 
-    public static Color4 Accent(Island isl)
-    {
-        var m = isl.Svc?.Media?.Current;
-        if (m?.Palette is { Length: > 0 }) return Col.Legible(m.Palette[0]);
-        return Col.Hex(0x7aa2ff);
-    }
+    /// <summary>The island's accent: the song's (or the theme's, see <see cref="Island.Hues"/>), made legible.</summary>
+    public static Color4 Accent(Island isl) => MediaAccent(isl, isl.Svc?.Media?.Current);
+
+    public static Color4 MediaAccent(Island isl, MediaInfo m) => isl.Hues(m?.Palette) is { } p ? Col.Legible(p[0]) : Col.Hex(0x7aa2ff);
 
     /// <summary>
     /// A weather icon made from Fluent glyphs: a cloud with rain strokes, snow
@@ -1054,7 +1052,7 @@ public sealed class CompactPage : Page
         if (m.Duration > 1)
         {
             float f = (float)Math.Clamp(m.LivePosition(now) / m.Duration, 0, 1);
-            var tint = m.Palette is { Length: > 0 } ? Col.Legible(m.Palette[0]) : Col.Hex(0x7aa2ff);
+            var tint = Paint.MediaAccent(isl, m);
             // edge to edge of the shape (its ears too), however much of it the row's own box covers
             var s = isl.RowShape.W > 1 ? isl.RowShape : a;
             // the last song's row, rising out as the new one comes in, keeps its own fill as it was
@@ -1070,7 +1068,7 @@ public sealed class CompactPage : Page
         float bump = isl.Ux.Anim("trackbump", 0, SpringSpec.Wobbly);
         var art = Box.Centered(a.X + 19, a.CY, 22, 22).Scale(1 + 0.25f * bump);
         Paint.Art(c, m, art, 6, t);
-        var accent = m.Palette is { Length: > 0 } ? Col.Legible(m.Palette[0]) : Col.Hex(0x7aa2ff);
+        var accent = Paint.MediaAccent(isl, m);
         string artist = MediaInfo.MainArtist(m.Artist);
         c.Marquee(m.Title, new Box(a.X + 38, a.Y, a.W - 38 - (wave ? 48 : 16), a.H), 12.5f, Col.White.A(0.9f * t), FontWeight.Medium, now,
             tail: string.IsNullOrEmpty(artist) ? null : " - " + artist, tailColor: Col.White.A(0.48f * t));
@@ -1287,7 +1285,7 @@ public sealed class PeekPage : Page
         var media = isl.Svc.Media;
         var m = show ?? media.Current;
         double now = isl.Clock.Now;
-        var accent = m.Palette is { Length: > 0 } ? Col.Legible(m.Palette[0]) : Col.Hex(0x7aa2ff);
+        var accent = Paint.MediaAccent(isl, m);
         float pad = 24;   // the same on every side
         float artS = large ? 92 : 64;
         float bump = isl.Ux.Anim("trackbump", 0, SpringSpec.Wobbly);

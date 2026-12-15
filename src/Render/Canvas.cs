@@ -39,6 +39,17 @@ public static class Col
     public static Color4 Gray(float v, float a = 1) => new(v, v, v, a);
 
     /// <summary>Relative luminance (WCAG): how bright a color looks, 0 for black to 1 for white.</summary>
+    /// <summary>The grey a color looks as light as (the same luminance), its opacity kept.</summary>
+    public static Color4 Grey(Color4 c)
+    {
+        float L = Luma(c);
+        float v = L <= 0.0031308f ? 12.92f * L : 1.055f * MathF.Pow(L, 1 / 2.4f) - 0.055f;
+        return new(v, v, v, c.A);
+    }
+
+    /// <summary>The alert red (#FF453A) at any opacity: the one color Ink keeps.</summary>
+    public static bool IsAlert(Color4 c) => c.R > 0.995f && Math.Abs(c.G - 0x45 / 255f) < 0.003f && Math.Abs(c.B - 0x3a / 255f) < 0.003f;
+
     public static float Luma(Color4 c)
     {
         static float Lin(float v) => v <= 0.04045f ? v / 12.92f : MathF.Pow((v + 0.055f) / 1.055f, 2.4f);
@@ -151,7 +162,16 @@ public sealed class Canvas
         if ((Frame & 255) == 0) TrimLayouts();
     }
 
-    public ID2D1SolidColorBrush Brush(Color4 c) { brush.Color = c; return brush; }
+    public ID2D1SolidColorBrush Brush(Color4 c) { brush.Color = Tone(c); return brush; }
+
+    /// <summary>
+    /// Ink: every color drawn becomes the grey of the same lightness (so text on it keeps its contrast, and ink that
+    /// follows the fill still picks the same side), except the alert red, which still says something's wrong: a low
+    /// battery, a muted microphone, a button that deletes. Pictures (album art, app icons, emoji) keep their colors.
+    /// </summary>
+    public bool Mono;
+
+    internal Color4 Tone(Color4 c) => Mono && !Col.IsAlert(c) ? Col.Grey(c) : c;
 
     // ---- shapes ------------------------------------------------------------
     /// <summary>
@@ -375,12 +395,13 @@ public sealed class Canvas
     {
         if (stopGen != Gfx.Generation || stopCache.Count >= 256) { foreach (var v in stopCache.Values) v.Dispose(); stopCache.Clear(); stopGen = Gfx.Generation; }
         stopKey.Clear();
+        if (Mono) stopKey.Append("mono;");
         foreach (var (pos, c) in stops)
             stopKey.Append((int)(pos * 4096)).Append(',').Append((int)(c.R * 1024)).Append(',').Append((int)(c.G * 1024)).Append(',').Append((int)(c.B * 1024)).Append(',').Append((int)(c.A * 1024)).Append(';');
         string key = stopKey.ToString();
         if (stopCache.TryGetValue(key, out var col)) return col;
         var gs = new GradientStop[stops.Length];
-        for (int i = 0; i < stops.Length; i++) gs[i] = new GradientStop { Position = stops[i].pos, Color = stops[i].c };
+        for (int i = 0; i < stops.Length; i++) gs[i] = new GradientStop { Position = stops[i].pos, Color = Tone(stops[i].c) };
         col = C.CreateGradientStopCollection(gs, Gamma.StandardRgb, ExtendMode.Clamp);
         stopCache[key] = col;
         return col;
@@ -940,6 +961,7 @@ public sealed class Canvas
             var dpi = C.Dpi;
             float scale = dpi.Width / 96f, h = Math.Min(l.Metrics.Height, l.MaxHeight);
             if (w * scale > 4096 || h * scale > 1024) return false;
+            color = Tone(color);
             byte r = (byte)(color.R * 255), g = (byte)(color.G * 255), bl = (byte)(color.B * 255);
             string key = $"{fmt.NativePointer}|{w:0.0}|{h:0.0}|{r},{g},{bl}|{dpi.Width:0}|{text}";
             if (!textPics.TryGetValue(key, out var pic))

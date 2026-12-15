@@ -893,7 +893,7 @@ public sealed partial class Island : ITouchTarget
         foreach (var old in announced.Where(kv => now - kv.Value >= TrackForget).Select(kv => kv.Key).ToList()) announced.Remove(old);
         announced[key] = now; lastTrackAt = now;
         // peek out with the new track, then tuck away again
-        Alert(App.Alerts.Track(m.Title, m.Artist, m.Art, m.Palette?.Length > 0 ? m.Palette[0] : Col.Hex(0x8b5cf6)));
+        Alert(App.Alerts.Track(m.Title, m.Artist, m.Art, Hues(m.Palette)?[0] ?? Col.Hex(0x8b5cf6)));
     }
 
     public void UpdateGlowColors()
@@ -2120,8 +2120,23 @@ public sealed partial class Island : ITouchTarget
     {
         // over a game with transitions off, long titles hold still too: a slide redraws the island over the game
         c.StillText = (StripInGame || GameOnScreen) && !Cfg.AnimateOverGames;
-        try { RenderFrame(c); } finally { loaderShown = c.LoaderDrawn; marqueeShown = c.MarqueeMoved; marqueeGliding = c.MarqueeGliding; c.StillText = false; }
+        bool mono = c.Mono;
+        c.Mono = Cfg.Theme == "ink";
+        try { RenderFrame(c); } finally { loaderShown = c.LoaderDrawn; marqueeShown = c.MarqueeMoved; marqueeGliding = c.MarqueeGliding; c.StillText = false; c.Mono = mono; }
     }
+
+    /// <summary>
+    /// The colors the island's own parts take from something with colors of its own (the song's accent, its progress,
+    /// the lyrics, a new song's popup): its own under Glow colors' Auto, the chosen glow colors otherwise, so they
+    /// match the glow; white and greys under Ink. Null: Auto with nothing to take them from.
+    /// </summary>
+    internal Color4[] Hues(Color4[] own)
+    {
+        if (Cfg.Theme == "ink") return InkHues;
+        if (Cfg.GlowColors != "auto") return PaletteFor(Cfg.GlowColors, Cfg.GlowCustom);
+        return own is { Length: > 0 } ? own : null;
+    }
+    static readonly Color4[] InkHues = { Col.White, Col.Gray(0.8f), Col.Gray(0.6f) };
 
     /// <summary>The frosted glass under the island this frame (DIPs, the window's): the pill's box and corners, or the notch's shape; null for none.</summary>
     public (Box Box, float R, float A, bool Notch)? Glass { get; private set; }

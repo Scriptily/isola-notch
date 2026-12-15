@@ -192,8 +192,24 @@ public sealed class Surface : IDisposable
     /// slower screen had one frame in six thrown away: a steady stutter. Paced to its own screen, each refresh
     /// shows one new frame.
     /// </summary>
+    /// <summary>
+    /// The last Present, though timed to a refresh, still waited a good while and has only just returned: Windows
+    /// held it for this screen's own refresh (it does, a screen at a time), so it returned at one. Waiting for the
+    /// screen again then waited a whole refresh more, every frame: with a scroll in Settings and the island drawing
+    /// too (its visualizer), frames came 14 ms apart on a 120 Hz screen, half its rate. A Present that doesn't
+    /// wait gives nothing to go by, and the wait comes back, so frames can't run ahead of the screen.
+    /// </summary>
+    internal static bool PresentKeptTime(double pacedPresentMs, double sinceMs) => pacedPresentMs > 2 && sinceMs >= 0 && sinceMs < 1.5;
+    double pacedPresentMs; long presentEnd;
+
     public bool WaitForScreenRefresh()
     {
+        if (presentEnd != 0 && PresentKeptTime(pacedPresentMs, System.Diagnostics.Stopwatch.GetElapsedTime(presentEnd).TotalMilliseconds))
+        {
+            pacedPresentMs = 0;   // once: the next frame's Present has to show it again
+            pacedByScreen = true;
+            return true;
+        }
         try
         {
             nint mon = Win32.MonitorFromWindow(Hwnd, 2 /* nearest */);
@@ -325,6 +341,8 @@ public sealed class Surface : IDisposable
         if (noWait && p.Code == unchecked((int)0x887A000A)) { LastPresentMs = 0; return; }   // DXGI_ERROR_WAS_STILL_DRAWING: dropped
         LastPresentMs = System.Diagnostics.Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
         if (!noWait && sync == 1) presentAvg += (Math.Min(LastPresentMs, 20) - presentAvg) * 0.2;   // one that wasn't allowed to wait says nothing
+        if (!noWait && sync == 0) pacedPresentMs = LastPresentMs;
+        presentEnd = System.Diagnostics.Stopwatch.GetTimestamp();
         if (p.Failure && Gfx.IsDeviceLost(p.Code)) { Gfx.Recover($"Present 0x{p.Code:X8}"); Release(); }
     }
 

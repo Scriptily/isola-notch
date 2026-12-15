@@ -123,8 +123,11 @@ public sealed class LyricsView
     public static bool Moving(Island isl, MediaInfo m) =>
         Wanted(isl, m) && m.Playing && isl.Svc.Lyrics.For(m).state == LyricsService.State.Ready;
 
+    Color4[] hues;   // the theme's take on the song's colors (Island.Hues), for the line being sung
+
     public void Draw(Island isl, Canvas c, Ux ux, Box a, MediaInfo m, float t, bool large)
     {
+        hues = isl.Hues(m.Palette);
         if (a.H < 4) { leaving = null; return; }
         double now = isl.Clock.Now;
         var (state, lyrics) = Wanted(isl, m) ? isl.Svc.Lyrics.For(m) : (LyricsService.State.None, null);
@@ -186,7 +189,7 @@ public sealed class LyricsView
         }
         float slide = frozen ? 0 : ux.Anim(id + ":slide", 0, SlideSpec), jump = frozen ? 1 : ux.Anim(id + ":jump", 1, SpringSpec.Content);
         float size = large ? 20 : 17, gap = large ? 8 : 6, dotsH = size * 1.25f;
-        var accent = m.Palette is { Length: > 0 } ? Col.Mix(Col.Legible(m.Palette[0]), Col.White, 0.35f) : Col.White;
+        var accent = hues is { } p ? Col.Mix(Col.Legible(p[0]), Col.White, 0.35f) : Col.White;
         float x = a.X, w = a.W, y0 = a.Y + 2;
         int count = lyrics.Lines.Count;
         bool resting = Resting(lyrics, at, pos);

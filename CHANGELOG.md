@@ -162,8 +162,8 @@ GitHub release notes.
 - Drift speed and Drift distance in Settings -> Appearance -> Glow set how
   fast the glow's colors wander and how far they go. Rows that can't change
   anything right now are greyed out: drift with Reduce motion on, the colors
-  under the Ink theme. Glow colors and Glow drift stay available for Tinted
-  with the rim off, since its wash still uses them.
+  under the Ink theme. Glow drift stays available for Tinted with the rim off,
+  since its wash still drifts.
 
 ### Changed
 
@@ -221,6 +221,15 @@ GitHub release notes.
 
 ### Fixed
 
+- Themes now reach the whole island, not just its body. Ink is black and
+  white everywhere: the song's controls, the System and Home tabs and the
+  Controls tiles all lose their color, and only warnings (a low battery, a
+  muted microphone, a button that deletes) stay red. Under the other themes,
+  the island's accents follow Glow colors: the song's colors under Auto, or
+  the palette you picked, so they match the glow.
+- Scrolling in Settings is smooth again while the island is animating (a
+  song's visualizer, for one). Each frame waited for the screen twice, so
+  scrolling ran at half the screen's refresh rate.
 - Over a game the glow's colors hold still, and pick up where they left off
   afterwards. They kept drifting, and the frames that took weren't held to
   the two a second Isola draws over a game, so a G-Sync or FreeSync screen

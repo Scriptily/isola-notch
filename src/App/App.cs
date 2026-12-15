@@ -1744,7 +1744,7 @@ public sealed unsafe partial class App
     public void PreviewPopups()
     {
         var m = svc.Media?.Current;
-        var accent = m?.Palette is { Length: > 0 } p ? p[0] : Col.Hex(0x8b5cf6);
+        var accent = island.Hues(m?.Palette)?[0] ?? Col.Hex(0x8b5cf6);
         Log.I("alert", "previewing every kind of popup");
         foreach (var a in Alerts.Samples(key => island.DismissAlert(key), m?.Art, accent)) island.Alert(a);
     }

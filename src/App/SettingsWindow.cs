@@ -1185,7 +1185,7 @@ public sealed unsafe partial class SettingsWindow
         "halo" => "A thin line of light around the island's edge",
         "tinted" => "The island takes on the glow's colors",
         "graphite" => "A raised dark grey island with a fine colored edge",
-        "ink" => "Plain black, no color at all",
+        "ink" => "Black and white throughout. Only warnings stay red",
         _ => "Colored light rising from the island's lower edge",
     };
 
@@ -1331,12 +1331,13 @@ public sealed unsafe partial class SettingsWindow
         using (When("glow1", colored))
             Slider(L, "glow", "Colorful rim", colored ? "A soft gradient along the island's edge" : "The Ink theme has no color", work.Glow ? work.GlowIntensity : 0, 0, 1, v => v <= 0.001 ? "Off" : $"{v * 100:0}%",
                 v => { work.Glow = v > 0.001; if (work.Glow) work.GlowIntensity = v; }, 0.05);
-        // the colors and their drift also tint Tinted's whole island, rim or no rim: those rows stay live for it
+        // the colors also give the island its accents (the song's controls, the tiles that are on), rim or no rim;
+        // their drift shows in the rim, and in Tinted's whole island
         bool colorsUsed = colored && (work.Glow || work.Theme == "tinted");
-        using (When("glow2", colorsUsed))
-            Seg(L, "glowc", "Glow colors", "Auto follows the album art of what's playing", new[] { "Auto", "Aurora", "Sunset", "Ocean", "Mono", "Custom" }, new[] { "auto", "aurora", "sunset", "ocean", "mono", "custom" }, work.GlowColors, v => work.GlowColors = v);
+        using (When("glow2", colored))
+            Seg(L, "glowc", "Glow colors", "Also the island's accents. Auto follows the album art of what's playing", new[] { "Auto", "Aurora", "Sunset", "Ocean", "Mono", "Custom" }, new[] { "auto", "aurora", "sunset", "ocean", "mono", "custom" }, work.GlowColors, v => work.GlowColors = v);
         // the three colors of Custom, each a circle that opens a color wheel; set while another choice is on, they wait
-        using (When("glow4", colorsUsed && work.GlowColors == "custom"))
+        using (When("glow4", colored && work.GlowColors == "custom"))
             GlowSwatches(L);
         // Reduce motion holds them still whatever this says: greyed out then, saying so
         using (When("glow3", colorsUsed && !work.ReduceMotion))

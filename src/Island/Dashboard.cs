@@ -114,6 +114,7 @@ public sealed partial class DashboardPage : Page
     }
     internal IReadOnlyList<string> TabIds => Tabs().Select(t => t.Id).ToList();
     public string CurrentTabId => CurrentId;
+    internal string CurrentIdForTest => CurrentId;
     string CurrentId => Tabs().ElementAtOrDefault(Math.Clamp(isl.Tab, 0, Math.Max(0, tabs.Count - 1)))?.Id ?? "media";
 
     /// <summary>

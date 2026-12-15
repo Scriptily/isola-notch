@@ -85,7 +85,9 @@ Six looks under Settings -> Appearance -> Theme. **Aurora** has colored light
 rising from the lower edge, taken from the song's cover or a palette you
 pick. **Sea glass** is frosted, with what's behind it showing through.
 **Halo** draws a thin line of light around the edge, **Tinted** takes on the
-glow's colors, **Graphite** is a raised dark grey, and **Ink** is plain black.
+glow's colors, **Graphite** is a raised dark grey, and **Ink** is black and
+white throughout, with only warnings left in red. The island's accents, like
+the song's controls and the tiles that are on, take the glow's colors too.
 Sea glass turns solid over games.
 
 ### Tabs
