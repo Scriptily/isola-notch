@@ -1470,6 +1470,114 @@ public static partial class Scenarios
         Eq(Col.White, Isola.Island.Paint.Accent(i2), "Ink: white");
     }
 
+    [Scenario("a fade draws the same picture recorded and played back by parts as through one layer over the whole view (top and bottom, one edge, across, at 150% with views off the pixel grid), no seam where the parts meet; and it's recorded, not layered")]
+    public static void FadeRecordedLikeLayered()
+    {
+        using var off = new Offscreen(300, 220, 1.5f);
+        var cases = new (string name, Action<Isola.Render.Canvas> draw)[]
+        {
+            ("both edges", c => { c.FadeClip(new Box(10.3f, 12.7f, 270.4f, 190.2f), 1f, 0.6f, 24); Rows(c); c.Unfade(); }),
+            ("top only", c => { c.FadeClip(new Box(10, 12.5f, 270, 190), 1f, 0f, 24); Rows(c); c.Unfade(); }),
+            ("bottom only", c => { c.FadeScroll(new Box(0, 0, 300, 220), 0, 400, 28); Rows(c); c.Unfade(); }),
+            ("across", c => { c.FadeClipX(new Box(20.6f, 30, 240.2f, 60), 0.8f, 1f, 16); c.Text("A title long enough to run past both edges of its row", new Box(0, 40, 400, 30), 15, new Vortice.Mathematics.Color4(1, 1, 1, 1)); c.Unfade(); }),
+            ("nested", c => { c.FadeClip(new Box(10, 10, 280, 200), 1f, 1f, 24); Rows(c); c.FadeClipX(new Box(30, 60, 200, 40), 1f, 1f, 16); c.Text("Nested sliding title that runs on", new Box(10, 66, 320, 30), 14, new Vortice.Mathematics.Color4(1, 1, 1, 1)); c.Unfade(); c.Unfade(); }),
+        };
+        static void Rows(Isola.Render.Canvas c)
+        {
+            c.Fill(new Box(-10, -10, 400, 400), new Vortice.Mathematics.Color4(0.2f, 0.25f, 0.3f, 0.9f));
+            for (int i = 0; i < 9; i++)
+            {
+                c.Fill(new Box(16, 4 + i * 24.37f, 250, 20), new Vortice.Mathematics.Color4(1, 1, 1, 0.5f + 0.05f * i), 6);
+                c.Text("Row " + i, new Box(24, 6 + i * 24.37f, 200, 18), 12, new Vortice.Mathematics.Color4(0, 0, 0, 1));
+            }
+        }
+        foreach (var (name, draw) in cases)
+        {
+            Isola.Render.Canvas.LayersAsBefore = true;
+            off.Draw(draw);
+            var layered = off.Pixels(off.Target.PixelSize.Height);
+            Isola.Render.Canvas.LayersAsBefore = false;
+            off.Canvas.FadesRecordedForTest = 0;
+            off.Draw(draw);
+            var recorded = off.Pixels(off.Target.PixelSize.Height);
+            True(off.Canvas.FadesRecordedForTest >= 1, name + ": recorded");
+            int worst = 0, over = 0;
+            for (int i = 0; i < layered.Length; i++) { int d = Math.Abs(layered[i] - recorded[i]); worst = Math.Max(worst, d); if (d > 2) over++; }
+            True(worst <= 3, $"{name}: every pixel as before (worst {worst} of 255, {over} values off by more than 2)");
+        }
+        Isola.Render.Canvas.LayersAsBefore = false;
+    }
+
+    [Scenario("the refresh watch learns a refresh from the shortest gap on any screen (60, 120, 144 Hz), counts gaps half again as long as missed, calls it behind past one in six, ignores pauses, and forgets on Clear")]
+    public static void RefreshWatchKeepsCount()
+    {
+        foreach (double hz in new[] { 60.0, 120.0, 144.0 })
+        {
+            double p = 1 / hz, t = 0;
+            var w = new RefreshWatch();
+            for (int i = 0; i < 60; i++) { w.Refreshed(t); t += p; }
+            True(Math.Abs(w.Period - p) < 1e-9, $"{hz} Hz: one refresh learned");
+            Eq(0, w.Missed, $"{hz} Hz: keeping up, nothing missed");
+            False(w.Behind, $"{hz} Hz: not behind");
+
+            // every other frame takes two refreshes: about a third of the gaps miss
+            for (int i = 0; i < 60; i++) { w.Refreshed(t); t += i % 2 == 0 ? p : 2 * p; }
+            True(w.Behind, $"{hz} Hz: behind when every other frame misses");
+            Eq(29, w.Missed, $"{hz} Hz: the long gaps counted (29 of the last 60: the first gap is still a short one)");
+
+            // one miss in ten is a hiccup, not falling behind
+            w.Clear();
+            for (int i = 0; i < 60; i++) { w.Refreshed(t); t += i % 10 == 9 ? 2 * p : p; }
+            False(w.Behind, $"{hz} Hz: one in ten isn't behind");
+
+            w.Clear();
+            Eq(0.0, w.Period, "forgotten");
+            for (int i = 0; i < 25; i++) { w.Refreshed(t); t += p; }
+            t += 2; w.Refreshed(t);   // a pause of two seconds
+            Eq(0, w.Missed, $"{hz} Hz: a pause isn't a missed refresh");
+        }
+        var few = new RefreshWatch();
+        for (int i = 0; i < 10; i++) few.Refreshed(i * 0.02);
+        False(few.Behind, "too few refreshes seen to say");
+    }
+
+    [Scenario("an opacity layer (a greyed-out row, a chip's check fading in) draws the same picture recorded and played back through a layer as big as what it drew as through one over the whole view, nested and inside a fade too; at full opacity there's no layer at all")]
+    public static void OpacityGroupLikeLayered()
+    {
+        using var off = new Offscreen(300, 220, 1.5f);
+        static void Row(Isola.Render.Canvas c, float y)
+        {
+            c.Fill(new Box(16.4f, y, 250, 40), new Vortice.Mathematics.Color4(1, 1, 1, 0.2f), 8);
+            c.Fill(new Box(30, y + 8, 60, 24), new Vortice.Mathematics.Color4(0.2f, 0.5f, 1, 0.9f), 12);
+            c.Text("Overlapping words", new Box(40.3f, y + 10, 200, 20), 13, new Vortice.Mathematics.Color4(1, 1, 1, 1));
+        }
+        var cases = new (string name, Action<Isola.Render.Canvas> draw)[]
+        {
+            ("greyed row", c => { c.Fill(new Box(0, 0, 300, 220), new Vortice.Mathematics.Color4(0.1f, 0.1f, 0.12f, 0.8f)); c.Push(null, 0.38f); Row(c, 20.6f); c.Pop(); Row(c, 80); }),
+            ("nested", c => { c.Push(null, 0.6f); Row(c, 20); c.Push(null, 0.5f); Row(c, 50.5f); c.Pop(); c.Pop(); }),
+            ("in a fade", c => { c.FadeClip(new Box(0, 0, 300, 220), 1f, 1f, 28); c.Push(null, 0.38f); Row(c, 10); Row(c, 90); c.Pop(); Row(c, 170); c.Unfade(); }),
+            ("empty", c => { c.Push(null, 0.5f); c.Pop(); Row(c, 30); }),
+        };
+        foreach (var (name, draw) in cases)
+        {
+            Isola.Render.Canvas.LayersAsBefore = true;
+            off.Draw(draw);
+            var layered = off.Pixels(off.Target.PixelSize.Height);
+            Isola.Render.Canvas.LayersAsBefore = false;
+            off.Canvas.GroupsRecordedForTest = 0;
+            off.Draw(draw);
+            var recorded = off.Pixels(off.Target.PixelSize.Height);
+            True(off.Canvas.GroupsRecordedForTest >= 1, name + ": recorded");
+            int worst = 0;
+            for (int i = 0; i < layered.Length; i++) worst = Math.Max(worst, Math.Abs(layered[i] - recorded[i]));
+            True(worst <= 3, $"{name}: every pixel as before (worst {worst} of 255)");
+        }
+        off.Canvas.GroupsRecordedForTest = 0;
+        off.Draw(c => { c.Push(null, 1); Row(c, 20); c.Pop(); });
+        Eq(0, off.Canvas.GroupsRecordedForTest, "full opacity: nothing recorded");
+        Isola.Render.Canvas.LayersAsBefore = false;
+    }
+
     [Scenario("Settings' window lets two frames wait for the screen, with a buffer to match, so its Present doesn't hold up the next frame (on a 120 Hz laptop beside a 144 Hz TV a scroll ran at about 75 frames a second); the island and the rest keep one")]
     public static void SettingsQueueDepth()
     {

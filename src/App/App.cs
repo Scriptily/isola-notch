@@ -1928,7 +1928,7 @@ public sealed unsafe partial class App
                 nint h = host.Surface.FrameWaitHandle;
                 bool settingsMoving = settings?.FrameWait is not (0 or null);
                 // the refresh of the island's own screen (Settings', when it's moving too: one wait per pass)
-                if (settingsMoving ? settings.WaitForScreenRefresh() : host.Surface.WaitForScreenRefresh()) { if (settingsMoving) settings.VsyncTaken(); }
+                if (settingsMoving ? settings.WaitForScreenRefresh() : host.Surface.WaitForScreenRefresh()) { if (settingsMoving) { settings.VsyncTaken(); settingsPace.Refreshed(clock.Now); } }
                 else if (h != 0 && !host.Surface.PresentWaits && !settingsMoving)   // Settings moving: its Present keeps the time
                 {
                     uint r = Win32.MsgWaitForMultipleObjectsEx(1, &h, 100, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
@@ -1940,7 +1940,19 @@ public sealed unsafe partial class App
                     if (trimmed) Log.D("perf", $"active again: requested={req} continuous={cont} animating={anim} ({island.MovingWhat()}), mode {island.Mode}, page {island.CurrentPage?.Key}");
                     lastActive = clock.Now; trimmed = false;   // blinks and the waveform don't count as activity
                 }
+                if (!settingsMoving) { settingsPace.Clear(); islandEased = false; }
+                // Settings is moving and missing refreshes (a slower computer, or two screens at different rates): a
+                // resting island draws every other refresh so the window being used keeps up. Hovered, opening or
+                // changing, it's full rate again; on a computer that keeps up, it never changes.
+                bool ease = settingsMoving && settingsPace.Behind && island.Mode is Mode.Rest or Mode.Hidden && !island.Transitioning;
+                if (ease != islandEased)
+                {
+                    islandEased = ease;
+                    Log.D("perf", ease ? $"island at half its rate while Settings catches up ({settingsPace.Missed} of the last refreshes missed)" : "island back to its full rate");
+                }
+                if (ease && clock.Now - lastIslandFrame < 1.75 * settingsPace.Period) continue;
                 Frame();
+                lastIslandFrame = clock.Now;
                 lastGameFrame = clock.Now;
                 if (amb > 0) nextAmbient = clock.Now + island.AmbientInterval;
                 continue;
@@ -1969,6 +1981,9 @@ public sealed unsafe partial class App
     }
 
     bool AnythingMoving() => island.Step(0) || false;
+    readonly RefreshWatch settingsPace = new();
+    bool islandEased;
+    double lastIslandFrame;
 
     // ---- staying small ------------------------------------------------------
     double lastActive;

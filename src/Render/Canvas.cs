@@ -413,6 +413,17 @@ public sealed class Canvas
     /// <summary>Clip to a geometry and/or fade, until <see cref="Pop"/>.</summary>
     public void Push(ID2D1Geometry clip = null, float opacity = 1, ID2D1Brush opacityBrush = null)
     {
+        if (clip == null && opacityBrush == null && !LayersAsBefore)
+        {
+            // only an opacity: nothing at all when it's full; otherwise recorded, and played back through a layer
+            // only as big as what was drawn. A layer here covered the whole view, and Settings pushed one for every
+            // greyed-out row and every chip's check mark: with software drawing (no GPU), a greyed row cost about
+            // a millisecond a frame, and the Notifications page (seven of them) twice what the rest of it did.
+            var g = new Recorded();
+            if (opacity < 0.999f && recDepth < 4) { StartRecording(g); g.Opacity = opacity; GroupsRecordedForTest++; }
+            else if (opacity < 0.999f) g = null;   // too deep in recordings: a layer, as before
+            if (g != null) { groups.Push(g); pushed.Push((null, false)); return; }
+        }
         var l = RentLayer();
         var p = new LayerParameters1
         {
@@ -424,14 +435,107 @@ public sealed class Canvas
     }
     public void Pop()
     {
+        var (l, pooled) = pushed.Peek();
+        if (l == null)
+        {
+            pushed.Pop();
+            var g = groups.Pop();
+            if (g.List != null) EndGroup(g);
+            return;
+        }
         C.PopLayer();
-        var (l, pooled) = pushed.Pop();
+        pushed.Pop();
         if (pooled) layerPool.Push(l);
+    }
+
+    /// <summary>Plays a recorded opacity group back through a layer bounded to what it drew.</summary>
+    void EndGroup(Recorded g)
+    {
+        StopRecording(g);
+        var old = C.Transform;
+        C.Transform = Matrix3x2.Identity;   // the recording already holds device-space drawing
+        var bounds = C.GetImageLocalBounds(g.List);
+        if (bounds.Right > bounds.Left && bounds.Bottom > bounds.Top)
+        {
+            // out to whole pixels and one more: a bound through a pixel clipped the soft edge of what was drawn
+            float px = C.Dpi.Width / 96f, py = C.Dpi.Height / 96f;
+            bounds = new RawRectF(MathF.Floor(bounds.Left * px - 1) / px, MathF.Floor(bounds.Top * py - 1) / py,
+                MathF.Ceiling(bounds.Right * px + 1) / px, MathF.Ceiling(bounds.Bottom * py + 1) / py);
+            var l = RentLayer();
+            C.PushLayer(new LayerParameters1
+            {
+                ContentBounds = bounds, MaskAntialiasMode = AntialiasMode.PerPrimitive, MaskTransform = Matrix3x2.Identity,
+                Opacity = g.Opacity, LayerOptions = LayerOptions1.None,
+            }, l);
+            C.DrawImage(g.List, InterpolationMode.NearestNeighbor, CompositeMode.SourceOver);
+            C.PopLayer();
+            layerPool.Push(l);
+        }
+        C.Transform = old;
+        g.List.Dispose();
+    }
+
+    /// <summary>Drawing being recorded, to be played back when it's done (a fade's view, an opacity group).</summary>
+    class Recorded
+    {
+        public ID2D1CommandList List;
+        public ID2D1DeviceContext Main, Rec;
+        public Stack<(ID2D1Layer, bool)> SavedPushed;
+        public float Opacity = 1;
+    }
+    readonly Stack<Recorded> groups = new();
+    /// <summary>Layers over the whole view for fades and opacity, as before (what the recorded way is checked against).</summary>
+    internal static bool LayersAsBefore;
+    internal int GroupsRecordedForTest;
+
+    void StartRecording(Recorded r)
+    {
+        if (recGen != Gfx.Generation) { foreach (var r0 in recs) r0.Dispose(); recs.Clear(); recGen = Gfx.Generation; }
+        while (recs.Count <= recDepth)
+        {
+            var nc = Gfx.D2DDevice.CreateDeviceContext(DeviceContextOptions.None);
+            nc.TextAntialiasMode = Vortice.Direct2D1.TextAntialiasMode.Grayscale;
+            recs.Add(nc);
+        }
+        r.Rec = recs[recDepth++];
+        r.List = C.CreateCommandList();
+        r.Main = C;
+        r.SavedPushed = new Stack<(ID2D1Layer, bool)>(pushed.Reverse());
+        pushed.Clear();
+        r.Rec.Target = r.List;
+        r.Rec.Dpi = C.Dpi;
+        r.Rec.UnitMode = C.UnitMode;
+        r.Rec.BeginDraw();
+        r.Rec.Transform = C.Transform;
+        C = r.Rec;
+    }
+
+    void StopRecording(Recorded r)
+    {
+        while (pushed.Count > 0) Pop();   // anything left open inside it
+        C = r.Main;
+        recDepth--;
+        foreach (var p in r.SavedPushed.Reverse()) pushed.Push(p);
+        var res = r.Rec.EndDraw();
+        if (res.Failure) Log.D("canvas", $"recording EndDraw 0x{res.Code:X8}");
+        r.Rec.Target = null;
+        r.List.Close();
     }
     public void ClipRect(Box b) => C.PushAxisAlignedClip(b.Raw, AntialiasMode.PerPrimitive);
     public void Unclip() => C.PopAxisAlignedClip();
 
-    readonly Stack<ID2D1LinearGradientBrush> fades = new();
+    /// <summary>
+    /// An open fade: the brush that fades its edges and, when it's being recorded (see <see cref="FadeClip"/>), the
+    /// recording and what's needed to play it back.
+    /// </summary>
+    sealed class Fade : Recorded
+    {
+        public ID2D1LinearGradientBrush Brush;
+        public Box View; public float Lead, Trail, Edge; public bool Across;
+    }
+    readonly Stack<Fade> fades = new();
+    /// <summary>Fades drawn since this was last read (by recording, by a layer), for tests.</summary>
+    internal int FadesRecordedForTest, FadesLayeredForTest;
 
     /// <summary>
     /// Clips to a scrolling view, fading the edges that have more to scroll
@@ -449,8 +553,70 @@ public sealed class Canvas
         float t = edge / view.H;
         var brush = Linear(new Vector2(view.X, view.Y), new Vector2(view.X, view.Bottom),
             (0, Col.Black.A(1 - top)), (t, Col.Black), (1 - t, Col.Black), (1, Col.Black.A(1 - bottom)));
-        Push(null, 1, brush);
-        fades.Push(brush);   // the layer reads the brush until it's popped
+        BeginFade(new Fade { Brush = brush, View = view, Lead = top, Trail = bottom, Edge = edge });
+    }
+
+    /// <summary>
+    /// Starts a fade. A layer with the fading brush over the whole view drew everything in it twice (into the layer,
+    /// then through the brush): with software drawing (no GPU) about 2 ms a frame for Settings' page, most of what it
+    /// cost. So the view is recorded instead, and <see cref="Unfade"/> plays it back plainly where nothing fades and
+    /// through a layer only over the faded edges. Too deep in recordings already, it's the layer as before.
+    /// </summary>
+    void BeginFade(Fade f)
+    {
+        if (LayersAsBefore || recDepth >= 4)
+        {
+            Push(null, 1, f.Brush);   // the layer reads the brush until it's popped
+            FadesLayeredForTest++;
+            fades.Push(f);
+            return;
+        }
+        StartRecording(f);
+        FadesRecordedForTest++;
+        fades.Push(f);
+    }
+
+    /// <summary>
+    /// Ends a recorded fade: the middle, where nothing fades, played back as it is; each faded edge through the brush.
+    /// The parts meet on whole pixels (aliased clips, inside the view's own soft one), so no row is drawn twice or
+    /// missed where they meet.
+    /// </summary>
+    void EndRecordedFade(Fade f)
+    {
+        StopRecording(f);
+
+        // the edges in device pixels, rounded, so the parts share their borders exactly
+        var m = C.Transform;
+        float sx = C.Dpi.Width / 96f, sy = C.Dpi.Height / 96f;
+        Box v = f.View;
+        float lead = f.Lead > 0.001f ? f.Edge : 0, trail = f.Trail > 0.001f ? f.Edge : 0;
+        float a0 = f.Across ? v.X : v.Y, a1 = f.Across ? v.Right : v.Bottom;
+        // where the faded edges end, snapped to device pixels along the fade, back in this transform's units
+        float scale = f.Across ? m.M11 * sx : m.M22 * sy, offset = f.Across ? m.M31 * sx : m.M32 * sy;
+        float Snap(float u) => scale == 0 ? u : (MathF.Round(u * scale + offset) - offset) / scale;
+        float cut0 = Snap(a0 + lead), cut1 = Snap(a1 - trail);
+        float far = 1e5f;   // the view's own clip, already pushed, bounds every part
+        Box Part(float p0, float p1) => f.Across ? new Box(p0, v.Y - far, p1 - p0, 2 * far) : new Box(v.X - far, p0, 2 * far, p1 - p0);
+        void Play()
+        {
+            var old = C.Transform;
+            C.Transform = Matrix3x2.Identity;   // the recording already holds device-space drawing
+            C.DrawImage(f.List, InterpolationMode.NearestNeighbor, CompositeMode.SourceOver);
+            C.Transform = old;
+        }
+        void Through(Box part, bool faded)
+        {
+            if (part.W <= 0 || part.H <= 0) return;
+            C.PushAxisAlignedClip(part.Raw, AntialiasMode.Aliased);
+            if (faded) Push(null, 1, f.Brush);
+            Play();
+            if (faded) Pop();
+            C.PopAxisAlignedClip();
+        }
+        if (lead > 0) Through(Part(a0 - far, cut0), true);
+        Through(Part(lead > 0 ? cut0 : a0 - far, trail > 0 ? cut1 : a1 + far), false);
+        if (trail > 0) Through(Part(cut1, a1 + far), true);
+        f.List.Dispose();
     }
 
     /// <summary>
@@ -477,12 +643,12 @@ public sealed class Canvas
     public void FadeClipX(Box view, float left, float right, float edge = 16)
     {
         C.PushAxisAlignedClip(view.Raw, AntialiasMode.PerPrimitive);
+        left = Math.Clamp(left, 0, 1); right = Math.Clamp(right, 0, 1);
         if ((left <= 0.001f && right <= 0.001f) || view.W < 3 * edge) { fades.Push(null); return; }
         float t = edge / view.W;
         var brush = Linear(new Vector2(view.X, view.Y), new Vector2(view.Right, view.Y),
             (0, Col.Black.A(1 - left)), (t, Col.Black), (1 - t, Col.Black), (1, Col.Black.A(1 - right)));
-        Push(null, 1, brush);
-        fades.Push(brush);
+        BeginFade(new Fade { Brush = brush, View = view, Lead = left, Trail = right, Edge = edge, Across = true });
     }
 
     readonly Dictionary<string, double> marqueeStart = new();
@@ -666,9 +832,11 @@ public sealed class Canvas
 
     public void Unfade()
     {
-        var brush = fades.Pop();
+        var f = fades.Pop();
         if (fades.Count <= movingDepth) movingText = false;
-        if (brush != null) { Pop(); brush.Dispose(); }
+        if (f?.List != null) EndRecordedFade(f);
+        else if (f != null) Pop();
+        f?.Brush.Dispose();
         C.PopAxisAlignedClip();
     }
 
