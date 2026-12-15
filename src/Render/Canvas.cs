@@ -413,12 +413,13 @@ public sealed class Canvas
     /// <summary>Clip to a geometry and/or fade, until <see cref="Pop"/>.</summary>
     public void Push(ID2D1Geometry clip = null, float opacity = 1, ID2D1Brush opacityBrush = null)
     {
-        if (clip == null && opacityBrush == null && !LayersAsBefore)
+        if (clip == null && opacityBrush == null && (opacity >= 0.999f || RecordParts))
         {
-            // only an opacity: nothing at all when it's full; otherwise recorded, and played back through a layer
-            // only as big as what was drawn. A layer here covered the whole view, and Settings pushed one for every
-            // greyed-out row and every chip's check mark: with software drawing (no GPU), a greyed row cost about
-            // a millisecond a frame, and the Notifications page (seven of them) twice what the rest of it did.
+            // only an opacity: nothing at all when it's full. Drawn in software, it's recorded and played back through
+            // a layer only as big as what was drawn: a layer here covers the whole view, and Settings pushes one for
+            // every greyed-out row and every chip's check mark, about a millisecond each there (the Notifications
+            // page twice what the rest of it cost). A GPU fills such a layer in a fraction of that, and recording
+            // costs it more than it saves, so there it stays a layer.
             var g = new Recorded();
             if (opacity < 0.999f && recDepth < 4) { StartRecording(g); g.Opacity = opacity; GroupsRecordedForTest++; }
             else if (opacity < 0.999f) g = null;   // too deep in recordings: a layer, as before
@@ -486,6 +487,9 @@ public sealed class Canvas
     readonly Stack<Recorded> groups = new();
     /// <summary>Layers over the whole view for fades and opacity, as before (what the recorded way is checked against).</summary>
     internal static bool LayersAsBefore;
+    /// <summary>Fades and opacity recorded and played back by parts: only when drawing in software (see <see cref="Push"/>).</summary>
+    static bool RecordParts => !LayersAsBefore && (Gfx.Software || RecordOnGpuForTest);
+    internal static bool RecordOnGpuForTest;
     internal int GroupsRecordedForTest;
 
     void StartRecording(Recorded r)
@@ -564,7 +568,7 @@ public sealed class Canvas
     /// </summary>
     void BeginFade(Fade f)
     {
-        if (LayersAsBefore || recDepth >= 4)
+        if (!RecordParts || recDepth >= 4)
         {
             Push(null, 1, f.Brush);   // the layer reads the brush until it's popped
             FadesLayeredForTest++;

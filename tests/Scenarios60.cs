@@ -1575,6 +1575,18 @@ public static partial class Scenarios
         off.Canvas.GroupsRecordedForTest = 0;
         off.Draw(c => { c.Push(null, 1); Row(c, 20); c.Pop(); });
         Eq(0, off.Canvas.GroupsRecordedForTest, "full opacity: nothing recorded");
+
+        // on a GPU, a layer fills in a fraction of what recording costs: fades and opacity stay layers there
+        bool was = Isola.Render.Gfx.Software;
+        try
+        {
+            Isola.Render.Gfx.Software = false;
+            off.Canvas.GroupsRecordedForTest = off.Canvas.FadesRecordedForTest = off.Canvas.FadesLayeredForTest = 0;
+            off.Draw(c => { c.FadeClip(new Box(0, 0, 300, 220), 1f, 1f, 28); c.Push(null, 0.38f); Row(c, 40); c.Pop(); c.Unfade(); });
+            Eq(0, off.Canvas.GroupsRecordedForTest + off.Canvas.FadesRecordedForTest, "on a GPU: nothing recorded");
+            Eq(1, off.Canvas.FadesLayeredForTest, "the fade a layer");
+        }
+        finally { Isola.Render.Gfx.Software = was; }
         Isola.Render.Canvas.LayersAsBefore = false;
     }
 

@@ -231,10 +231,10 @@ GitHub release notes.
   plugged in. Each frame had to wait until the one before it was on screen,
   and that wait often ran past the laptop's next refresh, so a scroll ran at
   about 75 frames a second on a 120 Hz screen.
-- Settings and the island draw faster, most of all on computers without a
+- Settings and the island draw much faster on computers without a working
   graphics card. Faded list edges, greyed-out rows and check marks each drew
-  the whole page a second time; now they redraw only what they cover. Some
-  Settings pages take a fifth of the time they did.
+  the whole page a second time; there, they now redraw only what they cover,
+  and some Settings pages take a fifth of the time they did.
 - While Settings scrolls on a computer that can't keep up, a resting island
   animates at half its rate, so the window you're using stays smooth. It's
   back to full rate as soon as you point at it.

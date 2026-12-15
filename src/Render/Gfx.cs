@@ -59,6 +59,8 @@ public static class Gfx
     public static string AdapterName { get; private set; } = "?";
     /// <summary>Software rendering (tests, or a machine with no usable GPU).</summary>
     public static bool Warp { get; private set; }
+    /// <summary>Drawing on the processor (Windows' WARP), asked for or fallen back to: no GPU to do it.</summary>
+    public static bool Software { get; internal set; }
 
     /// <summary>Only the imaging factory (tests decode images without a GPU device).</summary>
     public static void InitImaging() => Wic ??= new IWICImagingFactory();
@@ -115,7 +117,7 @@ public static class Gfx
         if (Warp)
         {
             D3D11.D3D11CreateDevice(IntPtr.Zero, DriverType.Warp, DeviceCreationFlags.BgraSupport, levels, out dev).CheckError();
-            AdapterName = "WARP";
+            AdapterName = "WARP"; Software = true;
         }
         else
         {
@@ -124,9 +126,9 @@ public static class Gfx
             {
                 Log.W("gfx", $"hardware device failed 0x{r.Code:X8}; falling back to WARP");
                 D3D11.D3D11CreateDevice(IntPtr.Zero, DriverType.Warp, DeviceCreationFlags.BgraSupport, levels, out dev).CheckError();
-                AdapterName = "WARP (fallback)";
+                AdapterName = "WARP (fallback)"; Software = true;
             }
-            else AdapterName = adapter?.Description1.Description ?? "default";
+            else { AdapterName = adapter?.Description1.Description ?? "default"; Software = false; }
         }
         adapter?.Dispose();
         Device = dev;
