@@ -110,6 +110,9 @@ public sealed unsafe partial class SettingsWindow
     }
 
     /// <summary>Each time Settings opens: the settings as they are now, and anything that may have changed while it was closed.</summary>
+    /// <summary>When the window was asked for, to log how long it took to show its first frame (0 once logged).</summary>
+    internal long OpenAsked;
+
     void Opened()
     {
         work = getCfg().Clone();
@@ -271,6 +274,11 @@ public sealed unsafe partial class SettingsWindow
         loaderShown = canvas.LoaderDrawn;
         renderSum += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         surface.End();
+        if (OpenAsked != 0)
+        {
+            Log.D("perf", $"settings showed its first frame {System.Diagnostics.Stopwatch.GetElapsedTime(OpenAsked).TotalMilliseconds:0} ms after it was asked for (this frame {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms, page {Sections[section].name})");
+            OpenAsked = 0;
+        }
         double took = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; drawSum += took; drawMax = Math.Max(drawMax, took); lastEnd = System.Diagnostics.Stopwatch.GetTimestamp(); endSum += surface.LastEndDrawMs; presentSum += surface.LastPresentMs;
     }
 

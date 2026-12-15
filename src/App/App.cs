@@ -1533,9 +1533,12 @@ public sealed unsafe partial class App
 
     void OpenSettings(string section)
     {
+        long asked = System.Diagnostics.Stopwatch.GetTimestamp();
         if (settings == null || !settings.Alive)
         {
             settings = new SettingsWindow(this, svc, () => cfg, ApplySettings, PreviewSettings);
+            Log.D("perf", $"settings window made in {System.Diagnostics.Stopwatch.GetElapsedTime(asked).TotalMilliseconds:0} ms");
+            settings.OpenAsked = asked;
         }
         // every sound ready before it's picked, so its preview plays at once
         Task.Run(Sounds.WarmAll);
