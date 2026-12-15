@@ -112,6 +112,7 @@ public static partial class Scenarios
         {
             Style = P("notch", "pill"), IdleFace = P("eyes", "clock", "none"), EyesFollowCursor = B(),
             Glow = B(), GlowIntensity = P(0.0, 0.3, 1.0), GlowColors = P("auto", "aurora", "sunset", "ocean", "mono", "custom"), GlowDrift = B(),
+            GlowDriftSpeed = P(0.25, 1.0, 3.0, 40.0, double.NaN), GlowDriftRange = P(0.5, 1.5, -2.0, double.PositiveInfinity),
             GlowCustom = new() { P("#FF0000", "#000000", "#FFFFFF"), P("#00FF00", "#123456"), P("#0000FF", "bogus") },
             Scale = P(0.8, 1.0, 1.5), ReduceMotion = B(),
             HoverToExpand = B(), HoverDelayMs = P(250, 450, 700), CollapseDelayMs = P(150, 450, 900),

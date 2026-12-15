@@ -31,6 +31,8 @@ public sealed class Config
     public List<string> GlowCustom { get; set; } = new(DefaultGlowCustom);   // "custom": its three colors, left to right
     internal static readonly string[] DefaultGlowCustom = { "#14D4C4", "#2F6BFF", "#8B5CF6" };
     public bool GlowDrift { get; set; } = true;            // the colors drift slowly left and right
+    public double GlowDriftSpeed { get; set; } = 1.0;      // how fast they drift: 0.25 to 3 times the usual pace
+    public double GlowDriftRange { get; set; } = 1.0;      // how far they wander: 0.5 to 1.5 times the usual distance
     public double Scale { get; set; } = 1.0;               // whole island, on top of Windows' display scaling
     public bool ReduceMotion { get; set; } = false;        // springs become short cross-fades
     public bool HelloOnLaunch { get; set; } = true;
@@ -293,6 +295,8 @@ public sealed class Config
         StripItems = Isola.Island.PerfStrip.Items.Where((StripItems ?? new()).Contains).ToList();
         SoundsWhilePlaying = SoundsWhilePlaying is "quiet" or "mute" ? SoundsWhilePlaying : "full";
         GlowIntensity = Math.Clamp(double.IsFinite(GlowIntensity) ? GlowIntensity : 0.75, 0, 1);
+        GlowDriftSpeed = Math.Clamp(double.IsFinite(GlowDriftSpeed) ? GlowDriftSpeed : 1, 0.25, 3);
+        GlowDriftRange = Math.Clamp(double.IsFinite(GlowDriftRange) ? GlowDriftRange : 1, 0.5, 1.5);
         // always three colors, written the one way; one that can't be read (a hand-edited file) is the default's
         var custom = GlowCustom ?? new();
         GlowCustom = Enumerable.Range(0, 3).Select(i => i < custom.Count && Isola.Render.ColorText.TryParse(custom[i], out var c) ? Isola.Render.ColorText.Hex(c) : DefaultGlowCustom[i]).ToList();

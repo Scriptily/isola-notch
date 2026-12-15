@@ -15,6 +15,8 @@
     "#8B5CF6"
   ],
   "GlowDrift": true,
+  "GlowDriftSpeed": 1,
+  "GlowDriftRange": 1,
   "Scale": 1,
   "ReduceMotion": false,
   "HelloOnLaunch": true,

@@ -1094,7 +1094,7 @@ public sealed unsafe partial class SettingsWindow
             if (step > 0) nv = Math.Round(nv / step) * step;
             set(nv);
             if (fin) { Changed(); if (id == "sndvol") app.PreviewSound(Sounds.Notification, work.NotificationTone); }
-            else { work.Normalize(); dirty = true; if (id is "scale" or "glow") Preview(); }
+            else { work.Normalize(); dirty = true; if (id is "scale" or "glow" or "driftspeed" or "driftrange") Preview(); }
         }, Col.Hex(0x0a84ff), 4, true);
         canvas.Text(fmt(value), new Box(b.Right - 20 - 54, b.Y, 54, b.H), 12.5f, Col.White.A(0.8f), FontWeight.SemiBold, HAlign.Right);
     }
@@ -1331,13 +1331,21 @@ public sealed unsafe partial class SettingsWindow
         using (When("glow1", colored))
             Slider(L, "glow", "Colorful rim", colored ? "A soft gradient along the island's edge" : "The Ink theme has no color", work.Glow ? work.GlowIntensity : 0, 0, 1, v => v <= 0.001 ? "Off" : $"{v * 100:0}%",
                 v => { work.Glow = v > 0.001; if (work.Glow) work.GlowIntensity = v; }, 0.05);
-        using (When("glow2", work.Glow && colored))
+        // the colors and their drift also tint Tinted's whole island, rim or no rim: those rows stay live for it
+        bool colorsUsed = colored && (work.Glow || work.Theme == "tinted");
+        using (When("glow2", colorsUsed))
             Seg(L, "glowc", "Glow colors", "Auto follows the album art of what's playing", new[] { "Auto", "Aurora", "Sunset", "Ocean", "Mono", "Custom" }, new[] { "auto", "aurora", "sunset", "ocean", "mono", "custom" }, work.GlowColors, v => work.GlowColors = v);
         // the three colors of Custom, each a circle that opens a color wheel; set while another choice is on, they wait
-        using (When("glow4", work.Glow && colored && work.GlowColors == "custom"))
+        using (When("glow4", colorsUsed && work.GlowColors == "custom"))
             GlowSwatches(L);
-        using (When("glow3", work.Glow && colored))
-            Toggle(L, "glowdrift", "Glow drift", "Colors wander slowly along the edge; off, they hold still", work.GlowDrift, v => work.GlowDrift = v);
+        // Reduce motion holds them still whatever this says: greyed out then, saying so
+        using (When("glow3", colorsUsed && !work.ReduceMotion))
+            Toggle(L, "glowdrift", "Glow drift", work.ReduceMotion ? "Reduce motion keeps the colors still" : "Colors wander slowly along the edge; off, they hold still", work.GlowDrift, v => work.GlowDrift = v);
+        using (When("glow5", colorsUsed && !work.ReduceMotion && work.GlowDrift))
+        {
+            Slider(L, "driftspeed", "Drift speed", "How fast the colors wander", work.GlowDriftSpeed, 0.25, 3, v => $"{v:0.##}×", v => work.GlowDriftSpeed = v, 0.25);
+            Slider(L, "driftrange", "Drift distance", "How far along the edge they go", work.GlowDriftRange, 0.5, 1.5, v => $"{v * 100:0}%", v => work.GlowDriftRange = v, 0.1);
+        }
         L.Header("Motion");
         Toggle(L, "rm", "Reduce motion", "Springs settle without bouncing", work.ReduceMotion, v => work.ReduceMotion = v);
         Toggle(L, "hello", "Say hello at startup", null, work.HelloOnLaunch, v => work.HelloOnLaunch = v);

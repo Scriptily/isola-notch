@@ -1256,6 +1256,106 @@ public static partial class Scenarios
             True(ms < 6, $"remaking it is cheap ({ms:0.00} ms)");
         }
     }
+    [Scenario("Drift speed and Drift distance: the drift runs at the chosen pace, the colors go as far as chosen and stay apart, and a faster drift asks for a few more frames (up to 30 a second), never more; Reduce motion and Glow drift off still hold it still at any speed; a hand-edited value is brought into range")]
+    public static void DriftSpeedAndDistance()
+    {
+        // the pace: the drift clock runs that many times faster, and the picture moves more for it
+        foreach (var speed in new[] { 0.25, 1.0, 3.0 })
+        {
+            var (isl, _, clock) = NewIsland(new Config { Theme = "aurora", IdleFace = "none", GlowColors = "aurora", GlowDriftSpeed = speed });
+            using var off = new Offscreen(1000, 200);
+            double from = isl.DriftClockForTest;
+            for (int k = 0; k < 120; k++) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); }
+            Near(4 * speed, isl.DriftClockForTest - from, 0.05 * speed, $"at {speed}×, 4 s of drift is {4 * speed:0.#} s of the usual");
+            double every = isl.AmbientInterval;
+            double want = 1 / (15 * Math.Clamp(speed, 1, 2));
+            Near(want, every, 0.001, $"at {speed}×, a frame every {want * 1000:0} ms");
+            True(every >= 1 / 30.0 - 1e-6, "never more than 30 frames a second");
+        }
+        foreach (var (reduce, drift) in new[] { (true, true), (false, false) })
+        {
+            var (isl, _, clock) = NewIsland(new Config { Theme = "tinted", GlowColors = "aurora", GlowDriftSpeed = 3, ReduceMotion = reduce, GlowDrift = drift });
+            using var off = new Offscreen(1000, 200);
+            double from = isl.DriftClockForTest;
+            for (double k = 0; k < 2; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); }
+            Eq(from, isl.DriftClockForTest, reduce ? "Reduce motion at 3×: still" : "drift off at 3×: still");
+            True(isl.AmbientInterval == 0 || isl.AmbientInterval >= 0.5, "and no frames asked for to drift");
+        }
+
+        // the distance: each color's swing scales with it, and the edge's colors stay apart and inside at any of them
+        foreach (var range in new[] { 0.5f, 1f, 1.5f })
+        {
+            float[] lo = { 9, 9, 9 }, hi = { -9, -9, -9 };
+            float[] prev = null;
+            for (double now = 0; now < 600; now += 0.05)
+            {
+                var xs = Isola.Island.Island.BlobX(now, range);
+                for (int i = 0; i < 3; i++) { lo[i] = Math.Min(lo[i], xs[i]); hi[i] = Math.Max(hi[i], xs[i]); }
+                var st = Isola.Island.Island.EdgeStops(xs);
+                float gap = Isola.Island.Island.EdgeGap - 0.001f;
+                True(st[1] - st[0] >= gap && st[2] - st[1] >= gap, $"at {range}×, {now:0.0} s: the edge's colors stay apart");
+                True(st[0] > 0 && st[2] < 1, $"at {range}×: inside the line");
+                if (prev != null) for (int k = 0; k < 3; k++) True(Math.Abs(st[k] - prev[k]) < 0.02f * Math.Max(1, range), $"at {range}×: stop {k} jumped at {now:0.0} s");
+                prev = st;
+            }
+            Near(2 * 0.24 * range, hi[1] - lo[1], 0.01, $"at {range}×: the middle color swings {(hi[1] - lo[1]) * 100:0}% of the width");
+        }
+
+        // and the island draws with it: the same moment at two distances is a different picture (the pools, the edge,
+        // Tinted's wash)
+        foreach (var theme in new[] { "aurora", "tinted" })
+        {
+            byte[] At(double range)
+            {
+                var (isl, _, clock) = NewIsland(new Config { Theme = theme, IdleFace = "none", GlowColors = "aurora", GlowDriftRange = range });
+                using var off = new Offscreen(1000, 200);
+                for (int k = 0; k < 90; k++) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); }
+                return off.Pixels(200);
+            }
+            var near = At(0.5); var far = At(1.5);
+            int differ = 0;
+            for (int k = 0; k < near.Length; k++) if (Math.Abs(near[k] - far[k]) > 3) differ++;
+            True(differ > 200, $"{theme}: the distance changes where its colors are ({differ} values differ)");
+        }
+
+        // hand-edited
+        var odd = new Config { GlowDriftSpeed = 50, GlowDriftRange = double.NaN }; odd.Normalize();
+        Eq((3.0, 1.0), (odd.GlowDriftSpeed, odd.GlowDriftRange), "out of range: brought back in");
+    }
+
+    [Scenario("the glow rows in Settings are live where they change something and greyed out (taking no click) where they can't: no colors (Ink, or the rim off outside Tinted), Glow drift's speed and distance with drift off, all of drift with Reduce motion; Tinted's wash uses the colors and their drift with the rim off, so they stay live there")]
+    public static void GlowRowsWhereTheyApply()
+    {
+        using var rig = new SettingsRig(new Hub(), new Config { Style = "notch" });
+        rig.W.GoTo("Appearance"); rig.Frames(10);
+        var ux = rig.W.UxForTest; var w = rig.W.WorkForTest;
+        bool Live(string id) => ux.Find(id) is { } z && (z.Click != null || z.Drag != null);
+        void Check(string what, bool colors, bool drift, bool pace)
+        {
+            rig.Frames(5);
+            Eq(colors, Live("seg:glowc0"), $"{what}: Glow colors {(colors ? "live" : "greyed out")}");
+            Eq(drift, Live("t:glowdrift"), $"{what}: Glow drift {(drift ? "live" : "greyed out")}");
+            Eq(pace, Live("s:driftspeed"), $"{what}: Drift speed {(pace ? "live" : "greyed out")}");
+            Eq(pace, Live("s:driftrange"), $"{what}: Drift distance {(pace ? "live" : "greyed out")}");
+        }
+        Check("by default", true, true, true);
+        rig.ScrollShot(ux.Find("t:glowdrift").Box.Y - 300, "settings-glow");
+        w.GlowDrift = false; Check("drift off", true, true, false);
+        w.GlowDrift = true; w.ReduceMotion = true; Check("Reduce motion", true, false, false);
+        w.ReduceMotion = false; w.Glow = false; Check("rim off, Aurora", false, false, false);
+        w.Theme = "tinted"; Check("rim off, Tinted", true, true, true);
+        w.Theme = "ink"; w.Glow = true; Check("Ink", false, false, false);
+        w.Theme = "aurora"; Check("back to Aurora", true, true, true);
+
+        // dragging the speed: the island shows it as it goes, and lets go to keep it
+        int previews = rig.Previews;
+        var s = ux.Find("s:driftspeed");
+        s.Drag(s.Box.X + s.Box.W * 0.9f, s.Box.CY, false); rig.Frames(2);
+        True(rig.Previews > previews, "the island previews the speed while it's dragged");
+        s.Drag(s.Box.X + s.Box.W * 0.9f, s.Box.CY, true); rig.Frames(2);
+        True(rig.Cfg.GlowDriftSpeed > 2.4, $"let go near the right: kept ({rig.Cfg.GlowDriftSpeed}×)");
+    }
+
     [Scenario("over a game, every theme's colors hold still (the strip alone and with the song's pill stacked under it, smooth transitions on or off): no frames asked for to drift them, which a G-Sync screen would flicker at, Tinted's wash not remade; the stacked pill wears the theme's body like the strip it hangs from; after the game the drift carries on from where it stopped")]
     public static void ThemesHoldStillOverGames()
     {

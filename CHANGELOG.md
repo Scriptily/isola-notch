@@ -159,6 +159,11 @@ GitHub release notes.
   report closed by mistake and reopened soon after doesn't reach you.
 - Sending feedback ends with a thank-you and a small burst of confetti from
   the Send button.
+- Drift speed and Drift distance in Settings -> Appearance -> Glow set how
+  fast the glow's colors wander and how far they go. Rows that can't change
+  anything right now are greyed out: drift with Reduce motion on, the colors
+  under the Ink theme. Glow colors and Glow drift stay available for Tinted
+  with the rim off, since its wash still uses them.
 
 ### Changed
 

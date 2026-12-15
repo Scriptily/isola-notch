@@ -1987,7 +1987,7 @@ public sealed partial class Island : ITouchTarget
             Ux.SnapAll();
             incomingAt = 0;
         }
-        if (Cfg.GlowDrift && !Cfg.ReduceMotion && !StripInGame && !GameOnScreen) driftT += dt;
+        if (Cfg.GlowDrift && !Cfg.ReduceMotion && !StripInGame && !GameOnScreen) driftT += dt * Cfg.GlowDriftSpeed;
         bool m = false;
         stepWhy = null;
         void S(Spring sp, string name) { if (sp.Step(dt)) { m = true; stepWhy ??= name; } }
@@ -2042,8 +2042,10 @@ public sealed partial class Island : ITouchTarget
             double a = page.AmbientInterval(this);
             // the drifting glow is slow: 15 frames a second is plenty for it. Not over a game, where it holds still: these
             // frames aren't held to the game's two a second, and each one drawn over a G-Sync game can make it flicker
+            // (faster than usual, a few more, up to 30, so it doesn't step)
             bool drifts = Cfg.GlowDrift && !Cfg.ReduceMotion && !StripInGame && !GameOnScreen;
-            if (drifts && ((Cfg.Glow && glowAmt.Value > 0.01) || Cfg.Theme == "tinted")) a = a > 0 ? Math.Min(a, 1 / 15.0) : 1 / 15.0;
+            double every = 1 / (15 * Math.Clamp(Cfg.GlowDriftSpeed, 1, 2));
+            if (drifts && ((Cfg.Glow && glowAmt.Value > 0.01) || Cfg.Theme == "tinted")) a = a > 0 ? Math.Min(a, every) : every;
             // a spinner or skeleton on screen turns at 30 frames a second
             if (loaderShown) a = a > 0 ? Math.Min(a, 1 / 30.0) : 1 / 30.0;
             // a long title: every frame while it glides (smooth at the display's rate), a few a second while it rests
@@ -2320,9 +2322,10 @@ public sealed partial class Island : ITouchTarget
     /// draws only when something changes); it carries on from there afterwards rather than jumping.
     /// </summary>
     double DriftNow => driftT;
+    internal double DriftClockForTest => driftT;
     double driftT;
 
-    float[] BlobX() => BlobX(DriftNow);
+    float[] BlobX() => BlobX(DriftNow, (float)Cfg.GlowDriftRange);
 
     /// <summary>How close the edge's colors may come (a fraction of the width).</summary>
     internal const float EdgeGap = 0.16f;
@@ -2333,13 +2336,14 @@ public sealed partial class Island : ITouchTarget
     /// they move together. Each wanders a fifth to a quarter of the width, one swing every 11 to 18 seconds: slower,
     /// it was too slow to see.
     /// </summary>
-    internal static float[] BlobX(double now)
+    /// <param name="range">How far they wander, against the usual (Settings' Drift distance).</param>
+    internal static float[] BlobX(double now, float range = 1)
     {
         return new[]
         {
-            0.20f + 0.20f * (float)Math.Sin(now * 0.58 + 0.4),
-            0.50f + 0.24f * (float)Math.Sin(now * 0.34 + 2.1),
-            0.80f + 0.20f * (float)Math.Sin(now * 0.46 + 4.0),
+            0.20f + 0.20f * range * (float)Math.Sin(now * 0.58 + 0.4),
+            0.50f + 0.24f * range * (float)Math.Sin(now * 0.34 + 2.1),
+            0.80f + 0.20f * range * (float)Math.Sin(now * 0.46 + 4.0),
         };
     }
 
@@ -2414,6 +2418,7 @@ public sealed partial class Island : ITouchTarget
     /// <summary>The body: black, or Graphite's lifted grey, or Tinted's deep wash of the glow's colors.</summary>
     /// <summary>How many times a second the Tinted wash follows the drifting glow.</summary>
     internal static double WashHz = 10;
+    long washSlot = long.MinValue; double washDrift;
 
     /// <param name="span">Where a wash across it runs from and to, when not its own width: the pill under the strip
     /// takes the strip's, so their colors line up.</param>
@@ -2437,7 +2442,10 @@ public sealed partial class Island : ITouchTarget
                     // dithered: so dark a wash across the whole island banded in steps. Its colors sit where the
                     // glow's pools are and drift with them; the dithered picture is remade for each new place, so it
                     // follows them a few times a second (WashHz) rather than at every frame
-                    var st = EdgeStops(BlobX(Math.Floor(DriftNow * WashHz) / WashHz));
+                    // (on the wall clock: by the drift clock, a faster drift would remake it that many times more often)
+                    long slot = (long)Math.Floor(Clock.Now * WashHz);
+                    if (slot != washSlot) { washSlot = slot; washDrift = DriftNow; }
+                    var st = EdgeStops(BlobX(washDrift, (float)Cfg.GlowDriftRange));
                     Color4 c0 = Col.Mix(Col.Black, glow[0], 0.25f), c1 = Col.Mix(Col.Black, glow[1], 0.17f), c2 = Col.Mix(Col.Black, glow[2], 0.25f);
                     c.Push(shape, 1);
                     // run across the span (the shape clips it); past the span's ends it holds the end colors
