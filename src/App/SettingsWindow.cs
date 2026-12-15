@@ -231,6 +231,14 @@ public sealed unsafe partial class SettingsWindow
     public bool PresentWaits => surface.PresentWaits;
     /// <summary>The main loop's wait took this window's vsync signal: the next Tick draws without waiting for it again.</summary>
     public void VsyncTaken() => vsyncTaken = true;
+    /// <summary>Hands over a frame Tick kept back (see Surface.FinishPresent).</summary>
+    public void FinishPresent()
+    {
+        if (!surface.PresentPending) return;
+        surface.FinishPresent();
+        presentSum += surface.LastPresentMs; drawSum += surface.LastPresentMs;
+        lastEnd = System.Diagnostics.Stopwatch.GetTimestamp();
+    }
     /// <summary>Waits for the refresh of the screen this window is on (see Surface.WaitForScreenRefresh).</summary>
     public bool WaitForScreenRefresh() => surface.WaitForScreenRefresh();
     int burstN, burstLong; double burstSum, burstMax, drawSum, drawMax, renderSum, endSum, presentSum, gapSum, gapMax; long lastEnd;
@@ -241,7 +249,8 @@ public sealed unsafe partial class SettingsWindow
     /// by the real time since the last drawn frame. Stepping on every loop pass
     /// while only sometimes drawing made scrolling jump and stutter.
     /// </summary>
-    public void Tick()
+    /// <param name="deferPresent">if Windows isn't ready to take the frame, keep it for <see cref="FinishPresent"/> (the island draws meanwhile)</param>
+    public void Tick(bool deferPresent = false)
     {
         if (!Alive || !Win32.IsWindowVisible(hwnd)) return;
         double now = Ui.Clock.Now;
@@ -251,8 +260,8 @@ public sealed unsafe partial class SettingsWindow
         if (!dirty && !ux.Step(0) && !blink && !loader && !tipDue)
         {
             lastStep = now;
-            if (burstN >= 20 && now - lastFrame > 0.3) Log.D("perf", $"settings drew {burstN} frames {burstSum / burstN * 1000:0.0} ms apart on average (longest {burstMax * 1000:0.0} ms, {burstLong} over 12.5 ms), each in {drawSum / burstN:0.0} ms (longest {drawMax:0.0} ms; building it {renderSum / burstN:0.0} ms, EndDraw {endSum / burstN:0.0} ms, Present {presentSum / burstN:0.0} ms; compositor at {Win32.CompositorHz():0} Hz; between frames {gapSum / burstN:0.0} ms, longest {gapMax:0.0})");
-            if (now - lastFrame > 0.3) { burstN = burstLong = 0; burstSum = burstMax = drawSum = drawMax = renderSum = endSum = presentSum = gapSum = gapMax = 0; }
+            if (burstN >= 20 && now - lastFrame > 0.3) Log.D("perf", $"settings drew {burstN} frames {burstSum / burstN * 1000:0.0} ms apart on average (longest {burstMax * 1000:0.0} ms, {burstLong} over 12.5 ms), each in {drawSum / burstN:0.0} ms (longest {drawMax:0.0} ms; building it {renderSum / burstN:0.0} ms, EndDraw {endSum / burstN:0.0} ms, Present {presentSum / burstN:0.0} ms, {surface.Deferred} handed over after the island's frame; compositor at {Win32.CompositorHz():0} Hz; between frames {gapSum / burstN:0.0} ms, longest {gapMax:0.0})");
+            if (now - lastFrame > 0.3) { surface.Deferred = 0; burstN = burstLong = 0; burstSum = burstMax = drawSum = drawMax = renderSum = endSum = presentSum = gapSum = gapMax = 0; }
             return;
         }
         if (surface.FrameWaitHandle != 0 && !vsyncTaken && !surface.PresentWaits && Win32.WaitForSingleObject(surface.FrameWaitHandle, 0) != 0) return;   // not this vsync yet
@@ -270,7 +279,7 @@ public sealed unsafe partial class SettingsWindow
         try { Render(); } catch (Exception ex) { Log.E("settings", "render failed", ex); }
         loaderShown = canvas.LoaderDrawn;
         renderSum += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        surface.End();
+        surface.End(defer: deferPresent);
         double took = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; drawSum += took; drawMax = Math.Max(drawMax, took); lastEnd = System.Diagnostics.Stopwatch.GetTimestamp(); endSum += surface.LastEndDrawMs; presentSum += surface.LastPresentMs;
     }
 

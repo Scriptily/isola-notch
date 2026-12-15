@@ -227,10 +227,10 @@ GitHub release notes.
   muted microphone) stay red. Under the other themes, the island's accents
   follow Glow colors: the song's colors under Auto, or the palette you
   picked, so they match the glow.
-- Scrolling in Settings is smoother on a laptop with a faster second screen
-  plugged in. Each frame had to wait until the one before it was on screen,
-  and that wait often ran past the laptop's next refresh, so a scroll ran at
-  about 75 frames a second on a 120 Hz screen.
+- Scrolling in Settings is smoother while the island is animating (a song's
+  visualizer, for one). Settings spent several milliseconds per frame waiting
+  for Windows to take it, and the island drew only after that wait, so a
+  scroll often missed a refresh. The island draws during the wait now.
 - The About page scrolls smoothly. It read Isola's memory use on every
   frame, and each read took about 7 ms; now it's read once a second.
 - Closing an hour or day in the Weather tab fades it out, quicker than it
