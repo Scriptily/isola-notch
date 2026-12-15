@@ -695,7 +695,8 @@ public static partial class Scenarios
             Run(1);
             int built = off.Canvas.DitherBuildsForTest;
             isl.Expand(isl.P.Dashboard.TabIndex("media")); Run(1.5);
-            Eq(built, off.Canvas.DitherBuildsForTest, "made once for its colors: the island growing doesn't remake it every frame");
+            // remade only as the glow drifts (a few times a second), never for the island's size: 90 frames, a dozen at most
+            True(off.Canvas.DitherBuildsForTest - built <= 1.5 * Isola.Island.Island.WashHz + 2, $"the island growing doesn't remake it every frame ({off.Canvas.DitherBuildsForTest - built} in 90 frames)");
             if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir) off.SavePng(Path.Combine(dir, $"tinted-{scale * 100:0}.png"));
             var b = isl.Shape;
             // an empty stretch near the bottom (under "Nothing playing"), 48 rows, between the rounded corners
@@ -706,11 +707,16 @@ public static partial class Scenarios
             {
                 for (int x = x0; x < x1; x++) { int o = ((y0 + r) * w + x) * 4; avg[x - x0] += (px[o] + px[o + 1] + px[o + 2]) / 3.0 / rows; }
             }
-            // a step: the average jumping by most of a shade within a few pixels. Dithered, it creeps up by the
-            // gradient's slope (a few hundredths a pixel) plus a little leftover noise
+            // a step: the average jumping by most of a shade within a few pixels, more than the gradient's own slope
+            // around it accounts for (the colors sit at the drifting pools, so the slope varies). Dithered, it follows
+            // the slope, give or take a little leftover noise
             double worst = 0;
-            for (int x = 0; x + 4 < avg.Length; x++) worst = Math.Max(worst, Math.Abs(avg[x + 4] - avg[x]));
-            True(worst < 0.4, $"at {scale * 100:0}%: the column average moves at most {worst:0.00} of a shade over 4 px");
+            for (int x = 12; x + 16 < avg.Length; x++)
+            {
+                double slope = (avg[x + 16] - avg[x - 12]) / 28 * 4;
+                worst = Math.Max(worst, Math.Abs(avg[x + 4] - avg[x] - slope));
+            }
+            True(worst < 0.4, $"at {scale * 100:0}%: over 4 px the column average strays at most {worst:0.00} of a shade from its slope");
             double span = Math.Abs(avg[^1] - avg[0]);
             True(span > 2, $"and it is a gradient ({span:0.0} shades end to end)");
         }
@@ -1190,5 +1196,99 @@ public static partial class Scenarios
         True(on.darkest < 0.05f, $"on it, the Wi-Fi tile's words are dark (darkest {on.darkest:0.00})");
         var offTile = Range("ctl:focus");
         True(offTile.lightest > 0.8f && offTile.darkest < 0.05f, $"a tile that's off, dark, keeps white words (lightest {offTile.lightest:0.00})");
+    }
+    [Scenario("every theme's colors drift: Aurora's and Sea glass's pools, Halo's rim, the line along Tinted's and Graphite's lower edge, and Tinted's wash across the whole island (its dithered picture remade a few times a second, not every frame, and cheaply); with Glow drift off or Reduce motion on, all of them hold still; Ink has no color to move")]
+    public static void GlowsDriftEveryTheme()
+    {
+        foreach (var theme in new[] { "aurora", "glass", "halo", "tinted", "graphite", "ink" })
+            foreach (var (mode, drift, reduce) in new[] { ("drifting", true, false), ("drift off", false, false), ("reduce motion", true, true) })
+            {
+                var (isl, _, clock) = NewIsland(new Config { Theme = theme, IdleFace = "none", GlowColors = "aurora", GlowDrift = drift, ReduceMotion = reduce });
+                using var off = new Offscreen(1000, 200);
+                void Run(double s) { for (double k = 0; k < s; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); } }
+                Run(3);
+                var a = off.Pixels(200);
+                int built = off.Canvas.DitherBuildsForTest;
+                Run(6);
+                var b = off.Pixels(200);
+                int moved = 0;
+                for (int k = 0; k < a.Length; k++) if (Math.Abs(a[k] - b[k]) > 3) moved++;
+                bool still = !drift || reduce || theme == "ink";
+                if (still) Eq(0, moved, $"{theme}, {mode}: it holds still");
+                else True(moved > 200, $"{theme}, {mode}: its colors move ({moved} values changed in 6 s)");
+                if (theme == "tinted")
+                {
+                    int remade = off.Canvas.DitherBuildsForTest - built;
+                    if (still) Eq(0, remade, $"tinted, {mode}: the wash isn't remade");
+                    else True(remade >= 6 * Isola.Island.Island.WashHz - 4 && remade <= 6 * Isola.Island.Island.WashHz + 2, $"tinted, drifting: the wash remade about {Isola.Island.Island.WashHz} times a second, not at every frame ({remade} in 6 s at 30 frames a second)");
+                }
+            }
+
+        // what remaking the wash costs
+        using (var off = new Offscreen(400, 60))
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int n = 40;
+            off.Draw(c => { for (int k = 0; k < n; k++) c.DitheredLinearX(new Isola.Render.Box(0, 0, 400, 60), (0, Col.Hex(0x101820)), (0.2f + k * 0.001f, Col.Hex(0x101820)), (0.5f, Col.Hex(0x0c1a10)), (0.8f, Col.Hex(0x1a1020)), (1, Col.Hex(0x1a1020))); });
+            double ms = sw.Elapsed.TotalMilliseconds / n;
+            Console.WriteLine($"    the Tinted wash: {ms:0.00} ms to remake, {ms * Isola.Island.Island.WashHz:0.0} ms a second at {Isola.Island.Island.WashHz} a second");
+            True(ms < 6, $"remaking it is cheap ({ms:0.00} ms)");
+        }
+    }
+    [Scenario("over a game, every theme's colors hold still (the strip alone and with the song's pill stacked under it, smooth transitions on or off): no frames asked for to drift them, which a G-Sync screen would flicker at, Tinted's wash not remade; the stacked pill wears the theme's body like the strip it hangs from; after the game the drift carries on from where it stopped")]
+    public static void ThemesHoldStillOverGames()
+    {
+        foreach (var theme in new[] { "aurora", "glass", "halo", "tinted", "graphite", "ink" })
+            foreach (var stacked in new[] { false, true })
+                foreach (var smooth in new[] { true, false })
+                {
+                    string name = $"{theme}, {(stacked ? "song stacked under the strip" : "the strip alone")}, transitions {(smooth ? "on" : "off")}";
+                    var (isl, _, clock) = NewIsland(new Config { Theme = theme, IdleFace = "none", GlowColors = "aurora", AnimateOverGames = smooth });
+                    isl.Svc.Perf = new PerfService(new FakePerf());
+                    if (stacked) isl.Svc.Media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Playing = false, Duration = 200 } };
+                    using var off = new Offscreen(1000, 200);
+                    void Run(double s) { for (double k = 0; k < s; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); } }
+                    Run(2);
+                    isl.SetStrip(true, true, "Some Game");
+                    Run(3);
+                    True(isl.StripInGame, $"{name}: the strip, over the game");
+                    if (stacked) Eq("media", isl.UnderKind, $"{name}: the song under it");
+                    double amb = isl.AmbientInterval;
+                    True(amb == 0 || amb >= 0.5, $"{name}: nothing asks for frames faster than twice a second (every {amb:0.000} s)");
+                    False(isl.NeedsContinuousFrames, $"{name}: nor every frame");
+                    int built = off.Canvas.DitherBuildsForTest;
+                    var a = off.Pixels(200);
+                    Run(6);
+                    var b = off.Pixels(200);
+                    int moved = 0;
+                    for (int k = 0; k < a.Length; k++) if (Math.Abs(a[k] - b[k]) > 3) moved++;
+                    Eq(0, moved, $"{name}: its colors hold still");
+                    Eq(built, off.Canvas.DitherBuildsForTest, $"{name}: no wash remade");
+                    if (stacked && !smooth && Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir) off.SavePng(Path.Combine(dir, $"game-stacked-{theme}.png"));
+
+                    if (stacked && theme is "graphite" && !smooth)
+                    {
+                        // the song's pill: Graphite's grey, as the strip above it, not plain black
+                        // (the color most of it is: its content and the song's fill draw over parts of it)
+                        var under = isl.UnderBoxForTest;
+                        var counts = new Dictionary<int, int>();
+                        for (int y = (int)under.Y + 2; y < (int)under.Bottom - 2; y++)
+                            for (int x = (int)under.X + 12; x < (int)under.Right - 12; x++)
+                            {
+                                int o = (y * 1000 + x) * 4, key = b[o + 2] << 16 | b[o + 1] << 8 | b[o];
+                                counts[key] = counts.GetValueOrDefault(key) + 1;
+                            }
+                        int body = counts.MaxBy(kv => kv.Value).Key;
+                        int sum = (body >> 16) + (body >> 8 & 255) + (body & 255);
+                        True(sum > 3 * 8, $"{name}: the stacked pill is Graphite's grey, not black (mostly #{body:x6})");
+                    }
+                    if (theme == "aurora" && !stacked && smooth)
+                    {
+                        isl.SetStrip(false, false, ""); Run(2);
+                        var c1 = off.Pixels(200); Run(4); var c2 = off.Pixels(200);
+                        int after = 0; for (int k = 0; k < c1.Length; k++) if (Math.Abs(c1[k] - c2[k]) > 3) after++;
+                        True(after > 200, $"after the game: the colors drift again ({after})");
+                    }
+                }
     }
 }

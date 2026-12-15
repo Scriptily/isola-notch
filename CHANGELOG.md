@@ -162,6 +162,10 @@ GitHub release notes.
 
 ### Changed
 
+- Tinted's wash drifts with the glow: its colors sit where the glow's colors
+  are and wander with them, still dithered so it doesn't band. Like every
+  theme's colors, it holds still with Glow drift off or Reduce motion on.
+
 - A day or hour opened in the Weather tab fills the island: the temperature
   (with the low, for a day) and how it compares with now or today, a curve of
   the hours or days around it to click through, arrows to step, and tiles
@@ -209,6 +213,14 @@ GitHub release notes.
   instead and doesn't ask again.
 
 ### Fixed
+
+- Over a game the glow's colors hold still, and pick up where they left off
+  afterwards. They kept drifting, and the frames that took weren't held to
+  the two a second Isola draws over a game, so a G-Sync or FreeSync screen
+  could flicker.
+- The song or timer stacked under the game strip wears the theme's body
+  (Graphite's grey, Tinted's wash lined up with the strip's) instead of
+  plain black.
 
 - A theme peeking in at the side of Settings' theme row can be clicked: it
   slides to the middle and is used. Before, only the ones mostly in view took

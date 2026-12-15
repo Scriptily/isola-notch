@@ -628,6 +628,7 @@ public sealed partial class Island : ITouchTarget
         }
     }
     string underShown; Box underBox;
+    internal Box UnderBoxForTest => underBox;
 
     /// <summary>
     /// The pill under the strip: the song (or the timer, a download) at its usual size, a little below the strip,
@@ -658,12 +659,13 @@ public sealed partial class Island : ITouchTarget
 
     ID2D1PathGeometry UnderNotch() => NotchGeometry(new Box(underNow.X, underNow.Y, underNow.W, Math.Max(1, underNow.H * underK)), underR, fromScreenEdge: false);
 
-    void DrawUnderBody(Canvas c, float vis)
+    void DrawUnderBody(Canvas c, Box strip, float vis)
     {
         if (underK < 0.01f || !underNotch) return;
         using var geo = UnderNotch();
         c.Push(null, vis);
-        c.C.FillGeometry(geo, c.Brush(Col.Black));
+        // in the theme's own body, so it reads as part of the strip it hangs from (Graphite's grey, Tinted's wash)
+        FillBody(c, geo, underNow, strip);
         c.Pop();
     }
 
@@ -684,11 +686,11 @@ public sealed partial class Island : ITouchTarget
         }
         else
         {
+            using var pill = PillGeometry(b, r);
             c.Push(null, k * vis);
-            c.Fill(b, Col.Black, r);
+            FillBody(c, pill, b, box);
             c.Stroke(b, Col.White.A(0.08f), r, 1.5f);
             c.Pop();
-            using var pill = PillGeometry(b, r);
             c.Push(pill, k * vis);
             RowShape = b;
             DrawUnderContent(c, b, x);
@@ -1985,6 +1987,7 @@ public sealed partial class Island : ITouchTarget
             Ux.SnapAll();
             incomingAt = 0;
         }
+        if (Cfg.GlowDrift && !Cfg.ReduceMotion && !StripInGame && !GameOnScreen) driftT += dt;
         bool m = false;
         stepWhy = null;
         void S(Spring sp, string name) { if (sp.Step(dt)) { m = true; stepWhy ??= name; } }
@@ -2037,8 +2040,10 @@ public sealed partial class Island : ITouchTarget
         {
             if (page == null || Mode is Mode.Hidden or Mode.Off) return 0;
             double a = page.AmbientInterval(this);
-            // the drifting glow is slow: 15 frames a second is plenty for it
-            if (Cfg.Glow && Cfg.GlowDrift && !Cfg.ReduceMotion && glowAmt.Value > 0.01) a = a > 0 ? Math.Min(a, 1 / 15.0) : 1 / 15.0;
+            // the drifting glow is slow: 15 frames a second is plenty for it. Not over a game, where it holds still: these
+            // frames aren't held to the game's two a second, and each one drawn over a G-Sync game can make it flicker
+            bool drifts = Cfg.GlowDrift && !Cfg.ReduceMotion && !StripInGame && !GameOnScreen;
+            if (drifts && ((Cfg.Glow && glowAmt.Value > 0.01) || Cfg.Theme == "tinted")) a = a > 0 ? Math.Min(a, 1 / 15.0) : 1 / 15.0;
             // a spinner or skeleton on screen turns at 30 frames a second
             if (loaderShown) a = a > 0 ? Math.Min(a, 1 / 30.0) : 1 / 30.0;
             // a long title: every frame while it glides (smooth at the display's rate), a few a second while it rests
@@ -2153,7 +2158,7 @@ public sealed partial class Island : ITouchTarget
         // the pill under the strip goes in first, so the strip (its glow along the lower edge) is drawn over the seam
         // where they meet: drawn after, its top edge covered the glow's line wherever it hung
         LayoutUnder(box, vis);
-        DrawUnderBody(c, vis);
+        DrawUnderBody(c, box, vis);
 
         if (box.Bottom > 0.5f && vis > 0.002f)
         {
@@ -2309,9 +2314,18 @@ public sealed partial class Island : ITouchTarget
         return new[] { p0, p1, p2 };
     }
 
-    float[] BlobX()
+    /// <summary>
+    /// The clock the glow drifts by. It runs only while the colors may move: held where it is with Glow drift off or
+    /// Reduce motion on, and over a game (every frame drawn over a G-Sync game can make it flicker, and the strip
+    /// draws only when something changes); it carries on from there afterwards rather than jumping.
+    /// </summary>
+    double DriftNow => driftT;
+    double driftT;
+
+    float[] BlobX() => BlobX(DriftNow);
+
+    static float[] BlobX(double now)
     {
-        double now = Cfg.GlowDrift && !Cfg.ReduceMotion ? Clock.Now : 0;
         return new[]
         {
             0.20f + 0.13f * (float)Math.Sin(now * 0.23 + 0.4),
@@ -2389,11 +2403,17 @@ public sealed partial class Island : ITouchTarget
     // ---- themes (a prototype: Config.Theme, not in Settings yet) ----------------------------------------------
 
     /// <summary>The body: black, or Graphite's lifted grey, or Tinted's deep wash of the glow's colors.</summary>
-    void FillBody(Canvas c, ID2D1Geometry shape, Box box)
+    /// <summary>How many times a second the Tinted wash follows the drifting glow.</summary>
+    internal static double WashHz = 8;
+
+    /// <param name="span">Where a wash across it runs from and to, when not its own width: the pill under the strip
+    /// takes the strip's, so their colors line up.</param>
+    void FillBody(Canvas c, ID2D1Geometry shape, Box box, Box? span = null)
     {
         // the whole shape, the notch's ears included: filled over the island's box alone, they were left black
         var rb = shape.GetBounds();
         box = new Box(rb.Left, Math.Max(rb.Top, box.Y - 1), rb.Right - rb.Left, box.Bottom - Math.Max(rb.Top, box.Y - 1));
+        var across = span is { } sp ? new Box(sp.X, box.Y, sp.W, box.H) : box;
         switch (Cfg.Theme)
         {
             case "graphite":
@@ -2403,12 +2423,19 @@ public sealed partial class Island : ITouchTarget
                 { c.Push(shape, 1); c.Fill(box, hi); c.Pop(); }
                 break;
             case "tinted":
-                c.C.FillGeometry(shape, c.Brush(Col.Black));
-                // dithered: so dark a wash across the whole island banded in steps
-                c.Push(shape, 1);
-                c.DitheredLinearX(box, (0, Col.Mix(Col.Black, glow[0], 0.20f)), (0.5f, Col.Mix(Col.Black, glow[1], 0.13f)), (1, Col.Mix(Col.Black, glow[2], 0.20f)));
-                c.Pop();
-                break;
+                {
+                    c.C.FillGeometry(shape, c.Brush(Col.Black));
+                    // dithered: so dark a wash across the whole island banded in steps. Its colors sit where the
+                    // glow's pools are and drift with them; the dithered picture is remade for each new place, so it
+                    // follows them a few times a second (WashHz) rather than at every frame
+                    var st = EdgeStops(BlobX(Math.Floor(DriftNow * WashHz) / WashHz));
+                    Color4 c0 = Col.Mix(Col.Black, glow[0], 0.20f), c1 = Col.Mix(Col.Black, glow[1], 0.13f), c2 = Col.Mix(Col.Black, glow[2], 0.20f);
+                    c.Push(shape, 1);
+                    // run across the span (the shape clips it); past the span's ends it holds the end colors
+                    c.DitheredLinearX(across, (0, c0), (st[0], c0), (st[1], c1), (st[2], c2), (1, c2));
+                    c.Pop();
+                    break;
+                }
             default:
                 c.C.FillGeometry(shape, c.Brush(Col.Black));
                 break;
