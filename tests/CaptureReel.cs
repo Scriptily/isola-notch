@@ -14,7 +14,8 @@ namespace Isola.Tests;
 /// </summary>
 static partial class CaptureShots
 {
-    const int Fps = 20;
+    // 20 for the README's WebP; the Store trailer (store/trailer) asks for 60
+    static readonly int Fps = int.TryParse(Environment.GetEnvironmentVariable("CAPTURE_FPS"), out var f) && f > 0 ? f : 20;
 
     sealed class Layout
     {
@@ -22,6 +23,7 @@ static partial class CaptureShots
         public uint Dpi;
         public string Backdrop;
         public int[] Window, Area, Chart, Para, Email, Note, Swatch, Start;
+        public bool Trailer;
 
         public static Layout Read(string file)
         {
@@ -31,7 +33,7 @@ static partial class CaptureShots
             {
                 W = (int)j["W"]!, H = (int)j["H"]!, Dpi = (uint)(int)j["Dpi"]!, Backdrop = (string)j["Backdrop"]!,
                 Window = A("Window"), Area = A("Area"), Chart = A("Chart"), Para = A("Para"), Email = A("Email"),
-                Note = A("Note"), Swatch = A("Swatch"), Start = A("Start"),
+                Note = A("Note"), Swatch = A("Swatch"), Start = A("Start"), Trailer = j["Trailer"] is { } tr && (bool)tr,
             };
         }
     }
@@ -127,6 +129,32 @@ static partial class CaptureShots
             o.Moved(cur, false);
         }
         void Close() => o = null;
+
+        if (L.Trailer)
+        {
+            // the Store trailer's few seconds: an area dragged out around the chart, its best day boxed, copied
+            int tp = (int)(14 * k);
+            Hold(0.3, "plain");
+            Open(CaptureOverlay.Kind.Screenshot);
+            Glide(Mid(L.Chart), 0.5);
+            Hold(0.2);
+            Drag(new POINT(L.Chart[0] - tp, L.Chart[1] - tp), new POINT(L.Chart[2] + tp, L.Chart[3] + tp), 0.6);
+            Hold(0.15);
+            ClickButton("tool:" + Tool.Rect, 0.5);
+            int bp = (int)(10 * k);
+            Drag(new POINT(L.Swatch[0] - bp - (int)(6 * k), L.Swatch[1] - bp - (int)(20 * k)), new POINT(L.Swatch[2] + bp + (int)(6 * k), L.Swatch[3] + bp + (int)(20 * k)), 0.4);
+            Hold(0.2);
+            Glide(new POINT((L.Chart[0] + L.Chart[2]) / 2 - (int)(40 * k), (L.Chart[1] + L.Chart[3]) / 2 + (int)(30 * k)), 0.3);
+            Hold(0.1);
+            click = "double"; Snap();
+            Close();
+            Hold(0.1, "flash");
+            Hold(0.8, "plain");
+            File.WriteAllLines(Path.Combine(dir, "frames.txt"), log);
+            File.WriteAllText(Path.Combine(dir, "rec.json"), $"{{\"fps\":{Fps}}}");
+            Console.WriteLine($"{frame} frames ({frame / (double)Fps:0.0} s) -> {dir}");
+            return;
+        }
 
         // 1. A screenshot: the window under the pointer, an area dragged out, drawn on, a drawing moved and recolored
         Hold(0.4, "plain");

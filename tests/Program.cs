@@ -161,6 +161,8 @@ public static class Program
         // the capture overlay's states drawn off screen over a grab of the main screen, for a look without showing it
         // every kind of entity in a Home Assistant states dump drawn on the island's Home tab (the dump isn't kept here)
         if (args.Length >= 3 && args[0] == "--ha-gallery") { HaGallery.Run(args[1], args[2], args.Length > 3 ? args[3] : null); return 0; }
+        // the Store trailer's island footage (store/trailer): one scene, its frames and the pointer's path
+        if (args.Length == 4 && args[0] == "--trailer") return Trailer.Run(args[1], args[2], args[3]);
         if (args.Length == 2 && args[0] == "--capture-shots") { CaptureShots.Run(args[1]); return 0; }
         // the frames of the README's capture-mode animation (tools/readme-media/capture.py runs it)
         if (args.Length == 3 && args[0] == "--capture-reel") { CaptureShots.Reel(args[1], args[2]); return 0; }

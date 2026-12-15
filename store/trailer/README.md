@@ -1,9 +1,50 @@
 # Store trailer
 
-A 30-second trailer for the Store listing: a 3D laptop (Three.js) with the
+The 60-second trailer for the Store listing. The island in it is the real
+island: `tests` runs it off screen at 4K and feeds it a pointer and keys that
+move the way a hand does. Tabs, lyrics, themes and the command palette all
+change through the island's own handlers and transitions. `edit.py` lays those
+takes over a desktop wallpaper or a game, pushes the camera in, and adds the
+captions, a feature grid, the logo and the Microsoft Store badge, all cut to
+the beat.
+
+The music is "Night Terrors" from Mixkit (https://mixkit.co/free-stock-music/,
+track 334), under the Mixkit Stock Music Free License. That license doesn't
+allow sharing the track on its own, so it isn't in the repository. It runs at
+129.2 BPM, starts 44.861 s in, and its drop lands on the trailer's beat 32
+(0:14.86).
+
+Everything it reads lives in a work folder outside git (`.work/trailer`):
+`media/real` (the songs on the island: `tracks.json`, covers, timed lyrics),
+`wallpaper.mp4` (the desktop), `cs2/cs2-clip.mp4` (the game under the
+performance strip), `music/mp3/334.mp3`, and `brand/badge.png` (the Store
+badge as a PNG).
+
+```powershell
+# the island's takes, 4 pixels to the DIP so the close-ups stay sharp in 4K
+cd tests
+$env:TRAILER_SCALE = 4
+foreach ($s in 'music','tabs','home','strip','call','agent','notes','download','themes','palette','shelf') {
+  dotnet run -c Release -- --trailer $s ..\.work\trailer\takes4\$s ..\.work\trailer\media\real
+}
+cd ..\store\trailer
+python cs2clip.py <gameplay.mkv> 1185.4 3.4 ..\..\.work\trailer\cs2\cs2-clip.mp4
+python capture_take.py ..\..\.work\trailer 50.13       # the capture overlay over a made-up window
+python edit.py ..\..\.work\trailer preview.mp4 --scale 0.5     # a quick 1080p look
+python edit.py ..\..\.work\trailer isola-trailer.mp4           # the 4K60 upload
+```
+
+`--png 12.5,30` writes single frames for checking, and `--from`/`--to` render
+part of it. The GPU encodes by default (`--encoder x264` uses the CPU). Run
+one render at a time: a 4K render holds about 5 GB.
+
+## The first trailer
+
+The 30-second trailer before it: a 3D laptop (Three.js) with the
 README's real recordings on its screen, captions, and a soundtrack cut to it.
 Rendered frame by frame in a headless Edge, so the timing is exact on any
-machine.
+machine. The Store screenshots, the hero art and the banner loop below still
+come from it.
 
 The music is "Ramp It Up" from Mixkit (https://mixkit.co/free-stock-music/,
 track 69), under the Mixkit Stock Music Free License: free for commercial use,

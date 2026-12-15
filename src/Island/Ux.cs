@@ -216,6 +216,8 @@ public sealed class Ux
     public Zone PressedZone => Pressed == null ? null : live.FirstOrDefault(q => q.Id == Pressed);
     /// <summary>A zone by id, from this frame if it's been added yet, else the last.</summary>
     public Zone Find(string id) => building.FirstOrDefault(q => q.Id == id) ?? live.FirstOrDefault(q => q.Id == id);
+    /// <summary>The last frame's zones, topmost last (for the trailer's pointer to find its way to a control by id).</summary>
+    internal IReadOnlyList<Zone> LiveZones => live;
     /// <summary>The topmost scroll area under the point, if any.</summary>
     public Zone ScrollZoneAt(float x, float y)
     {
