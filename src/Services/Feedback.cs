@@ -423,10 +423,15 @@ public sealed partial class Feedback
             told[r.Number] = r.State;
             news.Add(r);
         }
+        // a report the hub no longer lists was deleted there: it leaves the list without a word, and what was told
+        // of it is forgotten (a new report given its number later isn't news of a reopen)
+        foreach (var gone in told.Keys.Where(k => !History.Any(r => r.Number == k)).ToList()) told.Remove(gone);
         looked = true;
         Save();
         return news;
     }
+
+    internal bool ToldForTest(long number) => told.ContainsKey(number);
 
     /// <summary>When the next change still settling will have stood long enough (to look again then); null if none is.</summary>
     public DateTime? NextSettled()

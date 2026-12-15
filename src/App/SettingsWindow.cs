@@ -2507,14 +2507,27 @@ public sealed unsafe partial class SettingsWindow
         L.Note("Download only what you have the right to keep.");
     }
 
+    /// <summary>
+    /// The memory line, read once a second: reading it takes a snapshot of every process on the computer (about
+    /// 7 ms), and on every frame it made a scroll down the About page miss refreshes.
+    /// </summary>
+    string memLine; double memAt = double.NegativeInfinity;
+    internal int MemReadsForTest;
+    string MemoryLine()
+    {
+        if (memLine != null && Ui.Clock.Now - memAt < 1 && Ui.Clock.Now >= memAt) return memLine;
+        memAt = Ui.Clock.Now; MemReadsForTest++;
+        using var proc = System.Diagnostics.Process.GetCurrentProcess();
+        return memLine = $"{proc.WorkingSet64 / 1048576.0:0} MB working set, {proc.PrivateMemorySize64 / 1048576.0:0} MB private";
+    }
+
     void About(Layout L)
     {
-        var proc = System.Diagnostics.Process.GetCurrentProcess();
         L.Header("Isola");
         var b = L.Row(106);
         VersionLine(b.X + 20, b.Y + 12);
         AuthorLine(b.X + 20, b.Y + 34);
-        canvas.Text($"GPU: {Gfx.AdapterName}  ·  Memory: {proc.WorkingSet64 / 1048576.0:0} MB working set, {proc.PrivateMemorySize64 / 1048576.0:0} MB private", new Box(b.X + 20, b.Y + 58, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
+        canvas.Text($"GPU: {Gfx.AdapterName}  ·  Memory: {MemoryLine()}", new Box(b.X + 20, b.Y + 58, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
         canvas.Text($"Data folder: {Paths.Home}", new Box(b.X + 20, b.Y + 78, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
         Unlisted(() => Button(L, "sponsor", "Support Isola", "It's free and open source. A one-time or monthly sponsorship on GitHub keeps it going", "Sponsor", () => Win32.ShellExecute(SponsorPage)));
         Credits(L);

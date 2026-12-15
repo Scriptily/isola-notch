@@ -231,6 +231,8 @@ GitHub release notes.
   plugged in. Each frame had to wait until the one before it was on screen,
   and that wait often ran past the laptop's next refresh, so a scroll ran at
   about 75 frames a second on a 120 Hz screen.
+- The About page scrolls smoothly. It read Isola's memory use on every
+  frame, and each read took about 7 ms; now it's read once a second.
 - Closing an hour or day in the Weather tab fades it out, quicker than it
   opened, instead of cutting away in one frame. Switching between Hours and
   Days closes it the same way.

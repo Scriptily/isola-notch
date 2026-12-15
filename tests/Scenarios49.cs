@@ -22,6 +22,58 @@ public static partial class Scenarios
         return fb.TakeNews();
     }
 
+    [Scenario("the About page reads Isola's memory use once a second, not on every frame (each read snapshots every process, about 7 ms, and a scroll down the page missed refreshes)")]
+    public static void AboutMemoryReadOncePerSecond()
+    {
+        using var rig = new SettingsRig(new Hub());
+        rig.W.GoTo("About");
+        rig.Frames(2);
+        int before = rig.W.MemReadsForTest;
+        rig.Frames(30);   // half a second of scrolling at 60 frames a second
+        Eq(before, rig.W.MemReadsForTest, "no new read within the second");
+        rig.Frames(40);
+        Eq(before + 1, rig.W.MemReadsForTest, "one more after it");
+    }
+
+    [Scenario("a report deleted on the hub leaves the list quietly: no notice, gone from Settings' list, and what was told of it forgotten, so a later report given the same number isn't news of a reopen")]
+    public static void FeedbackDeletedQuietly()
+    {
+        var (fb, relay, clock, advance, file) = NewFeedback();
+        try
+        {
+            fb.SendAsync(Url, FeedbackKind.Feature, "Pomodoro mode for the timer", "A 25/5 loop with a different bell for breaks.", "1.12", "10.0.26100", false, null).GetAwaiter().GetResult();
+            long n = fb.Reports[^1];
+            DateTime sent = clock();
+            relay.Mine.Add(HubReport(n, sent, sent));
+            relay.Mine.Add(HubReport(5101, sent.AddDays(-30), sent.AddDays(-20), "closed", "fixed", "Fixed in 1.10."));
+            Eq(0, Refresh(fb).Count, "both as they were: no news");
+            Eq(2, fb.History.Count, "both listed");
+
+            // the old one deleted, ours closed with a reply
+            relay.Mine.RemoveAt(1);
+            relay.Mine[0] = HubReport(n, sent, clock(), "closed", "fixed", "Fixed, thanks.");
+            advance((Feedback.Settle + TimeSpan.FromMinutes(1)).TotalHours);
+            var news = Refresh(fb);
+            Eq(1, news.Count, "one piece of news");
+            Eq(n, news[0].Number, "ours, closed: nothing about the deleted one");
+            False(fb.History.Any(r => r.Number == 5101), "the deleted one is off the list");
+            False(fb.ToldForTest(5101), "and forgotten");
+
+            // ours deleted too: an empty list, nothing said
+            relay.Mine.Clear();
+            advance(20 / 60.0);
+            Eq(0, Refresh(fb).Count, "deleted: no news");
+            Eq(0, fb.History.Count, "the list is empty");
+            False(fb.ToldForTest(n), "and what was told of it forgotten");
+
+            // a new report that happens to get the same number, open: not a reopen of the old one
+            relay.Mine.Add(HubReport(n, clock(), clock()));
+            advance((Feedback.Settle + TimeSpan.FromMinutes(1)).TotalHours);
+            Eq(0, Refresh(fb).Count, "a new open report under the old number isn't news");
+        }
+        finally { File.Delete(file); }
+    }
+
     [Scenario("feedback news: a status is told once it has stood ten minutes, only the latest of several, never a close undone within them, a reopen or a later reply is news, and what was told survives a restart")]
     public static void FeedbackStatusNews()
     {
