@@ -1928,7 +1928,7 @@ public sealed unsafe partial class App
                 nint h = host.Surface.FrameWaitHandle;
                 bool settingsMoving = settings?.FrameWait is not (0 or null);
                 // the refresh of the island's own screen (Settings', when it's moving too: one wait per pass)
-                if (settingsMoving ? settings.WaitForScreenRefresh() : host.Surface.WaitForScreenRefresh()) { if (settingsMoving) { settings.VsyncTaken(); settingsPace.Refreshed(clock.Now); } }
+                if (settingsMoving ? settings.WaitForScreenRefresh() : host.Surface.WaitForScreenRefresh()) { if (settingsMoving) { settings.VsyncTaken(); settingsPace.Known = RefreshPeriodOf(settings.Window); settingsPace.Refreshed(clock.Now); } }
                 else if (h != 0 && !host.Surface.PresentWaits && !settingsMoving)   // Settings moving: its Present keeps the time
                 {
                     uint r = Win32.MsgWaitForMultipleObjectsEx(1, &h, 100, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
@@ -1982,6 +1982,15 @@ public sealed unsafe partial class App
 
     bool AnythingMoving() => island.Step(0) || false;
     readonly RefreshWatch settingsPace = new();
+
+    /// <summary>One refresh of the screen a window is on, in seconds, as Windows reports its rate; 0 if it doesn't.</summary>
+    double RefreshPeriodOf(nint hwnd)
+    {
+        nint mon = Win32.MonitorFromWindow(hwnd, 2);
+        var m = displays.Monitors.FirstOrDefault(x => x.Handle == mon);
+        var p = m == null ? null : displays.Paths.FirstOrDefault(x => x.GdiName == m.GdiName);
+        return p is { Hz: > 1 } ? 1 / p.Hz : 0;
+    }
     bool islandEased;
     double lastIslandFrame;
 

@@ -1539,6 +1539,18 @@ public static partial class Scenarios
         var few = new RefreshWatch();
         for (int i = 0; i < 10; i++) few.Refreshed(i * 0.02);
         False(few.Behind, "too few refreshes seen to say");
+
+        // every frame misses: the shortest gap is two refreshes, and guessing from it sees nothing wrong; the
+        // screen's own rate sees every gap as missed (the island was held to 34 frames a second at 120 Hz)
+        double r = 1 / 120.0, tt = 0;
+        var guess = new RefreshWatch();
+        var known = new RefreshWatch { Known = r };
+        for (int i = 0; i < 60; i++) { guess.Refreshed(tt); known.Refreshed(tt); tt += 2 * r; }
+        True(Math.Abs(guess.Period - 2 * r) < 1e-9, "guessed: two refreshes taken for one");
+        False(guess.Behind, "guessed: not seen as behind");
+        True(Math.Abs(known.Period - r) < 1e-12, "known: the screen's refresh");
+        True(known.Behind, "known: behind");
+        Eq(59, known.Missed, "known: every gap missed one");
     }
 
     [Scenario("an opacity layer (a greyed-out row, a chip's check fading in) draws the same picture recorded and played back through a layer as big as what it drew as through one over the whole view, nested and inside a fade too; at full opacity there's no layer at all")]

@@ -229,6 +229,7 @@ public sealed unsafe partial class SettingsWindow
     /// to wake every 2 ms to look, but Windows rounds a short sleep up to about 16 ms, so on a 120 Hz screen a
     /// scroll got a frame every one or two refreshes, unevenly: choppy.
     /// </summary>
+    public nint Window => hwnd;
     public nint FrameWait => Alive && Win32.IsWindowVisible(hwnd) && (dirty || ux.Step(0)) ? surface.FrameWaitHandle : 0;
     /// <summary>Its Present waits for the refresh itself (see Surface.PresentWaits): draw now, Present keeps the time.</summary>
     public bool PresentWaits => surface.PresentWaits;

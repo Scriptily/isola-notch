@@ -1,9 +1,11 @@
 namespace Isola.App;
 
 /// <summary>
-/// Whether frames are keeping up with the screen, from the times its refreshes were waited for: the shortest recent
-/// gap is one refresh, and a gap half again as long missed at least one. Knows nothing of the screen's rate, so it
-/// holds on any screen (60, 120, 144 Hz, or one whose rate changes).
+/// Whether frames are keeping up with the screen, from the times its refreshes were waited for: a gap half again as
+/// long as one refresh missed at least one. The refresh is the screen's own rate when it's known (<see cref="Known"/>);
+/// only without it is it guessed from the shortest recent gap, which goes wrong when every frame misses: the shortest
+/// gap was then two refreshes, every gap counted as on time or not by that, and the island, held to every other
+/// "refresh", drew 34 times a second on a 120 Hz screen.
 /// </summary>
 internal sealed class RefreshWatch
 {
@@ -23,14 +25,18 @@ internal sealed class RefreshWatch
         last = now;
     }
 
+    /// <summary>One refresh of the screen, in seconds, when Windows says what its rate is (0 if not).</summary>
+    public double Known { get; set; }
+
     /// <summary>Forget it all (the motion it watched ended).</summary>
     public void Clear() { count = next = 0; last = -1; }
 
-    /// <summary>One refresh, in seconds, as the shortest recent gap; 0 until something's been seen.</summary>
+    /// <summary>One refresh, in seconds: the screen's, or else the shortest recent gap; 0 until something's known.</summary>
     public double Period
     {
         get
         {
+            if (Known > 0) return Known;
             if (count == 0) return 0;
             double p = double.MaxValue;
             for (int i = 0; i < count; i++) p = Math.Min(p, gaps[i]);
