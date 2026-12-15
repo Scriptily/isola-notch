@@ -2305,7 +2305,7 @@ public sealed partial class Island : ITouchTarget
     /// drift in their own lanes (left, middle, right), so the order never
     /// changes, and clamping keeps every stop moving continuously.
     /// </summary>
-    internal static float[] EdgeStops(float[] xs, float gap = 0.2f)
+    internal static float[] EdgeStops(float[] xs, float gap = EdgeGap)
     {
         float lo = 0.06f, hi = 0.94f;
         float p0 = Math.Clamp(xs[0], lo, hi - 2 * gap);
@@ -2324,13 +2324,22 @@ public sealed partial class Island : ITouchTarget
 
     float[] BlobX() => BlobX(DriftNow);
 
-    static float[] BlobX(double now)
+    /// <summary>How close the edge's colors may come (a fraction of the width).</summary>
+    internal const float EdgeGap = 0.16f;
+
+    /// <summary>
+    /// Where the glow's three colors are, across the island (0 to 1), at a time on the drift clock. Every theme takes
+    /// them from here (Aurora's and Sea glass's pools, Halo's rim, the edge line and the music bars, Tinted's wash), so
+    /// they move together. Each wanders a fifth to a quarter of the width, one swing every 11 to 18 seconds: slower,
+    /// it was too slow to see.
+    /// </summary>
+    internal static float[] BlobX(double now)
     {
         return new[]
         {
-            0.20f + 0.13f * (float)Math.Sin(now * 0.23 + 0.4),
-            0.50f + 0.17f * (float)Math.Sin(now * 0.17 + 2.1),
-            0.80f + 0.13f * (float)Math.Sin(now * 0.29 + 4.0),
+            0.20f + 0.20f * (float)Math.Sin(now * 0.58 + 0.4),
+            0.50f + 0.24f * (float)Math.Sin(now * 0.34 + 2.1),
+            0.80f + 0.20f * (float)Math.Sin(now * 0.46 + 4.0),
         };
     }
 
@@ -2404,7 +2413,7 @@ public sealed partial class Island : ITouchTarget
 
     /// <summary>The body: black, or Graphite's lifted grey, or Tinted's deep wash of the glow's colors.</summary>
     /// <summary>How many times a second the Tinted wash follows the drifting glow.</summary>
-    internal static double WashHz = 8;
+    internal static double WashHz = 10;
 
     /// <param name="span">Where a wash across it runs from and to, when not its own width: the pill under the strip
     /// takes the strip's, so their colors line up.</param>
@@ -2429,7 +2438,7 @@ public sealed partial class Island : ITouchTarget
                     // glow's pools are and drift with them; the dithered picture is remade for each new place, so it
                     // follows them a few times a second (WashHz) rather than at every frame
                     var st = EdgeStops(BlobX(Math.Floor(DriftNow * WashHz) / WashHz));
-                    Color4 c0 = Col.Mix(Col.Black, glow[0], 0.20f), c1 = Col.Mix(Col.Black, glow[1], 0.13f), c2 = Col.Mix(Col.Black, glow[2], 0.20f);
+                    Color4 c0 = Col.Mix(Col.Black, glow[0], 0.25f), c1 = Col.Mix(Col.Black, glow[1], 0.17f), c2 = Col.Mix(Col.Black, glow[2], 0.25f);
                     c.Push(shape, 1);
                     // run across the span (the shape clips it); past the span's ends it holds the end colors
                     c.DitheredLinearX(across, (0, c0), (st[0], c0), (st[1], c1), (st[2], c2), (1, c2));

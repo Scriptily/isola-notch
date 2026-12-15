@@ -707,20 +707,41 @@ public static partial class Scenarios
             {
                 for (int x = x0; x < x1; x++) { int o = ((y0 + r) * w + x) * 4; avg[x - x0] += (px[o] + px[o + 1] + px[o + 2]) / 3.0 / rows; }
             }
-            // a step: the average jumping by most of a shade within a few pixels, more than the gradient's own slope
-            // around it accounts for (the colors sit at the drifting pools, so the slope varies). Dithered, it follows
-            // the slope, give or take a little leftover noise
-            double worst = 0;
-            for (int x = 12; x + 16 < avg.Length; x++)
+            // shown texel for texel: its noise is there on screen (each column's rows differ), not smoothed away
+            int varied = 0;
+            for (int x = x0; x < x1; x++)
             {
-                double slope = (avg[x + 16] - avg[x - 12]) / 28 * 4;
-                worst = Math.Max(worst, Math.Abs(avg[x + 4] - avg[x] - slope));
+                int first = px[(y0 * w + x) * 4 + 1];
+                for (int r = 1; r < rows; r++) if (px[((y0 + r) * w + x) * 4 + 1] != first) { varied++; break; }
             }
-            True(worst < 0.4, $"at {scale * 100:0}%: over 4 px the column average strays at most {worst:0.00} of a shade from its slope");
+            True(varied > (x1 - x0) * 0.8, $"at {scale * 100:0}%: its dither shows on screen ({varied} of {x1 - x0} columns vary down)");
             double span = Math.Abs(avg[^1] - avg[0]);
             True(span > 2, $"and it is a gradient ({span:0.0} shades end to end)");
         }
     }
+    [Scenario("the wash's picture averages to the gradient's true shade down every column (dithered before rounding), where rounding alone leaves bands half a shade off; with its colors where the drifting glow puts them, steep and turning back")]
+    public static void WashPictureHasNoBands()
+    {
+        var stops = new (float, Vortice.Mathematics.Color4)[] { (0, Col.Hex(0x3a0d12)), (0.28f, Col.Hex(0x3a0d12)), (0.55f, Col.Hex(0x0d0f2a)), (0.74f, Col.Hex(0x2a0d33)), (1, Col.Hex(0x2a0d33)) };
+        const int w = 2048, h = 64;
+        double Worst(bool noise)
+        {
+            var px = Isola.Render.Canvas.DitherPixels(stops, w, h, noise);
+            double worst = 0;
+            for (int x = 0; x < w; x++)
+            {
+                var (r, g, b) = Isola.Render.Canvas.GradientAt(stops, x / (float)(w - 1));
+                double mr = 0, mg = 0, mb = 0;
+                for (int y = 0; y < h; y++) { int o = (y * w + x) * 4; mb += px[o]; mg += px[o + 1]; mr += px[o + 2]; }
+                worst = Math.Max(worst, Math.Max(Math.Abs(mr / h - r), Math.Max(Math.Abs(mg / h - g), Math.Abs(mb / h - b))));
+            }
+            return worst;
+        }
+        double dithered = Worst(true), rounded = Worst(false);
+        True(rounded > 0.45, $"rounded alone, a column is up to {rounded:0.00} of a shade off (the bands)");
+        True(dithered < 0.3, $"dithered, every column averages within {dithered:0.00} of a shade of the true gradient");
+    }
+
     [Scenario("the room under the time row only moves what's under it: with it and without it, every tab's controls (Now Playing with lyrics, without, with the visualizer off, a video, two players, nothing playing; Sound, System, Notes, Shelf, Convert, Timer, Controls) sit exactly 6 lower at the same size, and the island is 6 taller")]
     public static void TimeRowRoomShiftsOnly()
     {

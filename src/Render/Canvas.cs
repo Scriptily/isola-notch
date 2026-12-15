@@ -298,6 +298,46 @@ public sealed class Canvas
     /// still lands on a dithered value, and the island growing or shrinking doesn't remake it), a tile 64 rows tall
     /// repeating down at one texel a device pixel.
     /// </summary>
+    /// <summary>
+    /// The wash's picture, <paramref name="w"/> by <paramref name="h"/> (BGRA): the gradient worked out per texel in
+    /// full precision with triangular noise added, then rounded to 8 bits, so down each column the shades average out
+    /// to the gradient's true value between two 8-bit steps instead of all rounding to the same one (a band).
+    /// </summary>
+    internal static byte[] DitherPixels((float pos, Color4 c)[] stops, int w, int h, bool noiseOn = true)
+    {
+        var px = new byte[w * h * 4];
+        if (ditherNoise == null || ditherNoise.Length < w * h)
+        {
+            var rnd = new Random(1234);
+            ditherNoise = new float[w * h];
+            for (int i = 0; i < ditherNoise.Length; i++) ditherNoise[i] = (float)(rnd.NextDouble() + rnd.NextDouble() - 1);   // triangular, -1 to 1
+        }
+        var noise = ditherNoise;
+        for (int x = 0; x < w; x++)
+        {
+            var (r, g, bl) = GradientAt(stops, w == 1 ? 0 : x / (float)(w - 1));
+            for (int y = 0; y < h; y++)
+            {
+                float n = noiseOn ? noise[y * w + x] : 0;
+                int o = (y * w + x) * 4;
+                px[o] = (byte)Math.Clamp((int)MathF.Round(bl + n), 0, 255);
+                px[o + 1] = (byte)Math.Clamp((int)MathF.Round(g + n), 0, 255);
+                px[o + 2] = (byte)Math.Clamp((int)MathF.Round(r + n), 0, 255);
+                px[o + 3] = 255;
+            }
+        }
+        return px;
+    }
+
+    /// <summary>The gradient's true color at <paramref name="f"/> (0 to 1), in 0 to 255 per channel, unrounded.</summary>
+    internal static (float r, float g, float b) GradientAt((float pos, Color4 c)[] stops, float f)
+    {
+        int k = 0; while (k < stops.Length - 2 && f > stops[k + 1].pos) k++;
+        var (p0, c0) = stops[k]; var (p1, c1) = stops[Math.Min(k + 1, stops.Length - 1)];
+        float u = p1 > p0 ? Math.Clamp((f - p0) / (p1 - p0), 0, 1) : 0;
+        return ((c0.R + (c1.R - c0.R) * u) * 255, (c0.G + (c1.G - c0.G) * u) * 255, (c0.B + (c1.B - c0.B) * u) * 255);
+    }
+
     public void DitheredLinearX(Box box, params (float pos, Color4 c)[] stops)
     {
         float s = C.Dpi.Width / 96f;
@@ -306,32 +346,7 @@ public sealed class Canvas
         if (dither == null || ditherGen != Gfx.Generation || ditherKey != key)
         {
             dither?.Dispose(); ditherBmp?.Dispose();
-            var px = new byte[w * H * 4];
-            if (ditherNoise == null)
-            {
-                var rnd = new Random(1234);
-                ditherNoise = new float[w * H];
-                for (int i = 0; i < ditherNoise.Length; i++) ditherNoise[i] = (float)(rnd.NextDouble() + rnd.NextDouble() - 1);   // triangular, -1 to 1
-            }
-            var noise = ditherNoise;
-            for (int x = 0; x < w; x++)
-            {
-                float f = w == 1 ? 0 : x / (float)(w - 1);
-                int k = 0; while (k < stops.Length - 2 && f > stops[k + 1].pos) k++;
-                var (p0, c0) = stops[k]; var (p1, c1) = stops[Math.Min(k + 1, stops.Length - 1)];
-                float u = p1 > p0 ? Math.Clamp((f - p0) / (p1 - p0), 0, 1) : 0;
-                float r = (c0.R + (c1.R - c0.R) * u) * 255, g = (c0.G + (c1.G - c0.G) * u) * 255, bl = (c0.B + (c1.B - c0.B) * u) * 255;
-                for (int y = 0; y < H; y++)
-                {
-                    float n = noise[y * w + x];
-                    int o = (y * w + x) * 4;
-                    px[o] = (byte)Math.Clamp((int)MathF.Round(bl + n), 0, 255);
-                    px[o + 1] = (byte)Math.Clamp((int)MathF.Round(g + n), 0, 255);
-                    px[o + 2] = (byte)Math.Clamp((int)MathF.Round(r + n), 0, 255);
-                    px[o + 3] = 255;
-                }
-            }
-            ditherBmp = FromBgra(C, px, w, H);
+            ditherBmp = FromBgra(C, DitherPixels(stops, w, H), w, H);
             dither = C.CreateBitmapBrush(ditherBmp, new BitmapBrushProperties1 { ExtendModeX = ExtendMode.Clamp, ExtendModeY = ExtendMode.Wrap, InterpolationMode = InterpolationMode.NearestNeighbor });
             ditherGen = Gfx.Generation; ditherKey = key; DitherBuildsForTest++;
         }

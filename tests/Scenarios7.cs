@@ -505,9 +505,10 @@ public static partial class Scenarios
         float[] prev = null;
         for (double now = 0; now < 600; now += 0.05)
         {
-            var xs = new[] { 0.20f + 0.13f * (float)Math.Sin(now * 0.23 + 0.4), 0.50f + 0.17f * (float)Math.Sin(now * 0.17 + 2.1), 0.80f + 0.13f * (float)Math.Sin(now * 0.29 + 4.0) };
+            var xs = Island.Island.BlobX(now);
             var st = Island.Island.EdgeStops(xs);
-            True(st[1] - st[0] >= 0.199f && st[2] - st[1] >= 0.199f, $"at {now:0.0} s the stops {st[0]:0.000}, {st[1]:0.000}, {st[2]:0.000} came too close");
+            float gap = Island.Island.EdgeGap - 0.001f;
+            True(st[1] - st[0] >= gap && st[2] - st[1] >= gap, $"at {now:0.0} s the stops {st[0]:0.000}, {st[1]:0.000}, {st[2]:0.000} came too close");
             True(st[0] > 0 && st[2] < 1, "inside the line");
             if (prev != null) for (int k = 0; k < 3; k++) True(Math.Abs(st[k] - prev[k]) < 0.02f, $"stop {k} jumped at {now:0.0} s");
             prev = st;

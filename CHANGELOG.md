@@ -162,9 +162,11 @@ GitHub release notes.
 
 ### Changed
 
-- Tinted's wash drifts with the glow: its colors sit where the glow's colors
-  are and wander with them, still dithered so it doesn't band. Like every
-  theme's colors, it holds still with Glow drift off or Reduce motion on.
+- The glow's colors drift about twice as fast and further, so you can see
+  them move: one swing every 11 to 18 seconds. Every theme moves in step,
+  from Aurora's pools and Halo's rim to the music bars. Tinted's wash, a
+  little stronger now, drifts with them and is still dithered, so it doesn't
+  band. They all hold still with Glow drift off or Reduce motion on.
 
 - A day or hour opened in the Weather tab fills the island: the temperature
   (with the low, for a day) and how it compares with now or today, a curve of
