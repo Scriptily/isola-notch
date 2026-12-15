@@ -22,6 +22,8 @@ public static partial class Scenarios
         /// one a save of the sealed config) or previewed.</summary>
         public Config Shown;
         public int Applies, Previews;
+        /// <summary>How wide the window is drawn (at most the 920 of its picture).</summary>
+        public float Width = 920;
         public SettingsRig(Hub hub, Config cfg = null)
         {
             Ui.Reset(); Ui.Clock = Clock;
@@ -34,7 +36,7 @@ public static partial class Scenarios
         {
             Ui.Drain();
             Clock.Now += dt;
-            Off.Draw(_ => W.DrawForTest(Off.Ctx, 920, SetH));
+            Off.Draw(_ => W.DrawForTest(Off.Ctx, Width, SetH));
             W.UxForTest.Step(dt);
         }
         public void Frames(int n) { for (int i = 0; i < n; i++) Frame(); }

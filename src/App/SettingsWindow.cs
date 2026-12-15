@@ -1195,9 +1195,9 @@ public sealed unsafe partial class SettingsWindow
 
     /// <summary>
     /// The themes side by side, each a picture of the island in it (in the style chosen above). The arrows only browse
-    /// (greyed out at the ends); a click on a card is what changes the theme, so stepping through quickly doesn't
-    /// restyle the island at every step. Sea glass waits, dimmed and saying why, while Windows draws no blur
-    /// (transparency effects off, or the energy saver).
+    /// (greyed out at the ends), so stepping through quickly doesn't restyle the island at every step; a click on any
+    /// card in view, the ones peeking in at the sides too, slides it to the middle and uses it. Sea glass waits, dimmed
+    /// and saying why, while Windows draws no blur (transparency effects off, or the energy saver).
     /// </summary>
     void ThemeCarousel(Layout L)
     {
@@ -1235,10 +1235,10 @@ public sealed unsafe partial class SettingsWindow
             float hv = ux.HoverT(zid), pr = ux.PressT(zid);
             float sc = (0.92f + 0.08f * near) * (1 - 0.03f * pr) * (1 + 0.015f * hv * (1 - near));
             var card = Box.Centered(cx, cy, ThemeCardW * sc, ThemeCardH * sc);
-            // the ones mostly in view take clicks, on their part inside the strip; the slivers at the ends don't
-            if (ok && Shown(card) && Math.Abs(cx - lane.CX) <= lane.W / 2 - card.W / 4)
+            // every card in view takes clicks on its part inside the strip, the ones peeking in at the sides too
+            var hitBox = new Box(Math.Max(card.X, lane.X), card.Y, Math.Min(card.Right, lane.Right) - Math.Max(card.X, lane.X), card.H);
+            if (ok && Shown(card) && hitBox.W >= 16)
             {
-                var hitBox = new Box(Math.Max(card.X, lane.X), card.Y, Math.Min(card.Right, lane.Right) - Math.Max(card.X, lane.X), card.H);
                 int k = i;
                 var z = ux.Add(zid, hitBox, () => Pick(k), ThemeRadius);
                 if (!chosen) z.Tooltip = "Use " + label;

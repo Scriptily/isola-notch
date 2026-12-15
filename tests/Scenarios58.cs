@@ -82,7 +82,7 @@ public static partial class Scenarios
         finally { SeaGlass.Effects = was; }
     }
 
-    [Scenario("Theme in Settings: a carousel of pictures, Aurora first, then Sea glass, Halo, Tinted, Graphite and Ink, the arrows only browse and grey out at the ends, a click on a card is what uses it; each picture is in the island style chosen; Sea glass dimmed and skipped while Windows' transparency effects or the energy saver keep it off, saying why; the glow's rows greyed out for Ink; found by searching \"blur\", \"transparent\" or \"theme\"")]
+    [Scenario("Theme in Settings: a carousel of pictures, Aurora first, then Sea glass, Halo, Tinted, Graphite and Ink, the arrows only browse and grey out at the ends, a click on a card is what uses it, the ones peeking in at the sides too (slid to the middle); each picture is in the island style chosen; Sea glass dimmed and skipped while Windows' transparency effects or the energy saver keep it off, saying why; the glow's rows greyed out for Ink; found by searching \"blur\", \"transparent\" or \"theme\"")]
     public static void ThemeSettings()
     {
         var was = SeaGlass.Effects;
@@ -111,6 +111,21 @@ public static partial class Scenarios
                 rig.ScrollShot(ux.Find("theme:halo").Box.Y - 160, "settings-theme-browse");
                 ux.Find("theme:halo").Click(); rig.Frames(20);
                 Eq("halo", theme(), "a click on its card uses it");
+                // one cut off at the side of the strip, only partly in view (a narrower window shows less of the ones
+                // beside the middle): a click slides it in and uses it
+                rig.Width = 840; rig.Frames(25);
+                mid = ux.Find("theme:halo").Box.CX;
+                var peek = SettingsWindow.Themes.Select(t => ux.Find("theme:" + t.value))
+                    .FirstOrDefault(z => z != null && z.Box.W < 115 && Math.Abs(z.Box.CX - mid) > 100);
+                True(peek != null, "a theme only partly in view takes a click");
+                string peekId = peek.Id;
+                peek.Click(); rig.Frames(25);
+                Eq(peekId, "theme:" + theme(), "clicked: it's used");
+                Near(mid, ux.Find(peekId).Box.CX, 1.5, "and slid to the middle");
+                ux.Find("theme:halo").Click(); rig.Frames(25);
+                Eq("halo", theme(), "and back the same way");
+                rig.Width = 920; rig.Frames(25);
+                mid = ux.Find("theme:halo").Box.CX;
                 for (int i = 0; i < 8; i++) { if (ux.Find("theme:next") is { } nx) { nx.Click(); rig.Frames(2); } }
                 rig.Frames(20);
                 Eq(null, ux.Find("theme:next"), "at the last: Next greyed out");

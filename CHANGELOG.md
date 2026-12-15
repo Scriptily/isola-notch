@@ -210,6 +210,10 @@ GitHub release notes.
 
 ### Fixed
 
+- A theme peeking in at the side of Settings' theme row can be clicked: it
+  slides to the middle and is used. Before, only the ones mostly in view took
+  a click, so it took the arrow and then a click.
+
 - Text on a light color is dark now. When a video or song gave the island a
   light accent (a bright cyan, say), white text on the Controls tiles, a
   selected button, the checks and app badges washed out. They now pick dark
