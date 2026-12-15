@@ -176,6 +176,10 @@ public static partial class Scenarios
             relay.Mine.Insert(0, HubReport(fb.Reports[^1], clock(), clock(), subject: "Calendar events in the dashboard"));
             rig.Frames(27 + 10);   // the spinner's short minimum, then 0.15 s into the burst
             rig.Shot("feedback-sent");
+            True(rig.W.ThanksFitForTest, "the thank-you fits beside the button");
+            rig.Width = 760; rig.Frames(2);   // the narrowest the window goes
+            True(rig.W.ThanksFitForTest, "and in the narrowest window, whole (it was cut off mid-word)");
+            rig.Width = 920;
             for (int k = 1; k <= 3; k++) { rig.Frames(9); rig.Shot("feedback-sent-" + k); }   // 0.3, 0.45, 0.6 s
             for (int i = 0; i < 200 && (fb.Fetching || fb.History == null); i++) { Thread.Sleep(5); rig.Frame(1 / 240.0); }
             True(fb.History is { Count: 3 }, "the list read back with the new one");

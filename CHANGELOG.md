@@ -224,12 +224,19 @@ GitHub release notes.
 - Themes now reach the whole island, not just its body. Ink is black and
   white everywhere: the song's controls, the System and Home tabs and the
   Controls tiles all lose their color, and only warnings (a low battery, a
-  muted microphone, a button that deletes) stay red. Under the other themes,
-  the island's accents follow Glow colors: the song's colors under Auto, or
-  the palette you picked, so they match the glow.
+  muted microphone) stay red. Under the other themes, the island's accents
+  follow Glow colors: the song's colors under Auto, or the palette you
+  picked, so they match the glow.
 - Scrolling in Settings is smooth again while the island is animating (a
   song's visualizer, for one). Each frame waited for the screen twice, so
   scrolling ran at half the screen's refresh rate.
+- Closing an hour or day in the Weather tab fades it out, quicker than it
+  opened, instead of cutting away in one frame. Switching between Hours and
+  Days closes it the same way.
+- The small status text on Home Assistant tiles that are on is darker, so
+  it's easy to read on the light tile.
+- The thank-you after sending feedback no longer gets cut off in a narrow
+  Settings window.
 - Over a game the glow's colors hold still, and pick up where they left off
   afterwards. They kept drifting, and the frames that took weren't held to
   the two a second Isola draws over a game, so a G-Sync or FreeSync screen

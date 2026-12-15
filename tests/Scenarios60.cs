@@ -1096,8 +1096,13 @@ public static partial class Scenarios
         isl.Ux.Find("wx:pt:0").Click(); Run(0.6);
         Eq(0, dash.WxDetailForTest, "the first hour");
         True(isl.Ux.Find("wx:prev") == null && isl.Ux.Find("wx:next") != null, "at the first: no step back, only on");
-        isl.Ux.Find("wx:close").Click(); Run(0.8);
+        isl.Ux.Find("wx:close").Click(); Run(0.05);
         Eq(-1, dash.WxDetailForTest, "closed");
+        True(dash.WxLeavingForTest is > 0.2f and < 0.95f, $"and on its way out, fading as it shrinks (at {dash.WxLeavingForTest:0.00} after 50 ms), not gone in a frame");
+        True(isl.Ux.Find("wx:close")?.Click == null, "taking no clicks as it goes");
+        Run(0.25);
+        Eq(0f, dash.WxLeavingForTest, "gone in well under a quarter second (quicker than it came)");
+        Run(0.5);
         Near(shut, isl.Shape.H, 1, "and the island back to its size");
         isl.Ux.Find("wx:days").Click(); Run(0.6);
         isl.Ux.Find("wx:f0").Click(); Run(1);
@@ -1356,7 +1361,7 @@ public static partial class Scenarios
         True(rig.Cfg.GlowDriftSpeed > 2.4, $"let go near the right: kept ({rig.Cfg.GlowDriftSpeed}×)");
     }
 
-    [Scenario("the theme colors the whole island, not just its body: under Ink every tab is grey (the song's controls, the System tab's readings, Home Assistant's tiles, Controls), only the alert red left to say something's wrong; under the others, the island's accents are the glow's colors (the song's under Auto, the chosen ones otherwise)")]
+    [Scenario("the theme colors the whole island, not just its body: under Ink every tab is grey (the song's controls, the System tab's readings, Home Assistant's tiles, Controls), only the alert red left to say something's wrong (a button like Clear all goes grey; a lit tile's small text stays readable); under the others, the island's accents are the glow's colors (the song's under Auto, the chosen ones otherwise)")]
     public static void ThemesColorTheIsland()
     {
         // the canvas's greys: the same lightness, the alert red kept
@@ -1390,6 +1395,8 @@ public static partial class Scenarios
                 var src = new ShufflingApps();
                 src.Apps = new() { new("Paint Studio", "paintstudio.exe", 0.30, 1 * G, 3, 10), new("Mail", "mail.exe", 0.20, 1 * G, 2, 11) };
                 isl.Svc.Perf = new PerfService(src);
+                var cb = new ClipboardHistory(); cb.Showcase(new[] { new ClipItem { Id = "c1", Kind = "text", Text = "12 Elm Road", At = DateTime.Now.AddMinutes(-2) } });
+                isl.Svc.Clipboard = cb;
                 using var off = new Offscreen(1000, 560);
                 int idx = isl.P.Dashboard.TabIndex(tab);
                 isl.Expand(idx);
@@ -1397,6 +1404,30 @@ public static partial class Scenarios
                 seen = isl.P.Dashboard.CurrentIdForTest == tab ? 1 : 0;
                 if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir && (tab is "media" or "system" or "home" or "controls")) off.SavePng(Path.Combine(dir, $"theme-{theme}-{tab}.png"));
                 var px = off.Pixels(560);
+                if (theme == "ink" && seen == 1 && tab == "clipboard")
+                {
+                    // Clear all is a button, not a warning: grey like the rest
+                    var box = isl.Ux.Find("clip:clear").Box;
+                    int red = 0;
+                    for (int y = (int)box.Y; y < (int)box.Bottom; y++)
+                        for (int x = (int)box.X; x < (int)box.Right; x++) { int o = (y * 1000 + x) * 4; if (px[o + 2] > px[o + 1] + 10) red++; }
+                    Eq(0, red, "Ink, Clipboard: Clear all is grey");
+                }
+                if (theme == "ink" && seen == 1 && tab == "home")
+                {
+                    // a lit tile's state line reads against it
+                    var box = isl.Ux.Find("ha:switch.fan").Box;
+                    float light = 0, dark = 1;
+                    for (int y = (int)box.Bottom - 26; y < (int)box.Bottom - 12; y++)
+                        for (int x = (int)box.X + 10; x < (int)box.CX; x++)
+                        {
+                            int o = (y * 1000 + x) * 4;
+                            float L = Col.Luma(new Vortice.Mathematics.Color4(px[o + 2] / 255f, px[o + 1] / 255f, px[o] / 255f, 1));
+                            light = Math.Max(light, L); dark = Math.Min(dark, L);
+                        }
+                    float ratio = (light + 0.05f) / (dark + 0.05f);
+                    True(ratio >= 4.5f, $"Ink, Home: the lit Fan tile's state line has contrast {ratio:0.0}:1 (4.5 needed)");
+                }
                 int colored = 0;
                 for (int o = 0; o < px.Length; o += 4)
                 {

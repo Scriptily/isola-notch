@@ -112,7 +112,7 @@ public sealed partial class DashboardPage
         if (clipBox.Text.Length > 0) ux.IconButton("clip:clearq", field.Right - 16, field.CY, 26, Glyph.Close, () => { clipBox.Set(""); isl.Host.RequestFrame(); }, null, 10);
         if (cb.Items.Count > 0)
         {
-            ux.Pill("clip:clear", new Box(p.Right - 80, field.CY - 11, 80, 22), "Clear all", cb.Clear, Col.Hex(0xff453a), '\0', false, 11);
+            ux.Pill("clip:clear", new Box(p.Right - 80, field.CY - 11, 80, 22), "Clear all", cb.Clear, Col.Hex(0xff3b30), '\0', false, 11);
             if (pinCount > 0 && ux.Find("clip:clear") is { } cz) cz.Tooltip = "Pinned items stay";
         }
 

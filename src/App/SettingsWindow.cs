@@ -2205,6 +2205,16 @@ public sealed unsafe partial class SettingsWindow
     double SentShownAt => Math.Max(fbSentAt, fbSpinAt + MinSpin);
 
     /// <summary>The thank-you after sending: the report's number, and that its status will come back here.</summary>
+    internal bool ThanksFitForTest;
+
+    internal static string ThanksLine(long report, Func<string, bool> fits)
+    {
+        if (report <= 0) return "It's with the developer now.";
+        foreach (var s in new[] { $"Report #{report} is with the developer. You'll see its status below.", $"Report #{report} is with the developer.", $"Report #{report} sent." })
+            if (fits(s)) return s;
+        return $"Report #{report} sent.";
+    }
+
     void FeedbackThanks(Box b)
     {
         float t = (float)Math.Clamp((Ui.Clock.Now - SentShownAt) / 0.45, 0, 1);
@@ -2212,7 +2222,9 @@ public sealed unsafe partial class SettingsWindow
         // each line follows the one before (and the second rises a little as it comes)
         float l1 = (float)Ease.OutCubic(Math.Clamp(t / 0.7f, 0, 1)), l2 = (float)Ease.OutCubic(Math.Clamp((t - 0.18f) / 0.7f, 0, 1));
         const string title = "Thank you!";
-        string line = fbSentReport > 0 ? $"Report #{fbSentReport} is with the developer. Its status shows up below when it changes." : "It's with the developer now.";
+        // the longest that fits beside the button (one line: a narrow window cut the first one off mid-word)
+        string line = ThanksLine(fbSentReport, s => canvas.Measure(s, 12, FontWeight.Medium).w <= b.W);
+        ThanksFitForTest = canvas.Measure(line, 12, FontWeight.Medium).w <= b.W;
         canvas.Blurred(4 * (1 - l1), () => canvas.Text(title, new Box(b.X, b.Y + 4 + 4 * (1 - l1), b.W, 18), 13.5f, Col.White.A(0.95f), FontWeight.SemiBold), l1);
         canvas.Blurred(4 * (1 - l2), () => canvas.Text(line, new Box(b.X, b.Y + 23 + 4 * (1 - l2), b.W, 17), 12, Col.White.A(0.6f), FontWeight.Medium), l2);
     }

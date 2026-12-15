@@ -1092,7 +1092,9 @@ public sealed partial class DashboardPage : Page
         // icon disc
         var ic = new Box(bb.X + P, bb.Y + P, 28, 28);
         var title = Col.Mix(Col.White, Col.Gray(0.08f), onT);
-        var sub = Col.Mix(Col.White.A(0.55f), Col.Gray(0.08f, 0.55f), onT);
+        // on a lit tile the state line is dark grey at 85%: at 55% it was a light grey on white, hard to read (small
+        // text never reaches its full color at its thin strokes)
+        var sub = Col.Mix(Col.White.A(0.55f), Col.Gray(0.08f, 0.85f), onT);
         bool coloredDisc = on || stateless || e.ReadOnly && e.State == "on" && !dead;
         c.Circle(ic.CX, ic.CY, 14, (coloredDisc ? disc : Col.White.A(0.14f)).A(alpha));
         c.Icon(HaText.Glyph(e), ic.CX, ic.CY, 14, (coloredDisc ? Col.White : Col.White.A(0.8f)).A(alpha));
@@ -1246,14 +1248,37 @@ public sealed partial class DashboardPage : Page
         c.Text(wxDays ? "Next 7 days" : "Next hours", new Box(p.X + 2, p.Y + 84, 200, 18), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
         if (w.Hourly.Count > 0 && w.Daily.Count > 0)
         {
-            ux.Pill("wx:hours", new Box(p.Right - 124, p.Y + 82, 60, 22), "Hours", () => { wxDays = false; wxDetail = -1; isl.Retarget(); }, Col.White, '\0', !wxDays, 11);
-            ux.Pill("wx:days", new Box(p.Right - 60, p.Y + 82, 60, 22), "Days", () => { wxDays = true; wxDetail = -1; isl.Retarget(); }, Col.White, '\0', wxDays, 11);
+            ux.Pill("wx:hours", new Box(p.Right - 124, p.Y + 82, 60, 22), "Hours", () => { CloseWxDetail(); wxDays = false; isl.Retarget(); }, Col.White, '\0', !wxDays, 11);
+            ux.Pill("wx:days", new Box(p.Right - 60, p.Y + 82, 60, 22), "Days", () => { CloseWxDetail(); wxDays = true; isl.Retarget(); }, Col.White, '\0', wxDays, 11);
         }
         if (wxDetail >= list.Count) wxDetail = -1;
         if (list.Count > 0)
         {
             if (wxDetail >= 0) WeatherDetail(c, ux, w, list, wxDetail, new Box(p.X, y0 - 8, p.W, WxDetailH), t);
-            else WeatherRow(c, ux, w, list, new Box(p.X, y0 - 8, p.W, 94), t);
+            else
+            {
+                // a detail just closed fades and shrinks away over the row coming back (quicker than it opened),
+                // taking no clicks on its way out
+                var left = wxLeavingDays ? w.Daily : w.Hourly;
+                float rowIn = 1;
+                if (wxLeaving >= 0 && wxLeaving < left.Count)
+                {
+                    float o = ux.AnimFrom("wx:out", 1, 0, LeaveSpec);
+                    WxLeavingForTest = o;
+                    if (o > 0.01f)
+                    {
+                        rowIn = 1 - o;
+                        int mark = ux.ZoneCount;
+                        WeatherDetail(c, ux, w, left, wxLeaving, new Box(p.X, y0 - 8, p.W, WxDetailH), t, o);
+                        ux.Inert(mark);
+                    }
+                    else { wxLeaving = -1; WxLeavingForTest = 0; }
+                }
+                else wxLeaving = -1;
+                c.Push(null, rowIn);
+                WeatherRow(c, ux, w, list, new Box(p.X, y0 - 8, p.W, 94), t);
+                c.Pop();
+            }
         }
         c.Text($"{w.Location} · {w.Source} · updated {Ago(w.Updated, DateTime.Now)}", new Box(p.X, p.Bottom - 16, p.W - 40, 16), 10.5f, Col.White.A(0.35f * t), FontWeight.Medium);
         RefreshButton(ux, c, "wx:refresh", p.Right - 10, p.Bottom - 8, ws.Busy, wxSpinUntil, () => { wxSpinUntil = isl.Clock.Now + MinSpin; _ = ws.RefreshAsync(); }, t);
@@ -1261,6 +1286,17 @@ public sealed partial class DashboardPage : Page
 
     bool wxDays;          // the forecast shows days (else hours)
     int wxDetail = -1;    // the hour or day opened into its details, or -1
+    int wxLeaving = -1; bool wxLeavingDays;   // the one just closed, fading out (and whether it was a day)
+    static readonly SpringSpec LeaveSpec = new(0.13, 1.0);   // out in about 150 ms, quicker than the 250 in
+    internal float WxLeavingForTest;
+
+    void CloseWxDetail()
+    {
+        if (wxDetail < 0) return;
+        wxLeaving = wxDetail; wxLeavingDays = wxDays;
+        isl.Ux.Forget("wx:out");
+        wxDetail = -1; wxShown = -1;
+    }
     const float WxDetailH = 200;
 
     /// <summary>The hours or days in a row; each opens its details when clicked.</summary>
@@ -1301,18 +1337,19 @@ public sealed partial class DashboardPage : Page
     /// away, with arrows to step through them. Along the bottom its readings as tiles, the ones with a scale (rain,
     /// humidity, UV) with a meter. It was a few values scattered over an empty card.
     /// </summary>
-    void WeatherDetail(Canvas c, Ux ux, WeatherNow w, List<Forecast> list, int idx, Box card, float t)
+    void WeatherDetail(Canvas c, Ux ux, WeatherNow w, List<Forecast> list, int idx, Box card, float t, float leaving = 1)
     {
         var f = list[idx];
-        float a = ux.AnimFrom("wx:in", 0, 1, SpringSpec.Content);
+        float a = (leaving < 1 ? 1 : ux.AnimFrom("wx:in", 0, 1, SpringSpec.Content)) * leaving;
         var b = card.Scale(0.97f + 0.03f * a);
         c.Push(null, a);
         c.Fill(b, Col.White.A(0.07f * t), 16);
         // stepping to another: the new one slides in a little from the side it came from, out of a blur
-        if (wxShown != idx) { wxFrom = wxShown < 0 ? 0 : Math.Sign(idx - wxShown); wxShown = idx; ux.Forget("wx:step"); }
+        if (leaving < 1) { }   // on its way out: as it was, no step
+        else if (wxShown != idx) { wxFrom = wxShown < 0 ? 0 : Math.Sign(idx - wxShown); wxShown = idx; ux.Forget("wx:step"); }
         float st = wxFrom == 0 ? 1 : ux.AnimFrom("wx:step", 0, 1, SpringSpec.Snappy);
         void Go(int k) { if (k >= 0 && k < list.Count) { wxDetail = k; isl.Host.RequestFrame(); } }
-        ux.IconButton("wx:close", b.Right - 22, b.Y + 22, 26, Glyph.Close, () => { wxDetail = -1; wxShown = -1; isl.Retarget(); }, null, 10, tooltip: "Close");
+        ux.IconButton("wx:close", b.Right - 22, b.Y + 22, 26, Glyph.Close, () => { CloseWxDetail(); isl.Retarget(); }, null, 10, tooltip: "Close");
         ux.IconButton("wx:next", b.Right - 52, b.Y + 22, 26, Glyph.Right, () => Go(idx + 1), null, 10, idx < list.Count - 1, tooltip: wxDays ? "Next day" : "Next hour");
         ux.IconButton("wx:prev", b.Right - 80, b.Y + 22, 26, Glyph.Left, () => Go(idx - 1), null, 10, idx > 0, tooltip: wxDays ? "Day before" : "Hour before");
 
@@ -1388,7 +1425,7 @@ public sealed partial class DashboardPage : Page
         return r == 0 ? $"About the same as {than}" : $"{Math.Abs(r)}° {(r > 0 ? "warmer" : "cooler")} than {than}";
     }
     internal static string UvWord(double uv) => uv < 3 ? "Low" : uv < 6 ? "Moderate" : uv < 8 ? "High" : uv < 11 ? "Very high" : "Extreme";
-    static Color4 UvColor(double uv) => uv < 3 ? Col.Hex(0x34c759) : uv < 6 ? Col.Hex(0xffd60a) : uv < 8 ? Col.Hex(0xff9f0a) : uv < 11 ? Col.Hex(0xff453a) : Col.Hex(0xbf5af2);
+    static Color4 UvColor(double uv) => uv < 3 ? Col.Hex(0x34c759) : uv < 6 ? Col.Hex(0xffd60a) : uv < 8 ? Col.Hex(0xff9f0a) : uv < 11 ? Col.Hex(0xff3b30) : Col.Hex(0xbf5af2);
 
     /// <summary>
     /// Up to seven hours (or days) around the open one as a temperature line, days with their lows as a dimmer line
