@@ -105,11 +105,15 @@ public sealed partial class DashboardPage
         float onT = ux.Anim(id + ":on", on ? 1 : 0, SpringSpec.Snappy);
         float a = (enabled ? 1 : 0.45f) * t;
         c.Fill(bb, Col.White.A((0.08f + 0.04f * h) * (1 - onT) * a), 16);
-        if (onT > 0.01f) c.Fill(bb, Paint.Accent(isl).A(onT * a), 16);
-        c.Icon(glyph, bb.X + 22, bb.Y + 22, 15, Col.White.A((0.75f + 0.25f * onT) * a));
-        if (link) c.Icon(Glyph.Forward, bb.Right - 18 + 3 * h, bb.Y + 22, 10, Col.White.A(0.5f * a));
-        c.Text(label, new Box(bb.X + 14, bb.Y + 36, bb.W - 20, 18), 12.5f, Col.White.A(0.95f * a), FontWeight.SemiBold);
-        c.Text(state, new Box(bb.X + 14, bb.Y + 52, bb.W - 20, 15), 11, Col.White.A((0.55f + 0.25f * onT) * a), FontWeight.Medium);
+        var accent = Paint.Accent(isl);
+        if (onT > 0.01f) c.Fill(bb, accent.A(onT * a), 16);
+        // the ink follows the fill: white on the dark tile, and dark on a light accent (one taken from a video) that
+        // white washed out on
+        var ink = Col.Mix(Col.White, Col.InkOn(accent), onT);
+        c.Icon(glyph, bb.X + 22, bb.Y + 22, 15, ink.A((0.75f + 0.25f * onT) * a));
+        if (link) c.Icon(Glyph.Forward, bb.Right - 18 + 3 * h, bb.Y + 22, 10, ink.A(0.5f * a));
+        c.Text(label, new Box(bb.X + 14, bb.Y + 36, bb.W - 20, 18), 12.5f, ink.A(0.95f * a), FontWeight.SemiBold);
+        c.Text(state, new Box(bb.X + 14, bb.Y + 52, bb.W - 20, 15), 11, ink.A((0.55f + 0.25f * onT) * a), FontWeight.Medium);
         if (enabled) { var z = ux.Add(id, b, click, 16); if (tip != null) z.Tooltip = tip; }
     }
 

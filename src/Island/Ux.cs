@@ -506,7 +506,8 @@ public sealed class Ux
         float s = 1 - 0.03f * p;
         var bb = b.Scale(s);
         C.Fill(bb, tint.A(selected ? 0.9f : 0.16f + 0.12f * h), bb.H / 2);
-        var fg = selected ? Col.Black : Col.White;
+        // selected, the fill is nearly solid: dark ink on a light one, white on a dark one (a red or a deep accent)
+        var fg = selected ? Col.InkOn(tint, 0.9f) : Col.White;
         float need = (glyph == '\0' ? 0 : PillIcon) + C.Measure(text, fontSize, FontWeight.SemiBold).w + 2 * PillMinPad;
         if (need > b.W + 0.5f && tooNarrow.Add(id)) Isola.App.Log.D("ux", $"pill {id} is {b.W:0} px wide, its \"{text}\" needs {need:0}: cut");
         if (glyph == '\0') { C.Text(text, new Box(bb.X + PillMinPad, bb.Y, bb.W - 2 * PillMinPad, bb.H), fontSize, fg.A(0.95f), FontWeight.SemiBold, HAlign.Center); return; }

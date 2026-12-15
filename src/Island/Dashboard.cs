@@ -625,9 +625,11 @@ public sealed partial class DashboardPage : Page
             if (img != null) c.Image(img, ib, t, al.Kind == "call" ? 15 : 8);
             else
             {
-                c.Fill(ib, Col.Legible(al.Accent, 0.22f).A(t), al.Kind == "call" || al.Message ? 15 : 8);
-                if (App.Alerts.Monogram(al) is { } ini) c.Text(ini, ib, ini.Length > 1 ? 11 : 12.5f, Col.White.A(t), FontWeight.SemiBold, HAlign.Center);
-                else c.Icon(al.Glyph == '\0' ? Glyph.Bell : al.Glyph, ib.CX, ib.CY, 13, Col.White.A(t));
+                var badge = Col.Legible(al.Accent, 0.22f);
+                c.Fill(ib, badge.A(t), al.Kind == "call" || al.Message ? 15 : 8);
+                var bink = Col.InkOn(badge);
+                if (App.Alerts.Monogram(al) is { } ini) c.Text(ini, ib, ini.Length > 1 ? 11 : 12.5f, bink.A(t), FontWeight.SemiBold, HAlign.Center);
+                else c.Icon(al.Glyph == '\0' ? Glyph.Bell : al.Glyph, ib.CX, ib.CY, 13, bink.A(t));
             }
             float tx = ib.Right + 11;
             c.Text(al.Title, new Box(tx, row.Y + 7, tw, 19), 13, Col.White.A(0.92f * t), FontWeight.SemiBold);
@@ -1485,7 +1487,7 @@ public sealed partial class DashboardPage : Page
                 c.Fill(check.Scale(dt), Paint.Accent(isl).A(t), 9);
                 // the mark draws itself a beat after the box fills (and unwinds when cleared)
                 float tick = ux.Anim(rid + ":tick", n.Done ? 1 : 0, SpringSpec.Content);
-                c.DrawnCheck(check.CX, check.CY, 14, (tick - 0.2f) / 0.8f, Col.White.A(t), 2.2f);
+                c.DrawnCheck(check.CX, check.CY, 14, (tick - 0.2f) / 0.8f, Col.InkOn(Paint.Accent(isl)).A(t), 2.2f);
                 var nn = n;
                 // the whole row, up to its right end where the age and the delete button sit: entering from there
                 // found nothing (the button only comes in once the note is hovered)

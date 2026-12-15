@@ -641,8 +641,9 @@ public sealed class CompactPage : Page
         if (img != null) c.Image(img, ib, t, al.Kind == "call" || al.ImageRound ? 11 : 6);
         else
         {
-            c.Fill(ib, Col.Legible(al.Accent, 0.22f).A(t), 6);
-            c.Icon(al.Glyph == '\0' ? Glyph.Bell : al.Glyph, ib.CX, ib.CY, 11, Col.White.A(t));
+            var badge = Col.Legible(al.Accent, 0.22f);
+            c.Fill(ib, badge.A(t), 6);
+            c.Icon(al.Glyph == '\0' ? Glyph.Bell : al.Glyph, ib.CX, ib.CY, 11, Col.InkOn(badge).A(t));
         }
         string text = string.IsNullOrEmpty(al.Detail) ? al.Subtitle : al.Detail.Replace('\n', ' ');
         c.Marquee(al.Title, new Box(a.X + 38, a.Y, right - 8 - (a.X + 38), a.H), 12.5f, Col.White.A(0.92f * t), FontWeight.SemiBold, now,

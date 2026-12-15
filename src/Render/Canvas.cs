@@ -37,6 +37,28 @@ public static class Col
     public static Color4 Mix(Color4 a, Color4 b, float t) => new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t, a.A + (b.A - a.A) * t);
     public static readonly Color4 White = new(1, 1, 1, 1), Black = new(0, 0, 0, 1), Clear = new(0, 0, 0, 0);
     public static Color4 Gray(float v, float a = 1) => new(v, v, v, a);
+
+    /// <summary>Relative luminance (WCAG): how bright a color looks, 0 for black to 1 for white.</summary>
+    public static float Luma(Color4 c)
+    {
+        static float Lin(float v) => v <= 0.04045f ? v / 12.92f : MathF.Pow((v + 0.055f) / 1.055f, 2.4f);
+        return 0.2126f * Lin(c.R) + 0.7152f * Lin(c.G) + 0.0722f * Lin(c.B);
+    }
+
+    /// <summary>
+    /// The ink for text and icons on a solid fill: white on a dark one, and on a light one (a bright accent taken from
+    /// a video or album art) a deep shade of the fill's own hue, as iOS does with the time over a bright wallpaper.
+    /// Dark goes where it reads better than white; white is kept a little longer, as the island's own ink.
+    /// </summary>
+    public static Color4 InkOn(Color4 fill)
+    {
+        float L = Luma(fill);
+        // contrast with white (1.05 / (L + 0.05)) against contrast with the dark ink (about (L + 0.05) / 0.06)
+        return 1.05f / (L + 0.05f) >= (L + 0.05f) / 0.06f * 0.8f ? White : Mix(Black, new Color4(fill.R, fill.G, fill.B, 1), 0.16f);
+    }
+
+    /// <summary>The ink for a fill of <paramref name="fill"/> laid at <paramref name="alpha"/> over the black island.</summary>
+    public static Color4 InkOn(Color4 fill, float alpha) => InkOn(Mix(Black, new Color4(fill.R, fill.G, fill.B, 1), Math.Clamp(alpha, 0, 1)));
     /// <summary>Lift dark colors so a glow taken from dark album art still reads on black.</summary>
     public static Color4 Vivid(Color4 c, float minLum = 0.45f, float sat = 1.25f)
     {

@@ -401,7 +401,7 @@ public sealed partial class DashboardPage
                 if (k > 0.01f)
                 {
                     c.Circle(cx, cyy, 9.5f * Math.Min(1, k * 1.6f), Paint.Accent(isl).A(t));
-                    c.DrawnCheck(cx, cyy, 12, (k - 0.3f) / 0.7f, Col.White.A(t), 1.8f);
+                    c.DrawnCheck(cx, cyy, 12, (k - 0.3f) / 0.7f, Col.InkOn(Paint.Accent(isl)).A(t), 1.8f);
                 }
             }
         }

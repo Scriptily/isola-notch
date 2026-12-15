@@ -210,6 +210,12 @@ GitHub release notes.
 
 ### Fixed
 
+- Text on a light color is dark now. When a video or song gave the island a
+  light accent (a bright cyan, say), white text on the Controls tiles, a
+  selected button, the checks and app badges washed out. They now pick dark
+  or white ink from how light the fill is, the way iOS darkens the time over
+  a bright wallpaper.
+
 - A slight swipe on a touchpad over the open island's tabs raced through all
   of them. A touchpad sends a swipe as dozens of small scroll steps, and each
   one moved a tab. The tabs now follow your fingers: every short stretch of

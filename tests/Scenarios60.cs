@@ -1150,4 +1150,45 @@ public static partial class Scenarios
         real.SetNightLight(true);
         Eq("ms-settings:nightlight", opened.LastOrDefault(), "unknown (as in the Store version): its settings page");
     }
+    [Scenario("text and icons on a solid color pick their ink from how light it is: a light accent from a video gets dark ink on the Controls tiles (white washed out on it), a dark one keeps white, as do the island's own dark surfaces; a selected pill's label follows its fill")]
+    public static void InkFollowsTheFill()
+    {
+        Eq(Col.White, Col.InkOn(Col.Black), "black: white ink");
+        Eq(Col.White, Col.InkOn(Col.Hex(0x1d3a8a)), "a deep blue: white");
+        True(Col.Luma(Col.InkOn(Col.Hex(0x22ccff))) < 0.02f, "a light cyan: dark ink");
+        True(Col.Luma(Col.InkOn(Col.Hex(0xffd60a))) < 0.02f, "yellow: dark");
+        True(Col.Luma(Col.InkOn(Col.White, 0.9f)) < 0.02f, "a white pill, selected: dark");
+        Eq(Col.White, Col.InkOn(Col.Hex(0xff3b30), 0.9f), "a red one: white");
+        var cyanInk = Col.InkOn(Col.Hex(0x22ccff));
+        True(cyanInk.B > cyanInk.R, "the dark ink is a shade of the fill's own hue, not plain black");
+
+        var (isl, _, clock) = NewIsland(new Config());
+        var media = new FakeMedia(clock) { Current = new MediaInfo { AppName = "Video", SessionId = "v", Title = "A clip", Playing = true, Palette = new[] { Col.Hex(0x22ccff) } } };
+        isl.Svc.Media = media;
+        isl.Svc.Switches = new FakeSwitches();
+        using var off = new Offscreen(1000, 560);
+        isl.Expand(isl.P.Dashboard.TabIndex("controls"));
+        for (int k = 0; k < 90; k++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+        if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir) off.SavePng(Path.Combine(dir, "controls-light-accent.png"));
+        var px = off.Pixels(560);
+        (float darkest, float lightest) Range(string id)
+        {
+            var tile = isl.Ux.Find(id).Box;
+            float darkest = 1, lightest = 0;
+            for (int y = (int)tile.Y + 8; y < (int)tile.Bottom - 8; y++)
+                for (int x = (int)tile.X + 8; x < (int)tile.Right - 8; x++)
+                {
+                    int o = (y * 1000 + x) * 4;
+                    float L = Col.Luma(new Vortice.Mathematics.Color4(px[o + 2] / 255f, px[o + 1] / 255f, px[o] / 255f, 1));
+                    darkest = Math.Min(darkest, L); lightest = Math.Max(lightest, L);
+                }
+            return (darkest, lightest);
+        }
+        float fill = Col.Luma(Paint.Accent(isl));
+        True(fill > 0.35f, $"the accent from the video is light ({fill:0.00})");
+        var on = Range("ctl:wifi");
+        True(on.darkest < 0.05f, $"on it, the Wi-Fi tile's words are dark (darkest {on.darkest:0.00})");
+        var offTile = Range("ctl:focus");
+        True(offTile.lightest > 0.8f && offTile.darkest < 0.05f, $"a tile that's off, dark, keeps white words (lightest {offTile.lightest:0.00})");
+    }
 }
