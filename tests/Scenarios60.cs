@@ -1470,37 +1470,6 @@ public static partial class Scenarios
         Eq(Col.White, Isola.Island.Paint.Accent(i2), "Ink: white");
     }
 
-    [Scenario("a frame Windows isn't ready to take is kept, not dropped or waited on, when asked to (the island draws meanwhile), and handed over by FinishPresent with a wait; a dropped one (noWait) is still dropped, and one taken at once leaves nothing to finish")]
-    public static void PresentHandedOverLater()
-    {
-        var s = new Isola.Render.Surface(0, 10, 10);
-        var calls = new List<(uint sync, Vortice.DXGI.PresentFlags flags)>();
-        int busy = 1;
-        s.PresentCall = (sync, flags) => { calls.Add((sync, flags)); return flags.HasFlag(Vortice.DXGI.PresentFlags.DoNotWait) && busy-- > 0 ? unchecked((int)0x887A000A) : 0; };
-        long t = System.Diagnostics.Stopwatch.GetTimestamp();
-
-        s.PresentNow(0, noWait: false, defer: true, t);
-        True(s.PresentPending, "Windows wasn't ready: kept");
-        Eq(Vortice.DXGI.PresentFlags.DoNotWait, calls[^1].flags, "asked without waiting");
-        s.FinishPresent();
-        False(s.PresentPending, "handed over");
-        Eq(2, calls.Count, "a second Present");
-        Eq(Vortice.DXGI.PresentFlags.None, calls[^1].flags, "this one may wait");
-        Eq(0u, calls[^1].sync, "with the same sync interval");
-        s.FinishPresent();
-        Eq(2, calls.Count, "nothing more to hand over");
-
-        s.PresentNow(1, noWait: false, defer: true, t);   // ready this time
-        False(s.PresentPending, "taken at once: nothing kept");
-        Eq(3, calls.Count, "one Present");
-
-        busy = 1;
-        s.PresentNow(0, noWait: true, defer: false, t);
-        False(s.PresentPending, "noWait still drops it");
-        Eq(0.0, s.LastPresentMs, "and reports no time");
-        Eq(1, s.Deferred, "one frame was handed over later");
-    }
-
     [Scenario("Settings' window lets two frames wait for the screen, with a buffer to match, so its Present doesn't hold up the next frame (on a 120 Hz laptop beside a 144 Hz TV a scroll ran at about 75 frames a second); the island and the rest keep one")]
     public static void SettingsQueueDepth()
     {

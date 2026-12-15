@@ -316,8 +316,7 @@ public sealed class Surface : IDisposable
 
 
     /// <param name="noWait">present only if that doesn't wait for the display: otherwise the frame is dropped (another window's smooth motion comes first)</param>
-    /// <param name="defer">present only if that doesn't wait; otherwise keep the frame for <see cref="FinishPresent"/>, so other work can be done while Windows isn't ready to take it</param>
-    public void End(bool noWait = false, bool defer = false)
+    public void End(bool noWait = false)
     {
         if (!drawing) return;
         drawing = false;
@@ -332,51 +331,11 @@ public sealed class Surface : IDisposable
         long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
         uint sync = pacedByScreen ? 0u : 1u;
         pacedByScreen = false;
-        PresentNow(sync, noWait, defer, t1);
-    }
-
-    /// <summary>Presents through the swap chain (tests put a stand-in here).</summary>
-    internal Func<uint, PresentFlags, int> PresentCall;
-    const int WasStillDrawing = unchecked((int)0x887A000A);   // DXGI_ERROR_WAS_STILL_DRAWING
-    uint pendingSync; long pendingT;
-    /// <summary>A frame is drawn but Windows wasn't ready to take it: <see cref="FinishPresent"/> hands it over.</summary>
-    public bool PresentPending { get; private set; }
-    /// <summary>Frames held back for <see cref="FinishPresent"/>, for the perf log.</summary>
-    public int Deferred;
-
-    internal void PresentNow(uint sync, bool noWait, bool defer, long t1)
-    {
-        int code = PresentCall != null ? PresentCall(sync, noWait || defer ? PresentFlags.DoNotWait : PresentFlags.None)
-            : swap.Present(sync, noWait || defer ? PresentFlags.DoNotWait : PresentFlags.None).Code;
+        var p = swap.Present(sync, noWait ? PresentFlags.DoNotWait : PresentFlags.None);
+        if (noWait && p.Code == unchecked((int)0x887A000A)) { LastPresentMs = 0; return; }   // DXGI_ERROR_WAS_STILL_DRAWING: dropped
         LastPresentMs = System.Diagnostics.Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
-        if (code == WasStillDrawing)
-        {
-            if (defer) { PresentPending = true; pendingSync = sync; pendingT = t1; Deferred++; }
-            else LastPresentMs = 0;   // dropped
-            return;
-        }
-        if (!noWait && !defer && sync == 1) presentAvg += (Math.Min(LastPresentMs, 20) - presentAvg) * 0.2;   // one that wasn't allowed to wait says nothing
-        Failed(code);
-    }
-
-    /// <summary>
-    /// Hands over the frame <see cref="End"/> kept back, waiting for Windows if it must. Settings' Present spent 4
-    /// to 6 ms waiting for Windows to take its frame, every frame, and the island's frame (the visualizer) then came
-    /// on top of it: past a 120 Hz refresh, so every other one was missed. The island draws in that wait now.
-    /// </summary>
-    public void FinishPresent()
-    {
-        if (!PresentPending) return;
-        PresentPending = false;
-        long t = System.Diagnostics.Stopwatch.GetTimestamp();
-        int code = PresentCall != null ? PresentCall(pendingSync, PresentFlags.None) : swap?.Present(pendingSync, PresentFlags.None).Code ?? 0;
-        LastPresentMs = System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;
-        Failed(code);
-    }
-
-    void Failed(int code)
-    {
-        if (code < 0 && Gfx.IsDeviceLost(code)) { Gfx.Recover($"Present 0x{code:X8}"); Release(); }
+        if (!noWait && sync == 1) presentAvg += (Math.Min(LastPresentMs, 20) - presentAvg) * 0.2;   // one that wasn't allowed to wait says nothing
+        if (p.Failure && Gfx.IsDeviceLost(p.Code)) { Gfx.Recover($"Present 0x{p.Code:X8}"); Release(); }
     }
 
     void Release()

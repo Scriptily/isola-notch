@@ -1937,11 +1937,7 @@ public sealed unsafe partial class App
                     if (trimmed) Log.D("perf", $"active again: requested={req} continuous={cont} animating={anim} ({island.MovingWhat()}), mode {island.Mode}, page {island.CurrentPage?.Key}");
                     lastActive = clock.Now; trimmed = false;   // blinks and the waveform don't count as activity
                 }
-                // Settings first when it's moving too: its Present can wait several ms for Windows to take the frame,
-                // and the island draws in that wait instead of after it (see Surface.FinishPresent)
-                if (settingsMoving) settings.Tick(deferPresent: true);
-                try { Frame(); }
-                finally { if (settingsMoving) settings.FinishPresent(); }
+                Frame();
                 lastGameFrame = clock.Now;
                 if (amb > 0) nextAmbient = clock.Now + island.AmbientInterval;
                 continue;
