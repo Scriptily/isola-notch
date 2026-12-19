@@ -896,6 +896,55 @@ public static partial class Scenarios
         True(held.greenBeside > 8, $"and a plug beside it ({held.greenBeside} green pixels)");
         True(charging.greenFill > 30 && charging.greenBeside > 8, $"charging: green, with the bolt ({charging})");
     }
+    [Scenario("a reminder ticked off keeps its time and bell, quieter, so it isn't just a crossed-out note; one missed on another day says which day, on its notice and in the list")]
+    public static void DoneRemindersKeepTheirTime()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-remind4-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var (isl, _, clock) = NewIsland();
+            var notes = new NotesStore(Path.Combine(dir, "notes.json"));
+            isl.Svc.Notes = notes;
+            var now = clock.Wall;
+            notes.Add("buy bread");
+            var bread = notes.Items[0];
+            var sam = notes.AddReminder(new ReminderAsk("call Sam", now.Date.AddDays(-1).AddHours(17), ""));
+            // rows are known by when they were added: apart, as typed ones are
+            sam.Created = bread.Created.AddSeconds(1);
+            using var off = new Offscreen(1000, 520);
+            string shots = Environment.GetEnvironmentVariable("ISOLA_SHOTS");
+            void Step(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            isl.Expand(isl.P.Dashboard.TabIndex("notes")); Step(0.6);
+
+            // what's drawn at the right end of a row, where a note's age or a reminder's time goes
+            int Ink(Note n)
+            {
+                var b = isl.Ux.Find("note:" + n.Created.Ticks).Box;
+                var px = off.Pixels(520);
+                int count = 0;
+                for (int y = (int)b.Y + 8; y < b.Bottom - 8; y++)
+                    for (int x = (int)b.Right - 130; x < b.Right - 44; x++)
+                    { int i = (y * 1000 + x) * 4; if (px[i] + px[i + 1] + px[i + 2] > 200) count++; }
+                return count;
+            }
+            True(Ink(sam) > 60, $"waiting: its time is there ({Ink(sam)})");
+            rcDone(sam); notes.MarkDone(bread); Step(0.8);
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "reminder-done.png"));
+            True(Ink(sam) > 60, $"done: the time is still there ({Ink(sam)})");
+            True(Ink(bread) < 20, $"a note has none ({Ink(bread)})");
+            Eq("Done; was due yesterday at 5:00 PM", isl.Ux.Find("note:" + sam.Created.Ticks).Tooltip, "and resting on it says so");
+            void rcDone(Note n) => new ReminderClock(notes) { Wall = () => clock.Wall }.Done(n);
+
+            string Missed(DateTime due) => Alerts.Reminder(new Note { Text = "x", Due = due }, now, false, () => { }, () => { }).Subtitle;
+            Eq("Missed at 9:00 AM", Missed(now.Date.AddHours(9)), "missed earlier today");
+            Eq("Missed yesterday at 5:00 PM", Missed(now.Date.AddDays(-1).AddHours(17)), "the PC was off since yesterday");
+            True(Missed(now.Date.AddDays(-3).AddHours(17)).EndsWith(now.Date.AddDays(-3).ToString("ddd, MMM d", System.Globalization.CultureInfo.InvariantCulture) + " at 5:00 PM"), "or for longer: " + Missed(now.Date.AddDays(-3).AddHours(17)));
+            Eq("Yesterday 5:00 PM", Reminders.When(now.Date.AddDays(-1).AddHours(17), "", now, false), "and the list says yesterday");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
     [Scenario("Reminders (the Notes tab, renamed): a time in what's typed makes it a reminder without \"remind me\", shown on a chip before Enter (\"at 20\" reads 8 PM today) with an x to keep it a plain to-do; so does a day said as when (\"on saturday\", \"tomorrow\"), while a weekday that only names something or a bare number stays a note; clicking off the box takes its caret; the bell gives quick times that wait for words")]
     public static void RemindersReadTimes()
     {

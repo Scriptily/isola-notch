@@ -287,18 +287,18 @@ public static partial class Scenarios
         True(Math.Abs(high - mid) < 0.25 && Math.Abs(low - mid) < 0.3, $"bass {low:0.00}, mids {mid:0.00} and treble {high:0.00} about level ({all})");
     }
 
-    [Scenario("visualizer along the edge: bass on the left, treble on the right, not mirrored, and no two bars share their bands")]
+    [Scenario("visualizer along the edge: bass on the left, treble on the right, not mirrored, and no two points share their bands")]
     public static void EdgeBarsRunLeftToRight()
     {
         var ramp = Enumerable.Range(0, SpectrumAnalyzer.Bands).Select(k => (float)k / (SpectrumAnalyzer.Bands - 1)).ToArray();
         foreach (var w in new[] { 200f, 440f, 680f })
         {
-            var l = Isola.Island.Island.EdgeLevels(ramp, w);
-            True(l.Length <= SpectrumAnalyzer.Bands, $"{w} wide: no more bars ({l.Length}) than bands");
-            for (int i = 1; i < l.Length; i++) True(l[i] > l[i - 1], $"{w} wide: bar {i} ({l[i]:0.000}) is higher in pitch than bar {i - 1} ({l[i - 1]:0.000}), never a copy");
+            var l = Isola.Island.Island.WaveLevels(ramp, w);
+            True(l.Length <= SpectrumAnalyzer.Bands, $"{w} wide: no more points ({l.Length}) than bands");
+            for (int i = 1; i < l.Length; i++) True(l[i] > l[i - 1], $"{w} wide: point {i} ({l[i]:0.000}) is higher in pitch than point {i - 1} ({l[i - 1]:0.000}), never a copy");
         }
         var bass = new float[SpectrumAnalyzer.Bands]; for (int k = 0; k < 6; k++) bass[k] = 1;
-        var lb = Isola.Island.Island.EdgeLevels(bass, 440);
+        var lb = Isola.Island.Island.WaveLevels(bass, 440);
         True(lb[0] > 0.9f && lb[^1] < 0.01f, $"the bass lifts the left end only ({lb[0]:0.00} left, {lb[^1]:0.00} right)");
     }
 }

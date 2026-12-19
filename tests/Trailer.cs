@@ -56,7 +56,7 @@ static partial class Trailer
         readonly HttpMessageInvoker real = new(new HttpClientHandler());
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
         {
-            string key = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(req.RequestUri!.AbsoluteUri)))[..16];
+            string key = System.Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(req.RequestUri!.AbsoluteUri)))[..16];
             string file = Path.Combine(dir, "lrclib-" + key + ".json");
             if (!File.Exists(file))
             {
@@ -68,6 +68,31 @@ static partial class Trailer
             var text = File.ReadAllText(file);
             int nl = text.IndexOf('\n');
             return new HttpResponseMessage((HttpStatusCode)int.Parse(text[..nl])) { Content = new StringContent(text[(nl + 1)..]) };
+        }
+    }
+
+    // ---- the cut ------------------------------------------------------------------------------------------
+
+    /// <summary>store/trailer/cut.json, shared with edit.py: the music's tempo, where its drop lands, and the beats each scene plays over.</summary>
+    sealed class Cut
+    {
+        public readonly double Beat, SongStart;
+        public readonly double From, To;
+        public readonly float[] Song;
+
+        public Cut(string scene)
+        {
+            string root = null;
+            for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null && root == null; d = d.Parent)
+                if (File.Exists(Path.Combine(d.FullName, "store", "trailer", "cut.json"))) root = d.FullName;
+            var j = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(root!, "store", "trailer", "cut.json")))!;
+            Beat = 60 / (double)j["bpm"]!;
+            SongStart = (double)j["drop"]! - (int)j["dropBeat"]! * Beat;
+            if (j["scenes"]![scene] is { } span) { From = (double)span[0]!; To = (double)span[1]!; }
+            else { From = 0; To = 1000; }
+            // the music as raw samples, beside the mp3s: the visualizer moves to what the trailer plays
+            string raw = Path.Combine(root!, ".work", "trailer", "music", (string)j["track"] + ".f32");
+            if (File.Exists(raw)) Song = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(File.ReadAllBytes(raw)).ToArray();
         }
     }
 
@@ -84,15 +109,20 @@ static partial class Trailer
         readonly StreamWriter log;
         readonly int pw, ph;
         public int Frame;
+        /// <summary>False while a scene gets to its starting point; its first frame written is the beat it starts on.</summary>
+        public bool Rolling { get; private set; }
+        public readonly Cut Cut;
         // the pointer, in screen DIPs
         public float X, Y;
         string click = "-";
         bool inside;
 
-        public Take(string dir, Config cfg, Hub svc, int seed)
+        public Take(string dir, Config cfg, Hub svc, int seed, string scene = "")
         {
             Directory.CreateDirectory(dir);
             Rnd = new Random(seed);
+            Cut = new Cut(scene);
+            Rolling = scene.Length == 0;
             Ui.Reset();
             Clock = new FakeClock { Wall = new DateTime(2026, 12, 18, 9, 41, 0) };
             Ui.Clock = Clock;
@@ -105,7 +135,7 @@ static partial class Trailer
             encGlass = Ffmpeg($"-f rawvideo -pix_fmt gray -s {pw}x{ph} -r {Fps} -i - -c:v ffv1 -level 3 -pix_fmt gray \"{Path.Combine(dir, "glass.mkv")}\"");
             log = new StreamWriter(Path.Combine(dir, "frames.tsv"));
             // where the pointer and the island's shape are, in screen DIPs; the videos are Scale pixels to the DIP
-            File.WriteAllText(Path.Combine(dir, "take.json"), FormattableString.Invariant($"{{\"scale\": {Scale}, \"fps\": {Fps}, \"screen\": [{ScreenW}, {ScreenH}], \"window\": [{WinX}, 0, {WinW}, {WinH}]}}"));
+            File.WriteAllText(Path.Combine(dir, "take.json"), FormattableString.Invariant($"{{\"scale\": {Scale}, \"fps\": {Fps}, \"screen\": [{ScreenW}, {ScreenH}], \"window\": [{WinX}, 0, {WinW}, {WinH}], \"from\": {Cut.From}}}"));
             log.WriteLine("frame\tx\ty\tcursor\tclick\tshape_x\tshape_y\tshape_w\tshape_h\tmode\ttab");
             X = ScreenW / 2 + 240; Y = ScreenH + 40;
             Isl.Start();
@@ -123,10 +153,11 @@ static partial class Trailer
 
         public void Step()
         {
-            if (Frame % Fps == 0) OnSecond?.Invoke();
+            if (Rolling ? Frame % Fps == 0 : ++warm % Fps == 0) OnSecond?.Invoke();
             FeedPointer();
             Clock.Advance(1.0 / Fps, Isl, 1.0 / Fps);
             island.Draw(c => Isl.Render(c));
+            if (!Rolling) return;
             var px = island.Pixels((int)(WinH * Scale));
             enc.StandardInput.BaseStream.Write(px);
             // the glass: the shape Windows would blur, as the app hands it over (App.PlaceGlass)
@@ -145,6 +176,32 @@ static partial class Trailer
             log.WriteLine(FormattableString.Invariant($"{Frame}\t{X:0.00}\t{Y:0.00}\t{(inside ? H.Cursor : CursorKind.Arrow)}\t{click}\t{s.X + WinX:0.00}\t{s.Y:0.00}\t{s.W:0.00}\t{s.H:0.00}\t{Isl.Mode}\t{Isl.Tab}"));
             click = "-";
             Frame++;
+        }
+
+        int warm;
+
+        /// <summary>From here it's written: the scene is where its first beat should find it.</summary>
+        public void Roll() { Rolling = true; Frame = 0; click = "-"; }
+
+        /// <summary>The beat it is now (as the trailer counts them).</summary>
+        public double BeatNow => Cut.From + Frame / (Fps * Cut.Beat);
+        /// <summary>Where in the music now is: in the trailer's time once rolling, just before it until then.</summary>
+        public double SongNow => Cut.SongStart + Cut.From * Cut.Beat + (Rolling ? Frame / (double)Fps : warm % Fps / (double)Fps - 1);
+
+        /// <summary>Waits for a beat; says so when the scene got there late (its moves need more room, or speed).</summary>
+        public void Until(double beat)
+        {
+            int f = (int)Math.Round((beat - Cut.From) * Cut.Beat * Fps);
+            if (Frame > f) Console.WriteLine($"  late for beat {beat}: {(Frame - f) / (Cut.Beat * Fps):0.00} beats");
+            while (Frame < f) Step();
+        }
+
+        /// <summary>A click whose press lands on a beat: the pointer sets off in time and rests on the control until then.</summary>
+        public void ClickOn(string id, double beat, double speed)
+        {
+            MoveTo(id, speed);
+            Until(beat);
+            Press();
         }
 
         // the island's window takes the pointer only over the island (the rest of the window lets it through)
@@ -213,6 +270,11 @@ static partial class Trailer
         public void Click()
         {
             Hold(0.06 + Rnd.NextDouble() * 0.08);
+            Press();
+        }
+
+        void Press()
+        {
             float wx = X - WinX, wy = Y;
             H.ButtonDown = true; click = "down";
             Isl.MouseDown(wx, wy);
@@ -229,16 +291,15 @@ static partial class Trailer
 
         public bool Has(string id) => Isl.Ux.Find(id) != null;
 
-        /// <summary>Typed at a person's pace: uneven, quicker inside a word, a beat longer at a space.</summary>
-        public void Type(string text)
+        /// <summary>Typed as a quick typist does: uneven, quicker inside a word, a moment longer at a space.</summary>
+        public void Type(string text, double pace = 1)
         {
+            double owed = 0;   // the gaps are shorter than a couple of frames: what rounding drops is carried on
             foreach (char ch in text)
             {
                 Isl.CharIn(ch);
-                double gap = 0.075 + Rnd.NextDouble() * 0.09;
-                if (ch == ' ') gap += 0.05 + Rnd.NextDouble() * 0.08;
-                if (Rnd.NextDouble() < 0.06) gap += 0.18;
-                Hold(gap);
+                owed += (0.032 + Rnd.NextDouble() * 0.04 + (ch == ' ' ? 0.02 + Rnd.NextDouble() * 0.03 : 0)) * pace * Fps;
+                for (; owed >= 1; owed--) Step();
             }
         }
 
@@ -267,6 +328,7 @@ static partial class Trailer
     {
         var show = new ShowcaseMedia(list, t.Clock);
         t.Isl.Svc.Media = show;
+        if (t.Cut.Song != null) show.Hear(t.Cut.Song, () => t.SongNow);
         show.Changed += () => { t.Isl.ActivityChanged(); t.Isl.UpdateGlowColors(); };
         show.TrackChanged += (o, n) => t.Isl.TrackChanged(o, n);
         t.Isl.Svc.Lyrics = new LyricsService(t.Clock, new CachedLrcLib(Path.GetDirectoryName(Path.GetFullPath(list))!));

@@ -84,7 +84,9 @@ GitHub release notes.
   minutes, in an hour, this evening or tomorrow morning. "remind me ..." also
   works in the launcher. The island calls each reminder on time with In 10 min
   and Done, and a repeating one moves to its next time. One that comes due
-  while the PC sleeps or Isola is closed is called as soon as it can be.
+  while the PC sleeps or Isola is closed is called as soon as it can be, and
+  the notice says when you missed it ("Missed yesterday at 5:00 PM"). Ticked
+  off, a reminder keeps its time in the list.
 - Focus sessions and a stopwatch in the Timer tab, beside the timer. A focus
   session (25, 50 or 90 minutes) starts its break on its own when it ends, and
   every fourth break is longer. After a break, the island asks before the next
@@ -232,6 +234,8 @@ GitHub release notes.
   Store's rating form right over the island, and stops for good once you send
   a review. If the form can't open, the notice opens Isola's Store page
   instead and doesn't ask again.
+- The waveform along the bottom of the island is one smooth, soft wave that
+  fades out as it rises, where it used to be a row of separate bars.
 
 ### Fixed
 

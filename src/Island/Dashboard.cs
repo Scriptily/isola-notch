@@ -1552,27 +1552,28 @@ public sealed partial class DashboardPage : Page
                 // found nothing (the button only comes in once the note is hovered)
                 ux.Add(rid, row, () => notes.Toggle(nn), 10).Tooltip = On("Added", nn.Created, DateTime.Now, isl.Cfg.Use24Hour);
                 // how long ago it was added, like the other lists; it gives way to the delete button on hover. A
-                // reminder shows when it's due instead (orange once it's past), with a bell
+                // reminder shows when it's due instead (orange once it's past), with a bell; done, it keeps it, quieter,
+                // so it still reads as a reminder among the notes
                 float textW = row.W - 80;
-                if (n.Due is DateTime due && !n.Done)
+                if (n.Due is DateTime due)
                 {
                     string when = Reminders.When(due, n.Repeat, isl.Clock.Wall, isl.Cfg.Use24Hour);
-                    bool past = due <= isl.Clock.Wall;
+                    bool past = due <= isl.Clock.Wall && !n.Done;
                     // a few pixels over the measured width: laid out in exactly that much, the text rounds a hair
                     // wider and loses its end to an ellipsis ("Sat 9:00 A…")
                     float ww = MathF.Ceiling(c.Measure(when, 11, FontWeight.SemiBold).w) + 4;
                     float right = row.Right - 36 * h - 10;
-                    var wc = (past ? Col.Hex(0xff9f0a) : Col.White).A((past ? 0.95f : 0.55f) * t);
+                    var wc = (past ? Col.Hex(0xff9f0a) : Col.White).A((past ? 0.95f : 0.55f - 0.17f * dt) * t);
                     c.Text(when, new Box(right - ww, row.Y, ww, row.H), 11, wc, FontWeight.SemiBold, HAlign.Right);
                     c.Icon(Glyph.Bell, right - ww - 10, row.CY, 10, wc);
                     textW = right - ww - 22 - (row.X + 34);
-                    ux.Find(rid)!.Tooltip = (n.Repeat != "" ? "Repeats; next " : "Due ") + On("", due, isl.Clock.Wall, isl.Cfg.Use24Hour).TrimStart();
+                    ux.Find(rid)!.Tooltip = (n.Done ? "Done; was due " : n.Repeat != "" ? "Repeats; next " : "Due ") + On("", due, isl.Clock.Wall, isl.Cfg.Use24Hour).TrimStart();
                 }
                 else if (!ux.TouchMode && h < 0.95f)
                     c.Text(Ago(n.Created, DateTime.Now), new Box(row.Right - 44, row.Y, 34, row.H), 11, Col.White.A(0.4f * (1 - h) * t), FontWeight.SemiBold, HAlign.Right);
                 float slide = i == 0 ? added * 14 : 0;
                 c.Text(n.Text, new Box(row.X + 34 - slide, row.Y, textW, row.H), 13, Col.White.A((n.Done ? 0.4f : 0.92f) * t), FontWeight.Normal);
-                if (n.Done) c.Line(row.X + 34, row.CY + 1, row.X + 34 + Math.Min(row.W - 80, c.Measure(n.Text, 13).w) * dt, row.CY + 1, Col.White.A(0.4f * t), 1.2f);
+                if (n.Done) c.Line(row.X + 34, row.CY + 1, row.X + 34 + Math.Min(textW, c.Measure(n.Text, 13).w) * dt, row.CY + 1, Col.White.A(0.4f * t), 1.2f);
                 if (h > 0.05f || ux.TouchMode) ux.IconButton(rid + ":del", row.Right - 18, row.CY, 26, Glyph.Delete, () => notes.Remove(nn), null, 11);
             }
             y += 38;

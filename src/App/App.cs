@@ -1367,7 +1367,7 @@ public sealed unsafe partial class App
                 break;
             case Win32.WM_POWERBROADCAST:
                 if (w == (nint)Win32.PBT_APMPOWERSTATUSCHANGE || w == (nint)Win32.PBT_POWERSETTINGCHANGE) svc.Battery.Refresh();
-                else if (w == (nint)Win32.PBT_APMRESUMEAUTOMATIC) { Log.I("app", "resumed from sleep"); Ui.After(1.5, () => { displays.Refresh("resume"); svc.Battery.Refresh(); host.RequestFrame(); }); }
+                else if (w == (nint)Win32.PBT_APMRESUMEAUTOMATIC) { Log.I("app", "resumed from sleep"); Ui.After(1.5, () => { displays.Refresh("resume"); svc.Battery.Refresh(); svc.ReminderClock?.Check(); host.RequestFrame(); }); }
                 else if (w == (nint)Win32.PBT_APMSUSPEND) Log.I("app", "going to sleep");
                 break;
             case Win32.WM_INPUT:

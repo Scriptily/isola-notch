@@ -182,3 +182,27 @@ public sealed class SpectrumAnalyzer
         return 0.65f * max + 0.35f * sum / (i1 - i0 + 1);
     }
 }
+
+/// <summary>The bands as they're shown: quick to rise, slower to fall, like a meter, so nothing flickers.</summary>
+public sealed class EasedBands
+{
+    float[] eased;
+    double at = double.NaN;
+
+    public void Clear() => eased = null;
+
+    /// <param name="lift">Added to every band that has sound (0..1).</param>
+    public float[] Next(float[] raw, double now, float lift = 0)
+    {
+        double dt = double.IsNaN(at) ? 1 : Math.Clamp(now - at, 0, 0.5);
+        at = now;
+        if (eased == null || eased.Length != raw.Length) eased = new float[raw.Length];
+        float up = 1 - (float)Math.Exp(-dt / 0.035), down = 1 - (float)Math.Exp(-dt / 0.16);
+        for (int k = 0; k < raw.Length; k++)
+        {
+            float t = raw[k] > 0 ? Math.Clamp(raw[k] + lift, 0, 1) : 0;
+            eased[k] += (t - eased[k]) * (t > eased[k] ? up : down);
+        }
+        return eased;
+    }
+}

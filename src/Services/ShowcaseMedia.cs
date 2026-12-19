@@ -24,6 +24,8 @@ public sealed class ShowcaseMedia : IMediaSourceEx
         public string Art { get; set; } = "";
         public double Duration { get; set; } = 200;
         public double Position { get; set; } = 40;
+        /// <summary>Its sound beside the list (mono 48 kHz, 32-bit float samples and nothing else), so the visualizer moves as it does with the song playing; without one it follows <see cref="Bpm"/>.</summary>
+        public string Sound { get; set; } = "";
         /// <summary>Beats a minute, for the visualizer.</summary>
         public double Bpm { get; set; } = 100;
     }
@@ -56,6 +58,12 @@ public sealed class ShowcaseMedia : IMediaSourceEx
         byte[] art = null;
         try { if (t.Art.Length > 0) art = File.ReadAllBytes(Path.Combine(dir, t.Art)); } catch (Exception ex) { Log.W("showcase", "cover: " + ex.Message); }
         startedAt = clock.Now;
+        if (SoundNow == null)
+        {
+            sound = null; heardTo = -1;
+            try { if (t.Sound.Length > 0) sound = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(File.ReadAllBytes(Path.Combine(dir, t.Sound))).ToArray(); }
+            catch (Exception ex) { Log.W("showcase", "sound: " + ex.Message); }
+        }
         current = new MediaInfo
         {
             SessionId = t.App == "Spotify" ? "Spotify.exe" : t.App, AppName = t.App, Title = t.Title, Artist = t.Artist, Album = t.Album,
@@ -68,12 +76,49 @@ public sealed class ShowcaseMedia : IMediaSourceEx
     public IReadOnlyList<MediaInfo> Sessions => new[] { current };
     public double LastPlayingAt => clock.Now;
 
+    // ---- a real song's sound ---------------------------------------------------------------------------------
+
+    const int Rate = 48000;
+    float[] sound;
+    readonly SpectrumAnalyzer analyzer = new(Rate);
+    readonly float[] heard = new float[SpectrumAnalyzer.Bands];
+    readonly EasedBands eased = new();
+    long heardTo = -1;
+    double heardAt = double.NaN;
+    float peak, peakRef;
+
+    /// <summary>Sound to move with instead of the list's (the trailer's music), and where in it now is, in seconds.</summary>
+    public void Hear(float[] samples, Func<double> seconds) { sound = samples; SoundNow = seconds; heardTo = -1; }
+    Func<double> SoundNow;
+
+    /// <summary>The sound up to now through the analyzer the app's own capture uses, once a frame.</summary>
+    bool Heard()
+    {
+        if (sound == null || sound.Length == 0) return false;
+        double now = clock.Now;
+        if (now == heardAt) return true;
+        // the list's sounds are excerpts: they start with the track and go round
+        long to = (long)((SoundNow?.Invoke() ?? now - startedAt) * Rate);
+        if (heardTo < 0 || to < heardTo || to - heardTo > Rate) heardTo = to - SpectrumAnalyzer.LongSize;
+        for (; heardTo < to; heardTo++) analyzer.Push(At(heardTo));
+        analyzer.Analyze(heard, double.IsNaN(heardAt) ? 0 : now - heardAt);
+        peak = 0;
+        for (long i = to - Rate / 20; i < to; i++) peak = Math.Max(peak, Math.Abs(At(i)));
+        peakRef = Math.Max(peak, peakRef * (float)Math.Exp(-(double.IsNaN(heardAt) ? 0 : now - heardAt) / 4));
+        heardAt = now;
+        return true;
+        float At(long i) => i < 0 ? 0 : sound[i % sound.Length];
+    }
+
+    public float Loudness => current.Playing && Heard() ? Math.Clamp(peak / Math.Max(0.05f, peakRef) * 0.9f, 0, 1) : Level;
+
     /// <summary>A kick on every beat and a little in between, like a song's level.</summary>
     public float Level
     {
         get
         {
             if (!current.Playing) return 0;
+            if (Heard()) return peak;
             double beat = (clock.Now - startedAt) * tracks[index].Bpm / 60.0, f = beat - Math.Floor(beat);
             double kick = Math.Exp(-f * 6), off = 0.35 * Math.Exp(-Math.Abs(f - 0.5) * 9);
             double drift = 0.15 * Math.Sin(beat * 0.7) + 0.1 * Math.Sin(beat * 2.3);
@@ -87,6 +132,7 @@ public sealed class ShowcaseMedia : IMediaSourceEx
         get
         {
             if (!current.Playing) return null;
+            if (Heard()) return eased.Next(heard, clock.Now);
             double beat = (clock.Now - startedAt) * tracks[index].Bpm / 60.0, f = beat - Math.Floor(beat), e = beat * 2 - Math.Floor(beat * 2);
             double kick = Math.Exp(-f * 7), snare = Math.Exp(-Math.Abs(f - 0.5) * 10), hat = Math.Exp(-e * 12);
             var bands = new float[SpectrumAnalyzer.Bands];

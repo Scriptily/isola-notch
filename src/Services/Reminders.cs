@@ -258,7 +258,7 @@ public static class Reminders
         return at;
     }
 
-    /// <summary>When it's due, as short as reads well: "5:00 PM", "Tomorrow 9:00 AM", "Fri 9:00 AM", "Jan 5 9:00 AM", "Daily 8:00 AM".</summary>
+    /// <summary>When it's due, as short as reads well: "5:00 PM", "Tomorrow 9:00 AM", "Yesterday 9:00 AM", "Fri 9:00 AM", "Jan 5 9:00 AM", "Daily 8:00 AM".</summary>
     public static string When(DateTime due, string repeat, DateTime now, bool h24)
     {
         var inv = CultureInfo.InvariantCulture;
@@ -268,6 +268,7 @@ public static class Reminders
         if (repeat == "weekly") return due.ToString("ddd", inv) + "s " + t;
         if (due.Date == now.Date) return t;
         if (due.Date == now.Date.AddDays(1)) return "Tomorrow " + t;
+        if (due.Date == now.Date.AddDays(-1)) return "Yesterday " + t;
         if (due.Date < now.Date.AddDays(7) && due.Date > now.Date) return due.ToString("ddd", inv) + " " + t;
         return due.ToString(due.Year == now.Year ? "MMM d" : "MMM d, yyyy", inv) + " " + t;
     }

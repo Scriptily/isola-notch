@@ -97,23 +97,13 @@ public sealed partial class MediaService : IMediaSourceEx
         {
             var m = Current;
             var raw = m == null || !m.Playing ? null : AppSpectrum(m);
-            if (raw == null) { eased = null; return null; }
-            double now = clock.Now, dt = double.IsNaN(easedAt) ? 1 : Math.Clamp(now - easedAt, 0, 0.5);
-            easedAt = now;
-            if (eased == null || eased.Length != raw.Length) eased = new float[raw.Length];
+            if (raw == null) { eased.Clear(); return null; }
             // under a chime the media is turned down: lifted back by as many dB, so the bars keep their size
             float lift = -20 * MathF.Log10(Math.Clamp(Ducked(), 0.05f, 1)) / SpectrumAnalyzer.RangeDb;
-            float up = 1 - (float)Math.Exp(-dt / 0.035), down = 1 - (float)Math.Exp(-dt / 0.16);
-            for (int k = 0; k < raw.Length; k++)
-            {
-                float t = raw[k] > 0 ? Math.Clamp(raw[k] + lift, 0, 1) : 0;
-                eased[k] += (t - eased[k]) * (t > eased[k] ? up : down);
-            }
-            return eased;
+            return eased.Next(raw, clock.Now, lift);
         }
     }
-    float[] eased;
-    double easedAt = double.NaN;
+    readonly EasedBands eased = new();
 
     /// <summary>An app's sound by frequency right now, or null where it isn't captured (tests replace it).</summary>
     public Func<MediaInfo, float[]> AppSpectrum = _ => null;

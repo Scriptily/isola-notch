@@ -1,0 +1,23 @@
+{
+  "track": "334",
+  "bpm": 129.1993,
+  "drop": 59.722,
+  "dropBeat": 22,
+  "beats": 129.2,
+  "scenes": {
+    "music":    [16, 35],
+    "themes":   [35, 43],
+    "strip":    [43, 49],
+    "capture":  [49, 65],
+    "reply":    [65, 72],
+    "call":     [72, 80],
+    "download": [80, 86],
+    "convert":  [86, 91],
+    "home":     [91, 96],
+    "notes":    [96, 103],
+    "palette":  [103, 111],
+    "tabs":     [111, 117]
+  },
+  "bento": 117,
+  "end": 123
+}

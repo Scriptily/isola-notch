@@ -19,7 +19,7 @@ import capture as readme   # noqa: E402
 import edit                # noqa: E402
 
 S = 3            # the README desktop is 1280 x 800: three times that covers 3840 wide
-SHIFT = 330      # pixels up, so the window sits in the screen's middle, clear of the island
+SHIFT = 470      # pixels up, so the window ends above the trailer's caption
 W, H = 3840, 2160
 
 
@@ -62,6 +62,15 @@ def main():
     big, layout = readme.desktop('dark')
     window = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     window.alpha_composite(big.crop((0, SHIFT, W, SHIFT + H)))
+    # the translucent lines and text drawn on a see-through picture leave holes in it (Pillow blends the alpha too),
+    # and the wallpaper showed through them: inside its corners the window is solid
+    x0, y0, x1, y1 = (v * S - (SHIFT if i % 2 else 0) for i, v in enumerate(layout['Window']))
+    big_mask = Image.new('L', (W * 2, H * 2), 0)
+    ImageDraw.Draw(big_mask).rounded_rectangle([2 * x0, 2 * y0, 2 * x1 + 1, 2 * y1 + 1], 2 * 12 * S, fill=255)
+    solid = np.asarray(big_mask.resize((W, H), Image.LANCZOS))
+    px = np.array(window)
+    px[..., 3] = np.maximum(px[..., 3], solid)
+    window = Image.fromarray(px, 'RGBA')
     window.save(os.path.join(out, 'window.png'))
 
     # what the overlay freezes: the wallpaper at the moment it opens, the window over it

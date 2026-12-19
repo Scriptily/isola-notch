@@ -40,7 +40,7 @@ public static class SettingsSearch
         (new[] { "call", "calls", "discord", "teams", "zoom", "phone", "facetime" }, new[] { "calls in apps", "phone calls" }),
         (new[] { "notification", "notifications", "notif", "notifs", "alert", "alerts", "popup", "popups", "banner", "banners", "toast" }, new[] { "notifications", "alerts" }),
         (new[] { "music", "song", "songs", "spotify", "media", "player", "youtube", "playing", "track" }, new[] { "now playing", "media", "spotify" }),
-        (new[] { "waveform", "visualizer", "visualiser", "bars", "equalizer" }, new[] { "live waveform" }),
+        (new[] { "waveform", "visualizer", "visualiser", "wave", "bars", "equalizer" }, new[] { "live waveform" }),
         (new[] { "hide", "hidden", "autohide", "disappear" }, new[] { "hide" }),
         (new[] { "battery", "charger", "charging", "power" }, new[] { "battery" }),
         (new[] { "airpods", "earbuds", "headphones", "buds", "earphones" }, new[] { "airpods" }),

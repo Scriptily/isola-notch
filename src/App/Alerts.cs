@@ -312,7 +312,8 @@ public static class Alerts
         {
             Key = "reminder:" + n.Created.Ticks, Kind = "reminder", Glyph = Glyph.Bell, Accent = Col.Hex(0xff9f0a), Priority = 2,
             Title = n.Text,
-            Subtitle = late ? $"Missed at {at}" : n.Repeat switch { "daily" => "Every day", "weekdays" => "Every weekday", "weekly" => "Every " + due.ToString("dddd", System.Globalization.CultureInfo.InvariantCulture), _ => "Reminder" },
+            // missed on another day (the PC was off, Isola closed), the time alone would read as today's
+            Subtitle = late ? due.Date == now.Date ? $"Missed at {at}" : due.Date == now.Date.AddDays(-1) ? $"Missed yesterday at {at}" : $"Missed {due.ToString(due.Year == now.Year ? "ddd, MMM d" : "MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture)} at {at}" : n.Repeat switch { "daily" => "Every day", "weekdays" => "Every weekday", "weekly" => "Every " + due.ToString("dddd", System.Globalization.CultureInfo.InvariantCulture), _ => "Reminder" },
             Sticky = true, MaxSeconds = 600, Seconds = 30, Sound = Sounds.Notice,
             Actions =
             {

@@ -153,100 +153,71 @@ static partial class Trailer
 
     // ---- scenes ---------------------------------------------------------------------------------------------
 
-    /// <summary>Now Playing: the island at rest with a song, hovered, opened, lyrics, Next, the next song.</summary>
+    // each starts already where its first beat should find it (its tab open, the pointer near), so a cut never opens
+    // on another tab sliding away
+
+    /// <summary>The tab open and settled, the pointer resting on the island at a point of it (0 to 1 across and down), and then it rolls.</summary>
+    static void On(Take t, string tab, float atX = 0.6f, float atY = 0.7f)
+    {
+        if (tab != null) t.Isl.Showcase("expand:" + tab);
+        t.Hold(1.2);
+        var s = t.Isl.Shape;
+        t.X = s.X + WinX + s.W * atX; t.Y = s.Y + s.H * atY;
+        t.Hold(0.6);
+    }
+
+    /// <summary>The pointer resting a short way off a control, where a hand would wait to press it.</summary>
+    static void Near(Take t, string id, float dx = 60, float dy = 46)
+    {
+        t.Hold(0.4);
+        t.MoveTo(id);
+        t.Move(t.X + dx, t.Y + dy);
+        t.Hold(0.5);
+    }
+
+    /// <summary>The scene to its last beat, and a little past it for the cut.</summary>
+    static void Wrap(Take t) { t.Until(t.Cut.To); t.Hold(0.25); }
+
+    /// <summary>The song at rest; the pointer comes up and opens it on the drop; lyrics; Next.</summary>
     static void Music(string dir, string media)
     {
-        using var t = new Take(dir, FullLook(), new Hub(), 3);
+        using var t = new Take(dir, FullLook(), new Hub(), 3, "music");
         Full(t, media, dir);
         LyricsReady(t, 1);
-        t.Hold(1.2);
-        ComeUp(t);
-        t.Hold(0.8);
-        t.Click();
-        t.Hold(3.2);
-        t.ClickOn("next");
-        t.Hold(0.6);
-        LyricsReady(t, 1);
-        t.Hold(3.4);
-        Leave(t);
-        t.Hold(1.2);
-    }
-
-    /// <summary>Opened, then a walk across the tabs, each by a click on it.</summary>
-    // the command palette: opened from its button on the open island, a unit conversion typed (an answer of its own,
-    // no apps or files: a recording never searches the machine it runs on)
-    static void Palette(string dir, string media)
-    {
-        using var t = new Take(dir, FullLook(), new Hub(), 5);
-        Full(t, media, dir);
-        LyricsReady(t, 1);
-        t.Hold(0.4);
-        ComeUp(t, 1.3);
-        t.Click();
-        t.Hold(0.9);
-        t.ClickOn("dash:search", 1.1);
-        t.Hold(0.6);
-        t.Type("20 c in f");
         t.Hold(2.0);
+        t.Roll();
+        double b = t.Cut.From;
+        t.Until(b + 1.6);
+        var s = t.Isl.Shape;
+        t.Move(s.CX + WinX + 24, s.CY + 3, 0.8);
+        t.Until(b + 6);
+        t.Click();
+        t.Until(b + 12.2);
+        t.ClickOn("next", b + 14, 1);
+        LyricsReady(t, 1);
+        Wrap(t);
     }
 
-    // the Shelf with the README's sample items on it
-    static void ShelfTab(string dir, string media)
+    /// <summary>The same open island in each theme, one a beat, Sea glass last and longest.</summary>
+    static void Themes(string dir, string media)
     {
-        using var t = new Take(dir, FullLook(), new Hub(), 5);
+        using var t = new Take(dir, FullLook(), new Hub(), 29, "themes");
         Full(t, media, dir);
         LyricsReady(t, 1);
-        t.Hold(0.4);
-        ComeUp(t, 1.3);
-        t.Click();
-        t.Hold(0.9);
-        t.ClickOn("tab:shelf", 1.2);
-        t.Hold(2.5);
+        void Wear(string theme) { t.Isl.Cfg.Theme = theme; t.Isl.ApplyConfig(t.Isl.Cfg); t.Isl.UpdateGlowColors(); }
+        Wear("aurora");
+        t.Isl.Showcase("expand:media");
+        t.Hold(2.0);
+        t.Roll();
+        int k = 1;
+        foreach (var theme in new[] { "halo", "tinted", "graphite", "ink", "glass" }) { t.Until(t.Cut.From + k++); Wear(theme); }
+        Wrap(t);
     }
 
-    static void Tabs(string dir, string media, string[] tabs)
-    {
-        using var t = new Take(dir, FullLook(), new Hub(), 5);
-        Full(t, media, dir);
-        LyricsReady(t, 1);
-        t.Hold(0.4);
-        ComeUp(t, 1.3);
-        t.Click();
-        t.Hold(1.0);
-        foreach (var tab in tabs)
-        {
-            t.ClickOn("tab:" + tab, 1.2);
-            t.Hold(1.5);
-        }
-        t.Hold(0.6);
-    }
-
-    /// <summary>Home: the kitchen light on with a tap, then the thermostat up a degree.</summary>
-    static void Home(string dir, string media)
-    {
-        using var t = new Take(dir, FullLook(), new Hub(), 7);
-        Full(t, media, dir);
-        LyricsReady(t, 1);
-        t.Hold(0.4);
-        ComeUp(t, 1.3);
-        t.Click();
-        t.Hold(0.6);
-        t.ClickOn("tab:home", 1.2);
-        t.Hold(1.0);
-        t.ClickOn("ha:light.kitchen");
-        t.Hold(1.3);
-        t.ClickOn("ha:climate.thermostat:plus");
-        t.Hold(0.5);
-        t.Click();
-        t.Hold(1.6);
-        Leave(t);
-        t.Hold(0.8);
-    }
-
-    /// <summary>A game in front: the strip with its readings, and the next song tucked under it.</summary>
+    /// <summary>A game in front: the strip with its readings, the song tucked under it.</summary>
     static void Strip(string dir, string media)
     {
-        using var t = new Take(dir, FullLook(), new Hub(), 11);
+        using var t = new Take(dir, FullLook(), new Hub(), 11, "strip");
         Full(t, media, dir);
         LyricsReady(t, 1);
         var svc = t.Isl.Svc;
@@ -260,72 +231,62 @@ static partial class Trailer
         t.Isl.GameOnScreen = true;
         t.Isl.SetStrip(true, true, "Counter-Strike 2");
         t.Hold(4.0);
-        svc.Media.Next();
-        t.Hold(4.5);
+        t.Roll();
+        Wrap(t);
     }
 
-    /// <summary>A call starts in Discord; the pointer comes up and mutes it from the island.</summary>
+    /// <summary>A message, answered where it lands.</summary>
+    static void Reply(string dir, string media)
+    {
+        using var t = new Take(dir, FullLook(), new Hub(), 13, "reply");
+        Full(t, media, dir);
+        LyricsReady(t, 1);
+        t.X = ScreenW / 2 + 150; t.Y = 330;
+        t.Hold(2.0);
+        t.Roll();
+        double b = t.Cut.From;
+        t.Hold(0.1);
+        var a = Alerts.Notification("sam", "Messages", "Sam", "Dinner at 7? I found that ramen place", File.ReadAllBytes(Path.Combine(media, "sam.png")), 8);
+        a.ImageRound = true;
+        a.Reply = new ReplySpec { Placeholder = "Type a reply", Send = _ => { } };
+        t.Isl.Alert(a);
+        t.Until(b + 1.2);
+        t.ClickOn("alert:reply:box", b + 2.5, 1.6);
+        t.Hold(0.1);
+        t.Type("On my way!");
+        t.ClickOn("alert:reply:send", b + 5.5, 1.3);
+        Wrap(t);
+    }
+
+    /// <summary>The phone rings on the island; answered there, and then muted there.</summary>
     static void Call(string dir, string media)
     {
-        using var t = new Take(dir, FullLook(), new Hub(), 13);
-        Full(t, media, dir);
-        LyricsReady(t, 1);
-        t.Hold(0.8);
-        t.Isl.Svc.Calls.Showcase("Discord", false, t.Clock.Now - 3);
-        t.Isl.ActivityChanged();
-        t.Hold(1.6);
-        ComeUp(t);
-        t.ClickOn("act:call:mute");
-        t.Hold(2.2);
-        Leave(t);
-        t.Hold(1.5);
-    }
-
-    /// <summary>An AI agent at work, then asking to run a command; Allow, from the island.</summary>
-    static void Agent(string dir, string media)
-    {
-        using var t = new Take(dir, FullLook(), new Hub(), 17);
-        Full(t, media, dir);
-        LyricsReady(t, 1);
-        var desk = new AgentDesk(t.Isl, t.Isl.Svc.Agents, () => t.Clock.Now);
-        AgentEvent E(string kind, string detail = null) => new("Claude Code", kind, "s-1", "weather-app", kind == "permission" ? "Bash" : null, detail, kind == "done" ? "All 24 tests pass." : null);
-        desk.On(E("working"), _ => { });
-        t.Hold(1.5);
-        desk.On(E("permission", "npm test"), _ => { });
-        t.Hold(0.9);
-        // Allow (the notice's buttons are Deny, then Allow)
-        t.ClickOn("alert:act1");
-        t.Hold(1.0);
-        Leave(t);
+        using var t = new Take(dir, FullLook(), new Hub(), 13, "call");
+        Full(t, null, dir);   // no music: the call is all there is
+        t.X = ScreenW / 2 + 190; t.Y = 200;
         t.Hold(2.0);
-        desk.On(E("done"), _ => { });
-        t.Hold(3.0);
-    }
-
-    /// <summary>Reminders: typed as you'd say it, and it lands with its time.</summary>
-    static void Notes(string dir, string media)
-    {
-        using var t = new Take(dir, FullLook(), new Hub(), 19);
-        Full(t, media, dir);
-        LyricsReady(t, 1);
-        t.Hold(0.4);
-        ComeUp(t, 1.3);
-        t.Click();
-        t.Hold(0.6);
-        t.ClickOn("tab:notes", 1.2);
-        t.Hold(0.7);
-        t.ClickOn("notes:field");
-        t.Hold(0.3);
-        t.Type("Call Sam at 5");
-        t.Key(0x0D);
-        t.Hold(1.8);
-        Leave(t);
-        t.Hold(0.8);
+        t.Roll();
+        double b = t.Cut.From;
+        t.Isl.Alert(Alerts.Call("alex", "Alex Rivera", null, () => { }, () =>
+        {
+            t.Isl.Svc.Calls.Showcase("Phone Link", false, t.Clock.Now);
+            t.Isl.ActivityChanged();
+        }, () => { }));
+        t.Until(b + 0.8);
+        t.ClickOn("alert:act1", b + 2, 1.5);
+        t.Hold(0.12);
+        // the call is the pill now: onto it, and its card opens with Mute
+        t.Move(ScreenW / 2 + 60, 20, 1.6);
+        for (int i = 0; i < 90 && !t.Has("act:call:mute"); i++) t.Step();
+        t.Hold(0.1);
+        t.ClickOn("act:call:mute", b + 5, 1.6);
+        Wrap(t);
     }
 
     /// <summary>yt-dlp, as the downloads tests stand it in: the lines it prints, said on cue.</summary>
     sealed class Job : IJobProcess
     {
+        public List<string> Args;
         public event Action<string> Line;
         readonly TaskCompletionSource<int> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<int> Exit => done.Task;
@@ -334,15 +295,16 @@ static partial class Trailer
         public void End(int code) => done.TrySetResult(code);
     }
 
-    /// <summary>A link pasted into Downloads, downloaded (its progress as yt-dlp reports it), and done.</summary>
-    static void Download(string dir, string media)
+    /// <summary>The services behind Downloads and Convert, on a folder of the take's own, with the tools' output said on cue.</summary>
+    static (Take t, List<Job> jobs, string folder) Tools(string dir, string media, int seed, string scene)
     {
         var cfg = FullLook();
-        string tools = Path.Combine(dir, "download-tools"), outDir = Path.Combine(dir, "Downloads");
-        Directory.CreateDirectory(tools); Directory.CreateDirectory(outDir);
+        string tools = Path.Combine(dir, "download-tools"), folder = Path.Combine(dir, "Downloads");
+        if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        Directory.CreateDirectory(tools); Directory.CreateDirectory(folder);
         foreach (var tool in DownloadTools.All) File.WriteAllText(Path.Combine(tools, tool.Exe), "x");
-        cfg.DownloadTo = "folder"; cfg.DownloadFolder = outDir; cfg.AutoUpdate = false;
-        using var t = new Take(dir, cfg, new Hub(), 23);
+        cfg.DownloadTo = "folder"; cfg.DownloadFolder = folder; cfg.AutoUpdate = false;
+        var t = new Take(dir, cfg, new Hub(), seed, scene);
         Full(t, media, dir);
         LyricsReady(t, 1);
         var jobs = new List<Job>();
@@ -350,69 +312,162 @@ static partial class Trailer
         if (File.Exists(Path.Combine(dir, "downloads.json"))) File.Delete(Path.Combine(dir, "downloads.json"));
         svc.Tools = new DownloadTools(tools, t.Clock) { Enabled = () => true, AutoUpdate = () => false };
         svc.Downloads = new Downloads(Path.Combine(dir, "downloads.json"), svc.Tools) { Cfg = () => t.Isl.Cfg, Shelf = svc.Shelf };
-        svc.Downloads.Run = (exe, args) => { var j = new Job(); lock (jobs) jobs.Add(j); return j; };
+        svc.Downloads.Run = (exe, args) => { var j = new Job { Args = args?.ToList() }; lock (jobs) jobs.Add(j); return j; };
         svc.Downloads.Changed += () => t.Isl.ActivityChanged();
-
-        t.Hold(0.4);
-        ComeUp(t, 1.3);
-        t.Click();
-        t.Hold(0.6);
-        t.ClickOn("tab:downloads", 1.2);
-        t.Hold(0.6);
-        t.ClickOn("link:field");
-        t.Hold(0.35);
-        // pasted: the whole link in one go
-        foreach (char ch in "https://youtu.be/Qw3rT8kLmZ0") t.Isl.CharIn(ch);
-        t.Hold(0.7);
-        t.ClickOn("link:go");
-        for (int i = 0; i < 200 && jobs.Count == 0; i++) { Thread.Sleep(10); Ui.Drain(); }
-        if (jobs.Count == 0) throw new Exception("the download never started");
-        var job = jobs[0];
-        t.Hold(0.3);
-        job.Say("[youtube] Extracting URL: https://youtu.be/Qw3rT8kLmZ0");
-        t.Hold(0.4);
-        job.Say("ISOLA|title|Coastal Drive at Golden Hour (4K)");
-        job.Say("ISOLA|fmt|2160");
-        t.Hold(0.3);
-        // the video stream, then the audio: about 18 MB a second
-        double total = 48_200_000, audio = 3_100_000, speed = 18_400_000;
-        for (double got = 0; got < total; got += speed / 10)
-        {
-            job.Say(FormattableString.Invariant($"ISOLA|dl|{got:0}|{total:0}|NA|{speed + (t.Rnd.NextDouble() - 0.5) * 2e6:0}|{(total - got) / speed:0}|avc1|none"));
-            t.Hold(0.1);
-        }
-        for (double got = 0; got < audio; got += speed / 10)
-        {
-            job.Say(FormattableString.Invariant($"ISOLA|dl|{got:0}|{audio:0}|NA|{speed:0}|0|none|mp4a"));
-            t.Hold(0.1);
-        }
-        job.Say("ISOLA|pp|started|Merger");
-        t.Hold(0.6);
-        string file = Path.Combine(outDir, "Coastal Drive at Golden Hour (4K).mp4");
-        using (var f = File.Create(file)) f.SetLength((long)(total + audio));
-        job.Say("ISOLA|file|" + file);
-        job.End(0);
-        t.Hold(2.5);
-        Leave(t);
-        t.Hold(1.0);
+        return (t, jobs, folder);
     }
 
-    /// <summary>The same open island in each theme, two seconds each (the trailer cuts between them on the beat).</summary>
-    static void Themes(string dir, string media)
+    /// <summary>The job the click just started (it starts on another thread, in real time).</summary>
+    static Job Started(List<Job> jobs)
     {
-        using var t = new Take(dir, FullLook(), new Hub(), 29);
+        for (int i = 0; i < 300 && jobs.Count == 0; i++) { Thread.Sleep(10); Ui.Drain(); }
+        return jobs.Count > 0 ? jobs[0] : throw new Exception("it never started");
+    }
+
+    static void Settle() { for (int i = 0; i < 20; i++) { Thread.Sleep(10); Ui.Drain(); } }
+
+    static void Sized(string file, long bytes) { using var f = File.Create(file); f.SetLength(bytes); }
+
+    const string Clip = "Coastal Drive at Golden Hour (4K)";
+
+    /// <summary>A link pasted, downloaded on a fast connection, and done.</summary>
+    static void Download(string dir, string media)
+    {
+        var (t, jobs, folder) = Tools(dir, media, 23, "download");
+        using var _ = t;
+        On(t, "downloads", 0.5f, 0.75f);
+        t.ClickOn("link:field");
+        t.Hold(0.5);
+        t.Roll();
+        double b = t.Cut.From;
+        t.Until(b + 0.5);
+        foreach (char ch in "https://youtu.be/Qw3rT8kLmZ0") t.Isl.CharIn(ch);   // pasted: the whole link in one go
+        t.ClickOn("link:go", b + 2, 1.2);
+        var job = Started(jobs);
+        job.Say("[youtube] Extracting URL: https://youtu.be/Qw3rT8kLmZ0");
+        job.Say("ISOLA|title|" + Clip);
+        job.Say("ISOLA|fmt|2160");
+        double total = 48_200_000, start = b + 2.2, end = b + 4.3;
+        while (t.BeatNow < end)
+        {
+            double u = Math.Clamp((t.BeatNow - start) / (end - start), 0, 1), got = total * u;
+            job.Say(FormattableString.Invariant($"ISOLA|dl|{got:0}|{total:0}|NA|{46_000_000 + (t.Rnd.NextDouble() - 0.5) * 4e6:0}|{Math.Ceiling((1 - u) * 1.2):0}|avc1|none"));
+            t.Hold(1 / 30.0);
+        }
+        string file = Path.Combine(folder, Clip + ".mp4");
+        Sized(file, (long)total);
+        job.Say("ISOLA|file|" + file);
+        job.End(0);
+        Settle();
+        Wrap(t);
+    }
+
+    /// <summary>The same video made smaller: Compress picked, run, and done.</summary>
+    static void Convert(string dir, string media)
+    {
+        var (t, jobs, folder) = Tools(dir, media, 31, "convert");
+        using var _ = t;
+        string file = Path.Combine(folder, Clip + ".mp4");
+        Sized(file, 48_200_000);
+        t.Isl.ShowConvert(new[] { file });
+        On(t, null, 0.6f, 0.8f);
+        Near(t, "conv:go", -90, -30);
+        t.Roll();
+        double b = t.Cut.From;
+        t.ClickOn("conv:go", b + 1.5, 1.5);   // Compress is picked already, as it is for any video
+        var job = Started(jobs);
+        job.Say("  Duration: 00:02:41.00, start: 0.000000, bitrate: 2395 kb/s");
+        double start = b + 1.6, end = b + 3;
+        while (t.BeatNow < end)
+        {
+            job.Say(FormattableString.Invariant($"out_time_us={Math.Clamp((t.BeatNow - start) / (end - start), 0, 1) * 161e6:0}"));
+            job.Say("speed=" + "90x");
+            t.Hold(1 / 30.0);
+        }
+        Sized(job.Args[^1], 11_800_000);
+        job.End(0);
+        Settle();
+        Wrap(t);
+    }
+
+    /// <summary>Home: the kitchen light on with a tap, then the thermostat up two degrees.</summary>
+    static void Home(string dir, string media)
+    {
+        using var t = new Take(dir, FullLook(), new Hub(), 7, "home");
         Full(t, media, dir);
         LyricsReady(t, 1);
-        t.Isl.Showcase("expand:media");
+        On(t, "home", 0.45f, 0.75f);
+        Near(t, "ha:light.kitchen");
+        t.Roll();
+        double b = t.Cut.From;
+        t.ClickOn("ha:light.kitchen", b + 0.8, 1.8);
+        t.ClickOn("ha:climate.thermostat:plus", b + 2.5, 1.8);
+        t.Until(b + 3.2);
+        t.Click();
+        Wrap(t);
+    }
+
+    /// <summary>A reminder typed as you'd say it, then a to-do, then one ticked off.</summary>
+    static void Notes(string dir, string media)
+    {
+        using var t = new Take(dir, FullLook(), new Hub(), 19, "notes");
+        Full(t, media, dir);
+        LyricsReady(t, 1);
+        On(t, "notes", 0.4f, 0.5f);
+        t.ClickOn("notes:field");
+        t.Move(t.X + 130, t.Y + 2);   // still on the field: resting on a row, its tooltip tells the real time
+        t.Hold(0.4);
+        t.Roll();
+        double b = t.Cut.From;
+        t.Until(b + 0.4);
+        t.Type("Call Sam at 5", 0.9);
+        t.Until(b + 3);
+        t.Isl.KeyDown(0x0D, false, false);
+        t.Until(b + 3.4);
+        t.Type("Buy coffee");
+        t.Until(b + 5);
+        t.Isl.KeyDown(0x0D, false, false);
+        Wrap(t);
+    }
+
+    /// <summary>The command palette: a sum typed, then a few more questions, one after another (answers of its own: no apps or files, so a recording never searches the machine it runs on).</summary>
+    static void Palette(string dir, string media)
+    {
+        using var t = new Take(dir, FullLook(), new Hub(), 5, "palette");
+        Full(t, media, dir);
+        t.X = ScreenW / 2 + 380; t.Y = 560;
+        t.Isl.Showcase("search");
         t.Hold(1.5);
-        foreach (var theme in new[] { "aurora", "halo", "tinted", "graphite", "ink", "glass" })
+        t.Roll();
+        double b = t.Cut.From;
+        t.Until(b + 0.4);
+        t.Type("35% of 180");
+        double at = b + 3;
+        foreach (var q in new[] { "72 f in c", "#8b5cf6", "timer 10m", "kitchen" })
         {
-            t.Isl.Cfg.Theme = theme;
-            t.Isl.ApplyConfig(t.Isl.Cfg);
-            t.Isl.UpdateGlowColors();
-            Console.WriteLine($"{theme} from frame {t.Frame}");
-            t.Hold(2.0);
+            t.Until(at);
+            t.Isl.KeyDown(0x41, true, false);   // Ctrl+A, and typed over
+            t.Type(q, 0.35);
+            at += 1.25;
         }
+        Wrap(t);
+    }
+
+    /// <summary>System, the Shelf and the clipboard, one after another on the beat: the island is open on the first, so each tab slides in from the one before.</summary>
+    static void Tabs(string dir, string media)
+    {
+        using var t = new Take(dir, FullLook(), new Hub(), 5, "tabs");
+        Full(t, media, dir);
+        LyricsReady(t, 1);
+        On(t, "system", 0.45f, 0.35f);
+        Near(t, "tab:shelf", 30, 60);
+        t.Roll();
+        double b = t.Cut.From;
+        t.Until(b + 0.9);
+        t.ClickOn("tab:shelf", b + 2, 1.2);
+        t.Until(b + 2.9);
+        t.ClickOn("tab:clipboard", b + 4, 1.2);
+        Wrap(t);
     }
 
     static void Dump(Take t) => Console.WriteLine(string.Join(" ", t.Isl.Ux.LiveZones.Select(z => z.Id).Distinct()));
@@ -426,17 +481,17 @@ static partial class Trailer
             case "nowplaying": NowPlaying(dir, media); break;
             case "zones": Zones(dir, media); break;
             case "music": Music(dir, media); break;
-            case "tabs": Tabs(dir, media, new[] { "system", "home", "weather", "notes", "clipboard" }); break;
-            case "home": Home(dir, media); break;
-            case "strip": Strip(dir, media); break;
-            case "call": Call(dir, media); break;
-            case "agent": Agent(dir, media); break;
-            case "notes": Notes(dir, media); break;
-            case "download": Download(dir, media); break;
             case "themes": Themes(dir, media); break;
+            case "strip": Strip(dir, media); break;
+            case "reply": Reply(dir, media); break;
+            case "call": Call(dir, media); break;
+            case "download": Download(dir, media); break;
+            case "convert": Convert(dir, media); break;
+            case "home": Home(dir, media); break;
+            case "notes": Notes(dir, media); break;
             case "palette": Palette(dir, media); break;
-            case "shelf": ShelfTab(dir, media); break;
-            default: Console.WriteLine("scenes: nowplaying zones music tabs home strip call agent notes download themes palette shelf"); return 1;
+            case "tabs": Tabs(dir, media); break;
+            default: Console.WriteLine("scenes: nowplaying zones music themes strip reply call download convert home notes palette tabs"); return 1;
         }
         return 0;
     }

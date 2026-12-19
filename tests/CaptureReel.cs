@@ -79,7 +79,7 @@ static partial class CaptureShots
             var from = cur;
             float dx = to.X - from.X, dy = to.Y - from.Y, len = MathF.Sqrt(dx * dx + dy * dy);
             // an unhurried hand: about half the screen's width a second, so the eye can follow each move
-            s = Math.Max(s, len / (W * 0.55));
+            s = Math.Max(s, len / (W * (L.Trailer ? 1.5 : 0.55)));
             int n = Math.Max(1, (int)Math.Round(s * Fps));
             float bow = Math.Min(40, len * 0.12f);
             for (int i = 1; i <= n; i++)
@@ -95,12 +95,12 @@ static partial class CaptureShots
         // a drag is a straighter line, at an even pace with eased ends
         void Drag(POINT from, POINT to, double s)
         {
-            Glide(from, 0.5);
-            Hold(0.15);
+            Glide(from, L.Trailer ? 0.2 : 0.5);
+            Hold(L.Trailer ? 0.05 : 0.15);
             o.LeftDown(cur); click = "down";
             Snap();
             float ddx = to.X - from.X, ddy = to.Y - from.Y;
-            s = Math.Max(s, MathF.Sqrt(ddx * ddx + ddy * ddy) / (W * 0.45));
+            s = Math.Max(s, MathF.Sqrt(ddx * ddx + ddy * ddy) / (W * (L.Trailer ? 1.0 : 0.45)));
             int n = Math.Max(1, (int)Math.Round(s * Fps));
             for (int i = 1; i <= n; i++)
             {
@@ -110,17 +110,17 @@ static partial class CaptureShots
                 Snap();
             }
             o.LeftUp(cur);
-            Hold(0.25);
+            Hold(L.Trailer ? 0.08 : 0.25);
         }
         void ClickButton(string id, double glide = 0.6)
         {
             Snap();   // drawn once, so the bars' boxes are known
             var b = o.ButtonRect(id) ?? throw new Exception("no button " + id);
             Glide(new POINT((b.Left + b.Right) / 2, (b.Top + b.Bottom) / 2), glide);
-            Hold(0.18);
+            Hold(L.Trailer ? 0.06 : 0.18);
             o.LeftDown(cur); o.LeftUp(cur); click = "click";
             o.Moved(cur, false);
-            Hold(0.35);
+            Hold(L.Trailer ? 0.1 : 0.35);
         }
         void Open(CaptureOverlay.Kind kind)
         {
@@ -130,29 +130,62 @@ static partial class CaptureShots
         }
         void Close() => o = null;
 
+        // the trailer's recording: the frame around the area and the bar under it, as RecordingControls places and
+        // draws them, its clock a second on at the end; the pointer wanders inside, then presses Stop
+        void Recording(RECT area, double seconds, double stopAt, int from)
+        {
+            int line = Math.Max(2, (int)MathF.Round(2 * k));
+            var all = new RECT(0, 0, W, H);
+            var frameAround = RecordingControls.Edges(area, line, 1, all);
+            var (bw, bh) = RecordingControls.PillSize(k);
+            var bar = RecordingControls.PlacePill(area, all, bw, bh, (int)(10 * k));
+            for (int s = 0; s <= 3; s++)
+            {
+                var rc = RecordingControls.ForTest(L.Dpi, "Video", TimeSpan.FromSeconds(6 + s));
+                File.WriteAllBytes(Path.Combine(dir, $"pill{s}.bgra"), Pixels(ctx => { ctx.Clear(new Vortice.Mathematics.Color4(0, 0, 0, 0)); rc.Render(ctx); }, bw, bh, true));
+            }
+            string Phase() => "rec:" + Math.Min(3, (frame - from + Fps / 2) / Fps);
+            void To(POINT p, double s)
+            {
+                var a = cur; int n = (int)(s * Fps);
+                for (int i = 1; i <= n; i++) { float t = i / (float)n, e = t * t * (3 - 2 * t); cur = new POINT((int)(a.X + (p.X - a.X) * e), (int)(a.Y + (p.Y - a.Y) * e - 40 * MathF.Sin(MathF.PI * e))); Snap(Phase()); }
+            }
+            To(new POINT(L.Swatch[0] + 30, L.Swatch[1] - 30), 0.7);
+            Hold(0.1, Phase());
+            To(new POINT(bar.Left + (int)(bw * 0.74), bar.Top + bh / 2), stopAt - 0.9);
+            Hold(0.1, Phase());
+            click = "click"; Snap(Phase());
+            Hold(seconds - stopAt, "plain");
+            File.WriteAllLines(Path.Combine(dir, "frames.txt"), log);
+            string A(RECT r) => $"[{r.Left},{r.Top},{r.Right},{r.Bottom}]";
+            File.WriteAllText(Path.Combine(dir, "rec.json"), $"{{\"fps\":{Fps},\"from\":{from},\"edges\":[{string.Join(",", frameAround.Select(A))}],\"pill\":{A(bar)}}}");
+            Console.WriteLine($"{from} frames ({from / (double)Fps:0.00} s), then {frame - from} recording -> {dir}");
+        }
+
         if (L.Trailer)
         {
-            // the Store trailer's few seconds: an area dragged out around the chart, its best day boxed, copied
-            int tp = (int)(14 * k);
-            Hold(0.3, "plain");
+            // the Store trailer's few seconds: the window's inside dragged out, a word typed by the best day, the
+            // address blurred, copied; then the same area being recorded, stopped with a click
+            int gap = (int)(6 * k);
+            Hold(0.12, "plain");
             Open(CaptureOverlay.Kind.Screenshot);
-            Glide(Mid(L.Chart), 0.5);
-            Hold(0.2);
-            Drag(new POINT(L.Chart[0] - tp, L.Chart[1] - tp), new POINT(L.Chart[2] + tp, L.Chart[3] + tp), 0.6);
-            Hold(0.15);
-            ClickButton("tool:" + Tool.Rect, 0.5);
-            int bp = (int)(10 * k);
-            Drag(new POINT(L.Swatch[0] - bp - (int)(6 * k), L.Swatch[1] - bp - (int)(20 * k)), new POINT(L.Swatch[2] + bp + (int)(6 * k), L.Swatch[3] + bp + (int)(20 * k)), 0.4);
-            Hold(0.2);
-            Glide(new POINT((L.Chart[0] + L.Chart[2]) / 2 - (int)(40 * k), (L.Chart[1] + L.Chart[3]) / 2 + (int)(30 * k)), 0.3);
-            Hold(0.1);
+            Drag(new POINT(L.Area[0], L.Area[1]), new POINT(L.Area[2], L.Area[3]), 0.5);
+            ClickButton("tool:" + Tool.Text, 0.3);
+            Glide(new POINT(L.Note[0], L.Note[1] + (int)(6 * k)), 0.25);
+            o.LeftDown(cur); o.LeftUp(cur); click = "click";
+            Snap();
+            foreach (char ch in "Best week yet") { o.Marks.Char(ch, false); Hold(0.034); }
+            Hold(0.08);
+            ClickButton("tool:" + Tool.Blur, 0.3);
+            Drag(new POINT(L.Email[0] - gap, L.Email[1] - gap), new POINT(L.Email[2] + gap, L.Email[3] + gap), 0.3);
+            Glide(new POINT((L.Area[0] + L.Area[2]) / 2 - (int)(60 * k), (L.Area[1] + L.Area[3]) / 2 + (int)(60 * k)), 0.25);
             click = "double"; Snap();
             Close();
             Hold(0.1, "flash");
-            Hold(0.8, "plain");
-            File.WriteAllLines(Path.Combine(dir, "frames.txt"), log);
-            File.WriteAllText(Path.Combine(dir, "rec.json"), $"{{\"fps\":{Fps}}}");
-            Console.WriteLine($"{frame} frames ({frame / (double)Fps:0.0} s) -> {dir}");
+            Hold(0.6, "plain");
+            int recordedFrom = frame;
+            cur = new POINT(L.Swatch[0] - (int)(120 * k), L.Swatch[3] - (int)(40 * k));
+            Recording(new RECT(L.Area[0], L.Area[1], L.Area[2], L.Area[3]), 2.4, 1.75, recordedFrom);
             return;
         }
 
