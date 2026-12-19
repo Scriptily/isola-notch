@@ -125,8 +125,6 @@ public static partial class Scenarios
         Eq(2, Reads(), "a minute on: tried again");
     }
 
-    [System.Runtime.InteropServices.DllImport("winmm.dll")] static extern uint waveOutGetNumDevs();
-
     [Scenario("hovering the island reads the Sound tab's devices ahead, so it opens on them rather than on skeleton rows (this PC's real audio)")]
     public static void SoundTabReadAhead()
     {
