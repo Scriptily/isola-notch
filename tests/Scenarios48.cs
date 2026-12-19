@@ -90,7 +90,12 @@ public static partial class Scenarios
         string dir = AppContext.BaseDirectory;
         while (dir != null && !File.Exists(Path.Combine(dir, "Isola.csproj"))) dir = Path.GetDirectoryName(dir.TrimEnd('\\'));
         True(dir != null, "project found");
-        string exe = Directory.GetFiles(Path.Combine(dir!, "bin", "Release"), "Isola.exe", SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+        string bin = Path.Combine(dir!, "bin", "Release");
+        string Built() => Directory.Exists(bin) ? Directory.GetFiles(bin, "Isola.exe", SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault() : null;
+        if (Built() == null)   // a fresh copy of the source (a build machine runs the tests first): build it
+            using (var b = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dotnet", "build Isola.csproj -c Release -v q -nologo") { WorkingDirectory = dir, UseShellExecute = false }))
+                True(b!.WaitForExit(240_000) && b.ExitCode == 0, "the app builds");
+        string exe = Built();
         True(exe != null, "the app is built");
         string root = $@"Software\IsolaTests\Banners-{Guid.NewGuid():N}";
         Environment.SetEnvironmentVariable("ISOLA_BANNER_ROOT", root);

@@ -137,7 +137,8 @@ public static partial class Scenarios
         True(s.CpuMhz is > 200 and < 9000, $"the clock ({s.CpuMhz:0} MHz)");
         True(s.RamTotal > 1e9 && s.RamUsed > 0 && s.RamUsed < s.RamTotal, "memory in use of installed");
         True(s.Committed > 0 && s.CommitLimit >= s.Committed, "committed under its limit");
-        True(s.Gpus.Count > 0 && s.Gpus.All(g => g.Name.Length > 0 && g.VramTotal > 0), "every graphics card named, with its memory: " + string.Join(", ", s.Gpus.Select(g => g.Name)));
+        // Windows' software renderer, all a build machine without a graphics card has, has no memory of its own
+        True(s.Gpus.Count > 0 && s.Gpus.All(g => g.Name.Length > 0 && (g.VramTotal > 0 || g.Name == "Microsoft Basic Render Driver")), "every graphics card named, with its memory: " + string.Join(", ", s.Gpus.Select(g => g.Name)));
         True(s.Disks.Count > 0 && s.Drives.Any(d => d.Windows && d.Total > d.Free), "disks and Windows' drive");
         True(s.Uptime > TimeSpan.Zero, "uptime");
         if (s.Battery is { } b) True(b.Percent is >= 0 and <= 100, $"battery {b.Percent}%");
