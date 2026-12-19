@@ -122,7 +122,7 @@ public sealed partial class MediaService : IMediaSourceEx
     internal void Track(MediaInfo i) { infos[i.SessionId] = i; Choose(); }
 
     /// <summary>Tests: a session closed, as Windows reports it.</summary>
-    internal void Close(string id) { if (infos.Remove(id, out var m)) Closed(m); Choose(); }
+    internal void Close(string id) { if (infos.Remove(id, out var m)) { ClosedPlaying(m); Closed(m); } Choose(); }
 
     /// <summary>Tests: the quarter-second watch that StartAsync starts.</summary>
     internal void StartWatching() { Ui.Cancel(ref heardTimer); WatchHeard(); }
@@ -311,7 +311,7 @@ public sealed partial class MediaService : IMediaSourceEx
             // A site's preview opens and closes a session every few hundred ms;
             // without this every one left three event subscriptions behind.
             if (unhook.Remove(gone, out var off)) { try { off(); } catch { } }
-            if (infos.TryGetValue(gone, out var closed)) Closed(closed);
+            if (infos.TryGetValue(gone, out var closed)) { ClosedPlaying(closed); Closed(closed); }
             sessions.Remove(gone); infos.Remove(gone); pacers.Remove(gone); timelineStart.Remove(gone); sessionIdentity.Remove(gone); lengthTries.Remove(gone); adProps.Remove(gone);
             if (pinned == gone) pinned = null;
             Log.I("media", $"session closed: {gone}");
@@ -512,7 +512,8 @@ public sealed partial class MediaService : IMediaSourceEx
         // the moment it paused counts as its last moment of playing: before, a video that had played for ten
         // minutes without a report looked like it stopped ten minutes ago, and its pill went at once
         LastPlayingAt = clock.Now;
-        m.Ended = stopped || (m.Duration > 5 && before >= m.Duration - EndSlack);
+        m.Ended = stopped || (m.Duration > 5 && before >= m.Duration - EndSlack)
+            || (m.Duration <= 0 && lengthGone.id == m.SessionId && clock.Now - lengthGone.at < ClosesWithItsEnd);
         if (!m.Ended) return;
         Log.D("media", $"[{m.AppName}] reached its end");
         m.EndedAt = clock.Now;
@@ -540,6 +541,31 @@ public sealed partial class MediaService : IMediaSourceEx
     /// <summary>What ended on the island, kept on it for a minute even once its session closes.</summary>
     MediaInfo endedShown;
 
+    /// <summary>
+    /// A session closed while it was still playing, as far as it had said. A browser closes a video's session as the
+    /// video ends, and now and then Windows says the session is gone before its pause is read (or the pause never
+    /// comes): the end was only looked for at a pause, so those videos went straight to the eyes without their check.
+    /// Closing is the last word on it: at its end, it has ended; part way, its tab was closed and it just goes.
+    /// </summary>
+    internal void ClosedPlaying(MediaInfo m)
+    {
+        if (!m.Playing) return;
+        double before = m.LivePosition(clock.Now);
+        m.Playing = false; m.PlayingSince = double.NaN;
+        PlaybackChanged(m, true, before, false);
+        m.Position = before; m.PositionStamp = clock.Now;
+    }
+
+    /// <summary>
+    /// When a playing item's length went away at its very end (monotonic seconds): a browser clears a finished
+    /// video's timeline before it says the video paused, and against a length of zero nothing ever reaches its end.
+    /// </summary>
+    (string id, double at) lengthGone;
+    internal void LengthChanged(MediaInfo m, double predicted, double oldLength)
+    {
+        if (m.Duration <= 0 && m.Playing && oldLength > 5 && predicted >= oldLength - EndSlack) lengthGone = (m.SessionId, clock.Now);
+    }
+
     /// <summary>A session that closes this soon after its media ended closed because it ended (YouTube does).</summary>
     internal const double ClosesWithItsEnd = 5;
 
@@ -548,7 +574,7 @@ public sealed partial class MediaService : IMediaSourceEx
     /// goes at once instead of waiting out its minute with the check. A session closing as its media ends is the app
     /// tidying up (a YouTube tab does), and the check still shows for its minute, as before.
     /// </summary>
-    void Closed(MediaInfo m)
+    internal void Closed(MediaInfo m)
     {
         if (!ReferenceEquals(endedShown, m) || double.IsNaN(m.EndedAt) || clock.Now - m.EndedAt < ClosesWithItsEnd) return;
         endedShown = null;
@@ -590,6 +616,7 @@ public sealed partial class MediaService : IMediaSourceEx
             }
             timelineStart[id] = start;
             m.Duration = Math.Max(0, end - start);
+            LengthChanged(m, predicted, oldDuration);
             if (Math.Abs(m.Duration - oldDuration) > 0.5) Log.D("media", $"[{m.AppName}] length {(m.Duration > 0 ? TimeSpan.FromSeconds(m.Duration).ToString(@"h\:mm\:ss") : "none (live, or not known yet)")}");
             // playing with no length yet: asked again a few times before it's taken as live
             if (m.Duration <= 0 && m.Playing && lengthTries.TryGetValue(id, out int tries) && tries < LengthRetries.Length)

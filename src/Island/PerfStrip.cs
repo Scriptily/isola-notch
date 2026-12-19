@@ -45,11 +45,23 @@ public static class PerfStrip
         return cols;
     }
 
-    public static float Width(Island isl)
+    public static float Width(Island isl) => Layout(isl).total;
+
+    /// <summary>
+    /// The columns, the gap between them, how large they're drawn and the strip's width. With everything on it's over
+    /// a thousand wide: where the screen hasn't that much (a small or much enlarged one) the gaps close up first, then
+    /// all of it is drawn a little smaller. It was cut off at both ends, the frames and the clock with it.
+    /// </summary>
+    internal static (List<(string id, float w)> cols, float gap, float scale, float total) Layout(Island isl)
     {
         var cols = Columns(isl);
-        float w = Pad * 2 + cols.Sum(c => c.w) + Gap * (cols.Count - 1);
-        return w;
+        float sum = cols.Sum(c => c.w), most = (isl.Host?.WindowWidth ?? 10000) - 2 * (Island.UnderEar + 2);
+        int gaps = cols.Count - 1;
+        float gap = Gap, total = Pad * 2 + sum + gap * gaps;
+        if (total <= most) return (cols, gap, 1, total);
+        gap = gaps > 0 ? Math.Max(8, (most - Pad * 2 - sum) / gaps) : gap;
+        total = Pad * 2 + sum + gap * gaps;
+        return total <= most + 0.5f ? (cols, gap, 1, total) : (cols, gap, most / total, most);
     }
 
     /// <summary>What's stacked under the strip: a song or video, a call isn't (its microphone is in the strip), the timer, a download.</summary>
@@ -92,9 +104,12 @@ public static class PerfStrip
     {
         var perf = isl.Svc?.Perf;
         var s = perf?.Now;
-        float x = a.X + Pad;
+        var (cols, gap, scale, total) = Layout(isl);
+        // in the middle of the strip, which is wider than its readings with a song or a notification under it
+        float x = a.CX - total / scale / 2 + Pad;
+        var old = scale < 0.999f ? c.ScaleAbout(scale, a.CX, a.CY) : c.Transform;
         var label = Col.White.A(0.5f * t);
-        foreach (var (id, w) in Columns(isl))
+        foreach (var (id, w) in cols)
         {
             var col = new Box(x, a.Y, w, a.H);
             switch (id)
@@ -158,8 +173,9 @@ public static class PerfStrip
                     c.Text(StripClock(isl.Clock.Wall, isl.Cfg.Use24Hour), col, 12, Col.White.A(0.92f * t), FontWeight.SemiBold, HAlign.Right);
                     break;
             }
-            x += w + Gap;
+            x += w + gap;
         }
+        c.Transform = old;
     }
 
     /// <summary>A label, then its number: "CPU 34%".</summary>

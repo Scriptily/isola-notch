@@ -89,6 +89,8 @@ public sealed partial class Island : ITouchTarget
 
     // content
     Page page, prevPage;
+    /// <summary>The page the island shows now (not one fading out).</summary>
+    internal bool Showing(Page p) => ReferenceEquals(page, p);
     readonly Spring xfade;
     readonly Spring prevFade;
     Box prevArea;              // where the outgoing page was laid out: it fades in place
@@ -627,6 +629,8 @@ public sealed partial class Island : ITouchTarget
             return null;
         }
     }
+    /// <summary>How far the notch under the strip curves out past its sides where they meet.</summary>
+    internal const float UnderEar = 10;
     string underShown; Box underBox;
     internal Box UnderBoxForTest => underBox;
 
@@ -648,6 +652,9 @@ public sealed partial class Island : ITouchTarget
         if (k < 0.01f || underShown == null || vis < 0.01f) { underBox = default; if (k < 0.01f) { underShown = null; underFrom = null; } return; }
         var (tw, h, r) = CompactPage.SizeFor(underShown);
         float w = Ux.Anim("under:w", tw, SpringSpec.Content);
+        // the notch under hangs from the strip's flat lower edge, so it never reaches into the strip's rounded corners,
+        // also while either is still growing
+        if (StripOn && styleT.Value >= 0.5) w = Math.Min(w, Math.Max(2 * r, box.W - 2 * (UnderEar + Math.Min(Radius, box.H / 2))));
         underX = underFrom == null ? 1 : Ux.AnimFrom("under:x", 0, 1, SpringSpec.Content);
         if (underX > 0.99f) underFrom = null;
         underK = k; underR = r; underNotch = styleT.Value >= 0.5;

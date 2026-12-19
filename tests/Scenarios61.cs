@@ -1,0 +1,199 @@
+using System.Net;
+using Isola.App;
+using Isola.Island;
+using Isola.Render;
+using Isola.Services;
+
+namespace Isola.Tests;
+
+public static partial class Scenarios
+{
+    [Scenario("a video's session that closes while it still says playing (the pause never came, or came after): at its end the check shows its minute; part way it just goes; and a length cleared before the pause still counts as its end")]
+    public static void ClosedWhilePlayingAtItsEnd()
+    {
+        var v = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A video", Playing = true, Duration = 600, Position = 590, IsVideo = true };
+        var (ms, clock) = EndRig(v);
+        v.PositionStamp = clock.Now;
+        clock.Advance(9.5);
+        ms.Close(v.SessionId);
+        True(v.Ended, "it had played to its end: ended");
+        Eq("Chrome", ms.Current?.AppName, "the check shows");
+        True(MediaShown.Showing(ms.Current, clock.Now), "in the pill");
+        clock.Advance(MediaShown.EndedFor + 1);
+        Eq(null, ms.Current, "and it goes after its minute");
+
+        var half = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "Another", Playing = true, Duration = 600, Position = 200, IsVideo = true };
+        var (ms2, clock2) = EndRig(half);
+        half.PositionStamp = clock2.Now;
+        clock2.Advance(5);
+        ms2.Close(half.SessionId);
+        True(!half.Ended, "closed part way: not ended");
+        Eq(null, ms2.Current, "gone at once");
+
+        // the browser clears the finished video's length first, then says it paused
+        var cleared = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "A third", Playing = true, Duration = 0, IsVideo = true };
+        var (ms3, clock3) = EndRig(cleared);
+        ms3.LengthChanged(cleared, predicted: 299.4, oldLength: 300);
+        clock3.Advance(0.2);
+        PauseAt(ms3, cleared, 0);
+        True(cleared.Ended, "its length went at its end: ended");
+        var live = new MediaInfo { AppName = "Chrome", SessionId = "Chrome", Title = "Live", Playing = true, Duration = 0, IsVideo = true };
+        var (ms4, _) = EndRig(live);
+        PauseAt(ms4, live, 4000);
+        True(!live.Ended, "a live stream paused hasn't ended");
+    }
+
+    [Scenario("a finished download's row says its real size; its file moved or deleted since, the size it had and that it's gone, never 1 KB")]
+    public static void DownloadSizeKept()
+    {
+        string f = Path.Combine(Path.GetTempPath(), "isola-size-" + Guid.NewGuid().ToString("N")[..8] + ".mp4");
+        File.WriteAllBytes(f, new byte[3_400_000]);
+        var j = new DownloadJob { Kind = "video", Title = "A clip", Output = f, OutputBytes = 3_400_000, State = "done" };
+        True(DashboardPage.Describe(j).StartsWith("MP4 · 3.4 MB · in "), DashboardPage.Describe(j));
+        File.Delete(f);
+        Eq("MP4 · 3.4 MB · moved or deleted", DashboardPage.Describe(j), "gone, its size kept");
+        j.OutputBytes = 0;   // finished before sizes were kept
+        Eq("MP4 · moved or deleted", DashboardPage.Describe(j), "gone, its size never known");
+    }
+
+    static (Island.Island isl, FakeHost host, FakeClock clock, Offscreen off, Action<double> run) Drawn(Config cfg, MediaInfo m = null, Action<Island.Island> setup = null)
+    {
+        var (isl, host, clock) = NewIsland(cfg);
+        var lib = new FakeLrcLib { Answer = u => u.Contains("/api/get") ? (HttpStatusCode.OK, Record("Test Song", "Test Band", "Test Album", 180, Lrc, LyricsFile)) : (HttpStatusCode.OK, "[]") };
+        isl.Svc.Lyrics = new LyricsService(clock, lib);
+        if (m != null) isl.Svc.Media = new FakeMedia(clock) { Current = m };
+        setup?.Invoke(isl);
+        if (m != null && cfg.Lyrics) for (int i = 0; i < 200 && isl.Svc.Lyrics.For(m).state == LyricsService.State.Loading; i++) Thread.Sleep(10);
+        var off = new Offscreen(1100, 700);
+        return (isl, host, clock, off, s => { for (double k = 0; k < s - 1e-6; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } });
+    }
+    static MediaInfo TestSong() => new() { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Test Song", Artist = "Test Band", Album = "Test Album", Duration = 180, Position = 14, Playing = true };
+
+    [Scenario("the time row on top takes no room from Now Playing's card: the buttons are as far under the tabs with it as without, so the lyrics don't come up under them (visualizer on and off)")]
+    public static void TimeRowLeavesTheCardAlone()
+    {
+        foreach (bool bars in new[] { true, false })
+        {
+            (float play, float bottom, float h) Lay(bool row)
+            {
+                var (isl, _, _, off, run) = Drawn(new Config { StatusRow = row, MediaWaveform = bars }, TestSong());
+                using (off)
+                {
+                    run(0.5); isl.Expand(isl.P.Dashboard.TabIndex("media")); run(2.5);
+                    var strip = isl.Ux.Find("tab:wheel").Box; var p = isl.Ux.Find("play").Box;
+                    return (p.Y - strip.Bottom, isl.Shape.Bottom - p.Bottom, isl.Shape.H);
+                }
+            }
+            var with = Lay(true); var without = Lay(false);
+            Near(without.play, with.play, 0.6, $"the play button as far under the tabs (bars {bars})");
+            Near(without.bottom, with.bottom, 0.6, $"and as much room below it for the lyrics (bars {bars})");
+        }
+    }
+
+    [Scenario("moving between tabs of different heights, forward and back, the tab on its way out keeps every control where it was until it's gone (all tabs; Now Playing with lyrics)")]
+    public static void OutgoingTabHoldsStill()
+    {
+        var cfg = new Config { Downloads = true, Shelf = true, Clipboard = true, Timer = true, Notes = true };
+        string home = Path.Combine(Path.GetTempPath(), "isola-out-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(home);
+        var (isl, _, clock, off, run) = Drawn(cfg, TestSong(), i =>
+        {
+            i.Svc.Perf = new PerfService(new FakePerf());
+            i.Svc.Shelf = new ShelfStore(Path.Combine(home, "shelf.json"));   // empty: its buttons sit at the bottom
+            i.Svc.Notes = new NotesStore(Path.Combine(home, "notes.json"));
+            i.Svc.Downloads = new Downloads(Path.Combine(home, "downloads.json"), new DownloadTools(home, i.Clock));
+            for (int k = 0; k < 4; k++) i.Svc.Downloads.Jobs.Add(new DownloadJob { Kind = k % 2 == 0 ? "video" : "convert", Title = "Clip " + k, State = "done", Output = Path.Combine(home, $"clip{k}.mp4"), Finished = DateTime.Now });
+            i.Svc.Timer = new CountdownTimer(i.Clock);
+        });
+        using (off)
+        {
+            run(0.5); isl.Expand(isl.P.Dashboard.TabIndex("media")); run(2.5);
+            var ids = isl.P.Dashboard.TabIds.Where(x => x != "recent").ToList();
+            True(ids.Count >= 6, $"tabs to go through ({string.Join(", ", ids)})");
+            var seen = new HashSet<float>(); int checkedZones = 0;
+            List<(string id, Box b)> before = null;
+            isl.P.Dashboard.DrewOut = (tab, ux) =>
+            {
+                foreach (var z in ux.DrawnForTest)
+                {
+                    int at = before.FindIndex(x => x.id == z.Id);
+                    if (at < 0) continue;
+                    checkedZones++;
+                    Near(before[at].b.Y, z.Box.Y, 0.6, $"{tab}: {z.Id} holds its place");
+                    Near(before[at].b.H, z.Box.H, 0.6, $"{tab}: {z.Id} keeps its height");
+                }
+            };
+            foreach (var go in ids.Skip(1).Concat(ids.AsEnumerable().Reverse().Skip(1)))
+            {
+                before = isl.Ux.LiveForTest.Select(z => (z.Id, z.Box)).ToList();
+                int dir = ids.IndexOf(go) > ids.IndexOf(isl.P.Dashboard.CurrentTabId) ? 1 : -1;
+                isl.P.Dashboard.Swipe(isl, dir);
+                Eq(go, isl.P.Dashboard.CurrentTabId, "the next one");
+                run(1.6);
+                seen.Add(MathF.Round(isl.Shape.H));
+            }
+            True(seen.Count >= 3, $"of different heights ({string.Join(", ", seen)})");
+            True(checkedZones > 50, $"controls looked at on the way out ({checkedZones})");
+        }
+    }
+
+    [Scenario("the performance strip with everything on fits its window, whole, on a wide screen and a narrow one; with one reading it's still wide enough for the song or the notification hanging under it, in both styles")]
+    public static void StripFitsAndHolds()
+    {
+        foreach (float win in new[] { 1080f, 900f, 760f })
+        {
+            var cfg = new Config { StripItems = PerfStrip.Items.ToList(), StripGraphs = true, Style = "notch" };
+            var (isl, host, clock) = NewIsland(cfg);
+            host.Width = win;
+            var src = new FakePerf { Next = new PerfSample { Cpu = 0.3, Gpu = 0.4, Ram = 0.5, CpuTemp = 60, GpuTemp = 55, Down = 1000, Up = 500, Fps = 120 } };
+            src.Next.Gpus.Add(new GpuUse("0", "Card", 0.4, 55, 3e9, 8e9, 0)); src.Next.Battery = new BatteryReading(80, false, false, -20, 0, 0, 0);
+            isl.Svc.Perf = new PerfService(src); isl.Svc.Perf.Apply(src.Read());
+            isl.SetStrip(true, true, "Some Game"); clock.Advance(2, isl);
+            var (cols, gap, scale, total) = PerfStrip.Layout(isl);
+            True(cols.Count >= 10, $"every reading is there ({cols.Count})");
+            True(isl.Shape.W + 2 * Island.Island.UnderEar <= win, $"{win}: the strip and its ears are inside the window ({isl.Shape.W:0})");
+            Near(total / scale, PerfStrip.Pad * 2 + cols.Sum(c => c.w) + gap * (cols.Count - 1), 1, $"{win}: the readings fill the strip exactly");
+            if (win >= 1080) True(scale > 0.999f, "a wide screen: full size");
+            True(scale > 0.65f, $"{win}: still readable ({scale:0.00})");
+        }
+        foreach (var style in new[] { "notch", "pill" })
+        {
+            var (isl, _, clock) = NewIsland(new Config { StripItems = new() { "time" }, Style = style });
+            isl.Svc.Perf = new PerfService(new FakePerf());
+            isl.SetStrip(true, true, "Some Game"); clock.Advance(2, isl);
+            float alone = isl.Shape.W;
+            void Holds(string what)
+            {
+                using var off = new Offscreen(1100, 700);
+                for (int i = 0; i < 90; i++)
+                {
+                    clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c));
+                    var u = isl.UnderBoxForTest; if (u.W <= 0) continue;
+                    if (style == "notch") True(u.W + 2 * (Island.Island.UnderEar + isl.Shape.H / 2) <= isl.Shape.W + 1, $"{what}: hangs from the flat of the strip ({u.W:0} under {isl.Shape.W:0}, frame {i})");
+                }
+                True(isl.UnderBoxForTest.W > 200, $"{style}, {what}: there ({isl.UnderBoxForTest.W:0})");
+                True(isl.Shape.W >= isl.UnderBoxForTest.W, $"{style}, {what}: the strip is at least as wide ({isl.Shape.W:0} over {isl.UnderBoxForTest.W:0})");
+            }
+            isl.Svc.Media = new FakeMedia(clock) { Current = TestSong() }; isl.ActivityChanged();
+            Holds("a song");
+            isl.Alert(new Alert { Key = "n", Kind = "notification", Title = "Sam", Subtitle = "A long message that runs on and on", Seconds = 5 });
+            Holds("a notification");
+            isl.Svc.Media = null; isl.ActivityChanged(); clock.Advance(9, isl);
+            Near(alone, isl.Shape.W, 1, $"{style}: nothing under it, its own width again");
+        }
+    }
+
+    [Scenario("a finished build in publish\\ uses the app's own settings, like an installed copy; only a build under bin\\ uses the project folder's")]
+    public static void OnlyDevelopmentBuildsUseTheProjectFolder()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "isola-home-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            foreach (var d in new[] { @"bin\Release\net10.0\win-x64", @"publish\test-build" }) Directory.CreateDirectory(Path.Combine(root, d));
+            File.WriteAllText(Path.Combine(root, "Isola.csproj"), "<Project/>");
+            Eq(root, Paths.DevelopmentHome(new DirectoryInfo(Path.Combine(root, @"bin\Release\net10.0\win-x64"))), "a development build");
+            Eq(null, Paths.DevelopmentHome(new DirectoryInfo(Path.Combine(root, @"publish\test-build"))), "a finished one");
+            Eq(null, Paths.DevelopmentHome(new DirectoryInfo(Path.GetTempPath())), "anywhere else");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+}

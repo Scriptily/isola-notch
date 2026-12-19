@@ -164,16 +164,19 @@ public sealed partial class DashboardPage
         }
     }
 
-    static string Describe(DownloadJob j)
+    internal static string Describe(DownloadJob j)
     {
         if (j.State == "failed") return j.Error;
         if (j.State == "cancelled") return "Canceled";
         if (j.State == "done")
         {
             string where = j.ToShelf ? "on the shelf" : Path.GetDirectoryName(j.Output) is { } d && string.Equals(d, KnownFolders.Downloads, StringComparison.OrdinalIgnoreCase) ? "in Downloads" : "in " + Path.GetFileName(Path.GetDirectoryName(j.Output));
-            long size = File.Exists(j.Output) ? new FileInfo(j.Output).Length : 0;
-            string saved = Downloads.Saved(j);
-            return $"{Path.GetExtension(j.Output).TrimStart('.').ToUpperInvariant()} · {Size(size)}{(saved != null ? " · " + saved : "")} · {where}";
+            // a file that isn't there any more (moved, renamed, deleted) has no size to read: it counted as nothing,
+            // which shows as "1 KB". Its size from when it finished, if that was kept, and where it went
+            bool here = File.Exists(j.Output);
+            long size = here ? new FileInfo(j.Output).Length : j.OutputBytes;
+            string saved = Downloads.Saved(j), ext = Path.GetExtension(j.Output).TrimStart('.').ToUpperInvariant();
+            return string.Join(" · ", new[] { ext, size > 0 ? Size(size) : null, saved, here ? where : "moved or deleted" }.Where(x => !string.IsNullOrEmpty(x)));
         }
         if (j.State != "running" || j.Progress <= 0.001) return j.Stage;   // before there's anything to count, just what it's doing
         var parts = new List<string> { j.Stage, $"{j.Progress * 100:0}%" };

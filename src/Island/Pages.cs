@@ -686,11 +686,12 @@ public sealed class CompactPage : Page
     /// <summary>With a song in its own pill under it, the pill above is at least as wide (it looked like a pyramid).</summary>
     static (float, float, float) WithUnder(Island isl, (float w, float h, float r) s)
     {
-        if (s.w <= 0 || isl.StripOn || isl.UnderKind is not string kind) return s;
+        // (the strip with one or two readings is narrower than a song or a notification: it hung from nothing)
+        if (s.w <= 0 || isl.UnderKind is not string kind) return s;
         // in the notch style the pill under hangs from this one by its ears (10 each side), which have to meet a flat
         // bottom, inside this one's rounded corners; in the pill style they're two pills, this one at least as wide
         float under = SizeFor(kind).w;
-        return (Math.Max(s.w, isl.Cfg.Style == "notch" ? under + 2 * (10 + s.r) : under), s.h, s.r);
+        return (Math.Max(s.w, isl.Cfg.Style == "notch" ? under + 2 * (Island.UnderEar + s.r) : under), s.h, s.r);
     }
     // the play sign fades on a clock, not a spring: frames until it's gone
     public override bool WantsContinuousFrames(Island isl) => isl.Clock.Now - isl.PlaySignAt < PlaySignFor + 0.1;

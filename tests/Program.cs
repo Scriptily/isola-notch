@@ -230,13 +230,17 @@ public static class Program
         // files made by FFmpeg itself, each turned into everything it can become, the results read back
         //   dotnet run -c Release -- --try-converts <folder> <folder with ffmpeg.exe and yt-dlp.exe>
         if (args.Length >= 3 && args[0] == "--try-converts") return TryConverts(args[1], args[2]);
+        // a share of the scenarios, so several runs can go side by side: --shard 1/3, --shard 2/3, --shard 3/3
+        int share = 0, shares = 1;
+        if (args.Length == 2 && args[0] == "--shard") { var p = args[1].Split('/'); share = int.Parse(p[0]) - 1; shares = int.Parse(p[1]); args = Array.Empty<string>(); }
         string filter = args.Length > 0 ? args[0] : null;
         var all = typeof(Scenarios).GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Select(m => (m, a: m.GetCustomAttribute<ScenarioAttribute>()))
             .Where(x => x.a != null && (filter == null || x.m.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
+            .Where((_, i) => i % shares == share)
             .ToList();
         // what the services log goes beside the test build, never into a real log
-        string log = Path.Combine(AppContext.BaseDirectory, "scenarios.log");
+        string log = Path.Combine(AppContext.BaseDirectory, shares > 1 ? $"scenarios-{share + 1}.log" : "scenarios.log");
         try { File.Delete(log); } catch { }
         App.Log.Init(log);
         int failed = 0;

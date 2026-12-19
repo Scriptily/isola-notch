@@ -40,6 +40,8 @@ public sealed class DownloadJob
     public List<string> Sources { get; set; } = new();
     /// <summary>How big the file was before a conversion, to say how much smaller it came out.</summary>
     public long SourceBytes { get; set; }
+    /// <summary>The finished file's size, kept for when the file has been moved, renamed or deleted since.</summary>
+    public long OutputBytes { get; set; }
 
     [JsonIgnore] public bool Active => State is "queued" or "starting" or "running";
     [JsonIgnore] public string Label => Title.Length > 0 ? Title : Kind == "convert" ? Path.GetFileName(Source) : Source;
@@ -238,7 +240,7 @@ public sealed class Downloads
             // unreadable characters aside
             if (!string.IsNullOrEmpty(output) && !File.Exists(output) && Written(output, began) is { } found) { Log.I("downloads", "found the file by its name's readable part"); output = found; }
             if (string.IsNullOrEmpty(output) || !File.Exists(output)) throw new JobFailed("It finished, but no file came out.");
-            job.Output = output; job.Progress = 1; job.State = "done"; job.Stage = "Done"; job.Finished = DateTime.Now;
+            job.Output = output; job.OutputBytes = new FileInfo(output).Length; job.Progress = 1; job.State = "done"; job.Stage = "Done"; job.Finished = DateTime.Now;
             if (job.ToShelf && Shelf != null) Ui.Post(() => Shelf.Add(new[] { output }));
             Log.I("downloads", $"{job.Kind} done ({new FileInfo(output).Length / 1024} KB)");
         }

@@ -31,10 +31,12 @@ public sealed unsafe partial class Host : IIslandHost
     /// <summary>The windows' top-left on screen, in pixels.</summary>
     public int Left { get; private set; }
     public int Top { get; private set; }
-    public const float WinW = 900, WinH = 560;      // DIPs, before the user's island scale
+    // DIPs, before the user's island scale. Wide enough for the performance strip with every reading on (it was 900,
+    // and cut the strip's ends off); never wider than the screen it's on
+    public const float WinW = 1080, WinH = 560;
     // The user's island size is folded into the DPI, so text and shapes scale
     // together and the island's own coordinate space never changes.
-    public float WindowWidth => WinW;
+    public float WindowWidth { get; private set; } = WinW;
     public float WindowHeight => WinH;
     bool shown;
     RECT lastRgn;
@@ -101,6 +103,7 @@ public sealed unsafe partial class Host : IIslandHost
         Monitor = m;
         if (m == null) { SetShown(false); return; }
         Scale = m.Dpi / 96f * (float)islandScale;
+        WindowWidth = Math.Min(WinW, (float)Math.Floor(m.Bounds.Width / Scale));
         int w = (int)Math.Ceiling(WindowWidth * Scale), h = (int)Math.Ceiling(WindowHeight * Scale);
         int x = m.Bounds.Left + (m.Bounds.Width - w) / 2, y = m.Bounds.Top;
         Left = x; Top = y;

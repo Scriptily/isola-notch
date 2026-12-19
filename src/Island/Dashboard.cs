@@ -32,6 +32,11 @@ public sealed partial class DashboardPage : Page
     readonly Island isl;
     List<TabDef> tabs = new();
     int prevTab = -1; int dir = 1;
+    // the tab on its way out keeps the layout it had: its panel, and what was picked on it (see Select). Drawn at the
+    // new tab's size instead, everything placed from its bottom or middle jumped as the island set off for that size
+    Box panelLive, panelOut; bool drawingOut, outConvShelf, outPromptShelf, tabMoving;
+    internal Action<string, Ux> DrewOut;   // tests: the outgoing tab was drawn, with its controls
+    float npCard, npLyr;   // Now Playing's card and lyrics heights, as last drawn live
     readonly TextBox noteBox = new() { Placeholder = "Add a to-do, or a reminder like \u201ccall Sam at 5\u201d", MaxLength = 400 };
     // a time picked from the quick times, for what's typed (or about to be); kept as a note anyway (the chip's x);
     // the quick times showing
@@ -317,6 +322,7 @@ public sealed partial class DashboardPage : Page
         if (idx == isl.Tab) return;
         dir = idx > isl.Tab ? 1 : -1;
         prevTab = isl.Tab;
+        panelOut = panelLive; outConvShelf = convShelf; outPromptShelf = promptShelf; tabMoving = true;
         isl.Tab = idx;
         isl.Ux.Forget("tabx");
         isl.Ux.ClearZones();
@@ -513,13 +519,17 @@ public sealed partial class DashboardPage : Page
         {
             float rh = extras.Count * CompactPage.ActivityRowH;
             panel = new Box(panel.X, panel.Y, panel.W, panel.H - rh);
-            CompactPage.ActivityRows(isl, c, ux, extras, new Box(panel.X, panel.Bottom + 8, panel.W, rh), t);
+            // between two tabs they ride the island's own lower edge as it moves to the new height
+            float ride = tabMoving ? -isl.HeightToGo : 0;
+            CompactPage.ActivityRows(isl, c, ux, extras, new Box(panel.X, panel.Bottom + 8 + ride, panel.W, rh), t);
         }
         // Tab change: each panel is faded as ONE layer, so every button, pill and
         // slider in it fades together (elements that ignore the alpha argument
         // would otherwise stay solid and pop out at the end). The old panel is
         // gone by ~40% of the slide; the new one comes in behind it.
         float tt = ux.AnimFrom("tabx", 0, 1, SpringSpec.Smooth);
+        if (tabMoving && tt > 0.999f && Math.Abs(isl.HeightToGo) < 0.5f) tabMoving = false;
+        if (panelOut.W <= 0) panelOut = panel;
         if (prevTab >= 0 && prevTab < tl.Count && tt < 0.999f)
         {
             float outA = (float)Math.Pow(1 - Ease.Range(tt, 0, 0.4), 2);
@@ -527,10 +537,13 @@ public sealed partial class DashboardPage : Page
             {
                 float off = -dir * 46 * tt;
                 var old = c.Transform; c.Transform = Matrix3x2.CreateTranslation(off, 0) * old;
-                c.ClipRect(panel.Inset(-22, -4));
+                c.ClipRect(panelOut.Inset(-22, -4));
                 var g = Ghost(c);
                 int pt = prevTab;
-                c.Blurred(6 * tt, () => DrawPanel(tl[pt].Id, c, g, panel, t), outA);
+                bool shelfNow = convShelf, scriptNow = promptShelf;
+                drawingOut = true; convShelf = outConvShelf; promptShelf = outPromptShelf;
+                try { c.Blurred(6 * tt, () => DrawPanel(tl[pt].Id, c, g, panelOut, t), outA); DrewOut?.Invoke(tl[pt].Id, g); }
+                finally { drawingOut = false; convShelf = shelfNow; promptShelf = scriptNow; }
                 c.Unclip();
                 c.Transform = old;
             }
@@ -547,6 +560,7 @@ public sealed partial class DashboardPage : Page
             else if (inA > 0.004f) { c.Push(null, inA); DrawPanel(tl[isl.Tab].Id, c, pux, panel, t); c.Pop(); }
             c.Unclip();
             c.Transform = old;
+            panelLive = panel;
         }
     }
 
@@ -709,12 +723,17 @@ public sealed partial class DashboardPage : Page
         // height, the card shrank as the island did and the buttons rose 36 px and came back down with every song
         // that had no lyrics after one that did
         float around = isl.CurrentHeight + isl.HeightToGo - (p.H + Extras("media").Count * CompactPage.ActivityRowH + isl.InlineRoom);
-        // the room under the time row is added to the island's height and taken back here: the card is the size it was
-        if (Paint.StatusRowOn(isl)) around -= StatusGap;
-        float cardH = Tabs()[isl.Tab].Height - around + 14;
-        // the lyrics take what the island has grown into so far: the panel as tall as the island is right now
-        float panelNow = p.H - isl.HeightToGo;
+        // the time row and the room under it are added to the island's height and taken back here: the card is the size
+        // it is without them (only the room was: the card lost the row's height, and the lyrics came up under the buttons)
+        if (Paint.StatusRowOn(isl)) around -= Paint.StatusRowH + StatusGap;
+        float cardH = AllTabs["media"].Height - around + 14;
+        // the lyrics take what the island has grown into so far: the panel as tall as the island is right now (coming in
+        // from another tab, the room they're going to have: the island's height isn't about them)
+        float panelNow = p.H - (tabMoving ? 0 : isl.HeightToGo);
         float lyrH = lyrT > 0 || npLyricsShowing ? Math.Max(0, panelNow + 14 - rowH - pillsH - cardH) : 0;
+        // on the way out (another tab, or the island closing), as it was: the heights are the next view's by now
+        if (npCard > 0 && (drawingOut || !isl.Showing(this))) { cardH = npCard; lyrH = npLyr; }
+        else { npCard = cardH; npLyr = lyrH; }
         npLyricsShowing = lyrH > 1;
         var card = new Box(p.X - 22, p.Y - 14, p.W + 44, Math.Min(cardH, p.H + 14 - rowH - pillsH));
         // another app's media crossfades in: the old card fades out (drawn, not live) as the new one fades in
@@ -813,7 +832,9 @@ public sealed partial class DashboardPage : Page
         Bar(c, ux, "sound", view, sc, contentH, t);
         if (Paint.Scrolls(contentH, view.H)) p = new Box(p.X, p.Y, p.W - Paint.ScrollLane, p.H);
         var soundScroll = ux.Add("sound:scroll", view, null, 0, CursorKind.Arrow); soundScroll.ScrollPx = 40; soundScroll.Overflows = contentH > view.H + 0.5f; soundScroll.Wheel = (d, h) => { scroll["sound"] = Math.Clamp(scroll.GetValueOrDefault("sound") - d / 120f * 40, 0, Math.Max(0, contentH - view.H)); isl.Host.RequestFrame(); };
-        c.FadeScroll(view, sc, contentH - view.H);
+        // the list's clip reaches a little past its sides: a row's highlight starts 6 left of its words, and the clip
+        // sliced its rounded corners off
+        c.FadeScroll(view.Inset(-8, 0), sc, contentH - view.H);
         float y = p.Y - sc;
         c.Text("OUTPUT", new Box(p.X, y, 200, 16), 10.5f, Col.White.A(0.45f * t), FontWeight.Bold);
         y += 20;
@@ -1751,7 +1772,7 @@ public sealed partial class DashboardPage : Page
         if (png != null) { shelf.AddImage(png); return; }
         var tx = ClipboardText();
         if (!string.IsNullOrWhiteSpace(tx)) { shelf.AddText(tx); return; }
-        isl.Alert(new Alert { Key = "shelf:empty", Kind = "info", Title = "Nothing to keep", Subtitle = "The clipboard is empty", Glyph = Glyph.Clipboard, Accent = Col.Gray(0.6f), Seconds = 2.2, Sound = Services.Sounds.Notice });
+        isl.Alert(new Alert { Key = "shelf:empty", Kind = "info", Title = "Nothing to add", Subtitle = "The clipboard is empty", Glyph = Glyph.Clipboard, Accent = Col.Gray(0.6f), Seconds = 2.2, Sound = Services.Sounds.Notice });
     }
 
     /// <summary>
@@ -1804,7 +1825,7 @@ public sealed partial class DashboardPage : Page
             float x0 = p.CX - (pw + 8 + cw0) / 2;
             ux.Pill("shelf:paste", new Box(x0, p.Bottom - 37, pw, 30), "Paste", PasteToShelf, Col.White, Glyph.Clipboard);
             ux.Pill("shelf:capture", new Box(x0 + pw + 8, p.Bottom - 37, cw0, 30), capLabel, Capture, Col.White, Recording ? Glyph.Stop : '');
-            ux.Find("shelf:paste").Tooltip = "Keep what's on the clipboard";
+            ux.Find("shelf:paste").Tooltip = "Add what's on the clipboard";
             ShelfDrop(c, ux, p, t, convertible);
             return;
         }
@@ -1814,7 +1835,7 @@ public sealed partial class DashboardPage : Page
         float hx = p.Right - 12;
         ux.IconButton("shelf:clear", hx, p.Y + 6, 26, Glyph.Delete, shelf.Clear, null, 11, tooltip: "Remove everything");
         ux.IconButton("shelf:capture", hx - 30, p.Y + 6, 26, Recording ? Glyph.Stop : '', Capture, null, 11, tooltip: Recording ? "Stop recording" : "Capture the screen");
-        ux.IconButton("shelf:paste", hx - 60, p.Y + 6, 26, Glyph.Clipboard, PasteToShelf, null, 11, tooltip: "Keep what's on the clipboard");
+        ux.IconButton("shelf:paste", hx - 60, p.Y + 6, 26, Glyph.Clipboard, PasteToShelf, null, 11, tooltip: "Add what's on the clipboard");
 
         var grid = new Box(p.X, p.Y + 26, p.W, p.H - 26);
         float shelfH = (float)Math.Ceiling(n / (double)ShelfCols) * ShelfRowH - 8;

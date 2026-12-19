@@ -2,7 +2,9 @@ namespace Isola.App;
 
 /// <summary>
 /// Everything the island writes lives in one folder. Run from the project, that
-/// is the project folder, the way the rest of this repository works; a portable
+/// is the project folder, the way the rest of this repository works (only from
+/// bin\, where a build puts it: a finished build in publish\ is the app itself,
+/// and uses the app's own settings); a portable
 /// copy keeps it beside the exe; an installed copy keeps it in
 /// %LOCALAPPDATA%\Isola, apart from the program files an update replaces.
 /// ISOLA_HOME overrides all of these.
@@ -23,8 +25,7 @@ public static class Paths
             // output that a clean would delete.
             string exeDir = AppContext.BaseDirectory.TrimEnd('\\');
             var dir = new DirectoryInfo(exeDir);
-            for (var d = dir; d != null; d = d.Parent)
-                if (File.Exists(Path.Combine(d.FullName, "Isola.csproj"))) return home = d.FullName;
+            if (DevelopmentHome(dir) is { } dev) return home = dev;
             // A portable copy (portable.txt beside the exe) keeps everything beside itself.
             if (File.Exists(Path.Combine(exeDir, "portable.txt"))) return home = exeDir;
             // Installed: settings, notes, the shelf and logs live apart from the
@@ -33,6 +34,18 @@ public static class Paths
             return home = Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Isola")).FullName;
         }
         set => home = value;
+    }
+
+    /// <summary>
+    /// The project folder, for an exe somewhere under its bin\; null for any other. A build left in publish\ to try
+    /// out used to count too: run by hand, it came up with the project's sample settings instead of yours.
+    /// </summary>
+    internal static string DevelopmentHome(DirectoryInfo exeDir)
+    {
+        string under = null;
+        for (var d = exeDir; d != null; under = d.Name, d = d.Parent)
+            if (File.Exists(Path.Combine(d.FullName, "Isola.csproj"))) return string.Equals(under, "bin", StringComparison.OrdinalIgnoreCase) ? d.FullName : null;
+        return null;
     }
 
     public static string Config => Path.Combine(Home, "isola.config.json");
