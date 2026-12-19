@@ -498,6 +498,15 @@ class Bento:
             over(out, im * al, al, x + (w - im.shape[1]) // 2, y + (h - im.shape[0]) // 2)
 
 
+# The GPU's encoder at its best quality setting by default: it leaves the CPU to the compositing and holds almost
+# nothing in memory, where x264's slow preset at 4K60 was one of the heaviest steps. Partner Center re-encodes anyway.
+ENCODERS = {
+    'nvenc': ['-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-rc', 'vbr', '-cq', '16', '-b:v', '0', '-maxrate', '150M',
+              '-bufsize', '300M', '-profile:v', 'high'],
+    'x264': ['-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-x264-params', 'rc-lookahead=20'],
+}
+
+
 # ---- rendering -------------------------------------------------------------------------------------------------
 
 def main():
