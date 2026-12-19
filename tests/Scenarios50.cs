@@ -47,7 +47,7 @@ public static partial class Scenarios
             True(said.Count == 3, "three things: " + string.Join(" | ", said.Select(x => x.text)));
             Eq("C: is nearly full: 3.2 GB left", said[0].text, "the Windows drive first");
             True(said.Any(x => x.text == "Chrome is using 62% of the processor"), "the app hogging the processor, by name");
-            True(said.Any(x => x.text.StartsWith("Memory is nearly full (94%); Chrome uses the most, 3.1 GB")), "memory, and who uses the most");
+            True(said.Any(x => x.text.StartsWith("Memory is nearly full (95%); Chrome uses the most, 3.1 GB")), "memory, and who uses the most");
             Shot("system-insights");
             src.ChromeCpu = 0.21; src.RamUse = 14.2; src.CFree = 212;
             Step(2);

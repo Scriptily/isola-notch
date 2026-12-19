@@ -79,7 +79,7 @@ static partial class CaptureShots
             var from = cur;
             float dx = to.X - from.X, dy = to.Y - from.Y, len = MathF.Sqrt(dx * dx + dy * dy);
             // an unhurried hand: about half the screen's width a second, so the eye can follow each move
-            s = Math.Max(s, len / (W * (L.Trailer ? 1.5 : 0.55)));
+            s = Math.Max(s, len / (W * (L.Trailer ? 1.9 : 0.55)));
             int n = Math.Max(1, (int)Math.Round(s * Fps));
             float bow = Math.Min(40, len * 0.12f);
             for (int i = 1; i <= n; i++)
@@ -95,12 +95,12 @@ static partial class CaptureShots
         // a drag is a straighter line, at an even pace with eased ends
         void Drag(POINT from, POINT to, double s)
         {
-            Glide(from, L.Trailer ? 0.2 : 0.5);
+            Glide(from, L.Trailer ? 0.17 : 0.5);
             Hold(L.Trailer ? 0.05 : 0.15);
             o.LeftDown(cur); click = "down";
             Snap();
             float ddx = to.X - from.X, ddy = to.Y - from.Y;
-            s = Math.Max(s, MathF.Sqrt(ddx * ddx + ddy * ddy) / (W * (L.Trailer ? 1.0 : 0.45)));
+            s = Math.Max(s, MathF.Sqrt(ddx * ddx + ddy * ddy) / (W * (L.Trailer ? 1.3 : 0.45)));
             int n = Math.Max(1, (int)Math.Round(s * Fps));
             for (int i = 1; i <= n; i++)
             {
@@ -110,17 +110,17 @@ static partial class CaptureShots
                 Snap();
             }
             o.LeftUp(cur);
-            Hold(L.Trailer ? 0.08 : 0.25);
+            Hold(L.Trailer ? 0.05 : 0.25);
         }
         void ClickButton(string id, double glide = 0.6)
         {
             Snap();   // drawn once, so the bars' boxes are known
             var b = o.ButtonRect(id) ?? throw new Exception("no button " + id);
             Glide(new POINT((b.Left + b.Right) / 2, (b.Top + b.Bottom) / 2), glide);
-            Hold(L.Trailer ? 0.06 : 0.18);
+            Hold(L.Trailer ? 0.04 : 0.18);
             o.LeftDown(cur); o.LeftUp(cur); click = "click";
             o.Moved(cur, false);
-            Hold(L.Trailer ? 0.1 : 0.35);
+            Hold(L.Trailer ? 0.05 : 0.35);
         }
         void Open(CaptureOverlay.Kind kind)
         {
@@ -164,30 +164,33 @@ static partial class CaptureShots
 
         if (L.Trailer)
         {
-            // the Store trailer's few seconds: the window's inside dragged out, a word typed by the best day, the
-            // address blurred, copied; then the same area being recorded, stopped with a click
+            // the Store trailer's few seconds: the window's inside dragged out, a few words typed, an arrow from
+            // them to the chart, the address blurred, copied; then the same area being recorded, stopped with a click
             int gap = (int)(6 * k);
             Hold(0.12, "plain");
             Open(CaptureOverlay.Kind.Screenshot);
-            Drag(new POINT(L.Area[0], L.Area[1]), new POINT(L.Area[2], L.Area[3]), 0.5);
-            ClickButton("tool:" + Tool.Text, 0.3);
+            Drag(new POINT(L.Area[0], L.Area[1]), new POINT(L.Area[2], L.Area[3]), 0.45);
+            ClickButton("tool:" + Tool.Text, 0.28);
             Glide(new POINT(L.Note[0], L.Note[1] - (int)(7 * k)), 0.25);
             o.LeftDown(cur); o.LeftUp(cur); click = "click";
             Snap();
-            foreach (char ch in "Best week yet") { o.Marks.Char(ch, false); Hold(0.034); }
-            Hold(0.08);
-            ClickButton("tool:" + Tool.Soften, 0.3);
+            foreach (char ch in "Best week yet") { o.Marks.Char(ch, false); Hold(0.025); }
+            Hold(0.05);
+            ClickButton("tool:" + Tool.Arrow, 0.28);
+            Drag(new POINT(L.Note[0] + (int)(175 * k), L.Note[1] - (int)(2 * k)), new POINT(L.Chart[0] - (int)(12 * k), L.Chart[1] + (int)(42 * k)), 0.34);
+            ClickButton("tool:" + Tool.Soften, 0.28);
             Drag(new POINT(L.Email[0] - gap, L.Email[1] - gap), new POINT(L.Email[2] + gap, L.Email[3] + gap), 0.3);
             Glide(new POINT((L.Area[0] + L.Area[2]) / 2 - (int)(60 * k), (L.Area[1] + L.Area[3]) / 2 + (int)(60 * k)), 0.25);
-            // on the beat (0.4644 s): copied on the ninth, recording from the tenth
-            while (frame < 250) Snap();
+            // on the beat (0.4644 s): copied on the tenth, recording from the eleventh
+            if (frame > 278) Console.WriteLine($"late for the copy: frame {frame}, 278 wanted");
+            while (frame < 278) Snap();
             click = "double"; Snap();
             Close();
             Hold(0.1, "flash");
-            while (frame < 279) Snap("plain");
+            while (frame < 307) Snap("plain");
             int recordedFrom = frame;
             cur = new POINT(L.Swatch[0] - (int)(120 * k), L.Swatch[3] - (int)(40 * k));
-            Recording(new RECT(L.Area[0], L.Area[1], L.Area[2], L.Area[3]), 2.78, 2.5, recordedFrom);
+            Recording(new RECT(L.Area[0], L.Area[1], L.Area[2], L.Area[3]), 2.32, 2.04, recordedFrom);
             return;
         }
 

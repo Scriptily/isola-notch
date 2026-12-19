@@ -218,7 +218,9 @@ static partial class Trailer
     /// <summary>A game in front: the strip with its readings, the song tucked under it.</summary>
     static void Strip(string dir, string media)
     {
-        using var t = new Take(dir, FullLook(), new Hub(), 11, "strip");
+        // every reading, not just the few it starts with
+        var cfg = FullLook(); cfg.StripItems = new() { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram", "down", "up", "time" };
+        using var t = new Take(dir, cfg, new Hub(), 11, "strip");
         Full(t, media, dir);
         LyricsReady(t, 1);
         var svc = t.Isl.Svc;
@@ -475,6 +477,19 @@ static partial class Trailer
         Wrap(t);
     }
 
+    /// <summary>The teleprompter a few lines into a script: a still for the closing grid.</summary>
+    static void Prompter(string dir, string media)
+    {
+        using var t = new Take(dir, FullLook(), new Hub(), 23, "tabs");
+        Full(t, media, dir);
+        t.X = ScreenW + 100; t.Y = ScreenH / 2;
+        t.Hold(0.5);
+        t.Isl.P.Dashboard.StartPrompter("Hi everyone, and thanks for joining.\nToday I'm showing you the app\nwe've been building since spring.\nIt's quick, it stays out of your way,\nand it's ready for you to try.\nLet's start with the first screen\nand take it from there.");
+        t.Hold(6.5);
+        t.Roll();
+        t.Hold(0.3);
+    }
+
     static void Dump(Take t) => Console.WriteLine(string.Join(" ", t.Isl.Ux.LiveZones.Select(z => z.Id).Distinct()));
 
     public static int Run(string scene, string dir, string media)
@@ -496,7 +511,8 @@ static partial class Trailer
             case "notes": Notes(dir, media); break;
             case "palette": Palette(dir, media); break;
             case "tabs": Tabs(dir, media); break;
-            default: Console.WriteLine("scenes: nowplaying zones music themes strip reply call download convert home notes palette tabs"); return 1;
+            case "prompter": Prompter(dir, media); break;
+            default: Console.WriteLine("scenes: nowplaying zones music themes strip reply call download convert home notes palette tabs prompter"); return 1;
         }
         return 0;
     }

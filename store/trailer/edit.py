@@ -377,9 +377,9 @@ def shots():
     # a game: the whole screen, then in on the strip
     shot(*at('strip'), 'game', take='strip', cam=[(0, 960, 540, 1.0), (1, 960, 540, 1.0), (2.6, 960, 52, 2.4), (6, 960, 50, 2.55)],
          caps=[('Your frame rate, over any game.', 1.2, 5.8)])
-    # capture: an area, a word typed on it, an address blurred, copied; then the area recorded
-    shot(*at('capture'), 'capture', cam=[(0, 960, 540, 1.0), (1, 960, 540, 1.0), (4, 880, 482, 1.25), (9, 880, 482, 1.25), (10.4, 960, 540, 1.0)],
-         caps=[('Capture it. Mark it up.', 0.8, 8.9), ('Or record it.', 10, 15.7)])
+    # capture: an area, words and an arrow drawn on it, an address blurred, copied; then the area recorded
+    shot(*at('capture'), 'capture', cam=[(0, 960, 540, 1.0), (1, 960, 540, 1.0), (4, 880, 482, 1.25), (10, 880, 482, 1.25), (11.4, 960, 540, 1.0)],
+         caps=[('Capture it. Mark it up.', 0.8, 9.9), ('Or record it.', 11, 15.7)])
     shot(*at('reply'), take='reply', cam=[(0, 960, 60, 2.3), (1.6, 960, 80, 2.4), (7, 960, 80, 2.5)], caps=[('Reply right where it lands.', 0.8, 6.7)])
     shot(*at('call'), take='call', cam=[(0, 960, 60, 2.3), (3, 960, 60, 2.4), (5, 960, 80, 2.4), (8, 960, 80, 2.45)], caps=[('Mute any call from the top.', 2.6, 7.7)])
     shot(*at('download'), take='download', cam=[(0, 960, 140, 2.0), (6, 960, 150, 2.1)], caps=[('Paste a link. Keep the video.', 0.3, 5.8)])
@@ -496,38 +496,6 @@ class Bento:
             if bl > 0.3: im = cv2.GaussianBlur(im, (0, 0), bl)
             al = mm * u
             over(out, im * al, al, x + (w - im.shape[1]) // 2, y + (h - im.shape[0]) // 2)
-
-
-def chips(names, k):
-    """Pills of names, centered in rows (alpha white, as the island's own chips)."""
-    def make(W, H):
-        pic = np.zeros((H, W, 3), np.float32) + np.float32(TILE)
-        size, ph, gap = int(19 * k), int(40 * k), int(10 * k)
-        rows = [names[:3], names[3:]]
-        total = len(rows) * ph + (len(rows) - 1) * gap
-        y = (H - total) // 2 + int(6 * k)
-        for row in rows:
-            imgs = [word_img(n, size, 'Semibold Text', (235, 235, 240)) for n in row]
-            widths = [int(im[2] + 30 * k) for im in imgs]
-            x = (W - sum(widths) - gap * (len(row) - 1)) // 2
-            for (a, pad, lw, _), cw in zip(imgs, widths):
-                m = rounded_mask(cw, ph, ph // 2)
-                pic[y:y + ph, x:x + cw] = pic[y:y + ph, x:x + cw] * (1 - 0.10 * m) + 255 * 0.10 * m
-                al = a[..., 3:4]
-                over(pic, a[..., :3] * 255 * al, al, x + (cw - int(lw)) // 2 - pad, y + (ph - int(size * 1.3)) // 2 - pad + int(size * 0.05))
-                x += cw + gap
-            y += ph + gap
-        return pic
-    return make
-
-
-# The GPU's encoder at its best quality setting by default: it leaves the CPU to the compositing and holds almost
-# nothing in memory, where x264's slow preset at 4K60 was one of the heaviest steps. Partner Center re-encodes anyway.
-ENCODERS = {
-    'nvenc': ['-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-rc', 'vbr', '-cq', '16', '-b:v', '0', '-maxrate', '150M',
-              '-bufsize', '300M', '-profile:v', 'high'],
-    'x264': ['-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-x264-params', 'rc-lookahead=20'],
-}
 
 
 # ---- rendering -------------------------------------------------------------------------------------------------
@@ -683,7 +651,7 @@ def main():
             tiles = [   # (x, y, w, h) in DIPs of a 1920 x 1080 page; the middle first, then outward
                 ((526, 56, 868, 400), still('music', fr('music', 12), fill=(0.66, 0.8)), 'Music and live lyrics', 'photo'),
                 ((526, 470, 868, 214), still('strip', fr('strip', 3), fill=(0.8, 0.3), game_desk=True), 'Your frame rate, over any game', 'photo'),
-                ((526, 698, 427, 326), shot_of(245, (790, 830, 1800, 1601)), 'Screenshots, GIFs and video', 'photo'),
+                ((526, 698, 427, 326), shot_of(273, (1385, 440, 2585, 1356)), 'Screenshots, GIFs and video', 'photo'),
                 ((967, 698, 427, 326), part('palette', fr('palette', 2.8), (634, 8, 984, 172), fit=0.9, pad=4), 'A command palette', 'part'),
                 ((92, 56, 420, 250), still('reply', fr('reply', 2), fill=(0.9, 0.62)), 'Answer notifications', 'photo'),
                 ((1408, 56, 420, 250), part('tabs', fr('tabs', 1), (671, 85, 958, 190), fit=0.9, pad=6), 'Your PC at a glance', 'part'),
@@ -692,7 +660,7 @@ def main():
                 ((92, 590, 420, 200), part('call', fr('call', 7.2), (771, -2, 1149, 140), fit=0.86, keep=True), 'Calls, muted in a click', 'part'),
                 ((1408, 534, 420, 256), part('tabs', fr('tabs', 3.6), (671, 112, 985, 224), fit=0.9, pad=6), 'A shelf for your files', 'part'),
                 ((92, 804, 420, 220), part('notes', fr('notes', 2.7), (671, 84, 960, 144), fit=0.9, pad=6), 'Reminders and to-dos', 'part'),
-                ((1408, 804, 420, 220), chips(['Sea glass', 'Aurora', 'Halo', 'Tinted', 'Graphite', 'Ink'], F.k), 'Six themes', 'part'),
+                ((1408, 804, 420, 220), still('prompter', 8, fill=(0.94, 0.86)), 'A teleprompter by your camera', 'photo'),
             ]
             bento = Bento(F, tiles)
         if kind == 'bento':
