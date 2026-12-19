@@ -130,6 +130,27 @@ public sealed partial class DashboardPage : Page
     internal static float StripOffset(float total, float lane, float selStart, float selW)
         => total <= lane ? 0 : Math.Clamp(selStart + selW / 2 - lane / 2, 0, total - lane);
 
+    /// <summary>
+    /// Where a row too long for its lane comes to rest, and which ends then have tabs beyond them. An end with more has
+    /// an arrow, its room narrows the lane, and a narrower lane scrolls the row further, which can bring out the other
+    /// arrow: worked out to its end here. Taken a step a frame from the last frame's answer, the row found its place
+    /// in view, sliding and bouncing every time the island opened on a tab in the middle.
+    /// </summary>
+    internal static (float offset, bool left, bool right) StripEnds(float total, float lane, float selStart, float selW)
+    {
+        bool left = false, right = false;
+        float at = 0;
+        for (int i = 0; i < 3; i++)   // an arrow only ever adds room: two at most, then nothing changes
+        {
+            float room = lane - (left ? ArrowRoom : 0) - (right ? ArrowRoom : 0);
+            at = StripOffset(total, room, selStart, selW);
+            bool l = left || at > 1, r = right || total - room - at > 1;
+            if (l == left && r == right) break;
+            (left, right) = (l, r);
+        }
+        return (at, left, right);
+    }
+
     /// <summary>What's running that this tab doesn't already show (Downloads and Convert show their jobs, Timer the timer).</summary>
     List<string> Extras(string tab) => CompactPage.Running(isl).Where(k => !(k == "download" && tab is "downloads" or "convert") && !(k == "timer" && tab == "timer")).ToList();
 
@@ -425,23 +446,20 @@ public sealed partial class DashboardPage : Page
         // only that end keeps the room: at the start or the end of the row the track hugs the tabs there, as it does
         // when nothing scrolls (an empty slot sat between the track's edge and the first tab)
         var outer = lane;
-        float roomL = 0, roomR = 0;
+        float roomL = 0, roomR = 0, target = 0;
         if (overflow)
         {
+            float selStart = sel >= 0 ? animW.Take(sel).Sum() + sel * gap : 0;
+            (target, bool moreLeft, bool moreRight) = StripEnds(aTotal, lane.W, selStart, sel >= 0 ? animW[sel] : 0);
             roomL = ux.Anim("tab:roomL", moreLeft ? ArrowRoom : 0, SpringSpec.Snappy);
             roomR = ux.Anim("tab:roomR", moreRight ? ArrowRoom : 0, SpringSpec.Snappy);
             lane = new Box(lane.X + roomL, lane.Y, lane.W - roomL - roomR, lane.H);
         }
         if (overflow)
         {
-            float selStart = sel >= 0 ? animW.Take(sel).Sum() + sel * gap : 0;
-            float target = StripOffset(aTotal, lane.W, selStart, sel >= 0 ? animW[sel] : 0);
             stripOff = ux.Anim("tab:strip", target, SpringSpec.Smooth);
             ax0 = lane.X - stripOff;
-            // decided by where it's heading, so the room opens or closes as the row sets off, not after it lands
-            moreLeft = target > 1; moreRight = aTotal - lane.W - target > 1;
         }
-        else moreLeft = moreRight = false;
         // search on the left; the bell (Recent) and settings on the right
         ux.IconButton("dash:search", a.X + 34, stripY + stripH / 2, 32, Glyph.Search, () => isl.OpenSearch(), null, 14, isl.Cfg.Search);
         ux.IconButton("dash:settings", a.Right - 34, stripY + stripH / 2, 32, Glyph.Settings, () => isl.Host.OpenSettings(), null, 14);
@@ -578,7 +596,6 @@ public sealed partial class DashboardPage : Page
     internal const float TrackPad = 3, TrackGap = 16, ArrowRoom = 22;
     /// <summary>Between the time row and the tabs in the open island.</summary>
     internal static float StatusGap = 6;   // static, not const: a test lays the island out with and without it
-    bool moreLeft, moreRight;   // tabs out of view that way, as of the last frame (its arrow's room opens)
 
     Ux ghost;
     Ux Ghost(Canvas c) { ghost ??= new Ux { ReduceMotion = true }; ghost.BeginFrame(c); return ghost; }

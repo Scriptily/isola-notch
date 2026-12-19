@@ -170,7 +170,7 @@ GitHub release notes.
 
 - Reset to default, under Settings -> About. It puts every setting back to how
   it first was and keeps your connections, notes, shelf, pinned apps and
-  history. It asks once more on the button, and Undo takes it back.
+  history. A popup asks first, and Undo takes it back.
 - The music along the bottom of the island can be a soft wave instead of bars:
   Settings -> Live Activities -> Live waveform. Bars stay the default.
 
@@ -278,6 +278,10 @@ GitHub release notes.
 - With the time along the top of the open island, Now Playing's lyrics no
   longer crowd the playback buttons. The card lost the height the time row
   took, so the lyrics moved up under the buttons.
+- The open island's tabs are already in place when it opens. With a tab from
+  the middle of the row selected, they slid over and bounced to it each time,
+  because the row found where to rest one frame after another while you
+  watched.
 - Previewing a ringtone or timer sound plays a couple of whole rounds and lets
   the last one ring out. It stopped after three seconds, often mid-note.
 - The glow behind the song's cover fades out behind the tabs instead of ending

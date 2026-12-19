@@ -282,7 +282,7 @@ public static partial class Scenarios
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 
-    [Scenario("Reset to default asks once more on its button, puts every setting back to a first start's but the connections, the weather's place and the pinned apps, and can be undone until something else is changed")]
+    [Scenario("Reset to default asks in a popup first (Cancel, Esc or a click beside it leave everything alone), puts every setting back to a first start's but the connections, the weather's place and the pinned apps, and can be undone until something else is changed")]
     public static void ResetToDefault()
     {
         var mine = new Config
@@ -308,24 +308,33 @@ public static partial class Scenarios
 
         using var rig = new SettingsRig(new Hub(), mine.Clone());
         rig.W.GoTo("About"); rig.Frames(30);
-        void Press() { var z = rig.W.UxForTest.Find("b:reset"); True(z != null, "its button is there"); z.Click(); rig.Frames(3); }
-        Press();
-        Eq("halo", rig.Cfg.Theme, "asked again first: nothing changed yet");
-        rig.Clock.Now += SettingsWindow.ResetAsks + 1; rig.Frames(2);
-        Press();
-        Eq("halo", rig.Cfg.Theme, "left alone, the question is over: it asks from the start");
+        void Press(string id = "b:reset") { var z = rig.W.UxForTest.Find(id); True(z != null, id + " is there"); z.Click(); rig.Frames(3); }
+        bool Open() => rig.W.UxForTest.Find("reset:yes") != null;
         rig.ScrollShot(330, "reset-idle");
-        rig.Shot("reset-asks");
         Press();
+        True(Open() && rig.Cfg.Theme == "halo", "a popup asks first: nothing changed yet");
+        rig.Frames(40); rig.Shot("reset-asks");
+        foreach (var way in new[] { "reset:cancel", "reset:away", "esc" })
+        {
+            if (!Open()) Press();
+            if (way == "esc") { rig.W.KeyForTest(0x1B); rig.Frames(3); } else Press(way);
+            True(!Open() && rig.Cfg.Theme == "halo", way + ": closed, everything left alone");
+        }
+        Press(); Press("reset:card");
+        True(Open(), "a click on the popup itself does nothing");
+        rig.W.GoTo("Sounds"); rig.Frames(3); rig.W.GoTo("About"); rig.Frames(3);
+        False(Open(), "another page closes it");
+        Press(); Press("reset:yes");
+        False(Open(), "done: closed");
         IsReset(rig.Cfg);
         rig.Frames(30); rig.Shot("reset-done");
         Press();
-        Eq(J(mine.Clone()), J(rig.Cfg), "Undo: everything as it was");
-        Press(); Press();
+        Eq(J(mine.Clone()), J(rig.Cfg), "Undo: everything as it was, with nothing asked");
+        Press(); Press("reset:yes");
         Eq("aurora", rig.Cfg.Theme, "reset again");
         rig.W.ChangedForTest(); rig.Frames(2);
         Press();
-        Eq("aurora", rig.Cfg.Theme, "after another change it's Reset again, not Undo");
+        True(Open() && rig.Cfg.Theme == "aurora", "after another change it's Reset again, not Undo");
     }
 
     [Scenario("every page of the setup wizard draws, with the download tools said as included and as a step of the install")]

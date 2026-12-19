@@ -116,7 +116,7 @@ public sealed unsafe partial class SettingsWindow
     void Opened()
     {
         work = getCfg().Clone();
-        beforeReset = null; resetAskedAt = -100;
+        beforeReset = null; resetOpen = false;
         themeView = -1;   // the theme carousel opens on the theme in use
         dirty = true;
         if (Sections[section].name == "Home Assistant") _ = svc.Ha?.RefreshAsync(true);
@@ -207,7 +207,7 @@ public sealed unsafe partial class SettingsWindow
         // the tab chosen from outside (the island, search) is scrolled into view in a short sidebar
         if (sideBox.H > 0) sideTarget = Math.Clamp(sideTarget, i * 40f + 48 - sideBox.H, i * 40f);
         StopListening();
-        section = i; scrollTarget = 0; focusField = null; helpOpen = null; choiceOpen = null; colorOpen = -1; notesOpen = false; dirty = true;
+        section = i; scrollTarget = 0; focusField = null; helpOpen = null; choiceOpen = null; colorOpen = -1; notesOpen = resetOpen = false; dirty = true;
         if (name == "About" && Environment.GetEnvironmentVariable("ISOLA_SETTINGS_NOTES") == "1") OpenNotes();   // testing: a screenshot of it
         // testing: open scrolled down, for a screenshot without touching the wheel
         if (float.TryParse(Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SCROLL"), out float sy)) scrollTarget = sy;
@@ -403,6 +403,7 @@ public sealed unsafe partial class SettingsWindow
                 {
                     bool vertical = Math.Abs(y - touchY0) > Math.Abs(x - touchX0);
                     if (!vertical && ux.PressedZone?.Drag != null) touchKind = 1;
+                    else if (resetOpen) { touchKind = 4; ux.CancelPress(); }
                     else if (notesOpen) { touchKind = notesCard.Contains(touchX0, touchY0) ? 3 : 4; ux.CancelPress(); if (touchKind == 3) pan.Begin(notesScroll, NotesMax(), touchY0, now); }
                     else { touchKind = 2; ux.CancelPress(); helpOpen = null; pan.Begin(scrollY, MaxScroll(), touchY0, now); }
                 }
@@ -448,12 +449,13 @@ public sealed unsafe partial class SettingsWindow
         // a box being typed in takes the key first: Esc there leaves the box, not what it's in
         if (focusField != null && fields.TryGetValue(focusField, out var tb)) { tb.Key(vk, ctrl, shift, Ui.Clock.Now); dirty = true; return true; }
         if (vk != 0x1B) return false;
-        switch (EscapeCloses(helpOpen != null, choiceOpen != null, notesOpen, colorOpen >= 0))
+        switch (EscapeCloses(helpOpen != null, choiceOpen != null, notesOpen, colorOpen >= 0, resetOpen))
         {
             case "color": colorOpen = -1; focusField = null; break;
             case "help": helpOpen = null; break;
             case "choice": choiceOpen = null; break;
             case "notes": notesOpen = false; break;
+            case "reset": resetOpen = false; break;
             // closed when Esc is let go, not pressed: hidden on the press, its release went to the
             // window behind (a game, a fullscreen video), which could act on it
             default: escToClose = true; break;
@@ -550,6 +552,7 @@ public sealed unsafe partial class SettingsWindow
         float y = 24 - scrollY;
         // under the release notes the page, its title too, goes out of focus (its controls can't be reached then)
         float nt = Sections[section].name == "About" ? ux.AnimFrom("notes:in", 0, notesOpen ? 1 : 0, SpringSpec.Content) : 0;
+        if (Sections[section].name == "About") nt = Math.Max(nt, ux.AnimFrom("reset:in", 0, resetOpen ? 1 : 0, SpringSpec.Content));
         if ((Searching || revealNext != null) && index == null) BuildIndex(area.W);
         if (revealNext != null)
         {
@@ -602,7 +605,7 @@ public sealed unsafe partial class SettingsWindow
         if (Math.Abs(measured - contentH) > 0.5f) dirty = true;
         contentH = measured;
         c.Unfade();
-        if (Sections[section].name == "About") NotesPopover(W, H);
+        if (Sections[section].name == "About") { NotesPopover(W, H); ResetPopover(W, H); }
         ChoiceMenu(W, H);
         ColorPopover(W, H);
         HelpPopover(W, H);
@@ -1007,7 +1010,7 @@ public sealed unsafe partial class SettingsWindow
     /// </summary>
     bool escToClose;
 
-    internal static string EscapeCloses(bool help, bool choice, bool notes, bool color = false) => color ? "color" : help ? "help" : choice ? "choice" : notes ? "notes" : "window";
+    internal static string EscapeCloses(bool help, bool choice, bool notes, bool color = false, bool reset = false) => color ? "color" : help ? "help" : choice ? "choice" : notes ? "notes" : reset ? "reset" : "window";
 
     string choiceOpen; Box choiceAnchor; List<(string label, string value, bool ok, string why)> choiceItems = new(); string choiceValue; Action<string> choicePick;
 
@@ -2579,28 +2582,72 @@ public sealed unsafe partial class SettingsWindow
         L.End();
     }
 
-    // ---- every setting back to its default: asked once more on the button itself, and it can be taken back after ----
-    Config beforeReset; double resetAskedAt = -100;
-    internal const double ResetAsks = 4;
+    // ---- every setting back to its default: a popup asks first, and it can be taken back after ----
+    Config beforeReset; bool resetOpen;
 
     void ResetRow(Layout L)
     {
-        bool asked = Ui.Clock.Now - resetAskedAt is >= 0 and < ResetAsks;
         if (beforeReset != null)
             Button(L, "reset", "Settings are back to their defaults", "Changed your mind? This puts them back as they were", "Undo", () =>
             {
                 work = beforeReset; Changed(); themeView = -1;
             });
         else
-            Button(L, "reset", "Reset to default", "Every setting as it first was. Connections, notes, the shelf, pins and history stay", asked ? "Yes, reset" : "Reset", () =>
+            Button(L, "reset", "Reset to default", "Every setting as it first was. Connections, notes, the shelf, pins and history stay", "Reset", () =>
             {
-                if (!asked) { resetAskedAt = Ui.Clock.Now; Ui.After(ResetAsks, () => dirty = true); dirty = true; return; }
-                resetAskedAt = -100; focusField = null; Ui.Cancel(ref saveTimer);
-                var was = work.Clone();
-                work = Config.Reset(work); Changed(); themeView = -1;
-                beforeReset = was;
-                Log.I("settings", "reset to default");
+                focusField = null; helpOpen = null; choiceOpen = null; resetOpen = true; ux.Forget("reset:in"); dirty = true;
             });
+    }
+
+    void ResetNow()
+    {
+        resetOpen = false; Ui.Cancel(ref saveTimer);
+        var was = work.Clone();
+        work = Config.Reset(work); Changed(); themeView = -1;
+        beforeReset = was;
+        Log.I("settings", "reset to default");
+    }
+
+    /// <summary>"Reset every setting?", over the page (blurred behind it, as for the release notes). Cancel, Esc or a click beside it leaves everything alone.</summary>
+    void ResetPopover(float W, float H)
+    {
+        float a = ux.AnimFrom("reset:in", 0, resetOpen ? 1 : 0, SpringSpec.Content);
+        if (a < 0.01f) return;
+        var content = new Box(220, 0, W - 220, H);
+        if (resetOpen)
+        {
+            var away = ux.Add("reset:away", content, () => { resetOpen = false; dirty = true; }, 0, CursorKind.Arrow);
+            away.Wheel = (_, _) => { };   // the page under it stays where it is
+        }
+        canvas.Fill(content, Col.Black.A(0.28f * a));
+        const string title = "Reset every setting?";
+        const string text = "Everything goes back to how it first was. Your connections, notes, the shelf, pinned apps and history stay. You can undo it right after.";
+        const float pad = 24, r = 18, bh = 36;
+        float cw = Math.Min(380, content.W - 64), tw = cw - 2 * pad;
+        float th = WrappedH(text, 13, tw);
+        var card = Box.Centered(content.CX, H / 2, cw, pad + 24 + 8 + th + 22 + bh + 18);
+        var oldT = canvas.Transform;
+        canvas.Transform = System.Numerics.Matrix3x2.CreateScale(0.97f + 0.03f * a, new System.Numerics.Vector2(card.CX, card.CY)) * oldT;
+        canvas.Push(null, a);
+        for (int k = 1; k <= 4; k++) canvas.Fill(card.Inset(-2.5f * k).Offset(0, 4 + k), Col.Black.A(0.09f), r + 2.5f * k);
+        canvas.Fill(card, Col.Hex(0x2c2c33), r);
+        canvas.Stroke(card, Col.White.A(0.1f), r);
+        if (resetOpen) ux.Add("reset:card", card, () => { }, r, CursorKind.Arrow);
+        canvas.Text(title, new Box(card.X + pad, card.Y + pad - 2, tw, 24), 17, Col.White, FontWeight.SemiBold);
+        canvas.Text(text, new Box(card.X + pad, card.Y + pad + 30, tw, th + 4), 13, Col.White.A(0.65f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+        // two equal buttons across the card, the one that does it on the right
+        float bw = (cw - 2 * 18 - 10) / 2, by = card.Bottom - 18 - bh;
+        void PopButton(string id, Box b, string label, Color4 fill, Color4 hover, Action click)
+        {
+            if (resetOpen) ux.Add(id, b, click, bh / 2);
+            var bb = b.Scale(1 - 0.03f * ux.PressT(id));
+            canvas.Fill(bb, Col.Mix(fill, hover, ux.HoverT(id)), bb.H / 2);
+            canvas.Text(label, bb, 13, Col.White, FontWeight.SemiBold, HAlign.Center, VAlign.Middle);
+        }
+        PopButton("reset:cancel", new Box(card.X + 18, by, bw, bh), "Cancel", Col.White.A(0.1f), Col.White.A(0.17f), () => { resetOpen = false; dirty = true; });
+        PopButton("reset:yes", new Box(card.Right - 18 - bw, by, bw, bh), "Reset", Col.Hex(0xd93a30), Col.Hex(0xec4a40), ResetNow);
+        canvas.Pop();
+        canvas.Transform = oldT;
     }
 
     internal const string Author = "Scriptily", RepoPage = "https://github.com/" + Updater.Repo,

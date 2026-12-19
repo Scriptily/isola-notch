@@ -360,4 +360,35 @@ public static partial class Scenarios
         True(Lit(edge - 6) > 100, $"bars above the edge ({Lit(edge - 6)} px lit)");
         True(Lit(edge) > Lit(edge - 6) * 0.9, $"as wide at the edge ({Lit(edge)} px against {Lit(edge - 6)})");
     }
+
+    [Scenario("opening the island on a tab in the middle of the row finds the row already scrolled there: nothing slides or bounces on the way")]
+    public static void TabsOpenInPlace()
+    {
+        foreach (var tab in new[] { "media", "notes", "downloads", "convert", "timer" })
+        {
+            var (isl, _, clock) = NewIsland(new Config { Theme = "ink" });
+            isl.Svc.Media = new FakeMedia(clock) { Current = TestSong() };
+            using var off = new Offscreen(1000, 520);
+            void Frame() { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+            isl.Expand(isl.P.Dashboard.TabIndex(tab));
+            for (int i = 0; i < 150; i++) Frame();
+            float rest = isl.Ux.Find("tab:" + tab).Box.X - isl.Shape.CX;
+            for (int round = 0; round < 2; round++)
+            {
+                isl.CloseToRest("test");
+                for (int i = 0; i < 150; i++) Frame();
+                isl.Expand();
+                float lo = 0, hi = 0; int seen = 0; var path = new List<string>();
+                for (int i = 0; i < 90; i++)
+                {
+                    Frame();
+                    if (isl.Ux.Find("tab:" + tab) is not { } z) continue;
+                    float d = z.Box.X - isl.Shape.CX - rest; seen++;
+                    lo = Math.Min(lo, d); hi = Math.Max(hi, d);
+                    if (i % 3 == 0) path.Add($"{d:0.0}");
+                }
+                True(seen > 40 && hi - lo < 1.5f, $"{tab}: still from the first frame ({string.Join(" ", path)})");
+            }
+        }
+    }
 }
