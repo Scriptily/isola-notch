@@ -502,9 +502,11 @@ public static partial class Scenarios
         {
             bool auto = false;
             var tools = new DownloadTools(dir, clock, gh) { AutoUpdate = () => auto };
+            True(Wait(tools.CheckAsync(true)), "there (missing ones come either way: ToolsComeByThemselves)");
+            gh.Asked.Clear();
             Wait(tools.CheckAsync(false));
             Eq(0, gh.Asked.Count, "updating automatically off: the daily check asks GitHub nothing");
-            True(Wait(tools.CheckAsync(true)), "Check now (or a first download) still gets them");
+            True(Wait(tools.CheckAsync(true)) && gh.Asked.Count > 0, "Check now still does");
             int asked = gh.Asked.Count;
             auto = true;
             Wait(tools.CheckAsync(false));

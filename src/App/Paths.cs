@@ -67,6 +67,9 @@ public static class Paths
     /// <summary>The downloads and conversions so far (the last hundred).</summary>
     public static string DownloadsHistory => Path.Combine(Home, "downloads.json");
 
+    /// <summary>There while the download tools are removed on purpose (DownloadTools.RemovedNote).</summary>
+    public static string ToolsRemoved => Path.Combine(Home, "download-tools.removed");
+
     /// <summary>
     /// yt-dlp, FFmpeg and QuickJS (DownloadTools). Installed: in the program
     /// folder, so uninstalling removes them and the setup carries them across

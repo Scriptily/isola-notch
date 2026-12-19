@@ -180,9 +180,11 @@ taken from the Shelf, and offers what suits them: a video becomes an MP4,
 WebM, GIF or just its sound, a song an MP3, M4A, WAV or FLAC, a picture a
 PNG, JPG, WebP or icon. Compress makes any of them smaller, and ZIP puts
 several in one archive. Drag files over the Shelf to send them either way.
-Pictures and ZIPs are made by Windows itself; the rest uses the tools. The tools ([yt-dlp](https://github.com/yt-dlp/yt-dlp),
-[FFmpeg](https://ffmpeg.org/) and [QuickJS](https://github.com/quickjs-ng/quickjs))
-are fetched from GitHub the first time, checked against their checksums.
+Pictures and ZIPs are made by Windows itself; the rest uses
+[yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org/) and
+[QuickJS](https://github.com/quickjs-ng/quickjs). Isola downloads them from
+GitHub by itself, checked against their checksums, and keeps them up to date.
+Settings -> Downloads removes them.
 Download only what you have the right to keep.
 
 ### Teleprompter
@@ -230,7 +232,7 @@ administrator rights.
 | CPU, nothing moving | under 0.1% |
 | CPU, music playing | about 0.4% |
 | Download | 8 MB installer |
-| On disk | 19 MB, plus 130 MB for the download tools once you use them |
+| On disk | 19 MB, plus 130 MB for the download tools |
 
 It draws only while something moves, on the power-saving graphics chip. A
 second, small process makes sure Windows' own notification banners come back

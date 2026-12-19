@@ -116,6 +116,7 @@ public sealed unsafe partial class SettingsWindow
     void Opened()
     {
         work = getCfg().Clone();
+        beforeReset = null; resetAskedAt = -100;
         themeView = -1;   // the theme carousel opens on the theme in use
         dirty = true;
         if (Sections[section].name == "Home Assistant") _ = svc.Ha?.RefreshAsync(true);
@@ -134,6 +135,7 @@ public sealed unsafe partial class SettingsWindow
     internal Surface SurfaceForTest => surface;
     internal void TypeSearchForTest(string q) { searchBox.Set(q); scrollTarget = 0; dirty = true; }
     internal void DrawForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, float w, float h) { canvas.Begin(ctx); DrawPage(w, h); }
+    internal void ChangedForTest() => Changed();
     internal Config WorkForTest => work;
     internal object ThemeShotForTest(string style, string theme) => ThemeShot(style, theme);
     internal void ScrollForTest(float y) { scrollTarget = y; dirty = true; }
@@ -420,6 +422,7 @@ public sealed unsafe partial class SettingsWindow
     void Changed()
     {
         index = null;   // rows can come and go with a setting: the search looks again
+        beforeReset = null;   // something was changed since a reset: putting it back would lose that
         work.Normalize();
         previewPending = false;
         apply(work.Clone());
@@ -2497,7 +2500,8 @@ public sealed unsafe partial class SettingsWindow
         }
         if (tools != null)
         {
-            string sub = tools.Busy ? tools.Status : tools.Ready ? $"{tools.Summary()} · {tools.Bytes / 1_000_000} MB · checked daily" : "Not installed yet: they're fetched (about 130 MB) the first time you download";
+            string sub = tools.Busy ? tools.Status : tools.Ready ? $"{tools.Summary()} · {tools.Bytes / 1_000_000} MB · checked daily"
+                : tools.Declined ? "Removed. They come back (about 130 MB) when you download, convert or record" : "Not here yet. Isola gets them on its own (about 130 MB)";
             // installed, they're kept up to date with Isola (About -> Check for updates); the button is for getting them
             if (tools.Ready && !tools.Busy) Unlisted(() => LabeledRow(L, "dltools", "yt-dlp, FFmpeg and QuickJS", sub, 20, 52, ToolsHelp));
             else Button(L, "dltools", "yt-dlp, FFmpeg and QuickJS", sub, "Get them now", () => { _ = tools.CheckAsync(true); dirty = true; }, tools.Busy,
@@ -2509,7 +2513,7 @@ public sealed unsafe partial class SettingsWindow
                 canvas.Fill(new Box(bar.X, bar.Y, bar.W * (float)tools.Progress, bar.H), Col.Hex(0x0a84ff), 1.5f);
                 L.Y += 4;
             }
-            RemoveTools(L, tools, ". They come back the next time you download");
+            RemoveTools(L, tools, ". They come back when something needs them");
         }
         if (dl != null)
         {
@@ -2559,7 +2563,33 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Logs");
         Unlisted(() => Button(L, "log", "Log file", Paths.LogFile, "Open log", () => { Log.Flush(); Win32.ShellExecute(Paths.LogFile); }));
         Unlisted(() => Button(L, "folder", "Data folder", "Settings, notes, shelf and logs", "Open folder", () => Win32.ShellExecute(Paths.Home)));
+        L.Header("Reset");
+        ResetRow(L);
         L.End();
+    }
+
+    // ---- every setting back to its default: asked once more on the button itself, and it can be taken back after ----
+    Config beforeReset; double resetAskedAt = -100;
+    internal const double ResetAsks = 4;
+
+    void ResetRow(Layout L)
+    {
+        bool asked = Ui.Clock.Now - resetAskedAt is >= 0 and < ResetAsks;
+        if (beforeReset != null)
+            Button(L, "reset", "Settings are back to their defaults", "Changed your mind? This puts them back as they were", "Undo", () =>
+            {
+                work = beforeReset; Changed(); themeView = -1;
+            });
+        else
+            Button(L, "reset", "Reset to default", "Every setting as it first was. Connections, notes, the shelf, pins and history stay", asked ? "Yes, reset" : "Reset", () =>
+            {
+                if (!asked) { resetAskedAt = Ui.Clock.Now; Ui.After(ResetAsks, () => dirty = true); dirty = true; return; }
+                resetAskedAt = -100; focusField = null; Ui.Cancel(ref saveTimer);
+                var was = work.Clone();
+                work = Config.Reset(work); Changed(); themeView = -1;
+                beforeReset = was;
+                Log.I("settings", "reset to default");
+            });
     }
 
     internal const string Author = "Scriptily", RepoPage = "https://github.com/" + Updater.Repo,

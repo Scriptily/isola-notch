@@ -16,9 +16,12 @@ namespace Isola.Services;
 /// JavaScript engine yt-dlp uses to read YouTube's player, instead of the
 /// 100 MB one it asks for by default). About 130 MB in all.
 ///
-/// They aren't in the installer, which stays small: Isola fetches them the
-/// first time they're needed, or soon after it starts when downloads are on,
-/// and checks for new versions once a day (yt-dlp changes often, as sites do).
+/// They aren't in the installer's file, which stays small: the setup wizard
+/// fetches them as its last step, and Isola itself as it starts when they're
+/// missing (the Store version's first start, or an update from a version that
+/// waited until they were needed). It checks for new versions once a day
+/// (yt-dlp changes often, as sites do). Removed in Settings, they stay gone
+/// until something needs them (<see cref="Declined"/>).
 /// Every file comes from that project's own GitHub releases and must match the
 /// SHA-256 GitHub publishes for it, or it's thrown away. A new version is put
 /// in place only once it's whole and verified, and never while a download is
@@ -52,6 +55,25 @@ public sealed class DownloadTools
     public Func<bool> Enabled = () => true;
     /// <summary>Settings -> About -> Update automatically: the daily look for new versions follows it, as Isola's own does.</summary>
     public Func<bool> AutoUpdate = () => true;
+    /// <summary>
+    /// The file that says the tools were removed on purpose: Isola doesn't bring them back by itself while it's there.
+    /// Beside the data, not the tools, whose folder goes with them. Null keeps no note (tests).
+    /// </summary>
+    public string RemovedNote;
+    /// <summary>Removed in Settings, and nothing has needed them since.</summary>
+    public bool Declined { get { try { return RemovedNote != null && File.Exists(RemovedNote); } catch { return false; } } }
+    /// <summary>The connection is one that's paid for by the amount used: the first download waits for another.</summary>
+    public Func<bool> Metered = () => false;
+    /// <summary>Windows calls the connection metered (a phone's hotspot, a plan with a limit), or it's roaming. Not known: not metered.</summary>
+    public static bool OnMetered()
+    {
+        try
+        {
+            var cost = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetConnectionCost();
+            return cost != null && (cost.Roaming || cost.NetworkCostType is Windows.Networking.Connectivity.NetworkCostType.Fixed or Windows.Networking.Connectivity.NetworkCostType.Variable);
+        }
+        catch { return false; }
+    }
     /// <summary>A download or conversion is running (a tool in use can't be replaced).</summary>
     public Func<bool> InUse = () => false;
     public event Action Changed;
@@ -98,19 +120,29 @@ public sealed class DownloadTools
 
     void Set(string s, double progress = -1) { Status = s; Progress = progress; Ui.Post(() => Changed?.Invoke()); }
 
-    /// <summary>Soon after start, then once a day: fetch what's missing, update what's old (only while downloads are on).</summary>
-    public void Start(double firstCheckSeconds = 90)
+    /// <summary>How soon after a start the missing tools are fetched, how long before another try after one that failed, and the usual look for new versions.</summary>
+    internal const double FirstSeconds = 8, RetrySeconds = 600, UpdateSeconds = 90;
+
+    /// <summary>Missing: fetched right after start. There: new versions looked for soon after, then once a day.</summary>
+    public void Start()
     {
         Ui.Cancel(ref timer);
-        timer = Ui.After(firstCheckSeconds, () => { _ = CheckAsync(false); });
+        timer = Ui.After(Ready || Declined ? UpdateSeconds : FirstSeconds, () => { _ = CheckAsync(false); });
+    }
+
+    /// <summary>The next look by itself: a day, or ten minutes while the tools it should have fetched still aren't there (offline, a metered connection).</summary>
+    void Next()
+    {
+        Ui.Post(() => { Ui.Cancel(ref timer); timer = Ui.After(!Ready && Enabled() && !Declined ? RetrySeconds : 24 * 3600, () => { _ = CheckAsync(false); }); });
     }
 
     /// <summary>Gets any missing tool and updates old ones. Returns whether all are ready.</summary>
     public async Task<bool> CheckAsync(bool userAsked, CancellationToken ct = default)
     {
-        Ui.Post(() => { Ui.Cancel(ref timer); timer = Ui.After(24 * 3600, () => { _ = CheckAsync(false); }); });
-        // on its own (at startup, then daily): only with downloads on and updating automatically allowed
-        if ((!Enabled() || !AutoUpdate()) && !userAsked) return Ready;
+        // on its own (at startup, then daily): only with downloads on. Missing tools are part of Isola and come whether or
+        // not it updates itself; new versions of the ones here follow that setting. Removed on purpose, they stay gone
+        bool missing = userAsked || !Declined && !Metered(), updates = userAsked || AutoUpdate();
+        if (!userAsked && (!Enabled() || !(missing && !Ready) && !updates)) { Next(); return Ready; }
         if (Busy) { while (Busy && !ct.IsCancellationRequested) await Task.Delay(250, ct).ConfigureAwait(false); return Ready; }
         Busy = true;
         try
@@ -121,6 +153,7 @@ public sealed class DownloadTools
             for (int i = 0; i < All.Length; i++)
             {
                 var t = All[i];
+                if (Has(t) ? !updates : !missing) continue;
                 Set(fresh ? $"Getting {t.Name}…" : $"Checking {t.Name}…", fresh ? (double)i / All.Length : -1);
                 var latest = await LatestAsync(t, ct).ConfigureAwait(false);
                 if (latest == null) { if (!Has(t)) { Set($"Couldn't reach GitHub for {t.Name}. Try again later."); return false; } continue; }
@@ -136,6 +169,7 @@ public sealed class DownloadTools
             LastCheck = DateTime.Now;
             Fetching = null;
             Set(Ready ? Summary() : "Not installed yet");
+            if (Ready) Wanted();
             if (landed.Count > 0) Ui.Post(() => Fetched?.Invoke(landed));
             return Ready;
         }
@@ -146,8 +180,11 @@ public sealed class DownloadTools
             Set(ex is ToolsException ? ex.Message : "Couldn't get the tools. Check your connection and try again.");
             return Ready;
         }
-        finally { Busy = false; Fetching = null; Ui.Post(() => Changed?.Invoke()); }
+        finally { Busy = false; Fetching = null; Next(); Ui.Post(() => Changed?.Invoke()); }
     }
+
+    /// <summary>They're here again because something needed them: the removal is over.</summary>
+    void Wanted() { try { if (RemovedNote != null) File.Delete(RemovedNote); } catch { } }
 
     /// <summary>
     /// Gets one tool if it's missing (screen recording needs only FFmpeg, and needs it whether or not downloads are
@@ -254,7 +291,7 @@ public sealed class DownloadTools
         catch (Exception ex) { Log.W("tools", "couldn't save versions: " + ex.Message); }
     }
 
-    /// <summary>Frees the space (Settings): they come back the next time something is downloaded.</summary>
+    /// <summary>Frees the space (Settings): they come back the next time something needs them, not before.</summary>
     public bool Remove()
     {
         if (Busy || InUse()) return false;
@@ -263,7 +300,8 @@ public sealed class DownloadTools
             long freed = Bytes;
             if (Directory.Exists(Dir)) Directory.Delete(Dir, true);
             installed.Clear();
-            Set("Removed. They come back when you download something.");
+            if (RemovedNote != null) File.WriteAllText(RemovedNote, "The download tools were removed in Settings. Isola gets them again when something needs them.");
+            Set("Removed. They come back when something needs them.");
             Ui.Post(() => Removed?.Invoke(freed));
             return true;
         }

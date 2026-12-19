@@ -165,8 +165,20 @@ GitHub release notes.
   under the Ink theme. Glow drift stays available for Tinted with the rim off,
   since its wash still drifts.
 
+- Reset to default, under Settings -> About. It puts every setting back to how
+  it first was and keeps your connections, notes, shelf, pinned apps and
+  history. It asks once more on the button, and Undo takes it back.
+
 ### Changed
 
+- The download tools (yt-dlp, FFmpeg and QuickJS, about 130 MB) now come with
+  Isola, so downloads, conversion and screen recording work from the start.
+  The setup wizard gets them as its last step, and the Store version on its
+  first start; updating to this version gets them too if they're missing. If
+  that fails, Isola tries again every ten minutes, and it waits while you're
+  on a metered connection. You can still remove them in Settings ->
+  Downloads. They now stay removed until something needs them; before, they
+  came back by themselves within a day.
 - The glow's colors drift about twice as fast and further, so you can see
   them move: one swing every 11 to 18 seconds. Every theme moves in step,
   from Aurora's pools and Halo's rim to the music bars. Tinted's wash, a
@@ -223,6 +235,19 @@ GitHub release notes.
 
 ### Fixed
 
+- The performance strip fits the screen with every reading turned on. It was
+  wider than the window it's drawn in, so both ends were cut off. With only a
+  reading or two, the strip now widens when a song or a notification hangs
+  under it, instead of being narrower than what's under it.
+- The check for a finished video shows every time. Browsers sometimes close
+  their media session before saying the video stopped, and Isola only looked
+  for the stop.
+- With the time along the top of the open island, Now Playing's lyrics no
+  longer crowd the playback buttons. The card lost the height the time row
+  took, so the lyrics moved up under the buttons.
+- Moving between tabs of different heights, the tab you're leaving keeps its
+  layout until it's gone. Its buttons and lists used to jump up or down
+  partway through.
 - Themes now reach the whole island, not just its body. Ink is black and
   white everywhere: the song's controls, the System and Home tabs and the
   Controls tiles all lose their color, and only warnings (a low battery, a
@@ -322,6 +347,11 @@ GitHub release notes.
   transparency layer the WebM encoder won't take, and MP4's needs even sides;
   Isola now converts the frames to the usual video format first and rounds
   the sides down to even.
+
+- A download whose file was moved, renamed or deleted keeps its size in the
+  Downloads list and says "moved or deleted". It said 1 KB.
+- The highlighted output device in the Sound tab shows its rounded left edge,
+  which was cut off.
 
 ## [1.12.11] - 2026-12-12
 

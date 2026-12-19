@@ -359,7 +359,7 @@ public sealed unsafe partial class App
         privacy.Changed += (device, app, on) => { if (cfg.DeviceUseNotices) island.Alert(Alerts.DeviceUse(device, app, on)); };
         if (cfg.DeviceUseNotices) { sensors.Start(svc.Audio.Wrappers); privacy.Start(); }
         privacyOn = cfg.DeviceUseNotices;
-        svc.Tools = new DownloadTools(Paths.DownloadTools, clock) { Enabled = () => cfg.Downloads, AutoUpdate = () => cfg.AutoUpdate };
+        svc.Tools = new DownloadTools(Paths.DownloadTools, clock) { Enabled = () => cfg.Downloads, AutoUpdate = () => cfg.AutoUpdate, RemovedNote = Paths.ToolsRemoved, Metered = DownloadTools.OnMetered };
         svc.Downloads = new Downloads(Paths.DownloadsHistory, svc.Tools) { Cfg = () => cfg, Shelf = svc.Shelf };
         int downloading = 0;
         svc.Downloads.Changed += () =>
@@ -391,7 +391,7 @@ public sealed unsafe partial class App
         svc.Downloads.Finished += job => island.Alert(job.State == "done"
             ? Alerts.DownloadDone(job, () => Win32.ShellExecute(job.Output), () => Services.Shell.RevealInExplorer(job.Output))
             : Alerts.DownloadFailed(job, () => { try { svc.Downloads.Retry(job); } catch (Exception ex) { Log.W("downloads", ex.Message); } }));
-        svc.Tools.Start();
+        if (!Showcasing) svc.Tools.Start();
         browserDownloads = new BrowserDownloads(svc.Downloads, KnownFolders.Downloads, () => cfg.BrowserDownloads);
         if (!Showcasing) browserDownloads.Start();
         // "is available, downloading" only for a download that's taking a while: a quick one finished and restarted

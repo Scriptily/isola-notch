@@ -240,6 +240,26 @@ public sealed class Config
 
     public Config Clone() => JsonSerializer.Deserialize(JsonSerializer.Serialize(this, ConfigJson.Default.Config), ConfigJson.Default.Config);
 
+    /// <summary>
+    /// The settings as a first start has them, with what isn't a preference left alone (Settings -> About -> Reset):
+    /// the connections (Home Assistant and its devices, Spotify, calendars, AI agents), where the weather is for,
+    /// the pinned apps, and what Isola found out or doesn't know itself.
+    /// </summary>
+    public static Config Reset(Config from)
+    {
+        var old = from.Clone();
+        return new Config
+        {
+            HaBaseUrl = old.HaBaseUrl, HaToken = old.HaToken, HaEntities = old.HaEntities,
+            SpotifyClientId = old.SpotifyClientId,
+            Calendar = old.Calendar, CalendarLinks = old.CalendarLinks,
+            AgentNotices = old.AgentNotices,
+            WeatherEntity = old.WeatherEntity, Latitude = old.Latitude, Longitude = old.Longitude, City = old.City,
+            PinnedApps = old.PinnedApps, LiveNotificationApps = old.LiveNotificationApps,
+            Revision = old.Revision, Unknown = old.Unknown,
+        };
+    }
+
     public static Config Load(string file)
     {
         Config c;

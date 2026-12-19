@@ -392,7 +392,7 @@ public static class Alerts
     /// <summary>The download tools were removed from Settings.</summary>
     public static Alert ToolsRemoved(long bytes) => new()
     {
-        Key = "tools", Kind = "info", Title = "Download tools removed", Subtitle = bytes > 0 ? $"{bytes / 1_000_000} MB freed" : "They come back when you download something",
+        Key = "tools", Kind = "info", Title = "Download tools removed", Subtitle = bytes > 0 ? $"{bytes / 1_000_000} MB freed" : "They come back when something needs them",
         Glyph = Glyph.Delete, Accent = Col.Gray(0.6f), Sound = Sounds.Notice, Seconds = 2.5,
     };
 

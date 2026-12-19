@@ -23,7 +23,8 @@ public sealed class SetupStep
 /// folder and runs it with --setup-wizard, so the wizard is drawn by the
 /// island's own renderer and looks like its settings. Pages: what this computer has,
 /// the options (Everything and MagicPods off by default, and greyed out as
-/// "Already installed" when they are), the install with a line per step, and
+/// "Already installed" when they are), the install with a line per step (the
+/// download tools among them: part of Isola, so there's nothing to choose), and
 /// done. The island itself is installed by the setup program it came from
 /// (/silent /nolaunch), so there is one install path for the wizard, updates
 /// and silent installs alike.
@@ -104,6 +105,7 @@ public sealed unsafe partial class SetupWizard
         {
             var a = Add("Icon font"); a.State = StepState.Done; a.Detail = "Installed for your account";
             var b = Add("Isola"); b.State = StepState.Done; b.Detail = "Installed; starts when you sign in";
+            var t = Add("Download tools"); t.State = page == 2 ? StepState.Running : StepState.Done; t.Detail = page == 2 ? "Getting FFmpeg… 46 of 106 MB" : "Installed: downloads, conversion and recording are ready";
             var c = Add("Everything"); c.State = page == 2 ? StepState.Running : StepState.Done; c.Detail = page == 2 ? "Installing through Windows Package Manager; approve the administrator prompt" : "Installed and running";
             var d = Add("MagicPods"); d.State = page == 2 ? StepState.Pending : StepState.Skipped; d.Detail = page == 2 ? "Waiting" : "Skipped: the island reads your AirPods itself";
             installing = page == 2; finished = page == 3; exitCode = 0;
@@ -353,15 +355,28 @@ public sealed unsafe partial class SetupWizard
                  : installed != null ? new[] { PWelcome, PMaintain, POptions, PInstalling, PDone }
                  : new[] { PWelcome, POptions, PInstalling, PDone };
 
+    /// <summary>A page with sample steps drawn off screen, at the window's size (tests).</summary>
+    internal static void DrawForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, int page)
+    {
+        var w = new SetupWizard(null) { previewPage = page, checksDone = true, winOk = true };
+        w.Preview(); w.canvas.Begin(ctx);
+        w.Render(706, 560 - 7);
+    }
+
     void Render()
+    {
+        Win32.GetClientRect(hwnd, out var rc);
+        Render(rc.Width / scale, rc.Height / scale);
+    }
+
+    void Render(float W, float H)
     {
         var c = canvas;
         ux.BeginFrame(c);
-        Win32.GetClientRect(hwnd, out var rc);
-        float W = rc.Width / scale, H = rc.Height / scale - GlassCaption.H;
+        H -= GlassCaption.H;
         // one tint from top to bottom, the title bar's included
         c.Fill(new Box(0, 0, W, H + GlassCaption.H), Col.Hex(0x1c1c20, 0.9f));
-        caption.Draw(c, ux, W);
+        caption?.Draw(c, ux, W);
         // the page below the title bar (pointer positions are moved up to match, in Handle)
         c.Transform = System.Numerics.Matrix3x2.CreateTranslation(0, GlassCaption.H) * c.Transform;
         // the island itself, as a small pill at the top: what is being installed
@@ -519,23 +534,24 @@ public sealed unsafe partial class SetupWizard
         y += 68;
     }
 
+    const float OptH = 54;   // four options and the privacy line above the buttons
     void Options(Canvas c, Box a)
     {
         Title(c, a, "Options", "Everything and MagicPods are optional: without them the island searches and reads your AirPods itself.");
-        float y = a.Y + 80;
+        float y = a.Y + 68;
         Option(c, a, ref y, "auto", "Start when I sign in", "Starts the moment you sign in, before other startup apps", optAutostart, false, v => optAutostart = v);
         Option(c, a, ref y, "ev", "Install Everything", everythingHere ? "Already installed" : "Instant search across every drive (voidtools, free). Windows asks for administrator rights",
             optEverything && !everythingHere, everythingHere, v => optEverything = v);
         Option(c, a, ref y, "mp", "Install MagicPods", magicPodsHere ? "Already installed" : "Exact AirPods battery, ear detection and more (paid, Microsoft Store): opens its Store page",
             optMagicPods && !magicPodsHere, magicPodsHere, v => optMagicPods = v);
+        Included(c, a, ref y, "Download tools", "yt-dlp, FFmpeg and QuickJS (130 MB), for downloads, conversion and screen recording");
         // The privacy policy, shown before anything is installed: no account or
         // tracking, and it talks only to services the user sets up.
-        y += 6;
-        var row = new Box(a.X, y, a.W, 62);
+        var row = new Box(a.X, y, a.W, OptH);
         c.Icon(Glyph.Shield, row.X + 14, row.CY, 15, Col.White.A(0.55f));
-        c.Text("Your privacy", new Box(row.X + 38, row.Y + 11, row.W - 190, 20), 13.5f, Col.White.A(0.9f), FontWeight.Medium);
-        c.Text("No account or tracking. It only connects to services you set up.",
-            new Box(row.X + 38, row.Y + 32, row.W - 190, 18), 11.5f, Col.White.A(0.5f), FontWeight.Normal);
+        c.Text("Your privacy", new Box(row.X + 38, row.Y + 8, row.W - 190, 20), 13.5f, Col.White.A(0.9f), FontWeight.Medium);
+        c.Text("No account or tracking. The policy lists everything it connects to.",
+            new Box(row.X + 38, row.Y + 28, row.W - 190, 18), 11.5f, Col.White.A(0.5f), FontWeight.Normal);
         ux.Pill("privacy", new Box(row.Right - 150, row.CY - 14, 136, 28), "Privacy policy", () => Win32.ShellExecute(PrivacyUrl), Col.White);
     }
 
@@ -544,19 +560,34 @@ public sealed unsafe partial class SetupWizard
     // a switch row; an installed helper's row is greyed out with a check instead of a switch
     void Option(Canvas c, Box a, ref float y, string id, string title, string sub, bool value, bool present, Action<bool> set)
     {
-        var row = new Box(a.X, y, a.W, 62);
+        var row = new Box(a.X, y, a.W, OptH);
         c.Fill(row, Col.White.A(present ? 0.03f : 0.055f), 8);
         float alpha = present ? 0.45f : 1;
-        c.Text(title, new Box(row.X + 20, row.Y + 11, row.W - 130, 20), 13.5f, Col.White.A(0.95f * alpha), FontWeight.Medium);
-        c.Text(sub, new Box(row.X + 20, row.Y + 32, row.W - 130, 18), 11.5f, Col.White.A(0.5f * alpha), FontWeight.Normal);
+        c.Text(title, new Box(row.X + 20, row.Y + 8, row.W - 130, 20), 13.5f, Col.White.A(0.95f * alpha), FontWeight.Medium);
+        c.Text(sub, new Box(row.X + 20, row.Y + 28, row.W - 130, 18), 11.5f, Col.White.A(0.5f * alpha), FontWeight.Normal);
         if (present)
         {
             c.Circle(row.Right - 40, row.CY, 10, Col.White.A(0.2f));
             c.Icon(Glyph.Check, row.Right - 40, row.CY, 11, Col.White.A(0.7f));
         }
         else ux.Switch("o:" + id, row.Right - 60, row.CY, value, () => { set(!value); dirty = true; }, Blue);
-        y += 68;
+        y += OptH + 6;
     }
+
+    // part of every install: said, with nothing to switch
+    void Included(Canvas c, Box a, ref float y, string title, string sub)
+    {
+        var row = new Box(a.X, y, a.W, OptH);
+        c.Fill(row, Col.White.A(0.055f), 8);
+        c.Text(title, new Box(row.X + 20, row.Y + 8, row.W - 130, 20), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
+        c.Text(sub, new Box(row.X + 20, row.Y + 28, row.W - 130, 18), 11.5f, Col.White.A(0.5f), FontWeight.Normal);
+        c.Text("Included", new Box(row.Right - 110, row.Y, 92, row.H), 12.5f, Col.White.A(0.55f), FontWeight.Medium, HAlign.Right);
+        y += OptH + 6;
+    }
+
+    // ---- the download tools, as a step of the install ----
+    static string DataDir => Path.GetDirectoryName(InstalledConfig)!;
+    Services.DownloadTools ToolsOf() => new(Path.Combine(Path.GetDirectoryName(installedExe)!, Shared.ToolsCarry.Folder), Ui.Clock) { RemovedNote = Path.Combine(DataDir, "download-tools.removed") };
 
     void Installing(Canvas c, Box a)
     {
@@ -702,6 +733,10 @@ public sealed unsafe partial class SetupWizard
         var store = replaceAgreed ? Add("Microsoft Store version") : null;
         var font = fontOk ? null : Add("Icon font");
         var island = Add("Isola");
+        var tools = ToolsOf();
+        bool downloadsOn = true;
+        try { if (installed != null && File.Exists(InstalledConfig)) downloadsOn = Config.Load(InstalledConfig).Downloads; } catch { }
+        var dt = SetupTools.Wanted(installed != null, tools.Ready, tools.Declined, downloadsOn) ? Add("Download tools") : null;
         var ev = optEverything && !everythingHere ? Add("Everything") : null;
         var mp = optMagicPods && !magicPodsHere ? Add("MagicPods") : null;
         Task.Run(() =>
@@ -738,6 +773,11 @@ public sealed unsafe partial class SetupWizard
                 if (code == 0) { Set(island, StepState.Done, optAutostart ? "Installed; starts when you sign in" : "Installed"); exitCode = 0; }
                 else { Set(island, StepState.Failed, "Setup failed (" + code + "); details in setup.log"); exitCode = 1; anyFailed = true; }
 
+                // alongside what's asked of the user below: the download doesn't hold up Windows' prompt for Everything
+                Task<bool> getting = null;
+                if (dt != null && code == 0) getting = SetupTools.GetAsync(tools, (s, d) => Set(dt, s, d));
+                else if (dt != null) Set(dt, StepState.Skipped, "Isola wasn't installed");
+
                 if (ev != null)
                 {
                     if (!wingetOk)
@@ -766,6 +806,7 @@ public sealed unsafe partial class SetupWizard
                     if (SetupChecks.MagicPodsInstalled()) Set(mp, StepState.Done, "Installed");
                     else Set(mp, StepState.Skipped, skipped ? "Skipped: the island reads your AirPods itself" : "Not installed yet: the island reads your AirPods itself");
                 }
+                getting?.Wait();
             }
             catch (Exception ex) { Log.E("wizard", "install failed", ex); anyFailed = true; if (exitCode != 0) exitCode = 1; }
             installing = false; finished = true;

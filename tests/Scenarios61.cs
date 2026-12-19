@@ -196,4 +196,136 @@ public static partial class Scenarios
         }
         finally { Directory.Delete(root, true); }
     }
+
+    [Scenario("the download tools come by themselves: seconds after a start without them, updating automatically on or off, again in ten minutes after a failure, not on a metered connection or with downloads off; removed in Settings they stay gone, over restarts too, until something needs them")]
+    public static void ToolsComeByThemselves()
+    {
+        var (_, _, clock) = NewIsland();
+        var (gh, dir) = ToolsWorld();
+        string note = dir + ".removed";
+        bool auto = true, on = true, metered = false;
+        DownloadTools New() => new(dir, clock, gh) { AutoUpdate = () => auto, Enabled = () => on, Metered = () => metered, RemovedNote = note };
+        // advances the clock, letting whatever it started finish before the next timer is looked at
+        void Pass(DownloadTools t, double s) { clock.Advance(s); for (int i = 0; i < 300 && (t.Busy || i < 3); i++) { Thread.Sleep(5); Ui.Drain(); } clock.Advance(0.01); }
+        try
+        {
+            gh.Offline = true;
+            var t = New(); t.Start();
+            Pass(t, DownloadTools.FirstSeconds + 0.5);
+            True(gh.Asked.Count > 0 && !t.Ready, "offline: tried, and not there");
+            gh.Offline = false;
+            Pass(t, DownloadTools.RetrySeconds + 1);
+            True(t.Ready, $"ten minutes later, there ({t.Status})");
+
+            True(t.Remove(), "removed in Settings");
+            gh.Asked.Clear();
+            Pass(t, 25 * 3600);
+            Eq(0, gh.Asked.Count, "a day later, nothing asked and nothing back");
+            t = New(); t.Start(); Pass(t, 3600);
+            Eq(0, gh.Asked.Count, "nor after a restart");
+            True(t.Declined, "still removed");
+            True(Wait(t.EnsureAsync("ffmpeg")) && !t.Ready && t.Declined, "a recording gets FFmpeg alone; the rest stay gone");
+            True(Wait(t.CheckAsync(true)) && !t.Declined, "a download gets them all, and they're kept again");
+
+            // missing, with updating off (its other half: tools that are here aren't checked)
+            Directory.Delete(dir, true); auto = false;
+            t = New(); t.Start(); Pass(t, DownloadTools.FirstSeconds + 0.5);
+            True(t.Ready, "updating automatically off: the missing ones still come");
+            gh.Asked.Clear(); Pass(t, 25 * 3600);
+            Eq(0, gh.Asked.Count, "and aren't looked at for updates");
+
+            Directory.Delete(dir, true); metered = true; gh.Asked.Clear();
+            t = New(); t.Start(); Pass(t, DownloadTools.FirstSeconds + 0.5);
+            Eq(0, gh.Asked.Count, "a metered connection: 130 MB waits");
+            metered = false; Pass(t, DownloadTools.RetrySeconds + 1);
+            True(t.Ready, "off it: there");
+
+            Directory.Delete(dir, true); on = false; gh.Asked.Clear();
+            t = New(); t.Start(); Pass(t, 3600);
+            Eq(0, gh.Asked.Count, "downloads off: nothing");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } try { File.Delete(note); } catch { } }
+    }
+
+    [Scenario("the setup wizard's download tools step: every new install and an update from a version without them; not over ones removed on purpose or with downloads off; its line follows the download and, when it can't, says Isola tries again")]
+    public static void SetupGetsTheTools()
+    {
+        True(SetupTools.Wanted(false, ready: false, declined: true, downloadsOn: true), "a new install, even where an old one had removed them");
+        True(SetupTools.Wanted(true, ready: false, declined: false, downloadsOn: true), "updating a version that never got them");
+        True(!SetupTools.Wanted(true, ready: true, declined: false, downloadsOn: true), "already there");
+        True(!SetupTools.Wanted(true, ready: false, declined: true, downloadsOn: true), "removed on purpose");
+        True(!SetupTools.Wanted(true, ready: false, declined: false, downloadsOn: false), "downloads off");
+        var (_, _, clock) = NewIsland();
+        var (gh, dir) = ToolsWorld();
+        try
+        {
+            gh.Offline = true;
+            var said = new List<(StepState s, string d)>();
+            True(!Wait(SetupTools.GetAsync(new DownloadTools(dir, clock, gh), (s, d) => said.Add((s, d)))), "offline");
+            True(said[^1].s == StepState.Skipped && said[^1].d.Contains("tries again"), $"not a failed install ({said[^1]})");
+            gh.Offline = false; gh.DelayMs = 40; said.Clear();
+            True(Wait(SetupTools.GetAsync(new DownloadTools(dir, clock, gh), (s, d) => said.Add((s, d)))), "there");
+            Eq(StepState.Done, said[^1].s, "done last");
+            True(said.Any(x => x.s == StepState.Running && x.d.Contains("FFmpeg")), "naming what it's getting: " + string.Join(" / ", said.Select(x => x.d).Distinct()));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Scenario("Reset to default asks once more on its button, puts every setting back to a first start's but the connections, the weather's place and the pinned apps, and can be undone until something else is changed")]
+    public static void ResetToDefault()
+    {
+        var mine = new Config
+        {
+            Theme = "halo", Style = "pill", Scale = 1.3, Notifications = true, AutoHideMinutes = 9, HiddenTabs = new() { "notes" }, Downloads = false, Fahrenheit = true,
+            HaBaseUrl = "http://home.example:8123", HaToken = "sample", HaEntities = new() { "light.desk" }, SpotifyClientId = "abc", Calendar = true,
+            CalendarLinks = new() { "https://cal.example/a.ics" }, AgentNotices = true, WeatherEntity = "weather.home", City = "Springfield", Latitude = 10, Longitude = 20,
+            PinnedApps = new() { "Notepad|notepad.exe" }, LiveNotificationApps = new() { "git" },
+        };
+        mine.Normalize();
+        var kept = new HashSet<string> { "HaBaseUrl", "HaToken", "HaEntities", "SpotifyClientId", "Calendar", "CalendarLinks", "AgentNotices", "WeatherEntity", "City", "Latitude", "Longitude", "PinnedApps", "LiveNotificationApps", "Revision", "Unknown", "LoadError" };
+        static string J(Config c) => System.Text.Json.JsonSerializer.Serialize(c, ConfigJson.Default.Config);
+        static System.Text.Json.Nodes.JsonObject N(Config c) => System.Text.Json.Nodes.JsonNode.Parse(J(c))!.AsObject();
+        var fresh = new Config(); fresh.Normalize();
+        void IsReset(Config c)
+        {
+            c.Normalize();
+            var (m, f, n) = (N(mine), N(fresh), N(c));
+            True(f.Count > 100, $"every setting looked at ({f.Count})");
+            foreach (var (name, v) in f) Eq((kept.Contains(name) ? m : f)[name]?.ToJsonString(), n[name]?.ToJsonString(), name);
+        }
+        IsReset(Config.Reset(mine));
+
+        using var rig = new SettingsRig(new Hub(), mine.Clone());
+        rig.W.GoTo("About"); rig.Frames(30);
+        void Press() { var z = rig.W.UxForTest.Find("b:reset"); True(z != null, "its button is there"); z.Click(); rig.Frames(3); }
+        Press();
+        Eq("halo", rig.Cfg.Theme, "asked again first: nothing changed yet");
+        rig.Clock.Now += SettingsWindow.ResetAsks + 1; rig.Frames(2);
+        Press();
+        Eq("halo", rig.Cfg.Theme, "left alone, the question is over: it asks from the start");
+        rig.ScrollShot(330, "reset-idle");
+        rig.Shot("reset-asks");
+        Press();
+        IsReset(rig.Cfg);
+        rig.Frames(30); rig.Shot("reset-done");
+        Press();
+        Eq(J(mine.Clone()), J(rig.Cfg), "Undo: everything as it was");
+        Press(); Press();
+        Eq("aurora", rig.Cfg.Theme, "reset again");
+        rig.W.ChangedForTest(); rig.Frames(2);
+        Press();
+        Eq("aurora", rig.Cfg.Theme, "after another change it's Reset again, not Undo");
+    }
+
+    [Scenario("every page of the setup wizard draws, with the download tools said as included and as a step of the install")]
+    public static void SetupPagesDraw()
+    {
+        Ui.Reset(); Ui.Clock = new FakeClock();
+        foreach (int page in new[] { 0, 1, 2, 3 })
+        {
+            using var off = new Offscreen(706, 553);
+            off.Draw(_ => SetupWizard.DrawForTest(off.Ctx, page));
+            if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } d) off.SavePng(Path.Combine(d, $"setup-{page}.png"));
+        }
+    }
 }
