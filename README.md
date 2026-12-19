@@ -230,10 +230,10 @@ administrator rights.
 
 | At rest, measured on a 16-thread Ryzen laptop | |
 |---|---|
-| Memory | 30 to 40 MB |
+| Memory | 25 to 50 MB |
 | CPU, nothing moving | under 0.1% |
 | CPU, music playing | about 0.4% |
-| Download | 8 MB installer |
+| Download | 12 MB installer |
 | On disk | 19 MB, plus 130 MB for the download tools |
 
 It draws only while something moves, on the power-saving graphics chip. A

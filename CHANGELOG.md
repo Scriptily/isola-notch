@@ -8,253 +8,256 @@ changes, so 1.4 with two fixes is 1.4.2. Releases that used to end in .0 (1.4.0,
 1.11.0) were renamed without it. Each release's section below is also its
 GitHub release notes.
 
-## [Unreleased]
+## [1.20] - 2026-12-20
+
+# **Isola 1.20 is a major update**
+
+The version jumps from 1.12 to 1.20 because this is the biggest Isola release
+so far: 27 new features, 17 changes and 30 fixes. A normal feature release
+moves the number up by one. This one brings six themes, six new tabs, AI
+coding agents, reminders, a teleprompter and a first start that needs no setup,
+which is several releases' worth, so the number moves up by eight. Your
+settings, notes and shelf carry over as they are.
 
 ### Added
 
-- Themes, under Appearance -> Theme. Aurora is the look Isola has always had
-  and stays the default. Sea glass makes the island or the notch frosted,
-  with what's behind it showing through, blurred; Windows does the blur, so
-  it costs almost nothing. Halo lights a thin line around the edge, Tinted
-  washes the island in the glow's colors, Graphite makes it a raised dark
-  grey, and Ink is plain black with no color at all. Tinted's wash is
-  dithered with a fine grain, so its dark gradient doesn't fall into bands.
-  Browse them with the arrows, each with a picture of the island in it, and
-  click one to use it.
-  The glow settings follow the theme and grey out for Ink. Sea glass turns
-  solid over games and is greyed out while Windows' transparency effects or
-  the energy saver keep blur off.
+- Themes, under Appearance -> Theme. Aurora is the look Isola has always had and
+  stays the default. Sea glass makes the island or the notch frosted, with
+  what's behind it showing through, blurred; Windows does the blur, so it costs
+  almost nothing. Halo lights a thin line around the edge, Tinted washes the
+  island in the glow's colors, Graphite makes it a raised dark grey, and Ink is
+  black and white throughout, with only warnings left in red. Browse them with
+  the arrows, each with a picture of the island in it, and click one to use it.
+  The glow settings follow the theme and grey out for Ink. Sea glass turns solid
+  over games and is greyed out while Windows' transparency effects or the energy
+  saver keep blur off.
 - AI coding agents in the island. Claude Code, Codex and Cursor show a pill
-  while they work, and a notice when one finishes (with its last message) or
-  is waiting for you. When Claude Code or Codex asks to run a command or edit
-  a file, the question comes to the island with Allow and Deny. Close it and
-  the agent asks in its own window as usual. Connect each agent under
-  Settings -> Notifications -> AI coding agents; Isola adds its hooks to the
-  agent's own settings and takes them out again when you disconnect or turn
-  the setting off. Other agents and harnesses can use
-  `Isola.exe agent-event`. Off by default.
+  while they work, and a notice when one finishes (with its last message) or is
+  waiting for you. When Claude Code or Codex asks to run a command or edit a
+  file, the question comes to the island with Allow and Deny. Close it and the
+  agent asks in its own window as usual. Connect each agent under Settings ->
+  Notifications -> AI coding agents; Isola adds its hooks to the agent's own
+  settings and takes them out again when you disconnect or turn the setting off.
+  Other agents and harnesses can use `Isola.exe agent-event`. Off by default.
 - Your calendar in the island. Paste your calendar's iCal link (Google
   Calendar's secret address, or a calendar published from Outlook) under
-  Settings -> Widgets -> Calendar. A Calendar tab lists the week, a notice
-  comes a few minutes before each meeting, and the pill shows it until it
-  starts. Meetings with a Teams, Zoom, Meet or Webex link get a Join button.
-  Repeating meetings, moved or skipped ones, and other time zones (including
-  daylight saving changes) come out at the right time. Off by default.
+  Settings -> Widgets -> Calendar. A Calendar tab lists the week, a notice comes
+  a few minutes before each meeting, and the pill shows it until it starts.
+  Meetings with a Teams, Zoom, Meet or Webex link get a Join button. Repeating
+  meetings, moved or skipped ones, and other time zones (including daylight
+  saving changes) come out at the right time. Off by default.
 - A Convert tab. Drop files on it, paste them, pick them from a folder or take
   them from the Shelf, one or many at once, and it offers what suits them: a
-  video becomes an MP4, WebM, GIF or just its sound, a song an MP3, M4A, WAV
-  or FLAC, a picture a PNG, JPG, WebP or icon (ICO). The likeliest choice
-  comes first and a file is never offered its own format. Compress makes any
-  of them smaller (a video up to 1280 px wide, a picture up to 2560 px, a song
-  at a lower bitrate, a GIF with fewer colors) and says how much it saved; if
-  a file can't get any smaller, it says so and keeps nothing. ZIP puts files
-  and folders in one archive. Pictures and ZIPs are made by Windows itself, so
-  they work before the download tools are installed. In search, "convert",
-  "compress" and "zip" offer what's on the Shelf or a path you type, and
-  "convert clip to gif" picks the file by name.
-- A teleprompter. Type "teleprompter" in search and your script scrolls up
-  in the island, right under the camera, after a 3-2-1. It reads what you
-  copied; or paste it with its Paste button or Ctrl+V, drop a text or
-  Markdown file on it, or pick a note or text file from the Shelf with From
-  Shelf. Space pauses, the arrow keys scroll or change the pace (in words a
-  minute), and Esc closes it. The island stays open while you read, and
-  notices and calls wait until you're done.
+  video becomes an MP4, WebM, GIF or just its sound, a song an MP3, M4A, WAV or
+  FLAC, a picture a PNG, JPG, WebP or icon (ICO). The likeliest choice comes
+  first and a file is never offered its own format. Compress makes any of them
+  smaller (a video up to 1280 px wide, a picture up to 2560 px, a song at a
+  lower bitrate, a GIF with fewer colors) and says how much it saved; if a file
+  can't get any smaller, it says so and keeps nothing. ZIP puts files and
+  folders in one archive. Pictures and ZIPs are made by Windows itself, so they
+  work before the download tools are installed. In search, "convert", "compress"
+  and "zip" offer what's on the Shelf or a path you type, and "convert clip to
+  gif" picks the file by name.
 - A System tab on the island: processor, graphics card, memory and disk use,
-  each with its last minute, and the apps using the most processor or
-  memory. Click a tile for its last hour and details (each core, each graphics
-  card's video and memory use, each disk's reads and writes and free space).
-  A line at the top points out what needs a look, such as a drive nearly full
-  or one app taking most of the processor. Hover an app to end it; it asks
-  once more first, and Windows' own processes can't be ended from here. The
-  list holds still while the pointer is on it, so the app you're about to
-  end doesn't move away.
-- Browser downloads in the island. A file Chrome, Edge or Firefox is
-  downloading to your Downloads folder shows in the pill with its speed, then
-  the usual Downloaded notice with Open. Canceled downloads leave quietly, and a
-  paused one steps out until it picks up again. Settings -> Live Activities ->
-  Browser downloads.
-- Reminders, in the tab that was called Notes. A to-do with a time or date in
-  it becomes a reminder, without "remind me" in front: "call Sam at 5",
-  "stretch in 20 min", "call Sarah on Saturday", "dentist Dec 3 at 4", "pay
-  rent on the 1st", "taxes 4/15", "follow up in 2 weeks" or "standup every
-  weekday at 9:30". Numbers are read as dates in the order Windows writes
-  them, and "1/2 cup" stays a plain to-do. Before you press
-  Enter, a chip under the box shows the time it read, and its x keeps the line
-  a plain to-do. The clock at the end of the box offers quick times: in 20
-  minutes, in an hour, this evening or tomorrow morning. "remind me ..." also
-  works in the launcher. The island calls each reminder on time with In 10 min
-  and Done, and a repeating one moves to its next time. One that comes due
-  while the PC sleeps or Isola is closed is called as soon as it can be, and
-  the notice says when you missed it ("Missed yesterday at 5:00 PM"). Ticked
-  off, a reminder keeps its time in the list.
+  each with its last minute, and the apps using the most processor or memory.
+  Click a tile for its last hour and details (each core, each graphics card's
+  video and memory use, each disk's reads and writes and free space). A line at
+  the top points out what needs a look, such as a drive nearly full or one app
+  taking most of the processor. Hover an app to end it; it asks once more first,
+  and Windows' own processes can't be ended from here. The list holds still
+  while the pointer is on it, so the app you're about to end doesn't move away.
+- Reminders, in the tab that was called Notes. A to-do with a time or date in it
+  becomes a reminder, without "remind me" in front: "call Sam at 5", "stretch in
+  20 min", "call Sarah on Saturday", "dentist Dec 3 at 4", "pay rent on the
+  1st", "taxes 4/15", "follow up in 2 weeks" or "standup every weekday at 9:30".
+  Numbers are read as dates in the order Windows writes them, and "1/2 cup"
+  stays a plain to-do. Before you press Enter, a chip under the box shows the
+  time it read, and its x keeps the line a plain to-do. The clock at the end of
+  the box offers quick times: in 20 minutes, in an hour, this evening or
+  tomorrow morning. "remind me ..." also works in the launcher. The island calls
+  each reminder on time with In 10 min and Done, and a repeating one moves to
+  its next time. One that comes due while the PC sleeps or Isola is closed is
+  called as soon as it can be, and the notice says when you missed it ("Missed
+  yesterday at 5:00 PM"). Ticked off, a reminder keeps its time in the list.
 - Focus sessions and a stopwatch in the Timer tab, beside the timer. A focus
   session (25, 50 or 90 minutes) starts its break on its own when it ends, and
   every fourth break is longer. After a break, the island asks before the next
   session. The stopwatch keeps laps. Both show in the island's pill and keep
   going across a restart. "Focus" and "Stopwatch" are in the launcher too.
-- A Controls tab with switches for Wi-Fi, night light and Windows' Focus (do
-  not disturb), the power mode, and a slider for the built-in screen's
-  brightness. Bluetooth and the volume join them when you hide the Devices or
-  Sound tab. On a laptop the power mode is the one
-  for how it's running now, plugged in or on battery, and the tab says which.
-  Windows lets only some apps start Focus; where it refuses Isola, the Focus
-  tile opens Windows' Focus page instead and says "In Settings". The Store
-  version opens night light's settings page, since it can't change it.
-  While Focus is on, however it was turned on, the island holds notices in
-  Recent until it ends; calls still come through.
+- A Controls tab with switches for Wi-Fi, night light and Windows' Focus (do not
+  disturb), the power mode, and a slider for the built-in screen's brightness.
+  Bluetooth and the volume join them when you hide the Devices or Sound tab. On
+  a laptop the power mode is the one for how it's running now, plugged in or on
+  battery, and the tab says which. Windows lets only some apps start Focus;
+  where it refuses Isola, the Focus tile opens Windows' Focus page instead and
+  says "In Settings". The Store version opens night light's settings page, since
+  it can't change it. While Focus is on, however it was turned on, the island
+  holds notices in Recent until it ends; calls still come through.
+- Browser downloads in the island. A file Chrome, Edge or Firefox is downloading
+  to your Downloads folder shows in the pill with its speed, then the usual
+  Downloaded notice with Open. Canceled downloads leave quietly, and a paused
+  one steps out until it picks up again. Settings -> Live Activities -> Browser
+  downloads.
+- A teleprompter. Type "teleprompter" in search and your script scrolls up in
+  the island, right under the camera, after a 3-2-1. It reads what you copied;
+  or paste it with its Paste button or Ctrl+V, drop a text or Markdown file on
+  it, or pick a note or text file from the Shelf with From Shelf. Space pauses,
+  the arrow keys scroll or change the pace (in words a minute), and Esc closes
+  it. The island stays open while you read, and notices and calls wait until
+  you're done.
+- A Mirror tab: your camera's picture, flipped like a mirror, to check yourself
+  before a call. The camera stays off until you press "Turn on camera", each
+  time you open the tab, so landing on it by accident never shows your picture.
+  It turns off the moment you leave the tab. It looks through a camera another
+  app is already using, and says so when Windows' privacy settings block it. Off
+  by default, under Settings -> Widgets -> Tools, and greyed out there while
+  Windows blocks the camera.
 - Clipboard pins and search. Pin text or a picture and it stays at the top of
   the Clipboard tab, through Clear all and restarts. Pins are stored encrypted
   to your Windows account. The search field finds any part of what you copied,
   ignoring case and accents, and Enter copies the first match.
-- A Mirror tab: your camera's picture, flipped like a mirror, to check
-  yourself before a call. The camera stays off until you press "Turn on
-  camera", each time you open the tab, so landing on it by accident never
-  shows your picture. It turns off the moment you leave the tab. It
-  looks through a camera another app is already using, and says so when
-  Windows' privacy settings block it. Off by default, under Settings ->
-  Widgets -> Tools, and greyed out there while Windows blocks the camera.
-- Hide from screen sharing (Settings -> Notifications -> Privacy): meetings,
-  streams, recordings and screenshots leave the island out, while you still
-  see it.
-- Scroll over the resting or hover island to change the volume, 2% a notch
-  like the volume keys (Settings -> Notifications -> System). The wheel also
-  moves the volume sliders in the Sound tab and Spotify's, and dims a Home
-  Assistant light 5% a notch, but in a list with more than fits, the wheel
-  always scrolls the list: scrolling never changes a slider or a light on the
-  way.
-- Pin up to six apps to the launcher (Tab on an app, then Pin to the
-  launcher). They wait under the search bar before you type, and Ctrl+1 to
-  Ctrl+6 opens them.
 - You can put the island's tabs in your own order and hide the ones you don't
   use, under Settings -> Widgets. Drag a tab by its grip to move it, or clear
-  its check to hide it. A hidden tab still opens when something sends you
-  there, like adding a note from search, and leaves again once the island
-  closes.
+  its check to hide it. A hidden tab still opens when something sends you there,
+  like adding a note from search, and leaves again once the island closes.
+- Pin up to six apps to the launcher (Tab on an app, then Pin to the launcher).
+  They wait under the search bar before you type, and Ctrl+1 to Ctrl+6 opens
+  them.
+- Hide from screen sharing (Settings -> Notifications -> Privacy): meetings,
+  streams, recordings and screenshots leave the island out, while you still see
+  it.
+- The time, date and battery along the top of the open island and the song's
+  hover card, like a phone's status bar. Hovering the time shows your time zone,
+  and hovering the battery shows how long it has left. On the charger the
+  battery turns green, with a bolt while it charges and a plug while it's full
+  or held at a charge limit. A computer without a battery shows only the time.
+  Settings -> Appearance -> "Time and battery at the top" turns it off.
+- Reset to default, under Settings -> About. It puts every setting back to how
+  it first was and keeps your connections, notes, shelf, pinned apps and
+  history. A popup asks first, and Undo takes it back.
+- Scroll over the resting or hover island to change the volume, 2% a notch like
+  the volume keys (Settings -> Notifications -> System). The wheel also moves
+  the volume sliders in the Sound tab and Spotify's, and dims a Home Assistant
+  light 5% a notch, but in a list with more than fits, the wheel always scrolls
+  the list: scrolling never changes a slider or a light on the way.
+- You choose what sits either side of the resting island's eyes or clock: the
+  date, the time, the battery, the weather, or how busy the processor, memory,
+  graphics card or network is. On Auto, the clock keeps the date and the
+  weather, and the battery shows up only when it's low or charging.
+- The hover card with nothing playing can show how busy the computer is instead
+  of the weather. On Auto it keeps the clock and the weather, and adds a line
+  when something needs a look, like a drive nearly full.
+- The performance strip can also show the graphics card's memory, disk use and
+  the battery, with what the game draws from it while unplugged.
+- The music along the bottom of the island can be a soft wave instead of bars:
+  Settings -> Live Activities -> Live waveform. Bars stay the default.
+- Drift speed and Drift distance in Settings -> Appearance -> Glow set how fast
+  the glow's colors wander and how far they go. Rows that can't change anything
+  right now are greyed out: drift with Reduce motion on, the colors under the
+  Ink theme.
+- Settings -> Feedback lists the feedback you've sent, with what became of each:
+  open, planned, fixed, done, not planned, a duplicate, or couldn't be
+  reproduced, and the developer's reply when there is one. When a status
+  changes, the island tells you, at launch or while Isola runs. A change has to
+  stand for ten minutes first and you only hear how it ended up, so a report
+  closed by mistake and reopened soon after doesn't reach you.
 - Notices from scripts: `Isola.exe notify "Backup done" "212 files"` shows a
   notice on the island, with `--icon check|warning|error|bell|info` and
   `--seconds`. It's off by default (Settings -> Notifications -> Scripts). It
   goes through a named pipe that only your Windows account can open, so other
   users and other computers can't reach it.
-- The time, date and battery along the top of the open island and the song's
-  hover card, like a phone's status bar. Hovering the time shows your time
-  zone, and hovering the battery shows how long it has left. On the charger
-  the battery turns green, with a bolt while it charges and a plug while it's
-  full or held at a charge limit. A computer without a battery shows only the
-  time. Settings -> Appearance -> "Time and battery at the top" turns it off.
-- You choose what sits either side of the resting island's eyes or clock:
-  the date, the time, the battery, the weather, or how busy the processor,
-  memory, graphics card or network is. On Auto, the clock keeps the date and
-  the weather, and the battery shows up only when it's low or charging.
-- The hover card with nothing playing can show how busy the computer is
-  instead of the weather. On Auto it keeps the clock and the weather, and adds
-  a line when something needs a look, like a drive nearly full.
-- An optional notice when the computer has struggled for a minute: the
-  processor maxed, memory or the Windows drive nearly full, or a part running
-  hot. Clicking it opens the System tab. It's off by default, under
-  Settings -> Notifications -> Your computer, and stays quiet while you play.
-- The performance strip can also show the graphics card's memory, disk use
-  and the battery, with what the game draws from it while unplugged.
-- Settings -> Feedback lists the feedback you've sent, with what became of
-  each: open, planned, fixed, done, not planned, a duplicate, or couldn't be
-  reproduced, and the developer's reply when there is one. When a status
-  changes, the island tells you, at launch or while Isola runs. A change has
-  to stand for ten minutes first and you only hear how it ended up, so a
-  report closed by mistake and reopened soon after doesn't reach you.
-- Sending feedback ends with a thank-you and a small burst of confetti from
-  the Send button.
-- Drift speed and Drift distance in Settings -> Appearance -> Glow set how
-  fast the glow's colors wander and how far they go. Rows that can't change
-  anything right now are greyed out: drift with Reduce motion on, the colors
-  under the Ink theme. Glow drift stays available for Tinted with the rim off,
-  since its wash still drifts.
-
-- Reset to default, under Settings -> About. It puts every setting back to how
-  it first was and keeps your connections, notes, shelf, pinned apps and
-  history. A popup asks first, and Undo takes it back.
-- The music along the bottom of the island can be a soft wave instead of bars:
-  Settings -> Live Activities -> Live waveform. Bars stay the default.
+- An optional notice when the computer has struggled for a minute: the processor
+  maxed, memory or the Windows drive nearly full, or a part running hot.
+  Clicking it opens the System tab. It's off by default, under Settings ->
+  Notifications -> Your computer, and stays quiet while you play.
+- Sending feedback ends with a thank-you and a small burst of confetti from the
+  Send button.
 
 ### Changed
 
-- A new install is ready from the start. Notifications now show on the island
-  by default, with Windows' own popups put away while Isola runs; a notice says
-  so once, with a button to have Windows' popups back. The clock and the
-  temperature follow your Windows region, and on the second day Isola offers
-  the weather, which only needs your city. The performance strip starts with
-  the frame rate, processor, graphics, memory and time, and the island tucks
-  itself away after 5 idle minutes instead of 2. If you already use Isola,
-  your settings stay as they are.
-- Shortcuts in Settings are recorded instead of typed. Click one and press the
-  keys; Esc leaves it with none. It tells you when another of Isola's
-  shortcuts or another app already has those keys, and F13 to F24, Pause and
-  PrintScreen work on their own.
-- The capture shortcuts are now Ctrl+Alt+F1 (screenshot), F2 (record), F3
-  (copy text) and F4 (pick a color) on a new install.
+- A new install is ready from the start. Notifications now show on the island by
+  default, with Windows' own popups put away while Isola runs; a notice says so
+  once, with a button to have Windows' popups back. The clock and the
+  temperature follow your Windows region, and on the second day Isola offers the
+  weather, which only needs your city. The performance strip starts with the
+  frame rate, processor, graphics, memory and time, and the island tucks itself
+  away after 5 idle minutes instead of 2. If you already use Isola, your
+  settings stay as they are.
 - The download tools (yt-dlp, FFmpeg and QuickJS, about 130 MB) now come with
-  Isola, so downloads, conversion and screen recording work from the start.
-  The setup wizard gets them as its last step, and the Store version on its
-  first start; updating to this version gets them too if they're missing. If
-  that fails, Isola tries again every ten minutes, and it waits while you're
-  on a metered connection. You can still remove them in Settings ->
-  Downloads. They now stay removed until something needs them; before, they
-  came back by themselves within a day.
-- The glow's colors drift about twice as fast and further, so you can see
-  them move: one swing every 11 to 18 seconds. Every theme moves in step,
-  from Aurora's pools and Halo's rim to the music bars. Tinted's wash, a
-  little stronger now, drifts with them and is still dithered, so it doesn't
-  band. The glow draws 30 frames a second while it drifts, and Tinted's wash
-  keeps up with every one of them, so it glides instead of stepping. They all
-  hold still with Glow drift off or Reduce motion on.
-
+  Isola, so downloads, conversion and screen recording work from the start. The
+  setup wizard gets them as its last step, and the Store version on its first
+  start; updating to this version gets them too if they're missing. If that
+  fails, Isola tries again every ten minutes, and it waits while you're on a
+  metered connection. You can still remove them in Settings -> Downloads. They
+  now stay removed until something needs them; before, they came back by
+  themselves within a day.
+- The open island's tabs sit together in their own track, with room between it
+  and the search, bell and settings buttons on either side, so the buttons no
+  longer read as more tabs. When more tabs are on than fit, they scroll inside
+  the track, with an arrow at each end that has more beyond it; an end with
+  nothing beyond it has no arrow and no empty space, so the track fits the first
+  or last tab. A tab scrolled out of view no longer takes clicks meant for the
+  bell or the buttons beside it.
+- Downloads have their own tab, with the link bar at the top and every download
+  under it, newest first. Conversions moved to the Convert tab. Each tab's Clear
+  clears only its own list. Both grow to fit what they list instead of opening
+  at a fixed height.
+- The Shelf is laid out as a grid of tiles, four to a row, each with a picture
+  or icon, its name, and one line on what it is ("MP4 · 48.2 MB", "7 words", a
+  link's site, a picture's size, or "Moved or deleted"). Its buttons (remove,
+  convert, use as a teleprompter script, copy a picture's text) show only when
+  you hover a tile, and Paste, Capture and Clear sit in one small row at the
+  top. Dragging files over the Shelf splits it in two: drop on the left to keep
+  them, on the right to convert them.
 - A day or hour opened in the Weather tab fills the island: the temperature
   (with the low, for a day) and how it compares with now or today, a curve of
-  the hours or days around it to click through, arrows to step, and tiles
-  for feels like, chance of rain, rain, humidity, wind, UV, and sunrise and
-  sunset, with meters for rain, humidity and UV. Before, it was a short list
-  of readings with a lot of empty space.
-- The Shelf is laid out as a grid of tiles, four to a row, each with a
-  picture or icon, its name, and one line on what it is ("MP4 · 48.2 MB", "7
-  words", a link's site, a picture's size, or "Moved or deleted"). Its
-  buttons (remove, convert, use as a teleprompter script, copy a picture's
-  text) show only when you hover a tile, and Paste, Capture and Clear sit in
-  one small row at the top. Dragging files over the Shelf splits it in two:
-  drop on the left to keep them, on the right to convert them.
-- Downloads have their own tab, with the link bar at the top and every
-  download under it, newest first. Conversions moved to the Convert tab. Each
-  tab's Clear clears only its own list. Both grow to fit what they list
-  instead of opening at a fixed height.
-- The open island's tabs sit together in their own track, with room between
-  it and the search, bell and settings buttons on either side, so the buttons
-  no longer read as more tabs. When more tabs are on than fit, they scroll
-  inside the track, with an arrow at each end that has more beyond it; an end
-  with nothing beyond it has no arrow and no empty space, so the track fits
-  the first or last tab. A tab scrolled out of view no longer takes clicks
-  meant for the bell or the buttons beside it.
+  the hours or days around it to click through, arrows to step, and tiles for
+  feels like, chance of rain, rain, humidity, wind, UV, and sunrise and sunset,
+  with meters for rain, humidity and UV. Before, it was a short list of readings
+  with a lot of empty space.
+- The Microsoft Store version hides Windows' own notification popups and chime
+  while the island shows notifications, as the GitHub version does. You used to
+  have to turn them off yourself in Windows' settings. Windows keeps a packaged
+  app's registry changes private, so the Store version makes these changes
+  through a copy of Isola outside its package. The watcher that puts them back
+  runs from that copy too, so the popups come back even if Isola is closed,
+  crashes or is uninstalled while it's running.
+- Shortcuts in Settings are recorded instead of typed. Click one and press the
+  keys; Esc leaves it with none. It tells you when another of Isola's shortcuts
+  or another app already has those keys, and F13 to F24, Pause and PrintScreen
+  work on their own.
+- The capture shortcuts are now Ctrl+Alt+F1 (screenshot), F2 (record), F3 (copy
+  text) and F4 (pick a color) on a new install.
+- The island's accents take the glow's colors: the song's controls, the tiles
+  that are on and selected buttons follow the song's cover under Auto, or the
+  palette you picked. Text on them turns dark or white by how light the color
+  is.
+- The glow's colors drift about twice as fast and further, so you can see them
+  move: one swing every 11 to 18 seconds. They hold still with Glow drift off or
+  Reduce motion on.
 - Motion details: the timer's digits roll as they change, a cleared note or
   search dissolves word by word, the weather sharpens out of its loading
-  placeholder, a finished download's check comes into focus out of a blur,
-  a notification's message follows its title in, and lists in Settings open
-  out of the button you pressed. Swapped icons also scale slightly as they
-  crossfade.
-- The Microsoft Store version hides Windows' own notification popups and chime while the island shows notifications, as the GitHub version does. You used to have to turn them off yourself in Windows' settings. Windows keeps a packaged app's registry changes private, so the Store version makes these changes through a copy of Isola outside its package. The watcher that puts them back runs from that copy too, so the popups come back even if Isola is closed, crashes or is uninstalled while it's running.
+  placeholder, a finished download's check comes into focus out of a blur, a
+  notification's message follows its title in, and lists in Settings open out of
+  the button you pressed. Swapped icons also scale slightly as they crossfade.
 - The island reads ahead what its tabs show. Spotify's volume is read in the
-  background while a Spotify song plays, and hovering the island reads the
-  Sound tab's devices and your Home Assistant tiles. Now Playing opens with
-  its volume slider and the Sound tab with its devices, with no spinner or
-  placeholder filling in a moment later.
-- The Weather tab stays off the island until it has somewhere to get the
-  weather from: a city, or Home Assistant. Before, it showed "No weather yet"
-  until you set one.
+  background while a Spotify song plays, and hovering the island reads the Sound
+  tab's devices and your Home Assistant tiles. Now Playing opens with its volume
+  slider and the Sound tab with its devices, with no spinner or placeholder
+  filling in a moment later.
+- The Weather tab stays off the island until it has somewhere to get the weather
+  from: a city, or Home Assistant. Before, it showed "No weather yet" until you
+  set one.
 - Spotify's volume row under Now Playing only shows once you've connected
   Spotify. Before, every Spotify song had a "Connect Spotify" button under it.
 - The Microsoft Store version's monthly "Enjoying Isola?" notice opens the
-  Store's rating form right over the island, and stops for good once you send
-  a review. If the form can't open, the notice opens Isola's Store page
-  instead and doesn't ask again.
+  Store's rating form right over the island, and stops for good once you send a
+  review. If the form can't open, the notice opens Isola's Store page instead
+  and doesn't ask again.
 - The bars that move with your music along the bottom of the island soften
-  toward their tops and stop before the rounded corners, which used to cut
-  the outer ones off. They grow straight out of the island's edge, and are
-  quieter in the Ink theme.
+  toward their tops and stop before the rounded corners, which used to cut the
+  outer ones off. They grow straight out of the island's edge, and are quieter
+  in the Ink theme.
 
 ### Fixed
 
@@ -263,136 +266,100 @@ GitHub release notes.
   moment Windows stores one. Bluetooth headphones also need time to wake, and
   Isola starts waking them as the notification arrives, or as you point at the
   Sounds page, instead of when the sound is due.
+- After the island tucked itself away for inactivity, a new pill (a timer, a
+  download, a call, a meeting about to start) stayed out of sight; only media
+  brought it back. Anything new in the pill now brings the island back, and it
+  stays out while that runs.
+- A slight swipe on a touchpad over the open island's tabs raced through all of
+  them. A touchpad sends a swipe as dozens of small scroll steps, and each one
+  moved a tab. The tabs now follow your fingers: every short stretch of travel
+  moves one tab while you swipe, the selection leans toward the next tab on the
+  way, and a quick flick can't race through them all or keep going after you
+  stop. A swipe that drifts off the tabs onto what's under them stays with the
+  tabs. Each click of a mouse wheel still moves one tab, and scrolling stops at
+  the first and last tab instead of wrapping around.
+- Converting a GIF to WebM always failed, and so did converting one to MP4 when
+  its width or height was an odd number. A GIF's frames carry a transparency
+  layer the WebM encoder won't take, and MP4's needs even sides; Isola now
+  converts the frames to the usual video format first and rounds the sides down
+  to even.
+- The Fahrenheit setting works with Home Assistant weather. Isola showed the
+  weather in whatever unit Home Assistant sent, so the setting only changed
+  Open-Meteo. Every source is now shown in °F, mph and inches (or °C, km/h and
+  mm), and changing the setting updates the Weather tab at once rather than at
+  the next refresh.
+- The battery level on the island follows the battery down while you're
+  unplugged. Windows tells apps when the charger comes or goes but not when the
+  level drops a percent, so the island kept showing the level from when you
+  unplugged. Isola now asks Windows to say when the percentage changes, and
+  reads it once a minute as well.
+- The check for a finished video shows every time. Browsers sometimes close
+  their media session before saying the video stopped, and Isola only looked for
+  the stop.
+- Settings scrolls at your screen's full refresh rate while the island is
+  moving. Both drew on one graphics device, and when two windows hand Windows a
+  frame in the same refresh from one device, the second waits until about the
+  next refresh. Settings missed every other frame, so a scroll ran at 60 frames
+  a second on a 120 Hz screen. Settings now has a device of its own, and so do
+  setup, the capture overlay and the recording controls.
+- Scrolling in Settings is smoother on a laptop with a faster second screen
+  plugged in. Each frame had to wait until the one before it was on screen, and
+  that wait often ran past the laptop's next refresh, so a scroll ran at about
+  75 frames a second on a 120 Hz screen.
 - The last lines of the log and your settings survive a crash or a power cut.
   Both are now pushed through to the disk itself. A line is written before
-  anything a driver might not survive (opening the graphics card, the camera
-  or a recording, changing the brightness, Wi-Fi or Bluetooth), and a slow
-  disk holds that up for 50 ms at most.
+  anything a driver might not survive (opening the graphics card, the camera or
+  a recording, changing the brightness, Wi-Fi or Bluetooth), and a slow disk
+  holds that up for 50 ms at most.
 - The performance strip fits the screen with every reading turned on. It was
   wider than the window it's drawn in, so both ends were cut off. With only a
-  reading or two, the strip now widens when a song or a notification hangs
-  under it, instead of being narrower than what's under it.
-- The check for a finished video shows every time. Browsers sometimes close
-  their media session before saying the video stopped, and Isola only looked
-  for the stop.
-- With the time along the top of the open island, Now Playing's lyrics no
-  longer crowd the playback buttons. The card lost the height the time row
-  took, so the lyrics moved up under the buttons.
-- The open island's tabs are already in place when it opens. With a tab from
-  the middle of the row selected, they slid over and bounced to it each time,
-  because the row found where to rest one frame after another while you
-  watched.
-- While feedback is paused, the notice covers the whole Feedback page. The list
-  of what you sent stayed in view under it.
+  reading or two, the strip now widens when a song or a notification hangs under
+  it, instead of being narrower than what's under it.
+- Clicking away from a text box on the island (a note, the timer, a link, the
+  clipboard search) left the caret in it, and typing went on into it. A click
+  anywhere else on the island, or in another window, now takes the caret out.
+- Over a game the glow's colors hold still, and pick up where they left off
+  afterwards. They kept drifting, and the frames that took weren't held to the
+  two a second Isola draws over a game, so a G-Sync or FreeSync screen could
+  flicker.
+- On a 12-hour clock, the hover card's big clock now says AM or PM beside the
+  time. It showed a bare "3:00".
+- Settings and the island draw much faster on computers without a working
+  graphics card. Faded list edges, greyed-out rows and check marks each drew the
+  whole page a second time; there, they now redraw only what they cover, and
+  some Settings pages take a fifth of the time they did.
 - Previewing a ringtone or timer sound plays a couple of whole rounds and lets
   the last one ring out. It stopped after three seconds, often mid-note.
 - The glow behind the song's cover fades out behind the tabs instead of ending
   in a straight line above the cover.
-- The System tab says "Wi-Fi at full signal" when Windows' icon is full. It
-  said "4 of 5 bars".
 - Moving between tabs of different heights, the tab you're leaving keeps its
-  layout until it's gone. Its buttons and lists used to jump up or down
-  partway through.
-- Themes now reach the whole island, not just its body. Ink is black and
-  white everywhere: the song's controls, the System and Home tabs and the
-  Controls tiles all lose their color, and only warnings (a low battery, a
-  muted microphone) stay red. Under the other themes, the island's accents
-  follow Glow colors: the song's colors under Auto, or the palette you
-  picked, so they match the glow.
-- Settings scrolls at your screen's full refresh rate while the island is
-  moving. Both drew on one graphics device, and when two windows hand Windows
-  a frame in the same refresh from one device, the second waits until about
-  the next refresh. Settings missed every other frame, so a scroll ran at 60
-  frames a second on a 120 Hz screen. Settings now has a device of its own,
-  and so do setup, the capture overlay and the recording controls.
-- The battery level on the island follows the battery down while you're
-  unplugged. Windows tells apps when the charger comes or goes but not when
-  the level drops a percent, so the island kept showing the level from when
-  you unplugged. Isola now asks Windows to say when the percentage changes,
-  and reads it once a minute as well.
-- The island keeps its full frame rate on a laptop that drops its screen to
-  60 Hz on battery. Windows doesn't announce that switch, so Isola went on
-  timing frames for 120 Hz, took every frame for a late one, and slowed the
-  island to 30 frames a second while Settings was open. It now reads the
-  screen's rate again every second.
-- A Home Assistant script tapped in the Home tab no longer says "Running…"
-  for 15 seconds after it's done. A short script finishes before Isola looks
-  again, so Isola now also takes a new "last run" time as the sign it ran.
-- Scrolling in Settings is smoother on a laptop with a faster second screen
-  plugged in. Each frame had to wait until the one before it was on screen,
-  and that wait often ran past the laptop's next refresh, so a scroll ran at
-  about 75 frames a second on a 120 Hz screen.
-- Settings and the island draw much faster on computers without a working
-  graphics card. Faded list edges, greyed-out rows and check marks each drew
-  the whole page a second time; there, they now redraw only what they cover,
-  and some Settings pages take a fifth of the time they did.
+  layout until it's gone. Its buttons and lists used to jump up or down partway
+  through.
+- A Home Assistant script tapped in the Home tab no longer says "Running…" for
+  15 seconds after it's done. A short script finishes before Isola looks again,
+  so Isola now also takes a new "last run" time as the sign it ran.
 - While Settings scrolls on a computer that can't keep up, a resting island
-  animates at half its rate, so the window you're using stays smooth. It's
-  back to full rate as soon as you point at it.
-- The About page scrolls smoothly. It read Isola's memory use on every
-  frame, and each read took about 7 ms; now it's read once a second.
+  animates at half its rate, so the window you're using stays smooth. It's back
+  to full rate as soon as you point at it.
+- The About page scrolls smoothly. It read Isola's memory use on every frame,
+  and each read took about 7 ms; now it's read once a second.
 - Closing an hour or day in the Weather tab fades it out, quicker than it
-  opened, instead of cutting away in one frame. Switching between Hours and
-  Days closes it the same way.
-- The small status text on Home Assistant tiles that are on is darker, so
-  it's easy to read on the light tile.
-- The thank-you after sending feedback no longer gets cut off in a narrow
-  Settings window.
-- Over a game the glow's colors hold still, and pick up where they left off
-  afterwards. They kept drifting, and the frames that took weren't held to
-  the two a second Isola draws over a game, so a G-Sync or FreeSync screen
-  could flicker.
-- The song or timer stacked under the game strip wears the theme's body
-  (Graphite's grey, Tinted's wash lined up with the strip's) instead of
-  plain black.
-
-- A theme peeking in at the side of Settings' theme row can be clicked: it
-  slides to the middle and is used. Before, only the ones mostly in view took
-  a click, so it took the arrow and then a click.
-
-- Text on a light color is dark now. When a video or song gave the island a
-  light accent (a bright cyan, say), white text on the Controls tiles, a
-  selected button, the checks and app badges washed out. They now pick dark
-  or white ink from how light the fill is, the way iOS darkens the time over
-  a bright wallpaper.
-
-- A slight swipe on a touchpad over the open island's tabs raced through all
-  of them. A touchpad sends a swipe as dozens of small scroll steps, and each
-  one moved a tab. The tabs now follow your fingers: every short stretch of
-  travel moves one tab while you swipe, the selection leans toward the next
-  tab on the way, and a quick flick can't race through them all or keep going
-  after you stop. A swipe that drifts off the tabs onto what's under them
-  stays with the tabs. Each click of a mouse wheel still moves one tab, and
-  scrolling stops at the first and last tab instead of wrapping around.
-- After the island tucked itself away for inactivity, a new pill (a timer,
-  a download, a call, a meeting about to start) stayed out of sight; only
-  media brought it back. Anything new in the pill now brings the island back,
-  and it stays out while that runs.
-- Buttons with an icon on the island kept their icon and label against the
-  left edge, so a button wider than its label had all the spare room on the
-  right ("Privacy settings", and others before it). Icon and label are now
-  centered together, and in a narrow button the padding shrinks before the
-  label is cut.
-- A notice with two buttons cut off the end of its second line. Its width
-  now allows for each button beside the text.
-- Notes under a group of settings sat right on top of the next section's
-  title. They now sit just under the group they belong to, in line with its
-  text, with room before the next section.
+  opened, instead of cutting away in one frame. Switching between Hours and Days
+  closes it the same way.
+- The small status text on Home Assistant tiles that are on is darker, so it's
+  easy to read on the light tile.
+- Buttons with an icon on the island kept their icon and label against the left
+  edge, so a button wider than its label had all the spare room on the right
+  ("Privacy settings", and others before it). Icon and label are now centered
+  together, and in a narrow button the padding shrinks before the label is cut.
+- A notice with two buttons cut off the end of its second line. Its width now
+  allows for each button beside the text.
+- Notes under a group of settings sat right on top of the next section's title.
+  They now sit just under the group they belong to, in line with its text, with
+  room before the next section.
 - Dragging a Home Assistant light's brightness on its tile showed it at full
   brightness until the light reported back.
-- The Fahrenheit setting works with Home Assistant weather. Isola showed the weather in whatever unit Home Assistant sent, so the setting only changed Open-Meteo. Every source is now shown in °F, mph and inches (or °C, km/h and mm), and changing the setting updates the Weather tab at once rather than at the next refresh.
-- Clicking away from a text box on the island (a note, the timer, a link, the
-  clipboard search) left the caret in it, and typing went on into it. A click
-  anywhere else on the island, or in another window, now takes the caret out.
 - Turning Weather off left its last temperature on the island's clock.
-- On a 12-hour clock, the hover card's big clock now says AM or PM beside the
-  time. It showed a bare "3:00".
-- Converting a GIF to WebM always failed, and so did converting one to MP4
-  when its width or height was an odd number. A GIF's frames carry a
-  transparency layer the WebM encoder won't take, and MP4's needs even sides;
-  Isola now converts the frames to the usual video format first and rounds
-  the sides down to even.
-
 - A download whose file was moved, renamed or deleted keeps its size in the
   Downloads list and says "moved or deleted". It said 1 KB.
 - The highlighted output device in the Sound tab shows its rounded left edge,
