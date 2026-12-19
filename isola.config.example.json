@@ -38,6 +38,7 @@
   "ReleaseHotkeysInFullscreen": true,
   "Media": true,
   "MediaWaveform": true,
+  "WaveformStyle": "bars",
   "Lyrics": true,
   "ShowOnTrackChange": true,
   "SpotifyClientId": "",

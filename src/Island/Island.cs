@@ -2292,7 +2292,7 @@ public sealed partial class Island : ITouchTarget
     internal bool VisualizerShowing => ReactiveShowing();
     bool ReactiveShowing() => VisualizerRoom && Svc.Media.Current.Playing;
     /// <summary>
-    /// Whether the visualizer belongs in this view, playing or paused: the room kept for its wave goes by this, so a
+    /// Whether the visualizer belongs in this view, playing or paused: the room kept for it goes by this, so a
     /// pause doesn't shrink the island under lyrics that stay where they are (it bounced on every pause and play).
     /// </summary>
     internal bool VisualizerRoom
@@ -2300,15 +2300,15 @@ public sealed partial class Island : ITouchTarget
         get
         {
             var m = Svc?.Media;
-            // the wave rises out of the glow, in its colors; Ink draws it white, with no glow to rise from
+            // it rises out of the glow, in its colors; Ink draws it white, with no glow to rise from
             return m?.Current != null && Cfg.MediaWaveform && (Cfg.Glow || Cfg.Theme == "ink") &&
                 (Mode == Mode.Peek || (Mode == Mode.Rest && page == P.Compact && P.Compact.Kind == "media") || (Mode == Mode.Expanded && P.Dashboard.CurrentTabId == "media"));
         }
     }
     /// <summary>
     /// 0..1 loudness of what's playing, when the media is what the island is
-    /// showing (compact, peek, Now Playing): the glow's pulse. The wave along the
-    /// edge follow the frequencies (<see cref="IMediaSource.Spectrum"/>) when known.
+    /// showing (compact, peek, Now Playing): the glow's pulse. The bars or wave along
+    /// the edge follow the frequencies (<see cref="IMediaSource.Spectrum"/>) when known.
     /// </summary>
     float Beat()
     {
@@ -2354,7 +2354,7 @@ public sealed partial class Island : ITouchTarget
 
     /// <summary>
     /// Where the glow's three colors are, across the island (0 to 1), at a time on the drift clock. Every theme takes
-    /// them from here (Aurora's and Sea glass's pools, Halo's rim, the edge line and the music's wave, Tinted's wash), so
+    /// them from here (Aurora's and Sea glass's pools, Halo's rim, the edge line and the visualizer, Tinted's wash), so
     /// they move together. Each wanders a fifth to a quarter of the width, one swing every 11 to 18 seconds: slower,
     /// it was too slow to see.
     /// </summary>
@@ -2392,58 +2392,128 @@ public sealed partial class Island : ITouchTarget
         // a crisper bright line along the lower edge, colored by where the pools
         // are. Its stops are kept apart (EdgeStops): two pools passing close
         // put two colors a fraction of a pixel apart, a hard edge in the line
-        // and in the visualizer's wave drawn with it.
+        // and in the visualizer drawn with it.
         var st = EdgeStops(xs);
         using var edge = c.Linear(new Vector2(box.X, 0), new Vector2(box.Right, 0),
             (0, glow[0].A(0)), (st[0], glow[0].A(0.9f * g)), (st[1], glow[1].A(g)), (st[2], glow[2].A(0.9f * g)), (1, glow[2].A(0)));
         c.Fill(new Box(box.X, box.Bottom - 2.2f, box.W, 2.2f), edge);
-        DrawWave(c, box, beat, edge);
+        DrawVisualizer(c, box, r, beat, edge);
         c.Pop();
         // Everything above is drawn inside the island's shape. There used to be
         // an "outer halo" here too, the pools again just past the lower edge,
         // which left a colored haze hanging under the island on any wallpaper.
     }
 
-    /// <summary>
-    /// The music rising from the lower edge, in <paramref name="brush"/> (already clipped to the shape): one smooth
-    /// wave through the levels, bass on the left and treble on the right, fading out as it rises. It used to be a row
-    /// of thin bars, which read as a comb standing on the glow rather than part of it.
-    /// </summary>
-    void DrawWave(Canvas c, Box box, float beat, ID2D1Brush brush)
+    /// <summary>The music rising from the lower edge, in <paramref name="brush"/> (already clipped to the shape): bars, or the wave (Settings' Live waveform). Bass on the left, treble on the right.</summary>
+    /// <param name="r">The radius of the island's lower corners.</param>
+    void DrawVisualizer(Canvas c, Box box, float r, float beat, ID2D1Brush brush)
     {
         if (beat <= 0.01f) return;
-        double now = Clock.Now;
-        var spectrum = Svc?.Media?.Spectrum;
         float shown = Math.Clamp(beat / 0.12f, 0, 1);   // fades with the pulse when the media stops or leaves
-        var levels = spectrum != null ? WaveLevels(spectrum, box.W) : null;
-        if (levels == null)
+        var spectrum = Svc?.Media?.Spectrum;
+        if (Cfg.WaveformStyle == "wave") DrawWave(c, box, spectrum != null ? WaveLevels(spectrum, box.W) : OwnRhythm(WaveCount(box.W), beat), shown, brush);
+        else DrawBars(c, box, r, spectrum != null ? EdgeLevels(spectrum, box.W - 2 * r) : OwnRhythm(BarCount(box.W - 2 * r, SpectrumAnalyzer.Bands), beat), shown, brush);
+    }
+
+    /// <summary>Levels for music of which only the loudness is known: each has its own rhythm.</summary>
+    float[] OwnRhythm(int n, float beat)
+    {
+        double now = Clock.Now;
+        var levels = new float[n];
+        for (int i = 0; i < n; i++)
         {
-            // only its loudness known: each point has its own rhythm
-            levels = new float[Math.Clamp((int)(box.W / 24), 8, 24)];
-            for (int i = 0; i < levels.Length; i++)
-            {
-                double ph = i * 2.399;   // golden-angle spread keeps neighbors out of step
-                float wob = (float)(0.5 + 0.5 * Math.Sin(now * (4.2 + (i % 5) * 0.9) + ph)) * (float)(0.6 + 0.4 * Math.Sin(now * 1.7 + ph * 0.5));
-                float center = 1 - Math.Abs(i - levels.Length / 2f) / (levels.Length / 2f) * 0.55f;
-                levels[i] = beat * wob * center;
-            }
+            double ph = i * 2.399;   // golden-angle spread keeps neighbors out of step
+            float wob = (float)(0.5 + 0.5 * Math.Sin(now * (4.2 + (i % 5) * 0.9) + ph)) * (float)(0.6 + 0.4 * Math.Sin(now * 1.7 + ph * 0.5));
+            float center = 1 - Math.Abs(i - n / 2f) / (n / 2f) * 0.55f;
+            levels[i] = beat * wob * center;
         }
-        float scale = Math.Min(1, box.H / 72f), top = WaveHeight * scale;
-        // a wide soft swell, and the same sound sharper and lower in front of it
-        foreach (var (passes, tall, alpha) in new[] { (2, 1f, 0.4f), (0, 0.8f, 0.9f) })
+        return levels;
+    }
+
+    /// <summary>Thin bars, each its own range of frequencies, softening into the glow toward their tops.</summary>
+    void DrawBars(Canvas c, Box box, float r, float[] levels, float shown, ID2D1Brush brush)
+    {
+        var bars = BarBoxes(box, r, levels, shown);
+        float high = bars.Max(b => b.H);
+        // one fade for them all, by height: hard-topped, they read as a ruler's marks laid over the glow
+        using var fade = c.Linear(new Vector2(0, box.Bottom - high), new Vector2(0, box.Bottom), (0, Col.White.A(0.45f)), (1, Col.White));
+        c.Push(null, 1, fade);
+        foreach (var b in bars) c.Fill(b, brush, b.W / 2);
+        c.Pop();
+    }
+
+    /// <summary>
+    /// Where the bars stand: only along the straight part of the lower edge, the ones at its ends held down a little.
+    /// They used to run the island's whole width, and the rounded corners sliced the outer ones off, so they looked
+    /// like they came out past its edge.
+    /// </summary>
+    internal static Box[] BarBoxes(Box box, float r, float[] levels, float shown)
+    {
+        int n = levels.Length;
+        float x0 = box.X + r, step = (box.W - 2 * r) / n, scale = Math.Min(1, box.H / 60f);
+        var bars = new Box[n];
+        for (int i = 0; i < n; i++)
         {
-            var h = WaveHeights(levels, passes, top * tall * shown);
+            float end = Math.Min(i, n - 1 - i) switch { 0 => 0.6f, 1 => 0.85f, _ => 1 };
+            float h = (3 + 28 * shown * levels[i] * end) * scale;
+            bars[i] = new Box(x0 + i * step + step * 0.3f, box.Bottom - h, step * 0.4f, h);
+        }
+        return bars;
+    }
+
+    /// <summary>About one bar every 7 DIPs, but never more than there are bands: each has bands of its own.</summary>
+    static int BarCount(float width, int bands) => Math.Clamp((int)(width / 7), 8, Math.Max(8, bands));
+
+    /// <summary>The bars' levels for a lower edge <paramref name="width"/> long, bass first.</summary>
+    internal static float[] EdgeLevels(float[] spectrum, float width)
+    {
+        return Lifted(spectrum, BarCount(width, spectrum.Length));
+    }
+
+    /// <summary><paramref name="n"/> levels from the bands, the quiet ones lifted a little: at their true size, all but the bass of a loud song lay flat along the edge.</summary>
+    static float[] Lifted(float[] spectrum, int n)
+    {
+        var l = new float[n];
+        for (int i = 0; i < n; i++) l[i] = MathF.Pow(SpectrumAnalyzer.Bar(spectrum, i, n), 0.7f);
+        return l;
+    }
+
+    /// <summary>
+    /// Three soft waves through the same levels, one behind the other, each with crests that travel slowly its own
+    /// way: the sound lifts them, the travel keeps them waves. One still shape through the levels was a ramp, high at
+    /// the bass and flat from there on. Each fades as it rises, and the front one has a fine lit crest.
+    /// </summary>
+    void DrawWave(Canvas c, Box box, float[] levels, float shown, ID2D1Brush brush)
+    {
+        double now = Cfg.ReduceMotion ? 0 : Clock.Now;
+        float scale = Math.Min(1, box.H / 100f), top = WaveHeight * scale;   // the pill's stays under the song's name
+        foreach (var (passes, tall, alpha, length, speed) in new[] { (3, 1f, 0.28f, 210f, 0.8), (2, 0.9f, 0.4f, 160f, -1.1), (1, 0.78f, 0.8f, 124f, 1.5) })
+        {
+            var h = Rippled(WaveHeights(levels, passes, top * tall * shown), box.W, length, now * speed + length);
             float high = h.Max();
             if (high < 0.5f) continue;
             using var shape = WaveGeometry(box, h);
-            using var fade = c.Linear(new Vector2(0, box.Bottom - high), new Vector2(0, box.Bottom), (0, Col.White.A(0.34f * alpha)), (0.5f, Col.White.A(0.72f * alpha)), (1, Col.White.A(alpha)));
+            using var fade = c.Linear(new Vector2(0, box.Bottom - high), new Vector2(0, box.Bottom), (0, Col.White.A(0.3f * alpha)), (0.55f, Col.White.A(0.66f * alpha)), (1, Col.White.A(alpha)));
             c.Push(null, 1, fade);
             c.C.FillGeometry(shape, brush);
+            c.Pop();
+            if (passes > 1) continue;
+            c.Push(null, 0.55f * Math.Clamp(high / 8, 0, 1));
+            c.C.DrawGeometry(shape, brush, 1.2f);
             c.Pop();
         }
     }
 
-    /// <summary>How tall the wave stands at a full level (an island under 72 DIPs high scales it down).</summary>
+    /// <summary>Crests <paramref name="length"/> DIPs apart across the wave's heights, at <paramref name="phase"/>: between half and all of each height, so a trough never reaches the edge.</summary>
+    internal static float[] Rippled(float[] h, float width, float length, double phase)
+    {
+        var l = new float[h.Length];
+        for (int i = 0; i < h.Length; i++)
+            l[i] = h[i] * (0.74f + 0.26f * (float)Math.Sin((i + 0.5f) * width / h.Length / length * 2 * Math.PI - phase));
+        return l;
+    }
+
+    /// <summary>How tall the wave stands at a full level (an island under 100 DIPs high scales it down).</summary>
     const float WaveHeight = 64;
 
     /// <summary>The wave's height at each level, each blended with its neighbors <paramref name="passes"/> times (a little of each pass's 1-2-1).</summary>
@@ -2496,13 +2566,12 @@ public sealed partial class Island : ITouchTarget
         return g;
     }
 
+    static int WaveCount(float width) => Math.Clamp((int)(width / 24), 8, 24);
+
     /// <summary>The levels the wave runs through for an island <paramref name="width"/> wide, about one every 24 DIPs: closer together it read as a jagged skyline.</summary>
     internal static float[] WaveLevels(float[] spectrum, float width)
     {
-        var l = new float[Math.Clamp((int)(width / 24), 8, 24)];
-        // quiet bands lifted a little: at their true size, all but the bass of a loud song lay flat along the edge
-        for (int i = 0; i < l.Length; i++) l[i] = MathF.Pow(SpectrumAnalyzer.Bar(spectrum, i, l.Length), 0.7f);
-        return l;
+        return Lifted(spectrum, WaveCount(width));
     }
 
     // ---- themes (a prototype: Config.Theme, not in Settings yet) ----------------------------------------------
@@ -2545,7 +2614,7 @@ public sealed partial class Island : ITouchTarget
         }
     }
 
-    /// <summary>The light on the island, per theme; the music's wave in all of them.</summary>
+    /// <summary>The light on the island, per theme; the visualizer in all of them.</summary>
     void DrawTheme(Canvas c, Box box, float r, ID2D1Geometry clip, float g, float beat)
     {
         string th = Cfg.Theme;
@@ -2573,14 +2642,10 @@ public sealed partial class Island : ITouchTarget
                 break;
         }
         c.Pop();
-        if (th == "ink") DrawWaveWhite(c, box, clip, beat);
-        else { c.Push(clip, 1); DrawWave(c, box, beat, edge); c.Pop(); }
-    }
-
-    void DrawWaveWhite(Canvas c, Box box, ID2D1Geometry clip, float beat)
-    {
-        if (beat <= 0.01f) return;
-        c.Push(clip, 1); DrawWave(c, box, beat, c.Brush(Col.White.A(0.34f))); c.Pop();
+        c.Push(clip, 1);
+        // Ink's is white; the wave is a solid shape, so it takes less of it than the bars
+        DrawVisualizer(c, box, r, beat, th == "ink" ? c.Brush(Col.White.A(Cfg.WaveformStyle == "wave" ? 0.34f : 0.55f)) : edge);
+        c.Pop();
     }
 
     void UpdateHitArea(Box box, float r)

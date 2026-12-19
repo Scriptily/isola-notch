@@ -45,17 +45,25 @@ public static partial class Scenarios
         }
     }
 
-    [Scenario("the live waveform rises out of the glow: with the glow off its switch is dimmed and takes no clicks (it looked like it did something)")]
+    [Scenario("the live waveform rises out of the glow: with the glow off its choice is dimmed and takes no clicks (it looked like it did something)")]
     public static void WaveformNeedsTheGlow()
     {
         foreach (bool glow in new[] { true, false })
         {
             using var rig = new SettingsRig(new Hub(), new Config { Glow = glow, Media = true, MediaWaveform = true });
             rig.W.GoTo("Live Activities"); rig.Frames(10);
-            var z = rig.W.UxForTest.Find("t:wave");
-            True(z != null, "the waveform's switch is on the page");
-            ClickAt(rig, z.Box.CX, z.Box.CY); rig.Frames(3);
-            Eq(!glow, rig.W.WorkForTest.MediaWaveform, glow ? "glow on: the switch turns it off" : "glow off: the switch stays as it was");
+            (bool on, string style) Pick(int i)
+            {
+                var z = rig.W.UxForTest.Find("seg:wave" + i);
+                True(z != null, "the waveform's choice is on the page");
+                ClickAt(rig, z.Box.CX, z.Box.CY); rig.Frames(3);
+                return (rig.W.WorkForTest.MediaWaveform, rig.W.WorkForTest.WaveformStyle);
+            }
+            Eq((true, "bars"), (rig.W.WorkForTest.MediaWaveform, rig.W.WorkForTest.WaveformStyle), "bars, until something else is picked");
+            Eq((true, glow ? "wave" : "bars"), Pick(2), glow ? "glow on: Wave" : "glow off: Wave does nothing");
+            if (glow) { rig.Frames(30); rig.Shot("waveform-choice"); }
+            Eq((!glow, glow ? "wave" : "bars"), Pick(0), glow ? "glow on: Off turns it off" : "glow off: nor does Off");
+            Eq((true, "bars"), Pick(1), glow ? "glow on: Bars turns it back on, as bars" : "glow off: still as it was");
         }
     }
 
@@ -118,7 +126,7 @@ public static partial class Scenarios
             HoverToExpand = B(), HoverDelayMs = P(250, 450, 700), CollapseDelayMs = P(150, 450, 900),
             AutoHideMinutes = P(0.0, 0.5, 2.0), StayWhilePlaying = B(), ShowIndicatorWhenHidden = B(),
             HideInFullscreen = B(), AlertsOverFullscreen = B(), KeepOnTop = B(),
-            Media = B(), MediaWaveform = B(), Lyrics = B(), ShowOnTrackChange = B(), SpotifyVolume = B(),
+            Media = B(), MediaWaveform = B(), WaveformStyle = P("bars", "wave", "bogus"), Lyrics = B(), ShowOnTrackChange = B(), SpotifyVolume = B(),
             Notifications = B(), NotificationPreviews = B(), HoldWhileFocused = B(), AlertSeconds = P(3, 5, 10),
             Calls = B(), AppCalls = B(), GameStrip = B(), StripGraphs = B(), StripStacked = B(), StripFollowsGame = B(), AnimateOverGames = B(),
             StripItems = new[] { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram", "down", "up", "time" }.Where(_ => r.Next(3) > 0).ToList(),

@@ -296,10 +296,54 @@ public static partial class Scenarios
             var l = Isola.Island.Island.WaveLevels(ramp, w);
             True(l.Length <= SpectrumAnalyzer.Bands, $"{w} wide: no more points ({l.Length}) than bands");
             for (int i = 1; i < l.Length; i++) True(l[i] > l[i - 1], $"{w} wide: point {i} ({l[i]:0.000}) is higher in pitch than point {i - 1} ({l[i - 1]:0.000}), never a copy");
+            var e = Isola.Island.Island.EdgeLevels(ramp, w);
+            True(e.Length <= SpectrumAnalyzer.Bands, $"{w} wide: no more bars ({e.Length}) than bands");
+            for (int i = 1; i < e.Length; i++) True(e[i] > e[i - 1], $"{w} wide: bar {i} ({e[i]:0.000}) is higher in pitch than bar {i - 1} ({e[i - 1]:0.000}), never a copy");
         }
         var bass = new float[SpectrumAnalyzer.Bands]; for (int k = 0; k < 6; k++) bass[k] = 1;
         var lb = Isola.Island.Island.WaveLevels(bass, 440);
         True(lb[0] > 0.9f && lb[^1] < 0.01f, $"the bass lifts the left end only ({lb[0]:0.00} left, {lb[^1]:0.00} right)");
+    }
+
+    [Scenario("visualizer: the bars keep to the straight part of the lower edge (the rounded corners cut the outer ones, and they looked like they came out past the island)")]
+    public static void EdgeBarsKeepOffTheCorners()
+    {
+        var loud = Enumerable.Repeat(1f, SpectrumAnalyzer.Bands).ToArray();
+        foreach (var (w, h, r) in new[] { (230f, 36f, 14f), (440f, 150f, 30f), (680f, 420f, 36f) })
+        {
+            var box = new Box(100, 0, w, h);
+            var bars = Isola.Island.Island.BarBoxes(box, r, Isola.Island.Island.EdgeLevels(loud, w - 2 * r), 1);
+            foreach (var b in bars) True(b.X >= box.X + r && b.Right <= box.Right - r && b.Bottom <= box.Bottom + 0.01f, $"{w} wide: a bar from {b.X:0} to {b.Right:0} inside {box.X + r:0} to {box.Right - r:0}");
+            Near(bars[0].X - box.X, box.Right - bars[^1].Right, 0.1, $"{w} wide: as far from both ends");
+        }
+    }
+
+    [Scenario("visualizer: bars along the island's lower edge by default, one smooth wave when that's picked")]
+    public static void BarsOrWaveOnTheIsland()
+    {
+        foreach (var style in new[] { null, "bars", "wave" })
+            foreach (var theme in new[] { "aurora", "ink" })
+            {
+                var cfg = new Config { Theme = theme, Lyrics = false };
+                if (style != null) cfg.WaveformStyle = style;
+                var (isl, _, clock) = NewIsland(cfg);
+                isl.Svc.Media = new FakeMedia(clock) { Current = TestSong(), Level = 0.8f, Spectrum = Enumerable.Repeat(0.8f, SpectrumAnalyzer.Bands).ToArray() };
+                using var off = new Offscreen(1000, 520);
+                isl.ActivityChanged();
+                for (int i = 0; i < 120; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+                if (style != null) Shot61(isl, $"pill-{theme}-{style}", 500, 60);
+                isl.Expand(isl.P.Dashboard.TabIndex("media"));
+                for (int i = 0; i < 180; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+                // along a line a little above the edge: how often it goes from lit to unlit
+                var px = off.Pixels(520); int y = (int)isl.Shape.Bottom - 8, turns = 0; double was = 0, dir = 0;
+                for (int x = (int)isl.Shape.X + 60; x < isl.Shape.Right - 60; x++)
+                {
+                    int o = (y * 1000 + x) * 4; double v = px[o] + px[o + 1] + px[o + 2];
+                    if (Math.Abs(v - was) > 12) { int d = Math.Sign(v - was); if (dir != 0 && d != dir) turns++; dir = d; was = v; }
+                }
+                if (style == "wave") True(turns < 8, $"{theme}, wave: smooth along the edge ({turns} turns)");
+                else True(turns > 30, $"{theme}, {style ?? "default"}: separate bars ({turns} turns)");
+            }
     }
 
     /// <summary>However loud the bass, the wave climbs out of the corners rather than standing as a wall beside them.</summary>
@@ -314,6 +358,12 @@ public static partial class Scenarios
                 True(h[0] < 64 * 0.5f && h[^1] < 64 * 0.5f, $"{w} wide: low beside the corners ({h[0]:0} and {h[^1]:0} of 64)");
                 True(h[0] < h[1] && h[1] < h[2] && h[^1] < h[^2] && h[^2] < h[^3], $"{w} wide: and climbing from both");
                 True(Math.Abs(h[h.Length / 2] - 64) < 0.01f, $"{w} wide: full height in the middle ({h[h.Length / 2]:0})");
+                // its travelling crests never pass the sound's height, nor let a trough down to the edge
+                for (double phase = 0; phase < 6.3; phase += 0.7)
+                {
+                    var l = Isola.Island.Island.Rippled(h, w, 124, phase);
+                    for (int i = 0; i < l.Length; i++) True(l[i] <= h[i] + 0.01f && l[i] >= h[i] * 0.45f, $"{w} wide: point {i} at {l[i]:0} of {h[i]:0}");
+                }
             }
     }
 }

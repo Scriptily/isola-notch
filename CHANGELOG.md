@@ -170,6 +170,8 @@ GitHub release notes.
 - Reset to default, under Settings -> About. It puts every setting back to how
   it first was and keeps your connections, notes, shelf, pinned apps and
   history. It asks once more on the button, and Undo takes it back.
+- The music along the bottom of the island can be a soft wave instead of bars:
+  Settings -> Live Activities -> Live waveform. Bars stay the default.
 
 ### Changed
 
@@ -234,8 +236,9 @@ GitHub release notes.
   Store's rating form right over the island, and stops for good once you send
   a review. If the form can't open, the notice opens Isola's Store page
   instead and doesn't ask again.
-- The waveform along the bottom of the island is one smooth, soft wave that
-  fades out as it rises, where it used to be a row of separate bars.
+- The bars that move with your music along the bottom of the island soften
+  toward their tops and stop before the rounded corners, which used to cut
+  the outer ones off.
 
 ### Fixed
 

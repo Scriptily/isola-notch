@@ -60,6 +60,7 @@ public sealed class Config
     // ---- live activities --------------------------------------------------
     public bool Media { get; set; } = true;
     public bool MediaWaveform { get; set; } = true;
+    public string WaveformStyle { get; set; } = "bars";    // along the island's lower edge: "bars" or "wave"
     public bool Lyrics { get; set; } = true;               // timed lyrics for songs (from LRCLIB) under Now Playing
     public bool ShowOnTrackChange { get; set; } = true;
     public string SpotifyClientId { get; set; } = "";      // your own app at developer.spotify.com; the sign-in itself is kept in spotify.json
@@ -310,6 +311,7 @@ public sealed class Config
         IdleFace = IdleFace is "clock" or "none" ? IdleFace : "eyes";
         RestLeft = Isola.Island.IdlePage.SlotKinds.Contains(RestLeft) ? RestLeft : "auto";
         RestRight = Isola.Island.IdlePage.SlotKinds.Contains(RestRight) ? RestRight : "auto";
+        WaveformStyle = WaveformStyle is "wave" ? "wave" : "bars";
         HoverShows = HoverShows is "clock" or "system" ? HoverShows : "auto";
         // only readings the strip knows, in its own order (a hand-edited name it doesn't know drew an empty column)
         StripItems = Isola.Island.PerfStrip.Items.Where((StripItems ?? new()).Contains).ToList();
