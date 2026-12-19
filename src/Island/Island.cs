@@ -2455,7 +2455,9 @@ public sealed partial class Island : ITouchTarget
             var was = (float[])h.Clone();
             for (int i = 0; i < h.Length; i++) h[i] = (was[Math.Max(0, i - 1)] + 2 * was[i] + was[Math.Min(h.Length - 1, i + 1)]) / 4;
         }
-        for (int i = 0; i < h.Length; i++) h[i] *= top;
+        // the two points nearest each end are held down, so it rises out of the corners: at full height there, a loud
+        // bass stood as a straight wall beside the rounded corner and looked cut off, or spilling past it
+        for (int i = 0; i < h.Length; i++) h[i] *= top * Math.Min(i, h.Length - 1 - i) switch { 0 => 0.35f, 1 => 0.8f, _ => 1 };
         return h;
     }
 

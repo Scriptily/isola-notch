@@ -301,4 +301,19 @@ public static partial class Scenarios
         var lb = Isola.Island.Island.WaveLevels(bass, 440);
         True(lb[0] > 0.9f && lb[^1] < 0.01f, $"the bass lifts the left end only ({lb[0]:0.00} left, {lb[^1]:0.00} right)");
     }
+
+    /// <summary>However loud the bass, the wave climbs out of the corners rather than standing as a wall beside them.</summary>
+    [Scenario("visualizer: the wave rises out of both corners")]
+    public static void EdgeBarsRiseFromTheCorners()
+    {
+        foreach (var w in new[] { 200f, 440f, 680f })
+            foreach (int passes in new[] { 0, 2 })
+            {
+                var loud = Enumerable.Repeat(1f, SpectrumAnalyzer.Bands).ToArray();
+                var h = Isola.Island.Island.WaveHeights(Isola.Island.Island.WaveLevels(loud, w), passes, 64);
+                True(h[0] < 64 * 0.5f && h[^1] < 64 * 0.5f, $"{w} wide: low beside the corners ({h[0]:0} and {h[^1]:0} of 64)");
+                True(h[0] < h[1] && h[1] < h[2] && h[^1] < h[^2] && h[^2] < h[^3], $"{w} wide: and climbing from both");
+                True(Math.Abs(h[h.Length / 2] - 64) < 0.01f, $"{w} wide: full height in the middle ({h[h.Length / 2]:0})");
+            }
+    }
 }
