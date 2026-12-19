@@ -85,7 +85,7 @@ public static class MediaShown
 public sealed class CountdownTimer
 {
     readonly IClock clock;
-    public Func<DateTime> Wall = () => DateTime.Now;
+    public Func<DateTime> Wall = () => RealClock.WallNow;
     public string File;
     public bool Running { get; private set; }
     public bool Paused { get; private set; }

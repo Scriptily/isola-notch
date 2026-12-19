@@ -62,9 +62,9 @@ def serve(states_path, port, log_path):
                 if parts[3] == "weather":
                     # what a real Home Assistant answers: a week by day, the next hours by hour
                     kind = body.get("type", "daily")
-                    now = datetime.now().astimezone().replace(minute=0, second=0, microsecond=0)
+                    now = datetime(2026, 6, 9, 9).astimezone()   # the recordings' made-up morning (ISOLA_SHOWCASE_TIME)
                     if kind == "hourly":
-                        temps, conds = [22, 23, 23, 22, 21, 19, 18, 17], ["partlycloudy", "sunny", "sunny", "partlycloudy", "cloudy", "cloudy", "clear-night", "clear-night"]
+                        temps, conds = [22, 23, 23, 24, 24, 23, 22, 21], ["partlycloudy", "sunny", "sunny", "sunny", "partlycloudy", "sunny", "cloudy", "cloudy"]
                         fc = [{"datetime": (now + timedelta(hours=i + 1)).isoformat(), "temperature": t, "condition": c} for i, (t, c) in enumerate(zip(temps, conds))]
                     else:
                         fc = [{"datetime": (now + timedelta(days=i)).isoformat(), "temperature": hi, "templow": lo, "condition": c}

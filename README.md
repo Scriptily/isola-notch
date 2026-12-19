@@ -127,7 +127,7 @@ up.
 | | |
 |---|---|
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/media-dark.png"><img src="assets/readme/media-light.png" alt="Now Playing with a video playing in the browser" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/calendar-dark.png"><img src="assets/readme/calendar-light.png" alt="The Calendar tab: the next meeting with a Join button, then the rest of the week" width="420"></picture> |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/system-dark.png"><img src="assets/readme/system-light.png" alt="The System tab: processor, graphics, memory and disk tiles over the busiest apps" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/controls-dark.png"><img src="assets/readme/controls-light.png" alt="The Controls tab: Wi-Fi, Bluetooth, Focus and power mode switches over brightness and volume sliders" width="420"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/system-dark.png"><img src="assets/readme/system-light.png" alt="The System tab: processor, graphics, memory and disk tiles over the busiest apps" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/controls-dark.png"><img src="assets/readme/controls-light.png" alt="The Controls tab: Wi-Fi, Focus, night light and the power mode over a brightness slider" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/home-dark.png"><img src="assets/readme/home-light.png" alt="Home Assistant tiles" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/weather-dark.png"><img src="assets/readme/weather-light.png" alt="Weather" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/notes-dark.png"><img src="assets/readme/notes-light.png" alt="Reminders and to-dos" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/timer-dark.png"><img src="assets/readme/timer-light.png" alt="A timer counting down" width="420"></picture> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/shelf-dark.png"><img src="assets/readme/shelf-light.png" alt="The Shelf: a picture, a video, a song, a link and a note as tiles, each with its type and size" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/convert-dark.png"><img src="assets/readme/convert-light.png" alt="The Convert tab: two videos ready, with Compress picked and WebM, GIF, MP3, M4A, WAV and ZIP to choose from" width="420"></picture> |
@@ -166,12 +166,13 @@ Change any shortcut in Settings: click it and press the keys.
 
 In a game, the island becomes a slim strip: frames a second, processor,
 graphics, memory and the time, each over a graph of its last minute.
-Temperatures, network, disk and battery can join them. Nothing is injected into the game, so anti-cheat isn't
-touched. `Ctrl+Alt+F` shows or hides it.
+Temperatures, network, disk and battery can join them. Your song and any
+notification hang under it. Nothing is injected into the game, so anti-cheat
+isn't touched. `Ctrl+Alt+F` shows or hides it.
 
 ### Downloads and conversion
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/downloads-dark.webp"><img src="assets/readme/downloads-light.webp" alt="A YouTube link pasted into the Downloads tab, found, downloaded and ready to open (the wait sped up)"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/downloads-dark.webp"><img src="assets/readme/downloads-light.webp" alt="A link pasted into the Downloads tab, found, downloaded and ready to open (the wait sped up)"></picture></p>
 
 Paste a link from YouTube or most video and music sites into the Downloads
 tab and save it as video or audio. Downloads from Chrome, Edge and Firefox
@@ -186,8 +187,7 @@ Pictures and ZIPs are made by Windows itself; the rest uses
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org/) and
 [QuickJS](https://github.com/quickjs-ng/quickjs). Isola downloads them from
 GitHub by itself, checked against their checksums, and keeps them up to date.
-Settings -> Downloads removes them.
-Download only what you have the right to keep.
+Settings -> Downloads removes them. Download only what you have the right to keep.
 
 ### Teleprompter
 

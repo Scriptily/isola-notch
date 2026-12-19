@@ -48,6 +48,12 @@ python edit.py ..\..\.work\trailer preview.mp4 --scale 0.5     # a quick 1080p l
 python edit.py ..\..\.work\trailer isola-trailer.mp4           # the 4K60 upload
 ```
 
+The Store's screenshots and its hero art come from the same takes:
+
+```powershell
+python stills.py ..\..\.work\trailer ..\..\.work\partner-center\1.20
+```
+
 A take says when a click comes late for its beat: give the scene more room or
 the pointer more speed. For a preview, record with `TRAILER_SCALE` 2 into
 another folder and pass it as `--takes`.

@@ -16,7 +16,9 @@ public sealed class RealClock : IClock
 {
     static readonly double freq = Stopwatch.Frequency;
     public double Now => Stopwatch.GetTimestamp() / freq;
-    public DateTime Wall => DateTime.Now + shift;
+    public DateTime Wall => WallNow;
+    /// <summary>The time of day, for what has no clock of its own: the real one, but for the README's pictures.</summary>
+    public static DateTime WallNow => DateTime.Now + shift;
     // the README's pictures: a made-up time of day that runs on from there (ISOLA_SHOWCASE_TIME, as 2026-06-09T09:41),
     // so a recording doesn't show when, or in which time zone, it was made
     static readonly TimeSpan shift = DateTime.TryParse(Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_TIME"),

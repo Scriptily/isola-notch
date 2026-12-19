@@ -179,13 +179,13 @@ public sealed class WeatherService
         }
         catch { }
         var night = NightFrom(w.Sunrise, w.Sunset);
-        w.Night = night(DateTime.Now);
+        w.Night = night(RealClock.WallNow);
         w.Icon = Icon(e.State, w.Night);
         var daily = await ha.ForecastAsync(e.Id, "daily").ConfigureAwait(false);
-        if (daily != null) w.Daily = FromHaForecast(daily, true, night, cfg.Use24Hour, DateTime.Now);
+        if (daily != null) w.Daily = FromHaForecast(daily, true, night, cfg.Use24Hour, RealClock.WallNow);
         if (w.Daily.Count > 0) { w.High = w.Daily[0].Temp; w.Low = w.Daily[0].Low; w.Precip = w.Daily[0].Precip; }
         var hourly = await ha.ForecastAsync(e.Id, "hourly").ConfigureAwait(false);
-        if (hourly != null) w.Hourly = FromHaForecast(hourly, false, night, cfg.Use24Hour, DateTime.Now);
+        if (hourly != null) w.Hourly = FromHaForecast(hourly, false, night, cfg.Use24Hour, RealClock.WallNow);
         if (double.IsNaN(w.Temp)) return null;
         return w;
     }

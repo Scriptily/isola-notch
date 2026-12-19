@@ -18,7 +18,7 @@ HOME = WORK / "home"
 PORT = 8125
 
 
-def write(style="notch", hello=False, media=False, focus=False, calendar=False):
+def write(style="notch", hello=False, media=False, focus=False, calendar=False, theme="glass"):
     HOME.mkdir(parents=True, exist_ok=True)
     for f in HOME.iterdir():
         if f.suffix == ".log" or f.name.startswith(("timer", "isola.log")):
@@ -26,6 +26,8 @@ def write(style="notch", hello=False, media=False, focus=False, calendar=False):
     cfg = json.loads((ROOT / "isola.config.example.json").read_text(encoding="utf-8"))
     cfg.update({
         "Style": style, "HelloOnLaunch": hello, "AutoHideMinutes": 0,
+        # Sea glass over a plain page color is that color under its tint, so the take is exact
+        "Theme": theme, "Glow": True, "GlowColors": "auto",
         "ShowOnTrackChange": False,
         "BluetoothAlerts": True, "AirPods": False, "DisplayAlerts": False, "BatteryAlerts": False,
         "VolumeHud": False, "CapsLockHud": False, "KeyboardLayoutHud": False,

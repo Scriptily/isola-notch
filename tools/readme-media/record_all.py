@@ -1,10 +1,13 @@
 """Re-records every image and GIF in the README into assets/readme/, in a
 dark version (GitHub's dark page color, #0d1117) and a white one, notch style.
+The dark ones wear Sea glass. Over plain white that is a flat mid grey, so the
+white ones wear Aurora.
 
 Build the Debug island first (dotnet build Isola.csproj), then:
 
   python record_all.py            # everything
   python record_all.py home open  # only these
+  python record_all.py home-dark  # only its dark version
 """
 import os, subprocess, sys, time
 from pathlib import Path
@@ -18,7 +21,7 @@ PY = sys.executable
 
 # name, showcase state, seconds, start delay, fps, still, extra, needs ("media": real tracks shown,
 # "tools": the download tools, for a real download into the scratch folder)
-VIDEO = "https://www.youtube.com/watch?v=N5MQezsqSa4"   # SMii7Y: "Playing Rounds but the Rounds Never End"
+VIDEO = "https://archive.org/details/BigBuckBunny_124"   # Big Buck Bunny, CC BY 3.0, from a site that lets scripts download
 # Every clip opens straight into the island at work (no idle pill waiting first) and is over in a few seconds.
 JOBS = [
     # ends after "You turned yours on me" has filled, before the next line
@@ -32,7 +35,7 @@ JOBS = [
     ("downloads", f"download:{VIDEO};downloads@3.2", 34, 0, 20, False, ["--from-open", "150", "--squeeze", "4"], "tools"),
     ("tour", "timer:754;expand:notes@0.1;expand:timer@1.8;expand:clipboard@3.5;expand:shelf@5.2", 7, 1.75, 30, False, ["--from-open", "150"], "media"),
     # two videos ready on the Convert tab, with what they can become
-    ("convert", "convert:" + str(sample_data.WORK / "shelf-files" / "Holiday clip.mp4") + "|" + str(sample_data.WORK / "shelf-files" / "Trip to the coast.mov"), 6, 0, 5, True, [], ""),
+    ("convert", "convert:" + str(sample_data.WORK / "shelf-files" / "Holiday clip.mp4") + "|" + str(sample_data.WORK / "shelf-files" / "Trip to the coast.mov"), 6, 0, 5, True, [], "tools"),
     ("shelf", "expand:shelf", 6, 0, 5, True, [], ""),
     ("home", "expand:home", 6, 0, 5, True, [], ""),
     ("media", "expand:media", 7, 0, 5, True, [], "video"),
@@ -57,9 +60,10 @@ def main(only):
         time.sleep(1)
         for theme, bg in (("dark", "0d1117"), ("light", "ffffff")):
             for name, state, secs, delay, fps, still, extra, needs in JOBS:
-                if only and name not in only:
+                if only and name not in only and f"{name}-{theme}" not in only:
                     continue
-                sample_data.write("notch", hello=(name == "hello"), media=True, focus=(name == "focus"), calendar=(name == "calendar"))
+                sample_data.write("notch", hello=(name == "hello"), media=True, focus=(name == "focus"), calendar=(name == "calendar"),
+                                  theme="glass" if theme == "dark" else "aurora")
                 # animations as WebP: full color, so the glow's gradients stay smooth (GIF's 256 colors banded them)
                 out = OUT / f"{name}-{theme}.{'png' if still else 'webp'}"
                 cmd = [PY, str(HERE / "record.py"), state, str(secs), str(out), "--delay", str(delay), "--fps", str(fps), "--bg", bg, *extra]

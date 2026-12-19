@@ -173,11 +173,13 @@ submission made with `STORE_SUBMIT=manual` (see Releasing above).
 - phone link
 - home assistant
 
-**Screenshots:** `store/screenshots/1-lyrics.png` to `9-isola.png` (1920x1080),
-in the trailer's look: the island on the 3D laptop with the trailer's
-captions, rendered from the trailer scene (see store/trailer/README.md).
-The trailer's thumbnail is its frame at 6.2 s (`out/00371.png`): the lyrics
-scene with a line half sung.
+**Screenshots:** ten 3840x2160 PNGs and the 16:9 hero art, made from the
+trailer's takes by `store/trailer/stills.py` (see store/trailer/README.md),
+each the island large over the trailer's desktop with a headline. The
+trailer is uploaded at 1920x1080, the only size the Store takes, scaled down
+from the 4K render; its thumbnail is the frame at 8.5 s: the lyrics with a
+line half sung.
+`store/screenshots` holds the ones from 1.9.
 
 **Privacy policy URL:** `https://github.com/Scriptily/isola-notch/blob/main/PRIVACY.md`
 

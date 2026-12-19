@@ -23,7 +23,7 @@ python tools\readme-media\themes.py               # the six themes side by side,
 
 | | |
 |---|---|
-| `record_all.py` | Every README image, each in a dark (`#0d1117`, GitHub's dark page) and a white version, in the notch style |
+| `record_all.py` | Every README image, each in a dark (`#0d1117`, GitHub's dark page) and a white version, in the notch style: Sea glass on the dark page, Aurora on the white one, where the glass would be a flat grey |
 | `record.py` | One take of one state. Closes the installed island for the take and starts it again afterwards |
 | `sample_data.py` | Writes the sample data folder into `.work/` (ignored by git) |
 | `stub_ha.py` | A stand-in Home Assistant serving the sample devices on `127.0.0.1:8125` |
