@@ -365,6 +365,10 @@ settings, notes and shelf carry over as they are.
 - The highlighted output device in the Sound tab shows its rounded left edge,
   which was cut off.
 
+### VirusTotal
+
+No security vendor flagged `IsolaSetup.exe`: 0 of 66 on 2026-12-19. [Full report](https://www.virustotal.com/gui/file/298c45b820fe9d86ac27366acb0ef9af67c846dbbc4881d85cacbd831f7dc610)
+
 ## [1.12.11] - 2026-12-12
 
 ### Changed
