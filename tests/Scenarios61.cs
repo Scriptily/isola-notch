@@ -335,6 +335,23 @@ public static partial class Scenarios
         rig.W.ChangedForTest(); rig.Frames(2);
         Press();
         True(Open() && rig.Cfg.Theme == "aurora", "after another change it's Reset again, not Undo");
+        rig.W.KeyForTest(0x1B); rig.Frames(3);
+
+        // found by the search, from another page: the same row, the same popup, and Undo where it was pressed
+        rig.W.GoTo("Sounds"); rig.Frames(3);
+        rig.W.TypeSearchForTest("reset to default"); rig.Frames(3);
+        True(rig.W.HitsForTest.Contains("reset"), "the search finds it");
+        Press();
+        True(Open() && rig.Cfg.Theme == "aurora", "its button asks in the popup there too");
+        rig.Frames(40); rig.Shot("reset-asks-search");
+        rig.W.TypeSearchForTest("reset"); rig.Frames(3);
+        False(Open(), "another search takes the popup away");
+        Press(); Press("reset:yes");
+        IsReset(rig.Cfg);
+        rig.W.TypeSearchForTest("reset to default"); rig.Frames(3); rig.Shot("reset-done-search");
+        True(rig.W.HitsForTest.Contains("reset"), "the same search still shows the row");
+        Press();
+        Eq("aurora", rig.Cfg.Theme, "and Undo works from the results");
     }
 
     [Scenario("every page of the setup wizard draws, with the download tools said as included and as a step of the install")]

@@ -21,6 +21,12 @@ allow sharing the track on its own, so it isn't in the repository. It runs at
 (0:06), where the island opens. Its quiet stretch runs from beat 76 to 108,
 and the closing grid comes in as the drums return.
 
+The wallpaper's recording is 35 s and its end doesn't meet its start, so it's
+never looped: the opening and the scenes after the game each play a stretch of
+it (`WALL_OPENING` and `WALL_REST` in `edit.py`), and the edit stops if a scene
+would run past its end. `capture_take.py` takes the moment the capture overlay
+opens in it, `WALL_REST` + 0.117.
+
 Everything it reads lives in a work folder outside git (`.work/trailer`):
 `media/real` (the songs on the island: `tracks.json`, covers, timed lyrics),
 `wallpaper.mp4` (the desktop), `cs2/cs2-clip.mp4` (the game under the
@@ -37,7 +43,7 @@ foreach ($s in 'music','themes','strip','reply','call','download','convert','hom
 }
 cd ..\store\trailer
 python cs2clip.py <gameplay.mkv> 912.0 5.8 ..\..\.work\trailer\cs2\cs2-clip.mp4
-python capture_take.py ..\..\.work\trailer 23       # the capture overlay over a made-up window
+python capture_take.py ..\..\.work\trailer 6.117     # the capture overlay over a made-up window
 python edit.py ..\..\.work\trailer preview.mp4 --scale 0.5     # a quick 1080p look
 python edit.py ..\..\.work\trailer isola-trailer.mp4           # the 4K60 upload
 ```

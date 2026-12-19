@@ -143,6 +143,8 @@ public sealed unsafe partial class SettingsWindow
     internal void KeyForTest(int vk) => KeyDown(vk, false, false);
     internal void TypeForTest(string text) { foreach (char ch in text) CharTyped(ch); }
     internal string FocusForTest => focusField;
+    /// <summary>How tall the page is: past the window's height, it scrolls.</summary>
+    internal float ContentForTest => contentH;
     internal string FieldTextForTest(string id) => fields.TryGetValue(id, out var tb) ? tb.Text : null;
     internal void SetFieldForTest(string id, string text) { if (fields.TryGetValue(id, out var tb)) tb.Set(text); dirty = true; }
     /// <summary>The ids of the settings the search found, best first.</summary>
@@ -207,7 +209,7 @@ public sealed unsafe partial class SettingsWindow
         // the tab chosen from outside (the island, search) is scrolled into view in a short sidebar
         if (sideBox.H > 0) sideTarget = Math.Clamp(sideTarget, i * 40f + 48 - sideBox.H, i * 40f);
         StopListening();
-        section = i; scrollTarget = 0; focusField = null; helpOpen = null; choiceOpen = null; colorOpen = -1; notesOpen = resetOpen = false; dirty = true;
+        section = i; scrollTarget = 0; focusField = null; helpOpen = null; choiceOpen = null; colorOpen = -1; notesOpen = resetOpen = false; ux.Forget("reset:in"); dirty = true;
         if (name == "About" && Environment.GetEnvironmentVariable("ISOLA_SETTINGS_NOTES") == "1") OpenNotes();   // testing: a screenshot of it
         // testing: open scrolled down, for a screenshot without touching the wheel
         if (float.TryParse(Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SCROLL"), out float sy)) scrollTarget = sy;
@@ -552,7 +554,11 @@ public sealed unsafe partial class SettingsWindow
         float y = 24 - scrollY;
         // under the release notes the page, its title too, goes out of focus (its controls can't be reached then)
         float nt = Sections[section].name == "About" ? ux.AnimFrom("notes:in", 0, notesOpen ? 1 : 0, SpringSpec.Content) : 0;
-        if (Sections[section].name == "About") nt = Math.Max(nt, ux.AnimFrom("reset:in", 0, resetOpen ? 1 : 0, SpringSpec.Content));
+        // the reset row also shows in the search's results: its popup opens over those just the same
+        if (resetOpen && searchBox.Text != resetFor) resetOpen = false;
+        nt = Math.Max(nt, ux.AnimFrom("reset:in", 0, resetOpen ? 1 : 0, SpringSpec.Content));
+        float pt = Sections[section].name == "Feedback" && !Searching ? ux.AnimFrom("paused:in", 0, FeedbackClosed ? 1 : 0, SpringSpec.Content) : 0;
+        nt = Math.Max(nt, pt);
         if ((Searching || revealNext != null) && index == null) BuildIndex(area.W);
         if (revealNext != null)
         {
@@ -565,7 +571,7 @@ public sealed unsafe partial class SettingsWindow
         y += 52;
         var L = new Layout(this, c, area.X, y, area.W);
         pageH = H;
-        if (Searching) SearchResults(L);
+        if (Searching) canvas.Blurred(7 * nt, () => SearchResults(L));
         else switch (Sections[section].name)
         {
             case "Appearance": Appearance(L); break;
@@ -600,12 +606,15 @@ public sealed unsafe partial class SettingsWindow
         // the height measured last frame: if this frame measured another (a page
         // just opened), draw once more so the edges match this page
         float measured = L.Y + scrollY + 32;
+        if (pt > 0 && FeedbackClosed) measured = H;   // covered: nothing to scroll to
         // only the bottom margin past the window: no scrolling (and no scroll bar) for that alone
         if (measured > H && measured - H <= 32) measured = H;
         if (Math.Abs(measured - contentH) > 0.5f) dirty = true;
         contentH = measured;
         c.Unfade();
-        if (Sections[section].name == "About") { NotesPopover(W, H); ResetPopover(W, H); }
+        if (Sections[section].name == "About") NotesPopover(W, H);
+        ResetPopover(W, H);
+        PausedPopover(W, H, pt);
         ChoiceMenu(W, H);
         ColorPopover(W, H);
         HelpPopover(W, H);
@@ -2093,43 +2102,70 @@ public sealed unsafe partial class SettingsWindow
 
     // ---- feedback ---------------------------------------------------------------
 
+    /// <summary>Feedback is paused, as far as this page knows: while it's asked again by hand the notice stays, its button spinning.</summary>
+    bool FeedbackClosed => svc.Feedback is { Paused: true } fb && (!fb.Checking || fbAsking);
+    bool fbAsking;
+
     /// <summary>
-    /// Feedback is paused: the form, greyed out and blurred behind a notice
-    /// that says why, with a way to check again. Nothing on it can be used.
+    /// The page while feedback is paused: the form and what was sent before, a still picture behind the notice
+    /// (PausedPopover), out of focus with it. Nothing on it can be used.
     /// </summary>
-    void FeedbackPaused(Layout L, Feedback fb)
+    void FeedbackPausedPage(Layout L, Feedback fb, float t)
     {
-        L.Header("Send feedback");
-        var area = new Box(L.X, L.Y, L.W, 390);
-        // a still picture of the form, out of focus
-        canvas.Blurred(7, () =>
+        int z0 = ux.ZoneCount;
+        canvas.Blurred(7 * t, () =>
         {
-            float y = area.Y;
+            L.Header("Send feedback");
             foreach (var (h, label) in new[] { (52f, "Type"), (82f, "Subject"), (162f, "Description"), (52f, "Attach logs for diagnostics") })
             {
-                var r = new Box(area.X, y, area.W, h);
+                var r = new Box(L.X, L.Y, L.W, h);
                 canvas.Fill(r, Col.White.A(0.055f), 8);
                 canvas.Text(label, new Box(r.X + 20, r.Y + 14, 300, 20), 13.5f, Col.White.A(0.9f), FontWeight.Medium);
                 if (h > 60) canvas.Fill(new Box(r.X + 20, r.Y + 40, r.W - 40, h - 54), Col.White.A(0.06f), 10);
-                y += h + 3;
+                L.Y += h + 3;
             }
-        }, 0.45f);
-        // the notice, on top
-        float cw = Math.Min(440, area.W - 48);
-        var card = Box.Centered(area.CX, area.CY, cw, 190);
-        canvas.Fill(card, Col.Hex(0x2a2a31, 0.97f), 18);
-        canvas.Stroke(card, Col.White.A(0.1f), 18);
+            L.Y += 14;
+            FeedbackHistory(L, fb, covered: true);
+        });
+        ux.DropZonesFrom(z0);
+    }
+
+    /// <summary>Why nothing can be sent, over the whole page, with a way to check again.</summary>
+    void PausedPopover(float W, float H, float a)
+    {
+        if (a < 0.01f) return;
+        bool open = FeedbackClosed;
+        var content = new Box(220, 0, W - 220, H);
+        if (open) ux.Add("fb:paused", content, () => { }, 0, CursorKind.Arrow).Wheel = (_, _) => { };   // the page under it can't be used or scrolled
+        canvas.Fill(content, Col.Black.A(0.28f * a));
+        var card = Box.Centered(content.CX, H / 2, Math.Min(440, content.W - 64), 190);
+        var oldT = canvas.Transform;
+        canvas.Transform = System.Numerics.Matrix3x2.CreateScale(0.97f + 0.03f * a, new System.Numerics.Vector2(card.CX, card.CY)) * oldT;
+        canvas.Push(null, a);
+        PopupCard(card);
         canvas.Fill(Box.Centered(card.CX, card.Y + 38, 40, 40), Col.Hex(0xff9f0a, 0.16f), 12);
         canvas.Icon(Glyph.Pause, card.CX, card.Y + 38, 17, Col.Hex(0xffb340));
         canvas.Text("Feedback is paused", new Box(card.X + 20, card.Y + 66, card.W - 40, 22), 15, Col.White, FontWeight.SemiBold, HAlign.Center);
         canvas.Text("Isola's developer has paused feedback for a while, so nothing can be sent right now. Please try again later.", new Box(card.X + 28, card.Y + 92, card.W - 56, 40), 12.5f, Col.White.A(0.65f), FontWeight.Normal, HAlign.Center, VAlign.Top, true);
         var again = Box.Centered(card.CX, card.Bottom - 30, 140, 34);
-        bool checking = Spinning(fbSpinAt);
-        ux.Add("fb:recheck", again, () => { fbSpinAt = Ui.Clock.Now; dirty = true; fb.CheckPausedAsync(Feedback.Endpoint, true).ContinueWith(_ => Ui.Post(() => dirty = true)); }, 17);
+        bool checking = fbAsking || Spinning(fbSpinAt);
+        if (open && !checking) ux.Add("fb:recheck", again, () =>
+        {
+            fbSpinAt = Ui.Clock.Now; fbAsking = true; dirty = true;
+            svc.Feedback.CheckPausedAsync(Feedback.Endpoint, true).ContinueWith(_ => Ui.Post(() => { fbAsking = false; dirty = true; }));
+        }, 17);
         canvas.Fill(again, Col.White.A(0.1f + 0.08f * ux.HoverT("fb:recheck")), 17);
-        if (checking) Paint.Spinner(canvas, again.CX, again.CY, 14, Col.White, Ui.Clock.Now);
+        if (checking) { Paint.Spinner(canvas, again.CX, again.CY, 14, Col.White, Ui.Clock.Now); dirty = true; }
         else canvas.Text("Check again", again, 13, Col.White, FontWeight.SemiBold, HAlign.Center, VAlign.Middle);
-        L.Y += area.H + 14;
+        canvas.Pop();
+        canvas.Transform = oldT;
+    }
+
+    /// <summary>The card of a popup over a page: raised by a lighter surface and a thin edge. The page behind is dimmed and out of focus, so it needs no shadow.</summary>
+    void PopupCard(Box card)
+    {
+        canvas.Fill(card, Col.Hex(0x2c2c33), 18);
+        canvas.Stroke(card, Col.White.A(0.1f), 18);
     }
 
     internal const string BugHint = "What happened, and what did you expect instead?\nSteps to reproduce:\n1. Open …\n2. Click …\n3. See …";
@@ -2158,7 +2194,7 @@ public sealed unsafe partial class SettingsWindow
         // while a question is out, a spinner rather than an answer that may be out of date (the form showed for a
         // moment before turning into the paused notice)
         fb.CheckPausedAsync(Feedback.Endpoint).ContinueWith(_ => Ui.Post(() => dirty = true));
-        if (fb.Checking && !OffScreen)
+        if (fb.Checking && !fbAsking && !OffScreen)
         {
             L.Header("Send feedback");
             var wait = new Box(L.X, L.Y, L.W, 390);
@@ -2168,7 +2204,7 @@ public sealed unsafe partial class SettingsWindow
             L.Y += wait.H + 14;
             return;
         }
-        if (fb.Paused == true) { FeedbackPaused(L, fb); FeedbackHistory(L, fb); return; }
+        if (fb.Paused == true) { if (!OffScreen) FeedbackPausedPage(L, fb, ux.AnimFrom("paused:in", 0, 1, SpringSpec.Content)); return; }
         var subject = Field("fbsub", fields.TryGetValue("fbsub", out var s0) ? s0.Text : "");
         var text = Field("fbtext", fields.TryGetValue("fbtext", out var t0) ? t0.Text : "");
         subject.MaxLength = Feedback.SubjectMax;
@@ -2305,10 +2341,11 @@ public sealed unsafe partial class SettingsWindow
     /// one. Read from the hub when the page opens (a minute apart at most); changes found settled are marked, and
     /// counted as told so the island doesn't say them again.
     /// </summary>
-    void FeedbackHistory(Layout L, Feedback fb)
+    /// <param name="covered">behind the paused notice: drawn as it was last read, and no news taken from it, which would count as told unseen</param>
+    void FeedbackHistory(Layout L, Feedback fb, bool covered = false)
     {
         if (!fb.HasSent) return;
-        if (!OffScreen && !fb.Fetching && Ui.Clock.Now - fbHistAt > 60)
+        if (!covered && !OffScreen && !fb.Fetching && Ui.Clock.Now - fbHistAt > 60)
         {
             fbHistAt = Ui.Clock.Now;
             fb.RefreshHistoryAsync(Feedback.Endpoint).ContinueWith(_ => Ui.Post(() =>
@@ -2322,7 +2359,8 @@ public sealed unsafe partial class SettingsWindow
         float shown = ux.Anim("fb:hist", list != null ? 1 : 0, SpringSpec.Snappy);
         if (list == null)
         {
-            if (fb.Fetching)
+            if (covered) for (int i = 0; i < 2; i++) canvas.Fill(L.Row(58).Inset(16, 16), Col.White.A(0.07f), 8);
+            else if (fb.Fetching)
             {
                 // two rows in the list's own shape while it's read
                 for (int i = 0; i < 2; i++) Paint.SkeletonRow(canvas, L.Row(58).Inset(8, 8), Ui.Clock.Now, 1, i);
@@ -2584,18 +2622,19 @@ public sealed unsafe partial class SettingsWindow
 
     // ---- every setting back to its default: a popup asks first, and it can be taken back after ----
     Config beforeReset; bool resetOpen;
+    string resetFor;   // what was searched when it was asked: another search takes the popup away with its row
 
     void ResetRow(Layout L)
     {
         if (beforeReset != null)
-            Button(L, "reset", "Settings are back to their defaults", "Changed your mind? This puts them back as they were", "Undo", () =>
+            Button(L, "reset", "Settings reset to default", "Changed your mind? This puts them back as they were", "Undo", () =>
             {
                 work = beforeReset; Changed(); themeView = -1;
             });
         else
             Button(L, "reset", "Reset to default", "Every setting as it first was. Connections, notes, the shelf, pins and history stay", "Reset", () =>
             {
-                focusField = null; helpOpen = null; choiceOpen = null; resetOpen = true; ux.Forget("reset:in"); dirty = true;
+                focusField = null; helpOpen = null; choiceOpen = null; resetOpen = true; resetFor = searchBox.Text; ux.Forget("reset:in"); dirty = true;
             });
     }
 
@@ -2629,9 +2668,7 @@ public sealed unsafe partial class SettingsWindow
         var oldT = canvas.Transform;
         canvas.Transform = System.Numerics.Matrix3x2.CreateScale(0.97f + 0.03f * a, new System.Numerics.Vector2(card.CX, card.CY)) * oldT;
         canvas.Push(null, a);
-        for (int k = 1; k <= 4; k++) canvas.Fill(card.Inset(-2.5f * k).Offset(0, 4 + k), Col.Black.A(0.09f), r + 2.5f * k);
-        canvas.Fill(card, Col.Hex(0x2c2c33), r);
-        canvas.Stroke(card, Col.White.A(0.1f), r);
+        PopupCard(card);
         if (resetOpen) ux.Add("reset:card", card, () => { }, r, CursorKind.Arrow);
         canvas.Text(title, new Box(card.X + pad, card.Y + pad - 2, tw, 24), 17, Col.White, FontWeight.SemiBold);
         canvas.Text(text, new Box(card.X + pad, card.Y + pad + 30, tw, th + 4), 13, Col.White.A(0.65f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
@@ -2722,10 +2759,7 @@ public sealed unsafe partial class SettingsWindow
         float sc = 0.97f + 0.03f * a;
         canvas.Transform = System.Numerics.Matrix3x2.CreateScale(sc, new System.Numerics.Vector2(card.CX, card.CY)) * oldT;
         canvas.Push(null, a);
-        // a shadow drawn as soft rings (a blurred one was recorded and blurred again every frame)
-        for (int k = 1; k <= 4; k++) canvas.Fill(card.Inset(-2.5f * k).Offset(0, 4 + k), Col.Black.A(0.09f), 18 + 2.5f * k);
-        canvas.Fill(card, Col.Hex(0x2c2c33), 18);
-        canvas.Stroke(card, Col.White.A(0.1f), 18);
+        PopupCard(card);
         if (notesOpen)
         {
             var body = ux.Add("notes:card", notesCard, () => { }, 18, CursorKind.Arrow);

@@ -244,6 +244,27 @@ public static partial class Scenarios
             for (int i = 0; i < 200 && fb.Fetching; i++) { Thread.Sleep(5); rig.Frame(); }
             rig.Frames(2);
             True(rig.Has("fb:all"), "more than five: Show all");
+
+            // paused: the notice covers the list too, not just the form, and nothing under it can be used or scrolled to
+            void Asked() { for (int i = 0; i < 200 && fb.Checking; i++) { Thread.Sleep(5); rig.Frame(); } rig.Frames(2); }
+            rig.ScrollShot(0, "feedback-open");
+            relay.Paused = true; rig.W.OpenForTest(); Asked();
+            rig.Frames(40); rig.Shot("feedback-paused");
+            True(rig.Has("fb:paused") && rig.Has("fb:recheck"), "paused: the notice over the page");
+            False(rig.Has("fb:all"), "the list is behind it");
+            True(rig.W.ContentForTest <= 720, "and the page doesn't scroll to it");
+            int read = relay.MineAsks.Count;
+            rig.Clock.Now += 61; rig.Frames(2); Asked();
+            Eq(read, relay.MineAsks.Count, "no news is read while it can't be seen: it would count as told");
+            // asked again by hand: the notice stays up while the answer is on its way
+            relay.Paused = false; relay.Hold = new SemaphoreSlim(0);
+            rig.Frames(40);
+            rig.W.UxForTest.Find("fb:recheck").Click(); rig.Frames(40);
+            True(rig.Has("fb:paused") && !rig.Has("fb:recheck"), "checking: still there, its button busy");
+            relay.Hold.Release(); Asked(); relay.Hold = null;
+            rig.Frames(40);
+            True(rig.Has("fb:all") && rig.Has("f:fbsub") && !rig.Has("fb:paused"), "resumed: the form and the list are back");
+
             rig.W.UxForTest.Find("fb:all").Click();
             rig.Frames(2);
             False(rig.Has("fb:all"), "all shown");

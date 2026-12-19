@@ -282,6 +282,8 @@ GitHub release notes.
   the middle of the row selected, they slid over and bounced to it each time,
   because the row found where to rest one frame after another while you
   watched.
+- While feedback is paused, the notice covers the whole Feedback page. The list
+  of what you sent stayed in view under it.
 - Previewing a ringtone or timer sound plays a couple of whole rounds and lets
   the last one ring out. It stopped after three seconds, often mid-note.
 - The glow behind the song's cover fades out behind the tabs instead of ending

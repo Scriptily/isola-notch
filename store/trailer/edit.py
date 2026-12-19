@@ -87,7 +87,8 @@ class Take:
 
 
 class Video:
-    """A 4K video (the wallpaper's recording, the game), read forward from a time; it loops."""
+    """A 4K video (the wallpaper's recording, the game), read forward from a time. It never loops: the recordings'
+    ends don't meet their starts, and the wallpaper jumped mid-scene. Past its end is a mistake in the cut, said so."""
     def __init__(self, path, vf=None, size=(3840, 2160)):
         self.path, self.size = path, size
         # a preview reads it smaller: a quarter of the memory and the copying
@@ -98,17 +99,38 @@ class Video:
         want = int(round(t * FPS))
         if self.p is None or want < self.n or want > self.n + 90:
             if self.p: self.p.kill()
-            args = ['ffmpeg', '-v', 'error', '-threads', '2', '-stream_loop', '-1', '-ss', f'{want / FPS:.4f}', '-i', self.path]
+            args = ['ffmpeg', '-v', 'error', '-threads', '2', '-ss', f'{want / FPS:.4f}', '-i', self.path]
             if self.vf: args += ['-vf', self.vf]
             self.p = subprocess.Popen(args + ['-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], stdout=subprocess.PIPE)
             self.n = want; self.frame = None
         while self.n <= want or self.frame is None:
             w, h = self.size
             b = self.p.stdout.read(w * h * 3)
-            if len(b) < w * h * 3: break
+            if len(b) < w * h * 3: raise EOFError(f'{os.path.basename(self.path)} ends before {t:.2f} s')
             self.frame = np.frombuffer(b, np.uint8).reshape(h, w, 3)
             self.n += 1
         return self.frame
+
+
+# Where in the wallpaper's recording (35 s) each stretch of the desktop starts: the opening to the game, then from the
+# capture scene on. The change between them falls behind the game, so the wallpaper never jumps within or between the
+# scenes it shows in.
+WALL_OPENING, WALL_REST = 2.0, 6.0
+
+
+class WallClock:
+    """The wallpaper's time at a frame of the trailer. While the capture overlay holds the desktop frozen it stands
+    still too, and goes on from that picture when the overlay closes."""
+    def __init__(self, phases):
+        self.start = int(round(bt(SCENES['capture'][0]) * FPS))
+        self.frozen = phases.index('overlay')
+        self.live = next(i for i in range(self.frozen, len(phases)) if phases[i] not in ('overlay', 'flash'))
+
+    def at(self, frame):
+        k = frame - self.start
+        if k < 0: return WALL_OPENING + frame / FPS
+        if k >= self.frozen: k = max(self.frozen, k - (self.live - self.frozen))
+        return WALL_REST + k / FPS
 
 
 def wallpaper_vf(zoom=1.35, fx=0.5, fy=1.0):
@@ -533,6 +555,7 @@ def main():
         if name not in takes: takes[name] = Take(os.path.join(a.work, a.takes), name)
         return takes[name]
     S = shots()
+    clock = WallClock([ln.split()[5] for ln in open(os.path.join(a.work, 'capture', 'reel', 'frames.txt'))])
 
     # the grid's tiles: stills of the takes, through the same camera
     flat = np.zeros((2160, 3840, 3), np.uint8) + np.uint8(TILE)
@@ -612,7 +635,7 @@ def main():
         shot = next((s for s in S if s[0] <= beat < s[1]), S[-1])
         b0, b1, kind, arg = shot
         if kind == 'title':
-            d = wall.at(t + 2)
+            d = wall.at(clock.at(fi))
             # the desktop comes up out of the dark and the blur as the build rises (to the next shot's start)
             u = ease(beat / b1)
             out = compose(F, d, None, (960, 540, 1.0), desk_blur=18 * (1 - u) + 2, desk_dim=0.12 + 0.5 * u)
@@ -620,7 +643,7 @@ def main():
         elif kind in ('take', 'game'):
             tk = take(arg['take']); F.take_scale = tk.s
             frame = take_frame(arg['take'], beat)
-            d = game.at(max(0, t - bt(b0))) if kind == 'game' else wall.at(t + 2)
+            d = game.at(max(0, t - bt(b0))) if kind == 'game' else wall.at(clock.at(fi))
             cam = cam_at(arg['cam'], beat)
             if arg['caps'] and not arg.get('keep_cam'):
                 # the island ends above the caption: the zoom is held down for this shot's tallest moment
@@ -645,7 +668,7 @@ def main():
                 d = (cap_desk.astype(np.float32) * (1 - 150 / 255) + 150).astype(np.uint8)
             else:
                 # before and after the overlay: the window over the moving desktop; recording, its frame and its bar
-                w4 = wall.at(t + 2)
+                w4 = wall.at(clock.at(fi))
                 if size[0] != 3840: w4 = cv2.resize(w4, (3840, 2160))
                 f = cap_win[..., :3] * cap_win[..., 3:] + w4.astype(np.float32) * (1 - cap_win[..., 3:])
                 if phase.startswith('rec:'):
