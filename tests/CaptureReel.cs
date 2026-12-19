@@ -181,16 +181,16 @@ static partial class CaptureShots
             ClickButton("tool:" + Tool.Soften, 0.28);
             Drag(new POINT(L.Email[0] - gap, L.Email[1] - gap), new POINT(L.Email[2] + gap, L.Email[3] + gap), 0.3);
             Glide(new POINT((L.Area[0] + L.Area[2]) / 2 - (int)(60 * k), (L.Area[1] + L.Area[3]) / 2 + (int)(60 * k)), 0.25);
-            // on the beat (0.4644 s): copied on the tenth, recording from the eleventh
-            if (frame > 278) Console.WriteLine($"late for the copy: frame {frame}, 278 wanted");
-            while (frame < 278) Snap();
+            // on the beat (0.5 s): copied on the ninth, recording from the tenth
+            if (frame > 270) Console.WriteLine($"late for the copy: frame {frame}, 270 wanted");
+            while (frame < 270) Snap();
             click = "double"; Snap();
             Close();
             Hold(0.1, "flash");
-            while (frame < 307) Snap("plain");
+            while (frame < 300) Snap("plain");
             int recordedFrom = frame;
             cur = new POINT(L.Swatch[0] - (int)(120 * k), L.Swatch[3] - (int)(40 * k));
-            Recording(new RECT(L.Area[0], L.Area[1], L.Area[2], L.Area[3]), 2.32, 2.04, recordedFrom);
+            Recording(new RECT(L.Area[0], L.Area[1], L.Area[2], L.Area[3]), 2.0, 1.72, recordedFrom);
             return;
         }
 

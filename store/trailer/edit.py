@@ -364,27 +364,27 @@ def shots():
     # 0: the title over the desktop, blurred and dark
     shot(0, m0, 'title')
     # the desktop comes up; the pointer drifts to the island at rest, and the click that opens it lands on the drop
-    shot(m0, drop, take='music', cam=[(0, 960, 540, 1.0), (5.6, 960, 330, 1.45)])
+    shot(m0, drop, take='music', cam=[(0, 960, 540, 1.0), (3.8, 960, 330, 1.45)])
     # (one move: in on the buttons for Next, then out to the new song)
     n = m1 - drop
-    shot(drop, m1, take='music', cam=[(0, 960, 330, 1.45), (1.2, 960, 220, 1.7), (5.4, 960, 218, 1.74), (7.4, 1010, 170, 2.5), (8.4, 1010, 170, 2.5), (n - 2, 960, 205, 1.86), (n, 960, 205, 1.88)],
-         caps=[('Your music, line by line.', 1.6, 5.6)], keep_cam=True)
+    shot(drop, m1, take='music', cam=[(0, 960, 330, 1.45), (1.2, 960, 220, 1.7), (5.2, 960, 218, 1.74), (7.1, 1010, 170, 2.5), (8.3, 1010, 170, 2.5), (n - 2, 960, 205, 1.86), (n, 960, 205, 1.88)],
+         caps=[('Your music, line by line.', 1.4, 5.4)], keep_cam=True)
     # six looks, one a beat
     b = at('themes')[0]
     for i, name in enumerate(['Aurora', 'Halo', 'Tinted', 'Graphite', 'Ink', 'Sea glass']):
         n = 1 if i < 5 else at('themes')[1] - b - 5
         shot(b + i, b + i + n, take='themes', cam=[(0, 960, 210, 1.85), (n, 960, 210, 1.92)], caps=[(name, 0, n - 0.08)], capstyle=dict(size=150, stagger=0.0), pointer=False)
-    # a game: the whole screen, then in on the strip
-    shot(*at('strip'), 'game', take='strip', cam=[(0, 960, 540, 1.0), (1, 960, 540, 1.0), (2.6, 960, 52, 2.4), (6, 960, 50, 2.55)],
-         caps=[('Your frame rate, over any game.', 1.2, 5.8)])
+    # a game: the whole screen, then in on the strip as it opens; a message under it on the fourth beat
+    shot(*at('strip'), 'game', take='strip', cam=[(0, 960, 540, 1.0), (1.7, 960, 56, 2.3), (11, 960, 54, 2.5)],
+         caps=[('Your frame rate, over any game.', 1, 4.6), ('Messages drop in as you play.', 5, 10.7)])
     # capture: an area, words and an arrow drawn on it, an address blurred, copied; then the area recorded
-    shot(*at('capture'), 'capture', cam=[(0, 960, 540, 1.0), (1, 960, 540, 1.0), (4, 880, 482, 1.25), (10, 880, 482, 1.25), (11.4, 960, 540, 1.0)],
-         caps=[('Capture it. Mark it up.', 0.8, 9.9), ('Or record it.', 11, 15.7)])
+    shot(*at('capture'), 'capture', cam=[(0, 960, 540, 1.0), (1, 960, 540, 1.0), (4, 880, 482, 1.25), (9, 880, 482, 1.25), (10.4, 960, 540, 1.0)],
+         caps=[('Capture it. Mark it up.', 0.8, 8.9), ('Or record it.', 10, 13.7)])
     shot(*at('reply'), take='reply', cam=[(0, 960, 60, 2.3), (1.6, 960, 80, 2.4), (7, 960, 80, 2.5)], caps=[('Reply right where it lands.', 0.8, 6.7)])
-    shot(*at('call'), take='call', cam=[(0, 960, 60, 2.3), (3, 960, 60, 2.4), (5, 960, 80, 2.4), (8, 960, 80, 2.45)], caps=[('Mute any call from the top.', 2.6, 7.7)])
+    shot(*at('call'), take='call', cam=[(0, 960, 60, 2.3), (2.8, 960, 60, 2.4), (4.6, 960, 80, 2.4), (7, 960, 80, 2.45)], caps=[('Mute any call from the top.', 2.4, 6.7)])
     shot(*at('download'), take='download', cam=[(0, 960, 140, 2.0), (6, 960, 150, 2.1)], caps=[('Paste a link. Keep the video.', 0.3, 5.8)])
     shot(*at('convert'), take='convert', cam=[(0, 960, 150, 2.1), (5, 960, 150, 2.0)], caps=[('Then compress or convert it.', 0.2, 4.8)])
-    shot(*at('home'), take='home', cam=[(0, 960, 200, 1.9), (5, 960, 200, 1.85)], caps=[('Your home, a click away.', 0.2, 4.8)])
+    shot(*at('home'), take='home', cam=[(0, 960, 200, 1.9), (6, 960, 200, 1.85)], caps=[('Your home, a click away.', 0.2, 5.8)])
     shot(*at('notes'), take='notes', cam=[(0, 960, 170, 2.0), (7, 960, 175, 1.95)], caps=[('Reminders and to-dos, typed like you say them.', 0.3, 6.8)])
     # the command palette on its own, then the rest in one go across the tabs
     shot(*at('palette'), take='palette', cam=[(0, 960, 130, 1.9), (8, 960, 130, 2.0)], caps=[('One box for answers and commands.', 0.3, 7.8)])
@@ -398,7 +398,7 @@ def shots():
 
 def title(out_desk, F, t):
     """Words on the beat over the desktop, blurred and dark, which comes up as the build rises."""
-    lines = [('The top of your screen', 1, 7.6), ('can do a lot more.', 8, 15.6)]
+    lines = [('The top of your screen', 0.5, 4), ('can do a lot more.', 4.5, 7.9)]
     out = out_desk
     for text, b0, b1 in lines:
         caption(out, F, text, bt(b0), bt(b1), t, y=0.53, size=176, stagger=BEAT / 2)
@@ -658,15 +658,15 @@ def main():
         elif kind in ('bento', 'end') and bento is None:
             fr = lambda scene, n: take_frame(scene, SCENES[scene][0] + n)
             tiles = [   # (x, y, w, h) in DIPs of a 1920 x 1080 page; the middle first, then outward
-                ((526, 56, 868, 400), still('music', fr('music', 12), fill=(0.66, 0.8)), 'Music and live lyrics', 'photo'),
-                ((526, 470, 868, 214), still('strip', fr('strip', 3), fill=(0.8, 0.3), game_desk=True), 'Your frame rate, over any game', 'photo'),
-                ((526, 698, 427, 326), shot_of(273, (1385, 440, 2585, 1356)), 'Screenshots, GIFs and video', 'photo'),
+                ((526, 56, 868, 400), still('music', fr('music', 9.5), fill=(0.66, 0.8)), 'Music and live lyrics', 'photo'),
+                ((526, 470, 868, 214), still('strip', fr('strip', 3.7), fill=(0.8, 0.3), game_desk=True), 'Your frame rate, over any game', 'photo'),
+                ((526, 698, 427, 326), shot_of(265, (1385, 440, 2585, 1356)), 'Screenshots, GIFs and video', 'photo'),
                 ((967, 698, 427, 326), part('palette', fr('palette', 2.8), (634, 8, 984, 172), fit=0.9, pad=4), 'A command palette', 'part'),
                 ((92, 56, 420, 250), still('reply', fr('reply', 2), fill=(0.9, 0.62)), 'Answer notifications', 'photo'),
                 ((1408, 56, 420, 250), part('tabs', fr('tabs', 1), (671, 85, 958, 190), fit=0.9, pad=6), 'Your PC at a glance', 'part'),
-                ((92, 320, 420, 256), part('home', fr('home', 4.5), (671, 102, 1106, 287), fit=0.9, pad=6), 'Home Assistant', 'part'),
+                ((92, 320, 420, 256), part('home', fr('home', 4.8), (671, 102, 1106, 287), fit=0.9, pad=6), 'Home Assistant', 'part'),
                 ((1408, 320, 420, 200), part('convert', fr('convert', 1.2), (671, 112, 958, 192), fit=0.9, pad=6), 'Downloads and conversion', 'part'),
-                ((92, 590, 420, 200), part('call', fr('call', 7.2), (771, -2, 1149, 140), fit=0.86, keep=True), 'Calls, muted in a click', 'part'),
+                ((92, 590, 420, 200), part('call', fr('call', 6.6), (771, -2, 1149, 140), fit=0.86, keep=True), 'Calls, muted in a click', 'part'),
                 ((1408, 534, 420, 256), part('tabs', fr('tabs', 3.6), (671, 112, 985, 224), fit=0.9, pad=6), 'A shelf for your files', 'part'),
                 ((92, 804, 420, 220), part('notes', fr('notes', 2.7), (671, 84, 960, 144), fit=0.9, pad=6), 'Reminders and to-dos', 'part'),
                 ((1408, 804, 420, 220), still('prompter', 8, fill=(0.94, 0.86)), 'A teleprompter by your camera', 'photo'),

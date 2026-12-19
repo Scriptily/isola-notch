@@ -188,13 +188,13 @@ static partial class Trailer
         t.Hold(2.0);
         t.Roll();
         double b = t.Cut.From;
-        t.Until(b + 1.6);
+        t.Until(b + 0.8);
         var s = t.Isl.Shape;
-        t.Move(s.CX + WinX + 24, s.CY + 3, 0.8);
-        t.Until(b + 6);
+        t.Move(s.CX + WinX + 24, s.CY + 3, 0.95);
+        t.Until(b + 4);   // the drop
         t.Press();
-        t.Until(b + 12.2);
-        t.ClickOn("next", b + 14, 1);
+        t.Until(b + 10.2);
+        t.ClickOn("next", b + 12, 1);
         LyricsReady(t, 1);
         Wrap(t);
     }
@@ -215,7 +215,7 @@ static partial class Trailer
         Wrap(t);
     }
 
-    /// <summary>A game in front: the strip with its readings, the song tucked under it.</summary>
+    /// <summary>A game in front: the pill stretches into the strip, the song (well into it) opens under it, and a message comes and goes there while it plays.</summary>
     static void Strip(string dir, string media)
     {
         // every reading, not just the few it starts with
@@ -230,11 +230,18 @@ static partial class Trailer
         svc.Perf.FramesNow = () => fps;
         t.OnSecond = () => { fps = Math.Clamp(fps + (292 - fps) * 0.3 + rng.Next(-9, 10), 240, 320); svc.Perf.Apply(perfSrc.Read()); };
         t.X = ScreenW + 100; t.Y = ScreenH / 2;   // the hand is on the game, not near the island
-        t.Hold(0.5);
+        svc.Media.Next(); svc.Media.Next();   // the song with the most colorful cover: its progress shows on black
+        svc.Media.Seek(112);
         t.Isl.GameOnScreen = true;
-        t.Isl.SetStrip(true, true, "Counter-Strike 2");
         t.Hold(4.0);
         t.Roll();
+        double b = t.Cut.From;
+        t.Until(b + 1);
+        t.Isl.SetStrip(true, true, "Counter-Strike 2");
+        t.Until(b + 4);
+        var a = Alerts.Notification("maya", "Messages", "Maya", "gg! One more after this?", File.ReadAllBytes(Path.Combine(media, "maya.png")), 3);
+        a.ImageRound = true;
+        t.Isl.Alert(a);
         Wrap(t);
     }
 
@@ -282,8 +289,8 @@ static partial class Trailer
         t.Move(ScreenW / 2 + 60, 20, 1.6);
         for (int i = 0; i < 90 && !t.Has("act:call:mute"); i++) t.Step();
         t.Hold(0.1);
-        t.ClickOn("act:call:mute", b + 6, 1.4);
-        t.Until(b + 6.4);
+        t.ClickOn("act:call:mute", b + 5.5, 1.5);
+        t.Until(b + 5.9);
         t.Move(t.X + 90, t.Y, 1.4);   // off the button, so its tooltip stays out of the picture
         Wrap(t);
     }
@@ -405,9 +412,9 @@ static partial class Trailer
         Near(t, "ha:light.kitchen");
         t.Roll();
         double b = t.Cut.From;
-        t.ClickOn("ha:light.kitchen", b + 0.8, 1.8);
-        t.ClickOn("ha:climate.thermostat:plus", b + 2.5, 1.8);
-        t.Until(b + 3.5);
+        t.ClickOn("ha:light.kitchen", b + 1, 1.8);
+        t.ClickOn("ha:climate.thermostat:plus", b + 3, 1.6);
+        t.Until(b + 4);
         t.Press();
         Wrap(t);
     }

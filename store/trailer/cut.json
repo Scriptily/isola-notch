@@ -1,23 +1,23 @@
 {
-  "track": "334",
-  "bpm": 129.1993,
-  "drop": 59.722,
-  "dropBeat": 22,
-  "beats": 129.2,
+  "track": "190",
+  "bpm": 120,
+  "drop": 16.04,
+  "dropBeat": 12,
+  "beats": 120,
   "scenes": {
-    "music":    [16, 35],
-    "themes":   [35, 43],
-    "strip":    [43, 49],
-    "capture":  [49, 65],
-    "reply":    [65, 72],
-    "call":     [72, 80],
-    "download": [80, 86],
-    "convert":  [86, 91],
-    "home":     [91, 96],
-    "notes":    [96, 103],
-    "palette":  [103, 111],
-    "tabs":     [111, 117]
+    "music":    [8, 24],
+    "themes":   [24, 31],
+    "strip":    [31, 42],
+    "capture":  [42, 56],
+    "reply":    [56, 63],
+    "call":     [63, 70],
+    "download": [70, 76],
+    "convert":  [76, 81],
+    "home":     [81, 87],
+    "notes":    [87, 94],
+    "palette":  [94, 102],
+    "tabs":     [102, 108]
   },
-  "bento": 117,
-  "end": 123
+  "bento": 108,
+  "end": 114
 }

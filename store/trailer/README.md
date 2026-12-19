@@ -14,17 +14,18 @@ timed to land on its beats, and the island's visualizer moves to the trailer's
 own music. Changing the song or a scene's length means changing that file,
 then recording the takes it affects again.
 
-The music is "Night Terrors" from Mixkit (https://mixkit.co/free-stock-music/,
-track 334), under the Mixkit Stock Music Free License. That license doesn't
+The music is "Electro Dreams" from Mixkit (https://mixkit.co/free-stock-music/,
+track 190), under the Mixkit Stock Music Free License. That license doesn't
 allow sharing the track on its own, so it isn't in the repository. It runs at
-129.2 BPM, starts 49.505 s in, and its drop lands on the trailer's beat 22
-(0:10.22).
+120 BPM, starts 10.04 s in, and its drop lands on the trailer's beat 12
+(0:06), where the island opens. Its quiet stretch runs from beat 76 to 108,
+and the closing grid comes in as the drums return.
 
 Everything it reads lives in a work folder outside git (`.work/trailer`):
 `media/real` (the songs on the island: `tracks.json`, covers, timed lyrics),
 `wallpaper.mp4` (the desktop), `cs2/cs2-clip.mp4` (the game under the
-performance strip), `music/mp3/334.mp3`, the same song as raw samples for the
-visualizer (`ffmpeg -i mp3/334.mp3 -ac 1 -ar 48000 -f f32le 334.f32`), and `brand/badge.png` (the Store
+performance strip), `music/mp3/190.mp3`, the same song as raw samples for the
+visualizer (`ffmpeg -i mp3/190.mp3 -ac 1 -ar 48000 -f f32le 190.f32`), and `brand/badge.png` (the Store
 badge as a PNG).
 
 ```powershell
@@ -35,8 +36,8 @@ foreach ($s in 'music','themes','strip','reply','call','download','convert','hom
   dotnet run -c Release -- --trailer $s ..\.work\trailer\takes\$s ..\.work\trailer\media\real
 }
 cd ..\store\trailer
-python cs2clip.py <gameplay.mkv> 911.0 3.8 ..\..\.work\trailer\cs2\cs2-clip.mp4
-python capture_take.py ..\..\.work\trailer 24.87       # the capture overlay over a made-up window
+python cs2clip.py <gameplay.mkv> 912.0 5.8 ..\..\.work\trailer\cs2\cs2-clip.mp4
+python capture_take.py ..\..\.work\trailer 23       # the capture overlay over a made-up window
 python edit.py ..\..\.work\trailer preview.mp4 --scale 0.5     # a quick 1080p look
 python edit.py ..\..\.work\trailer isola-trailer.mp4           # the 4K60 upload
 ```
