@@ -67,6 +67,14 @@ public static partial class Scenarios
         var off = new Offscreen(1100, 700);
         return (isl, host, clock, off, s => { for (double k = 0; k < s - 1e-6; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } });
     }
+    /// <summary>For eyeballing: a frame on a plain grey, saved where ISOLA_SHOTS points (nothing otherwise).</summary>
+    static void Shot61(Island.Island isl, string name, float w = 1100, float h = 620)
+    {
+        if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is not { Length: > 0 } dir) return;
+        using var off = new Offscreen((int)w, (int)h, 1.5f);
+        off.Draw(c => { c.Fill(new Box(0, 0, w, h), Col.Gray(0.45f)); isl.Render(c); });
+        off.SavePng(Path.Combine(dir, name + ".png"));
+    }
     static MediaInfo TestSong() => new() { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Test Song", Artist = "Test Band", Album = "Test Album", Duration = 180, Position = 14, Playing = true };
 
     [Scenario("the time row on top takes no room from Now Playing's card: the buttons are as far under the tabs with it as without, so the lyrics don't come up under them (visualizer on and off)")]
@@ -80,6 +88,7 @@ public static partial class Scenarios
                 using (off)
                 {
                     run(0.5); isl.Expand(isl.P.Dashboard.TabIndex("media")); run(2.5);
+                    if (row) Shot61(isl, "np-" + (bars ? "bars" : "nobars"), 900);
                     var strip = isl.Ux.Find("tab:wheel").Box; var p = isl.Ux.Find("play").Box;
                     return (p.Y - strip.Bottom, isl.Shape.Bottom - p.Bottom, isl.Shape.H);
                 }
@@ -149,6 +158,7 @@ public static partial class Scenarios
             isl.Svc.Perf = new PerfService(src); isl.Svc.Perf.Apply(src.Read());
             isl.SetStrip(true, true, "Some Game"); clock.Advance(2, isl);
             var (cols, gap, scale, total) = PerfStrip.Layout(isl);
+            Shot61(isl, "strip-all-" + win, win, 90);
             True(cols.Count >= 10, $"every reading is there ({cols.Count})");
             True(isl.Shape.W + 2 * Island.Island.UnderEar <= win, $"{win}: the strip and its ears are inside the window ({isl.Shape.W:0})");
             Near(total / scale, PerfStrip.Pad * 2 + cols.Sum(c => c.w) + gap * (cols.Count - 1), 1, $"{win}: the readings fill the strip exactly");
@@ -170,6 +180,7 @@ public static partial class Scenarios
                     var u = isl.UnderBoxForTest; if (u.W <= 0) continue;
                     if (style == "notch") True(u.W + 2 * (Island.Island.UnderEar + isl.Shape.H / 2) <= isl.Shape.W + 1, $"{what}: hangs from the flat of the strip ({u.W:0} under {isl.Shape.W:0}, frame {i})");
                 }
+                Shot61(isl, $"strip-one-{style}-{what.Replace(' ', '-')}", 900, 130);
                 True(isl.UnderBoxForTest.W > 200, $"{style}, {what}: there ({isl.UnderBoxForTest.W:0})");
                 True(isl.Shape.W >= isl.UnderBoxForTest.W, $"{style}, {what}: the strip is at least as wide ({isl.Shape.W:0} over {isl.UnderBoxForTest.W:0})");
             }

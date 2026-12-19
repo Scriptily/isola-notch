@@ -45,3 +45,7 @@ __pycache__/
 
 # scratch output (sound candidates and the like)
 .work/
+
+# The download tools a development run fetches
+download-tools/
+download-tools.removed
