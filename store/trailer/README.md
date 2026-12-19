@@ -5,34 +5,45 @@ island: `tests` runs it off screen at 4K and feeds it a pointer and keys that
 move the way a hand does. Tabs, lyrics, themes and the command palette all
 change through the island's own handlers and transitions. `edit.py` lays those
 takes over a desktop wallpaper or a game, pushes the camera in, and adds the
-captions, a feature grid, the logo and the Microsoft Store badge, all cut to
+captions, a feature grid, the name and the Microsoft Store badge, all cut to
 the beat.
+
+`cut.json` holds the song, its tempo, where its drop lands and the beats each
+scene plays over. The takes and the edit both read it: a take's clicks are
+timed to land on its beats, and the island's visualizer moves to the trailer's
+own music. Changing the song or a scene's length means changing that file,
+then recording the takes it affects again.
 
 The music is "Night Terrors" from Mixkit (https://mixkit.co/free-stock-music/,
 track 334), under the Mixkit Stock Music Free License. That license doesn't
 allow sharing the track on its own, so it isn't in the repository. It runs at
-129.2 BPM, starts 44.861 s in, and its drop lands on the trailer's beat 32
-(0:14.86).
+129.2 BPM, starts 49.505 s in, and its drop lands on the trailer's beat 22
+(0:10.22).
 
 Everything it reads lives in a work folder outside git (`.work/trailer`):
 `media/real` (the songs on the island: `tracks.json`, covers, timed lyrics),
 `wallpaper.mp4` (the desktop), `cs2/cs2-clip.mp4` (the game under the
-performance strip), `music/mp3/334.mp3`, and `brand/badge.png` (the Store
+performance strip), `music/mp3/334.mp3`, the same song as raw samples for the
+visualizer (`ffmpeg -i mp3/334.mp3 -ac 1 -ar 48000 -f f32le 334.f32`), and `brand/badge.png` (the Store
 badge as a PNG).
 
 ```powershell
 # the island's takes, 4 pixels to the DIP so the close-ups stay sharp in 4K
 cd tests
 $env:TRAILER_SCALE = 4
-foreach ($s in 'music','tabs','home','strip','call','agent','notes','download','themes','palette','shelf') {
-  dotnet run -c Release -- --trailer $s ..\.work\trailer\takes4\$s ..\.work\trailer\media\real
+foreach ($s in 'music','themes','strip','reply','call','download','convert','home','notes','palette','tabs') {
+  dotnet run -c Release -- --trailer $s ..\.work\trailer\takes\$s ..\.work\trailer\media\real
 }
 cd ..\store\trailer
-python cs2clip.py <gameplay.mkv> 1185.4 3.4 ..\..\.work\trailer\cs2\cs2-clip.mp4
-python capture_take.py ..\..\.work\trailer 50.13       # the capture overlay over a made-up window
+python cs2clip.py <gameplay.mkv> 911.0 3.8 ..\..\.work\trailer\cs2\cs2-clip.mp4
+python capture_take.py ..\..\.work\trailer 24.87       # the capture overlay over a made-up window
 python edit.py ..\..\.work\trailer preview.mp4 --scale 0.5     # a quick 1080p look
 python edit.py ..\..\.work\trailer isola-trailer.mp4           # the 4K60 upload
 ```
+
+A take says when a click comes late for its beat: give the scene more room or
+the pointer more speed. For a preview, record with `TRAILER_SCALE` 2 into
+another folder and pass it as `--takes`.
 
 `--png 12.5,30` writes single frames for checking, and `--from`/`--to` render
 part of it. The GPU encodes by default (`--encoder x264` uses the CPU). Run

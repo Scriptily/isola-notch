@@ -171,21 +171,23 @@ static partial class CaptureShots
             Open(CaptureOverlay.Kind.Screenshot);
             Drag(new POINT(L.Area[0], L.Area[1]), new POINT(L.Area[2], L.Area[3]), 0.5);
             ClickButton("tool:" + Tool.Text, 0.3);
-            Glide(new POINT(L.Note[0], L.Note[1] + (int)(6 * k)), 0.25);
+            Glide(new POINT(L.Note[0], L.Note[1] - (int)(7 * k)), 0.25);
             o.LeftDown(cur); o.LeftUp(cur); click = "click";
             Snap();
             foreach (char ch in "Best week yet") { o.Marks.Char(ch, false); Hold(0.034); }
             Hold(0.08);
-            ClickButton("tool:" + Tool.Blur, 0.3);
+            ClickButton("tool:" + Tool.Soften, 0.3);
             Drag(new POINT(L.Email[0] - gap, L.Email[1] - gap), new POINT(L.Email[2] + gap, L.Email[3] + gap), 0.3);
             Glide(new POINT((L.Area[0] + L.Area[2]) / 2 - (int)(60 * k), (L.Area[1] + L.Area[3]) / 2 + (int)(60 * k)), 0.25);
+            // on the beat (0.4644 s): copied on the ninth, recording from the tenth
+            while (frame < 250) Snap();
             click = "double"; Snap();
             Close();
             Hold(0.1, "flash");
-            Hold(0.6, "plain");
+            while (frame < 279) Snap("plain");
             int recordedFrom = frame;
             cur = new POINT(L.Swatch[0] - (int)(120 * k), L.Swatch[3] - (int)(40 * k));
-            Recording(new RECT(L.Area[0], L.Area[1], L.Area[2], L.Area[3]), 2.4, 1.75, recordedFrom);
+            Recording(new RECT(L.Area[0], L.Area[1], L.Area[2], L.Area[3]), 2.78, 2.5, recordedFrom);
             return;
         }
 

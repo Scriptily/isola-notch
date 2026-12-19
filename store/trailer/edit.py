@@ -4,9 +4,12 @@ off screen), laid over the desktop or a game through a camera that can push in o
 takes are drawn at 4 pixels to the DIP), with captions that arrive word by word on the beat, a Bento grid of the
 features, and the logo with the Microsoft Store badge.
 
-  python edit.py <work dir> <out.mp4> [--scale 0.5] [--from S --to S] [--png 12.5,30] [--encoder x264] [--variant A]
+  python edit.py <work dir> <out.mp4> [--scale 0.5] [--from S --to S] [--png 12.5,30] [--encoder x264] [--takes DIR]
 
-<work dir> holds takes4/<scene>, the wallpaper's recording (wallpaper.mp4), cs2/cs2-clip.mp4, music/<track>.mp3 and
+cut.json holds the song, its tempo and the beats each scene plays over; the takes are recorded to the same file, so a
+click in one lands on its beat here.
+
+<work dir> holds takes/<scene> (or --takes), the wallpaper's recording (wallpaper.mp4), cs2/cs2-clip.mp4, music/<track>.mp3 and
 brand/ (store-badge as badge.png). Nothing here ships: the trailer goes to Partner Center.
 """
 import argparse, csv, ctypes, ctypes.wintypes as wt, json, math, os, subprocess, sys
@@ -20,11 +23,12 @@ SCREEN_W, SCREEN_H = 1920, 1080          # the screen, in DIPs
 WIN_X, WIN_W, WIN_H = 260, 1400, 760     # the island's window
 GLASS_BLUR_DIP = 15                      # Windows' backdrop blur, in DIPs
 
-# ---- the music: Night Terrors (Arulo, Mixkit), from 44.861 s; its drop is the trailer's beat 32 (0:14.86) ----
-SONG_START = 44.861
-BEAT = 0.464399
-DROP_BEAT = 32
+# ---- the music and the cut: cut.json, shared with the takes (tests/Trailer.cs) ----
+CUT = json.load(open(os.path.join(HERE, 'cut.json')))
+BEAT = 60 / CUT['bpm']
+SONG_START = CUT['drop'] - CUT['dropBeat'] * BEAT     # where in the song the trailer starts
 LENGTH = 60.0
+SCENES = CUT['scenes']
 
 
 def bt(beat):
@@ -46,7 +50,7 @@ def out_expo(t):
 
 class Take:
     def __init__(self, work, name):
-        self.dir = os.path.join(work, 'takes4', name)
+        self.dir = os.path.join(work, name)
         meta = json.load(open(os.path.join(self.dir, 'take.json')))
         self.s = meta['scale']
         self.w, self.h = int(WIN_W * self.s), int(WIN_H * self.s)
@@ -84,8 +88,10 @@ class Take:
 
 class Video:
     """A 4K video (the wallpaper's recording, the game), read forward from a time; it loops."""
-    def __init__(self, path, vf=None):
-        self.path, self.vf = path, vf
+    def __init__(self, path, vf=None, size=(3840, 2160)):
+        self.path, self.size = path, size
+        # a preview reads it smaller: a quarter of the memory and the copying
+        self.vf = vf if size[0] == 3840 else ','.join(([vf.rsplit(',', 1)[0]] if vf else []) + [f'scale={size[0]}:{size[1]}:flags=area'])
         self.p = None; self.t0 = None; self.n = 0; self.frame = None
 
     def at(self, t):
@@ -97,9 +103,10 @@ class Video:
             self.p = subprocess.Popen(args + ['-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], stdout=subprocess.PIPE)
             self.n = want; self.frame = None
         while self.n <= want or self.frame is None:
-            b = self.p.stdout.read(3840 * 2160 * 3)
-            if len(b) < 3840 * 2160 * 3: break
-            self.frame = np.frombuffer(b, np.uint8).reshape(2160, 3840, 3)
+            w, h = self.size
+            b = self.p.stdout.read(w * h * 3)
+            if len(b) < w * h * 3: break
+            self.frame = np.frombuffer(b, np.uint8).reshape(h, w, 3)
             self.n += 1
         return self.frame
 
@@ -157,6 +164,15 @@ def cursor(kind, size=128):
     return _cur[key]
 
 
+def wide_blur(im, sigma):
+    """A Gaussian blur; a wide one at a fraction of the size, where the difference can't be seen and the time can."""
+    n = int(min(8, sigma // 6))
+    if n < 2: return cv2.GaussianBlur(im, (0, 0), sigma)
+    h, w = im.shape[:2]
+    small = cv2.resize(im, (max(1, w // n), max(1, h // n)), interpolation=cv2.INTER_AREA)
+    return cv2.resize(cv2.GaussianBlur(small, (0, 0), sigma / n), (w, h), interpolation=cv2.INTER_CUBIC)
+
+
 def over(dst, color_pm, alpha, x, y):
     h, w = alpha.shape[:2]
     x0, y0, x1, y1 = max(0, x), max(0, y), min(dst.shape[1], x + w), min(dst.shape[0], y + h)
@@ -193,11 +209,13 @@ def compose(F, desk4k, take_frame, cam, pointer=True, desk_blur=0.0, desk_dim=1.
     x0, y0 = cx - F.ow / ppd / 2, cy - F.oh / ppd / 2
     # never past the screen's edges: the island hangs from the top of the screen, so nothing shows above it
     if clamp: x0 = min(max(x0, 0), SCREEN_W - F.ow / ppd); y0 = min(max(y0, 0), SCREEN_H - F.oh / ppd)
-    # the desktop (2 px to the DIP)
-    m = np.float32([[ppd / 2, 0, -x0 * ppd], [0, ppd / 2, -y0 * ppd]])
+    # the desktop (2 px to the DIP in 4K)
+    dk = desk4k.shape[1] / SCREEN_W
+    m = np.float32([[ppd / dk, 0, -x0 * ppd], [0, ppd / dk, -y0 * ppd]])
     desk = cv2.warpAffine(desk4k, m, (F.ow, F.oh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-    if desk_blur > 0: desk = cv2.GaussianBlur(desk, (0, 0), desk_blur * ppd)
-    out = desk.astype(np.float32) * desk_dim
+    if desk_blur > 0: desk = wide_blur(desk, desk_blur * ppd)
+    out = desk.astype(np.float32)
+    if desk_dim != 1: out *= desk_dim
     if take_frame is None:
         if pointer_at: draw_pointer(out, x0, y0, ppd, *pointer_at)
         return out
@@ -222,16 +240,23 @@ def compose(F, desk4k, take_frame, cam, pointer=True, desk_blur=0.0, desk_dim=1.
         mm = np.float32([[1, 0, wx + sx0 * f], [0, 1, wy + sy0 * f]])
     il = cv2.warpAffine(src, mm, (F.ow, F.oh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
     g = cv2.warpAffine(gsrc, mm, (F.ow, F.oh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-    if g.max() > 0:
-        ys, xs = np.nonzero(g)
+    gx, gy, gw, gh = cv2.boundingRect(g)
+    if gw:
         pad = int(GLASS_BLUR_DIP * ppd * 3)
-        by0, by1, bx0, bx1 = max(0, ys.min() - pad), min(F.oh, ys.max() + pad), max(0, xs.min() - pad), min(F.ow, xs.max() + pad)
+        by0, by1, bx0, bx1 = max(0, gy - pad), min(F.oh, gy + gh + pad), max(0, gx - pad), min(F.ow, gx + gw + pad)
         region = out[by0:by1, bx0:bx1]
-        blurred = cv2.GaussianBlur(region, (0, 0), GLASS_BLUR_DIP * ppd)
-        gm = g[by0:by1, bx0:bx1].astype(np.float32)[..., None] / 255
-        out[by0:by1, bx0:bx1] = blurred * gm + region * (1 - gm)
-    a = il[..., 3:4].astype(np.float32) / 255
-    out = il[..., :3].astype(np.float32) + out * (1 - a)
+        blurred = wide_blur(region, GLASS_BLUR_DIP * ppd)
+        at = np.s_[gy:gy + gh, gx:gx + gw]
+        blurred = np.ascontiguousarray(blurred[gy - by0:gy - by0 + gh, gx - bx0:gx - bx0 + gw])
+        gm = cv2.multiply(g[at], 1 / 255, dtype=cv2.CV_32F)
+        out[at] = cv2.blendLinear(blurred, np.ascontiguousarray(out[at]), gm, 1 - gm)
+    # only where the island is (its window is far larger than it)
+    ix, iy, iw, ih = cv2.boundingRect(il[..., 3])
+    if iw:
+        at = np.s_[iy:iy + ih, ix:ix + iw]
+        part = np.ascontiguousarray(il[at])
+        keep = cv2.cvtColor(cv2.addWeighted(part[..., 3], -1 / 255, part[..., 3], 0, 1, dtype=cv2.CV_32F), cv2.COLOR_GRAY2BGR)
+        out[at] = cv2.add(cv2.multiply(np.ascontiguousarray(out[at]), keep), cv2.cvtColor(part, cv2.COLOR_BGRA2BGR), dtype=cv2.CV_32F)
     if pointer and row is not None:
         x, y = float(row['x']), float(row['y'])
         if -50 < x < SCREEN_W + 50 and -50 < y < SCREEN_H + 50:
@@ -313,7 +338,8 @@ def scrim(out, F, strength, y=0.8):
         yy = np.linspace(0, 1, F.oh, dtype=np.float32)[:, None]
         xx = np.linspace(-1, 1, F.ow, dtype=np.float32)[None, :]
         F._scrim = (np.clip(1 - np.abs(yy - y) / 0.26, 0, 1) ** 1.6 * (1 - 0.35 * xx * xx))[..., None]
-    out *= 1 - 0.62 * strength * F._scrim
+    y0 = max(0, int((y - 0.26) * F.oh) - 2)   # the wash is nothing above this
+    out[y0:] *= 1 - 0.62 * strength * F._scrim[y0:]
 
 
 # ---- the shots -------------------------------------------------------------------------------------------------
@@ -321,67 +347,50 @@ def scrim(out, F, strength, y=0.8):
 ISLAND_TOP = (960, 175)   # the open island's middle, about
 
 
-def shots(variant='A'):
-    """(from beat, to beat, kind, args). Each take's key frame (a click) lands on a beat."""
+def take_frame(scene, beat):
+    """The take's frame at a beat of the trailer: its first frame is its scene's first beat."""
+    return int(round((beat - SCENES[scene][0]) * BEAT * FPS))
+
+
+def shots():
+    """(from beat, to beat, kind, args)."""
     S = []
+    def shot(b0, b1, kind='take', take=None, cam=(), caps=(), **kw):
+        """Times in cam and caps are beats after the shot's first."""
+        S.append((b0, b1, kind, dict(kw, take=take, cam=[(b0 + c[0],) + tuple(c[1:]) for c in cam], caps=[(t, b0 + x, b0 + y) for t, x, y in caps])))
+    at = lambda scene: SCENES[scene]
+    m0, m1 = at('music')
+    drop = CUT['dropBeat']
     # 0: the title over the desktop, blurred and dark
-    S.append((0, 24, 'title', {}))
-    # the desktop comes up; the pointer drifts to the island at rest (the click that opens it lands on the drop)
-    S.append((24, 32, 'take', dict(take='music', key=(230, 32), cam=[(24, 960, 540, 1.0), (31.6, 960, 330, 1.45)])))
-    # the drop: open, lyrics
-    S.append((32, 40, 'take', dict(take='music', key=(230, 32), cam=[(32, 960, 330, 1.45), (33.2, 960, 220, 1.95), (40, 960, 215, 2.05)],
-                                    cap=('Your music, line by line.', 34, 39.6))))
-    # Next, close in on the buttons, then out to the new song
-    S.append((40, 46, 'take', dict(take='music', key=(488, 42), cam=[(40, 1010, 150, 2.6), (42.4, 1010, 150, 2.6), (46, 960, 200, 1.9)])))
+    shot(0, m0, 'title')
+    # the desktop comes up; the pointer drifts to the island at rest, and the click that opens it lands on the drop
+    shot(m0, drop, take='music', cam=[(0, 960, 540, 1.0), (5.6, 960, 330, 1.45)])
+    # (one move: in on the buttons for Next, then out to the new song)
+    n = m1 - drop
+    shot(drop, m1, take='music', cam=[(0, 960, 330, 1.45), (1.2, 960, 220, 1.7), (5.4, 960, 218, 1.74), (7.4, 1010, 170, 2.5), (8.4, 1010, 170, 2.5), (n - 2, 960, 205, 1.86), (n, 960, 205, 1.88)],
+         caps=[('Your music, line by line.', 1.6, 5.6)], keep_cam=True)
     # six looks, one a beat
-    for i, (name, start) in enumerate([('Aurora', 90), ('Halo', 210), ('Tinted', 330), ('Graphite', 450), ('Ink', 570), ('Sea glass', 690)]):
-        b0 = 46 + i
-        b1 = b0 + (1 if i < 5 else 3)
-        S.append((b0, b1, 'take', dict(take='themes', key=(start + 50, b0), cam=[(b0, 960, 210, 1.85), (b1, 960, 210, 1.92)],
-                                        cap=(name, b0, b1 - 0.08), capstyle=dict(size=150, stagger=0.0), pointer=False)))
+    b = at('themes')[0]
+    for i, name in enumerate(['Aurora', 'Halo', 'Tinted', 'Graphite', 'Ink', 'Sea glass']):
+        n = 1 if i < 5 else at('themes')[1] - b - 5
+        shot(b + i, b + i + n, take='themes', cam=[(0, 960, 210, 1.85), (n, 960, 210, 1.92)], caps=[(name, 0, n - 0.08)], capstyle=dict(size=150, stagger=0.0), pointer=False)
     # a game: the whole screen, then in on the strip
-    S.append((54, 61, 'game', dict(take='strip', key=(150, 54), cam=[(54, 960, 540, 1.0), (55.5, 960, 540, 1.0), (57.5, 960, 52, 2.4), (61, 960, 50, 2.55)],
-                                    cap=('Your frame rate, over any game.', 55.5, 60.8))))
-    # from here each shot is placed after the last; B (montage) makes room for the tab montage by trimming a few
-    b = 61
-    def add(n, kind, take=None, key=None, cam=(), cap=None, **kw):
-        nonlocal b
-        arg = dict(kw)
-        if take: arg['take'] = take
-        if key: arg['key'] = (key[0], b + key[1])
-        if cam: arg['cam'] = [(b + c[0],) + tuple(c[1:]) for c in cam]
-        if cap: arg['cap'] = (cap[0], b + cap[1], b + min(cap[2], n - 0.2))
-        S.append((b, b + n, kind, arg))
-        b += n
-    m = variant == 'B'
-    # capture: the real overlay over a window on the desktop; an area around the chart, its best day boxed, copied
-    add(12, 'capture', key=(242, 6), cam=[(0, 960, 540, 1.0), (1.4, 960, 540, 1.0), (3.4, 1080, 415, 1.3), (12, 1080, 415, 1.36)],
-        cap=('Capture any part of the screen.', 3.4, 11.6))
-    # a call: the pill, then muted with a click
-    add(3, 'take', 'call', key=(60, 0), cam=[(0, 960, 60, 2.4), (3, 960, 60, 2.5)])
-    add(5, 'take', 'call', key=(309, 2), cam=[(0, 960, 150, 1.9), (5, 960, 160, 2.0)], cap=('Mute any call from the top.', 0.2, 4.8))
-    # an AI agent asks; Allow
-    n = 6 if m else 8
-    add(n, 'take', 'agent', key=(211, 2), cam=[(0, 960, 70, 2.5), (n / 2, 960, 70, 2.5), (n, 960, 70, 2.3)], cap=('Answer your AI agent in place.', 0.5, n - 0.2))
-    # a link, pasted and downloaded
-    add(3, 'take', 'download', key=(423, 2), cam=[(0, 960, 140, 2.0), (3, 960, 150, 2.0)])
-    n = 5 if m else 6
-    add(n, 'take', 'download', key=(520, 0), cam=[(0, 960, 160, 2.1), (n, 960, 160, 1.95)], cap=('Paste a link. Keep the video.', 0.3, n - 0.2))
-    # home: a light on, the heat up
-    n = 7 if m else 8
-    add(n, 'take', 'home', key=(315, 1), cam=[(0, 960, 200, 1.9), (n, 960, 200, 1.85)], cap=('Your home, a click away.', 0.3, n - 0.2))
-    # a reminder, typed the way you'd say it
-    n = 7 if m else 8
-    add(n, 'take', 'notes', key=(270, 0.6), cam=[(0, 960, 170, 2.0), (n, 960, 180, 1.9)], cap=('Reminders, typed like you say them.', 0.5, n - 0.2))
-    if m:
-        # and the rest: System, the Shelf (each clicked just before its cut, so the tab is already sliding in), then the command palette, its own window, a
-        # conversion typed into it (the answer shows two and a half beats in)
-        bm = b
-        for n, take, key in ((2, 'tabs', (212, -0.15)), (2, 'shelf', (208, -0.15)), (3, 'palette', (330, 2.4))):
-            add(n, 'take', take, key=key, cam=[(0, 960, 200, 1.78), (n, 960, 200, 1.84)])
-            S[-1][3]['cap'] = ('And a lot more.', bm + 0.5, bm + 6.8)   # one caption across the three cuts
-    add(6 if m else 8, 'bento')
-    add(131 - b, 'end')
+    shot(*at('strip'), 'game', take='strip', cam=[(0, 960, 540, 1.0), (1, 960, 540, 1.0), (2.6, 960, 52, 2.4), (6, 960, 50, 2.55)],
+         caps=[('Your frame rate, over any game.', 1.2, 5.8)])
+    # capture: an area, a word typed on it, an address blurred, copied; then the area recorded
+    shot(*at('capture'), 'capture', cam=[(0, 960, 540, 1.0), (1, 960, 540, 1.0), (4, 880, 482, 1.25), (9, 880, 482, 1.25), (10.4, 960, 540, 1.0)],
+         caps=[('Capture it. Mark it up.', 0.8, 8.9), ('Or record it.', 10, 15.7)])
+    shot(*at('reply'), take='reply', cam=[(0, 960, 60, 2.3), (1.6, 960, 80, 2.4), (7, 960, 80, 2.5)], caps=[('Reply right where it lands.', 0.8, 6.7)])
+    shot(*at('call'), take='call', cam=[(0, 960, 60, 2.3), (3, 960, 60, 2.4), (5, 960, 80, 2.4), (8, 960, 80, 2.45)], caps=[('Mute any call from the top.', 2.6, 7.7)])
+    shot(*at('download'), take='download', cam=[(0, 960, 140, 2.0), (6, 960, 150, 2.1)], caps=[('Paste a link. Keep the video.', 0.3, 5.8)])
+    shot(*at('convert'), take='convert', cam=[(0, 960, 150, 2.1), (5, 960, 150, 2.0)], caps=[('Then compress or convert it.', 0.2, 4.8)])
+    shot(*at('home'), take='home', cam=[(0, 960, 200, 1.9), (5, 960, 200, 1.85)], caps=[('Your home, a click away.', 0.2, 4.8)])
+    shot(*at('notes'), take='notes', cam=[(0, 960, 170, 2.0), (7, 960, 175, 1.95)], caps=[('Reminders and to-dos, typed like you say them.', 0.3, 6.8)])
+    # the command palette on its own, then the rest in one go across the tabs
+    shot(*at('palette'), take='palette', cam=[(0, 960, 130, 1.9), (8, 960, 130, 2.0)], caps=[('One box for answers and commands.', 0.3, 7.8)])
+    shot(*at('tabs'), take='tabs', cam=[(0, 960, 200, 1.78), (6, 960, 200, 1.84)], caps=[('And a lot more.', 0.3, 5.8)])
+    shot(CUT['bento'], CUT['end'], 'bento')
+    shot(CUT['end'], 131, 'end')
     return S
 
 
@@ -389,23 +398,10 @@ def shots(variant='A'):
 
 def title(out_desk, F, t):
     """Words on the beat over the desktop, blurred and dark, which comes up as the build rises."""
-    lines = [('The top of your screen', 2, 9.6), ('can do a lot more.', 10, 17.6)]
+    lines = [('The top of your screen', 1, 7.6), ('can do a lot more.', 8, 15.6)]
     out = out_desk
     for text, b0, b1 in lines:
         caption(out, F, text, bt(b0), bt(b1), t, y=0.53, size=176, stagger=BEAT / 2)
-    # the wordmark, out of a blur
-    u = out_expo((t - bt(18)) / 0.6)
-    if u > 0:
-        wm = brand(F, 'wordmark', 0.42)
-        leave = min(1, max(0, (t - bt(23.6)) / 0.2))
-        a = u * (1 - leave)
-        im = wm
-        bl = (1 - u) * 14 * F.k / 2 + leave * 10 * F.k / 2
-        if bl > 0.3: im = cv2.GaussianBlur(wm, (0, 0), bl)
-        sc = 0.97 + 0.03 * u
-        im = cv2.resize(im, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
-        al = im[..., 3:4] * a
-        over(out, im[..., :3] * 255 * al, al, (F.ow - im.shape[1]) // 2, int(F.oh * 0.5 - im.shape[0] / 2))
     return out
 
 
@@ -413,10 +409,13 @@ _brand = {}
 def brand(F, which, width_frac):
     key = (which, width_frac, F.ow)
     if key in _brand: return _brand[key]
-    path = {'wordmark': os.path.join(ROOT, 'assets', 'wordmark-dark.png'), 'logo': os.path.join(ROOT, 'assets', 'logo-dark.png'),
-            'badge': F.badge}[which]
-    # PIL reads RGBA; everything here is drawn as OpenCV's BGRA
-    im = np.asarray(Image.open(path).convert('RGBA'))[..., [2, 1, 0, 3]].astype(np.float32) / 255
+    # the wordmark drawn as assets/wordmark-dark.png is, large enough for 4K; PIL reads RGBA, everything here is BGRA
+    if which == 'wordmark':
+        sys.path.insert(0, os.path.join(ROOT, 'tools', 'readme-media'))
+        import logos
+        src = logos.wordmark(True, S=8)
+    else: src = Image.open(F.badge)
+    im = np.asarray(src.convert('RGBA'))[..., [2, 1, 0, 3]].astype(np.float32) / 255
     w = int(F.ow * width_frac)
     im = cv2.resize(im, (w, int(im.shape[0] * w / im.shape[1])), interpolation=cv2.INTER_AREA)
     _brand[key] = im
@@ -449,9 +448,9 @@ TILE = (31, 29, 31)       # a tile: a step lighter, as raised surfaces are in th
 
 
 class Bento:
-    """The closing grid, after Apple's: dark tiles of different sizes on a near-black page, the name in the middle in
-    the icon's gradient, and around it one real piece of the island per tile (or the island over the desktop or a
-    game) with a short label under it. Tiles arrive from 97% and out of a blur, the name first, then outward."""
+    """The closing grid, after Apple's: dark tiles of different sizes on a near-black page, one real piece of the
+    island per tile (or the island over the desktop or a game) with a short label under it. Tiles arrive from 97% and
+    out of a blur, the big ones in the middle first, then outward."""
     def __init__(self, F, tiles):
         self.F, self.tiles, self.cache = F, tiles, {}
 
@@ -464,8 +463,8 @@ class Bento:
         band = int(58 * k) if label else 0
         if kind == 'photo':
             pic = make(W, H).astype(np.float32)
-            grad = np.clip((np.linspace(0, 1, H, dtype=np.float32) - 0.6) / 0.4, 0, 1)[:, None, None] ** 1.4
-            pic = pic * (1 - 0.75 * grad)
+            grad = np.clip((np.linspace(0, 1, H, dtype=np.float32) - 0.5) / 0.4, 0, 1)[:, None, None] ** 1.2
+            pic = pic * (1 - 0.8 * grad)
         else:
             pic = np.zeros((H, W, 3), np.float32) + np.float32(TILE)
             body = make(W, H - band)
@@ -484,7 +483,7 @@ class Bento:
 
     def draw(self, out, t, t0):
         for i in range(len(self.tiles)):
-            u = out_expo((t - t0 - i * BEAT / 3) / 0.55)
+            u = out_expo((t - t0 - i * BEAT / 6) / 0.55)
             if u <= 0: continue
             x, y, w, h, pic, m = self.tile(i)
             sc = 0.97 + 0.03 * u
@@ -497,26 +496,6 @@ class Bento:
             if bl > 0.3: im = cv2.GaussianBlur(im, (0, 0), bl)
             al = mm * u
             over(out, im * al, al, x + (w - im.shape[1]) // 2, y + (h - im.shape[0]) // 2)
-
-
-def wordmark(text, size, hues=(182, 258, 302)):
-    """The name in the icon's own gradient (OKLCH, teal to violet), with a faint glow of the same colors behind."""
-    def make(W, H):
-        a, pad, lw, _ = word_img(text, int(size), 'Semibold Display')
-        al = a[..., 3]
-        hh, ww = al.shape
-        u = np.linspace(0, 1, ww)
-        cols = np.array([oklch(0.80, 0.14, hues[0] + (hues[-1] - hues[0]) * t) for t in u], np.float32)
-        img = np.zeros((hh, ww, 3), np.float32) + cols[None]
-        pic = np.zeros((H, W, 3), np.float32) + np.float32(TILE)
-        x0, y0 = (W - ww) // 2, (H - hh) // 2 - int(size * 0.08)
-        glow = np.zeros((H, W, 3), np.float32)
-        over(glow, img * al[..., None], al[..., None], x0, y0)
-        glow = cv2.GaussianBlur(glow, (0, 0), size * 0.35)
-        pic += glow * 0.35
-        over(pic, img * al[..., None], al[..., None], x0, y0)
-        return pic
-    return make
 
 
 def chips(names, k):
@@ -562,26 +541,28 @@ def main():
     ap.add_argument('--png', default=None, help='times (s) to write as PNGs instead of a video')
     ap.add_argument('--song', default=None)
     ap.add_argument('--encoder', default='nvenc', choices=list(ENCODERS), help='nvenc: the GPU encodes (fast, little memory); x264: the CPU')
-    ap.add_argument('--variant', default='B', help='B (the cut in the Store): the "And a lot more." montage before the grid; A: without it, a few shots a beat longer')
+    ap.add_argument('--takes', default='takes', help='the takes folder, in the work folder')
     a = ap.parse_args()
     F = Frame(int(3840 * a.scale), int(2160 * a.scale))
     F.badge = os.path.join(a.work, 'brand', 'badge.png')
-    wall = Video(os.path.join(a.work, 'wallpaper.mp4'), wallpaper_vf())
-    game = Video(os.path.join(a.work, 'cs2', 'cs2-clip.mp4'))
+    size = (3840, 2160) if a.scale > 0.5 else (1920, 1080)
+    wall = Video(os.path.join(a.work, 'wallpaper.mp4'), wallpaper_vf(), size)
+    game = Video(os.path.join(a.work, 'cs2', 'cs2-clip.mp4'), size=size)
     takes = {}
     def take(name):
         # one take decoding at a time: each holds two decoders of an 8K-wide picture
         for k, v in takes.items():
             if k != name: v.close()
-        if name not in takes: takes[name] = Take(a.work, name)
+        if name not in takes: takes[name] = Take(os.path.join(a.work, a.takes), name)
         return takes[name]
-    S = shots(a.variant)
+    S = shots()
 
     # the grid's tiles: stills of the takes, through the same camera
     flat = np.zeros((2160, 3840, 3), np.uint8) + np.uint8(TILE)
     cap_dir = os.path.join(a.work, 'capture')
     cap_rows = [ln.split() for ln in open(os.path.join(cap_dir, 'reel', 'frames.txt'))]
     cap_desk = cv2.imread(os.path.join(cap_dir, 'desk.png'))
+    cap_rec = json.load(open(os.path.join(cap_dir, 'reel', 'rec.json')))
     cap_win = np.asarray(Image.open(os.path.join(cap_dir, 'window.png')).convert('RGBA'))[..., [2, 1, 0, 3]].astype(np.float32)
     cap_win[..., 3] /= 255
 
@@ -631,6 +612,15 @@ def main():
             return np.clip(compose(TF, d, got, (sx + sw / 2, 0, 1.0), pointer=False), 0, 255).astype(np.uint8)
         return make
 
+    def shot_of(frame, box):
+        """A piece of the capture footage (box: screen DIPs), filling a tile."""
+        def make(W, H):
+            im = cv2.imread(os.path.join(cap_dir, 'reel', f'f{frame:04d}.png'))
+            x0, y0, x1, y1 = (int(v) for v in box)
+            h = min(y1 - y0, (x1 - x0) * H / W); w = h * W / H
+            return cv2.resize(im[y0:y0 + int(h), x0:x0 + int(w)], (W, H), interpolation=cv2.INTER_AREA)
+        return make
+
     bento = None
 
     times = [float(x) for x in a.png.split(',')] if a.png else None
@@ -647,68 +637,62 @@ def main():
         if kind == 'title':
             d = wall.at(t + 2)
             # the desktop comes up out of the dark and the blur as the build rises (to the next shot's start)
-            u = ease(beat / 24)
+            u = ease(beat / b1)
             out = compose(F, d, None, (960, 540, 1.0), desk_blur=18 * (1 - u) + 2, desk_dim=0.12 + 0.5 * u)
             out = title(out, F, t)
         elif kind in ('take', 'game'):
             tk = take(arg['take']); F.take_scale = tk.s
-            kf, kb = arg['key']
-            frame = kf + int(round((t - bt(kb)) * FPS))
+            frame = take_frame(arg['take'], beat)
             d = game.at(max(0, t - bt(b0))) if kind == 'game' else wall.at(t + 2)
             cam = cam_at(arg['cam'], beat)
-            if 'cap' in arg:
+            if arg['caps'] and not arg.get('keep_cam'):
                 # the island ends above the caption: the zoom is held down for this shot's tallest moment
                 if 'zcap' not in arg:
-                    fa, fb = kf + int((bt(b0) - bt(kb)) * FPS), kf + int((bt(b1) - bt(kb)) * FPS)
-                    rows = tk.rows[max(0, fa):max(fa + 1, min(fb, tk.n))]
+                    rows = tk.rows[max(0, take_frame(arg['take'], b0)):max(1, min(take_frame(arg['take'], b1), tk.n))]
                     bottom = max(float(r['shape_y']) + float(r['shape_h']) for r in rows)
                     arg['zcap'] = 0.765 * SCREEN_H / max(1, bottom)
                 cam = (cam[0], cam[1], max(1.0, min(cam[2], arg['zcap'])))
             out = compose(F, d, tk.get(frame), cam, pointer=arg.get('pointer', True))
-            if b0 == 24:
+            if b0 == SCENES['music'][0]:
                 # the end of the build: the desktop clears from the title's blur
-                u = ease((beat - 24) / 2)
+                u = ease((beat - b0) / 2)
                 if u < 1:
                     title_like = compose(F, d, None, cam_at(arg['cam'], beat), desk_blur=2, desk_dim=0.62)
                     out = out * u + title_like * (1 - u)
-            if 'cap' in arg:
-                text, c0, c1 = arg['cap']
-                st = arg.get('capstyle', {})
-                fade = min(1, (beat - c0) * 2) * min(1, max(0, (c1 - beat) * 3 + 0.3))
-                scrim(out, F, max(0, fade), 0.865)
-                caption(out, F, text, bt(c0), bt(c1), t, **st)
         elif kind == 'capture':
-            kf, kb = arg['key']
-            frame = max(0, min(len(cap_rows) - 1, kf + int(round((t - bt(kb)) * FPS))))
+            frame = max(0, min(len(cap_rows) - 1, take_frame('capture', beat)))
             _, cx_, cy_, cid, _, phase = cap_rows[frame]
             if phase == 'overlay':
                 d = cv2.imread(os.path.join(cap_dir, 'reel', f'f{frame:04d}.png'))
+            elif phase == 'flash':   # the shutter, over the frozen desktop
+                d = (cap_desk.astype(np.float32) * (1 - 150 / 255) + 150).astype(np.uint8)
             else:
-                # before and after the overlay: the window over the moving desktop; the shutter's flash over the frozen one
-                if phase == 'flash':
-                    d = (cap_desk.astype(np.float32) * (1 - 150 / 255) + 150).astype(np.uint8)
-                else:
-                    w = wall.at(t + 2).astype(np.float32)
-                    d = np.clip(cap_win[..., :3] * cap_win[..., 3:] + w * (1 - cap_win[..., 3:]) + 0.5, 0, 255).astype(np.uint8)
-            cam = cam_at(arg['cam'], beat)
-            out = compose(F, d, None, cam, pointer_at=(int(cx_) / 2, int(cy_) / 2, int(cid)))
-            text, c0, c1 = arg['cap']
-            fade = min(1, (beat - c0) * 2) * min(1, max(0, (c1 - beat) * 3 + 0.3))
-            scrim(out, F, max(0, fade), 0.865)
-            caption(out, F, text, bt(c0), bt(c1), t)
+                # before and after the overlay: the window over the moving desktop; recording, its frame and its bar
+                w4 = wall.at(t + 2)
+                if size[0] != 3840: w4 = cv2.resize(w4, (3840, 2160))
+                f = cap_win[..., :3] * cap_win[..., 3:] + w4.astype(np.float32) * (1 - cap_win[..., 3:])
+                if phase.startswith('rec:'):
+                    for x0, y0, x1, y1 in cap_rec['edges']: f[y0:y1, x0:x1] = (48, 59, 255)
+                    x0, y0, x1, y1 = cap_rec['pill']
+                    p = np.fromfile(os.path.join(cap_dir, 'reel', f'pill{phase[4:]}.bgra'), np.uint8).reshape(y1 - y0, x1 - x0, 4).astype(np.float32)
+                    f[y0:y1, x0:x1] = p[..., :3] + f[y0:y1, x0:x1] * (1 - p[..., 3:] / 255)
+                d = np.clip(f + 0.5, 0, 255).astype(np.uint8)
+            out = compose(F, d, None, cam_at(arg['cam'], beat), pointer_at=(int(cx_) / 2, int(cy_) / 2, int(cid)))
         elif kind in ('bento', 'end') and bento is None:
-            tiles = [   # (x, y, w, h) in DIPs of a 1920 x 1080 page; the name first, then outward
-                ((526, 284, 868, 316), wordmark('Isola', 180 * F.k), None, 'word'),
-                ((526, 56, 868, 214), still('strip', 300, fill=(0.8, 0.3), game_desk=True), 'Your frame rate, over any game', 'photo'),
-                ((526, 614, 868, 198), part('notes', 418, (670, 82, 1250, 150), pad=8), 'Reminders, typed like you say them', 'part'),
-                ((526, 826, 868, 198), part('download', 700, (670, 158, 1248, 192), pad=8), 'Paste a link, keep the video', 'part'),
-                ((92, 56, 420, 414), still('music', 600, fill=(0.88, 0.78)), 'Lyrics, line by line', 'photo'),
-                ((1408, 56, 420, 214), part('agent', 200, (733, -2, 1182, 90), keep=True), 'Answer AI agents in place', 'part'),
-                ((92, 484, 420, 216), part('home', 560, (670, 96, 1248, 306)), 'Home Assistant', 'part'),
-                ((1408, 284, 420, 179), part('tabs', 600, (670, 86, 1060, 152)), 'Weather', 'part'),
-                ((92, 714, 420, 310), part('call', 530, (792, -2, 1128, 76), fit=0.88, keep=True), 'Mute any call', 'part'),
-                ((1408, 477, 420, 179), chips(['Sea glass', 'Aurora', 'Halo', 'Tinted', 'Graphite', 'Ink'], F.k), 'Six themes', 'part'),
-                ((1408, 670, 420, 354), part('tabs', 330, (670, 84, 960, 188)), 'Your PC at a glance', 'part'),
+            fr = lambda scene, n: take_frame(scene, SCENES[scene][0] + n)
+            tiles = [   # (x, y, w, h) in DIPs of a 1920 x 1080 page; the middle first, then outward
+                ((526, 56, 868, 400), still('music', fr('music', 12), fill=(0.66, 0.8)), 'Music and live lyrics', 'photo'),
+                ((526, 470, 868, 214), still('strip', fr('strip', 3), fill=(0.8, 0.3), game_desk=True), 'Your frame rate, over any game', 'photo'),
+                ((526, 698, 427, 326), shot_of(245, (790, 830, 1800, 1601)), 'Screenshots, GIFs and video', 'photo'),
+                ((967, 698, 427, 326), part('palette', fr('palette', 2.8), (634, 8, 984, 172), fit=0.9, pad=4), 'A command palette', 'part'),
+                ((92, 56, 420, 250), still('reply', fr('reply', 2), fill=(0.9, 0.62)), 'Answer notifications', 'photo'),
+                ((1408, 56, 420, 250), part('tabs', fr('tabs', 1), (671, 85, 958, 190), fit=0.9, pad=6), 'Your PC at a glance', 'part'),
+                ((92, 320, 420, 256), part('home', fr('home', 4.5), (671, 102, 1106, 287), fit=0.9, pad=6), 'Home Assistant', 'part'),
+                ((1408, 320, 420, 200), part('convert', fr('convert', 1.2), (671, 112, 958, 192), fit=0.9, pad=6), 'Downloads and conversion', 'part'),
+                ((92, 590, 420, 200), part('call', fr('call', 7.2), (771, -2, 1149, 140), fit=0.86, keep=True), 'Calls, muted in a click', 'part'),
+                ((1408, 534, 420, 256), part('tabs', fr('tabs', 3.6), (671, 112, 985, 224), fit=0.9, pad=6), 'A shelf for your files', 'part'),
+                ((92, 804, 420, 220), part('notes', fr('notes', 2.7), (671, 84, 960, 144), fit=0.9, pad=6), 'Reminders and to-dos', 'part'),
+                ((1408, 804, 420, 220), chips(['Sea glass', 'Aurora', 'Halo', 'Tinted', 'Graphite', 'Ink'], F.k), 'Six themes', 'part'),
             ]
             bento = Bento(F, tiles)
         if kind == 'bento':
@@ -716,29 +700,32 @@ def main():
             bento.draw(out, t, bt(b0))
         elif kind == 'end':   # the grid blurs and darkens; the logo and the badge
             g = np.zeros((F.oh, F.ow, 3), np.float32) + np.float32(PAGE)
-            bento.draw(g, t, bt(111) - 10)
+            bento.draw(g, t, bt(b0) - 10)
             u = ease((beat - b0) / 2.5)
             out = cv2.GaussianBlur(g, (0, 0), 1 + 40 * u * F.k / 2) * (1 - 0.72 * u)
             lu = out_expo((t - bt(b0 + 1)) / 0.6)
             if lu > 0:
-                lg = brand(F, 'logo', 0.36)
+                lg = brand(F, 'wordmark', 0.36)
                 sc = 0.97 + 0.03 * lu
                 im = cv2.resize(lg, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
                 bl = (1 - lu) * 12 * F.k / 2
                 if bl > 0.3: im = cv2.GaussianBlur(im, (0, 0), bl)
                 al = im[..., 3:4] * lu
-                over(out, im[..., :3] * 255 * al, al, (F.ow - im.shape[1]) // 2, int(F.oh * 0.39 - im.shape[0] / 2))
-            caption(out, F, 'Free and open source', bt(b0 + 2), 999, t, y=0.6, size=84, weight='Regular Display', stagger=0.06, color=(225, 225, 232))
-            bu = out_expo((t - bt(b0 + 3)) / 0.5)
+                over(out, im[..., :3] * 255 * al, al, (F.ow - im.shape[1]) // 2, int(F.oh * 0.41 - im.shape[0] / 2))
+            bu = out_expo((t - bt(b0 + 2)) / 0.5)
             if bu > 0:
                 bd = brand(F, 'badge', 0.2)
                 im = bd
                 bl = (1 - bu) * 10 * F.k / 2
                 if bl > 0.3: im = cv2.GaussianBlur(bd, (0, 0), bl)
                 al = im[..., 3:4] * bu
-                over(out, im[..., :3] * 255 * al, al, (F.ow - im.shape[1]) // 2, int(F.oh * 0.66))
+                over(out, im[..., :3] * 255 * al, al, (F.ow - im.shape[1]) // 2, int(F.oh * 0.62))
             # to black over the last half second
             out *= min(1, max(0, (LENGTH - t) / 0.5))
+        for text, c0, c1 in arg.get('caps', ()):
+            fade = min(1, (beat - c0) * 2) * min(1, max(0, (c1 - beat) * 3 + 0.3))
+            scrim(out, F, max(0, fade), 0.865)
+            caption(out, F, text, bt(c0), bt(c1), t, **arg.get('capstyle', {}))
         frame = np.clip(out + 0.5, 0, 255).astype(np.uint8)
         if enc: enc.stdin.write(frame.tobytes())
         else:
@@ -747,7 +734,7 @@ def main():
         if fi % 60 == 0: print(f'{t:5.1f}s', flush=True)
     if enc:
         enc.stdin.close(); enc.wait()
-        song = a.song or os.path.join(a.work, 'music', 'mp3', '334.mp3')
+        song = a.song or os.path.join(a.work, 'music', 'mp3', CUT['track'] + '.mp3')
         a0 = SONG_START + a.t0
         dur = (a.t1 - a.t0)
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', a.out + '.video.mp4', '-ss', f'{a0:.3f}', '-t', f'{dur:.3f}', '-i', song,

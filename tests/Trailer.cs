@@ -273,7 +273,8 @@ static partial class Trailer
             Press();
         }
 
-        void Press()
+        /// <summary>The button down now, and up a moment later.</summary>
+        public void Press()
         {
             float wx = X - WinX, wy = Y;
             H.ButtonDown = true; click = "down";

@@ -1,6 +1,6 @@
 """
 The trailer's capture-mode footage: the README's made-up "Launch plan" window (tools/readme-media/capture.py draws it;
-here every coordinate and font size is scaled 3x, so it is sharp on a 4K screen) over a frame of the wallpaper as the
+here every coordinate and font size is scaled 2.5x, so it is sharp on a 4K screen) over a frame of the wallpaper as the
 trailer shows it, and the real capture overlay driven over that desktop at 60 frames a second (tests/CaptureReel.cs,
 its trailer sequence). Writes <work>/capture/: window.png (the window alone, for the frames before and after the
 overlay, over the moving wallpaper), desk.bgra (what the overlay freezes), layout.json, and the reel's frames.
@@ -18,14 +18,15 @@ sys.path.insert(0, HERE)
 import capture as readme   # noqa: E402
 import edit                # noqa: E402
 
-S = 3            # the README desktop is 1280 x 800: three times that covers 3840 wide
-SHIFT = 470      # pixels up, so the window ends above the trailer's caption
+S = 2.5          # the README desktop is 1280 x 800: its window at this size sits between the overlay's toolbar and the caption
 W, H = 3840, 2160
+DX = (W - int(1280 * S)) // 2   # centered
+SHIFT = 235      # pixels up: the window's top just under the toolbar
 
 
 class Scaled:
     """ImageDraw with every coordinate multiplied by S (and textlength divided back), so drawing code written for
-    1280 x 800 draws the same picture three times as large and as sharp."""
+    1280 x 800 draws the same picture that much larger and as sharp."""
     def __init__(self, img):
         self.d = ImageDraw.Draw(img, 'RGBA')
 
@@ -57,20 +58,21 @@ def main():
     os.makedirs(out, exist_ok=True)
     orig_font = readme.font
     readme.font = lambda name, size: orig_font(name, size * S)
-    readme.gradient = lambda c0, c1: Image.new('RGBA', (1280 * S, 800 * S), (0, 0, 0, 0))
     readme.ImageDraw = types.SimpleNamespace(Draw=lambda img, mode=None: Scaled(img))
-    big, layout = readme.desktop('dark')
+    size = (int(1280 * S), int(800 * S))
+    # drawn twice: see-through, for the window's shadow on the wallpaper, and on the window's own color, for the window.
+    # Its lines and quieter text are translucent, and on a see-through picture those leave holes the wallpaper shows in
+    readme.gradient = lambda c0, c1: Image.new('RGBA', size, (0, 0, 0, 0))
+    shadow, layout = readme.desktop('dark')
+    readme.gradient = lambda c0, c1: Image.new('RGB', size, readme.oklch(0.23, 0.01, 270))
+    solid, _ = readme.desktop('dark')
+    x0, y0, x1, y1 = (v * S for v in layout['Window'])
+    inside = Image.new('L', (size[0] * 2, size[1] * 2), 0)
+    ImageDraw.Draw(inside).rounded_rectangle([2 * x0, 2 * y0, 2 * x1 + 1, 2 * y1 + 1], 2 * 12 * S, fill=255)
+    solid.putalpha(inside.resize(size, Image.LANCZOS))
+    shadow.alpha_composite(solid)
     window = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    window.alpha_composite(big.crop((0, SHIFT, W, SHIFT + H)))
-    # the translucent lines and text drawn on a see-through picture leave holes in it (Pillow blends the alpha too),
-    # and the wallpaper showed through them: inside its corners the window is solid
-    x0, y0, x1, y1 = (v * S - (SHIFT if i % 2 else 0) for i, v in enumerate(layout['Window']))
-    big_mask = Image.new('L', (W * 2, H * 2), 0)
-    ImageDraw.Draw(big_mask).rounded_rectangle([2 * x0, 2 * y0, 2 * x1 + 1, 2 * y1 + 1], 2 * 12 * S, fill=255)
-    solid = np.asarray(big_mask.resize((W, H), Image.LANCZOS))
-    px = np.array(window)
-    px[..., 3] = np.maximum(px[..., 3], solid)
-    window = Image.fromarray(px, 'RGBA')
+    window.alpha_composite(shadow.crop((0, SHIFT, size[0], size[1])), (DX, 0))
     window.save(os.path.join(out, 'window.png'))
 
     # what the overlay freezes: the wallpaper at the moment it opens, the window over it
@@ -83,8 +85,8 @@ def main():
     bgra.tofile(os.path.join(out, 'desk.bgra'))
     cv2.imwrite(os.path.join(out, 'desk.png'), bgra[..., :3])
 
-    def sc(r, y=True):
-        return [v * S - (SHIFT if (i % 2 == 1 and y) else 0) for i, v in enumerate(r)]
+    def sc(r):
+        return [int(v * S - SHIFT if i % 2 else v * S + DX) for i, v in enumerate(r)]
     L = {'W': W, 'H': H, 'Dpi': 192, 'Backdrop': os.path.abspath(os.path.join(out, 'desk.bgra')), 'Trailer': True}
     for k in ('Window', 'Area', 'Chart', 'Para', 'Email', 'Note', 'Swatch', 'Start'):
         L[k] = sc(layout[k])

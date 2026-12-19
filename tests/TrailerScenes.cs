@@ -184,6 +184,7 @@ static partial class Trailer
         using var t = new Take(dir, FullLook(), new Hub(), 3, "music");
         Full(t, media, dir);
         LyricsReady(t, 1);
+        t.Isl.Cfg.HoverToExpand = false;   // at rest until the click: the drop is what opens it
         t.Hold(2.0);
         t.Roll();
         double b = t.Cut.From;
@@ -191,7 +192,7 @@ static partial class Trailer
         var s = t.Isl.Shape;
         t.Move(s.CX + WinX + 24, s.CY + 3, 0.8);
         t.Until(b + 6);
-        t.Click();
+        t.Press();
         t.Until(b + 12.2);
         t.ClickOn("next", b + 14, 1);
         LyricsReady(t, 1);
@@ -251,10 +252,10 @@ static partial class Trailer
         a.Reply = new ReplySpec { Placeholder = "Type a reply", Send = _ => { } };
         t.Isl.Alert(a);
         t.Until(b + 1.2);
-        t.ClickOn("alert:reply:box", b + 2.5, 1.6);
+        t.ClickOn("alert:reply:box", b + 3, 1.6);
         t.Hold(0.1);
         t.Type("On my way!");
-        t.ClickOn("alert:reply:send", b + 5.5, 1.3);
+        t.ClickOn("alert:reply:send", b + 6, 1.5);
         Wrap(t);
     }
 
@@ -279,7 +280,9 @@ static partial class Trailer
         t.Move(ScreenW / 2 + 60, 20, 1.6);
         for (int i = 0; i < 90 && !t.Has("act:call:mute"); i++) t.Step();
         t.Hold(0.1);
-        t.ClickOn("act:call:mute", b + 5, 1.6);
+        t.ClickOn("act:call:mute", b + 6, 1.4);
+        t.Until(b + 6.4);
+        t.Move(t.X + 90, t.Y, 1.4);   // off the button, so its tooltip stays out of the picture
         Wrap(t);
     }
 
@@ -402,8 +405,8 @@ static partial class Trailer
         double b = t.Cut.From;
         t.ClickOn("ha:light.kitchen", b + 0.8, 1.8);
         t.ClickOn("ha:climate.thermostat:plus", b + 2.5, 1.8);
-        t.Until(b + 3.2);
-        t.Click();
+        t.Until(b + 3.5);
+        t.Press();
         Wrap(t);
     }
 
@@ -435,7 +438,8 @@ static partial class Trailer
     {
         using var t = new Take(dir, FullLook(), new Hub(), 5, "palette");
         Full(t, media, dir);
-        t.X = ScreenW / 2 + 380; t.Y = 560;
+        t.Isl.Cfg.SearchResults = 2;   // an answer and a web search: the window keeps one height as they change
+        t.X = ScreenW + 100; t.Y = ScreenH / 2;   // hands on the keys
         t.Isl.Showcase("search");
         t.Hold(1.5);
         t.Roll();
@@ -447,7 +451,8 @@ static partial class Trailer
         {
             t.Until(at);
             t.Isl.KeyDown(0x41, true, false);   // Ctrl+A, and typed over
-            t.Type(q, 0.35);
+            foreach (char ch in q[..Math.Min(4, q.Length)]) t.Isl.CharIn(ch);   // a flash through them, not four more lines typed out
+            t.Type(q[Math.Min(4, q.Length)..], 0.35);
             at += 1.25;
         }
         Wrap(t);
