@@ -18,6 +18,7 @@ public static partial class Scenarios
         public bool Paused;          // the developer paused feedback
         public int StatusAsks;
         public SemaphoreSlim Hold;   // set: the status answer waits until it's released
+        public SemaphoreSlim HoldSend;   // the same for a report being sent
         public JsonArray Mine = new();   // this computer's reports as /feedback/mine lists them
         public HttpStatusCode MineCode = HttpStatusCode.OK;
         public readonly List<JsonNode> MineAsks = new();
@@ -38,6 +39,7 @@ public static partial class Scenarios
                 if (MineCode != HttpStatusCode.OK) return new HttpResponseMessage(MineCode);
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new JsonObject { ["user"] = "1953124684870734", ["reports"] = Mine.DeepClone() }.ToJsonString()) };
             }
+            if (HoldSend != null) await HoldSend.WaitAsync(ct);
             if (Paused) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{\"message\":\"Feedback is paused for now. Please try again later.\",\"paused\":true}") };
             var b = JsonNode.Parse(await r.Content!.ReadAsStringAsync(ct))!;
             Bodies.Add(b);

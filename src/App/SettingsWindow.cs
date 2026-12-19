@@ -2148,10 +2148,10 @@ public sealed unsafe partial class SettingsWindow
         canvas.Text("Feedback is paused", new Box(card.X + 20, card.Y + 66, card.W - 40, 22), 15, Col.White, FontWeight.SemiBold, HAlign.Center);
         canvas.Text("Isola's developer has paused feedback for a while, so nothing can be sent right now. Please try again later.", new Box(card.X + 28, card.Y + 92, card.W - 56, 40), 12.5f, Col.White.A(0.65f), FontWeight.Normal, HAlign.Center, VAlign.Top, true);
         var again = Box.Centered(card.CX, card.Bottom - 30, 140, 34);
-        bool checking = fbAsking || Spinning(fbSpinAt);
+        bool checking = fbAsking || Spinning(fbAskAt);
         if (open && !checking) ux.Add("fb:recheck", again, () =>
         {
-            fbSpinAt = Ui.Clock.Now; fbAsking = true; dirty = true;
+            fbAskAt = Ui.Clock.Now; fbAsking = true; dirty = true;
             svc.Feedback.CheckPausedAsync(Feedback.Endpoint, true).ContinueWith(_ => Ui.Post(() => { fbAsking = false; dirty = true; }));
         }, 17);
         canvas.Fill(again, Col.White.A(0.1f + 0.08f * ux.HoverT("fb:recheck")), 17);
@@ -2172,7 +2172,7 @@ public sealed unsafe partial class SettingsWindow
     FeedbackKind fbKind = FeedbackKind.Feature;
     bool fbLogs, fbBusy;
     string fbError;
-    double fbSentAt = -10, fbCopiedAt = -10, fbSpinAt = -10, fbHistAt = -1000;
+    double fbSentAt = -10, fbShownAt = -10, fbCopiedAt = -10, fbSpinAt = -10, fbAskAt = -10, fbHistAt = -1000;
     long fbSentReport;
     float fbBurstX, fbBurstY;
     bool fbHistAll;
@@ -2265,14 +2265,12 @@ public sealed unsafe partial class SettingsWindow
         fbBurstX = btn.CX; fbBurstY = btn.Y + 4;
         FeedbackHistory(L, fb);
         // last, so it flies over the cards above the button
-        Confetti(fbBurstX, fbBurstY, Ui.Clock.Now - SentShownAt, (int)(fbSentAt * 1000));
+        Confetti(fbBurstX, fbBurstY, Ui.Clock.Now - fbShownAt, (int)(fbSentAt * 1000));
     }
-
-    /// <summary>When the button turned to Sent: the spinner keeps a short minimum, and the celebration waits for the check.</summary>
-    double SentShownAt => Math.Max(fbSentAt, fbSpinAt + MinSpin);
 
     /// <summary>The thank-you after sending: the report's number, and that its status will come back here.</summary>
     internal bool ThanksFitForTest;
+    internal int ConfettiForTest;   // frames drawn with confetti in them
 
     internal static string ThanksLine(long report, Func<string, bool> fits)
     {
@@ -2284,7 +2282,7 @@ public sealed unsafe partial class SettingsWindow
 
     void FeedbackThanks(Box b)
     {
-        float t = (float)Math.Clamp((Ui.Clock.Now - SentShownAt) / 0.45, 0, 1);
+        float t = (float)Math.Clamp((Ui.Clock.Now - fbShownAt) / 0.45, 0, 1);
         if (t < 1) dirty = true;
         // each line follows the one before (and the second rises a little as it comes)
         float l1 = (float)Ease.OutCubic(Math.Clamp(t / 0.7f, 0, 1)), l2 = (float)Ease.OutCubic(Math.Clamp((t - 0.18f) / 0.7f, 0, 1));
@@ -2308,6 +2306,7 @@ public sealed unsafe partial class SettingsWindow
     void Confetti(float cx, float cy, double t, int seed)
     {
         if (t < 0 || t > ConfettiLife || OffScreen) return;
+        ConfettiForTest++;
         dirty = true;
         var rnd = new Random(seed);
         float tt = (float)t, fade = tt < 0.4f ? 1 : 1 - (tt - 0.4f) / (float)(ConfettiLife - 0.4);
@@ -2478,7 +2477,11 @@ public sealed unsafe partial class SettingsWindow
             var res = t.IsFaulted ? new Feedback.Result("Couldn't send it. Try again later.", 0) : t.Result;
             if (res.Ok)
             {
-                fbSentAt = Ui.Clock.Now; fbSentReport = res.Report; fields["fbsub"].Set(""); fields["fbtext"].Set(""); fbLogs = false;
+                fbSentAt = Ui.Clock.Now;
+                // when the button turns to Sent: its spinner keeps a short minimum, and the celebration waits for the check.
+                // Set only here, for a report that went: worked out from the spinner, a failed send threw confetti too
+                fbShownAt = Math.Max(fbSentAt, fbSpinAt + MinSpin);
+                fbSentReport = res.Report; fields["fbsub"].Set(""); fields["fbtext"].Set(""); fbLogs = false;
                 fbHistAt = -1000;   // the list reads it back, so the new one is there with its status
             }
             else fbError = res.Error;

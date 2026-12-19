@@ -223,6 +223,18 @@ public static partial class Scenarios
             rig.W.SetFieldForTest("fbsub", "Calendar events in the dashboard");
             rig.W.SetFieldForTest("fbtext", "A small next-meeting line under the clock would be great.");
             rig.Frames(2);
+            // a slow send that fails: nothing to celebrate, neither while it's out nor once it's back
+            relay.HoldSend = new SemaphoreSlim(0); relay.Code = System.Net.HttpStatusCode.InternalServerError;
+            rig.W.UxForTest.Find("fb:send").Click();
+            rig.Frames(90);
+            Eq(0, rig.W.ConfettiForTest, "no confetti while it's still sending");
+            relay.HoldSend.Release();
+            for (int i = 0; i < 200 && !rig.Has("fb:send"); i++) { Thread.Sleep(5); rig.Frame(); }
+            rig.Frames(90);
+            True(rig.Has("fb:send"), "it failed: the button is back to try again");
+            Eq(0, rig.W.ConfettiForTest, "and no confetti for it");
+            relay.HoldSend = null; relay.Code = System.Net.HttpStatusCode.Created;
+
             rig.W.UxForTest.Find("fb:send").Click();
             for (int i = 0; i < 200 && fb.Reports.Count == 0; i++) { Thread.Sleep(5); rig.Frame(1 / 240.0); }
             relay.Mine.Insert(0, HubReport(fb.Reports[^1], clock(), clock(), subject: "Calendar events in the dashboard"));
@@ -236,6 +248,8 @@ public static partial class Scenarios
             for (int i = 0; i < 200 && (fb.Fetching || fb.History == null); i++) { Thread.Sleep(5); rig.Frame(1 / 240.0); }
             True(fb.History is { Count: 3 }, "the list read back with the new one");
             rig.Frames(40);   // past the burst
+            int thrown = rig.W.ConfettiForTest;
+            True(thrown > 0, "confetti once it was sent");
             rig.ScrollShot(420, "feedback-history");
             False(rig.Has("fb:all"), "three fit without a Show all");
             for (int i = 0; i < 4; i++) relay.Mine.Add(HubReport(5110 + i, now.AddDays(-20 - i), now.AddDays(-20 - i), subject: "Older idea " + (i + 1)));
@@ -264,6 +278,12 @@ public static partial class Scenarios
             relay.Hold.Release(); Asked(); relay.Hold = null;
             rig.Frames(40);
             True(rig.Has("fb:all") && rig.Has("f:fbsub") && !rig.Has("fb:paused"), "resumed: the form and the list are back");
+            // and the same when the answer is back at once, the form there before a burst timed from the press would end
+            relay.Paused = true; rig.W.OpenForTest(); Asked(); rig.Frames(40);
+            relay.Paused = false;
+            rig.W.UxForTest.Find("fb:recheck").Click(); Asked(); rig.Frames(90);
+            True(rig.Has("f:fbsub"), "resumed again");
+            Eq(thrown, rig.W.ConfettiForTest, "resuming isn't sending: no confetti");
 
             rig.W.UxForTest.Find("fb:all").Click();
             rig.Frames(2);
