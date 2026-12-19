@@ -35,7 +35,7 @@ public static partial class Scenarios
     [Scenario("the strip shows only what's chosen, in its own order; nothing chosen still shows the time")]
     public static void StripItemsChosen()
     {
-        var (isl, host, clock) = NewIsland(new Config());
+        var (isl, host, clock) = NewIsland(new Config { StripItems = PerfStrip.Items.ToList() });
         var src = new FakePerf { Next = new PerfSample { Cpu = 0.3, Gpu = 0.4, Ram = 0.5, CpuTemp = 60, GpuTemp = 55, Down = 1000, Up = 500 } };
         isl.Svc.Perf = new PerfService(src); isl.Svc.Perf.Apply(src.Read());
         float all = PerfStrip.Width(isl);

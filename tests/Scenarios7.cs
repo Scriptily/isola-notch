@@ -312,12 +312,13 @@ public static partial class Scenarios
     public static void BannersOnlyWhileIslandCanShow()
     {
         var c = new Config { Notifications = true, HideWindowsBanners = true };
-        Eq(true, Isola.App.App.BannersWanted(c, true), "on and able: off in Windows");
-        Eq(false, Isola.App.App.BannersWanted(c, false), "island can't show: Windows shows them");
-        Eq(false, Isola.App.App.BannersWanted(new Config { Notifications = false, HideWindowsBanners = true }, true), "island notifications off");
-        try { Packaging.Override = true; Eq(true, Isola.App.App.BannersWanted(c, true), "the Store version too (through its copy outside the package)"); }
+        Eq(true, Isola.App.App.BannersWanted(c, true, true), "on and able: off in Windows");
+        Eq(false, Isola.App.App.BannersWanted(c, true, false), "Windows doesn't let Isola read them: its own popups stay");
+        Eq(false, Isola.App.App.BannersWanted(c, false, true), "island can't show: Windows shows them");
+        Eq(false, Isola.App.App.BannersWanted(new Config { Notifications = false, HideWindowsBanners = true }, true, true), "island notifications off");
+        try { Packaging.Override = true; Eq(true, Isola.App.App.BannersWanted(c, true, true), "the Store version too (through its copy outside the package)"); }
         finally { Packaging.Override = null; }
-        Eq(false, Isola.App.App.BannersWanted(new Config { Notifications = true, HideWindowsBanners = false }, true), "setting off");
+        Eq(false, Isola.App.App.BannersWanted(new Config { Notifications = true, HideWindowsBanners = false }, true, true), "setting off");
         var (isl, host, clock) = NewIsland(new Config { Notifications = true });
         Eq(true, isl.CanShowAlerts, "island up: can show");
         isl.SetLaptopPresent(false);
@@ -1043,9 +1044,11 @@ public static partial class Scenarios
             Sounds.Preview(Sounds.Call, 0.6f, "classic");
             clock.Advance(1.3);
             Eq("call:classic", Sounds.Playing, "still playing 1.3 s in (the first pick's stop used to end it here)");
-            clock.Advance(2.0);
-            Eq(null, Sounds.Playing, "and stops after its own 3.2 s");
+            clock.Advance(12);
+            Eq(null, Sounds.Playing, "and is let go of once it has rung out");
+            Sounds.Play(Sounds.Call, 0.6f, "classic");
             True(calls[^1].silentSamples < 2205, $"a looping sound has no lead-in, its rhythm stays even ({calls[^1].silentSamples} silent samples)");
+            Sounds.Stop();
 
             // a chime on a dozing output starts with silence it can wake up on; longer on Bluetooth
             calls.Clear();

@@ -33,6 +33,11 @@ public sealed class NotificationItem
 /// Unpackaged apps may read the notification list but cannot subscribe to its
 /// change event (it throws without package identity), so while the setting is
 /// on the list is polled every 1.5 s and diffed. Off, it costs nothing.
+///
+/// Waiting for the next poll put every notification up to 1.5 s late, sound
+/// and all. Windows writes each one to its notification store as it arrives,
+/// so a change there polls at once (<see cref="StoreChanged"/>); the timer
+/// stays as the fallback.
 /// </summary>
 public sealed partial class NotificationFeed
 {
@@ -47,6 +52,9 @@ public sealed partial class NotificationFeed
     public event Action<NotificationItem> Arrived;     // UI thread
     public event Action<NotificationItem> Removed;     // UI thread
     public string Status { get; private set; } = "Off";
+    /// <summary>Windows lets Isola read notifications, and it is reading them.</summary>
+    public bool Reading => running && allowed;
+    bool allowed;
     long timer;
     bool primed, busy, running;
 
@@ -63,23 +71,100 @@ public sealed partial class NotificationFeed
             if (access != UserNotificationListenerAccessStatus.Allowed)
             {
                 Status = "Windows denied notification access (Settings -> Privacy -> Notifications)";
-                Log.W("notify", Status); running = false; return;
+                Log.W("notify", Status);
+                Ui.Post(Denied); return;
             }
-            Status = "On";
+            Status = "On"; allowed = true;
             Log.I("notify", "notification access allowed; polling");
-            Ui.Post(() => Schedule(0.1));
+            Ui.Post(() => { Watch(); Schedule(0.1); });
         }
         catch (Exception ex) { Status = "Unavailable: " + ex.Message; Log.E("notify", "notification listener unavailable", ex); running = false; }
     }
 
-    public void Stop() { running = false; Ui.Cancel(ref timer); Status = "Off"; primed = false; seen.Clear(); }
+    /// <summary>
+    /// Not allowed (yet): Windows' answer is looked at now and then, without asking again, so allowing it later in
+    /// Windows' settings is all it takes. Taken back while running, the feed stops counting as reading, which gives
+    /// Windows its own popups back.
+    /// </summary>
+    void Denied()
+    {
+        allowed = false; Ui.Cancel(ref timer);
+        if (running) timer = Ui.After(20, () =>
+        {
+            timer = 0;
+            if (!running) return;
+            if (Access() == UserNotificationListenerAccessStatus.Allowed) { running = false; _ = StartAsync(); }
+            else Denied();
+        });
+    }
+    static UserNotificationListenerAccessStatus Access()
+    {
+        try { return UserNotificationListener.Current.GetAccessStatus(); } catch { return UserNotificationListenerAccessStatus.Unspecified; }
+    }
+    double accessAt;
+
+    public void Stop() { running = false; allowed = false; Ui.Cancel(ref timer); Unwatch(); Status = "Off"; primed = false; seen.Clear(); }
+
+    /// <summary>A notification may be arriving (the store changed), before it's been read: UI thread.</summary>
+    public event Action Stirring;
+    FileSystemWatcher watch;
+    double ownUntil;   // the store's changes until then are this feed's own reading of it
+    bool again;        // a poll the store asked for that found nothing yet: one more look
+
+    /// <summary>The folder Windows keeps the notification store in (tests point it at their own).</summary>
+    internal static string StoreFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Notifications");
+
+    internal void Watch()
+    {
+        if (watch != null) return;
+        try
+        {
+            watch = new FileSystemWatcher(StoreFolder, "wpndatabase.db*") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size };
+            watch.Changed += (_, _) => { if (Interlocked.Exchange(ref posted, 1) == 0) Ui.Post(() => { posted = 0; StoreChanged(); }); };
+            watch.EnableRaisingEvents = true;
+        }
+        catch (Exception ex) { Log.D("notify", "the store can't be watched, so only the timer looks: " + ex.Message); Unwatch(); }
+    }
+    int posted;
+    void Unwatch() { try { watch?.Dispose(); } catch { } watch = null; }
+
+    /// <summary>The store changed. Reading it changes it too (Windows notes the reads), so nothing counts during a poll and just after.</summary>
+    internal bool StoreChanged()
+    {
+        if (!running || busy || clock.Now < ownUntil) return false;
+        ownUntil = clock.Now + 0.25;
+        again = true;
+        Stirring?.Invoke();
+        Schedule(0.03);   // the write that woke this is one of a few; the list has it by then
+        return true;
+    }
+    /// <summary>For tests: on, without asking Windows.</summary>
+    internal void Pretend() => running = allowed = true;
+    /// <summary>When the next look is due after one that ended now: soon when the store asked and it found nothing new.</summary>
+    internal double NextLook(bool found)
+    {
+        ownUntil = clock.Now + 0.12;
+        bool soon = again && !found;
+        again = false;
+        return soon ? 0.2 : 1.5;
+    }
 
     void Schedule(double s) { Ui.Cancel(ref timer); if (running) timer = Ui.After(s, () => _ = Poll()); }
 
     async Task Poll()
     {
         if (busy || listener == null) { Schedule(1.5); return; }
+        if (clock.Now - accessAt > 20)
+        {
+            accessAt = clock.Now;
+            if (Access() != UserNotificationListenerAccessStatus.Allowed)
+            {
+                Status = "Windows denied notification access (Settings -> Privacy -> Notifications)";
+                Log.W("notify", "notification access was taken back"); Denied(); return;
+            }
+        }
         busy = true;
+        bool found = false;
         try
         {
             var list = await listener.GetNotificationsAsync(NotificationKinds.Toast).AsTask().ConfigureAwait(false);
@@ -87,6 +172,7 @@ public sealed partial class NotificationFeed
             foreach (var n in list)
             {
                 if (seen.ContainsKey(n.Id)) { items.Add(seen[n.Id]); continue; }
+                found = true;
                 var it = new NotificationItem { Id = n.Id, At = n.CreationTime.LocalDateTime };
                 try
                 {
@@ -117,7 +203,7 @@ public sealed partial class NotificationFeed
             Ui.Post(() => Apply(items));
         }
         catch (Exception ex) { Log.D("notify", "poll failed: " + ex.Message); }
-        finally { busy = false; Ui.Post(() => Schedule(1.5)); }
+        finally { busy = false; Ui.Post(() => Schedule(NextLook(found))); }
     }
 
     /// <summary>

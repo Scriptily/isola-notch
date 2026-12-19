@@ -51,7 +51,6 @@ public sealed unsafe partial class App
     public static readonly string ZoneDir = Environment.GetEnvironmentVariable("ISOLA_ZONES") is { Length: > 0 } z ? Directory.CreateDirectory(z).FullName : null;
     FileSystemWatcher cfgWatch;
     double ignoreCfgUntil;
-    public string HotkeyProblem => string.Join("; ", new[] { hotkeyProblem, gameKeyProblem }.Where(p => !string.IsNullOrEmpty(p)));
 
     public App(string[] a) { args = a; current = this; }
 
@@ -185,6 +184,7 @@ public sealed unsafe partial class App
         Task.Run(() => { var all = svc.Audio.AllDuckSessions(); Ui.Post(() => Ducker.RestoreLeftovers(Path.Combine(Paths.Home, "ducked.txt"), all)); });
         Sounds.OutputIsBluetooth = () => AudioService.IsBluetoothOutput(svc.Audio.Bus, svc.Audio.ContainerId, svc.Audio.DeviceName, svc.Bluetooth?.Devices);
         Sounds.OutputAwake = () => svc.Audio.PeakNow() > 0.0005f;
+        Sounds.KeepOutputOpen = OutputWake.Hold;
         svc.Audio.VolumeChanged += (m, v) => { if (cfg.VolumeHud) island.Hud(m ? HudKind.Mute : HudKind.Volume, v); };
         svc.Audio.OutputChanged += name => island.Alert(Alerts.Output(name));
 
@@ -414,6 +414,18 @@ public sealed unsafe partial class App
                 Win32.StartDetached(Environment.ProcessPath, "--replace-github");
                 Log.Flush(); quit = true;
             })));
+        if (!Showcasing && cfg.Introduce.Count > 0)
+        {
+            void Introduce()
+            {
+                if (cfg.Introduce.Count == 0) return;
+                Ui.After(30, Introduce);
+                if (Introductions.Tick(island, cfg, clock.Wall, svc.Notifications.Reading, WeatherService.SetUp(cfg, svc.Ha?.Configured == true),
+                    () => { cfg.HideWindowsBanners = false; cfg.Notifications = false; SaveConfig(); island.ApplyConfig(cfg); if (!FeedWanted(cfg)) svc.Notifications.Stop(); },
+                    () => { OpenSettings("Widgets"); settings?.EditCity(); })) SaveConfig();
+            }
+            Ui.After(25, Introduce);   // after its hello
+        }
         if (Packaging.IsStore)
         {
             // the Store updates this version itself, when it gets round to it: say when an update is waiting there
@@ -451,6 +463,8 @@ public sealed unsafe partial class App
 
         svc.Notifications = new NotificationFeed(clock);
         svc.Notifications.Arrived += OnNotification;
+        // one is on its way: the output wakes while it's being read, so its chime doesn't wait for that after
+        svc.Notifications.Stirring += () => { if (cfg.Sounds && cfg.NotificationSound) Sounds.Expect(2); };
         ToastActions.WarmShortcuts();   // which apps take a notification's click through a handler on their shortcut
         // gone from Windows (dismissed there, or the call ended): gone from the island too, queued or showing
         // one Isola took off Windows' screen itself (an app's first, shown twice) is still the island's to act on;
@@ -503,7 +517,9 @@ public sealed unsafe partial class App
     // The Store version can't change Windows' real notification settings: its
     // registry writes go to a private copy (Microsoft didn't grant the capability
     // that turns that off), so Settings sends people to Windows' own page instead.
-    internal static bool BannersWanted(Config c, bool islandCanShow) => c.Notifications && c.HideWindowsBanners && islandCanShow;
+    // Only once Windows lets Isola read notifications: they're on by default, and someone who says no to Windows'
+    // question would otherwise have had no popups at all.
+    internal static bool BannersWanted(Config c, bool islandCanShow, bool reading) => c.Notifications && c.HideWindowsBanners && islandCanShow && reading;
 
     /// <summary>
     /// Every second: banners off only while the island can show notifications.
@@ -514,9 +530,9 @@ public sealed unsafe partial class App
     {
         try
         {
-            bool want = BannersWanted(cfg, island.CanShowAlerts);
+            bool want = BannersWanted(cfg, island.CanShowAlerts, svc.Notifications.Reading);
             double now = clock.Now;
-            if (!want) { bannerWantSince = -1; if (banners.Active) banners.Restore(island.CanShowAlerts ? "setting off" : "the island can't show alerts right now"); }
+            if (!want) { bannerWantSince = -1; if (banners.Active) banners.Restore(!island.CanShowAlerts ? "the island can't show alerts right now" : svc.Notifications.Reading ? "setting off" : "Windows doesn't let Isola read notifications"); }
             else
             {
                 if (bannerWantSince < 0) bannerWantSince = now;
@@ -866,17 +882,42 @@ public sealed unsafe partial class App
     // hotkeys, raw keyboard (caps lock), layout
     // ======================================================================
 
+    readonly HashSet<string> keysTaken = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Whether another app has these keys, so Windows refused them to Isola.</summary>
+    public bool KeysTaken(string combo) => keysTaken.Contains(combo);
+
+    /// <summary>Registers a shortcut; false when another app has it. One with no keys is left out.</summary>
+    bool Claim(int id, string combo)
+    {
+        if (string.IsNullOrWhiteSpace(combo) || !Hotkey.TryParse(combo, out uint m, out uint k)) return true;
+        if (Win32.RegisterHotKey(host.Input, id, m | Win32.MOD_NOREPEAT, k)) { keysTaken.Remove(combo); return true; }
+        keysTaken.Add(combo);
+        return false;
+    }
+
+    bool hotkeysPaused;
+    /// <summary>While Settings waits for a shortcut's keys, none of Isola's act on them.</summary>
+    public void PauseHotkeys(bool on)
+    {
+        if (hotkeysPaused == on) return;
+        hotkeysPaused = on;
+        if (!on) { ReloadHotkeys(); return; }
+        foreach (int id in new[] { HK_SEARCH, HK_TOGGLE, HK_MUTE, HK_STRIP, HK_CAPTURE, HK_RECORD, HK_TEXT, HK_COLOR }) Win32.UnregisterHotKey(host.Input, id);
+        hotkeysOn = false;
+    }
+
     void UpdateHotkeys()
     {
+        if (hotkeysPaused) return;
         bool fsFg = cfg.ReleaseHotkeysInFullscreen && fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
         bool want = !fsFg;
         if (want == hotkeysOn) return;
         if (want)
         {
             var problems = new List<string>();
-            if (cfg.Search && Hotkey.TryParse(cfg.SearchHotkey, out uint m1, out uint k1) && !Win32.RegisterHotKey(host.Input, HK_SEARCH, m1 | Win32.MOD_NOREPEAT, k1))
+            if (cfg.Search && !Claim(HK_SEARCH, cfg.SearchHotkey))
                 problems.Add($"{cfg.SearchHotkey} is already used by another app");
-            if (Hotkey.TryParse(cfg.ToggleHotkey, out uint m2, out uint k2) && !Win32.RegisterHotKey(host.Input, HK_TOGGLE, m2 | Win32.MOD_NOREPEAT, k2))
+            if (!Claim(HK_TOGGLE, cfg.ToggleHotkey))
                 problems.Add($"{cfg.ToggleHotkey} is already used by another app");
             hotkeyProblem = string.Join("; ", problems);
             if (problems.Count > 0) Log.W("keys", hotkeyProblem);
@@ -905,18 +946,19 @@ public sealed unsafe partial class App
     /// </summary>
     void RegisterGameKeys()
     {
+        if (hotkeysPaused) return;
         Win32.UnregisterHotKey(host.Input, HK_MUTE);
         gameKeyProblem = "";
-        if (!string.IsNullOrWhiteSpace(cfg.MuteHotkey) && Hotkey.TryParse(cfg.MuteHotkey, out uint m, out uint k) && !Win32.RegisterHotKey(host.Input, HK_MUTE, m | Win32.MOD_NOREPEAT, k))
+        if (!Claim(HK_MUTE, cfg.MuteHotkey))
             gameKeyProblem = $"{cfg.MuteHotkey} is already used by another app";
         Win32.UnregisterHotKey(host.Input, HK_STRIP);
-        if (!string.IsNullOrWhiteSpace(cfg.StripHotkey) && Hotkey.TryParse(cfg.StripHotkey, out uint m2, out uint k2) && !Win32.RegisterHotKey(host.Input, HK_STRIP, m2 | Win32.MOD_NOREPEAT, k2))
+        if (!Claim(HK_STRIP, cfg.StripHotkey))
             gameKeyProblem = (gameKeyProblem.Length > 0 ? gameKeyProblem + "; " : "") + $"{cfg.StripHotkey} is already used by another app";
         // the capture keys stay too: a screenshot of a game is one of the main things they're for
         foreach (var (id, key) in new[] { (HK_CAPTURE, cfg.CaptureHotkey), (HK_RECORD, cfg.RecordHotkey), (HK_TEXT, cfg.TextHotkey), (HK_COLOR, cfg.ColorHotkey) })
         {
             Win32.UnregisterHotKey(host.Input, id);
-            if (!string.IsNullOrWhiteSpace(key) && Hotkey.TryParse(key, out uint cm, out uint ck) && !Win32.RegisterHotKey(host.Input, id, cm | Win32.MOD_NOREPEAT, ck))
+            if (!Claim(id, key))
                 gameKeyProblem = (gameKeyProblem.Length > 0 ? gameKeyProblem + "; " : "") + $"{key} is already used by another app";
         }
         if (gameKeyProblem.Length > 0) Log.W("keys", gameKeyProblem);
@@ -1685,6 +1727,7 @@ public sealed unsafe partial class App
         bool mediaWas = cfg.Media, feedWas = FeedWanted(cfg), weatherWas = cfg.Weather, fahrenheitWas = cfg.Fahrenheit, agentsWas = cfg.AgentNotices;
         var calendarWas = (cfg.Calendar, string.Join(" ", cfg.CalendarLinks), cfg.CalendarLead);
         string showWas = cfg.ShowOn;
+        c.Introduce = cfg.Introduce; c.FirstRun = cfg.FirstRun;   // not Settings' to change: its copy may be from before the last one was said
         cfg = c;
         SaveConfig();
         island.ApplyConfig(cfg);
@@ -2183,6 +2226,50 @@ public sealed unsafe partial class App
 
 public static class Hotkey
 {
+    // the keys that have a name; letters, digits and F1 to F24 go by their own
+    static readonly (string name, uint vk, string[] also)[] Named =
+    {
+        ("Space", 0x20, new string[0]), ("Enter", 0x0D, new[] { "return" }), ("Tab", 0x09, new string[0]), ("Esc", 0x1B, new[] { "escape" }), ("Backspace", 0x08, new string[0]),
+        ("Up", 0x26, new string[0]), ("Down", 0x28, new string[0]), ("Left", 0x25, new string[0]), ("Right", 0x27, new string[0]), ("Home", 0x24, new string[0]), ("End", 0x23, new string[0]),
+        ("PageUp", 0x21, new[] { "pgup" }), ("PageDown", 0x22, new[] { "pgdn" }), ("Insert", 0x2D, new[] { "ins" }), ("Delete", 0x2E, new[] { "del" }),
+        ("PrintScreen", 0x2C, new[] { "prtsc", "prtscn", "print", "prtscr" }), ("Pause", 0x13, new[] { "break" }), ("ScrollLock", 0x91, new string[0]),
+        ("`", 0xC0, new[] { "grave" }), ("/", 0xBF, new string[0]), ("\\", 0xDC, new string[0]), (";", 0xBA, new string[0]), (".", 0xBE, new string[0]), (",", 0xBC, new string[0]),
+        ("-", 0xBD, new[] { "minus" }), ("=", 0xBB, new[] { "equals" }), ("[", 0xDB, new string[0]), ("]", 0xDD, new string[0]), ("'", 0xDE, new string[0]),
+        ("Num0", 0x60, new string[0]), ("Num1", 0x61, new string[0]), ("Num2", 0x62, new string[0]), ("Num3", 0x63, new string[0]), ("Num4", 0x64, new string[0]),
+        ("Num5", 0x65, new string[0]), ("Num6", 0x66, new string[0]), ("Num7", 0x67, new string[0]), ("Num8", 0x68, new string[0]), ("Num9", 0x69, new string[0]),
+        ("Num*", 0x6A, new string[0]), ("NumPlus", 0x6B, new string[0]), ("Num-", 0x6D, new string[0]), ("Num.", 0x6E, new string[0]), ("Num/", 0x6F, new string[0]),
+    };
+
+    /// <summary>Keys nothing else needs on their own: a macro key or PrintScreen makes a shortcut without Ctrl, Alt, Shift or Win.</summary>
+    static bool Alone(uint vk) => vk is >= 0x7C and <= 0x87 or 0x2C or 0x13 or 0x91;
+
+    /// <summary>The modifier a key is (Ctrl, Alt, Shift, Win; either side), or 0.</summary>
+    public static uint ModifierOf(int vk) => vk switch
+    {
+        0x11 or 0xA2 or 0xA3 => Win32.MOD_CONTROL, 0x12 or 0xA4 or 0xA5 => Win32.MOD_ALT,
+        0x10 or 0xA0 or 0xA1 => Win32.MOD_SHIFT, 0x5B or 0x5C => Win32.MOD_WIN, _ => 0,
+    };
+
+    /// <summary>A shortcut's keys by name, in the order Windows writes them; <paramref name="vk"/> 0 for the modifiers alone.</summary>
+    public static string[] Names(uint mods, uint vk)
+    {
+        var l = new List<string>();
+        if ((mods & Win32.MOD_CONTROL) != 0) l.Add("Ctrl");
+        if ((mods & Win32.MOD_ALT) != 0) l.Add("Alt");
+        if ((mods & Win32.MOD_SHIFT) != 0) l.Add("Shift");
+        if ((mods & Win32.MOD_WIN) != 0) l.Add("Win");
+        if (vk == 0) return l.ToArray();
+        string key = vk is >= 'A' and <= 'Z' or >= '0' and <= '9' ? ((char)vk).ToString()
+            : vk is >= 0x70 and <= 0x87 ? "F" + (vk - 0x6F)
+            : Named.FirstOrDefault(n => n.vk == vk).name;
+        if (key == null) return null;
+        l.Add(key);
+        return l.ToArray();
+    }
+
+    /// <summary>"Ctrl+Alt+F1" for those keys, or null for a key with no name here.</summary>
+    public static string Format(uint mods, uint vk) => Names(mods, vk) is { } n ? string.Join("+", n) : null;
+
     /// <summary>"Ctrl+Alt+Space" → modifiers + virtual key.</summary>
     public static bool TryParse(string s, out uint mods, out uint vk)
     {
@@ -2198,18 +2285,11 @@ public static class Hotkey
                 case "shift": mods |= Win32.MOD_SHIFT; continue;
                 case "win": case "windows": mods |= Win32.MOD_WIN; continue;
             }
-            vk = p switch
-            {
-                "space" => 0x20, "enter" => 0x0D, "tab" => 0x09, "esc" or "escape" => 0x1B, "backspace" => 0x08,
-                "up" => 0x26, "down" => 0x28, "left" => 0x25, "right" => 0x27, "home" => 0x24, "end" => 0x23,
-                "printscreen" or "prtsc" or "prtscn" or "print" or "prtscr" => 0x2C,
-                "`" or "grave" => 0xC0, "/" => 0xBF, "\\" => 0xDC, ";" => 0xBA, "." => 0xBE, "," => 0xBC,
-                _ when p.Length == 1 && char.IsLetterOrDigit(p[0]) => char.ToUpperInvariant(p[0]),
-                _ when p.Length >= 2 && p[0] == 'f' && int.TryParse(p[1..], out int f) && f is >= 1 and <= 24 => (uint)(0x6F + f),
-                _ => 0,
-            };
+            vk = p.Length == 1 && char.IsAsciiLetterOrDigit(p[0]) ? char.ToUpperInvariant(p[0])
+                : p.Length >= 2 && p[0] == 'f' && int.TryParse(p[1..], out int f) && f is >= 1 and <= 24 ? (uint)(0x6F + f)
+                : Named.FirstOrDefault(n => n.name.Equals(p, StringComparison.OrdinalIgnoreCase) || n.also.Contains(p)) is { name: not null } k ? k.vk : 0;
             if (vk == 0) return false;
         }
-        return vk != 0 && mods != 0;
+        return vk != 0 && (mods != 0 || Alone(vk));
     }
 }

@@ -371,6 +371,7 @@ public sealed class ScreenRecorder
                 {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true,
                 };
+                Log.First("record", $"starting {plan.Source} with {plan.Encoder}");
                 var p = Process.Start(psi);
                 if (p == null) { planAt++; continue; }
                 proc = p;

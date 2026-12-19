@@ -81,17 +81,23 @@ public static unsafe partial class PerfExtras
 
     // ---- Wi-Fi -----------------------------------------------------------------------------
 
-    /// <summary>The Wi-Fi signal in bars (0..5) when the internet goes over Wi-Fi; -1 otherwise. Windows' own bars, no location permission needed.</summary>
+    /// <summary>The Wi-Fi signal in bars (0..4) when the internet goes over Wi-Fi; -1 otherwise. Windows' own bars, no location permission needed.</summary>
     public static int WifiBars()
     {
         try
         {
             var p = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile();
             if (p == null || !p.IsWlanConnectionProfile) return -1;
-            return p.GetSignalBars() is byte b ? b : -1;
+            return p.GetSignalBars() is byte b ? IconBars(b) : -1;
         }
         catch { return -1; }
     }
+
+    /// <summary>
+    /// The bars Windows' own icon shows. Windows reports 0 to 5 but draws four: a signal it reports as 4 (a strong one, at
+    /// 86%) fills its icon, and "4 of 5 bars" beside a full icon read as a weaker connection than there is.
+    /// </summary>
+    internal static int IconBars(int reported) => Math.Clamp(reported, 0, 4);
 
     // ---- the battery -----------------------------------------------------------------------
 

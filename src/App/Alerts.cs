@@ -355,6 +355,30 @@ public static class Alerts
 
     /// <summary>A newer Isola was found; the island then shows it downloading.</summary>
     /// <summary>The Store version's monthly ask for a review: a click opens Isola's page in the Store.</summary>
+    /// <summary>A first start: notifications come to the island from now on, and Windows' popups are a press away.</summary>
+    public static Alert NotificationsHere(Action windowsPopups)
+    {
+        var a = new Alert
+        {
+            Key = "intro", Kind = "info", Title = "Notifications show here now", Subtitle = "Windows' popups rest while Isola runs",
+            Glyph = Glyph.Bell, Accent = Col.Hex(0x0a84ff), Seconds = 12, Sound = Sounds.Notice, ButtonRow = true,
+        };
+        a.Actions.Add(new AlertAction { Label = "Use Windows' popups", Run = windowsPopups });
+        return a;
+    }
+
+    /// <summary>Once, on someone's second day: the weather needs only a city.</summary>
+    public static Alert WeatherOffer(Action setCity)
+    {
+        var a = new Alert
+        {
+            Key = "intro", Kind = "info", Title = "Want the weather here?", Subtitle = "It only needs your city",
+            Glyph = Glyph.Sun, Accent = Col.Hex(0xffcc00), Seconds = 15, Sound = Sounds.Notice, Opens = setCity, ButtonRow = true,
+        };
+        a.Actions.Add(new AlertAction { Label = "Set my city", Run = setCity, Primary = true });
+        return a;
+    }
+
     public static Alert Review(Action open) => new()
     {
         Key = "review", Kind = "info", Title = "Enjoying Isola?", Subtitle = "Leave us a review in the Microsoft Store", Glyph = Glyph.Star,

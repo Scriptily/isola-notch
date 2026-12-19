@@ -293,10 +293,10 @@ public static partial class Scenarios
             PinnedApps = new() { "Notepad|notepad.exe" }, LiveNotificationApps = new() { "git" },
         };
         mine.Normalize();
-        var kept = new HashSet<string> { "HaBaseUrl", "HaToken", "HaEntities", "SpotifyClientId", "Calendar", "CalendarLinks", "AgentNotices", "WeatherEntity", "City", "Latitude", "Longitude", "PinnedApps", "LiveNotificationApps", "Revision", "Unknown", "LoadError" };
+        var kept = new HashSet<string> { "HaBaseUrl", "HaToken", "HaEntities", "SpotifyClientId", "Calendar", "CalendarLinks", "AgentNotices", "WeatherEntity", "City", "Latitude", "Longitude", "PinnedApps", "LiveNotificationApps", "Revision", "Unknown", "LoadError", "FirstRun", "Introduce" };
         static string J(Config c) => System.Text.Json.JsonSerializer.Serialize(c, ConfigJson.Default.Config);
         static System.Text.Json.Nodes.JsonObject N(Config c) => System.Text.Json.Nodes.JsonNode.Parse(J(c))!.AsObject();
-        var fresh = new Config(); fresh.Normalize();
+        var fresh = Config.FirstStart(); fresh.Normalize();
         void IsReset(Config c)
         {
             c.Normalize();

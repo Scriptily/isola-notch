@@ -31,7 +31,7 @@ public static partial class Scenarios
         string file = Path.Combine(Path.GetTempPath(), "isola-duck-" + Guid.NewGuid().ToString("N") + ".txt");
         var d = new Ducker(() => new() { spotify.Session() }, file);
         double wait = d.Duck(1.0);
-        True(wait > 0.1 && wait <= Ducker.DownSeconds + 1e-9, $"the chime waits for the dip ({wait:0.000} s)");
+        True(wait > 0.05 && wait <= Ducker.DownSeconds + 1e-9, $"the chime waits for the dip ({wait:0.000} s)");
         True(File.Exists(file), "what's down is written down first (a crash puts it back)");
         clock.Advance(wait + 0.02);
         True(Near(spotify.V, 0.8f * Ducker.Depth), $"down to 30% of where it was when the chime starts ({spotify.V:0.000})");

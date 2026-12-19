@@ -9,12 +9,17 @@ public enum LogLevel { Debug, Info, Warn, Error }
 /// <summary>
 /// Verbose, rotating log in the data folder (isola.log, 1 MB x 4; see Paths).
 /// Writes go through a queue to a background thread so a slow disk can never
-/// stall a frame; Error lines and crash reports are flushed synchronously so the
-/// last thing that happened before a crash is always on disk.
+/// stall a frame, and each write is pushed through Windows' cache to the disk
+/// itself: a PC switched off by its power button, or a driver taking Windows
+/// down, loses whatever was still in that cache, which is the part that says
+/// what happened. Error lines and crash reports are written on the spot, and
+/// <see cref="First"/> puts a line on disk before something risky starts.
 /// </summary>
 public static class Log
 {
-    static readonly BlockingCollection<string> queue = new(new ConcurrentQueue<string>(), 4096);
+    static readonly ConcurrentQueue<string> queue = new();
+    static readonly AutoResetEvent waiting = new(false);
+    const int MostWaiting = 4096;
     static string path;
     static Thread writer;
     public static LogLevel MinLevel = LogLevel.Debug;
@@ -98,7 +103,23 @@ public static class Log
         if (Echo) Console.WriteLine(line);
         if (path == null) return;
         if (level == LogLevel.Error) { Flush(); AppendNow(line); return; }
-        queue.TryAdd(line);
+        if (queue.Count < MostWaiting) queue.Enqueue(line);
+        waiting.Set();
+    }
+
+    /// <summary>
+    /// For the line that comes before something a driver might not survive: back once it's on disk, or after
+    /// <paramref name="patience"/> ms, as a disk that's asleep mustn't hold up what the line is about.
+    /// </summary>
+    public static void First(string area, string msg, int patience = 50)
+    {
+        string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} DBG [{area,-10}] {Scrub(msg)}";
+        Sink?.Invoke(line);
+        if (Echo) Console.WriteLine(line);
+        if (path == null) return;
+        var there = new ManualResetEventSlim(false);
+        ThreadPool.UnsafeQueueUserWorkItem(_ => { Flush(); AppendNow(line); there.Set(); }, null);
+        there.Wait(patience);
     }
 
     /// <summary>Synchronous write for crash handlers, where the writer thread may never run again.</summary>
@@ -112,30 +133,45 @@ public static class Log
 
     public static void Flush()
     {
-        while (queue.TryTake(out var l)) AppendNow(l);
+        // under the lock from taking the lines to writing them, or a line taken a moment earlier elsewhere lands after these
+        lock (fileLock)
+        {
+            var sb = new StringBuilder();
+            while (queue.TryDequeue(out var l)) sb.Append(l).Append('\n');
+            if (sb.Length > 0) AppendRaw(sb.ToString());
+        }
     }
 
     static void Pump()
     {
-        foreach (var line in queue.GetConsumingEnumerable())
+        while (true)
         {
-            var sb = new StringBuilder(line).Append('\n');
-            while (sb.Length < 64 * 1024 && queue.TryTake(out var more)) sb.Append(more).Append('\n');
-            AppendRaw(sb.ToString());
+            waiting.WaitOne();
+            Thread.Sleep(40);   // lines come in bursts: one trip to the disk for each burst
+            if (path != null) Flush();
         }
     }
 
     static void AppendNow(string line) => AppendRaw(line + "\n");
 
+    /// <summary>What has been written and pushed to the disk itself, for tests.</summary>
+    internal static int ToDisk;
+    /// <summary>Tests only: a disk that takes this long to answer.</summary>
+    internal static int SlowDisk;
+
     static void AppendRaw(string text)
     {
         lock (fileLock)
         {
+            if (SlowDisk > 0) Thread.Sleep(SlowDisk);
             try
             {
                 var fi = new FileInfo(path);
                 if (fi.Exists && fi.Length > MaxBytes) Rotate();
-                File.AppendAllText(path, text, Encoding.UTF8);
+                using var f = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 1);
+                f.Write(Encoding.UTF8.GetBytes(text));
+                f.Flush(flushToDisk: true);
+                ToDisk++;
             }
             catch (Exception ex) { Debug.WriteLine("log write failed: " + ex.Message); }
         }

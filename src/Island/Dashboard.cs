@@ -537,7 +537,7 @@ public sealed partial class DashboardPage : Page
             {
                 float off = -dir * 46 * tt;
                 var old = c.Transform; c.Transform = Matrix3x2.CreateTranslation(off, 0) * old;
-                c.ClipRect(panelOut.Inset(-22, -4));
+                c.ClipRect(PanelClip(tl[prevTab].Id, panelOut, a));
                 var g = Ghost(c);
                 int pt = prevTab;
                 bool shelfNow = convShelf, scriptNow = promptShelf;
@@ -553,7 +553,7 @@ public sealed partial class DashboardPage : Page
             float inA = prevTab >= 0 ? (float)Ease.Smooth(Ease.Range(tt, 0.12, 1)) : 1;
             float off = prevTab >= 0 ? dir * 46 * (1 - tt) : 0;
             var old = c.Transform; c.Transform = Matrix3x2.CreateTranslation(off, 0) * old;
-            c.ClipRect(panel.Inset(-22, -4));
+            c.ClipRect(PanelClip(tl[isl.Tab].Id, panel, a));
             // the new tab's controls only take clicks once it is mostly in view
             var pux = inA >= 0.5f ? ux : Ghost(c);
             if (inA >= 0.999f) DrawPanel(tl[isl.Tab].Id, c, ux, panel, t);
@@ -562,6 +562,16 @@ public sealed partial class DashboardPage : Page
             c.Transform = old;
             panelLive = panel;
         }
+    }
+
+    /// <summary>
+    /// What a tab's panel may draw in: itself and a little around it. Now Playing's reaches up to the island's top: the
+    /// cover's glow fades out behind the tabs, where the panel's own edge cut it off in a straight line.
+    /// </summary>
+    internal static Box PanelClip(string id, Box panel, Box island)
+    {
+        var b = panel.Inset(-22, -4);
+        return id == "media" ? new Box(b.X, island.Y, b.W, b.Bottom - island.Y) : b;
     }
 
     /// <summary>The tab track's padding around the tabs, and the room between it and the buttons beside it.</summary>
@@ -1792,6 +1802,8 @@ public sealed partial class DashboardPage : Page
                 if (n == 0) return 300;
                 return Top + 26 + Math.Clamp((int)Math.Ceiling(n / (double)ShelfCols), 1, 2) * ShelfRowH - 8 + 4;
             }
+            case "controls":
+                return Top + ControlsHeight();
             case "downloads":
             {
                 int n = isl.Svc?.Downloads?.Jobs.Count(j => !j.IsConversion) ?? 0;

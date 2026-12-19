@@ -122,6 +122,7 @@ public partial class QuickSwitches
         {
             var access = await Radio.RequestAccessAsync().AsTask().ConfigureAwait(false);
             if (access != RadioAccessStatus.Allowed) { Log.W("switch", "radio access " + access); Win32Open("ms-settings:network-wifi"); return; }
+            Log.First("switch", "turning Wi-Fi " + (on ? "on" : "off"));
             await wifi.SetStateAsync(on ? RadioState.On : RadioState.Off).AsTask().ConfigureAwait(false);
         }
         catch (Exception ex) { Log.W("switch", "wifi failed: " + ex.Message); }
@@ -250,6 +251,7 @@ public partial class QuickSwitches
         Task.Run(() =>
         {
             int last = -1;
+            Log.First("switch", $"changing the brightness, {Volatile.Read(ref wantBrightness)}% first");
             while (true)
             {
                 int w = Volatile.Read(ref wantBrightness);

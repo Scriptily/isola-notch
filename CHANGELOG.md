@@ -92,9 +92,10 @@ GitHub release notes.
   every fourth break is longer. After a break, the island asks before the next
   session. The stopwatch keeps laps. Both show in the island's pill and keep
   going across a restart. "Focus" and "Stopwatch" are in the launcher too.
-- A Controls tab with switches for Wi-Fi, Bluetooth, night light and Windows'
-  Focus (do not disturb), the power mode, and sliders for the built-in
-  screen's brightness and the volume. On a laptop the power mode is the one
+- A Controls tab with switches for Wi-Fi, night light and Windows' Focus (do
+  not disturb), the power mode, and a slider for the built-in screen's
+  brightness. Bluetooth and the volume join them when you hide the Devices or
+  Sound tab. On a laptop the power mode is the one
   for how it's running now, plugged in or on battery, and the tab says which.
   Windows lets only some apps start Focus; where it refuses Isola, the Focus
   tile opens Windows' Focus page instead and says "In Settings". The Store
@@ -175,6 +176,20 @@ GitHub release notes.
 
 ### Changed
 
+- A new install is ready from the start. Notifications now show on the island
+  by default, with Windows' own popups put away while Isola runs; a notice says
+  so once, with a button to have Windows' popups back. The clock and the
+  temperature follow your Windows region, and on the second day Isola offers
+  the weather, which only needs your city. The performance strip starts with
+  the frame rate, processor, graphics, memory and time, and the island tucks
+  itself away after 5 idle minutes instead of 2. If you already use Isola,
+  your settings stay as they are.
+- Shortcuts in Settings are recorded instead of typed. Click one and press the
+  keys; Esc leaves it with none. It tells you when another of Isola's
+  shortcuts or another app already has those keys, and F13 to F24, Pause and
+  PrintScreen work on their own.
+- The capture shortcuts are now Ctrl+Alt+F1 (screenshot), F2 (record), F3
+  (copy text) and F4 (pick a color) on a new install.
 - The download tools (yt-dlp, FFmpeg and QuickJS, about 130 MB) now come with
   Isola, so downloads, conversion and screen recording work from the start.
   The setup wizard gets them as its last step, and the Store version on its
@@ -238,10 +253,21 @@ GitHub release notes.
   instead and doesn't ask again.
 - The bars that move with your music along the bottom of the island soften
   toward their tops and stop before the rounded corners, which used to cut
-  the outer ones off.
+  the outer ones off. They grow straight out of the island's edge, and are
+  quieter in the Ink theme.
 
 ### Fixed
 
+- Sounds start sooner. Isola looked for new notifications every second and a
+  half, so each one and its sound came up to that much late; it now looks the
+  moment Windows stores one. Bluetooth headphones also need time to wake, and
+  Isola starts waking them as the notification arrives, or as you point at the
+  Sounds page, instead of when the sound is due.
+- The last lines of the log and your settings survive a crash or a power cut.
+  Both are now pushed through to the disk itself. A line is written before
+  anything a driver might not survive (opening the graphics card, the camera
+  or a recording, changing the brightness, Wi-Fi or Bluetooth), and a slow
+  disk holds that up for 50 ms at most.
 - The performance strip fits the screen with every reading turned on. It was
   wider than the window it's drawn in, so both ends were cut off. With only a
   reading or two, the strip now widens when a song or a notification hangs
@@ -252,6 +278,12 @@ GitHub release notes.
 - With the time along the top of the open island, Now Playing's lyrics no
   longer crowd the playback buttons. The card lost the height the time row
   took, so the lyrics moved up under the buttons.
+- Previewing a ringtone or timer sound plays a couple of whole rounds and lets
+  the last one ring out. It stopped after three seconds, often mid-note.
+- The glow behind the song's cover fades out behind the tabs instead of ending
+  in a straight line above the cover.
+- The System tab says "Wi-Fi at full signal" when Windows' icon is full. It
+  said "4 of 5 bars".
 - Moving between tabs of different heights, the tab you're leaving keeps its
   layout until it's gone. Its buttons and lists used to jump up or down
   partway through.

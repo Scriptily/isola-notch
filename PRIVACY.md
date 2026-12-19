@@ -13,7 +13,8 @@ anywhere:
   its cloud clipboard and Isola's own Clipboard tab. What a click on one does
   and its buttons are read from Windows' own notification database on your
   computer (read-only, just that notification), so a click in the island can do
-  what Windows' banner would
+  what Windows' banner would. Isola also watches that database's folder for
+  changes, to know the moment one arrives
 - What's playing in your media apps, and the cover art
 - How loud each playing media app is, so the waveform follows its own sound.
   Isola listens to the app's audio for that and keeps only its loudness:
@@ -128,7 +129,9 @@ It can also, only if you ask it to:
 ## Changes Isola makes to Windows
 
 While Isola shows notifications itself, it turns off Windows' own banner and
-chime for each app, so each notification appears once. It saves the original
+chime for each app, so each notification appears once. This is on by default;
+the first time, a notice on the island says so, with a button to have Windows'
+popups back. Nothing changes until Windows lets Isola read notifications. It saves the original
 settings first and puts them back when it stops showing notifications, when it
 quits, when you sign out, if it crashes, and when you uninstall it. You can turn
 this off in Settings -> Notifications -> Hide Windows' own popups and chime.
@@ -143,10 +146,8 @@ the media for sounds.
 With "Start with Windows" on, it adds a sign-in task for your account (or a
 startup entry, if the task can't be added). The uninstaller removes them, and can remove your data too.
 
-The Microsoft Store version (Isola Notch) changes none of these: it can't
-change Windows' notification settings, so Settings -> Notifications links to
-Windows' own page where you can turn banners off yourself. It starts with
-Windows through its package's startup task, which you can also turn off in
+The Microsoft Store version (Isola Notch) does the same with notifications and
+the media's volume. It starts with Windows through its package's startup task, which you can also turn off in
 Windows' Startup apps, and keeps its data in its own package folder, which
 Windows removes when you uninstall it.
 

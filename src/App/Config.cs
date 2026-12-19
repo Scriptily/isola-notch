@@ -41,7 +41,7 @@ public sealed class Config
     public bool HoverToExpand { get; set; } = true;
     public int HoverDelayMs { get; set; } = 450;   // of the pointer resting on the island (see Island.ArmPeek)
     public int CollapseDelayMs { get; set; } = 450;
-    public double AutoHideMinutes { get; set; } = 2.0;     // 0 = never hide
+    public double AutoHideMinutes { get; set; } = 5.0;     // 0 = never hide
     public bool StayWhilePlaying { get; set; } = true;     // playing media holds off the auto-hide
     public bool ShowIndicatorWhenHidden { get; set; } = true;
     public int RevealZoneWidth { get; set; } = 200;        // DIPs either side of center the cursor can reveal it from
@@ -80,7 +80,7 @@ public sealed class Config
     public bool ScrollVolume { get; set; } = true;
     public bool CapsLockHud { get; set; } = true;
     public bool KeyboardLayoutHud { get; set; } = true;
-    public bool Notifications { get; set; } = false;
+    public bool Notifications { get; set; } = true;
     public bool NotificationPreviews { get; set; } = true;
     /// <summary>While the island shows notifications, Windows' own banners are off (each one appears once).</summary>
     public bool HideWindowsBanners { get; set; } = true;
@@ -154,7 +154,7 @@ public sealed class Config
     /// <summary>Minutes before a meeting to say so (0: only when it starts, for one with a Join link).</summary>
     public int CalendarLead { get; set; } = 5;
     /// <summary>What the strip shows, left to right: fps, cpu, cputemp, gpu, gputemp, ram, down, up, time.</summary>
-    public List<string> StripItems { get; set; } = new() { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram", "down", "up", "time" };
+    public List<string> StripItems { get; set; } = new() { "fps", "cpu", "gpu", "ram", "time" };
     /// <summary>Over a game the island animates its changes (off: it changes in one frame, the fewest drawn over the game).</summary>
     public bool AnimateOverGames { get; set; } = true;
     /// <summary>What else is on (a song, the timer, a notification) shows in its own pill under the strip.</summary>
@@ -168,14 +168,14 @@ public sealed class Config
     /// <summary>Mutes and unmutes the microphone for every app; it works in fullscreen games too.</summary>
     public string MuteHotkey { get; set; } = "Ctrl+Alt+M";
     /// <summary>
-    /// The capture keys, all under the left hand (Alt+Shift with S, R, T, C), since many keyboards have no PrintScreen
-    /// key: capture (it opens on a screenshot, the other modes a key away), record the screen (again to stop), copy
-    /// text and pick a color. "" for none.
+    /// The capture keys, in a row under Ctrl+Alt, which neither Windows nor its own apps use (many keyboards have no
+    /// PrintScreen key): capture (it opens on a screenshot, the other modes a key away), record the screen (again to
+    /// stop), copy text and pick a color. "" for none.
     /// </summary>
-    public string CaptureHotkey { get; set; } = "Alt+Shift+S";
-    public string RecordHotkey { get; set; } = "Alt+Shift+R";
-    public string TextHotkey { get; set; } = "Alt+Shift+T";
-    public string ColorHotkey { get; set; } = "Alt+Shift+C";
+    public string CaptureHotkey { get; set; } = "Ctrl+Alt+F1";
+    public string RecordHotkey { get; set; } = "Ctrl+Alt+F2";
+    public string TextHotkey { get; set; } = "Ctrl+Alt+F3";
+    public string ColorHotkey { get; set; } = "Ctrl+Alt+F4";
     /// <summary>Screenshots are also saved as PNG files in Isola's own folder (Captures), besides going to the clipboard. Recordings are always saved there.</summary>
     public bool SaveScreenshots { get; set; } = true;
     /// <summary>The pointer is drawn into screen recordings.</summary>
@@ -225,6 +225,15 @@ public sealed class Config
     public List<string> TabOrder { get; set; } = new();     // empty: the default order (IslandTabs)
     public List<string> HiddenTabs { get; set; } = new();
 
+    // ---- the first start ------------------------------------------------------
+    /// <summary>When this PC first ran Isola (null for a start from before this was kept).</summary>
+    public DateTime? FirstRun { get; set; }
+    /// <summary>What the island still has to say once to someone new (see <see cref="Introductions"/>).</summary>
+    public List<string> Introduce { get; set; } = new();
+
+    /// <summary>The settings a first start begins with: the defaults, with the clock and temperature as Windows has them.</summary>
+    public static Config FirstStart() => new() { Use24Hour = Region.Uses24Hour(), Fahrenheit = Region.UsesFahrenheit() };
+
     // ---- updates ------------------------------------------------------------
     public bool AutoUpdate { get; set; } = true;
 
@@ -251,6 +260,8 @@ public sealed class Config
         var old = from.Clone();
         return new Config
         {
+            Use24Hour = Region.Uses24Hour(), Fahrenheit = Region.UsesFahrenheit(),
+            FirstRun = old.FirstRun, Introduce = old.Introduce,
             HaBaseUrl = old.HaBaseUrl, HaToken = old.HaToken, HaEntities = old.HaEntities,
             SpotifyClientId = old.SpotifyClientId,
             Calendar = old.Calendar, CalendarLinks = old.CalendarLinks,
@@ -268,7 +279,14 @@ public sealed class Config
         try
         {
             // sealed for this Windows user (see Vault); an older plain file still reads
-            c = Isola.Shared.Vault.ReadText(file) is { } text ? JsonSerializer.Deserialize(text, ConfigJson.Default.Config) ?? new Config() : new Config();
+            c = Isola.Shared.Vault.ReadText(file) is { } text ? JsonSerializer.Deserialize(text, ConfigJson.Default.Config) ?? new Config() : null;
+            if (c == null)
+            {
+                // no settings yet: the first start (the showcase and tests are nobody's first)
+                c = FirstStart();
+                c.FirstRun = DateTime.Now;
+                c.Introduce = new() { Introductions.Notifications, Introductions.Weather };
+            }
         }
         catch (Exception ex)
         {
@@ -323,7 +341,7 @@ public sealed class Config
         var custom = GlowCustom ?? new();
         GlowCustom = Enumerable.Range(0, 3).Select(i => i < custom.Count && Isola.Render.ColorText.TryParse(custom[i], out var c) ? Isola.Render.ColorText.Hex(c) : DefaultGlowCustom[i]).ToList();
         Scale = Math.Clamp(double.IsFinite(Scale) ? Scale : 1, 0.7, 1.6);
-        AutoHideMinutes = Math.Clamp(double.IsFinite(AutoHideMinutes) ? AutoHideMinutes : 2, 0, 120);
+        AutoHideMinutes = Math.Clamp(double.IsFinite(AutoHideMinutes) ? AutoHideMinutes : 5, 0, 120);
         HoverDelayMs = Math.Clamp(HoverDelayMs, 0, 2000);
         if (SoundVolume is double old) { SoundLevel = double.IsFinite(old) && old > 0 ? old / 0.6 : 1; SoundVolume = null; }
         SoundLevel = double.IsFinite(SoundLevel) ? Math.Clamp(SoundLevel, 0.5, 1.5) : 1;
@@ -361,7 +379,7 @@ public sealed class Config
         if (CalendarLead is not (0 or 1 or 5 or 10 or 15)) CalendarLead = 5;
         PrompterWpm = Math.Clamp(PrompterWpm / 10 * 10, Isola.Island.DashboardPage.WpmMin, Isola.Island.DashboardPage.WpmMax);
         HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();
-        TabOrder ??= new(); HiddenTabs ??= new();
+        Introduce ??= new(); TabOrder ??= new(); HiddenTabs ??= new();
         WeatherSource = WeatherSource is "homeassistant" or "openmeteo" ? WeatherSource : "auto";
     }
 

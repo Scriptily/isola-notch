@@ -81,13 +81,33 @@ public static class Sounds
     /// <summary>Whether the default output is playing something right now (its meter; set by the app).</summary>
     public static Func<bool> OutputAwake = () => false;
 
+    /// <summary>Keeps the output open with silence for some seconds, so it's awake when a sound comes (set by the app; nothing in tests).</summary>
+    public static Action<double> KeepOutputOpen = _ => { };
+    static double wokenAt, wokenUntil = double.NegativeInfinity;
+
+    /// <summary>
+    /// A sound is likely in a moment (a notification is arriving, the pointer is over the sound settings): the output
+    /// starts waking now, so the silence in front of the sound shrinks by however long it has already been waking.
+    /// </summary>
+    public static void Expect(double seconds = 3)
+    {
+        double now = Ui.Clock.Now;
+        if (now > wokenUntil) wokenAt = now;
+        if (wokenUntil > now + seconds - 0.5) return;   // open long enough already
+        wokenUntil = now + seconds;
+        try { KeepOutputOpen(seconds); } catch (Exception ex) { wokenUntil = double.NegativeInfinity; Log.D("sound", "the output couldn't be woken early: " + ex.Message); }
+    }
+
     /// <summary>The silence a sound starts with: none for a loop or an awake output, else enough for it to wake.</summary>
     internal static double LeadFor(string kind)
     {
-        if (Loops(kind) || Ui.Clock.Now < awakeUntil) return 0;
+        double now = Ui.Clock.Now;
+        if (Loops(kind) || now < awakeUntil) return 0;
         bool awake = false;
         try { awake = OutputAwake(); } catch { }
-        return awake ? 0 : OutputIsBluetooth() ? LeadInBluetooth : LeadIn;
+        if (awake) return 0;
+        double need = OutputIsBluetooth() ? LeadInBluetooth : LeadIn;
+        return now <= wokenUntil ? Math.Max(0, need - (now - wokenAt)) : need;
     }
 
     /// <summary>How long a sound lasts as played (its lead-in, when the output needs waking, included); a loop: one round.</summary>
@@ -98,7 +118,7 @@ public static class Sounds
     }
 
     /// <summary>Forgets that the output was recently in use (tests).</summary>
-    internal static void Doze() => awakeUntil = double.NegativeInfinity;
+    internal static void Doze() => awakeUntil = wokenUntil = double.NegativeInfinity;
 
     /// <summary>Where a sound goes: PlaySound from memory, or a stand-in in tests (which mustn't make noise).</summary>
     internal static Func<nint, uint, bool> Output = (wav, flags) => Win32.PlaySoundMem(wav, 0, flags);
@@ -108,13 +128,15 @@ public static class Sounds
     public static string Playing { get; private set; }
 
     /// <summary>Plays a sound (its chosen <paramref name="variant"/>) at <paramref name="volume"/> (0..1). Never throws.</summary>
-    public static void Play(string kind, float volume, string variant = null)
+    public static void Play(string kind, float volume, string variant = null) => Play(kind, volume, variant, Loops(kind));
+
+    static void Play(string kind, float volume, string variant, bool loop)
     {
         try
         {
             if (kind == null || volume <= 0.001f) return;
             variant = Valid(kind, variant);
-            var samples = Samples(kind, variant);
+            var samples = Samples(kind, variant, !loop && Loops(kind));
             double lead = LeadFor(kind);
             byte[] wav = Wav(samples, Math.Clamp(volume, 0, 1), (int)Math.Round(lead * Rate));
             lock (gate)
@@ -122,7 +144,7 @@ public static class Sounds
                 Stop();
                 // PlaySound reads the memory while it plays: keep it pinned until the next sound
                 playing = GCHandle.Alloc(wav, GCHandleType.Pinned);
-                uint flags = Win32.SND_MEMORY | Win32.SND_ASYNC | Win32.SND_NODEFAULT | (Loops(kind) ? Win32.SND_LOOP : 0);
+                uint flags = Win32.SND_MEMORY | Win32.SND_ASYNC | Win32.SND_NODEFAULT | (loop ? Win32.SND_LOOP : 0);
                 bool ok = Output(playing.AddrOfPinnedObject(), flags);
                 if (!ok)
                 {
@@ -133,12 +155,12 @@ public static class Sounds
                 }
                 Playing = ok ? kind + ":" + variant : null;
                 // awake through this sound and a little after (a loop: until it stops, see Stop)
-                if (ok) awakeUntil = Loops(kind) ? double.PositiveInfinity : Ui.Clock.Now + lead + samples.Length / 2.0 / Rate + StaysAwake;
+                if (ok) awakeUntil = loop ? double.PositiveInfinity : Ui.Clock.Now + lead + samples.Length / 2.0 / Rate + StaysAwake;
             }
             // Failing safe: a looping sound stops by itself after a while, so a
             // missed stop (anywhere) can never leave a ringtone going forever.
             Ui.Cancel(ref loopLimit);
-            if (Loops(kind) && Playing != null)
+            if (loop && Playing != null)
             {
                 string mine = Playing;
                 loopLimit = Ui.After(MaxLoopSeconds, () => { if (Playing == mine) { Log.W("sound", $"{mine} still looping after {MaxLoopSeconds} s; stopped"); Stop(); } });
@@ -158,7 +180,10 @@ public static class Sounds
     }
 
     /// <summary>Every sound, so each preview in Settings plays the moment it's picked (off the UI thread).</summary>
-    public static void WarmAll() { foreach (var k in All) foreach (var (id, _) in Choices(k)) Warm(k, id); }
+    public static void WarmAll()
+    {
+        foreach (var k in All) foreach (var (id, _) in Choices(k)) { Warm(k, id); if (Loops(k)) Samples(k, id, true); }
+    }
 
     /// <summary>Lets go of the sounds not in use (Settings closed): about 10 MB with all of them built.</summary>
     public static void Keep(IEnumerable<(string kind, string variant)> chosen)
@@ -186,15 +211,18 @@ public static class Sounds
     static long previewStop;
 
     /// <summary>
-    /// Settings: hear a sound as it's picked; a looping one plays a few seconds.
-    /// Each preview cancels the previous one's stop, which otherwise cut short a
-    /// ringtone picked within three seconds of another.
+    /// Settings: hear a sound as it's picked; a repeating one plays a couple of whole rounds and rings out to silence.
+    /// It used to loop until a timer stopped it 3.2 s in, in the middle of a note.
+    /// Each preview cancels the previous one's stop, which otherwise cut short a ringtone picked soon after another.
     /// </summary>
     public static void Preview(string kind, float volume, string variant)
     {
         Ui.Cancel(ref previewStop);
-        Play(kind, volume, variant);
-        if (Loops(kind)) previewStop = Ui.After(3.2, () => { previewStop = 0; Stop(); });
+        Play(kind, volume, variant, false);
+        if (!Loops(kind)) return;
+        double len;
+        try { len = Samples(kind, Valid(kind, variant), true).Length / 2.0 / Rate; } catch { len = 8; }
+        previewStop = Ui.After(len + 1, () => { previewStop = 0; Stop(); });   // long over by then: only lets go of it
     }
 
     // ==== the synthesizer ===================================================================
@@ -422,9 +450,21 @@ public static class Sounds
         return Trim(t);
     }
 
+    /// <summary>Set while a repeating sound is drawn for a preview: a few rounds that ring out instead of a seamless loop.</summary>
+    [ThreadStatic] static bool ringsOut;
+
     /// <summary>A seamless loop: three repeats rendered, the middle kept, so its start carries the tail of the one before.</summary>
     static Track Loop(double period, Action<Track, double> draw, double wet)
     {
+        if (ringsOut)
+        {
+            // a preview: enough whole rounds to hear it repeat, then the last one's own tail
+            int rounds = (int)Math.Ceiling(3.2 / period);
+            var once = New(period * rounds + 3);
+            for (int k = 0; k < rounds; k++) draw(once, k * period);
+            Room(once, wet); Polish(once);
+            return Trim(once);
+        }
         var t = New(period * 3 + 3);
         for (int k = 0; k < 3; k++) draw(t, k * period);
         Room(t, wet); Polish(t);
@@ -480,18 +520,20 @@ public static class Sounds
         Wav(Samples(kind, Valid(kind, variant)), Math.Clamp(volume, 0, 1), (int)Math.Round(leadIn * Rate));
 
     /// <summary>A sound's samples, interleaved stereo, loudness-matched at full level: built the first time, then kept.</summary>
-    static short[] Samples(string kind, string variant)
+    static short[] Samples(string kind, string variant, bool preview = false)
     {
-        string key = kind + ":" + variant;
+        string key = kind + ":" + variant + (preview ? ":preview" : "");
         lock (gate) if (pcm.TryGetValue(key, out var have)) return have;
-        var made = Build(kind, variant);   // outside the lock: building takes tens of milliseconds
+        var made = Build(kind, variant, preview);   // outside the lock: building takes tens of milliseconds
         lock (gate) return pcm.TryAdd(key, made) ? made : pcm[key];
     }
 
-    static short[] Build(string kind, string variant)
+    static short[] Build(string kind, string variant, bool preview)
     {
         Interlocked.Increment(ref Built);
-        var t = Draw(kind, variant);
+        Track t;
+        ringsOut = preview;
+        try { t = Draw(kind, variant); } finally { ringsOut = false; }
         double loud = Loudness(t.L, t.R), peak = 0;
         for (int i = 0; i < t.N; i++) peak = Math.Max(peak, Math.Max(Math.Abs(t.L[i]), Math.Abs(t.R[i])));
         double gain = peak > 0 ? Math.Min(Math.Pow(10, (TargetLoudness - loud) / 20), Ceiling / peak) : 0;

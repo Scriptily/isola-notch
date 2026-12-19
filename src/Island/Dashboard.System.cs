@@ -256,7 +256,7 @@ public sealed partial class DashboardPage
     {
         var bits = new List<string>();
         if (!double.IsNaN(s.Down)) bits.Add($"↓ {Rate(s.Down)}  ↑ {Rate(s.Up)}");
-        if (s.WifiBars >= 0) bits.Add($"Wi-Fi {s.WifiBars} of 5 bars");
+        if (s.WifiBars >= 0) bits.Add(s.WifiBars >= 4 ? "Wi-Fi at full signal" : $"Wi-Fi {s.WifiBars} of 4 bars");
         if (s.Battery is { } bt)
         {
             string b = $"Battery {bt.Percent:0}%";

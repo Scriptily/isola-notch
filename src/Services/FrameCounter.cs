@@ -79,6 +79,7 @@ public static unsafe partial class FrameCounter
             byte* p = stackalloc byte[size];
             Props(p, size);
             ulong h;
+            Log.First("fps", "starting the frame counter");
             uint r = StartTraceW(&h, Session, p);
             if (r == 5) { Denied = true; Log.I("frames", "not allowed to read frame events (Performance Log Users)"); return false; }
             if (r != 0) { Log.W("frames", $"couldn't start counting frames ({r})"); return false; }

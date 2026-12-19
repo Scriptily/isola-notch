@@ -110,13 +110,29 @@ public static partial class Vault
     public static string[] ReadLines(string path) =>
         ReadText(path) is { } t ? t.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray() : Array.Empty<string>();
 
-    /// <summary>Writes the text sealed, through a temporary file, so a crash mid-save never leaves half a file.</summary>
+    /// <summary>
+    /// Writes the text sealed, through a temporary file, so a crash mid-save never leaves half a file. The new file is
+    /// on the disk itself before it takes the old one's place: the swap is remembered by Windows at once and the
+    /// contents later, so a PC switched off in between came back with a file of the right size full of zeros.
+    /// A disk that takes longer than <see cref="Patience"/> ms isn't waited for (settings are saved from the island's
+    /// own thread); the file is then no worse off than any other Windows still has to write.
+    /// </summary>
     public static void WriteText(string path, string text)
     {
         string tmp = path + ".tmp";
-        File.WriteAllBytes(tmp, Seal(text));
+        var b = Seal(text);
+        using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, 1))
+        {
+            f.Write(b); f.Flush();
+            var handle = f.SafeFileHandle;
+            var flush = Task.Run(() => { try { ToDisk(handle); return true; } catch { return false; } });
+            if (!flush.Wait(Patience)) Warn($"{Path.GetFileName(path)}: the disk was slow; saved without waiting for it");
+        }
         File.Move(tmp, path, true);
     }
+    internal const int Patience = 250;
+    /// <summary>Pushes a file through Windows' cache to the disk itself (tests stand in for a slow one).</summary>
+    internal static Action<Microsoft.Win32.SafeHandles.SafeFileHandle> ToDisk = RandomAccess.FlushToDisk;
 
     public static void WriteLines(string path, IEnumerable<string> lines) => WriteText(path, string.Join("\n", lines) + "\n");
 

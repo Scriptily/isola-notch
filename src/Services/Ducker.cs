@@ -25,7 +25,9 @@ public sealed class Ducker
 {
     /// <summary>The media's volume while a sound plays, of what it was: about 10 dB down, still there.</summary>
     public const float Depth = 0.3f;
-    public const double DownSeconds = 0.15, UpSeconds = 0.8, TailSeconds = 0.3, MaxSeconds = 120;
+    /// <summary>Down quickly: the sound waits for it, and 0.15 s was heard as the sound being late.</summary>
+    public const double DownSeconds = 0.08;
+    public const double UpSeconds = 0.8, TailSeconds = 0.3, MaxSeconds = 120;
     const float Moved = 0.02f;
 
     readonly Func<List<DuckSession>> find;

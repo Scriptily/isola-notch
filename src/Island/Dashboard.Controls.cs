@@ -7,11 +7,18 @@ using FontWeight = Vortice.DirectWrite.FontWeight;
 
 namespace Isola.Island;
 
-// The Controls tab: Wi-Fi, Bluetooth, Windows' Focus and Night light as tiles, the power mode, and sliders for the
-// built-in screen's brightness and the volume.
+// The Controls tab: Wi-Fi, Windows' Focus and Night light as tiles, the power mode, and a slider for the built-in
+// screen's brightness. Bluetooth and the volume are here only while the tab that has them for its subject isn't on the
+// island (Devices, Sound): the same switch in two tabs is one to wonder about.
 public sealed partial class DashboardPage
 {
     double lastSwitchRead = -10;
+
+    bool ControlsBluetooth => !Tabs().Any(x => x.Id == "devices");
+    bool ControlsVolume => isl.Svc?.Audio != null && !Tabs().Any(x => x.Id == "sound");
+    /// <summary>What the Controls tab holds now, top to bottom: the tiles, the power mode, then a row for each slider.</summary>
+    float ControlsHeight() => isl.Svc?.Switches is not { } sw ? 190 : 72 + 14 + 20 + 32
+        + (sw.Brightness != null ? 14 + 34 : 0) + (ControlsVolume ? (sw.Brightness != null ? 4 : 14) + 34 : 0) + 8;
 
     void Controls(Canvas c, Ux ux, Box p, float t)
     {
@@ -22,16 +29,19 @@ public sealed partial class DashboardPage
         var bt = isl.Svc.Bluetooth;
         var accent = Paint.Accent(isl);
 
-        float gap = 10, tw = (p.W - gap * 3) / 4, th = 72;
+        bool withBt = ControlsBluetooth;
+        int tiles = withBt ? 4 : 3, at = 0;
+        float gap = 10, tw = (p.W - gap * (tiles - 1)) / tiles, th = 72;
         float y = p.Y;
-        Tile(c, ux, "ctl:wifi", new Box(p.X, y, tw, th), Glyph.Wifi, "Wi-Fi",
+        Box Next() => new(p.X + at++ * (tw + gap), y, tw, th);
+        Tile(c, ux, "ctl:wifi", Next(), Glyph.Wifi, "Wi-Fi",
             sw.WifiOn == null ? "No Wi-Fi" : sw.WifiSwitching ? "Switching…" : sw.WifiOn == true ? "On" : "Off",
             sw.WifiOn == true, sw.WifiOn != null && !sw.WifiSwitching, () => _ = sw.SetWifi(sw.WifiOn != true), t);
         bool btOn = bt?.RadioOn == true;
-        Tile(c, ux, "ctl:bt", new Box(p.X + (tw + gap), y, tw, th), Glyph.Bluetooth, "Bluetooth",
+        if (withBt) Tile(c, ux, "ctl:bt", Next(), Glyph.Bluetooth, "Bluetooth",
             bt?.Available != true ? "No Bluetooth" : bt.Switching ? "Switching…" : btOn ? "On" : "Off",
             btOn, bt?.Available == true && !bt.Switching, () => _ = bt.SetRadio(!btOn), t);
-        Tile(c, ux, "ctl:focus", new Box(p.X + 2 * (tw + gap), y, tw, th), '\uE7ED', "Focus",
+        Tile(c, ux, "ctl:focus", Next(), '\uE7ED', "Focus",
             !sw.FocusSupported ? "Needs Windows 11" : sw.FocusOn ? "On" : sw.FocusOpens ? "In Settings" : "Off",
             sw.FocusOn, sw.FocusSupported, () => sw.SetFocus(!sw.FocusOn), t,
             tip: sw.FocusOpens ? "Opens Windows' Focus page: Windows doesn't let Isola start it. The island keeps notices in Recent while it's on"
@@ -39,10 +49,10 @@ public sealed partial class DashboardPage
         // night light switched here; where Windows' record of it can't be set (the Store version), its settings page,
         // said with an arrow
         if (sw.NightLightOn is bool night)
-            Tile(c, ux, "ctl:night", new Box(p.X + 3 * (tw + gap), y, tw, th), Glyph.Moon, "Night light", night ? "On" : "Off",
+            Tile(c, ux, "ctl:night", Next(), Glyph.Moon, "Night light", night ? "On" : "Off",
                 night, true, () => sw.SetNightLight(!night), t, tip: "Warmer colors, easier on the eyes at night");
         else
-            Tile(c, ux, "ctl:night", new Box(p.X + 3 * (tw + gap), y, tw, th), Glyph.Moon, "Night light", "Settings",
+            Tile(c, ux, "ctl:night", Next(), Glyph.Moon, "Night light", "Settings",
                 false, true, () => sw.SetNightLight(true), t, link: true);
         y += th + 14;
 
@@ -89,7 +99,7 @@ public sealed partial class DashboardPage
             y += 38;
         }
         var au = isl.Svc.Audio;
-        if (au != null)
+        if (ControlsVolume)
             SliderRow(c, ux, "ctl:vol", new Box(p.X, y, p.W, 34), au.Muted ? Glyph.Mute : Glyph.Volume3, au.Muted ? 0 : au.Volume,
                 (v, fin) => { if (au.Muted && v > 0) au.ToggleMute(); au.SetVolume(v); }, au.ToggleMute, $"{Math.Round(au.Volume * 100)}", t,
                 iconTint: au.Muted ? Col.Hex(0xff453a) : null);

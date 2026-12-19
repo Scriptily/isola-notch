@@ -205,6 +205,7 @@ public static class Gfx
         }
         var levels = new[] { FeatureLevel.Level_11_1, FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0 };
         ID3D11Device dev = null;
+        Log.First("gfx", Warp ? "opening the software renderer" : "opening the graphics card");
         if (Warp)
         {
             D3D11.D3D11CreateDevice(IntPtr.Zero, DriverType.Warp, DeviceCreationFlags.BgraSupport, levels, out dev).CheckError();

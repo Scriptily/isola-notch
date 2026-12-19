@@ -231,6 +231,7 @@ public sealed partial class AudioService
             int hr = CoCreateInstance(CLSID_PolicyConfig, 0, 1 /*INPROC*/, typeof(IPolicyConfig).GUID, out nint p);
             if (hr < 0) throw new COMException("PolicyConfig", hr);
             var pc = (IPolicyConfig)cw.GetOrCreateObjectForComInstance(p, CreateObjectFlags.None); Marshal.Release(p);
+            Log.First("audio", "changing the default output");
             for (int role = 0; role <= 2; role++) pc.SetDefaultEndpoint(d.Id, role);
             Log.I("audio", "default output set to " + d.Name);
             return true;

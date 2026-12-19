@@ -114,6 +114,15 @@ public sealed partial class AudioService
     // DEVPKEY_Device_EnumeratorName: the bus the endpoint's device hangs off; DEVPKEY_Device_ContainerId: the physical device it belongs to
     static readonly PROPERTYKEY PKEY_EnumeratorName = new() { fmtid = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), pid = 24 };
     static readonly PROPERTYKEY PKEY_ContainerId = new() { fmtid = new Guid("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), pid = 2 };
+    /// <summary>Windows' list of sound devices, for something that keeps to its own thread; null when there's none.</summary>
+    internal static IMMDeviceEnumerator NewEnumerator(StrategyBasedComWrappers wrappers)
+    {
+        if (CoCreateInstance(CLSID_Enumerator, 0, 23, typeof(IMMDeviceEnumerator).GUID, out nint p) < 0) return null;
+        var e = (IMMDeviceEnumerator)wrappers.GetOrCreateObjectForComInstance(p, CreateObjectFlags.None);
+        Marshal.Release(p);
+        return e;
+    }
+
     readonly StrategyBasedComWrappers cw = new();
     /// <summary>The COM wrappers Core Audio objects live in (the camera monitor shares them).</summary>
     public StrategyBasedComWrappers Wrappers => cw;

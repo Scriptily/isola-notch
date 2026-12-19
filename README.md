@@ -43,7 +43,8 @@ download, a timer. Hover it for a glance, click it for its tabs, and press
 * **Private.** No telemetry. What goes online is listed in
   [Privacy](#privacy), and each part can be turned off.
 * **Works on its own.** It finds your music, notifications and devices by
-  itself. Every setting applies the moment you change it.
+  itself, and follows Windows for the clock and temperature. Every setting
+  applies the moment you change it.
 
 ## What it does
 
@@ -106,7 +107,7 @@ Click the island and scroll sideways through its tabs:
   meeting and a Join button for Teams, Zoom, Meet and Webex
 * **System**: processor, graphics, memory and disks, the busiest apps, and a
   line when something needs a look
-* **Controls**: Wi-Fi, Bluetooth, Focus, night light, the power mode, brightness and volume
+* **Controls**: Wi-Fi, Focus, night light, the power mode and brightness
 * **Reminders**: to-dos, and a reminder for any with a time in it ("call Sam
   at 5"), or one picked from the quick times
 * **Shelf**: drop files, text or links on it, and drag them out again later
@@ -152,19 +153,20 @@ browser.
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/capture-dark.webp"><img src="assets/readme/capture-light.webp" alt="Capture mode over a window: an area dragged out, a box and a note drawn on it, an email address pixelated, the box moved and recolored, then the screenshot taken; then copying a paragraph's text, picking a color from a chart, and recording part of the window with its red frame and Stop bar"></picture></p>
 
-`Alt+Shift+S` freezes the screen for a screenshot. Drag an area or click a
+`Ctrl+Alt+F1` freezes the screen for a screenshot. Drag an area or click a
 window, draw on it (arrows, boxes, text, pixelate, blur), and take it: it's
 copied and saved. Other modes record a video or GIF of an area with sound
-(`Alt+Shift+R`), copy the text in an area (`Alt+Shift+T`, read offline by
-Windows), or pick a color (`Alt+Shift+C`). The island stays out of all of it.
+(`Ctrl+Alt+F2`), copy the text in an area (`Ctrl+Alt+F3`, read offline by
+Windows), or pick a color (`Ctrl+Alt+F4`). The island stays out of all of it.
+Change any shortcut in Settings: click it and press the keys.
 
 ### While you play
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/strip-dark.webp"><img src="assets/readme/strip-light.webp" alt="The performance strip across the top of the screen: frames a second, CPU and GPU use and temperature, memory, network speed and the time, each over a faint graph, with the playing song in a smaller notch under it"></picture></p>
 
-In a game, the island becomes a slim strip: frames a second, processor and
-graphics use and temperature, memory, network and the time, each over a graph
-of its last minute. Nothing is injected into the game, so anti-cheat isn't
+In a game, the island becomes a slim strip: frames a second, processor,
+graphics, memory and the time, each over a graph of its last minute.
+Temperatures, network, disk and battery can join them. Nothing is injected into the game, so anti-cheat isn't
 touched. `Ctrl+Alt+F` shows or hides it.
 
 ### Downloads and conversion
@@ -319,8 +321,9 @@ off.
 
 * While Isola shows notifications, it turns off Windows' own banner and chime
   for each app, and puts them back when it stops, quits, crashes or is
-  uninstalled. Settings -> Notifications -> Hide Windows' own popups turns
-  this off.
+  uninstalled. This is on from the start, and the island says so once, with a
+  button to undo it. Settings -> Notifications -> Hide Windows' own popups
+  turns it off too.
 * "Start with Windows" adds a sign-in task for your account.
 * Allowing "Count frames per second" (Settings -> Games) adds your account to
   Windows' Performance Log Users group, after an administrator's OK.

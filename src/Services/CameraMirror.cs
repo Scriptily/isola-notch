@@ -137,6 +137,7 @@ public sealed class CameraMirror
     {
         var (group, info) = await PickCamera();
         if (group == null) return null;
+        Log.First("mirror", "opening the camera");
         var mc = new MediaCapture();
         var settings = new MediaCaptureInitializationSettings
         {

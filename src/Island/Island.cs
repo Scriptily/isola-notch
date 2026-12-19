@@ -2438,7 +2438,9 @@ public sealed partial class Island : ITouchTarget
         // one fade for them all, by height: hard-topped, they read as a ruler's marks laid over the glow
         using var fade = c.Linear(new Vector2(0, box.Bottom - high), new Vector2(0, box.Bottom), (0, Col.White.A(0.45f)), (1, Col.White));
         c.Push(null, 1, fade);
-        foreach (var b in bars) c.Fill(b, brush, b.W / 2);
+        // only their tops are round: they grow out of the island's edge, and with round feet they read as pills laid on
+        // it, plainest in Ink where nothing colors them. The feet go past the edge, where the island's shape cuts them
+        foreach (var b in bars) c.Fill(new Box(b.X, b.Y, b.W, b.H + b.W), brush, b.W / 2);
         c.Pop();
     }
 
@@ -2644,7 +2646,7 @@ public sealed partial class Island : ITouchTarget
         c.Pop();
         c.Push(clip, 1);
         // Ink's is white; the wave is a solid shape, so it takes less of it than the bars
-        DrawVisualizer(c, box, r, beat, th == "ink" ? c.Brush(Col.White.A(Cfg.WaveformStyle == "wave" ? 0.34f : 0.55f)) : edge);
+        DrawVisualizer(c, box, r, beat, th == "ink" ? c.Brush(Col.White.A(Cfg.WaveformStyle == "wave" ? 0.34f : 0.42f)) : edge);
         c.Pop();
     }
 

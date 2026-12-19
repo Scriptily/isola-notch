@@ -247,6 +247,7 @@ public sealed partial class BluetoothService
         {
             var access = await Radio.RequestAccessAsync().AsTask().ConfigureAwait(false);
             if (access != RadioAccessStatus.Allowed) { Log.W("bt", "radio access " + access); Native.Win32.ShellExecute("ms-settings:bluetooth"); return; }
+            Log.First("bt", "turning Bluetooth " + (on ? "on" : "off"));
             await radio.SetStateAsync(on ? RadioState.On : RadioState.Off).AsTask().ConfigureAwait(false);
         }
         catch (Exception ex) { Log.W("bt", "set radio failed: " + ex.Message); }

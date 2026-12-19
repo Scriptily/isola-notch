@@ -206,6 +206,7 @@ public sealed unsafe partial class SettingsWindow
         if (i < 0) return;
         // the tab chosen from outside (the island, search) is scrolled into view in a short sidebar
         if (sideBox.H > 0) sideTarget = Math.Clamp(sideTarget, i * 40f + 48 - sideBox.H, i * 40f);
+        StopListening();
         section = i; scrollTarget = 0; focusField = null; helpOpen = null; choiceOpen = null; colorOpen = -1; notesOpen = false; dirty = true;
         if (name == "About" && Environment.GetEnvironmentVariable("ISOLA_SETTINGS_NOTES") == "1") OpenNotes();   // testing: a screenshot of it
         // testing: open scrolled down, for a screenshot without touching the wheel
@@ -320,11 +321,12 @@ public sealed unsafe partial class SettingsWindow
                 var tme = new TRACKMOUSEEVENT { cbSize = (uint)sizeof(TRACKMOUSEEVENT), dwFlags = Win32.TME_LEAVE, hwndTrack = hwnd };
                 Win32.TrackMouseEvent(ref tme);
                 ux.Move(X(), Y()); dirty = true;
+                if (!Searching && Sections[section].name == "Sounds" && work.Sounds) Sounds.Expect(6);   // a preview may be a click away
                 Win32.SetCursor(Win32.LoadCursorW(0, ux.CursorAt(X(), Y()) switch { CursorKind.Hand => Win32.IDC_HAND, CursorKind.IBeam => Win32.IDC_IBEAM, _ => Win32.IDC_ARROW }));
                 return 0;
             }
             case Win32.WM_MOUSELEAVE: ux.Leave(); dirty = true; return 0;
-            case Win32.WM_LBUTTONDOWN: Win32.SetCapture(hwnd); if (!ux.Down(X(), Y())) { focusField = null; } dirty = true; return 0;
+            case Win32.WM_LBUTTONDOWN: StopListening(); Win32.SetCapture(hwnd); if (!ux.Down(X(), Y())) { focusField = null; } dirty = true; return 0;
             case Win32.WM_LBUTTONUP: Win32.ReleaseCapture(); ux.Up(X(), Y()); dirty = true; return 0;
             case Win32.WM_POINTERDOWN:
             case Win32.WM_POINTERUPDATE:
@@ -349,6 +351,9 @@ public sealed unsafe partial class SettingsWindow
                 }
                 dirty = true; return 0;
             }
+            case Win32.WM_KEYDOWN or Win32.WM_KEYUP or Win32.WM_CHAR or Win32.WM_SYSKEYDOWN or 0x105 /*WM_SYSKEYUP*/ or Win32.WM_SYSCHAR
+                when KeyFieldMessage(m, (int)w, HeldModifiers()): return 0;
+            case Win32.WM_KILLFOCUS: StopListening(); return null;
             case Win32.WM_KEYDOWN:
                 return KeyDown((int)w, Win32.GetKeyState(0x11) < 0, Win32.GetKeyState(0x10) < 0) ? 0 : null;
             case Win32.WM_KEYUP:
@@ -388,6 +393,7 @@ public sealed unsafe partial class SettingsWindow
             case Win32.WM_POINTERDOWN:
                 touchId = id; touchX0 = x; touchY0 = y; touchKind = 0;
                 ux.Slop = TouchInput.Slop; ux.Move(x, y);
+                StopListening();
                 if (!ux.Down(x, y)) focusField = null;
                 if (ux.Dragging != null) touchKind = 1;   // a slider took it
                 break;
@@ -544,7 +550,13 @@ public sealed unsafe partial class SettingsWindow
         float y = 24 - scrollY;
         // under the release notes the page, its title too, goes out of focus (its controls can't be reached then)
         float nt = Sections[section].name == "About" ? ux.AnimFrom("notes:in", 0, notesOpen ? 1 : 0, SpringSpec.Content) : 0;
-        if (Searching && index == null) BuildIndex(area.W);
+        if ((Searching || revealNext != null) && index == null) BuildIndex(area.W);
+        if (revealNext != null)
+        {
+            var row = index?.FirstOrDefault(x => x.Id == revealNext);
+            if (row != null) { Reveal(row); focusField = revealNext; }
+            revealNext = null;
+        }
         string title = Searching ? "Search" : Sections[section].name; float ty = y;
         c.Blurred(7 * nt, () => c.Text(title, new Box(area.X, ty, area.W, 36), 26, Col.White, FontWeight.SemiBold));
         y += 52;
@@ -1516,7 +1528,7 @@ public sealed unsafe partial class SettingsWindow
                 Button(L, "fps", "Count frames per second", !FrameCounter.AllowedNow ? "Windows asks once for an administrator's OK, as the Game Bar's counter does. It applies from your next sign-in" : "Allowed. Sign out and back in to start counting",
                     !FrameCounter.AllowedNow ? "Allow" : "Allowed", () => { if (!FrameCounter.AllowedNow) FrameCounter.Allow(); });
         using (When("hkstrip", work.GameStrip))
-            Text(L, "hkstrip", "Show or hide the strip", "Works in fullscreen games too", work.StripHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.StripHotkey = v.Trim(); }, "Ctrl+Alt+F", false, 200);
+            KeyRow(L, "hkstrip", "Show or hide the strip", "Works in fullscreen games too", work.StripHotkey, v => work.StripHotkey = v);
         L.End();
     }
 
@@ -1557,10 +1569,10 @@ public sealed unsafe partial class SettingsWindow
     void CaptureSection(Layout L)
     {
         L.Header("Shortcuts");
-        Text(L, "hkcap", "Capture", "Opens on a screenshot; Tab moves to video, GIF, text and color", work.CaptureHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.CaptureHotkey = v.Trim(); }, "Alt+Shift+S", false, 200);
-        Text(L, "hkrec", "Record the screen", "Pick an area, then the same key stops it", work.RecordHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.RecordHotkey = v.Trim(); }, "Alt+Shift+R", false, 200);
-        Text(L, "hktext", "Copy text from the screen", "Works on pictures and videos too, offline", work.TextHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.TextHotkey = v.Trim(); }, "Alt+Shift+T", false, 200);
-        Text(L, "hkcolor", "Pick a color", "Its hex code is copied", work.ColorHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.ColorHotkey = v.Trim(); }, "Alt+Shift+C", false, 200);
+        KeyRow(L, "hkcap", "Capture", "Opens on a screenshot; Tab moves to video, GIF, text and color", work.CaptureHotkey, v => work.CaptureHotkey = v);
+        KeyRow(L, "hkrec", "Record the screen", "Pick an area, then the same key stops it", work.RecordHotkey, v => work.RecordHotkey = v);
+        KeyRow(L, "hktext", "Copy text from the screen", "Works on pictures and videos too, offline", work.TextHotkey, v => work.TextHotkey = v);
+        KeyRow(L, "hkcolor", "Pick a color", "Its hex code is copied", work.ColorHotkey, v => work.ColorHotkey = v);
         L.End();
         L.Header("Screenshots and recordings");
         Toggle(L, "savecap", "Save screenshots", "Besides copying them, keep each one in Isola's Captures folder", work.SaveScreenshots, v => work.SaveScreenshots = v);
@@ -1604,7 +1616,6 @@ public sealed unsafe partial class SettingsWindow
             }
         }
         L.End();
-        if (!string.IsNullOrEmpty(app?.HotkeyProblem)) L.Note(app.HotkeyProblem, 34);
         L.Note("Text is read on this PC by Windows, nothing is sent anywhere. Recording uses the graphics card's encoder when it has one, with Isola's own FFmpeg. The island stays out of every capture.");
     }
 
@@ -1662,12 +1673,11 @@ public sealed unsafe partial class SettingsWindow
             Toggle(L, "webans", "Web suggestions and answers", "Suggestions as you type, and definitions, translations and Wikipedia right in search. What you type is sent to Google, the dictionary and Wikipedia; file paths never are",
             work.WebAnswers, v => work.WebAnswers = v);
         L.Header("Shortcuts");
-        Text(L, "hks", "Open search", "e.g. Alt+Space, Ctrl+Shift+Space", work.SearchHotkey, v => { if (Hotkey.TryParse(v, out _, out _)) work.SearchHotkey = v; }, "Alt+Space", false, 200);
-        Text(L, "hkt", "Show / hide the island", null, work.ToggleHotkey, v => { if (Hotkey.TryParse(v, out _, out _)) work.ToggleHotkey = v; }, "Ctrl+Alt+I", false, 200);
-        Text(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => { if (v.Trim().Length == 0 || Hotkey.TryParse(v, out _, out _)) work.MuteHotkey = v.Trim(); }, "Ctrl+Alt+M", false, 200);
+        KeyRow(L, "hks", "Open search", "From anywhere", work.SearchHotkey, v => work.SearchHotkey = v);
+        KeyRow(L, "hkt", "Show / hide the island", null, work.ToggleHotkey, v => work.ToggleHotkey = v);
+        KeyRow(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => work.MuteHotkey = v);
         Toggle(L, "release", "Free the first two in fullscreen", "While a game or video is fullscreen on any screen, these keys reach it instead. The others keep working", work.ReleaseHotkeysInFullscreen, v => work.ReleaseHotkeysInFullscreen = v);
         L.End();
-        if (!string.IsNullOrEmpty(app?.HotkeyProblem)) L.Note(app.HotkeyProblem, 34);
     }
 
     void HomeAssistantSection(Layout L)
@@ -2996,6 +3006,10 @@ public sealed unsafe partial class SettingsWindow
         flashId = e.Id; flashAt = Ui.Clock.Now;
         dirty = true;
     }
+
+    /// <summary>Opened to set the weather's city: its row in view, the cursor in it.</summary>
+    public void EditCity() { GoTo("Widgets"); revealNext = "city"; dirty = true; }
+    string revealNext;   // a row to show once the page can be measured (the next frame)
 
     internal const string MagicPodsPage = "https://magicpods.app", EverythingPage = "https://www.voidtools.com";
 
