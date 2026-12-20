@@ -24,6 +24,11 @@ Set-Location $root
 $version = (Get-Content -Raw VERSION).Trim()
 if ($version -notmatch '^\d+\.\d+(\.\d+)?$') { throw "VERSION must be x.y (or x.y.z with fixes after x.y), got '$version'" }
 $four = if ($version -match '^\d+\.\d+$') { "$version.0.0" } else { "$version.0" }
+# The Store never takes a version it already has. A release built again under its own number gets a third number in
+# its package alone: store\repackaged.txt holds "<version> <number>" ("1.20 1" makes 1.20's package 1.20.1.0), and
+# says nothing about any other version.
+$again = if (Test-Path store\repackaged.txt) { (Get-Content -Raw store\repackaged.txt).Trim() -split '\s+' } else { @() }
+if ($again.Count -eq 2 -and $again[0] -eq $version -and $version -match '^\d+\.\d+$') { $four = "$version.$([int]$again[1]).0" }
 $id = Get-Content -Raw store\identity.json | ConvertFrom-Json
 
 # NativeAOT links with MSVC through vswhere, which isn't on PATH by default

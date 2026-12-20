@@ -8,33 +8,12 @@ changes, so 1.4 with two fixes is 1.4.2. Releases that used to end in .0 (1.4.0,
 1.11.0) were renamed without it. Each release's section below is also its
 GitHub release notes.
 
-## [Unreleased]
-
-### Changed
-
-- The launcher's pinned apps fill the row evenly. Six reach from edge to edge,
-  with the same space on both sides, and fewer sit in the middle. They used to
-  start at the left and leave a gap on the right.
-
-### Fixed
-
-- App icons are sharp on scaled screens. In the launcher, the Sound tab, the
-  Shelf and the Convert tab, Isola asked Windows for a small icon and stretched
-  it, so at 150% or 200% the edges looked jagged. It now asks for the size it
-  draws.
-- While the launcher looks up an answer ("who is ada lovelace"), its placeholder
-  looks like the card that's coming. It left a gap with a lone icon in it, and
-  the results seemed to have slipped to the middle.
-- The launcher no longer offers commands that only share scattered letters with
-  what you typed: "who" put Downloads first. Missing letters ("clpbrd") and
-  initials ("erb" for Empty Recycle Bin) still work.
-
 ## [1.20] - 2026-12-20
 
 # **Isola 1.20 is a major update**
 
 The version jumps from 1.12 to 1.20 because this is the biggest Isola release
-so far: 27 new features, 17 changes and 30 fixes. A normal feature release
+so far: 27 new features, 17 changes and 33 fixes. A normal feature release
 moves the number up by one. This one brings six themes, six new tabs, AI
 coding agents, reminders, a teleprompter and a first start that needs no setup,
 which is several releases' worth, so the number moves up by eight. Your
@@ -304,6 +283,10 @@ settings, notes and shelf carry over as they are.
   layer the WebM encoder won't take, and MP4's needs even sides; Isola now
   converts the frames to the usual video format first and rounds the sides down
   to even.
+- App icons are sharp on scaled screens. In the launcher, the Sound tab, the
+  Shelf and the Convert tab, Isola asked Windows for a small icon and stretched
+  it, so at 150% or 200% the edges looked jagged. It now asks for the size it
+  draws.
 - The Fahrenheit setting works with Home Assistant weather. Isola showed the
   weather in whatever unit Home Assistant sent, so the setting only changed
   Open-Meteo. Every source is now shown in °F, mph and inches (or °C, km/h and
@@ -367,6 +350,12 @@ settings, notes and shelf carry over as they are.
 - Closing an hour or day in the Weather tab fades it out, quicker than it
   opened, instead of cutting away in one frame. Switching between Hours and Days
   closes it the same way.
+- While the launcher looks up an answer ("who is ada lovelace"), its placeholder
+  looks like the card that's coming. It left a gap with a lone icon in it, and
+  the results seemed to have slipped to the middle.
+- The launcher no longer offers commands that only share scattered letters with
+  what you typed: "who" put Downloads first. Missing letters ("clpbrd") and
+  initials ("erb" for Empty Recycle Bin) still work.
 - The small status text on Home Assistant tiles that are on is darker, so it's
   easy to read on the light tile.
 - Buttons with an icon on the island kept their icon and label against the left
@@ -385,10 +374,6 @@ settings, notes and shelf carry over as they are.
   Downloads list and says "moved or deleted". It said 1 KB.
 - The highlighted output device in the Sound tab shows its rounded left edge,
   which was cut off.
-
-### VirusTotal
-
-No security vendor flagged `IsolaSetup.exe`: 0 of 66 on 2026-12-19. [Full report](https://www.virustotal.com/gui/file/298c45b820fe9d86ac27366acb0ef9af67c846dbbc4881d85cacbd831f7dc610)
 
 ## [1.12.11] - 2026-12-12
 
