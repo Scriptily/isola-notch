@@ -32,7 +32,7 @@ public sealed class SpotifyService
     public Func<string> ClientId = () => "";
     public string TokenFile;
     /// <summary>Opens the sign-in page; tests replace it.</summary>
-    internal Action<string> OpenBrowser = url => Native.Win32.ShellExecute(url);
+    internal Action<string> OpenBrowser = url => Services.Shell.Open(url);
 
     string refresh, access;
     double accessUntil = double.NegativeInfinity;

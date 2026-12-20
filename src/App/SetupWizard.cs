@@ -460,7 +460,7 @@ public sealed unsafe partial class SetupWizard
         Line(c, a.X, y, w, fontOk ? StepState.Done : StepState.Pending, "Icon font", fontOk ? "Segoe Fluent Icons is installed" : "Missing (Windows 10): it will be installed from Microsoft"); y += 52;
         bool allowed = access == "Allowed";
         Line(c, a.X, y, w, allowed ? StepState.Done : StepState.Failed, "Notification access", allowed ? "Windows lets the island read notifications" : "Off in Windows settings: notifications and calls need it", allowed ? null : Amber);
-        if (!allowed) ux.Pill("w:notif", new Box(a.Right - 150, y + 9, 136, 28), "Open settings", () => Win32.ShellExecute("ms-settings:privacy-notifications"), Col.White);
+        if (!allowed) ux.Pill("w:notif", new Box(a.Right - 150, y + 9, 136, 28), "Open settings", () => Services.Shell.Open("ms-settings:privacy-notifications"), Col.White);
         y += 52;
         Line(c, a.X, y, w, btOk ? StepState.Done : StepState.Failed, "Bluetooth", btOk ? "AirPods and device popups will work" : "No Bluetooth radio: device popups stay off", btOk ? null : Amber); y += 52;
         Line(c, a.X, y, w, wingetOk ? StepState.Done : StepState.Failed, "Windows Package Manager", wingetOk ? "Can install Everything for you" : "Not found: Everything would open its download page instead", wingetOk ? null : Amber);
@@ -552,7 +552,7 @@ public sealed unsafe partial class SetupWizard
         c.Text("Your privacy", new Box(row.X + 38, row.Y + 8, row.W - 190, 20), 13.5f, Col.White.A(0.9f), FontWeight.Medium);
         c.Text("No account or tracking. The policy lists everything it connects to.",
             new Box(row.X + 38, row.Y + 28, row.W - 190, 18), 11.5f, Col.White.A(0.5f), FontWeight.Normal);
-        ux.Pill("privacy", new Box(row.Right - 150, row.CY - 14, 136, 28), "Privacy policy", () => Win32.ShellExecute(PrivacyUrl), Col.White);
+        ux.Pill("privacy", new Box(row.Right - 150, row.CY - 14, 136, 28), "Privacy policy", () => Services.Shell.Open(PrivacyUrl), Col.White);
     }
 
     public const string PrivacyUrl = "https://github.com/Scriptily/isola-notch/blob/main/PRIVACY.md";
@@ -782,7 +782,7 @@ public sealed unsafe partial class SetupWizard
                 {
                     if (!wingetOk)
                     {
-                        Win32.ShellExecute("https://www.voidtools.com/downloads/");
+                        Services.Shell.Open("https://www.voidtools.com/downloads/");
                         Set(ev, StepState.Skipped, "Opened its download page in your browser");
                     }
                     else
@@ -799,7 +799,7 @@ public sealed unsafe partial class SetupWizard
                     bool skipped = false;
                     mp.Skip = () => skipped = true;
                     Set(mp, StepState.Running, "Finish in the Microsoft Store window (buy or install there)");
-                    Win32.ShellExecute("ms-windows-store://pdp/?productid=" + SetupChecks.MagicPodsStoreId);
+                    Services.Shell.Open("ms-windows-store://pdp/?productid=" + SetupChecks.MagicPodsStoreId);
                     var until = DateTime.Now.AddMinutes(15);
                     while (!skipped && DateTime.Now < until && !SetupChecks.MagicPodsInstalled()) Thread.Sleep(2000);
                     mp.Skip = null;

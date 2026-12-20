@@ -322,7 +322,7 @@ public static partial class ToastActions
         Win32.AllowSetForegroundWindow(-1);
         switch (route)
         {
-            case ToastRoute.Protocol: Win32.ShellExecute(args); break;
+            case ToastRoute.Protocol: Services.Shell.Open(args); break;
             case ToastRoute.System: if (args == "dismiss" || args.Length == 0) dismiss?.Invoke(); break;
             case ToastRoute.Activator: OnComThread(() => { if (!CallActivator(activator!.Value, aumid, args, inputs)) OpenApp(aumid); }); break;
             case ToastRoute.Packaged: OnComThread(() => { if (!StartPackaged(aumid, args)) OpenApp(aumid); }); break;
@@ -332,7 +332,7 @@ public static partial class ToastActions
         return route;
     }
 
-    static void OpenApp(string aumid) { if (!string.IsNullOrEmpty(aumid)) Win32.ShellExecute(@"shell:AppsFolder\" + aumid); }
+    static void OpenApp(string aumid) { if (!string.IsNullOrEmpty(aumid)) Services.Shell.Open(@"shell:AppsFolder\" + aumid); }
 
     // COM on a thread of its own: starting the app's handler can take seconds, never the UI's
     static void OnComThread(Action work)

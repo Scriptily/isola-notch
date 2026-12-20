@@ -436,7 +436,7 @@ public static class Alerts
             Key = "capture", Kind = "info", Title = copied ? "Screenshot copied" : "Screenshot taken",
             Subtitle = $"{w} × {h}" + (file != null ? " · saved in Isola's folder" : ""), Image = thumb, Glyph = Glyph.Check,
             Accent = Col.Hex(0x34c759), Seconds = 4, Sound = Sounds.Notice,
-            Opens = file != null ? () => Native.Win32.ShellExecute(file) : null,
+            Opens = file != null ? () => Services.Shell.Open(file) : null,
         };
         if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Add, Run = keep });
         if (file != null) a.Actions.Add(new AlertAction { Label = "Show in folder", Glyph = Glyph.Folder, Run = () => Services.Shell.RevealInExplorer(file) });
@@ -453,7 +453,7 @@ public static class Alerts
             Key = "capture", Kind = "info", Title = (gif ? "GIF" : "Recording") + (copied ? " copied" : " saved"),
             Subtitle = size + " · saved in Isola's folder", Image = still, Glyph = Glyph.Video,
             Accent = Col.Hex(0x34c759), Seconds = 5, Sound = Sounds.Notice,
-            Opens = () => Native.Win32.ShellExecute(file),
+            Opens = () => Services.Shell.Open(file),
         };
         if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Add, Run = keep });
         a.Actions.Add(new AlertAction { Label = "Show in folder", Glyph = Glyph.Folder, Run = () => Services.Shell.RevealInExplorer(file) });

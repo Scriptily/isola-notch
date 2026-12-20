@@ -33,9 +33,41 @@ public static unsafe partial class Shell
     static readonly StrategyBasedComWrappers cw = new();
     static readonly Guid BHID_SFUIObject = new("3981e225-f559-11d3-8e3a-00c04f6837d5");
 
+    /// <summary>
+    /// Opens a file, app, folder or link as double-clicking it would, without waiting for it. Windows can take its time
+    /// (over a second for the first one, which loads Explorer's extensions; the app's own start, an antivirus scan), and
+    /// asked from the UI thread that held the launcher open on screen until it answered.
+    /// </summary>
+    public static void Open(string file, string args = null, string verb = null, string dir = null, int show = Win32.SW_SHOWNORMAL)
+    {
+        Win32.AllowSetForegroundWindow(-1);   // let what opens come to the front; only while the key or click is still ours
+        Away(() => { if (!Opener(file, args, verb, dir, show)) Log.W("shell", "Windows couldn't open " + file); });
+    }
+
+    /// <summary>What really opens it; tests swap it.</summary>
+    internal static Func<string, string, string, string, int, bool> Opener = (file, args, verb, dir, show) => Win32.ShellExecute(file, args, verb, dir, show);
+
+    static void Away(Action a)
+    {
+        var t = new Thread(() =>
+        {
+            long t0 = Environment.TickCount64;
+            try { a(); } catch (Exception ex) { Log.W("shell", "open failed: " + ex.Message); }
+            Log.D("shell", $"Windows took {Environment.TickCount64 - t0} ms to open it");
+        }) { IsBackground = true, Name = "open" };
+        t.SetApartmentState(ApartmentState.STA);   // the shell's extensions want one
+        t.Start();
+    }
+
     public static void RevealInExplorer(string path)
     {
         if (string.IsNullOrEmpty(path)) return;
+        Win32.AllowSetForegroundWindow(-1);
+        Away(() => Reveal(path));
+    }
+
+    static void Reveal(string path)
+    {
         if (Win32.SHParseDisplayName(path, 0, out nint pidl, 0, out _) == 0 && pidl != 0)
         {
             try { Win32.SHOpenFolderAndSelectItems(pidl, 0, null, 0); } finally { Win32.CoTaskMemFree(pidl); }
@@ -115,6 +147,23 @@ public static unsafe partial class Shell
         catch (Exception ex) { Log.W("shell", "context menu failed: " + ex.Message); }
     }
 
+    /// <summary>
+    /// Windows hands most icons over with their soft edge pixels at full color, not faded by their alpha. Drawn as if
+    /// they were faded, the edge came out solid, and a round icon looked cut into steps. A color brighter than its
+    /// alpha can't have been faded, which tells them from the few that already are.
+    /// </summary>
+    internal static void Premultiply(byte[] px)
+    {
+        bool straight = false;
+        for (int i = 0; i < px.Length && !straight; i += 4) straight = Math.Max(px[i], Math.Max(px[i + 1], px[i + 2])) > px[i + 3] + 2;   // 2: rounding
+        if (!straight) return;
+        for (int i = 0; i < px.Length; i += 4)
+        {
+            int a = px[i + 3];
+            if (a != 255) for (int k = 0; k < 3; k++) px[i + k] = (byte)((px[i + k] * a + 127) / 255);
+        }
+    }
+
     /// <summary>The item's icon as premultiplied BGRA pixels (size x size), or null.</summary>
     public static (byte[] px, int w, int h)? Icon(string path, int size)
     {
@@ -136,6 +185,7 @@ public static unsafe partial class Shell
                 bool anyAlpha = false;
                 for (int i = 3; i < px.Length; i += 4) if (px[i] != 0) { anyAlpha = true; break; }
                 if (!anyAlpha) for (int i = 3; i < px.Length; i += 4) px[i] = 255;
+                Premultiply(px);
                 return (px, w, h);
             }
             finally { Win32.DeleteObject(hbm); }

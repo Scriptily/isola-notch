@@ -157,8 +157,8 @@ public sealed class SearchPage : Page
         };
         it.Run = () => Win32.SetClipboardText(a.Copy);
         it.Actions.Add((a.Kind == "translate" ? "Copy translation" : "Copy", Glyph.Copy, "Enter", it.Run));
-        it.Actions.Add(("Open in browser", Glyph.Globe, "", () => Win32.ShellExecute(a.Url)));
-        it.Actions.Add(("Search Google", Glyph.Search, "", () => Win32.ShellExecute(Google(q))));
+        it.Actions.Add(("Open in browser", Glyph.Globe, "", () => Services.Shell.Open(a.Url)));
+        it.Actions.Add(("Search Google", Glyph.Search, "", () => Services.Shell.Open(Google(q))));
         return it;
     }
 
@@ -168,9 +168,9 @@ public sealed class SearchPage : Page
         Action fill = () => { box.Set(s); Schedule(); };
         // one that's a question answers here, the rest search Google
         var it = new LItem { Title = s, Subtitle = answers ? "Answer it here" : "Search Google", Tag = "Suggestion", Icon = "\uE721", Score = -500 - order, KeepsOpen = answers };
-        it.Run = answers ? fill : () => Win32.ShellExecute(Google(s));
+        it.Run = answers ? fill : () => Services.Shell.Open(Google(s));
         it.Actions.Add((answers ? "Answer it here" : "Search Google", answers ? Glyph.Search : Glyph.Globe, "Enter", it.Run));
-        if (answers) it.Actions.Add(("Search Google", Glyph.Globe, "", () => Win32.ShellExecute(Google(s))));
+        if (answers) it.Actions.Add(("Search Google", Glyph.Globe, "", () => Services.Shell.Open(Google(s))));
         else it.Actions.Add(("Search for this here", Glyph.Search, "", fill));
         return it;
     }
@@ -277,7 +277,7 @@ public sealed class SearchPage : Page
                 it.Actions.Insert(1, (pinned ? "Unpin from the launcher" : "Pin to the launcher", pinned ? Glyph.Unpin : Glyph.Pin, "",
                     () => { PinnedApps.Toggle(isl.Cfg, r.Display, path); isl.SaveConfig(); box.Set(""); Schedule(); }));
         }
-        if (r.IsApp) it.Actions.Add(("Uninstall", Glyph.Uninstall, "", () => { Win32.ShellExecute("ms-settings:appsfeatures"); isl.CloseToRest("uninstall"); }));
+        if (r.IsApp) it.Actions.Add(("Uninstall", Glyph.Uninstall, "", () => { Services.Shell.Open("ms-settings:appsfeatures"); isl.CloseToRest("uninstall"); }));
         it.Actions.Add(("Properties", Glyph.More, "", () => { Services.Shell.Verb(path, "properties", 0); isl.CloseToRest("properties"); }));
         it.Actions.Add(("More options…", Glyph.More, "", () => More(r)));
     }
@@ -302,7 +302,7 @@ public sealed class SearchPage : Page
     }
 
     /// <summary>Opens a file or app (path, verb, working folder); tests swap it so nothing is really started.</summary>
-    internal static Func<string, string, string, bool> Launch = (path, verb, dir) => Win32.ShellExecute(path, null, verb, dir);
+    internal static Func<string, string, string, bool> Launch = (path, verb, dir) => { Services.Shell.Open(path, null, verb, dir); return true; };
 
     /// <summary>Opens the n-th pinned app (from 0).</summary>
     void OpenPinned(int n)
@@ -360,8 +360,8 @@ public sealed class SearchPage : Page
     const float PinnedH = 92;
 
     /// <summary>
-    /// The pinned apps under the bar, before anything is typed: icon and name, an unpin button on hover. Six fill the
-    /// row from edge to edge; fewer sit in its middle, and close up when one is unpinned.
+    /// The pinned apps under the bar, before anything is typed: icon and name, an unpin button on hover. They
+    /// start at the left, sized so that six fill the row from edge to edge, and close up when one is unpinned.
     /// </summary>
     void Pinned(Canvas c, Ux ux, Box a, float t)
     {
@@ -375,7 +375,7 @@ public sealed class SearchPage : Page
         {
             var (title, path) = PinnedApps.Parse(pins[k]);
             // from the middle, so the window's own growing doesn't move it
-            float off = ux.Anim("pinx:" + path, (k - (pins.Count - 1) / 2f) * (tw + gap), SpringSpec.Snappy);
+            float off = ux.Anim("pinx:" + path, (k - (PinnedApps.Max - 1) / 2f) * (tw + gap), SpringSpec.Snappy);
             var tile = new Box(a.CX + off - tw / 2, y + 6, tw, 76);
             string id = "pin:" + k;
             float h = ux.HoverT(id), pr = ux.PressT(id);

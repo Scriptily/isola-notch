@@ -1606,7 +1606,7 @@ public sealed unsafe partial class SettingsWindow
         // switched on, it plays the shutter: what it does, heard rather than described
         Toggle(L, "capsound", "Capture sounds", "A shutter, a tone as a recording starts and stops", work.CaptureSounds,
             v => { work.CaptureSounds = v; if (v) app.PreviewSound(Sounds.Capture, Sounds.Shutter); });
-        Unlisted(() => Button(L, "capfolder", "Captures folder", "Recordings are always kept here, and copied ready to paste", "Open folder", () => { Directory.CreateDirectory(Paths.Captures); Win32.ShellExecute(Paths.Captures); }));
+        Unlisted(() => Button(L, "capfolder", "Captures folder", "Recordings are always kept here, and copied ready to paste", "Open folder", () => { Directory.CreateDirectory(Paths.Captures); Services.Shell.Open(Paths.Captures); }));
         // recording needs Isola's own FFmpeg: whether it's here, and a button that gets it
         if (svc.Tools is { } tools)
         {
@@ -2062,7 +2062,7 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "spvol", "Volume under Now Playing", "Spotify's own volume, not the Windows mixer's", work.SpotifyVolume, v => work.SpotifyVolume = v);
 
         L.Header("Set up once");
-        Step(L, 1, "Open the Spotify developer dashboard and sign in, then press Create app.", "Open", () => Win32.ShellExecute("https://developer.spotify.com/dashboard"));
+        Step(L, 1, "Open the Spotify developer dashboard and sign in, then press Create app.", "Open", () => Services.Shell.Open("https://developer.spotify.com/dashboard"));
         Step(L, 2, "Give it any name. Under Redirect URIs, paste this address and press Add. Tick Web API, then save.", Ui.Clock.Now - copiedAt < 2 ? "Copied" : "Copy address",
             () => { Win32.SetClipboardText(SpotifyService.RedirectUri); copiedAt = Ui.Clock.Now; });
         Step(L, 3, "Open your app's Settings, copy its Client ID, and paste it here. No client secret is needed.", null, null);
@@ -2600,13 +2600,13 @@ public sealed unsafe partial class SettingsWindow
         AuthorLine(b.X + 20, b.Y + 34);
         canvas.Text($"GPU: {Gfx.AdapterName}  ·  Memory: {MemoryLine()}", new Box(b.X + 20, b.Y + 58, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
         canvas.Text($"Data folder: {Paths.Home}", new Box(b.X + 20, b.Y + 78, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
-        Unlisted(() => Button(L, "sponsor", "Support Isola", "It's free and open source. A one-time or monthly sponsorship on GitHub keeps it going", "Sponsor", () => Win32.ShellExecute(SponsorPage)));
+        Unlisted(() => Button(L, "sponsor", "Support Isola", "It's free and open source. A one-time or monthly sponsorship on GitHub keeps it going", "Sponsor", () => Services.Shell.Open(SponsorPage)));
         Credits(L);
         L.Header("Updates");
         if (Packaging.IsStore && svc.StoreUpdates?.Available == true)
-            Button(L, "updstore", "Update available", (svc.StoreUpdates.AvailableVersion is { } sv ? $"Isola {Updater.Short(sv)}" : "A new version") + " is ready in the Microsoft Store", "Update", () => Win32.ShellExecute(StoreUpdates.ProductPage));
+            Button(L, "updstore", "Update available", (svc.StoreUpdates.AvailableVersion is { } sv ? $"Isola {Updater.Short(sv)}" : "A new version") + " is ready in the Microsoft Store", "Update", () => Services.Shell.Open(StoreUpdates.ProductPage));
         else if (Packaging.IsStore)
-            Unlisted(() => Button(L, "updstore", "Updates", "The Microsoft Store keeps Isola up to date", "Open Store", () => Win32.ShellExecute(StoreUpdates.ProductPage)));
+            Unlisted(() => Button(L, "updstore", "Updates", "The Microsoft Store keeps Isola up to date", "Open Store", () => Services.Shell.Open(StoreUpdates.ProductPage)));
         else
         {
             Toggle(L, "autoupd", "Update automatically", svc.Updates?.Status ?? "", work.AutoUpdate, v => work.AutoUpdate = v);
@@ -2616,8 +2616,8 @@ public sealed unsafe partial class SettingsWindow
                 svc.Updates?.Busy == true || svc.Tools?.Busy == true || Spinning(checkAt));
         }
         L.Header("Logs");
-        Unlisted(() => Button(L, "log", "Log file", Paths.LogFile, "Open log", () => { Log.Flush(); Win32.ShellExecute(Paths.LogFile); }));
-        Unlisted(() => Button(L, "folder", "Data folder", "Settings, notes, shelf and logs", "Open folder", () => Win32.ShellExecute(Paths.Home)));
+        Unlisted(() => Button(L, "log", "Log file", Paths.LogFile, "Open log", () => { Log.Flush(); Services.Shell.Open(Paths.LogFile); }));
+        Unlisted(() => Button(L, "folder", "Data folder", "Settings, notes, shelf and logs", "Open folder", () => Services.Shell.Open(Paths.Home)));
         L.Header("Reset");
         ResetRow(L);
         L.End();
@@ -2784,7 +2784,7 @@ public sealed unsafe partial class SettingsWindow
         var gh = new Box(card.X + 24, card.Bottom - 50, 200, 50);
         const string ghText = "All releases on GitHub";
         float gw = canvas.Measure(ghText, 12.5f, FontWeight.SemiBold).w;
-        if (notesOpen) ux.Add("notes:github", new Box(gh.X - 8, gh.CY - 14, gw + 16, 28), () => Win32.ShellExecute(RepoPage + "/releases"), 6).Tooltip = "github.com/" + Updater.Repo + "/releases";
+        if (notesOpen) ux.Add("notes:github", new Box(gh.X - 8, gh.CY - 14, gw + 16, 28), () => Services.Shell.Open(RepoPage + "/releases"), 6).Tooltip = "github.com/" + Updater.Repo + "/releases";
         float gh2 = ux.HoverT("notes:github");
         var link = Col.Mix(Col.Hex(0x0a84ff), Col.Hex(0x64b5ff), gh2);
         canvas.Text(ghText, new Box(gh.X, gh.Y, gw + 4, gh.H), 12.5f, link, FontWeight.SemiBold);
@@ -3124,7 +3124,7 @@ public sealed unsafe partial class SettingsWindow
             var box = new Box(b.X + 20 + wx, b.Y + 12 + wy, wd + 2, line);
             if (url == null) { canvas.Text(w, box, size, Col.White.A(0.62f)); continue; }
             string id = "credit:" + url;
-            ux.Add(id + ":" + wx + ":" + wy, box.Inset(-4, -3), () => Win32.ShellExecute(url), 4).Tooltip = url.Replace("https://", "");
+            ux.Add(id + ":" + wx + ":" + wy, box.Inset(-4, -3), () => Services.Shell.Open(url), 4).Tooltip = url.Replace("https://", "");
             float h = Math.Max(ux.HoverT(id + ":" + wx + ":" + wy), 0);
             var color = Col.Mix(Col.Hex(0x0a84ff), Col.Hex(0x64b5ff), h);
             canvas.Text(w, box, size, color, FontWeight.SemiBold);
@@ -3142,7 +3142,7 @@ public sealed unsafe partial class SettingsWindow
         canvas.Text(lead, new Box(x, y, lw + 4, 18), size, Col.White.A(0.7f), FontWeight.Medium);
         var name = new Box(x + lw, y, nw, 18);
         // the clickable area reaches past the word, so it's easy to hit
-        ux.Add("about:author", name.Inset(-8, -6), () => Win32.ShellExecute(RepoPage), 6).Tooltip = RepoPage.Replace("https://", "");
+        ux.Add("about:author", name.Inset(-8, -6), () => Services.Shell.Open(RepoPage), 6).Tooltip = RepoPage.Replace("https://", "");
         float h = ux.HoverT("about:author");
         var color = Col.Mix(Col.Hex(0x0a84ff), Col.Hex(0x64b5ff), h);
         canvas.Text(Author, new Box(name.X, name.Y, nw + 4, name.H), size, color, FontWeight.SemiBold);

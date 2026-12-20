@@ -239,7 +239,7 @@ public sealed partial class AudioService
         catch (Exception ex)
         {
             Log.W("audio", "couldn't set the default device (" + ex.Message + "); opening Sound settings");
-            Native.Win32.ShellExecute("ms-settings:sound");
+            Services.Shell.Open("ms-settings:sound");
             return false;
         }
     }

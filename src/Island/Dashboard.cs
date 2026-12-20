@@ -2088,7 +2088,7 @@ public sealed partial class DashboardPage : Page
             if (bt.Switching) Paint.Spinner(c, row.Right - 105, row.CY, 14, Col.White.A(0.75f), isl.Clock.Now, t);
         }
         else c.Text("No radio", new Box(row.Right - 165, row.Y, 120, row.H), 12, Col.White.A(0.5f * t), FontWeight.Medium, HAlign.Right);
-        ux.IconButton("bt:settings", row.Right - 18, row.CY, 30, Glyph.Settings, () => Native.Win32.ShellExecute("ms-settings:bluetooth"), null, 13);
+        ux.IconButton("bt:settings", row.Right - 18, row.CY, 30, Glyph.Settings, () => Services.Shell.Open("ms-settings:bluetooth"), null, 13);
         y += 44;
         var s = pods?.State;
         if (AirPodsLive(s, bt, isl.Clock.Now))

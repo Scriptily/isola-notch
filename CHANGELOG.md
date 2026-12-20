@@ -13,7 +13,7 @@ GitHub release notes.
 # **Isola 1.20 is a major update**
 
 The version jumps from 1.12 to 1.20 because this is the biggest Isola release
-so far: 27 new features, 17 changes and 33 fixes. A normal feature release
+so far: 27 new features, 17 changes and 34 fixes. A normal feature release
 moves the number up by one. This one brings six themes, six new tabs, AI
 coding agents, reminders, a teleprompter and a first start that needs no setup,
 which is several releases' worth, so the number moves up by eight. Your
@@ -283,10 +283,14 @@ settings, notes and shelf carry over as they are.
   layer the WebM encoder won't take, and MP4's needs even sides; Isola now
   converts the frames to the usual video format first and rounds the sides down
   to even.
-- App icons are sharp on scaled screens. In the launcher, the Sound tab, the
+- App icons are sharp, with smooth edges. In the launcher, the Sound tab, the
   Shelf and the Convert tab, Isola asked Windows for a small icon and stretched
-  it, so at 150% or 200% the edges looked jagged. It now asks for the size it
-  draws.
+  it on a scaled screen, and drew the soft pixels around its edge as solid ones,
+  so round icons looked cut into steps.
+- The launcher closes the moment you open something. It used to stay on screen
+  until Windows had started the app, over a second the first time. Links,
+  folders and Windows' settings pages opened from anywhere in Isola no longer
+  make it wait either.
 - The Fahrenheit setting works with Home Assistant weather. Isola showed the
   weather in whatever unit Home Assistant sent, so the setting only changed
   Open-Meteo. Every source is now shown in °F, mph and inches (or °C, km/h and

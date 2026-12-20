@@ -620,7 +620,7 @@ public static partial class Scenarios
             True(isl.Ux.Find("pin:0") != null && isl.Ux.Find("pin:1") != null, "both under the bar");
 
             var (p0, p1, shape) = (isl.Ux.Find("pin:0").Box, isl.Ux.Find("pin:1").Box, isl.Shape);
-            True(MathF.Abs((p0.X + p1.Right) / 2 - shape.CX) < 0.6f, $"two sit in the middle ({(p0.X + p1.Right) / 2:0.0} of {shape.CX:0.0})");
+            True(p0.X - shape.X is > 17 and < 19 && p1.X > p0.Right, $"two start at the left, under the search bar ({p0.X - shape.X:0.0})");
 
             isl.Ux.Find("pin:0").Click(); Step(0.2);
             Eq(@"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad.lnk @ C:\ProgramData\Microsoft\Windows\Start Menu\Programs", opened.Last(), "a click opens it");
@@ -648,7 +648,7 @@ public static partial class Scenarios
             isl.Ux.Find("pin:0:unpin").Click(); Step(0.3);
             Eq(5, isl.Cfg.PinnedApps.Count, "unpinned from the tile");
             Step(0.6);
-            True(MathF.Abs((isl.Ux.Find("pin:0").Box.X + isl.Ux.Find("pin:4").Box.Right) / 2 - isl.Shape.CX) < 0.6f, "the five left close up in the middle");
+            True(MathF.Abs(isl.Ux.Find("pin:0").Box.X - t0.X) < 0.6f, "the others close up to the left, where it was");
             False(PinnedApps.Has(isl.Cfg, @"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad.lnk"), "the first one");
 
             // the settings keep them clean: no duplicates, nothing broken, six at most

@@ -384,6 +384,7 @@ public static partial class Scenarios
             (byte[] px, int w, int h)? icon = null;
             var sta = new Thread(() => icon = Isola.Services.Shell.Icon(exe, n)); sta.SetApartmentState(ApartmentState.STA); sta.Start(); sta.Join();
             True(icon is { } i && i.w == n && i.h == n, $"Windows has one of {n} px");
+            for (int k = 0; k < icon.Value.px.Length; k += 4) if (Math.Max(icon.Value.px[k], Math.Max(icon.Value.px[k + 1], icon.Value.px[k + 2])) > icon.Value.px[k + 3] + 2) throw new Exception($"at {scale * 100:0}%: an edge pixel brighter than its alpha, drawn as a hard step");
             var tile = isl.Ux.Find("pin:1").Box;
             int x0 = (int)MathF.Round((tile.CX - 16) * scale), y0 = (int)MathF.Round((tile.Y + 12) * scale);
             var got = off.Pixels((int)(300 * scale));
@@ -432,5 +433,57 @@ public static partial class Scenarios
         True(icon > tile + 20, $"its icon is by its title ({icon} over {tile})");
         True(Math.Abs(gap - tile) < 8, $"and nothing floats under it ({gap}, the tile {tile})");
         True(L(first.X + 60, top + 59) > tile + 10, "lines of text down the card");
+    }
+}
+
+public static partial class Scenarios
+{
+    [Scenario("opening an app from the launcher closes it at once: Windows taking a second to start the app (the first one does) no longer holds the launcher on screen; a command too")]
+    public static void LauncherClosesAtOnce()
+    {
+        var was = Isola.Services.Shell.Opener;
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var answer = new ManualResetEventSlim();
+        int ui = Environment.CurrentManagedThreadId, on = 0;
+        Isola.Services.Shell.Opener = (file, args, verb, dir, show) => { on = Environment.CurrentManagedThreadId; asked.Enqueue(file); answer.Wait(3000); return true; };
+        try
+        {
+            var (isl, _, clock) = NewIsland(new Config { PinnedApps = new() { @"Player|C:\Apps\player.exe" } });
+            using var off = new Offscreen(1000, 520);
+            void Step(double s) { for (double k = 0; k < s; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); } }
+            foreach (var (what, go) in new (string, Action)[]
+            {
+                ("Ctrl+1", () => True(isl.P.Search.OnKey(isl, 0x31, true, false), "taken")),
+                ("a command", () => { foreach (char ch in "task manager") isl.P.Search.OnChar(isl, ch); isl.P.Search.OnKey(isl, 0x0D, false, false); }),
+            })
+            {
+                isl.OpenSearch(); Step(0.6);
+                float open = isl.Shape.W;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                go();
+                True(sw.ElapsedMilliseconds < 500, $"{what}: didn't wait for Windows ({sw.ElapsedMilliseconds} ms)");
+                Eq(Mode.Rest, isl.Mode, $"{what}: closed");
+                Step(0.5);
+                True(isl.Shape.W < open * 0.7f, $"{what}: and drawn closing while Windows is still at it ({open:0} to {isl.Shape.W:0})");
+            }
+            for (int k = 0; k < 100 && asked.Count < 2; k++) Thread.Sleep(10);
+            Eq(@"C:\Apps\player.exe,taskmgr.exe", string.Join(",", asked), "both were opened");
+            True(on != ui, "away from the thread that draws");
+        }
+        finally { answer.Set(); Isola.Services.Shell.Opener = was; }
+    }
+}
+
+public static partial class Scenarios
+{
+    [Scenario("an app icon's soft edge stays soft: Windows' full-color edge pixels are faded by their alpha (they were drawn solid, and a round icon had steps), an icon that comes faded is left alone")]
+    public static void AppIconsSoftEdges()
+    {
+        var straight = new byte[] { 94, 214, 31, 88,  94, 214, 31, 202,  96, 215, 30, 255,  94, 214, 31, 0 };
+        Isola.Services.Shell.Premultiply(straight);
+        Eq("32,74,11,88,74,170,25,202,96,215,30,255,0,0,0,0", string.Join(",", straight), "faded by their alpha");
+        var faded = (byte[])straight.Clone();
+        Isola.Services.Shell.Premultiply(faded);
+        Eq(string.Join(",", straight), string.Join(",", faded), "once, not twice");
     }
 }

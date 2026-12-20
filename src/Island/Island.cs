@@ -1353,7 +1353,7 @@ public sealed partial class Island : ITouchTarget
     }
 
     /// <summary>Opens a link the system's way (a browser, or Teams or Zoom for their own links); the tests watch it.</summary>
-    public Action<string> OpenLink = url => Native.Win32.ShellExecute(url);
+    public Action<string> OpenLink = url => Services.Shell.Open(url);
 
     /// <summary>Joins a meeting: its link opened, the island back to rest.</summary>
     public void Join(string url)

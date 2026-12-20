@@ -530,8 +530,8 @@ public sealed class ShelfStore
         switch (i.Kind)
         {
             case "text": Win32.SetClipboardText(i.Text); return "Copied";
-            case "link": Win32.ShellExecute(i.Text); return "Opened";
-            default: if (i.Exists) Win32.ShellExecute(i.Path); return null;
+            case "link": Services.Shell.Open(i.Text); return "Opened";
+            default: if (i.Exists) Services.Shell.Open(i.Path); return null;
         }
     }
     /// <summary>Right-click: show files in Explorer; copy text and links.</summary>

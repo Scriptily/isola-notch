@@ -385,11 +385,11 @@ public sealed unsafe partial class App
             if (k == CaptureOverlay.Kind.Text && !TextRecognition.CanRead)
                 return new CaptureOverlay.Need("Windows can't read text yet",
                     "Copying text uses Windows' own text recognition, which comes with a language. Add one in Settings -> Time & language -> Language & region, with its optional features.",
-                    "Open language settings", () => Win32.ShellExecute("ms-settings:regionlanguage"));
+                    "Open language settings", () => Services.Shell.Open("ms-settings:regionlanguage"));
             return null;
         };
         svc.Downloads.Finished += job => island.Alert(job.State == "done"
-            ? Alerts.DownloadDone(job, () => Win32.ShellExecute(job.Output), () => Services.Shell.RevealInExplorer(job.Output))
+            ? Alerts.DownloadDone(job, () => Services.Shell.Open(job.Output), () => Services.Shell.RevealInExplorer(job.Output))
             : Alerts.DownloadFailed(job, () => { try { svc.Downloads.Retry(job); } catch (Exception ex) { Log.W("downloads", ex.Message); } }));
         if (!Showcasing) svc.Tools.Start();
         browserDownloads = new BrowserDownloads(svc.Downloads, KnownFolders.Downloads, () => cfg.BrowserDownloads);
@@ -436,14 +436,14 @@ public sealed unsafe partial class App
                 _ = svc.StoreUpdates.CheckAsync().ContinueWith(t => Ui.Post(() =>
                 {
                     settings?.Invalidate();
-                    if (t.Result) island.Alert(Alerts.StoreUpdate(svc.StoreUpdates.AvailableVersion is { } v ? Updater.Short(v) : null, () => Win32.ShellExecute(StoreUpdates.ProductPage)));
+                    if (t.Result) island.Alert(Alerts.StoreUpdate(svc.StoreUpdates.AvailableVersion is { } v ? Updater.Short(v) : null, () => Services.Shell.Open(StoreUpdates.ProductPage)));
                 }));
             }
             Ui.After(45, CheckStore);
             var review = new ReviewAsk(Paths.ReviewState);
             // a click opens the Store's rating form; it says whether a review was sent (see ReviewAsk)
             void OpenReview() => _ = ReviewAsk.StoreForm(host.Input).ContinueWith(t => Ui.Post(() =>
-                review.Clicked(t.Result, () => Win32.ShellExecute(ReviewAsk.StoreReview))));
+                review.Clicked(t.Result, () => Services.Shell.Open(ReviewAsk.StoreReview))));
             void AskForReview() { if (review.Done.Length > 0) return; Ui.After(60, AskForReview); review.Tick(island, clock.Wall, OpenReview); }
             Ui.After(60, AskForReview);
         }
@@ -474,7 +474,7 @@ public sealed unsafe partial class App
             string key = (n.IsCall ? "call:" : "notif:") + n.Id;
             if (tookOff.Remove(n.Id)) island.DismissAlert(key); else island.NotificationGone(key);
         };
-        island.OpenNotificationCenter = () => Win32.ShellExecute("ms-actioncenter:");
+        island.OpenNotificationCenter = () => Services.Shell.Open("ms-actioncenter:");
         island.StartCapture = k => StartCapture(k switch
         {
             "text" => CaptureOverlay.Kind.Text, "color" => CaptureOverlay.Kind.Color, "video" or "record" => CaptureOverlay.Kind.Video,
@@ -596,7 +596,7 @@ public sealed unsafe partial class App
             // Phone Link's own icon says nothing about who's calling (and only showed when its lookup worked,
             // the phone glyph otherwise): a call shows the caller's initials, as the iPhone does, unless a phone
             // app relayed it (a WhatsApp call keeps WhatsApp's icon)
-            island.Alert(Alerts.Call(n.Id.ToString(), n.Caller.Length > 0 ? n.Caller : n.Title, n.Bundle != null ? n.Icon : null, () => CallButton(false), () => CallButton(true), () => Win32.ShellExecute("ms-phone:")));
+            island.Alert(Alerts.Call(n.Id.ToString(), n.Caller.Length > 0 ? n.Caller : n.Title, n.Bundle != null ? n.Icon : null, () => CallButton(false), () => CallButton(true), () => Services.Shell.Open("ms-phone:")));
             return;
         }
         if (!cfg.Notifications) return;
@@ -657,7 +657,7 @@ public sealed unsafe partial class App
             {
                 string label = button?.Label;
                 if (PhoneLink.PressToast(n.Title, label)) return;
-                Win32.ShellExecute("ms-actioncenter:");
+                Services.Shell.Open("ms-actioncenter:");
                 for (int i = 0; i < 8; i++) { Thread.Sleep(250); if (PhoneLink.PressToast(n.Title, label)) return; }
                 Log.W("toast", $"couldn't find \"{label ?? n.Title}\" on Windows' notification: left the notification center open");
             }),
@@ -677,7 +677,7 @@ public sealed unsafe partial class App
     /// </summary>
     void CallButton(bool answer)
     {
-        if (!PhoneLink.PressCallButton(answer)) Win32.ShellExecute("ms-phone:");
+        if (!PhoneLink.PressCallButton(answer)) Services.Shell.Open("ms-phone:");
     }
 
     // ======================================================================
@@ -1528,7 +1528,7 @@ public sealed unsafe partial class App
             case 10: StopRecording(false); break;
             case 11: PauseRecording(); break;
             case 4: case 5: cfg.Style = cmd == 4 ? "pill" : "notch"; SaveConfig(); island.ApplyConfig(cfg); break;
-            case 6: Log.Flush(); Win32.ShellExecute(Paths.LogFile); break;
+            case 6: Log.Flush(); Services.Shell.Open(Paths.LogFile); break;
             case 7: Restart(); break;
             case 8: quit = true; break;
         }

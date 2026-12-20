@@ -142,7 +142,7 @@ public sealed partial class DashboardPage
         else if (j.State == "done" && File.Exists(j.Output))
         {
             ux.IconButton(id + ":folder", right - 13, cy, 26, Glyph.Folder, () => Services.Shell.RevealInExplorer(j.Output), null, 11);
-            ux.Pill(id + ":open", new Box(right - 30 - 64, cy - 13, 62, 26), "Open", () => Native.Win32.ShellExecute(j.Output), Col.White, '\0', false, 11.5f);
+            ux.Pill(id + ":open", new Box(right - 30 - 64, cy - 13, 62, 26), "Open", () => Services.Shell.Open(j.Output), Col.White, '\0', false, 11.5f);
             right -= 100;
         }
         else if (j.State is "failed" or "cancelled")

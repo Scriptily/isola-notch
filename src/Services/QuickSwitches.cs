@@ -263,7 +263,7 @@ public partial class QuickSwitches
         });
     }
 
-    static void Win32Open(string uri) => Isola.Native.Win32.ShellExecute(uri);
+    static void Win32Open(string uri) => Services.Shell.Open(uri);
 
     static partial class Native
     {

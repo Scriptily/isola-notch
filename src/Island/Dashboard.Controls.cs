@@ -87,7 +87,7 @@ public sealed partial class DashboardPage
             c.Fill(seg, Col.White.A((0.05f + 0.03f * h) * t), seg.H / 2);
             c.Text("Set by your power plan", seg.Inset(16, 0), 12, Col.White.A(0.5f * t), FontWeight.Medium);
             c.Icon(Glyph.Forward, seg.Right - 18 + 3 * h, seg.CY, 11, Col.White.A(0.5f * t));
-            ux.Add("ctl:power:plan", seg, () => Native.Win32.ShellExecute("ms-settings:powersleep"), seg.H / 2);
+            ux.Add("ctl:power:plan", seg, () => Services.Shell.Open("ms-settings:powersleep"), seg.H / 2);
         }
         y += seg.H + 14;
 

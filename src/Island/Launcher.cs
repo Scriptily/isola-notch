@@ -321,7 +321,7 @@ public static class Launcher
         if (engines.TryGetValue(head, out var e) && rest.Length > 0)
         {
             string url = e.url + Uri.EscapeDataString(rest);
-            var it = new LItem { Title = $"Search {e.name} for “{rest}”", Subtitle = url, Tag = "Web", Icon = e.icon, Score = 950, Answer = true, Run = () => Win32.ShellExecute(url) };
+            var it = new LItem { Title = $"Search {e.name} for “{rest}”", Subtitle = url, Tag = "Web", Icon = e.icon, Score = 950, Answer = true, Run = () => Services.Shell.Open(url) };
             it.Actions.Add(("Open in browser", Render.Glyph.Globe, "Enter", it.Run));
             it.Actions.Add(("Copy link", Render.Glyph.Copy, "", () => Win32.SetClipboardText(url)));
             list.Add(it);
@@ -331,7 +331,7 @@ public static class Launcher
             System.Text.RegularExpressions.Regex.IsMatch(s, @"^[\w-]+(\.[\w-]+)*\.(com|net|org|io|dev|app|ai|cc|co|uk|tv|gg|me|edu|gov)(/\S*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
         {
             string url = s.Contains("://") ? s : "https://" + s;
-            var it = new LItem { Title = $"Open {s}", Subtitle = url, Tag = "Link", Icon = "\uE71B", Score = 940, Answer = true, Run = () => Win32.ShellExecute(url) };
+            var it = new LItem { Title = $"Open {s}", Subtitle = url, Tag = "Link", Icon = "\uE71B", Score = 940, Answer = true, Run = () => Services.Shell.Open(url) };
             it.Actions.Add(("Open in browser", Render.Glyph.Globe, "Enter", it.Run));
             list.Add(it);
         }
@@ -426,7 +426,7 @@ public static class Launcher
     public static LItem WebFallback(string q)
     {
         string url = "https://www.google.com/search?q=" + Uri.EscapeDataString(q.Trim());
-        var it = new LItem { Title = $"Search Google for “{q.Trim()}”", Subtitle = "Tip: g, yt, w, gh, maps, ddg, claude… then your search", Tag = "Web", Icon = "\uE721", Score = -1000, Run = () => Win32.ShellExecute(url) };
+        var it = new LItem { Title = $"Search Google for “{q.Trim()}”", Subtitle = "Tip: g, yt, w, gh, maps, ddg, claude… then your search", Tag = "Web", Icon = "\uE721", Score = -1000, Run = () => Services.Shell.Open(url) };
         it.Actions.Add(("Open in browser", Render.Glyph.Globe, "Enter", it.Run));
         return it;
     }
@@ -442,9 +442,9 @@ public static class Launcher
     {
         new("Lock screen", "Lock this computer", "\uE72E", new[] { "lock" }, i => () => LockWorkStation()),
         new("Sleep", "Put the laptop to sleep", "\uE708", new[] { "sleep", "suspend" }, i => () => SetSuspendState(false, false, false)),
-        new("Restart", "Restart Windows", "\uE777", new[] { "restart", "reboot" }, i => () => Win32.ShellExecute("shutdown.exe", "/r /t 0", null, null, 0), true),
-        new("Shut down", "Turn off the computer", "\uE7E8", new[] { "shutdown", "shut down", "power off", "turn off" }, i => () => Win32.ShellExecute("shutdown.exe", "/s /t 0", null, null, 0), true),
-        new("Sign out", "Sign out of Windows", "\uF3B1", new[] { "sign out", "log off", "logout" }, i => () => Win32.ShellExecute("shutdown.exe", "/l", null, null, 0), true),
+        new("Restart", "Restart Windows", "\uE777", new[] { "restart", "reboot" }, i => () => Services.Shell.Open("shutdown.exe", "/r /t 0", null, null, 0), true),
+        new("Shut down", "Turn off the computer", "\uE7E8", new[] { "shutdown", "shut down", "power off", "turn off" }, i => () => Services.Shell.Open("shutdown.exe", "/s /t 0", null, null, 0), true),
+        new("Sign out", "Sign out of Windows", "\uF3B1", new[] { "sign out", "log off", "logout" }, i => () => Services.Shell.Open("shutdown.exe", "/l", null, null, 0), true),
         new("Empty Recycle Bin", "Windows asks to confirm", "\uE74D", new[] { "empty recycle bin", "empty trash", "trash", "recycle" }, i => () => SHEmptyRecycleBinW(0, null, 0)),
         new("Toggle Bluetooth", "Turn the Bluetooth radio on or off", "\uE702", new[] { "bluetooth", "bt" }, i => () => { var b = i.Svc?.Bluetooth; if (b != null) _ = b.SetRadio(b.RadioOn != true); }),
         new("Toggle mute", "Mute or unmute the output", "\uE74F", new[] { "mute", "unmute" }, i => () => i.Svc?.Audio?.ToggleMute()),
@@ -464,14 +464,14 @@ public static class Launcher
         new("Open reminders", "Notes, to-dos and reminders", "\uE70B", new[] { "reminders", "notes", "todo" }, i => () => i.Expand(i.P.Dashboard.TabIndex("notes"))),
         new("Teleprompter", "Reads what you copied, scrolling under the camera", "\uE8D2", new[] { "teleprompter", "prompter", "script" }, i => () => i.P.Dashboard.StartPrompter(Win32.GetClipboardText())),
         new("Sound mixer", "Devices and app volumes", "\uE9E9", new[] { "mixer", "volume", "sound", "audio" }, i => () => i.Expand(i.P.Dashboard.TabIndex("sound"))),
-        new("Display settings", "Windows Settings", "\uE7F4", new[] { "display", "screen", "resolution" }, i => () => Win32.ShellExecute("ms-settings:display")),
-        new("Sound settings", "Windows Settings", "\uE767", new[] { "sound settings" }, i => () => Win32.ShellExecute("ms-settings:sound")),
-        new("Bluetooth settings", "Windows Settings", "\uE8EA", new[] { "bluetooth settings", "devices" }, i => () => Win32.ShellExecute("ms-settings:bluetooth")),
-        new("Wi-Fi settings", "Windows Settings", "\uE701", new[] { "wifi", "wi-fi", "network" }, i => () => Win32.ShellExecute("ms-settings:network-wifi")),
-        new("Windows Update", "Windows Settings", "\uE895", new[] { "update", "windows update" }, i => () => Win32.ShellExecute("ms-settings:windowsupdate")),
-        new("Installed apps", "Windows Settings", "\uE71D", new[] { "apps", "uninstall", "programs" }, i => () => Win32.ShellExecute("ms-settings:appsfeatures")),
-        new("Task Manager", "See what's running", "\uE9D9", new[] { "task manager", "processes" }, i => () => Win32.ShellExecute("taskmgr.exe")),
-        new("Terminal", "Windows Terminal", "\uE756", new[] { "terminal", "cmd", "powershell" }, i => () => Win32.ShellExecute("wt.exe")),
+        new("Display settings", "Windows Settings", "\uE7F4", new[] { "display", "screen", "resolution" }, i => () => Services.Shell.Open("ms-settings:display")),
+        new("Sound settings", "Windows Settings", "\uE767", new[] { "sound settings" }, i => () => Services.Shell.Open("ms-settings:sound")),
+        new("Bluetooth settings", "Windows Settings", "\uE8EA", new[] { "bluetooth settings", "devices" }, i => () => Services.Shell.Open("ms-settings:bluetooth")),
+        new("Wi-Fi settings", "Windows Settings", "\uE701", new[] { "wifi", "wi-fi", "network" }, i => () => Services.Shell.Open("ms-settings:network-wifi")),
+        new("Windows Update", "Windows Settings", "\uE895", new[] { "update", "windows update" }, i => () => Services.Shell.Open("ms-settings:windowsupdate")),
+        new("Installed apps", "Windows Settings", "\uE71D", new[] { "apps", "uninstall", "programs" }, i => () => Services.Shell.Open("ms-settings:appsfeatures")),
+        new("Task Manager", "See what's running", "\uE9D9", new[] { "task manager", "processes" }, i => () => Services.Shell.Open("taskmgr.exe")),
+        new("Terminal", "Windows Terminal", "\uE756", new[] { "terminal", "cmd", "powershell" }, i => () => Services.Shell.Open("wt.exe")),
         // Windows and its tools
         new("Dark / light mode", "Switch Windows' app and system theme", "\uE793", new[] { "dark mode", "light mode", "theme", "dark", "light" }, i => () => ToggleTheme()),
         new("Screenshot", "Drag over an area or click a window; it's copied", "\uF0B5", new[] { "screenshot", "snip", "capture", "screen clip", "print screen", "region" }, i => () => i.StartCapture?.Invoke("screenshot")),
@@ -479,41 +479,41 @@ public static class Launcher
         new("Record a GIF", "Drag over an area and make a GIF of it", "\uE714", new[] { "gif", "record gif", "make a gif", "animated", "gif capture" }, i => () => i.StartCapture?.Invoke("gif")),
         new("Copy text from the screen", "Drag over any text, even in a picture or a video", "\uE8D2", new[] { "text from screen", "copy text", "extract text", "ocr", "read text", "recognize text" }, i => () => i.StartCapture?.Invoke("text")),
         new("Pick a color from the screen", "Click any pixel; its hex code is copied", "\uEF3C", new[] { "color picker", "pick color", "pick a color", "eyedropper", "colour picker", "hex color" }, i => () => i.StartCapture?.Invoke("color")),
-        new("Night light", "Windows Settings", "\uF08C", new[] { "night light", "blue light" }, i => () => Win32.ShellExecute("ms-settings:nightlight")),
-        new("Notifications settings", "Windows Settings: Do not disturb and apps", "\uEA8F", new[] { "notifications", "do not disturb", "dnd", "focus" }, i => () => Win32.ShellExecute("ms-settings:notifications")),
-        new("Battery and power", "Windows Settings", "\uE83F", new[] { "battery", "power", "power mode" }, i => () => Win32.ShellExecute("ms-settings:powersleep")),
-        new("Storage", "Windows Settings: what fills the disk", "\uEDA2", new[] { "storage", "disk space", "free space" }, i => () => Win32.ShellExecute("ms-settings:storagesense")),
-        new("Default apps", "Windows Settings", "\uE7AC", new[] { "default apps", "default browser" }, i => () => Win32.ShellExecute("ms-settings:defaultapps")),
-        new("Startup apps", "Windows Settings", "\uE7B5", new[] { "startup", "startup apps" }, i => () => Win32.ShellExecute("ms-settings:startupapps")),
-        new("Mouse settings", "Windows Settings", "\uE962", new[] { "mouse", "pointer speed" }, i => () => Win32.ShellExecute("ms-settings:mousetouchpad")),
-        new("Keyboard and language", "Windows Settings", "\uE774", new[] { "keyboard", "language", "input" }, i => () => Win32.ShellExecute("ms-settings:regionlanguage")),
-        new("Control Panel", "The classic one", "\uE80F", new[] { "control panel" }, i => () => Win32.ShellExecute("control.exe")),
-        new("Device Manager", "Drivers and hardware", "\uE772", new[] { "device manager", "drivers" }, i => () => Win32.ShellExecute("devmgmt.msc")),
-        new("Services", "Windows services", "\uE90F", new[] { "services" }, i => () => Win32.ShellExecute("services.msc")),
-        new("Event Viewer", "Windows logs", "\uE7BA", new[] { "event viewer", "events", "logs" }, i => () => Win32.ShellExecute("eventvwr.msc")),
-        new("Disk Cleanup", "Free space", "\uE75C", new[] { "disk cleanup", "cleanup", "clean" }, i => () => Win32.ShellExecute("cleanmgr.exe")),
-        new("Registry Editor", "Asks for administrator rights", "\uE943", new[] { "registry", "regedit" }, i => () => Win32.ShellExecute("regedit.exe")),
-        new("Flush DNS", "Clears Windows' DNS cache", "\uE968", new[] { "flush dns", "dns" }, i => () => Win32.ShellExecute("ipconfig.exe", "/flushdns", null, null, 0)),
-        new("Calculator", "Windows Calculator", "\uE8EF", new[] { "calculator", "calc" }, i => () => Win32.ShellExecute("calc.exe")),
-        new("Notepad", "Plain text", "\uE70F", new[] { "notepad", "text editor" }, i => () => Win32.ShellExecute("notepad.exe")),
-        new("Clock and alarms", "Windows Clock", "\uE823", new[] { "clock", "alarms", "stopwatch", "world clock" }, i => () => Win32.ShellExecute("ms-clock:")),
-        new("Recycle Bin", "Open it", "\uE74D", new[] { "recycle bin", "bin", "deleted" }, i => () => Win32.ShellExecute("shell:RecycleBinFolder")),
+        new("Night light", "Windows Settings", "\uF08C", new[] { "night light", "blue light" }, i => () => Services.Shell.Open("ms-settings:nightlight")),
+        new("Notifications settings", "Windows Settings: Do not disturb and apps", "\uEA8F", new[] { "notifications", "do not disturb", "dnd", "focus" }, i => () => Services.Shell.Open("ms-settings:notifications")),
+        new("Battery and power", "Windows Settings", "\uE83F", new[] { "battery", "power", "power mode" }, i => () => Services.Shell.Open("ms-settings:powersleep")),
+        new("Storage", "Windows Settings: what fills the disk", "\uEDA2", new[] { "storage", "disk space", "free space" }, i => () => Services.Shell.Open("ms-settings:storagesense")),
+        new("Default apps", "Windows Settings", "\uE7AC", new[] { "default apps", "default browser" }, i => () => Services.Shell.Open("ms-settings:defaultapps")),
+        new("Startup apps", "Windows Settings", "\uE7B5", new[] { "startup", "startup apps" }, i => () => Services.Shell.Open("ms-settings:startupapps")),
+        new("Mouse settings", "Windows Settings", "\uE962", new[] { "mouse", "pointer speed" }, i => () => Services.Shell.Open("ms-settings:mousetouchpad")),
+        new("Keyboard and language", "Windows Settings", "\uE774", new[] { "keyboard", "language", "input" }, i => () => Services.Shell.Open("ms-settings:regionlanguage")),
+        new("Control Panel", "The classic one", "\uE80F", new[] { "control panel" }, i => () => Services.Shell.Open("control.exe")),
+        new("Device Manager", "Drivers and hardware", "\uE772", new[] { "device manager", "drivers" }, i => () => Services.Shell.Open("devmgmt.msc")),
+        new("Services", "Windows services", "\uE90F", new[] { "services" }, i => () => Services.Shell.Open("services.msc")),
+        new("Event Viewer", "Windows logs", "\uE7BA", new[] { "event viewer", "events", "logs" }, i => () => Services.Shell.Open("eventvwr.msc")),
+        new("Disk Cleanup", "Free space", "\uE75C", new[] { "disk cleanup", "cleanup", "clean" }, i => () => Services.Shell.Open("cleanmgr.exe")),
+        new("Registry Editor", "Asks for administrator rights", "\uE943", new[] { "registry", "regedit" }, i => () => Services.Shell.Open("regedit.exe")),
+        new("Flush DNS", "Clears Windows' DNS cache", "\uE968", new[] { "flush dns", "dns" }, i => () => Services.Shell.Open("ipconfig.exe", "/flushdns", null, null, 0)),
+        new("Calculator", "Windows Calculator", "\uE8EF", new[] { "calculator", "calc" }, i => () => Services.Shell.Open("calc.exe")),
+        new("Notepad", "Plain text", "\uE70F", new[] { "notepad", "text editor" }, i => () => Services.Shell.Open("notepad.exe")),
+        new("Clock and alarms", "Windows Clock", "\uE823", new[] { "clock", "alarms", "stopwatch", "world clock" }, i => () => Services.Shell.Open("ms-clock:")),
+        new("Recycle Bin", "Open it", "\uE74D", new[] { "recycle bin", "bin", "deleted" }, i => () => Services.Shell.Open("shell:RecycleBinFolder")),
         // your folders
-        new("Downloads", "Folder", "\uE896", new[] { "downloads" }, i => () => Win32.ShellExecute("shell:Downloads")),
-        new("Documents", "Folder", "\uE8A5", new[] { "documents", "docs" }, i => () => Win32.ShellExecute("shell:Personal")),
-        new("Desktop", "Folder", "\uE7F4", new[] { "desktop" }, i => () => Win32.ShellExecute("shell:Desktop")),
-        new("Pictures", "Folder", "\uEB9F", new[] { "pictures", "photos" }, i => () => Win32.ShellExecute("shell:My Pictures")),
-        new("Screenshots", "Folder", "\uE722", new[] { "screenshots folder" }, i => () => Win32.ShellExecute("shell:Screenshots")),
-        new("AppData", "Folder", "\uE8B7", new[] { "appdata", "roaming" }, i => () => Win32.ShellExecute("shell:AppData")),
-        new("Startup folder", "Folder", "\uE8B7", new[] { "startup folder" }, i => () => Win32.ShellExecute("shell:Startup")),
-        new("Temp folder", "Folder", "\uE8B7", new[] { "temp", "tmp" }, i => () => Win32.ShellExecute("shell:Local AppData\\Temp")),
+        new("Downloads", "Folder", "\uE896", new[] { "downloads" }, i => () => Services.Shell.Open("shell:Downloads")),
+        new("Documents", "Folder", "\uE8A5", new[] { "documents", "docs" }, i => () => Services.Shell.Open("shell:Personal")),
+        new("Desktop", "Folder", "\uE7F4", new[] { "desktop" }, i => () => Services.Shell.Open("shell:Desktop")),
+        new("Pictures", "Folder", "\uEB9F", new[] { "pictures", "photos" }, i => () => Services.Shell.Open("shell:My Pictures")),
+        new("Screenshots", "Folder", "\uE722", new[] { "screenshots folder" }, i => () => Services.Shell.Open("shell:Screenshots")),
+        new("AppData", "Folder", "\uE8B7", new[] { "appdata", "roaming" }, i => () => Services.Shell.Open("shell:AppData")),
+        new("Startup folder", "Folder", "\uE8B7", new[] { "startup folder" }, i => () => Services.Shell.Open("shell:Startup")),
+        new("Temp folder", "Folder", "\uE8B7", new[] { "temp", "tmp" }, i => () => Services.Shell.Open("shell:Local AppData\\Temp")),
         // the island itself
         new("New note", "Isola", "\uE70B", new[] { "new note" }, i => () => i.Expand(i.P.Dashboard.TabIndex("notes"))),
         new("Check for updates", "Isola", "\uE895", new[] { "check for updates", "island update", "updates" }, i => () => { if (i.Svc?.Updates is { } u) _ = u.CheckAsync(true); }),
         new("Preview popups", "Isola: one of each kind", "\uEA8F", new[] { "preview popups", "test popups" }, i => () => i.PreviewPopups?.Invoke()),
         new("Spotify settings", "Isola", "\uE8D6", new[] { "spotify", "connect spotify" }, i => () => i.Host.OpenSettings("Spotify")),
         new("Home Assistant settings", "Isola", "\uE80F", new[] { "home assistant", "ha settings" }, i => () => i.Host.OpenSettings("Home Assistant")),
-        new("Island logs", "Isola: open the log", "\uE7C3", new[] { "island log", "logs folder" }, i => () => Win32.ShellExecute(Paths.LogFile)),
+        new("Island logs", "Isola: open the log", "\uE7C3", new[] { "island log", "logs folder" }, i => () => Services.Shell.Open(Paths.LogFile)),
     };
 
     // Windows' theme: both the apps' and the system's, as Settings switches them
