@@ -252,7 +252,7 @@ Assistant.
 
 ## Install
 
-**Microsoft Store:** [Get Isola Notch](https://apps.microsoft.com/detail/9NW22R7PVDQT?mode=direct),
+**Microsoft Store:** [Get Isola - Notch for Windows](https://apps.microsoft.com/detail/9NW22R7PVDQT?mode=direct),
 or `winget install 9NW22R7PVDQT`. The Store signs and updates it.
 
 **GitHub:** download `IsolaSetup.exe` from the

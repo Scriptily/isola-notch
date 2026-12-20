@@ -146,7 +146,7 @@ the media for sounds.
 With "Start with Windows" on, it adds a sign-in task for your account (or a
 startup entry, if the task can't be added). The uninstaller removes them, and can remove your data too.
 
-The Microsoft Store version (Isola Notch) does the same with notifications and
+The Microsoft Store version (Isola - Notch for Windows) does the same with notifications and
 the media's volume. It starts with Windows through its package's startup task, which you can also turn off in
 Windows' Startup apps, and keeps its data in its own package folder, which
 Windows removes when you uninstall it.

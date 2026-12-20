@@ -53,8 +53,10 @@ open in Partner Center: the Store tool deletes a pending one it finds.
    [storedeveloper.microsoft.com](https://storedeveloper.microsoft.com/) (free for
    individuals; it asks for ID verification).
 2. **Reserve the name.** Apps and games -> New product -> MSIX or PWA app. Done:
-   "Isola" was taken, so the Store name is **Isola Notch** (the app still calls
-   itself Isola).
+   "Isola" was taken, so the first Store name was Isola Notch. Since 1.20 the
+   listing is called **Isola - Notch for Windows**. The package keeps "Isola
+   Notch" as its display name, so that name has to stay reserved too. The app
+   calls itself Isola.
 3. **Copy the identity.** Done: `identity.json` holds the values from the
    product's Product identity page. The Store ID is **9NW22R7PVDQT**
    (listing: https://apps.microsoft.com/detail/9NW22R7PVDQT).
@@ -94,7 +96,7 @@ a commit, so in a quiet stretch the monthly check stops; the check in
 
 If certification fails or Partner Center is down, the package is still an
 artifact of the release run (`Isola-<version>-msix`) and can be uploaded by
-hand: Isola Notch -> Update -> Packages.
+hand: Isola - Notch for Windows -> Update -> Packages.
 
 ## Trying the package on this computer
 
@@ -115,62 +117,54 @@ Certification Kit (as administrator):
 
 ## Listing text
 
-The listing as it stands since 1.9. Partner Center takes it by hand, in a
+The listing as it stands since 1.20. Partner Center takes it by hand, in a
 submission made with `STORE_SUBMIT=manual` (see Releasing above).
+
+**Name**
+
+> Isola - Notch for Windows
 
 **Short description**
 
-> Purpose-built to be your companion. Isola sits at the top of your screen as a notch or a floating pill: your music with its lyrics, texts and calls from your phone, a launcher that answers as you type, your smart home, notes, timers and a video downloader. Free, light, open source and private.
+> A Dynamic Island for Windows: a notch or floating pill at the top of your screen with your music and its lyrics, notifications you can answer, calls, your calendar, a launcher, screenshots and recording, Home Assistant and six themes. Free, open source and private.
 
 **Description**
 
-> Isola lives at the top of your screen, as a notch that blends into the edge (lovely on an OLED) or a floating pill, and keeps you company through the day. Hover it for a glance, click it for everything, press Alt+Space to search.
+> Isola is a Dynamic Island for Windows: a notch that blends into the top of your screen, or a floating pill, that shows what's going on as it happens. The song playing with its cover and lyrics. Notifications with their buttons and a reply box. Calls from your phone or in Discord, Teams and Zoom, with one key to mute you everywhere. Your next meeting with a Join button. AirPods battery as they connect. A download, a timer, a focus session.
 >
-> What it does:
+> Click it for its tabs: Now Playing, Home Assistant, weather, your calendar, the computer's processor, graphics and memory, switches for Wi-Fi, Focus and the power mode, reminders and to-dos, a shelf for files, downloads, a converter, clipboard history with pins, a timer and stopwatch, and a camera mirror. Press Alt+Space for a launcher that finds apps and files, does math and units, and runs commands. Ctrl+Alt+F1 to F4 take a screenshot, record a video or GIF, copy the text in an area or pick a color.
 >
-> - Lyrics that light up word by word as they're sung, under the song that's playing. Spotify, YouTube in your browser, Apple Music or any media app shows in the pill with its cover, a visualizer that follows the music and a glow in the cover's colors.
-> - Notifications with each app's icon, and texts and calls from your phone through Phone Link: answer or decline a call right on the island. Sign-in codes get a Copy button.
-> - While you're focused: notices that arrive while music plays or a game is fullscreen wait, then come back as one summary.
-> - A command palette on Alt+Space: apps and files (instantly with Everything), math, units, colors, time zones, more than 60 commands, and quick answers from Google suggestions, Wikipedia and dictionaries without opening a browser.
-> - Home Assistant lights, scenes, climate, fans and locks, a click away.
-> - Notes and to-dos, timers you can pause or cancel from the island, weather, a shelf for files, links and text, and your clipboard history.
-> - Download a video or its audio from YouTube and most other sites by pasting a link (yt-dlp and FFmpeg, fetched and updated for you), or convert a file to MP3, MP4, GIF and more.
-> - AirPods battery per bud and case as they connect (exact levels with MagicPods), and every Bluetooth device.
+> Pick one of six themes, from a colored glow to frosted Sea glass or plain black. While you play, the island becomes a slim strip with your frames a second and how busy the computer is.
 >
-> Why Isola:
+> Isola shows your notifications from the start, in place of Windows' own popups. It tells you so once, and one click brings Windows' popups back. For downloading and converting it gets three open-source tools (yt-dlp, FFmpeg and QuickJS) from GitHub on first start, about 130 MB, and keeps them up to date; Settings -> Downloads removes them.
 >
-> - Free. No trial, no Pro tier, no ads, no account.
-> - Light. About 35 MB of memory and under 0.1% CPU at rest. It draws only while something moves.
-> - Open source under GPL-3.0, built in public on GitHub.
-> - Private. No telemetry and no analytics. Anything that goes online is listed in the privacy policy and can be turned off.
-> - Yours to shape. Notch or pill, which tabs show, what pops up, sounds, shortcuts and when it hides, all applied as you change them.
-> - Open to feedback. Settings -> Feedback sends a bug or an idea straight to the developer.
+> It's light (about 35 MB of memory, under 0.1% CPU at rest), has no account, no ads and no telemetry, and is free and open source under GPL-3.0.
 
 **Product features** (one per line)
 
-- Lyrics that light up word by word as they're sung
-- Your music and videos in the pill, with cover, visualizer and a glow in its colors
-- Notifications with each app's icon, and a Copy button on sign-in codes
-- Texts and calls from your phone through Phone Link, answered on the island
-- While you're focused: notices wait, then come back as one summary
-- Command palette on Alt+Space with quick answers, math, units and 60+ commands
-- Find any file instantly with Everything
+- A notch or floating pill at the top of the screen, in six themes including frosted Sea glass
+- The song playing, with its cover, a visualizer and lyrics that light up word by word
+- Notifications with their buttons and a reply box; calls from your phone through Phone Link
+- Calls in Discord, Teams and Zoom with a timer, and Ctrl+Alt+M to mute you in every app
+- Your calendar's meetings with a Join button for Teams, Zoom, Meet and Webex
+- Screenshots, screen recordings and GIFs, text from any area, and a color picker
+- A launcher on Alt+Space: apps, files, math, units, web answers and 60+ commands
+- A performance strip in games: frames a second, temperatures, memory and network
 - Home Assistant lights, scenes, climate and locks, a click away
-- Notes, to-dos and timers you can pause or cancel
-- A shelf for files and links, plus your clipboard history
-- Download videos or audio from YouTube and most sites, or convert files
-- AirPods battery per bud and case, exact with MagicPods
-- Notch or floating pill, and almost everything else is a setting
-- Free, open source, about 35 MB of memory, no account, no telemetry
+- Reminders typed like you say them, a timer with focus sessions, a stopwatch and clipboard pins
+- Download a video or its audio from a link; convert, compress or zip videos, songs and pictures
+- AI coding agents: progress, and Allow or Deny their requests from the island
+- Bluetooth devices and AirPods battery as they connect
+- About 35 MB of memory, no account, no ads, no telemetry, open source
 
 **Search terms** (seven at most, 30 characters each)
 
 - dynamic island
 - notch
 - lyrics
-- now playing
-- airpods battery
-- phone link
+- notifications
+- screenshot
+- launcher
 - home assistant
 
 **Screenshots:** ten 3840x2160 PNGs and the 16:9 hero art, made from the

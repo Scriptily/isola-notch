@@ -4,7 +4,7 @@ The setup on GitHub (`IsolaSetup.exe`) isn't code-signed, and signing isn't
 planned for now. Windows may warn that it's from an unknown publisher; choose
 **More info**, then **Run anyway**.
 
-The Microsoft Store version (Isola Notch) is signed by Microsoft when it
+The Microsoft Store version (Isola - Notch for Windows) is signed by Microsoft when it
 passes certification, so it installs without that warning.
 
 ## Checking a download yourself
