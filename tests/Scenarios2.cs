@@ -223,6 +223,9 @@ public static partial class Scenarios
         True(Launcher.Match("Empty Recycle Bin", "recycle") >= 60, "word prefix");
         True(Launcher.Match("Lock screen", "lock") > Launcher.Match("Tablet Kiosk lock", "lock"), "prefix beats a later word");
         Eq(0.0, Launcher.Match("Lock screen", "zzz"), "no match");
+        Eq(0.0, Launcher.Match("download history", "who"), "letters scattered over other words are no match (\"who\" offered Downloads)");
+        True(Launcher.Match("Shut down", "shtdwn") > 0 && Launcher.Match("clipboard", "clpbrd") > 0, "missing letters still are");
+        True(Launcher.Match("Empty Recycle Bin", "erb") > 0, "and initials");
     }
 
     // =====================================================================

@@ -1324,6 +1324,16 @@ public sealed class Canvas
         }
     }
 
+    /// <summary>The box moved onto whole device pixels (by half a pixel at most), so a picture made at exactly its size
+    /// is drawn pixel for pixel. Left as it is while the page is scaled, mid-animation.</summary>
+    public Box OnPixels(Box b)
+    {
+        var m = C.Transform;
+        if (m.M11 != 1 || m.M22 != 1 || m.M12 != 0 || m.M21 != 0) return b;
+        float s = C.Dpi.Width / 96f;
+        return new Box(MathF.Round((b.X + m.M31) * s) / s - m.M31, MathF.Round((b.Y + m.M32) * s) / s - m.M32, MathF.Round(b.W * s) / s, MathF.Round(b.H * s) / s);
+    }
+
     /// <param name="smooth">Scaled down with high-quality cubic filtering (a picture with text in it shown well under
     /// its own size: the plain linear one left it grainy).</param>
     public void Image(ID2D1Bitmap img, Box dst, float opacity = 1, float radius = 0, bool smooth = false)

@@ -38,7 +38,7 @@ badge as a PNG).
 # the island's takes, 4 pixels to the DIP so the close-ups stay sharp in 4K
 cd tests
 $env:TRAILER_SCALE = 4
-foreach ($s in 'music','themes','strip','reply','call','download','convert','home','notes','palette','tabs') {
+foreach ($s in 'music','themes','strip','reply','call','download','convert','home','notes','palette','pins','tabs') {
   dotnet run -c Release -- --trailer $s ..\.work\trailer\takes\$s ..\.work\trailer\media\real
 }
 cd ..\store\trailer

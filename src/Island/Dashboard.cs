@@ -890,8 +890,8 @@ public sealed partial class DashboardPage : Page
         {
             var row = new Box(p.X, y, p.W, 38);
             var aa = app;
-            var ic = AppIcon(c, app.ExePath);
-            if (ic != null) c.Image(ic, Box.Centered(row.X + 12, row.CY, 22, 22), (app.Muted ? 0.4f : 1) * t);
+            var ic = AppIcon(c, app.ExePath, 22);
+            if (ic != null) c.Image(ic, c.OnPixels(Box.Centered(row.X + 12, row.CY, 22, 22)), (app.Muted ? 0.4f : 1) * t);
             else c.Icon(Glyph.App, row.X + 12, row.CY, 16, Col.White.A(0.6f * t));
             c.Text(app.Name, new Box(row.X + 32, row.Y, 175, row.H), 12.5f, Col.White.A((app.Active ? 0.92f : 0.6f) * t), FontWeight.Medium);
             if (app.Active) c.Circle(row.X + 210, row.CY, 2.5f, Col.Hex(0x34c759).A(t));
@@ -916,9 +916,12 @@ public sealed partial class DashboardPage : Page
     /// the fetch on the icon thread and returns null (the caller draws a
     /// placeholder); the next frame after it arrives has the icon.
     /// </summary>
-    public static Vortice.Direct2D1.ID2D1Bitmap1 AppIcon(Canvas c, string path, int size = 32)
+    /// <param name="dips">The size it's drawn at. Windows is asked for that many pixels on this screen: a 32 px icon
+    /// stretched over the 48 or 64 px it covers at 150% or 200% had jagged edges.</param>
+    public static Vortice.Direct2D1.ID2D1Bitmap1 AppIcon(Canvas c, string path, float dips)
     {
         if (string.IsNullOrEmpty(path)) return null;
+        int size = Math.Clamp((int)MathF.Round(dips * c.C.Dpi.Width / 96f), 16, 256);
         string k = path + "|" + size;
         if (appIcons.TryGetValue(k, out var e) && e.gen == Gfx.Generation) return e.b;
         if (!iconPixels.TryGetValue(k, out var px))
@@ -926,6 +929,9 @@ public sealed partial class DashboardPage : Page
             if (Services.IconLoader.Delivered == null)
                 Services.IconLoader.Delivered = (pth, sz, r) => { iconPixels[pth + "|" + sz] = r; requestFrame?.Invoke(); };
             Services.IconLoader.Request(path, size);
+            // moved to a screen scaled differently: the one it had, until the sharper one is here
+            foreach (var (key, old) in appIcons)
+                if (old.b != null && old.gen == Gfx.Generation && key.Length > path.Length && key[path.Length] == '|' && key.StartsWith(path, StringComparison.Ordinal)) return old.b;
             return null;
         }
         var bmp = px == null ? null : Canvas.FromBgra(c.C, px.Value.px, px.Value.w, px.Value.h);
@@ -1970,9 +1976,9 @@ public sealed partial class DashboardPage : Page
                     c.Image(img, pv, t, 8, smooth: true);
                     break;
                 }
-                var ic = it.Exists && !it.IsFolder ? AppIcon(c, it.Path, 48) : null;
+                var ic = it.Exists && !it.IsFolder ? AppIcon(c, it.Path, 34) : null;
                 var ib = Box.Centered(pv.CX, pv.CY, 34, 34).Scale(1 + 0.06f * h);
-                if (ic != null) c.Image(ic, ib, (it.Exists ? 1 : 0.35f) * t);
+                if (ic != null) c.Image(ic, h > 0.01f ? ib : c.OnPixels(ib), (it.Exists ? 1 : 0.35f) * t);
                 else c.Icon(it.IsFolder ? Glyph.Folder : Glyph.File, ib.CX, ib.CY, 24, Col.White.A((it.Exists ? 0.7f : 0.3f) * t));
                 break;
         }

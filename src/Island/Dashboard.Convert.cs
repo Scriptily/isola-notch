@@ -301,8 +301,8 @@ public sealed partial class DashboardPage
             var img = Paint.Image(c, "thumb:" + path, ImageBytes(path));
             if (img != null) { c.Image(img, b, t, 6, smooth: true); return; }
         }
-        var ic = kind == "folder" ? null : AppIcon(c, path, 32);
-        if (ic != null) { c.Image(ic, b.Inset(1), t); return; }
+        var ic = kind == "folder" ? null : AppIcon(c, path, b.W - 2);
+        if (ic != null) { c.Image(ic, c.OnPixels(b.Inset(1)), t); return; }
         c.Fill(b, Col.White.A(0.08f * t), 6);
         c.Icon(kind switch { "folder" => Glyph.Folder, "video" => Glyph.Video, "audio" => Glyph.Music, "image" or "gif" => '', _ => Glyph.File }, b.CX, b.CY, 13, Col.White.A(0.75f * t));
     }

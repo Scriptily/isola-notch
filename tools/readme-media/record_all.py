@@ -27,7 +27,8 @@ JOBS = [
     # ends after "You turned yours on me" has filled, before the next line
     ("lyrics", "expand:media", 6.9, 3.0, 30, False, ["--from-open", "150"], "media"),
     ("music", "peek;next@3.4", 7.85, 1.75, 30, False, ["--from-open", "150"], "music"),
-    ("search", "search:who is ada lovelace", 6.5, 1.9, 25, False, ["--from-open", "150"], ""),
+    # opens on its pinned apps, then a question is typed over them
+    ("search", "search;search:who is ada lovelace@1.5", 8.0, 1.9, 25, False, ["--from-open", "150"], ""),
     ("popups", "alert:11/2.3;alert:13/2.6@2.5;alert:0/2.8@5.3", 8.4, 1.65, 25, False, [], ""),
     # notices arriving while music plays wait, then come back as one summary once it's paused
     ("focus", "alert:11@0.2;alert:14@0.5;alert:0@0.8;pause@2.1", 6.5, 2.8, 25, False, [], "media"),
@@ -62,7 +63,7 @@ def main(only):
             for name, state, secs, delay, fps, still, extra, needs in JOBS:
                 if only and name not in only and f"{name}-{theme}" not in only:
                     continue
-                sample_data.write("notch", hello=(name == "hello"), media=True, focus=(name == "focus"), calendar=(name == "calendar"),
+                sample_data.write("notch", hello=(name == "hello"), media=True, focus=(name == "focus"), calendar=(name == "calendar"), pins=(name == "search"),
                                   theme="glass" if theme == "dark" else "aurora")
                 # animations as WebP: full color, so the glow's gradients stay smooth (GIF's 256 colors banded them)
                 out = OUT / f"{name}-{theme}.{'png' if still else 'webp'}"

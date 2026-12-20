@@ -14,7 +14,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import edit   # noqa: E402
-from edit import SCENES, SCREEN_W, SCREEN_H, over, word_img   # noqa: E402
+from edit import SCREEN_W, SCREEN_H, over, word_img   # noqa: E402
 
 # name, scene, beat of the scene, the wallpaper's second, the camera (x, y, zoom), headline, sentence
 SHOTS = [
@@ -24,7 +24,7 @@ SHOTS = [
     ('capture', 'capture', None, None, None, ('Capture it. Mark it up.',), ('Screenshots, video and GIFs,', 'text and colors from the screen.')),
     ('themes', 'themes', None, 8.0, None, ('Six looks.', 'One island.'), ('From frosted sea glass to plain black,', 'as a notch or a floating pill.')),
     ('home', 'home', 4.8, 20.0, (960, 238, 1.72), ('Your home,', 'a click away.'), ('Home Assistant lights, climate,', 'scenes and locks, live.')),
-    ('launcher', 'palette', 2.6, 24.0, (960, 130, 2.0), ('One box for answers', 'and commands.'), ('Alt+Space finds apps and files,', 'does math and runs commands.')),
+    ('launcher', 'pins', 1.0, 24.0, (960, 130, 2.0), ('Open anything', 'from one box.'), ('Alt+Space for your pinned apps,', 'files, math and commands.')),
     ('calls', 'call', 6.6, 28.0, (960, 112, 2.5), ('Any call,', 'muted from the top.'), ('Phone calls, Discord, Teams and Zoom,', 'one click or one key.')),
     ('system', 'tabs', 1, 31.0, (960, 232, 1.72), ('Your PC', 'at a glance.'), ('Processor, graphics, memory and disk,', 'and what is using them.')),
     ('downloads', 'download', 5.6, 34.0, (960, 175, 2.0), ('Paste a link.', 'Keep the video.'), ('Or just its audio. Then compress it', 'or turn it into a GIF.')),
@@ -73,7 +73,7 @@ def main():
         Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8)[..., ::-1]).save(os.path.join(a.out, name + '.png'))
         print(name, flush=True)
 
-    beat = lambda scene, b: edit.take_frame(scene, SCENES[scene][0] + b)
+    beat = lambda scene, b: int(round(b * edit.BEAT * edit.FPS))   # into the take (the launcher's isn't in the trailer)
     for i, (name, scene, b, wt, cam, head, sub) in enumerate(SHOTS, 1):
         if only and i not in only: continue
         F = page()

@@ -359,25 +359,31 @@ public sealed class SearchPage : Page
     int haSeen;
     const float PinnedH = 92;
 
-    /// <summary>The pinned apps under the bar, before anything is typed: icon and name, an unpin button on hover.</summary>
+    /// <summary>
+    /// The pinned apps under the bar, before anything is typed: icon and name, an unpin button on hover. Six fill the
+    /// row from edge to edge; fewer sit in its middle, and close up when one is unpinned.
+    /// </summary>
     void Pinned(Canvas c, Ux ux, Box a, float t)
     {
         var pins = isl.Cfg.PinnedApps;
         if (pins.Count == 0) return;
         float y = a.Y + 62;
         c.Fill(new Box(a.X + 18, y - 4, a.W - 36, 1), Col.White.A(0.08f * t));
-        float tw = 88, gap = 8, x = a.X + 18;
+        const float gap = 8;
+        float tw = (a.W - 36 - (PinnedApps.Max - 1) * gap) / PinnedApps.Max;
         for (int k = 0; k < pins.Count; k++)
         {
             var (title, path) = PinnedApps.Parse(pins[k]);
-            var tile = new Box(x + k * (tw + gap), y + 6, tw, 76);
+            // from the middle, so the window's own growing doesn't move it
+            float off = ux.Anim("pinx:" + path, (k - (pins.Count - 1) / 2f) * (tw + gap), SpringSpec.Snappy);
+            var tile = new Box(a.CX + off - tw / 2, y + 6, tw, 76);
             string id = "pin:" + k;
             float h = ux.HoverT(id), pr = ux.PressT(id);
             var tb = tile.Scale(1 - 0.03f * pr);
             c.Fill(tb, Col.White.A((0.04f + 0.06f * h) * t), 14);
             var ic = DashboardPage.AppIcon(c, path, 32);
             var ib = Box.Centered(tb.CX, tb.Y + 28, 32, 32);
-            if (ic != null) c.Image(ic, ib, t); else c.Icon(Glyph.App, ib.CX, ib.CY, 20, Col.White.A(0.6f * t));
+            if (ic != null) c.Image(ic, c.OnPixels(ib), t); else c.Icon(Glyph.App, ib.CX, ib.CY, 20, Col.White.A(0.6f * t));
             c.Text(title, new Box(tb.X + 6, tb.Y + 50, tb.W - 12, 18), 11, Col.White.A(0.8f * t), FontWeight.Medium, HAlign.Center);
             int kk = k;
             ux.Add(id, tile, () => OpenPinned(kk), 14).Tooltip = $"{title} (Ctrl+{k + 1})";
@@ -440,7 +446,7 @@ public sealed class SearchPage : Page
             c.Fill(new Box(view.Right + 4, view.Y + (view.H - barH) * pos, 3, barH), Col.White.A(0.25f * t), 1.5f);
         }
         // the answer on its way: a card-sized placeholder where it will land
-        if (CardPending) { Paint.SkeletonRow(c, new Box(a.X + 14, y, listW, CardH - 4), i.Clock.Now, t, 2); y += CardH; }
+        if (CardPending) { SkeletonCard(c, new Box(a.X + 14, y, listW, CardH - 4), i.Clock.Now, t); y += CardH; }
         float ry = y;
         for (int k = 0; k < Visible; k++)
         {
@@ -464,8 +470,8 @@ public sealed class SearchPage : Page
             }
             else
             {
-                var ic = it.IconPath != null ? DashboardPage.AppIcon(c, it.IconPath, 32) : null;
-                if (ic != null) c.Image(ic, ib, t);
+                var ic = it.IconPath != null ? DashboardPage.AppIcon(c, it.IconPath, ib.W) : null;
+                if (ic != null) c.Image(ic, c.OnPixels(ib), t);
                 else c.Icon(it.File?.IsFolder == true ? Glyph.Folder : Glyph.File, ib.CX, ib.CY, 18, Col.White.A(0.7f * t));
             }
             bool flash = copied == it && i.Clock.Now - copiedAt < 1.2;
@@ -509,6 +515,21 @@ public sealed class SearchPage : Page
     }
 
     /// <summary>A definition, translation or summary: the answer large, what it is under it, then a few lines of it.</summary>
+    /// <summary>
+    /// The card while its answer is looked up, everything where DrawCard puts it: the tile, icon, title, the line
+    /// under it and three of text. It was a list row stretched to the card's height (the icon halfway down, the lines
+    /// at its top, no tile), which read as a hole with the results pushed under it.
+    /// </summary>
+    static void SkeletonCard(Canvas c, Box row, double now, float t)
+    {
+        c.Fill(row, Col.White.A(0.045f * t), 12);
+        Paint.Skeleton(c, Box.Centered(row.X + 22, row.Y + 25, 26, 26), 7, now, t);
+        float x = row.X + 44, w = row.W - 44 - 12;
+        Paint.Skeleton(c, new Box(x, row.Y + 13, w * 0.38f, 12), 6, now, t);
+        Paint.Skeleton(c, new Box(x, row.Y + 36, w * 0.54f, 8), 4, now, t * 0.8f);
+        for (int k = 0; k < 3; k++) Paint.Skeleton(c, new Box(x, row.Y + 55 + k * 15, w * (k == 2 ? 0.72f : 0.97f), 8), 4, now, t * 0.6f);
+    }
+
     void DrawCard(Canvas c, LItem it, Box row, bool on, float t, double now)
     {
         var a = it.Card;

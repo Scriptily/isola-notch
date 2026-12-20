@@ -467,6 +467,23 @@ static partial class Trailer
         Wrap(t);
     }
 
+    /// <summary>The launcher as it opens, with six pinned apps under its box (for the Store's screenshot). Their icons are Windows' own, for the apps installed here.</summary>
+    static void Pins(string dir, string media)
+    {
+        using var t = new Take(dir, FullLook(), new Hub(), 5, "palette");
+        Full(t, media, dir);
+        var menus = new[] { Environment.SpecialFolder.StartMenu, Environment.SpecialFolder.CommonStartMenu }.Select(f => Path.Combine(Environment.GetFolderPath(f), "Programs")).ToList();
+        foreach (var (title, link) in new[] { ("Spotify", "Spotify.lnk"), ("Discord", "Discord.lnk"), ("Chrome", "Google Chrome.lnk"), ("Plex", @"Plex\Plex.lnk") })
+            if (menus.Select(m => Path.Combine(m, link)).FirstOrDefault(File.Exists) is { } lnk) PinnedApps.Toggle(t.Isl.Cfg, title, lnk);
+        PinnedApps.Toggle(t.Isl.Cfg, "Store", @"shell:AppsFolder\Microsoft.WindowsStore_8wekyb3d8bbwe!App");
+        PinnedApps.Toggle(t.Isl.Cfg, "Settings", @"shell:AppsFolder\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel");
+        t.X = ScreenW + 100; t.Y = ScreenH / 2;
+        t.Isl.Showcase("search");
+        for (int k = 0; k < 40; k++) { t.Hold(0.05); Thread.Sleep(25); Ui.Drain(); }   // the icons arrive from their own thread
+        t.Roll();
+        t.Hold(1);
+    }
+
     /// <summary>System, the Shelf and the clipboard, one after another on the beat: the island is open on the first, so each tab slides in from the one before.</summary>
     static void Tabs(string dir, string media)
     {
@@ -517,9 +534,10 @@ static partial class Trailer
             case "home": Home(dir, media); break;
             case "notes": Notes(dir, media); break;
             case "palette": Palette(dir, media); break;
+            case "pins": Pins(dir, media); break;
             case "tabs": Tabs(dir, media); break;
             case "prompter": Prompter(dir, media); break;
-            default: Console.WriteLine("scenes: nowplaying zones music themes strip reply call download convert home notes palette tabs prompter"); return 1;
+            default: Console.WriteLine("scenes: nowplaying zones music themes strip reply call download convert home notes palette pins tabs prompter"); return 1;
         }
         return 0;
     }

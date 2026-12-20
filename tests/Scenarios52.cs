@@ -619,6 +619,9 @@ public static partial class Scenarios
             if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "pinned.png"));
             True(isl.Ux.Find("pin:0") != null && isl.Ux.Find("pin:1") != null, "both under the bar");
 
+            var (p0, p1, shape) = (isl.Ux.Find("pin:0").Box, isl.Ux.Find("pin:1").Box, isl.Shape);
+            True(MathF.Abs((p0.X + p1.Right) / 2 - shape.CX) < 0.6f, $"two sit in the middle ({(p0.X + p1.Right) / 2:0.0} of {shape.CX:0.0})");
+
             isl.Ux.Find("pin:0").Click(); Step(0.2);
             Eq(@"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad.lnk @ C:\ProgramData\Microsoft\Windows\Start Menu\Programs", opened.Last(), "a click opens it");
             isl.OpenSearch(); Step(0.4);
@@ -638,9 +641,14 @@ public static partial class Scenarios
             // unpinned from its tile
             isl.OpenSearch(); Step(0.4);
             var t0 = isl.Ux.Find("pin:0").Box;
+            var (left, right) = (t0.X - isl.Shape.X, isl.Shape.Right - isl.Ux.Find("pin:5").Box.Right);
+            True(MathF.Abs(left - right) < 0.6f && left is > 17 and < 19, $"six fill the row, as far from each side as the search bar ({left:0.0} and {right:0.0})");
+            if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "pinned-six.png"));
             isl.MouseMove(t0.CX, t0.CY); Step(0.3);
             isl.Ux.Find("pin:0:unpin").Click(); Step(0.3);
             Eq(5, isl.Cfg.PinnedApps.Count, "unpinned from the tile");
+            Step(0.6);
+            True(MathF.Abs((isl.Ux.Find("pin:0").Box.X + isl.Ux.Find("pin:4").Box.Right) / 2 - isl.Shape.CX) < 0.6f, "the five left close up in the middle");
             False(PinnedApps.Has(isl.Cfg, @"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad.lnk"), "the first one");
 
             // the settings keep them clean: no duplicates, nothing broken, six at most

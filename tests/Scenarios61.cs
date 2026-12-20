@@ -366,3 +366,71 @@ public static partial class Scenarios
         }
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("app icons are as sharp as the screen: a pinned app's icon at 150% and 200% is drawn pixel for pixel from Windows' own icon of that size (a 32 px one was stretched, with jagged edges)")]
+    public static void AppIconsSharp()
+    {
+        const string exe = @"C:\Windows\explorer.exe";
+        foreach (float scale in new[] { 1f, 1.5f, 2f })
+        {
+            var (isl, _, clock) = NewIsland(new Config { PinnedApps = new() { "One|C:\\Windows\\notepad.exe", "Explorer|" + exe } });
+            using var off = new Offscreen(1000, 300, scale);
+            isl.OpenSearch();
+            for (int k = 0; k < 90; k++) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); Thread.Sleep(5); Ui.Drain(); }
+            if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, $"icons-{scale * 100:0}.png"));
+            int n = (int)(32 * scale), w = (int)(1000 * scale);
+            (byte[] px, int w, int h)? icon = null;
+            var sta = new Thread(() => icon = Isola.Services.Shell.Icon(exe, n)); sta.SetApartmentState(ApartmentState.STA); sta.Start(); sta.Join();
+            True(icon is { } i && i.w == n && i.h == n, $"Windows has one of {n} px");
+            var tile = isl.Ux.Find("pin:1").Box;
+            int x0 = (int)MathF.Round((tile.CX - 16) * scale), y0 = (int)MathF.Round((tile.Y + 12) * scale);
+            var got = off.Pixels((int)(300 * scale));
+            double best = double.MaxValue;
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)   // half a pixel rounds either way
+            {
+                double sum = 0; int count = 0;
+                for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+                {
+                    int s = (y * n + x) * 4, d = ((y0 + dy + y) * w + x0 + dx + x) * 4;
+                    if (icon.Value.px[s + 3] != 255) continue;
+                    for (int k = 0; k < 3; k++) { sum += Math.Abs(icon.Value.px[s + k] - got[d + k]); count++; }
+                }
+                best = Math.Min(best, sum / count);
+            }
+            True(best < 1, $"at {scale * 100:0}% it's Windows' {n} px icon as it is (off by {best:0.00} a channel)");
+        }
+    }
+}
+
+public static partial class Scenarios
+{
+    sealed class SilentWeb : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage req, CancellationToken ct) =>
+            Task.Delay(-1, ct).ContinueWith(_ => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+    }
+
+    [Scenario("a question's answer on its way: the placeholder is a card, its icon and lines where the answer's will be (it was a stretched list row, the icon alone halfway down an empty gap)")]
+    public static void AnswerCardPlaceholder()
+    {
+        var (isl, _, clock) = NewIsland(new Config { WebAnswers = true, Glow = false });
+        isl.Svc.Web = new Isola.Services.WebAnswers(new SilentWeb());
+        using var off = new Offscreen(1000, 520);
+        void Step(double s) { for (double k = 0; k < s; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); } }
+        isl.OpenSearch(); Step(0.6);
+        foreach (char ch in "who is ada lovelace") isl.P.Search.OnChar(isl, ch);
+        Step(0.8);
+        if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "card-waiting.png"));
+        var first = isl.Ux.Find("sr:0").Box;   // the web search, under the card
+        float top = first.Y - SearchPage.CardH, x = first.X + 22;
+        int L(float px, float py) { var p = off.Pixel((int)px, (int)py); return p.r + p.g + p.b; }
+        int tile = L(first.X + 8, top + 90), icon = L(x, top + 25), gap = L(x, top + 70);
+        int outside = L(first.X - 6, top + 50);
+        True(tile > outside + 10, $"the card has its tile ({tile} over {outside})");
+        True(icon > tile + 20, $"its icon is by its title ({icon} over {tile})");
+        True(Math.Abs(gap - tile) < 8, $"and nothing floats under it ({gap}, the tile {tile})");
+        True(L(first.X + 60, top + 59) > tile + 10, "lines of text down the card");
+    }
+}

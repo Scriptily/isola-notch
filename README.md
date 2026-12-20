@@ -135,7 +135,7 @@ up.
 
 ### Search and quick answers
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/search-dark.webp"><img src="assets/readme/search-light.webp" alt="Typing who is ada lovelace into the launcher: a Wikipedia answer and Google suggestions appear as you type"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/search-dark.webp"><img src="assets/readme/search-light.webp" alt="The launcher opens with six pinned apps in a row; typing who is ada lovelace brings a Wikipedia answer and Google suggestions"></picture></p>
 
 `Alt+Space`, or pulling the island down, opens a launcher. It finds apps and
 files (any file on the disk with [Everything](https://www.voidtools.com/)

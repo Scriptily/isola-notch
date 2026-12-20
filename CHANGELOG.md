@@ -8,6 +8,27 @@ changes, so 1.4 with two fixes is 1.4.2. Releases that used to end in .0 (1.4.0,
 1.11.0) were renamed without it. Each release's section below is also its
 GitHub release notes.
 
+## [Unreleased]
+
+### Changed
+
+- The launcher's pinned apps fill the row evenly. Six reach from edge to edge,
+  with the same space on both sides, and fewer sit in the middle. They used to
+  start at the left and leave a gap on the right.
+
+### Fixed
+
+- App icons are sharp on scaled screens. In the launcher, the Sound tab, the
+  Shelf and the Convert tab, Isola asked Windows for a small icon and stretched
+  it, so at 150% or 200% the edges looked jagged. It now asks for the size it
+  draws.
+- While the launcher looks up an answer ("who is ada lovelace"), its placeholder
+  looks like the card that's coming. It left a gap with a lone icon in it, and
+  the results seemed to have slipped to the middle.
+- The launcher no longer offers commands that only share scattered letters with
+  what you typed: "who" put Downloads first. Missing letters ("clpbrd") and
+  initials ("erb" for Empty Recycle Bin) still work.
+
 ## [1.20] - 2026-12-20
 
 # **Isola 1.20 is a major update**

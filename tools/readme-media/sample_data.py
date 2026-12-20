@@ -7,7 +7,7 @@ never committed: fake-friend.jpg, ribs.jpg, paradise.jpg, smii7y.jpg).
 
   python sample_data.py [notch|pill] [hello]
 """
-import json, sys
+import json, os, sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -18,7 +18,19 @@ HOME = WORK / "home"
 PORT = 8125
 
 
-def write(style="notch", hello=False, media=False, focus=False, calendar=False, theme="glass"):
+def pinned_apps():
+    """The launcher's row of pinned apps: well-known ones, those that are installed here (their icons come from Windows)."""
+    menus = [Path(os.environ[v]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" for v in ("APPDATA", "PROGRAMDATA")]
+    pins = []
+    for title, link in (("Spotify", "Spotify.lnk"), ("Discord", "Discord.lnk"), ("Chrome", "Google Chrome.lnk"), ("Plex", "Plex/Plex.lnk")):
+        found = next((m / link for m in menus if (m / link).exists()), None)
+        if found:
+            pins.append(f"{title}|{found}")
+    return pins + ["Store|shell:AppsFolder\\Microsoft.WindowsStore_8wekyb3d8bbwe!App",
+                   "Settings|shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel"]
+
+
+def write(style="notch", hello=False, media=False, focus=False, calendar=False, theme="glass", pins=False):
     HOME.mkdir(parents=True, exist_ok=True)
     for f in HOME.iterdir():
         if f.suffix == ".log" or f.name.startswith(("timer", "isola.log")):
@@ -44,6 +56,7 @@ def write(style="notch", hello=False, media=False, focus=False, calendar=False, 
         "HaBaseUrl": f"http://127.0.0.1:{PORT}", "HaToken": "sample",
         # the Calendar tab only in its own take: its meeting pill would show in every other one. The link is never
         # read (ISOLA_SHOWCASE_CALENDAR, set by record_all.py, shows a made-up day instead)
+        "PinnedApps": pinned_apps() if pins else [],
         "Calendar": calendar, "CalendarLinks": ["https://calendar.example.com/sample.ics"] if calendar else [],
         "HaEntities": ["light.living_room", "light.desk_lamp", "light.kitchen", "scene.movie_night",
                        "climate.thermostat", "fan.bedroom_fan", "lock.front_door", "switch.coffee_maker"],

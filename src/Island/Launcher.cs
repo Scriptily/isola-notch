@@ -124,8 +124,28 @@ public static class Launcher
         var qs = s.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (qs.Length > 1 && qs.All(w => words.Any(x => x.StartsWith(w)))) return 55;
         if (t.Contains(s)) return 40;
-        int i = 0; foreach (char ch in t) if (i < s.Length && ch == s[i]) i++;
-        return i == s.Length && s.Length >= 3 ? 18 : 0;
+        return s.Length >= 3 && Loose(t, s) ? 18 : 0;
+    }
+
+    /// <summary>
+    /// Letters missing ("shutdwn", "clpbrd") or a word's first letters ("erb"): in order, from the start of a word,
+    /// and close together unless each starts a word. Letters found anywhere at all made "who" Downloads (its "doWnload
+    /// HistOry"), first in the list.
+    /// </summary>
+    static bool Loose(string t, string s)
+    {
+        bool Starts(int at) => at == 0 || !char.IsLetterOrDigit(t[at - 1]);
+        for (int from = 0; from < t.Length; from++)
+        {
+            if (t[from] != s[0] || !Starts(from)) continue;
+            int i = 1, at = from;
+            while (i < s.Length && (at = t.IndexOf(s[i], at + 1)) > 0) i++;
+            if (i == s.Length && at - from + 1 <= s.Length * 3 / 2 + 1) return true;
+            i = 1;
+            for (at = from + 1; at < t.Length && i < s.Length; at++) if (t[at] == s[i] && Starts(at)) i++;
+            if (i == s.Length) return true;
+        }
+        return false;
     }
 
     static LItem Copyable(string title, string sub, string tag, string icon, string copy)
