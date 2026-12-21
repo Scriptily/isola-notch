@@ -178,10 +178,13 @@ public sealed partial class DashboardPage
             string saved = Downloads.Saved(j), ext = Path.GetExtension(j.Output).TrimStart('.').ToUpperInvariant();
             return string.Join(" · ", new[] { ext, size > 0 ? Size(size) : null, saved, here ? where : "moved or deleted" }.Where(x => !string.IsNullOrEmpty(x)));
         }
+        // a browser's: how much so far and how fast (its whole size isn't known)
+        if (j.Kind == "browser") { double bs = j.ShownSpeed; return bs >= 1000 ? $"{j.Stage} · {Size((long)bs)}/s" : j.Stage; }
         if (j.State != "running" || j.Progress <= 0.001) return j.Stage;   // before there's anything to count, just what it's doing
         var parts = new List<string> { j.Stage, $"{j.Progress * 100:0}%" };
-        if (j.Speed > 0) parts.Add(Size((long)j.Speed) + "/s");
-        if (j.Eta > 0) parts.Add(j.Eta < 60 ? $"{j.Eta:0} s left" : $"{j.Eta / 60:0} min left");
+        double sp = j.ShownSpeed, eta = j.ShownEta;
+        if (sp > 0) parts.Add(Size((long)sp) + "/s");
+        if (eta > 0) parts.Add(eta < 60 ? $"{eta:0} s left" : $"{eta / 60:0} min left");
         return string.Join(" · ", parts);
     }
 

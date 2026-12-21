@@ -3162,10 +3162,10 @@ public sealed unsafe partial class SettingsWindow
     string revealNext;   // a row to show once the page can be measured (the next frame)
 
     internal const string MagicPodsPage = "https://magicpods.app", EverythingPage = "https://www.voidtools.com";
-    internal const string MagicPodsNote = "Optional paid third-party app with full AirPods controls, like switching noise control. Isola reads the battery without it. Not affiliated with Isola, and we earn nothing from it";
-    internal const string MagicPodsUseNote = "Optional third-party app. Off, or when it isn't running, Isola reads the AirPods' own Bluetooth broadcasts";
-    internal const string EverythingUseNote = "Optional third-party app from voidtools that finds any file on your computer. Off, or when it isn't running, Isola searches your folders itself";
-    internal const string EverythingGetNote = "Optional free third-party app that finds any file on your computer. Isola searches your folders without it. Not affiliated with Isola";
+    internal const string MagicPodsNote = "Optional paid third-party app: exact battery percent, not 10% steps, plus noise control and more. Not affiliated; we earn nothing from it";
+    internal const string MagicPodsUseNote = "Optional third-party app: exact battery percentages. Off, or when it isn't running, Isola reads the AirPods' own broadcasts in 10% steps";
+    internal const string EverythingUseNote = "Optional third-party app: any file on any drive, always up to date. Off, or when it isn't running, Isola searches your main folders, re-indexed every 10 minutes";
+    internal const string EverythingGetNote = "Optional free third-party app: any file on any drive, as you type. Without it, Isola searches your main folders. Not affiliated";
     internal const string CreditsEnd = " when it finds them, but we're not affiliated with either and earn nothing from recommending them. Be sure to check out their projects and support them! :)";
 
     /// <summary>The apps Isola works with, each name a link to its website, wrapped to the row's width.</summary>

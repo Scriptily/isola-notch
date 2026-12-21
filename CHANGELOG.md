@@ -38,6 +38,16 @@ GitHub release notes.
 
 ### Fixed
 
+- A browser download that finished before the browser named it (Chrome's
+  "Unconfirmed" file, renamed straight to the finished file) was taken for a
+  canceled one and left the island without a word. It now counts as finished,
+  with the Downloaded notice.
+- A browser download that's named only at the end (Chrome does this when you
+  choose where to save) showed as just "Download". The island now says which
+  browser it's in, like "Chrome download".
+- Download speeds and time left on the island jumped around and changed every
+  frame. They now show the average of the last few seconds, updated once a
+  second, for downloads, conversions and compression.
 - Icons show on Windows 10 in the Microsoft Store version. Isola draws its
   icons with Segoe Fluent Icons, which Windows 10 doesn't have. The GitHub
   setup installs it, but the Store version has no setup, so every icon was

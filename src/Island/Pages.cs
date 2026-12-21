@@ -901,7 +901,7 @@ public sealed class CompactPage : Page
                 c.Arc(a.X + 19, a.CY, 9, 0, MathF.PI * 2 * Math.Max(0.001f, pr), blue.A(t), 2.6f);
             }
             // what it's doing, not just "Downloading": the step while it gets ready, then the size and speed
-            double speed = isl.Ux.Anim("compact:dl:speed", (float)(j?.Speed ?? 0), SpringSpec.Smooth);
+            double speed = j?.ShownSpeed ?? 0;   // steady: a few seconds' average, changed once a second
             string label = DownloadLabel(j, dl.ActiveCount, speed);
             c.Text(label, new Box(a.X + 36, a.Y, a.W - 36 - (waiting ? 14 : 60), a.H), 12.5f, Col.White.A(0.75f * t), FontWeight.SemiBold);
             if (!waiting) c.Text($"{pr * 100:0}%", new Box(a.Right - 62, a.Y, 48, a.H), 14, blue.A(t), FontWeight.SemiBold, HAlign.Right);

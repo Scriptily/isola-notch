@@ -677,6 +677,8 @@ public static partial class Scenarios
             var done = new List<DownloadJob>(); dl.Finished += done.Add;
             void Grow(string name, int kb) { using var f = new FileStream(Path.Combine(folder, name), FileMode.Append); f.Write(new byte[kb * 1024]); }
             File.WriteAllBytes(Path.Combine(folder, "old.crdownload"), new byte[5000]);   // left behind long ago
+            var whoWas = BrowserDownloads.WhoWrites;
+            BrowserDownloads.WhoWrites = _ => "Chrome";   // what Windows' Restart Manager says has the file open
             var bd = new BrowserDownloads(dl, folder, () => cfg.BrowserDownloads);
             bd.Start();
             void Tick(double s) { clock.Advance(s, isl); bd.Scan(); clock.Advance(0.05, isl); }
@@ -686,7 +688,7 @@ public static partial class Scenarios
             Grow("Unconfirmed 482913.crdownload", 200);
             Tick(1);
             Eq(1, dl.ActiveCount, "a new one is");
-            Eq("Download", dl.Current.Title, "not named yet");
+            Eq("Chrome download", dl.Current.Title, "not named yet: the browser it's in, not just \"Download\"");
             string firstId = dl.Current.Id;
             // Chrome names it once it's confirmed
             File.Move(Path.Combine(folder, "Unconfirmed 482913.crdownload"), Path.Combine(folder, "Setup 2.4.exe.crdownload"));
@@ -706,7 +708,7 @@ public static partial class Scenarios
             File.Delete(Path.Combine(folder, "second.msi.crdownload")); File.Delete(Path.Combine(folder, "third.zip.crdownload"));
             Grow("Setup 2.4.exe.crdownload", 1000);
             Tick(1);
-            True(CompactPage.DownloadLabel(dl.Current, 1, dl.Current.Speed).StartsWith("Setup 2.4.exe · "), "the pill names it and its speed: " + CompactPage.DownloadLabel(dl.Current, 1, dl.Current.Speed));
+            True(CompactPage.DownloadLabel(dl.Current, 1, dl.Current.ShownSpeed).StartsWith("Setup 2.4.exe · "), "the pill names it and its speed: " + CompactPage.DownloadLabel(dl.Current, 1, dl.Current.ShownSpeed));
             True(dl.Current.Stage.EndsWith("so far"), "the panel says how much so far: " + dl.Current.Stage);
             // done: renamed to the file
             File.Move(Path.Combine(folder, "Setup 2.4.exe.crdownload"), Path.Combine(folder, "Setup 2.4.exe"));
@@ -745,6 +747,27 @@ public static partial class Scenarios
             Tick(1);
             Eq(1, dl.ActiveCount, "resumed: back");
 
+            File.Delete(Path.Combine(folder, "big.iso.crdownload")); Tick(1);
+
+            // a big one (named only at the end, as when you choose where to save) and a small one that finishes
+            // before the browser names it: the small one is "Unconfirmed" until it's simply the file
+            Grow("Unconfirmed 111111.crdownload", 400);
+            Tick(1);
+            Grow("Unconfirmed 111111.crdownload", 400); Grow("Unconfirmed 222222.crdownload", 300);
+            Tick(1);
+            Eq(2, dl.ActiveCount, "two going");
+            int doneBefore = done.Count;
+            Grow("Unconfirmed 111111.crdownload", 400);
+            File.Move(Path.Combine(folder, "Unconfirmed 222222.crdownload"), Path.Combine(folder, "SetupTool.exe"));
+            Tick(1);
+            Eq(doneBefore + 1, done.Count, "the small one: finished, with the Downloaded notice (it was taken for a canceled one)");
+            Eq(Path.Combine(folder, "SetupTool.exe"), done[^1].Output, "under its file's name");
+            Eq(1, dl.ActiveCount, "the big one still in the pill");
+            Eq("Chrome download", dl.Current.Title, "and it's the one shown");
+            for (int k = 0; k < 5; k++) { Grow("Unconfirmed 111111.crdownload", 400); Tick(1); }
+            Eq(1, dl.ActiveCount, "and stays while it grows");
+            File.Delete(Path.Combine(folder, "Unconfirmed 111111.crdownload")); Tick(1);
+
             // the setting off: nothing shown
             cfg.BrowserDownloads = false;
             Tick(1);
@@ -753,6 +776,7 @@ public static partial class Scenarios
             Tick(1);
             Eq(0, dl.ActiveCount, "and nothing new");
             bd.Dispose();
+            BrowserDownloads.WhoWrites = whoWas;
         }
         finally { try { Directory.Delete(home, true); } catch { } }
     }

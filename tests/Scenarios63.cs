@@ -170,7 +170,7 @@ public static partial class Scenarios
             rig.W.GoTo("Live Activities"); rig.Frames(4);
             True(rig.Has("b:getmagic"), "offered where MagicPods isn't installed");
             False(rig.Has("t:magic"), "and no toggle for an app that isn't there");
-            foreach (var w in new[] { "paid", "battery without it", "Not affiliated", "earn nothing" })
+            foreach (var w in new[] { "Optional", "paid", "third-party", "10% steps", "Not affiliated", "earn nothing" })
                 True(App.SettingsWindow.MagicPodsNote.Contains(w), $"the row says \"{w}\"");
             rig.Shot("magicpods-row");
             rig.W.UxForTest.Find("b:getmagic").Click();
@@ -241,11 +241,11 @@ public static partial class Scenarios
             True(rig.W.WorkForTest.Search, "the launcher still on");
             rig.W.UxForTest.Find("t:files").Click(); rig.Frames(2);
             True(rig.Has("b:everything") && !rig.Has("t:useev"), "not installed: offered, no switch");
-            True(App.SettingsWindow.EverythingGetNote.Contains("Optional") && App.SettingsWindow.EverythingGetNote.Contains("third-party") && App.SettingsWindow.EverythingGetNote.Contains("without it"), "optional, third-party, Isola works without it");
+            True(App.SettingsWindow.EverythingGetNote.Contains("Optional") && App.SettingsWindow.EverythingGetNote.Contains("third-party") && App.SettingsWindow.EverythingGetNote.Contains("Without it, Isola searches"), "optional, third-party, Isola works without it");
             rig.Frames(30); rig.Shot("search-not-installed");
             there = true; rig.Frame(3.5); rig.Frames(4);
             True(rig.Has("t:useev"), "installed: a switch to use it");
-            True(App.SettingsWindow.EverythingUseNote.Contains("Optional third-party") && App.SettingsWindow.EverythingUseNote.Contains("Isola searches your folders itself"), "the switch says the same");
+            True(App.SettingsWindow.EverythingUseNote.Contains("Optional third-party") && App.SettingsWindow.EverythingUseNote.Contains("Isola searches your main folders"), "the switch says the same");
             True(App.SettingsWindow.MagicPodsUseNote.Contains("Optional third-party"), "and MagicPods' switch");
             rig.Frames(30); rig.Shot("search-installed");
             rig.W.UxForTest.Find("t:useev").Click(); rig.Frames(3);
@@ -253,5 +253,66 @@ public static partial class Scenarios
             False(rig.Has("b:everything"), "no Start Everything once it's off");
         }
         finally { SettingsWindow.EverythingThere = was; }
+    }
+}
+
+public static partial class Scenarios
+{
+    [Scenario("a download's speed and time left as shown: the average of the last few seconds, changed at most once a second, not every frame and every burst")]
+    public static void SteadyDownloadSpeed()
+    {
+        var was = Ui.Clock; var clock = new FakeClock(); Ui.Clock = clock;
+        try
+        {
+            var j = new DownloadJob { State = "running" };
+            // bursts, as a file's size came in: 0, 40, 0, 40 MB/s ...
+            var shown = new List<double>();
+            for (int f = 0; f < 600; f++)   // ten seconds at 60 fps, a new reading every 0.25 s
+            {
+                if (f % 15 == 0) j.Speed = (f / 15) % 2 == 0 ? 0 : 40_000_000;
+                clock.Now += 1 / 60.0;
+                shown.Add(j.ShownSpeed);
+            }
+            int changes = shown.Zip(shown.Skip(1)).Count(p => p.First != p.Second);
+            True(changes <= 11, $"changed at most once a second ({changes} times in 10 s)");
+            var late = shown.Skip(300).ToList();
+            True(late.All(v => v > 14_000_000 && v < 26_000_000), $"near the true average of 20 MB/s, not swinging between 0 and 40 ({late.Min():0} to {late.Max():0})");
+            j.Eta = 90; clock.Now += 1.1; double e1 = j.ShownEta;
+            j.Eta = 30; clock.Now += 0.2;
+            Eq(e1, j.ShownEta, "time left holds for a second too");
+            j.Eta = -1;
+            Eq(-1.0, j.ShownEta, "unknown again: not shown");
+        }
+        finally { Ui.Clock = was; }
+    }
+
+    [Scenario("a browser's download named by the browser writing it while the file has no name yet; a file open elsewhere is measured and isn't taken for a browser's")]
+    public static void BrowserFileSizeExact()
+    {
+        string f = Path.Combine(Path.GetTempPath(), "isola-size-" + Guid.NewGuid().ToString("N")[..6] + ".crdownload");
+        try
+        {
+            using (var w = new FileStream(f, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+            {
+                w.Write(new byte[123_456]); w.Flush();
+                Eq(123_456L, BrowserDownloads.SizeOf(f), "while it's open for writing elsewhere");
+                Eq(null, BrowserDownloads.BrowserOf(f), "a file this test has open: not a browser's");
+            }
+            // a real program holding a file open (cmd writing it, as a browser would): Windows names it
+            string held = f + ".held";
+            var cmd = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c ping -n 6 127.0.0.1 > \"{held}\"") { CreateNoWindow = true, UseShellExecute = false });
+            try
+            {
+                List<string> who = new();
+                for (int i = 0; i < 100 && !who.Contains("cmd") && !who.Contains("PING"); i++) { Thread.Sleep(20); who = BrowserDownloads.HoldersOf(held); }
+                True(who.Any(n => n.Equals("cmd", StringComparison.OrdinalIgnoreCase) || n.Equals("ping", StringComparison.OrdinalIgnoreCase)), "the program writing it: " + string.Join(", ", who));
+            }
+            finally { try { cmd.Kill(true); cmd.WaitForExit(2000); } catch { } try { File.Delete(held); } catch { } }
+            Eq("Chrome", BrowserDownloads.BrowserName("chrome"), "chrome.exe"); Eq("Edge", BrowserDownloads.BrowserName("msedge"), "msedge.exe"); Eq(null, BrowserDownloads.BrowserName("notepad"), "not a browser");
+            Eq("Chrome download", BrowserDownloads.Title(Path.Combine("x", "Unconfirmed 1.crdownload"), "Chrome"), "unnamed, from Chrome");
+            Eq("Browser download", BrowserDownloads.Title(Path.Combine("x", "Unconfirmed 1.crdownload"), null), "unnamed, browser unknown");
+            Eq("a.iso", BrowserDownloads.Title(Path.Combine("x", "a.iso.crdownload"), "Chrome"), "named: its name");
+        }
+        finally { File.Delete(f); }
     }
 }

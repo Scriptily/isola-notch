@@ -9,6 +9,33 @@ using Isola.App;
 namespace Isola.Services;
 
 /// <summary>One download or conversion, from the moment it's asked for to its file (or its error).</summary>
+/// <summary>
+/// A reading that jumps around (a download's speed, its time left) as people should see it: the average of the last
+/// few seconds, changed at most once a second. Shown as it came, the speed changed every frame and swung with each burst.
+/// </summary>
+public sealed class Steady
+{
+    readonly object gate = new();
+    readonly Queue<(double t, double v)> samples = new();
+    double shown, shownAt = double.NegativeInfinity;
+    public double Window = 4, Every = 1;
+
+    public void Add(double v, double now) { lock (gate) { samples.Enqueue((now, v)); Trim(now); } }
+    void Trim(double now) { while (samples.Count > 0 && now - samples.Peek().t > Window) samples.Dequeue(); }
+
+    public double Value(double now)
+    {
+        lock (gate)
+        {
+            if (now - shownAt < Every) return shown;
+            Trim(now);
+            shown = samples.Count == 0 ? 0 : samples.Average(s => s.v);
+            shownAt = now;
+            return shown;
+        }
+    }
+}
+
 public sealed class DownloadJob
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
@@ -24,8 +51,14 @@ public sealed class DownloadJob
     /// <summary>What it's doing, in words: "Downloading video", "Merging", "Converting to MP3".</summary>
     public string Stage { get; set; } = "Waiting";
     public double Progress { get; set; }
-    public double Speed { get; set; }        // bytes a second, while downloading
-    public double Eta { get; set; } = -1;    // seconds, or -1
+    double speed, eta = -1;
+    /// <summary>Bytes a second, while downloading, as last reported (<see cref="ShownSpeed"/> is what to show).</summary>
+    public double Speed { get => speed; set { speed = value; speedSteady.Add(value, Ui.Clock.Now); } }
+    /// <summary>Seconds left, or -1 (<see cref="ShownEta"/> is what to show).</summary>
+    public double Eta { get => eta; set { eta = value; if (value > 0) etaSteady.Add(value, Ui.Clock.Now); } }
+    readonly Steady speedSteady = new(), etaSteady = new() { Window = 3 };
+    [JsonIgnore] public double ShownSpeed => speedSteady.Value(Ui.Clock.Now);
+    [JsonIgnore] public double ShownEta => eta <= 0 ? -1 : etaSteady.Value(Ui.Clock.Now);
     /// <summary>A browser's download: how much has come so far (its whole size isn't known).</summary>
     [JsonIgnore] public long Bytes { get; set; }
     /// <summary>The picked video's height (1080), once yt-dlp has chosen; 0 before, or for sound alone.</summary>
@@ -595,9 +628,9 @@ public sealed class Downloads
         return j;
     }
 
-    public void UpdateBrowser(DownloadJob j, string title, long bytes, double speed)
+    public void UpdateBrowser(DownloadJob j, string title, long bytes)
     {
-        j.Title = title; j.Speed = speed; j.Bytes = bytes;
+        j.Title = title; j.Bytes = bytes;
         j.Stage = bytes > 0 ? Isola.Island.DashboardPage.Size(bytes) + " so far" : "Downloading";
         Changed0();
     }
