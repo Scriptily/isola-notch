@@ -52,6 +52,9 @@ public sealed unsafe partial class SetupWizard
     // checks (filled in the background)
     volatile bool checksDone;
     bool winOk = true, fontOk = true, btOk = true;
+    string windowsName;
+    string WindowsRow() => winOk ? windowsName ??= SystemInfo.WindowsShort() : "Needs Windows 10 version 2004 or later";
+    internal static string WindowsRowForTest => new SetupWizard(null).WindowsRow();
     string access = "…";
 
     // options
@@ -69,6 +72,8 @@ public sealed unsafe partial class SetupWizard
     enum Action { Update, Repair, Uninstall }
     Action action = Action.Repair;
     bool wipeData;
+    // opened by Windows' Uninstall ("uninstall") or Modify ("maintain"): straight to Repair / Uninstall
+    string maintain;
     Version installed, latestOnline;
     string onlineUrl, onlineSha, onlineNote = "Checking GitHub…";
     volatile bool onlineDone;
@@ -130,6 +135,7 @@ public sealed unsafe partial class SetupWizard
             var w = current = new SetupWizard(setup) { previewPage = preview };
             // asked first: the Store version would otherwise keep this one from starting
             if (preview < 0 && Shared.Switchover.StoreInstalled()) { w.other = Other.Store; w.page = PReplace; Log.I("wizard", "the Microsoft Store version is installed"); }
+            else if (preview < 0 && Array.IndexOf(args, "--maintain") is int mi && mi >= 0 && mi + 1 < args.Length) w.OpenForMaintenance(args[mi + 1]);
             if (!w.Create()) return 3;
             return w.Loop();
         }
@@ -204,6 +210,15 @@ public sealed unsafe partial class SetupWizard
         return true;
     }
 
+    /// <summary>Straight to the Repair / Uninstall page, with Uninstall chosen when that's what was clicked in Windows.</summary>
+    internal void OpenForMaintenance(string mode)
+    {
+        maintain = mode;
+        page = PMaintain;
+        if (mode == "uninstall") action = Action.Uninstall;
+        Log.I("wizard", "opened from Windows' " + (mode == "uninstall" ? "Uninstall" : "Modify"));
+    }
+
     void Check()
     {
         try
@@ -213,7 +228,9 @@ public sealed unsafe partial class SetupWizard
             access = SetupChecks.NotificationAccess();
             btOk = SetupChecks.BluetoothPresent();
             installed = SetupChecks.InstalledVersion(installedExe);
-            if (installed != null) { action = CanUpdate ? Action.Update : Action.Repair; Task.Run(CheckOnline); }
+            if (installed != null) { if (maintain != "uninstall") action = CanUpdate ? Action.Update : Action.Repair; Task.Run(CheckOnline); }
+            // nothing there after all (removed by hand): the wizard installs it, as from a download
+            else if (maintain != null) { maintain = null; action = Action.Repair; page = PWelcome; }
             Log.I("wizard", $"checks: windows={winOk} font={fontOk} notifications={access} bluetooth={btOk}");
         }
         catch (Exception ex) { Log.E("wizard", "checks failed", ex); }
@@ -349,6 +366,18 @@ public sealed unsafe partial class SetupWizard
                  : new[] { PWelcome, POptions, PInstalling, PDone };
 
     /// <summary>A page with sample steps drawn off screen, at the window's size (tests).</summary>
+    /// <summary>The wizard as Windows' Uninstall or Modify opens it over an installed version (tests).</summary>
+    internal static (Ux ux, int page, string action) MaintainForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, string mode, Version installedVersion)
+    {
+        var w = new SetupWizard(null) { checksDone = true, winOk = true, onlineDone = true };
+        w.OpenForMaintenance(mode);
+        w.installed = installedVersion;
+        if (mode != "uninstall") w.action = w.CanUpdate ? Action.Update : Action.Repair;
+        w.canvas.Begin(ctx);
+        w.Render(706, 560 - 7);
+        return (w.ux, w.page, w.action.ToString());
+    }
+
     internal static Ux DrawForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, int page)
     {
         var w = new SetupWizard(null) { previewPage = page, checksDone = true, winOk = true };
@@ -369,7 +398,8 @@ public sealed unsafe partial class SetupWizard
         ux.BeginFrame(c);
         H -= GlassCaption.H;
         // one tint from top to bottom, the title bar's included
-        c.Fill(new Box(0, 0, W, H + GlassCaption.H), Col.Hex(0x1c1c20, 0.9f));
+        // solid where Windows can't blur, as in Settings
+        c.Fill(new Box(0, 0, W, H + GlassCaption.H), Col.Hex(0x1c1c20, Gfx.NoBlur ? 1 : 0.9f));
         caption?.Draw(c, ux, W);
         // the page below the title bar (pointer positions are moved up to match, in Handle)
         c.Transform = System.Numerics.Matrix3x2.CreateTranslation(0, GlassCaption.H) * c.Transform;
@@ -450,7 +480,7 @@ public sealed unsafe partial class SetupWizard
             for (int i = 0; i < 5; i++) { Paint.Skeleton(c, new Box(a.X, y, w, 46), 8, Ui.Clock.Now); y += 52; }
             return;
         }
-        Line(c, a.X, y, w, winOk ? StepState.Done : StepState.Failed, "Windows", winOk ? Environment.OSVersion.VersionString : "Needs Windows 10 version 2004 or later"); y += 52;
+        Line(c, a.X, y, w, winOk ? StepState.Done : StepState.Failed, "Windows", WindowsRow()); y += 52;
         Line(c, a.X, y, w, fontOk ? StepState.Done : StepState.Pending, "Icon font", fontOk ? "Segoe Fluent Icons is installed" : "Missing (Windows 10): it will be installed from Microsoft"); y += 52;
         bool allowed = access == "Allowed";
         Line(c, a.X, y, w, allowed ? StepState.Done : StepState.Failed, "Notification access", allowed ? "Windows lets the island read notifications" : "Off in Windows settings: notifications and calls need it", allowed ? null : Amber);
@@ -633,7 +663,9 @@ public sealed unsafe partial class SetupWizard
             case PMaintain:
                 if (action == Action.Uninstall) Primary(primary, "Uninstall", StartUninstall, Red);
                 else if ((action == Action.Update && CanUpdate) || (action == Action.Repair && CanRepair)) Primary(primary, "Next", () => { page = POptions; dirty = true; });
-                ux.Pill("back", secondary, "Back", () => { page = PWelcome; dirty = true; }, Col.White);
+                // the first page when Windows opened it: nothing to go back to
+                if (maintain != null) ux.Pill("cancel", secondary, "Cancel", () => Win32.DestroyWindow(hwnd), Col.White);
+                else ux.Pill("back", secondary, "Back", () => { page = PWelcome; dirty = true; }, Col.White);
                 break;
             case POptions:
                 Primary(primary, installed == null ? "Install" : action == Action.Update ? "Update" : "Repair", StartInstall);

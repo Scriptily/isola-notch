@@ -115,11 +115,14 @@ public sealed unsafe class SeaGlass : IDisposable
             }
             catch (Exception ex) { Log.E("glass", "couldn't read the energy saver", ex); }
         }
-        return transparency && !saver;
+        return transparency && !saver && !Gfx.NoBlur;
     }
+
+    internal static void Recheck() { try { EffectsChanged?.Invoke(); } catch { } }
 
     /// <summary>Why the glass can't show right now, for Settings (null when it can); <paramref name="brief"/> for a menu.</summary>
     public static string Why(bool brief = false) => Effects() ? null
+        : Gfx.NoBlur ? (brief ? "Windows can't blur here" : "Windows can't blur on this display (no graphics driver, or a remote session)")
         : !transparency ? (brief ? "Needs transparency effects" : "Needs transparency effects: Settings -> Personalization -> Colors")
         : saver ? (brief ? "Off with energy saver" : "Waits while the energy saver is on")
         : "Needs transparency effects";

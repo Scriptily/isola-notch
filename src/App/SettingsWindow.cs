@@ -501,8 +501,11 @@ public sealed unsafe partial class SettingsWindow
         // looked like two different windows (the flat grey that made it seem needed was a browser behind it no
         // longer drawing, fixed where the window is made).
         // the tint runs the window's whole height, the title bar's included: one glass from top to bottom
-        c.Fill(new Box(0, 0, 220, H + GlassCaption.H), Col.Hex(0x202026, 0.62f));
-        c.Fill(new Box(220, 0, W - 220, H + GlassCaption.H), Col.Hex(0x18181c, 0.74f));
+        // Where Windows can't blur (no graphics driver, a virtual machine, Remote Desktop) its acrylic lets the
+        // desktop through sharp, words and all, under the rows: there the tint is the whole background
+        bool solid = Isola.Render.Gfx.NoBlur;
+        c.Fill(new Box(0, 0, 220, H + GlassCaption.H), Col.Hex(0x202026, solid ? 1 : 0.62f));
+        c.Fill(new Box(220, 0, W - 220, H + GlassCaption.H), Col.Hex(0x18181c, solid ? 1 : 0.74f));
         caption?.Draw(c, ux, W);
         // the page below the title bar (pointer positions are moved up to match, in Handle and TouchPointer)
         c.Transform = System.Numerics.Matrix3x2.CreateTranslation(0, GlassCaption.H) * c.Transform;

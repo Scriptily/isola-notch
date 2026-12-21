@@ -47,6 +47,22 @@ public static partial class SystemInfo
         return $"{product} {shown} (build {build}{(ubr.Length > 0 ? "." + ubr : "")}), {(Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit")}";
     }
 
+    /// <summary>"Windows 11 Home 25H2, build 26300": for people (the setup wizard), not the log's full line.</summary>
+    internal static string WindowsShort()
+    {
+        const string k = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+        try { return ShortName(Reg(k, "ProductName"), Reg(k, "DisplayVersion"), Reg(k, "CurrentBuild")) ?? Environment.OSVersion.VersionString; }
+        catch { return Environment.OSVersion.VersionString; }
+    }
+
+    internal static string ShortName(string product, string shown, string build)
+    {
+        if (string.IsNullOrWhiteSpace(product)) return null;
+        // Windows 11 still calls itself "Windows 10" here: its builds start at 22000
+        if (int.TryParse(build, out int b) && b >= 22000) product = product.Replace("Windows 10", "Windows 11");
+        return product + (shown.Length > 0 ? " " + shown : "") + (build.Length > 0 ? ", build " + build : "");
+    }
+
     internal static string Device()
     {
         const string k = @"HARDWARE\DESCRIPTION\System\BIOS";

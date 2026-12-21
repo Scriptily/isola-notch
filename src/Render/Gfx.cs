@@ -152,13 +152,21 @@ public static class Gfx
     public static bool Warp { get; private set; }
     /// <summary>Drawing on the processor (Windows' WARP), asked for or fallen back to: no GPU to do it.</summary>
     public static bool Software { get; internal set; }
+    /// <summary>
+    /// The screen is drawn by one of Windows' own adapters (the Basic Render Driver on a PC still waiting for its
+    /// graphics driver or in a virtual machine, the Remote Display Adapter over Remote Desktop). DWM doesn't blur
+    /// there: acrylic lets the desktop through sharp and the host backdrop comes out black, so Settings goes solid
+    /// and Sea glass waits. Never set for the software renderer tests ask for.
+    /// </summary>
+    public static bool NoBlur { get; internal set; }
+    static bool warpAsked;
 
     /// <summary>Only the imaging factory (tests decode images without a GPU device).</summary>
     public static void InitImaging() => Wic ??= new IWICImagingFactory();
 
     public static void Init(bool warp = false)
     {
-        Warp = warp;
+        Warp = warpAsked = warp;
         D2DFactory ??= D2D1.D2D1CreateFactory<D2DFactory>(Vortice.Direct2D1.FactoryType.SingleThreaded);
         DWrite ??= Vortice.DirectWrite.DWrite.DWriteCreateFactory<IDWriteFactory>(Vortice.DirectWrite.FactoryType.Shared);
         Wic ??= new IWICImagingFactory();
@@ -230,6 +238,13 @@ public static class Gfx
         main.DComp = DCompositionCreate(main.DxgiDevice);
         main.Generation = ++generations;
         cur = main;
+        bool noBlur = false;
+        if (!warpAsked)
+        {
+            try { using var ad = main.DxgiDevice.GetAdapter(); noBlur = Software || ad.Description.VendorId == 0x1414; }
+            catch { noBlur = Software; }
+        }
+        if (noBlur != NoBlur) { NoBlur = noBlur; if (noBlur) Log.I("gfx", "Windows' own display adapter: no blur, so Settings is solid and Sea glass waits"); SeaGlass.Recheck(); }
         // a lane sharing the main device has to follow it to the new one
         foreach (var l in lanes.Values) if (l.Borrowed) Borrow(l);
         Log.I("gfx", $"device ready on {AdapterName} (generation {main.Generation})");

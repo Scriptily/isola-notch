@@ -1,3 +1,4 @@
+using Isola.Render;
 using Isola.App;
 using Isola.Island;
 using Isola.Services;
@@ -209,5 +210,98 @@ public static partial class Scenarios
         Eq(null, rig.W.SearchBoxForTest.Dissolving, "and are gone by the time it's clicked again");
         rig.W.FocusSearchForTest(); rig.Frames(3);
         Eq(null, rig.W.SearchBoxForTest.Dissolving, "clicking the box again replays nothing");
+    }
+}
+
+public static partial class Scenarios
+{
+    [Scenario("Where Windows can't blur (its own display adapter: no graphics driver, a virtual machine, Remote Desktop) Settings and the setup wizard are solid, not a tint over the desktop showing through sharp, and Sea glass waits, saying why, with the island solid; a real GPU keeps the glass")]
+    public static void NoBlurIsSolid()
+    {
+        bool was = Gfx.NoBlur;
+        try
+        {
+            foreach (bool noBlur in new[] { false, true })
+            {
+                Gfx.NoBlur = noBlur;
+                using (var rig = new SettingsRig(new Hub(), new Config { Style = "notch", Theme = "glass" }))
+                {
+                    rig.W.GoTo("Appearance"); rig.Frames(10);
+                    rig.Shot(noBlur ? "noblur-settings" : "blur-settings");
+                    // below the last row of the sidebar and beside the cards: only the window's own background
+                    float side = rig.Off.AlphaRow(300)[3] / 255f, page = rig.Off.AlphaRow(300)[226] / 255f;
+                    if (noBlur) { True(side > 0.99f && page > 0.99f, $"solid with no blur ({side:0.00}, {page:0.00})"); }
+                    else True(side < 0.8f && page < 0.9f, $"a tint over Windows' blur ({side:0.00}, {page:0.00})");
+                }
+                Ui.Reset(); Ui.Clock = new FakeClock();
+                using (var off = new Offscreen(706, 553))
+                {
+                    off.Draw(_ => SetupWizard.DrawForTest(off.Ctx, 1));
+                    float a = off.AlphaRow(540)[3] / 255f;
+                    True(noBlur ? a > 0.99f : a < 0.95f, $"the setup wizard {(noBlur ? "solid" : "a tint")} ({a:0.00})");
+                }
+            }
+            Gfx.NoBlur = true;
+            False(SeaGlass.Effects(), "no Sea glass where Windows can't blur");
+            True(SeaGlass.Why()?.Contains("can't blur") == true, "and Settings says why: " + SeaGlass.Why());
+            True(SeaGlass.Why(brief: true)?.Contains("can't blur") == true, "on the card too");
+            var (isl, _, _) = NewIsland(new Config { Style = "notch", Theme = "glass" });
+            False(isl.GlassWanted, "the island stays solid");
+        }
+        finally { Gfx.NoBlur = was; }
+    }
+}
+
+public static partial class Scenarios
+{
+    [Scenario("Windows' Uninstall for Isola (Settings -> Apps, Control Panel) opens setup's wizard on Repair / Uninstall with Uninstall chosen, and its Modify on the same page with Repair or Update chosen, not a bare \"Uninstall Isola?\"; setup in the program folder hands over to a copy in the temporary folder first; a silent uninstall stays silent")]
+    public static void WindowsUninstallOpensWizard()
+    {
+        string dir = @"C:\Users\Sam\AppData\Local\Programs\Isola";
+        var entry = IsolaSetup.Maintenance.Entry(dir, "1.21").ToDictionary(e => e.name, e => e.value);
+        Eq($"\"{dir}\\IsolaSetup.exe\" /uninstall", entry["UninstallString"], "Windows' Uninstall runs setup");
+        Eq($"\"{dir}\\IsolaSetup.exe\" /maintain", entry["ModifyPath"], "and Modify too");
+        False(entry.ContainsKey("NoModify"), "Modify isn't hidden");
+        True(IsolaSetup.Maintenance.Dropped.Contains("NoModify"), "and an older install's NoModify is taken away");
+        Eq($"\"{dir}\\IsolaSetup.exe\" /uninstall /silent", entry["QuietUninstallString"], "the quiet one stays quiet");
+
+        Eq("uninstall", IsolaSetup.Maintenance.Mode(new[] { "uninstall" }, false), "Uninstall: the wizard");
+        Eq("maintain", IsolaSetup.Maintenance.Mode(new[] { "maintain" }, false), "Modify: the wizard");
+        Eq("uninstall", IsolaSetup.Maintenance.Mode(new[] { "uninstall", "relaunched" }, false), "the temporary copy too");
+        Eq(null, IsolaSetup.Maintenance.Mode(new[] { "uninstall", "silent" }, true), "silent: the plain uninstall (the wizard's own button runs this)");
+        Eq(null, IsolaSetup.Maintenance.Mode(new[] { "update", "wait", "42" }, true), "an update isn't maintenance");
+        Eq(null, IsolaSetup.Maintenance.Mode(Array.Empty<string>(), false), "run by hand: the wizard's usual start");
+
+        True(IsolaSetup.Maintenance.MustRelaunch(dir + @"\IsolaSetup.exe", dir), "from the program folder: hand over");
+        True(IsolaSetup.Maintenance.MustRelaunch(dir.ToUpperInvariant() + @"\IsolaSetup.exe", dir + "\\"), "whatever the case or trailing slash");
+        False(IsolaSetup.Maintenance.MustRelaunch(@"C:\Users\Sam\Downloads\IsolaSetup.exe", dir), "a download runs as it is");
+        False(IsolaSetup.Maintenance.MustRelaunch(dir + @"-test\IsolaSetup.exe", dir), "a folder that only starts the same");
+
+        Ui.Reset(); Ui.Clock = new FakeClock();
+        foreach (var (mode, act) in new[] { ("uninstall", "Uninstall"), ("maintain", "Repair") })
+        {
+            using var off = new Offscreen(706, 553);
+            (Ux ux, int page, string action) r = default;
+            off.Draw(_ => r = SetupWizard.MaintainForTest(off.Ctx, mode, new Version(99, 0, 0)));
+            if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } d) off.SavePng(Path.Combine(d, $"setup-from-windows-{mode}.png"));
+            Eq(4, r.page, $"{mode}: straight to Repair / Uninstall");
+            Eq(act, r.action, $"{mode}: {act} chosen");
+            True(r.ux.Find("cancel") != null && r.ux.Find("back") == null, $"{mode}: Cancel, with no page behind it to go back to");
+            if (mode == "uninstall") True(r.ux.Find("p:Uninstall") != null, "the Uninstall button ready");
+        }
+    }
+}
+
+public static partial class Scenarios
+{
+    [Scenario("the setup wizard names Windows the way people know it (\"Windows 11 Home 25H2, build 26300\"), not \"Microsoft Windows NT 10.0.26300.0\"; Windows 11 is called 11 though its registry still says 10")]
+    public static void WizardNamesWindows()
+    {
+        Eq("Windows 11 Home 25H2, build 26300", SystemInfo.ShortName("Windows 10 Home", "25H2", "26300"), "Windows 11, from its build");
+        Eq("Windows 10 Pro 22H2, build 19045", SystemInfo.ShortName("Windows 10 Pro", "22H2", "19045"), "Windows 10 stays 10");
+        Eq("Windows 10 Home, build 19041", SystemInfo.ShortName("Windows 10 Home", "", "19041"), "no feature update name on early builds");
+        Eq(null, SystemInfo.ShortName("", "", ""), "nothing to go on: the caller falls back");
+        string row = SetupWizard.WindowsRowForTest;
+        True(row.StartsWith("Windows 1") && !row.Contains("NT"), "the wizard's row on this PC: " + row);
     }
 }

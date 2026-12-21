@@ -257,8 +257,12 @@ repository's releases, checking each download's SHA-256 against GitHub.
 ```powershell
 IsolaSetup.exe              # the setup wizard
 IsolaSetup.exe /silent      # no questions (add /nolaunch or /noautostart)
-IsolaSetup.exe /uninstall   # asks whether to keep your settings
+IsolaSetup.exe /uninstall   # the wizard, on Repair / Uninstall
+IsolaSetup.exe /uninstall /silent   # removes it, keeping your settings (add /wipe to remove them too)
 ```
+
+Uninstall in Windows' Settings -> Apps (or Control Panel) opens the same
+wizard page, with Uninstall chosen. Modify opens it with Repair chosen.
 
 Only one copy runs at a time. Installing one version over the other offers to
 replace it, settings, notes and shelf included.

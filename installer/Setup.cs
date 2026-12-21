@@ -13,7 +13,9 @@ namespace IsolaSetup;
 ///   IsolaSetup.exe /silent         same, no questions
 ///   IsolaSetup.exe /update /wait N used by the island's updater: waits for
 ///                                          process N to exit, then updates silently
-///   IsolaSetup.exe /uninstall      remove it (asks about your data)
+///   IsolaSetup.exe /uninstall      Windows' Uninstall: the wizard, on Repair / Uninstall
+///   IsolaSetup.exe /maintain       Windows' Modify: the same page, Repair or Update chosen
+///   IsolaSetup.exe /uninstall /silent  remove it, no questions
 ///
 /// Program files go to %LOCALAPPDATA%\Programs\Isola; settings, notes,
 /// the shelf and logs live in %LOCALAPPDATA%\Isola and survive updates.
@@ -32,6 +34,8 @@ public static unsafe partial class Setup
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const uint WM_QUIT_ISLAND = 0x8000 + 9;
     static string logFile;
+    // this run is the copy in the temporary folder that setup in the program folder handed over to (see Relaunch)
+    static bool relaunched;
 
     [STAThread]
     public static int Main(string[] args)
@@ -41,8 +45,17 @@ public static unsafe partial class Setup
         Directory.CreateDirectory(Data);
         logFile = Path.Combine(Data, "setup.log");
         Log($"setup {Version} started: {string.Join(' ', args)}");
+        relaunched = a.Contains("relaunched");
         try
         {
+            if (Maintenance.Mode(a, silent) is { } mode)
+            {
+                if (Maintenance.MustRelaunch(Environment.ProcessPath, Dir) && Relaunch(args)) return 0;
+                int w = Wizard(mode);
+                if (w != 3) return w;
+                Log("the wizard couldn't open; using the plain dialogs");
+                if (mode == "maintain") return Install(false, false);
+            }
             if (a.Contains("uninstall")) return Uninstall(silent, a.Contains("wipe"));
             int wi = a.IndexOf("wait");
             if (wi >= 0 && wi + 1 < a.Count && int.TryParse(a[wi + 1], out int pid)) WaitFor(pid);
@@ -62,6 +75,35 @@ public static unsafe partial class Setup
             if (!silent) Dialog("Isola setup", "Something went wrong", ex.Message + "\n\nDetails are in " + logFile, Icon.Error, false);
             return 1;
         }
+        finally { if (relaunched) DeleteSelfLater(); }
+    }
+
+    /// <summary>
+    /// Runs setup again from a copy in the temporary folder and lets this one end, so nothing in the program folder
+    /// is running while the wizard repairs or removes it. False if the copy couldn't be made (the caller carries on
+    /// from here: an uninstall still works, as it always did).
+    /// </summary>
+    static bool Relaunch(string[] args)
+    {
+        string copy = Path.Combine(Path.GetTempPath(), "IsolaSetup-" + Guid.NewGuid().ToString("N")[..8] + ".exe");
+        try
+        {
+            File.Copy(Environment.ProcessPath!, copy, true);
+            var psi = new ProcessStartInfo(copy) { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() };
+            foreach (var x in args) psi.ArgumentList.Add(x);
+            psi.ArgumentList.Add("/relaunched");
+            Process.Start(psi);
+            Log("handed over to " + copy + " (the program folder can't be changed while setup runs from it)");
+            return true;
+        }
+        catch (Exception ex) { Log("couldn't run setup from the temporary folder: " + ex.Message); TryDeleteFile(copy); return false; }
+    }
+
+    // the temporary copy can't delete itself while it runs: cmd does it a moment after
+    static void DeleteSelfLater()
+    {
+        try { Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping 127.0.0.1 -n 3 >nul & del /q \"{Environment.ProcessPath}\"") { CreateNoWindow = true, UseShellExecute = false }); }
+        catch { }
     }
 
     static void Log(string s)
@@ -79,7 +121,7 @@ public static unsafe partial class Setup
     /// there, so the wizard is drawn by the island itself. 3 means it couldn't
     /// open (the caller falls back to the plain dialogs).
     /// </summary>
-    static int Wizard()
+    static int Wizard(string maintain = null)
     {
         string tmp = Path.Combine(Path.GetTempPath(), "IsolaSetup-" + Guid.NewGuid().ToString("N")[..8]);
         try
@@ -87,7 +129,7 @@ public static unsafe partial class Setup
             using (var zip = typeof(Setup).Assembly.GetManifestResourceStream("payload.zip") ?? throw new InvalidOperationException("payload missing from setup"))
                 ZipFile.ExtractToDirectory(zip, tmp, true);
             var exe = Path.Combine(tmp, "Isola.exe");
-            using var p = Process.Start(new ProcessStartInfo(exe, $"--setup-wizard --setup \"{Environment.ProcessPath}\"") { UseShellExecute = false, WorkingDirectory = tmp });
+            using var p = Process.Start(new ProcessStartInfo(exe, $"--setup-wizard --setup \"{Environment.ProcessPath}\"" + (maintain != null ? " --maintain " + maintain : "")) { UseShellExecute = false, WorkingDirectory = tmp });
             if (p == null) return 3;
             p.WaitForExit();
             Log($"wizard finished: {p.ExitCode}");
@@ -140,15 +182,9 @@ public static unsafe partial class Setup
 
         using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey))
         {
-            k.SetValue("DisplayName", "Isola");
-            k.SetValue("DisplayVersion", Version);
-            k.SetValue("Publisher", "Scriptily");
-            k.SetValue("DisplayIcon", Exe + ",0");
-            k.SetValue("InstallLocation", Dir);
-            k.SetValue("UninstallString", $"\"{Path.Combine(Dir, "IsolaSetup.exe")}\" /uninstall");
-            k.SetValue("QuietUninstallString", $"\"{Path.Combine(Dir, "IsolaSetup.exe")}\" /uninstall /silent");
-            k.SetValue("NoModify", 1, RegistryValueKind.DWord);
-            k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            foreach (var (name, value) in Maintenance.Entry(Dir, Version))
+                if (value is int n) k.SetValue(name, n, RegistryValueKind.DWord); else k.SetValue(name, value);
+            foreach (var name in Maintenance.Dropped) k.DeleteValue(name, false);
             k.SetValue("EstimatedSize", (int)(DirSize(Dir) / 1024), RegistryValueKind.DWord);
         }
         // Autostart, unless the user switched it off in the island's settings.

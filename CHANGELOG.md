@@ -21,6 +21,11 @@ GitHub release notes.
 
 ### Changed
 
+- Uninstalling Isola from Windows' Settings -> Apps or Control Panel opens
+  Isola's setup wizard on its Repair / Uninstall page, with Uninstall chosen,
+  instead of a bare "Uninstall Isola?" box. Modify opens the same page with
+  Repair chosen. Setup runs from a temporary copy, so it can replace or remove
+  its own folder.
 - Settings -> Search & Keys: "Search apps and files" turned off the whole
   launcher, shortcut included. It's now called Launcher, and Files and folders
   has its own switch: off, the launcher finds apps only and Isola stops
@@ -35,6 +40,8 @@ GitHub release notes.
 
 ### Fixed
 
+- On a PC without a graphics driver (a new install still waiting for one, a virtual machine, or Remote Desktop), Windows draws no blur. Settings' background then showed the desktop through sharp, icon labels and all, under its rows, and the Sea glass island came out black. Settings and the setup wizard now have a solid background there, and Sea glass waits, saying why, with the island solid.
+- The setup wizard shows Windows by its name, like "Windows 11 Home 25H2, build 26300", instead of "Microsoft Windows NT 10.0.26300.0".
 - Dates follow your region. Isola wrote every date the American way ("Monday, December 21"), even where the day comes first. On a UK PC it's now "Monday 21 December", and the same goes for the calendar, weather, reminders, history and the launcher.
 - Opening Settings from the island closes the island. On a small screen, the island stayed open over the Settings window it had just opened, covering its title and search.
 - A text box cleared while it was hidden, like Settings' search after Enter, no longer shows its old text again for a moment when you click back into it.
