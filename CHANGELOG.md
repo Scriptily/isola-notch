@@ -40,6 +40,7 @@ GitHub release notes.
 
 ### Fixed
 
+- On Windows 10, every start logged a warning about Windows' Focus, which only Windows 11 has. Isola no longer asks for it there.
 - Closing the setup wizard after installing left Isola not running until the next sign-in, right after it said the island was at the top of the screen. Only Open started it. The last page now has one button, Done, and the island starts however the wizard is closed.
 - On a PC without a graphics driver (a new install still waiting for one, a virtual machine, or Remote Desktop), Windows draws no blur. Settings' background then showed the desktop through sharp, icon labels and all, under its rows, and the Sea glass island came out black. Settings and the setup wizard now have a solid background there, and Sea glass waits, saying why, with the island solid.
 - The setup wizard shows Windows by its name, like "Windows 11 Home 25H2, build 26300", instead of "Microsoft Windows NT 10.0.26300.0".

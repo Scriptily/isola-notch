@@ -326,3 +326,15 @@ public static partial class Scenarios
         Eq(0, r.started.Count, "and nothing starts");
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("Windows' Focus is only asked for where it exists (Windows 11 22H2, build 22621, and later): on Windows 10 the class is missing and asking only logged a COM error on every start")]
+    public static void FocusOnlyWhereItExists()
+    {
+        False(QuickSwitches.FocusApiExists(new Version(10, 0, 19045)), "Windows 10 22H2: not asked");
+        False(QuickSwitches.FocusApiExists(new Version(10, 0, 22000)), "Windows 11 21H2: not yet");
+        True(QuickSwitches.FocusApiExists(new Version(10, 0, 22621)), "Windows 11 22H2: asked");
+        True(QuickSwitches.FocusApiExists(new Version(10, 0, 26300)), "and after");
+    }
+}

@@ -70,7 +70,7 @@ public partial class QuickSwitches
         catch (Exception ex) { Log.W("switch", "wifi radio: " + ex.Message); }
         try
         {
-            if (Windows.UI.Shell.FocusSessionManager.IsSupported)
+            if (FocusApiExists(Environment.OSVersion.Version) && Windows.UI.Shell.FocusSessionManager.IsSupported)
             {
                 focus = Windows.UI.Shell.FocusSessionManager.GetDefault();
                 bool on = focus.IsFocusActive;
@@ -85,6 +85,12 @@ public partial class QuickSwitches
         catch (Exception ex) { Log.W("switch", "focus: " + ex.Message); }
         await Task.Run(Read).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Windows' Focus sessions came with Windows 11 22H2 (build 22621). Before it the class isn't there at all, and
+    /// asking only throws a COM error: a warning in every Windows 10 log for a tile that stays hidden anyway.
+    /// </summary>
+    internal static bool FocusApiExists(Version os) => os.Major > 10 || os.Major == 10 && os.Build >= 22621;
 
     /// <summary>Reads the power mode and brightness again (they change from Windows too, with no event to say so).</summary>
     public virtual void Refresh() { if (!showcase) Task.Run(Read); }
