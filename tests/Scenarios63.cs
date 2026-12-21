@@ -33,7 +33,7 @@ public static partial class Scenarios
         finally { Canvas.IconFonts = was; Canvas.ForgetIconFamily(); }
     }
 
-    [Scenario("Settings -> Feedback attaches the log unless it's switched off: on from the start, back on when the type turns to a bug, and on again for the next report once one is sent")]
+    [Scenario("Settings -> Feedback attaches the log unless it's switched off: on each time the page opens; switching the type or sending doesn't turn it back on (opt-out, not forced)")]
     public static void FeedbackLogsOnByDefault()
     {
         var (fb, relay, _, _, file) = NewFeedback();
@@ -45,12 +45,11 @@ public static partial class Scenarios
             rig.Frames(2);
             True(rig.W.FeedbackLogsForTest, "on when the page opens");
             rig.W.UxForTest.Find("t:fblogs").Click(); rig.Frames(2);
-            False(rig.W.FeedbackLogsForTest, "switched off for an idea");
+            False(rig.W.FeedbackLogsForTest, "switched off");
             rig.W.UxForTest.Find("seg:fbkind1").Click(); rig.Frames(2);
-            True(rig.W.FeedbackLogsForTest, "the type turned to a bug: on again");
-            rig.W.UxForTest.Find("t:fblogs").Click(); rig.W.UxForTest.Find("seg:fbkind0").Click(); rig.Frames(2);
-            False(rig.W.FeedbackLogsForTest, "off, and back to an idea: it stays off");
-            rig.W.UxForTest.Find("t:fblogs").Click(); rig.Frames(2);
+            False(rig.W.FeedbackLogsForTest, "the type turned to a bug: still off, as the person left it");
+            rig.W.UxForTest.Find("seg:fbkind0").Click(); rig.Frames(2);
+            False(rig.W.FeedbackLogsForTest, "and back to an idea: still off");
 
             rig.W.SetFieldForTest("fbsub", "Icons are blank");
             rig.W.SetFieldForTest("fbtext", "After starting the island none of the icons show.");
@@ -59,9 +58,99 @@ public static partial class Scenarios
             for (int i = 0; i < 300 && fb.Reports.Count == 0; i++) { Thread.Sleep(5); rig.Frame(1 / 240.0); }
             rig.Frames(4);
             Eq(1, relay.Bodies.Count, "sent");
-            True(relay.Bodies[0]["logs"]?.ToString() is { Length: > 0 }, "with the log");
-            True(rig.W.FeedbackLogsForTest, "and on again for the next one (it went off after each report)");
+            True(relay.Bodies[0]["logs"] == null || relay.Bodies[0]["logs"].ToString().Length == 0, "without the log, as asked");
+            False(rig.W.FeedbackLogsForTest, "sending doesn't turn it back on either");
+
+            rig.W.GoTo("About"); rig.Frames(2); rig.W.GoTo("Feedback"); rig.Frames(2);
+            True(rig.W.FeedbackLogsForTest, "the page opened again: on by default again");
+            rig.W.UxForTest.Find("t:fblogs").Click(); rig.Frames(2);
+            rig.W.OpenForTest(); rig.Frames(2);
+            True(rig.W.FeedbackLogsForTest, "and when Settings opens again on this page");
         }
         finally { File.Delete(file); }
+    }
+}
+
+public static partial class Scenarios
+{
+    [Scenario("Windows 10 gets the real icons too: with no Segoe Fluent Icons, Isola draws with Segoe MDL2 Assets, asks once for its own copy, and once that's saved draws every icon from it (the Store version can't add a font to Windows)")]
+    public static void OwnIconFontCopy()
+    {
+        var (was, wasFile, wasAsk) = (Canvas.IconFonts, Canvas.PrivateIconFontFile, Canvas.IconFontMissing);
+        string dir = Path.Combine(Path.GetTempPath(), "isola-font-" + Guid.NewGuid().ToString("N")[..6]), copy = Path.Combine(dir, "SegoeIcons.ttf");
+        try
+        {
+            using var off = new Offscreen(64, 64);
+            int[] Ink()
+            {
+                off.Draw(c => c.Icon(Glyph.Bell, 32, 32, 28, Col.White));
+                return Enumerable.Range(0, 64).SelectMany(x => off.AlphaColumn(x).Select(a => (int)a)).ToArray();
+            }
+            int Diff(int[] a, int[] b) => a.Zip(b).Count(p => p.First != p.Second);
+            Canvas.IconFonts = new[] { Canvas.IconFont }; Canvas.ForgetIconFamily(true);
+            var fluent = Ink();
+            Canvas.IconFonts = new[] { "Segoe MDL2 Assets" }; Canvas.ForgetIconFamily(true);
+            var mdl2 = Ink();
+            True(Diff(fluent, mdl2) > 20, "the two fonts draw the bell differently");
+
+            // Windows 10: no Segoe Fluent Icons, and no copy yet
+            Canvas.IconFonts = new[] { "Segoe Fluent Icons (not on Windows 10)", "Segoe MDL2 Assets" };
+            Canvas.PrivateIconFontFile = copy;
+            int asked = 0;
+            Canvas.IconFontMissing = () => asked++;
+            Canvas.ForgetIconFamily(true);
+            Eq(0, Diff(Ink(), mdl2), "until the copy is here: Segoe MDL2 Assets");
+            Ink(); Canvas.ForgetIconFamily(); Ink();
+            Eq(1, asked, "asked for a copy once, not on every look");
+
+            // the copy arrives (here: Windows 11's own file)
+            Directory.CreateDirectory(dir);
+            File.Copy(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "SegoeIcons.ttf"), copy);
+            Canvas.ForgetIconFamily();
+            Eq(0, Diff(Ink(), fluent), "then drawn from Isola's own copy, as on Windows 11");
+            Eq(Canvas.IconFont, Canvas.IconFamily, "named as the real font");
+
+            // a damaged copy: back to Windows 10's font, nothing thrown
+            string bad = Path.Combine(dir, "damaged.ttf");
+            File.WriteAllText(bad, "not a font");
+            Canvas.PrivateIconFontFile = bad;
+            Canvas.ForgetIconFamily();
+            Eq(0, Diff(Ink(), mdl2), "a copy that isn't a font: Segoe MDL2 Assets again");
+        }
+        finally
+        {
+            Canvas.IconFonts = was; Canvas.PrivateIconFontFile = wasFile; Canvas.IconFontMissing = wasAsk; Canvas.ForgetIconFamily(true);
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Scenario("Settings -> Search offers Everything when search isn't going through it, as the GitHub setup does: Get Everything installs it (a spinner meanwhile, off the window's thread), Start Everything when it's there but not running, its page in the browser without winget")]
+    public static void SettingsGetsEverything()
+    {
+        var (there, winget, get, start) = (SettingsWindow.EverythingThere, SettingsWindow.WingetThere, SettingsWindow.EverythingGet, SettingsWindow.EverythingStart);
+        try
+        {
+            bool installed = false; int ui = Environment.CurrentManagedThreadId, on = 0, started = 0;
+            using var hold = new SemaphoreSlim(0);
+            SettingsWindow.EverythingThere = () => installed;
+            SettingsWindow.WingetThere = () => true;
+            SettingsWindow.EverythingGet = () => { on = Environment.CurrentManagedThreadId; hold.Wait(3000); installed = true; return (true, "Installed and running"); };
+            SettingsWindow.EverythingStart = () => { started++; return true; };
+            using var rig = new SettingsRig(new Hub());
+            rig.W.GoTo("Search & Keys"); rig.Frames(4);
+            True(rig.Has("b:everything"), "offered under Search");
+            rig.W.UxForTest.Find("b:everything").Click(); rig.Frames(3);
+            False(rig.Has("b:everything"), "a spinner while it installs, not a second button");
+            rig.Shot("everything-installing");
+            hold.Release();
+            for (int i = 0; i < 300 && rig.W.EverythingNoteForTest == null; i++) { Thread.Sleep(5); rig.Frame(); }
+            rig.Frames(3);
+            True(on != 0 && on != ui, "installed away from the window's thread");
+            Eq("Installed and running: search goes through it now", rig.W.EverythingNoteForTest, "says so");
+            rig.W.UxForTest.Find("b:everything").Click();
+            for (int i = 0; i < 300 && started == 0; i++) { Thread.Sleep(5); rig.Frame(); }
+            Eq(1, started, "installed but not running: started, not installed again");
+        }
+        finally { (SettingsWindow.EverythingThere, SettingsWindow.WingetThere, SettingsWindow.EverythingGet, SettingsWindow.EverythingStart) = (there, winget, get, start); }
     }
 }

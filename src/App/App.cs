@@ -97,6 +97,16 @@ public sealed unsafe partial class App
 
         Win32.OleInitialize(0);
         Gfx.Init(args.Contains("--warp"));
+        // Windows 10 has no Segoe Fluent Icons and the Store version no setup to add it: Isola fetches its own copy,
+        // drawing with Windows 10's Segoe MDL2 Assets until it's here
+        Isola.Render.Canvas.PrivateIconFontFile = Paths.IconFontFile;
+        Isola.Render.Canvas.IconFontMissing = () => Task.Run(() =>
+        {
+            var (ok, detail) = SetupChecks.DownloadIconFont(Paths.IconFontFile);
+            if (!ok) { Log.W("gfx", "couldn't download the icon font: " + detail); return; }
+            Log.I("gfx", "downloaded the icon font");
+            Ui.Post(() => { Isola.Render.Canvas.ForgetIconFamily(); host?.RequestFrame(); settings?.Invalidate(); });
+        });
 
         host = new Host();
         host.Create();

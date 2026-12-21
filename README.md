@@ -243,7 +243,8 @@ if Isola ever stops.
 ## Works even better with
 
 * **[Everything](https://www.voidtools.com/)**: the launcher finds any file on
-  your disk instantly.
+  your disk instantly. The setup, or Settings -> Search & Keys, installs it for
+  you.
 * **[MagicPods](https://apps.microsoft.com/detail/9P6SKKFKSHKM)**: exact
   AirPods battery levels instead of 10% steps.
 

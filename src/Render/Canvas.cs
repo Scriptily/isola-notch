@@ -153,8 +153,20 @@ public sealed class Canvas
     /// </summary>
     internal static string[] IconFonts = { IconFont, "Segoe MDL2 Assets" };
     static string iconFamily;
+    static IDWriteFontCollection iconCollection;
+    static int iconCollectionGen;
+    static bool askedForFont;
 
-    /// <summary>The first of <see cref="IconFonts"/> this computer has, looked up once.</summary>
+    /// <summary>
+    /// Isola's own copy of Segoe Fluent Icons, for a Windows that has none. The Store version can't add a font to
+    /// Windows (what it writes there stays inside its package), so the copy is read from this file directly.
+    /// </summary>
+    internal static string PrivateIconFontFile;
+
+    /// <summary>Called once when the font is missing and there's no copy yet: the app fetches one, then calls <see cref="ForgetIconFamily"/>.</summary>
+    internal static Action IconFontMissing;
+
+    /// <summary>The first of <see cref="IconFonts"/> this computer has (or Isola's own copy of the first), looked up once.</summary>
     internal static string IconFamily
     {
         get
@@ -167,14 +179,46 @@ public sealed class Canvas
                 pick = IconFonts.FirstOrDefault(f => fonts.FindFamilyName(f, out _));
             }
             catch (Exception ex) { Log.W("gfx", "couldn't list the fonts: " + ex.Message); }
-            pick ??= IconFonts[0];
-            if (pick != IconFont) Log.I("gfx", $"no {IconFont} on this computer: icons drawn with {pick}");
+            if (pick != IconFonts[0])
+            {
+                if (OwnIconFont() is { } own) { iconCollection = own; iconCollectionGen++; pick = IconFont; Log.I("gfx", $"icons drawn with Isola's own copy of {IconFont}"); }
+                else
+                {
+                    pick ??= IconFonts[0];
+                    Log.I("gfx", $"no {IconFont} on this computer: icons drawn with {pick}");
+                    if (!askedForFont && IconFontMissing != null) { askedForFont = true; try { IconFontMissing(); } catch (Exception ex) { Log.W("gfx", "couldn't ask for the icon font: " + ex.Message); } }
+                }
+            }
             return iconFamily = pick;
         }
     }
 
-    /// <summary>Tests change <see cref="IconFonts"/>: look again.</summary>
-    internal static void ForgetIconFamily() => iconFamily = null;
+    static IDWriteFontCollection OwnIconFont()
+    {
+        string file = PrivateIconFontFile;
+        if (file == null || !File.Exists(file)) return null;
+        try
+        {
+            using var f5 = Gfx.DWrite.QueryInterface<IDWriteFactory5>();
+            using var builder = f5.CreateFontSetBuilder();
+            using var font = f5.CreateFontFileReference(file, null);
+            builder.AddFontFile(font);
+            using var set = builder.CreateFontSet();
+            var fonts = f5.CreateFontCollectionFromFontSet(set);
+            if (fonts.FindFamilyName(IconFont, out _)) return fonts;
+            fonts.Dispose();
+            Log.W("gfx", $"{file} has no {IconFont} in it");
+        }
+        catch (Exception ex) { Log.W("gfx", "couldn't read Isola's copy of the icon font: " + ex.Message); }
+        return null;
+    }
+
+    /// <summary>Look again: the copy arrived, or (tests) <see cref="IconFonts"/> changed. Not disposed: a format drawn elsewhere may hold it.</summary>
+    internal static void ForgetIconFamily(bool askAgain = false)
+    {
+        iconFamily = null; iconCollection = null;
+        if (askAgain) askedForFont = false;
+    }
 
     public void Begin(ID2D1DeviceContext ctx)
     {
@@ -1076,9 +1120,10 @@ public sealed class Canvas
                                     HAlign align = HAlign.Left, bool wrap = false, bool trim = true, bool rtl = false)
     {
         family ??= size >= 20 ? DisplayFont : size <= 11 ? SmallFont : TextFont;
-        string key = $"{family}|{size:0.0}|{(int)weight}|{italic}|{align}|{wrap}|{trim}|{rtl}";
+        var own = family == IconFont ? iconCollection : null;
+        string key = $"{family}|{size:0.0}|{(int)weight}|{italic}|{align}|{wrap}|{trim}|{rtl}" + (own != null ? "|own" + iconCollectionGen : "");
         if (formats.TryGetValue(key, out var f)) return f;
-        f = Gfx.DWrite.CreateTextFormat(family, null, weight, italic ? FontStyle.Italic : FontStyle.Normal, FontStretch.Normal, size, "en-us");
+        f = Gfx.DWrite.CreateTextFormat(family, own, weight, italic ? FontStyle.Italic : FontStyle.Normal, FontStretch.Normal, size, "en-us");
         f.TextAlignment = align switch { HAlign.Center => TextAlignment.Center, HAlign.Right => TextAlignment.Trailing, _ => TextAlignment.Leading };
         f.ParagraphAlignment = ParagraphAlignment.Near;
         f.WordWrapping = wrap ? WordWrapping.Wrap : WordWrapping.NoWrap;

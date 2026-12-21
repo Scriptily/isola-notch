@@ -67,6 +67,9 @@ public static class Paths
     /// <summary>The downloads and conversions so far (the last hundred).</summary>
     public static string DownloadsHistory => Path.Combine(Home, "downloads.json");
 
+    /// <summary>Isola's own copy of Segoe Fluent Icons, where Windows has none (Windows 10; see Canvas.IconFamily).</summary>
+    public static string IconFontFile => Path.Combine(Home, "fonts", "SegoeIcons.ttf");
+
     /// <summary>There while the download tools are removed on purpose (DownloadTools.RemovedNote).</summary>
     public static string ToolsRemoved => Path.Combine(Home, "download-tools.removed");
 

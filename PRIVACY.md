@@ -117,14 +117,15 @@ connection, and handles it under its own privacy policy linked above. Home
 Assistant is your own server.
 
 The setup program gets the download tools from GitHub, as in the table above.
-It can also, only if you ask it to:
+On Windows 10, where the Segoe Fluent Icons font is missing, the setup
+program (or, in the Microsoft Store version, Isola itself on first start)
+downloads it from Microsoft. Only if you ask, the setup program or Settings ->
+Search & Keys can also:
 
 - install [Everything](https://www.voidtools.com/) through the Windows Package
   Manager, which downloads it from voidtools
 - open [MagicPods](https://apps.microsoft.com/detail/9P6SKKFKSHKM) in the
-  Microsoft Store
-- download the Segoe Fluent Icons font from Microsoft, on Windows 10 if it's
-  missing
+  Microsoft Store (setup program only)
 
 ## Changes Isola makes to Windows
 

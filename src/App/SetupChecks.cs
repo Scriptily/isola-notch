@@ -152,10 +152,17 @@ public static class SetupChecks
         var (code, output) = Run("winget", $"install --id {EverythingWingetId} -e --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", 15 * 60 * 1000);
         bool ok = EverythingInstalled();
         if (!ok) return (false, code == -1 ? "winget isn't available" : LastLine(output));
-        var exe = EverythingExe();
-        if (exe != null && Native.Win32.FindWindowW("EVERYTHING_TASKBAR_NOTIFICATION", null) == 0)
-            try { Process.Start(new ProcessStartInfo(exe, "-startup") { UseShellExecute = true }); } catch { }
+        StartEverything();
         return (true, "Installed and running");
+    }
+
+    /// <summary>Starts Everything in the background (in the tray), unless it's running already.</summary>
+    public static bool StartEverything()
+    {
+        if (Native.Win32.FindWindowW("EVERYTHING_TASKBAR_NOTIFICATION", null) != 0) return true;
+        var exe = EverythingExe();
+        if (exe == null) return false;
+        try { Process.Start(new ProcessStartInfo(exe, "-startup") { UseShellExecute = true }); return true; } catch { return false; }
     }
 
     static string LastLine(string s) => s.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
@@ -163,7 +170,22 @@ public static class SetupChecks
     /// <summary>The per-user copy of Segoe Fluent Icons, from Microsoft's download, for Windows 10.</summary>
     public static (bool ok, string detail) InstallIconFont()
     {
-        string tmp = Path.Combine(Path.GetTempPath(), "island-font-" + Environment.ProcessId);
+        string dest = Path.Combine(UserFonts, "SegoeIcons.ttf");
+        var (ok, detail) = DownloadIconFont(dest);
+        if (!ok) return (false, detail);
+        try
+        {
+            using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows NT\CurrentVersion\Fonts"))
+                k.SetValue("Segoe Fluent Icons (TrueType)", dest);
+            return (true, "Installed for your account");
+        }
+        catch (Exception ex) { return (false, ex.Message); }
+    }
+
+    /// <summary>Segoe Fluent Icons from Microsoft's download, saved as <paramref name="dest"/> (whole, or not at all).</summary>
+    public static (bool ok, string detail) DownloadIconFont(string dest)
+    {
+        string tmp = Path.Combine(Path.GetTempPath(), "island-font-" + Environment.ProcessId + "-" + Environment.CurrentManagedThreadId);
         try
         {
             Directory.CreateDirectory(tmp);
@@ -173,12 +195,10 @@ public static class SetupChecks
             System.IO.Compression.ZipFile.ExtractToDirectory(zip, tmp, true);
             var ttf = Directory.EnumerateFiles(tmp, "*.ttf", SearchOption.AllDirectories).FirstOrDefault(f => Path.GetFileName(f).Contains("Fluent", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(f).Equals("SegoeIcons.ttf", StringComparison.OrdinalIgnoreCase));
             if (ttf == null) return (false, "the download had no font in it");
-            Directory.CreateDirectory(UserFonts);
-            string dest = Path.Combine(UserFonts, "SegoeIcons.ttf");
-            File.Copy(ttf, dest, true);
-            using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows NT\CurrentVersion\Fonts"))
-                k.SetValue("Segoe Fluent Icons (TrueType)", dest);
-            return (true, "Installed for your account");
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(ttf, dest + ".part", true);
+            File.Move(dest + ".part", dest, true);
+            return (true, "Downloaded");
         }
         catch (Exception ex) { return (false, ex.Message); }
         finally { try { Directory.Delete(tmp, true); } catch { } }

@@ -10,19 +10,26 @@ GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Settings -> Search & Keys offers Everything when search isn't using it. Get
+  Everything installs it through the Windows Package Manager, or starts it if
+  it's installed but not running. The GitHub setup already offered this; now
+  the Microsoft Store version has it too.
+
 ### Changed
 
-- Settings -> Feedback attaches Isola's log by default and turns it back on
-  when you pick Bug or glitch. Without the log, a report rarely says enough to
-  find the problem. You can still switch it off before sending.
+- Settings -> Feedback attaches Isola's log by default. It's on each time you
+  open the page, and stays off once you switch it off. Without the log, a
+  report rarely says enough to find the problem.
 
 ### Fixed
 
 - Icons show on Windows 10 in the Microsoft Store version. Isola draws its
   icons with Segoe Fluent Icons, which Windows 10 doesn't have. The GitHub
   setup installs it, but the Store version has no setup, so every icon was
-  blank. When the font is missing, Isola now uses Windows 10's own Segoe MDL2
-  Assets, which has all of Isola's icons.
+  blank. Isola now downloads its own copy from Microsoft on first start and
+  uses Windows 10's Segoe MDL2 Assets until it arrives.
 
 ## [1.20] - 2026-12-20
 

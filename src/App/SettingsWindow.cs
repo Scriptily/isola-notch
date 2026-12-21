@@ -120,6 +120,7 @@ public sealed unsafe partial class SettingsWindow
         themeView = -1;   // the theme carousel opens on the theme in use
         dirty = true;
         if (Sections[section].name == "Home Assistant") _ = svc.Ha?.RefreshAsync(true);
+        if (Sections[section].name == "Feedback") fbLogs = true;
         // whether feedback is open, asked every time: paused or resumed while Settings was closed, its page showed
         // the old answer until Isola restarted
         svc.Feedback?.CheckPausedAsync(Feedback.Endpoint, true).ContinueWith(_ => Ui.Post(() => dirty = true));
@@ -215,6 +216,7 @@ public sealed unsafe partial class SettingsWindow
         if (float.TryParse(Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SCROLL"), out float sy)) scrollTarget = sy;
         helpOpen = Environment.GetEnvironmentVariable("ISOLA_SETTINGS_HELP") is { Length: > 0 } hk ? hk : helpOpen;
         if (name == "Home Assistant") _ = svc.Ha?.RefreshAsync(true);
+        if (name == "Feedback") fbLogs = true;   // on each time the page opens; switched off, it stays off until then
         if (Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SCROLLTEST") == "1")
             for (int k = 1; k <= 6; k++) { int kk = k; Ui.After(1.5 + kk * 1.4, () => { if (notesOpen) notesScrollTarget = kk % 2 == 1 ? NotesMax() : 0; else scrollTarget = kk % 2 == 1 ? Math.Max(MaxScroll(), 600) : 0; dirty = true; }); }
     }
@@ -1186,6 +1188,41 @@ public sealed unsafe partial class SettingsWindow
         else ux.Pill("b:" + id, pill, label, click, Col.White);
     }
 
+    bool everythingBusy, everythingThere;
+    string everythingNote;
+    double everythingAt = -10;
+    internal string EverythingNoteForTest => everythingNote;
+    internal static Func<bool> EverythingThere = SetupChecks.EverythingInstalled, WingetThere = SetupChecks.WingetAvailable, EverythingStart = SetupChecks.StartEverything;
+    internal static Func<(bool ok, string detail)> EverythingGet = SetupChecks.InstallEverything;
+
+    // it reads the registry: every few seconds, not every frame
+    bool EverythingThereCached()
+    {
+        if (Ui.Clock.Now - everythingAt > 3) { everythingThere = EverythingThere(); everythingAt = Ui.Clock.Now; }
+        return everythingThere;
+    }
+
+    void GetEverything()
+    {
+        everythingBusy = true; everythingNote = null; dirty = true;
+        Task.Run(() =>
+        {
+            string note;
+            try
+            {
+                if (EverythingThere()) note = EverythingStart() ? "Running: search goes through it now" : "Couldn't start it";
+                else if (!WingetThere()) { Services.Shell.Open(EverythingPage + "/downloads"); note = "Its download page is open in your browser"; }
+                else
+                {
+                    var (ok, detail) = EverythingGet();   // Windows asks for an administrator's OK
+                    note = ok ? "Installed and running: search goes through it now" : "Not installed: " + detail;
+                }
+            }
+            catch (Exception ex) { note = "Not installed: " + ex.Message; }
+            Ui.Post(() => { everythingBusy = false; everythingNote = note; everythingAt = -10; dirty = true; });
+        });
+    }
+
     // what each agent's settings say, read again every few seconds (not every frame: they're files)
     readonly Dictionary<string, (bool on, bool there)> agentState = new();
     double agentStateAt = -10;
@@ -1679,6 +1716,14 @@ public sealed unsafe partial class SettingsWindow
     {
         L.Header("Search");
         Toggle(L, "search", "Search apps and files", svc.Search?.UsingEverything == true ? "Through Everything" : "Everything isn't running: the built-in index of apps and your folders", work.Search, v => work.Search = v);
+        // the GitHub setup offers to install Everything; this is the same for the Store version, and for later
+        if (svc.Search?.UsingEverything != true)
+            using (When("everything", work.Search))
+            {
+                bool there = EverythingThereCached();
+                Button(L, "everything", "Everything", everythingNote ?? "Finds any file on your computer the moment you type. Free, from voidtools",
+                    there ? "Start Everything" : "Get Everything", GetEverything, everythingBusy);
+            }
         using (When("results", work.Search))
             Slider(L, "results", "Results to show", null, work.SearchResults, 3, 12, v => $"{v:0}", v => work.SearchResults = (int)v, 1);
         using (When("webans", work.Search))
@@ -2218,8 +2263,6 @@ public sealed unsafe partial class SettingsWindow
         Seg(L, "fbkind", "Type", null, new[] { "Feature request", "Bug or glitch" }, new[] { "feature", "bug" },
             fbKind == FeedbackKind.Bug ? "bug" : "feature", v =>
             {
-                // a bug turns the log back on, in case it was switched off for an idea
-                if (v == "bug" && fbKind != FeedbackKind.Bug) fbLogs = true;
                 fbKind = v == "bug" ? FeedbackKind.Bug : FeedbackKind.Feature;
             });
         // label above a full-width field: these hold sentences, not settings
@@ -2489,7 +2532,7 @@ public sealed unsafe partial class SettingsWindow
                 // when the button turns to Sent: its spinner keeps a short minimum, and the celebration waits for the check.
                 // Set only here, for a report that went: worked out from the spinner, a failed send threw confetti too
                 fbShownAt = Math.Max(fbSentAt, fbSpinAt + MinSpin);
-                fbSentReport = res.Report; fields["fbsub"].Set(""); fields["fbtext"].Set(""); fbLogs = true;
+                fbSentReport = res.Report; fields["fbsub"].Set(""); fields["fbtext"].Set("");
                 fbHistAt = -1000;   // the list reads it back, so the new one is there with its status
             }
             else fbError = res.Error;
