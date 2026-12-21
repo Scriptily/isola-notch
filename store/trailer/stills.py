@@ -32,6 +32,20 @@ SHOTS = [
 MARGIN = 92   # DIPs of the 1920 x 1080 page
 
 
+def navy(W, H):
+    """The hero art's desk: the Store colors its page from the hero art, and the wallpaper's magenta made it bright
+    pink. The app icon's colors instead: near-black navy, a blue glow behind the island, violet and teal at its sides."""
+    k = W / 3840
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    def glow(cx, cy, rx, ry): return (np.clip(1 - np.sqrt(((xx - cx * k) / (rx * k)) ** 2 + ((yy - cy * k) / (ry * k)) ** 2), 0, 1) ** 2)[..., None]
+    def bgr(h): return np.array([int(h[4:6], 16), int(h[2:4], 16), int(h[0:2], 16)], np.float32)
+    d = np.ones((H, W, 3), np.float32) * bgr('070a14')
+    d += glow(1920, 520, 1700, 1000) * (bgr('1c3a74') - bgr('070a14'))
+    d += glow(1100, 700, 900, 700) * bgr('3a1d6e') * 0.45
+    d += glow(2750, 650, 900, 700) * bgr('0e5a6e') * 0.45
+    return d
+
+
 def line(out, F, text, x, y, size, weight, alpha=1.0, right=False):
     """One line of text, its baseline row starting at y; x is its left edge, or its right one."""
     size = int(size * F.k)
@@ -105,7 +119,7 @@ def main():
         save(f'{i}-{name}', out)
     if not only or 0 in only:
         F = page()
-        save('hero-art', shot(F, 'music', beat('music', 9.5), wall.at(12.0).copy(), (960, 270, 1.62)))
+        save('hero-art', shot(F, 'music', beat('music', 9.5), navy(W, H), (960, 270, 1.62)))
 
 
 if __name__ == '__main__':
