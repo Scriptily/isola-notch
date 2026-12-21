@@ -313,7 +313,10 @@ public sealed unsafe partial class App
         // ISOLA_NO_EVERYTHING=1 (testing): behave as if Everything weren't running
         var ev = new EverythingSearch(host.Input);
         svc.Search = Environment.GetEnvironmentVariable("ISOLA_NO_EVERYTHING") == "1" ? new FileSearch(ev, null, () => false) { HideNote = Showcasing } : new FileSearch(ev);
-        Log.I("search", svc.Search.UsingEverything ? "Everything is running: search through it" : "Everything isn't running: the built-in index searches apps and your folders");
+        svc.Search.Files = () => cfg.SearchFiles;
+        svc.Search.WantEverything = () => cfg.UseEverything;
+        svc.Search.EverythingInstalled = SetupChecks.EverythingInstalled;
+        Log.I("search", !cfg.SearchFiles ? "search: apps only" : svc.Search.UsingEverything ? "Everything is running: search through it" : "the built-in index searches apps and your folders");
         // built ahead of the first search, after startup has settled
         Ui.After(20, () => svc.Search.Warm());
 
@@ -1762,6 +1765,7 @@ public sealed unsafe partial class App
         if (!FeedWanted(cfg) && feedWas) svc.Notifications.Stop();
         if (cfg.Weather && !weatherWas) svc.Weather.Start();
         else if (cfg.Weather && cfg.Fahrenheit != fahrenheitWas) svc.Weather.UnitsChanged(cfg.Fahrenheit);
+        svc.Search?.Warm();   // files back on, or Everything off: the index is ready by the next search
         ReloadHotkeys();
         UpdateRawInput();
         SyncAutostart();

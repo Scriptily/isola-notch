@@ -424,8 +424,8 @@ public static partial class Scenarios
             var idx = new LocalIndex { Roots = new[] { root }, IncludeApps = false };
             idx.BuildNow();
             bool up = false;
-            var fs = new FileSearch(null, idx, () => up);
-            True(fs.Note != null, "a note says the built-in index is in use");
+            var fs = new FileSearch(null, idx, () => up) { EverythingInstalled = () => true };
+            True(fs.Note != null, "Everything installed and wanted but not running: a note says the built-in index is in use");
             List<SearchResult> got = null;
             fs.Query("quarterly", 10, r => got = r);
             for (int i = 0; i < 200 && got == null; i++) { Thread.Sleep(5); clock.Advance(0.01); }

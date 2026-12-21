@@ -4,9 +4,11 @@ using Isola.App;
 namespace Isola.Services;
 
 /// <summary>
-/// Search for apps and files: Everything when it is running, otherwise the
+/// Search for apps and files: Everything when it is running (and wanted), otherwise the
 /// island's own index. Without Everything, search used to say so and find
-/// nothing at all - not even apps, which also came from Everything.
+/// nothing at all - not even apps, which also came from Everything. Everything is an
+/// optional third-party app: Isola works the same without it, and only mentions it to
+/// someone who has it and asked for it.
 /// </summary>
 public sealed class FileSearch
 {
@@ -21,26 +23,50 @@ public sealed class FileSearch
         this.everythingUp = everythingUp ?? (() => Everything?.Available == true);
     }
 
-    public bool UsingEverything => everythingUp();
+    /// <summary>Settings: files at all (off: apps only), and Everything for them.</summary>
+    public Func<bool> Files = () => true, WantEverything = () => true;
+    /// <summary>Whether Everything is installed (it reads the registry: asked at most twice a minute).</summary>
+    public Func<bool> EverythingInstalled = () => false;
+    bool installed; double installedAt = double.NegativeInfinity;
+    bool Installed()
+    {
+        double now = Environment.TickCount64 / 1000.0;
+        if (now - installedAt > 30) { installedAt = now; try { installed = EverythingInstalled(); } catch { installed = false; } }
+        return installed;
+    }
+
+    public bool UsingEverything => Files() && WantEverything() && everythingUp();
     public bool Available => true;
 
     /// <summary>Recordings (development only) leave the line out: they run without Everything so no real file shows.</summary>
     public bool HideNote { get; init; }
 
-    /// <summary>A line for the search page when the built-in index is in use, or null.</summary>
-    public string Note => UsingEverything || HideNote ? null
-        : Local.Building ? "Everything isn't running: searching your apps and folders (still indexing)"
-        : "Everything isn't running: searching your apps and folders";
+    /// <summary>
+    /// A line for the search page, or null: while Isola's index is still being built, or when Everything is
+    /// installed and turned on but not running. Without Everything installed there's nothing to say: the index
+    /// is simply how search works.
+    /// </summary>
+    public string Note
+    {
+        get
+        {
+            if (UsingEverything || HideNote) return null;
+            bool idle = Files() && WantEverything() && Installed();
+            if (Local.Building) return idle ? "Everything isn't running: searching your apps and folders (still indexing)" : "Indexing your apps and folders";
+            return idle ? "Everything isn't running: searching your apps and folders" : null;
+        }
+    }
 
     public void Query(string text, int max, Action<List<SearchResult>> done)
     {
-        if (!UsingEverything) { Local.Query(text, max, done); return; }
+        Local.IncludeFiles = Files();
+        if (!UsingEverything) { Local.Query(text, max, done, appsOnly: !Files()); return; }
         // Everything can close between the check and the query: fall back then
         Everything.Query(text, max, r => { if (r == null) Local.Query(text, max, done); else done(r); });
     }
 
     /// <summary>Starts the built-in index ahead of the first search, if it will be needed.</summary>
-    public void Warm() { if (!UsingEverything) Local.EnsureFresh(); }
+    public void Warm() { Local.IncludeFiles = Files(); if (!UsingEverything) Local.EnsureFresh(); }
 
     public unsafe void OnCopyData(Native.COPYDATASTRUCT* cds, nint sender) => Everything?.OnCopyData(cds, sender);
 }
@@ -63,6 +89,19 @@ public sealed class LocalIndex
     public int MaxFiles = 250_000;
     public IReadOnlyList<string> Roots = DefaultRoots();
     public bool IncludeApps = true;
+    bool includeFiles = true;
+    /// <summary>Off (apps only, in Settings): the folders aren't walked, and what was found is let go.</summary>
+    public bool IncludeFiles
+    {
+        get => includeFiles;
+        set
+        {
+            if (value == includeFiles) return;
+            includeFiles = value;
+            if (value) builtAt = DateTime.MinValue;   // walk them at the next search
+            else lock (gate) files = new();
+        }
+    }
     public bool Building => building is { IsCompleted: false };
     public int Count { get { lock (gate) return apps.Count + files.Count; } }
 
@@ -115,7 +154,7 @@ public sealed class LocalIndex
                 lock (gate) apps = a;
             }
             var f = new List<SearchResult>();
-            foreach (var root in Roots)
+            foreach (var root in includeFiles ? Roots : Array.Empty<string>())
             {
                 foreach (var r in Walk(root))
                 {
@@ -125,7 +164,7 @@ public sealed class LocalIndex
                 }
                 if (f.Count >= MaxFiles) break;
             }
-            lock (gate) files = f;
+            lock (gate) files = includeFiles ? f : new();
             builtAt = DateTime.Now;
             Log.I("search", $"built-in index: {apps.Count} app(s), {f.Count} file(s) in {sw.ElapsedMilliseconds} ms");
         }
@@ -192,13 +231,13 @@ public sealed class LocalIndex
         return list;
     }
 
-    public void Query(string text, int max, Action<List<SearchResult>> done)
+    public void Query(string text, int max, Action<List<SearchResult>> done, bool appsOnly = false)
     {
         EnsureFresh();
         string q = text.Trim();
         if (q.Length == 0) { done(new()); return; }
         List<SearchResult> a, f;
-        lock (gate) { a = apps; f = files; }
+        lock (gate) { a = apps; f = appsOnly ? new() : files; }
         Task.Run(() => Match(a, f, q, max)).ContinueWith(t => Ui.Post(() => done(t.IsCompletedSuccessfully ? t.Result : new())));
     }
 

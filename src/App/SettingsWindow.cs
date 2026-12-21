@@ -1480,7 +1480,7 @@ public sealed unsafe partial class SettingsWindow
         // only where MagicPods is installed: everywhere else the row could only say it wasn't found
         if (svc.AirPods?.MagicPodsFound == true)
             using (When("magic", work.AirPods))
-                Toggle(L, "magic", "Read live AirPods data from MagicPods", "Off, Isola reads the AirPods' own Bluetooth broadcasts", work.UseMagicPods, v => work.UseMagicPods = v);
+                Toggle(L, "magic", "Read live AirPods data from MagicPods", MagicPodsUseNote, work.UseMagicPods, v => work.UseMagicPods = v);
         // where it isn't: what it adds, plainly a recommendation and nothing more (the GitHub setup offers it too)
         else if (svc.AirPods != null)
             using (When("getmagic", work.AirPods))
@@ -1719,22 +1719,33 @@ public sealed unsafe partial class SettingsWindow
     void Keys(Layout L)
     {
         L.Header("Search");
-        Toggle(L, "search", "Search apps and files", svc.Search?.UsingEverything == true ? "Through Everything" : "Everything isn't running: the built-in index of apps and your folders", work.Search, v => work.Search = v);
-        // the GitHub setup offers to install Everything; this is the same for the Store version, and for later
-        if (svc.Search?.UsingEverything != true)
-            using (When("everything", work.Search))
+        // the launcher itself, apart from where its files come from: turning file search off used to take the whole
+        // launcher (and its shortcut) with it
+        Toggle(L, "search", "Launcher", "Apps, files, commands and math, from the shortcut below", work.Search, v => work.Search = v);
+        using (When("files", work.Search))
+            Toggle(L, "files", "Files and folders", !work.SearchFiles ? "Off: apps only"
+                : work.UseEverything && svc.Search?.UsingEverything == true ? "Any file on your computer, through Everything"
+                : "Your Desktop, Documents, Downloads, Pictures, Music, Videos and OneDrive, indexed by Isola",
+                work.SearchFiles, v => work.SearchFiles = v);
+        // Everything is optional and third-party: a switch where it's installed, an offer where it isn't (as the GitHub setup makes)
+        using (When("everything", work.Search && work.SearchFiles))
+        {
+            bool there = EverythingThereCached();
+            if (there)
             {
-                bool there = EverythingThereCached();
-                Button(L, "everything", "Everything", everythingNote ?? "Finds any file on your computer the moment you type. Free, from voidtools",
-                    there ? "Start Everything" : "Get Everything", GetEverything, everythingBusy);
+                Toggle(L, "useev", "Use Everything", EverythingUseNote, work.UseEverything, v => work.UseEverything = v);
+                if (work.UseEverything && svc.Search?.UsingEverything != true)
+                    Button(L, "everything", "Everything isn't running", everythingNote ?? "Isola is searching your folders itself until it is", "Start Everything", GetEverything, everythingBusy);
             }
+            else Button(L, "everything", "Everything", everythingNote ?? EverythingGetNote, "Get Everything", GetEverything, everythingBusy);
+        }
         using (When("results", work.Search))
             Slider(L, "results", "Results to show", null, work.SearchResults, 3, 12, v => $"{v:0}", v => work.SearchResults = (int)v, 1);
         using (When("webans", work.Search))
             Toggle(L, "webans", "Web suggestions and answers", "Suggestions as you type, and definitions, translations and Wikipedia right in search. What you type is sent to Google, the dictionary and Wikipedia; file paths never are",
             work.WebAnswers, v => work.WebAnswers = v);
         L.Header("Shortcuts");
-        KeyRow(L, "hks", "Open search", "From anywhere", work.SearchHotkey, v => work.SearchHotkey = v);
+        KeyRow(L, "hks", "Open the launcher", "From anywhere", work.SearchHotkey, v => work.SearchHotkey = v);
         KeyRow(L, "hkt", "Show / hide the island", null, work.ToggleHotkey, v => work.ToggleHotkey = v);
         KeyRow(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => work.MuteHotkey = v);
         Toggle(L, "release", "Free the first two in fullscreen", "While a game or video is fullscreen on any screen, these keys reach it instead. The others keep working", work.ReleaseHotkeysInFullscreen, v => work.ReleaseHotkeysInFullscreen = v);
@@ -3151,7 +3162,10 @@ public sealed unsafe partial class SettingsWindow
     string revealNext;   // a row to show once the page can be measured (the next frame)
 
     internal const string MagicPodsPage = "https://magicpods.app", EverythingPage = "https://www.voidtools.com";
-    internal const string MagicPodsNote = "A paid app with full AirPods controls, like switching noise control. Isola reads the battery without it. Not affiliated with Isola, and we earn nothing from it";
+    internal const string MagicPodsNote = "Optional paid third-party app with full AirPods controls, like switching noise control. Isola reads the battery without it. Not affiliated with Isola, and we earn nothing from it";
+    internal const string MagicPodsUseNote = "Optional third-party app. Off, or when it isn't running, Isola reads the AirPods' own Bluetooth broadcasts";
+    internal const string EverythingUseNote = "Optional third-party app from voidtools that finds any file on your computer. Off, or when it isn't running, Isola searches your folders itself";
+    internal const string EverythingGetNote = "Optional free third-party app that finds any file on your computer. Isola searches your folders without it. Not affiliated with Isola";
     internal const string CreditsEnd = " when it finds them, but we're not affiliated with either and earn nothing from recommending them. Be sure to check out their projects and support them! :)";
 
     /// <summary>The apps Isola works with, each name a link to its website, wrapped to the row's width.</summary>

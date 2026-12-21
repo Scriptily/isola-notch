@@ -23,6 +23,13 @@ GitHub release notes.
 
 ### Changed
 
+- Settings -> Search & Keys: "Search apps and files" turned off the whole
+  launcher, shortcut included. It's now called Launcher, and file search has
+  its own switches: Files and folders (off for apps only, and Isola stops
+  indexing your folders) and Use Everything (off, Isola searches with its own
+  index even while Everything runs). Everything and MagicPods are labeled as
+  optional third-party apps, and the launcher no longer says Everything isn't
+  running unless you have it and turned it on.
 - Settings -> Feedback attaches Isola's log by default. It's on each time you
   open the page, and stays off once you switch it off. Without the log, a
   report rarely says enough to find the problem.

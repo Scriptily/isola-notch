@@ -142,6 +142,8 @@
   "TimerSound": true,
   "Search": true,
   "SearchResults": 8,
+  "SearchFiles": true,
+  "UseEverything": true,
   "HomeAssistant": true,
   "HaBaseUrl": "",
   "HaToken": "",

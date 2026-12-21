@@ -211,8 +211,13 @@ public sealed class Config
     /// <summary>The teleprompter's pace, in words a minute (Left and Right change it while it runs).</summary>
     public int PrompterWpm { get; set; } = 130;
     public bool TimerSound { get; set; } = true;            // the alarm when a timer ends (until dismissed, a minute at most)
+    /// <summary>The launcher (Alt+Space) itself: apps, files, commands, math. Off frees its shortcut.</summary>
     public bool Search { get; set; } = true;
     public int SearchResults { get; set; } = 8;
+    /// <summary>Files and folders in the launcher's results; off, only apps (and Isola doesn't walk your folders).</summary>
+    public bool SearchFiles { get; set; } = true;
+    /// <summary>Files through Everything (an optional third-party app) when it's running; off or not running, Isola's own index.</summary>
+    public bool UseEverything { get; set; } = true;
 
     // ---- Home Assistant ---------------------------------------------------
     public bool HomeAssistant { get; set; } = true;

@@ -21,7 +21,7 @@ public static partial class Scenarios
         new("Mute the microphone", "In every app at once, in games too", "Shortcuts", "Search & Keys", "hkmute"),
         new("Island sounds", "Its own chimes and ringtone", "Chimes and ringtone", "Sounds", "snd"),
         new("Live waveform", "Bars that move with the actual sound", "Media", "Live Activities", "wave"),
-        new("Open search", "e.g. Alt+Space", "Shortcuts", "Search & Keys", "hks"),
+        new("Open the launcher", "e.g. Alt+Space", "Shortcuts", "Search & Keys", "hks"),
     };
 
     static string Top(string q) => SettingsSearch.Rank(q, SampleSettings).FirstOrDefault()?.Tag as string;

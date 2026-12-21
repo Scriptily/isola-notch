@@ -185,3 +185,73 @@ public static partial class Scenarios
         finally { Services.Shell.Opener = was; }
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("the launcher stays on with file search off (apps only, folders not walked); Everything is used only while wanted and running, Isola's index otherwise; the launcher mentions Everything only to someone who has it and turned it on")]
+    public static void LauncherApartFromFileSearch()
+    {
+        Ui.Reset(); var clock = new FakeClock(); Ui.Clock = clock;
+        var root = TempTree();
+        try
+        {
+            var idx = new LocalIndex { Roots = new[] { root }, IncludeApps = false };
+            idx.BuildNow();
+            bool up = true, files = true, want = true, installed = false;
+            var fs = new FileSearch(null, idx, () => up) { Files = () => files, WantEverything = () => want, EverythingInstalled = () => installed };
+            List<SearchResult> Ask(string q)
+            {
+                List<SearchResult> got = null;
+                fs.Query(q, 10, r => got = r);
+                for (int i = 0; i < 200 && got == null; i++) { Thread.Sleep(5); clock.Advance(0.01); }
+                return got;
+            }
+            True(fs.UsingEverything, "wanted and running: Everything");
+            want = false;
+            False(fs.UsingEverything, "switched off in Settings: not used even while it runs");
+            Eq("Quarterly Report.xlsx", Ask("quarterly")?.FirstOrDefault()?.Name, "Isola's own index finds the file");
+            Eq(null, fs.Note, "and says nothing about Everything");
+
+            files = false;
+            False(fs.UsingEverything, "apps only: Everything isn't asked");
+            Eq(0, Ask("quarterly")?.Count ?? -1, "no files");
+            Eq(0, idx.Count, "and the folders' list let go");
+            files = true; want = true; up = false;
+            fs.Warm();   // what applying Settings does
+            for (int i = 0; i < 400 && (idx.Building || idx.Count == 0); i++) Thread.Sleep(5);
+            Eq("Quarterly Report.xlsx", Ask("quarterly")?.FirstOrDefault()?.Name, "files back on: walked again, found");
+
+            Eq(null, fs.Note, "Everything not installed: no note, the index is just how search works");
+            installed = true;
+            var fs2 = new FileSearch(null, idx, () => false) { Files = () => true, WantEverything = () => true, EverythingInstalled = () => true };
+            True(fs2.Note?.Contains("Everything isn't running") == true, "installed and wanted but not running: said so");
+        }
+        finally { Directory.Delete(root, true); }
+
+        var was = SettingsWindow.EverythingThere;
+        try
+        {
+            bool there = false;
+            SettingsWindow.EverythingThere = () => there;
+            using var rig = new SettingsRig(new Hub());
+            rig.W.GoTo("Search & Keys"); rig.Frames(4);
+            True(rig.Has("t:search") && rig.Has("t:files"), "the launcher and its files, two switches");
+            rig.W.UxForTest.Find("t:files").Click(); rig.Frames(2);
+            False(rig.W.WorkForTest.SearchFiles, "files off");
+            True(rig.W.WorkForTest.Search, "the launcher still on");
+            rig.W.UxForTest.Find("t:files").Click(); rig.Frames(2);
+            True(rig.Has("b:everything") && !rig.Has("t:useev"), "not installed: offered, no switch");
+            True(App.SettingsWindow.EverythingGetNote.Contains("Optional") && App.SettingsWindow.EverythingGetNote.Contains("third-party") && App.SettingsWindow.EverythingGetNote.Contains("without it"), "optional, third-party, Isola works without it");
+            rig.Frames(30); rig.Shot("search-not-installed");
+            there = true; rig.Frame(3.5); rig.Frames(4);
+            True(rig.Has("t:useev"), "installed: a switch to use it");
+            True(App.SettingsWindow.EverythingUseNote.Contains("Optional third-party") && App.SettingsWindow.EverythingUseNote.Contains("Isola searches your folders itself"), "the switch says the same");
+            True(App.SettingsWindow.MagicPodsUseNote.Contains("Optional third-party"), "and MagicPods' switch");
+            rig.Frames(30); rig.Shot("search-installed");
+            rig.W.UxForTest.Find("t:useev").Click(); rig.Frames(3);
+            False(rig.W.WorkForTest.UseEverything, "switched off");
+            False(rig.Has("b:everything"), "no Start Everything once it's off");
+        }
+        finally { SettingsWindow.EverythingThere = was; }
+    }
+}
