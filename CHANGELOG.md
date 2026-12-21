@@ -54,6 +54,17 @@ GitHub release notes.
 - Starting Isola normally while it was already running as administrator opened
   a second island on top of the first. Only one runs now, including when both
   the GitHub and Microsoft Store versions are installed.
+- When Windows Explorer restarted, Isola's tray icon stayed gone until Isola
+  was restarted. It now comes back with the taskbar.
+- With Settings open, anything changed elsewhere (a tab reordered on the
+  island, a shortcut, a snoozed app) was undone by the next click in Settings.
+  Both changes are now kept.
+- If another program had the settings file open as Isola started, such as a
+  backup or an antivirus scan, Isola came up with default settings. It now
+  waits for the file.
+- Signing out or shutting down during a screen recording lost the recording,
+  and could leave Windows' notifications off. Isola now saves the recording
+  and turns them back on first.
 - On Windows 10, setup crashed whenever it showed one of its own message boxes. Uninstall in Control Panel or Settings -> Apps did nothing at all, and Windows then said Isola "might not have uninstalled correctly". Setup asked Windows for its warning icon with a value Windows 10 can't read. Uninstall now opens the setup wizard, and the message boxes show where they're still used.
 - Cancelling the setup wizard that Windows' Uninstall opened no longer makes Windows ask whether Isola "uninstalled correctly".
 - On Windows 10, every start logged a warning about Windows' Focus, which only Windows 11 has. Isola no longer asks for it there.

@@ -116,6 +116,7 @@ public sealed unsafe partial class SettingsWindow
     void Opened()
     {
         work = getCfg().Clone();
+        synced = work.Clone();
         beforeReset = null; resetOpen = false;
         themeView = -1;   // the theme carousel opens on the theme in use
         dirty = true;
@@ -124,6 +125,21 @@ public sealed unsafe partial class SettingsWindow
         // whether feedback is open, asked every time: paused or resumed while Settings was closed, its page showed
         // the old answer until Isola restarted
         svc.Feedback?.CheckPausedAsync(Feedback.Endpoint, true).ContinueWith(_ => Ui.Post(() => dirty = true));
+    }
+
+    /// <summary>The settings as this window last had them from the app: what differs from it is what was changed here.</summary>
+    Config synced;
+
+    /// <summary>
+    /// A setting was saved while this window is open, by it or by something else: the style from the tray, an app pinned
+    /// in the launcher, an app found to need Windows' own banners. The window works on its own copy from when it
+    /// opened, and the next thing changed in it put all of those back.
+    /// </summary>
+    internal void ChangedElsewhere(Config now)
+    {
+        if (synced == null) return;
+        if (!Config.Same(now, work)) { work = Config.Merge(synced, work, now); dirty = true; }
+        synced = now.Clone();
     }
 
     // ---- the page drawn off screen, for the tests ----

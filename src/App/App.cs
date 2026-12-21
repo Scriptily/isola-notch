@@ -136,6 +136,8 @@ public sealed unsafe partial class App
 
         HookWindows();
         RegisterAppBar();
+        // running as administrator, Windows would keep Explorer's message from it
+        Win32.ChangeWindowMessageFilterEx(host.Input, TaskbarCreated, 1 /*MSGFLT_ALLOW*/, 0);
         Tray(true);
         SyncAutostart();
         WatchConfig();
@@ -506,6 +508,7 @@ public sealed unsafe partial class App
 
     // ---- Windows' own banners ------------------------------------------------
     WindowsBanners banners;
+    bool ending;   // Windows is signing out or shutting down
     readonly HashSet<string> bannerExempt = new(StringComparer.OrdinalIgnoreCase);
     bool bannerRescan, guardStarted;
     double bannerWantSince = -1, bannerScannedAt;
@@ -532,7 +535,7 @@ public sealed unsafe partial class App
     {
         try
         {
-            bool want = BannersWanted(cfg, island.CanShowAlerts, svc.Notifications.Reading);
+            bool want = !ending && BannersWanted(cfg, island.CanShowAlerts, svc.Notifications.Reading);
             double now = clock.Now;
             if (!want) { bannerWantSince = -1; if (banners.Active) banners.Restore(!island.CanShowAlerts ? "the island can't show alerts right now" : svc.Notifications.Reading ? "setting off" : "Windows doesn't let Isola read notifications"); }
             else
@@ -1392,8 +1395,21 @@ public sealed unsafe partial class App
     // system messages
     // ======================================================================
 
+    /// <summary>What Explorer sends every window once its taskbar is there: after a crash or a restart of it, and at a
+    /// sign-in where Isola was up first.</summary>
+    static readonly uint TaskbarCreated = Win32.RegisterWindowMessageW("TaskbarCreated");
+
     void OnSystemMessage(uint m, nint w, nint l)
     {
+        if (m == TaskbarCreated && m != 0)
+        {
+            // the new taskbar knows nothing of Isola: its tray icon was gone until Isola restarted, and the shell no
+            // longer told it of fullscreen apps
+            Log.I("tray", "a new taskbar: the tray icon is put back");
+            RegisterAppBar();
+            Tray(false); Tray(true);
+            return;
+        }
         switch (m)
         {
             case Win32.WM_HOTKEY:
@@ -1443,7 +1459,17 @@ public sealed unsafe partial class App
                 if (w == (nint)Win32.WTS_SESSION_UNLOCK) { Log.I("app", "session unlocked"); Ui.After(0.8, () => { displays.Refresh("unlock"); host.RequestFrame(); }); }
                 break;
             case Win32.WM_ENDSESSION:
-                if (w != 0) { banners?.Restore("signing out"); Log.I("app", "Windows is shutting down"); Log.Flush(); }
+                if (w != 0)
+                {
+                    // Windows may end Isola any time from here: what mustn't be left as it is, now. A recording is
+                    // finished off so it plays, and nothing turns Windows' banners off again in the meantime
+                    ending = true;
+                    Log.I("app", "Windows is shutting down");
+                    banners?.Restore("signing out");
+                    ducker?.RestoreAll("signing out");
+                    recorder?.StopForExit();
+                    Log.Flush();
+                }
                 break;
         }
     }
@@ -1457,11 +1483,16 @@ public sealed unsafe partial class App
         var nid = new NOTIFYICONDATAW { cbSize = (uint)sizeof(NOTIFYICONDATAW), hWnd = host.Input, uID = 1, uFlags = Win32.NIF_MESSAGE | Win32.NIF_ICON | Win32.NIF_TIP | Win32.NIF_SHOWTIP, uCallbackMessage = WM_TRAY };
         if (add)
         {
-            traySize = TraySize(PrimaryDpi());
-            nid.hIcon = trayIcon = TrayIcon(traySize);
+            int size = TraySize(PrimaryDpi());
+            if (trayIcon == 0 || size != traySize)
+            {
+                if (trayIcon != 0) Win32.DestroyIcon(trayIcon);
+                trayIcon = TrayIcon(traySize = size);
+            }
+            nid.hIcon = trayIcon;
             string tip = "Isola";
             for (int i = 0; i < tip.Length; i++) nid.szTip[i] = tip[i];
-            Win32.Shell_NotifyIconW(Win32.NIM_ADD, &nid);
+            if (!Win32.Shell_NotifyIconW(Win32.NIM_ADD, &nid)) Log.D("tray", "no taskbar to put the icon in yet");
             nid.uVersion = 4; Win32.Shell_NotifyIconW(Win32.NIM_SETVERSION, &nid);
         }
         else Win32.Shell_NotifyIconW(Win32.NIM_DELETE, &nid);
@@ -1868,6 +1899,7 @@ public sealed unsafe partial class App
     {
         ignoreCfgUntil = clock.Now + 1.5;
         try { cfg.Save(Paths.Config); } catch (Exception ex) { Log.E("config", "couldn't save settings", ex); }
+        settings?.ChangedElsewhere(cfg);
     }
 
     void WatchConfig()

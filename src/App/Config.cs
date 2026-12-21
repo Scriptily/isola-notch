@@ -254,6 +254,23 @@ public sealed class Config
 
     public Config Clone() => JsonSerializer.Deserialize(JsonSerializer.Serialize(this, ConfigJson.Default.Config), ConfigJson.Default.Config);
 
+    static System.Text.Json.Nodes.JsonObject Json(Config c) => (System.Text.Json.Nodes.JsonObject)JsonSerializer.SerializeToNode(c, ConfigJson.Default.Config);
+
+    /// <summary>The same settings, every one.</summary>
+    public static bool Same(Config a, Config b) => JsonSerializer.Serialize(a, ConfigJson.Default.Config) == JsonSerializer.Serialize(b, ConfigJson.Default.Config);
+
+    /// <summary>
+    /// Two sets of changes to the same settings together: <paramref name="theirs"/>, with whatever
+    /// <paramref name="mine"/> changed since <paramref name="since"/>.
+    /// </summary>
+    public static Config Merge(Config since, Config mine, Config theirs)
+    {
+        System.Text.Json.Nodes.JsonObject was = Json(since), my = Json(mine), all = Json(theirs);
+        foreach (var key in my.Select(p => p.Key).ToList())
+            if (!System.Text.Json.Nodes.JsonNode.DeepEquals(my[key], was[key])) all[key] = my[key]?.DeepClone();
+        return JsonSerializer.Deserialize(all, ConfigJson.Default.Config);
+    }
+
     /// <summary>
     /// The settings as a first start has them, with what isn't a preference left alone (Settings -> About -> Reset):
     /// the connections (Home Assistant and its devices, Spotify, calendars, AI agents), where the weather is for,
@@ -382,6 +399,10 @@ public sealed class Config
         CalendarLinks = Isola.Services.CalendarService.Split(string.Join(" ", CalendarLinks ?? new()));
         if (CalendarLead is not (0 or 1 or 5 or 10 or 15)) CalendarLead = 5;
         PrompterWpm = Math.Clamp(PrompterWpm / 10 * 10, Isola.Island.DashboardPage.WpmMin, Isola.Island.DashboardPage.WpmMax);
+        // a hand-edited null is an empty one
+        SearchHotkey ??= ""; ToggleHotkey ??= ""; StripHotkey ??= ""; MuteHotkey ??= "";
+        CaptureHotkey ??= ""; RecordHotkey ??= ""; TextHotkey ??= ""; ColorHotkey ??= "";
+        City ??= ""; WeatherEntity ??= ""; ShowOn ??= "laptop"; GlowColors ??= "auto";
         HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();
         Introduce ??= new(); TabOrder ??= new(); HiddenTabs ??= new();
         WeatherSource = WeatherSource is "homeassistant" or "openmeteo" ? WeatherSource : "auto";

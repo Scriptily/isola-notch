@@ -223,4 +223,45 @@ public static partial class Scenarios
         False(Isola.App.App.WindowsShows(cfg, new NotificationItem { AppId = "some.updater" }, false), "Windows' banners on for all: the island shows it as it does every app's");
         False(Isola.App.App.WindowsShows(cfg, new NotificationItem { AppId = "" }, true), "no app known");
     }
+
+    [Scenario("a setting changed elsewhere while Settings is open stays (the style from the tray menu, an app pinned in the launcher): the next thing changed in Settings put it back")]
+    public static void SettingsKeepsOthersChanges()
+    {
+        var cfg = new Config();
+        SettingsWindow win = null;
+        win = new SettingsWindow(null, new Hub(), () => cfg, c => { cfg = c; win.ChangedElsewhere(cfg); });
+        win.OpenForTest();
+        cfg.Style = "pill"; cfg.PinnedApps.Add("Notes|C:\\Apps\\notes.exe"); win.ChangedElsewhere(cfg);
+        win.WorkForTest.AlertSeconds = 9; win.ChangedForTest();
+        Eq(9, cfg.AlertSeconds, "changed in Settings");
+        Eq("pill", cfg.Style, "changed from the tray: kept");
+        Eq(1, cfg.PinnedApps.Count, "the pin too");
+        // a drag under way isn't lost to it either
+        win.WorkForTest.GlowIntensity = 0.3;
+        cfg.Style = "notch"; win.ChangedElsewhere(cfg);
+        win.ChangedForTest();
+        Near(0.3, cfg.GlowIntensity, 0.001, "the drag's value");
+        Eq("notch", cfg.Style, "and the tray's");
+    }
+
+    [Scenario("settings held by another program for a moment at start (an antivirus, a backup) are waited for: refused once, Isola ran on defaults and saved them over the real ones")]
+    public static void SettingsFileInUse()
+    {
+        string file = Path.Combine(Path.GetTempPath(), "isola-inuse-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            new Config { AlertSeconds = 11 }.Save(file);
+            var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            var let = new Thread(() => { Thread.Sleep(350); held.Dispose(); }); let.Start();
+            var c = Config.Load(file); let.Join();
+            True(c.LoadError == null, "read: " + c.LoadError);
+            Eq(11, c.AlertSeconds, "the real settings");
+            // and saving while it's being read
+            held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            let = new Thread(() => { Thread.Sleep(50); held.Dispose(); }); let.Start();
+            c.AlertSeconds = 12; c.Save(file); let.Join();
+            Eq(12, Config.Load(file).AlertSeconds, "saved");
+        }
+        finally { File.Delete(file); File.Delete(file + ".broken"); }
+    }
 }

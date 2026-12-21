@@ -99,12 +99,30 @@ public static partial class Vault
     public static string ReadText(string path)
     {
         if (!File.Exists(path)) return null;
-        var text = Open(File.ReadAllBytes(path));
+        var text = Open(ReadBytes(path));
         if (text != null) return text;
         Warn($"{Path.GetFileName(path)} can't be opened on this account or computer: set aside, starting fresh");
         try { File.Move(path, path + ".unreadable", true); } catch { }
         return null;
     }
+
+    /// <summary>
+    /// The file's bytes, tried again for a second while something else has it (an antivirus or a backup reading it as
+    /// Isola starts): refused once, the settings came up as defaults, and the next one changed saved those over them.
+    /// </summary>
+    static byte[] ReadBytes(string path)
+    {
+        for (int tries = 0; ; tries++)
+            try
+            {
+                using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var b = new byte[f.Length];
+                f.ReadExactly(b);
+                return b;
+            }
+            catch (Exception ex) when (ex is IOException and not FileNotFoundException or UnauthorizedAccessException && tries < Tries) { Thread.Sleep(Again); }
+    }
+    internal const int Tries = 10, Again = 100;
 
     /// <summary>The file's lines (empty if there's none).</summary>
     public static string[] ReadLines(string path) =>
@@ -128,7 +146,9 @@ public static partial class Vault
             var flush = Task.Run(() => { try { ToDisk(handle); return true; } catch { return false; } });
             if (!flush.Wait(Patience)) Warn($"{Path.GetFileName(path)}: the disk was slow; saved without waiting for it");
         }
-        File.Move(tmp, path, true);
+        for (int tries = 0; ; tries++)
+            try { File.Move(tmp, path, true); return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && tries < 4) { Thread.Sleep(25); }   // being read by something
     }
     internal const int Patience = 250;
     /// <summary>Pushes a file through Windows' cache to the disk itself (tests stand in for a slow one).</summary>
