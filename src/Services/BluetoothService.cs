@@ -237,7 +237,7 @@ public sealed partial class BluetoothService
     /// <summary>The radio is being switched on or off (it can take a second or two).</summary>
     public bool Switching { get; private set; }
     /// <summary>The watcher has listed every paired device at least once.</summary>
-    public bool Enumerated { get; private set; }
+    public bool Enumerated { get; internal set; }
 
     public async Task SetRadio(bool on)
     {

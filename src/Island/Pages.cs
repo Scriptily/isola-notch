@@ -643,7 +643,7 @@ public sealed class CompactPage : Page
             c.Fill(ib, badge.A(t), 6);
             c.Icon(al.Glyph == '\0' ? Glyph.Bell : al.Glyph, ib.CX, ib.CY, 11, Col.InkOn(badge).A(t));
         }
-        string text = string.IsNullOrEmpty(al.Detail) ? al.Subtitle : al.Detail.Replace('\n', ' ');
+        string text = string.IsNullOrEmpty(al.Detail) ? al.Subtitle : App.Alerts.OneLine(al.Detail);
         c.Marquee(al.Title, new Box(a.X + 38, a.Y, right - 8 - (a.X + 38), a.H), 12.5f, Col.White.A(0.92f * t), FontWeight.SemiBold, now,
             tail: string.IsNullOrEmpty(text) ? null : "  " + text, tailColor: Col.White.A(0.55f * t));
     }

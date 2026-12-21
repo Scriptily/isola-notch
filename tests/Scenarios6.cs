@@ -208,7 +208,7 @@ public static partial class Scenarios
         // ordinary apps are untouched
         var pc = new NotificationItem { App = "Discord", AppId = "com.squirrel.Discord.Discord" };
         NotificationFeed.Shape(pc, new() { "Alex", "hello", "there" }, null);
-        Eq("Alex", pc.Title, "pc title"); Eq("hello there", pc.Body, "pc body");
+        Eq("Alex", pc.Title, "pc title"); Eq("hello\nthere", pc.Body, "pc body");
     }
 
     [Scenario("Phone Link's app groups give name to bundle id, and the cached icon is matched exactly")]

@@ -854,6 +854,8 @@ public sealed partial class DashboardPage : Page
         var au = isl.Svc?.Audio;
         if (au == null) { Empty(c, p, Glyph.Volume, "Sound unavailable", "Windows' audio service didn't answer.", t); return; }
         if (isl.Clock.Now - lastMixer > 1.0) { au.RefreshMixerAsync(() => isl.Host.RequestFrame()); lastMixer = isl.Clock.Now; }
+        // a PC with no speakers or headphones (or none plugged in): said, not left loading
+        if (au.MixerRead && au.Outputs.Count == 0 && au.Apps.Count == 0) { Empty(c, p, Glyph.Mute, "No sound output", "Speakers and headphones show here once they're connected.", t); return; }
         float sc = ux.Anim("scroll:sound", scroll.GetValueOrDefault("sound"), ScrollSpring, 0.05);
         var view = p.Inset(0, -4);
         Bar(c, ux, "sound", view, sc, contentH, t);
@@ -2087,7 +2089,7 @@ public sealed partial class DashboardPage : Page
             // radio" under the switch whenever it wasn't switching.)
             if (bt.Switching) Paint.Spinner(c, row.Right - 105, row.CY, 14, Col.White.A(0.75f), isl.Clock.Now, t);
         }
-        else c.Text("No radio", new Box(row.Right - 165, row.Y, 120, row.H), 12, Col.White.A(0.5f * t), FontWeight.Medium, HAlign.Right);
+        else if (bt?.Enumerated == true) c.Text("Not available", new Box(row.Right - 165, row.Y, 120, row.H), 12, Col.White.A(0.5f * t), FontWeight.Medium, HAlign.Right);
         ux.IconButton("bt:settings", row.Right - 18, row.CY, 30, Glyph.Settings, () => Services.Shell.Open("ms-settings:bluetooth"), null, 13);
         y += 44;
         var s = pods?.State;
@@ -2111,6 +2113,13 @@ public sealed partial class DashboardPage : Page
         if (bt == null) return;
         var list = bt.Devices.GroupBy(d => d.Name).Select(g => g.OrderByDescending(d => d.Connected).First())
             .OrderByDescending(d => d.Connected).ThenBy(d => d.Name).ToList();
+        if (list.Count == 0 && bt.Enumerated)
+        {
+            var rest = new Box(p.X, y, p.W, p.Bottom - y);
+            if (bt.Available) Empty(c, rest, Glyph.Bluetooth, "Nothing paired yet", "Headphones, controllers and other Bluetooth devices show here once they're paired with this PC.", t);
+            else Empty(c, rest, Glyph.Bluetooth, "No Bluetooth on this PC", "Paired devices and their battery show here once it has a Bluetooth adapter.", t);
+            return;
+        }
         c.Text("PAIRED", new Box(p.X, y, 200, 16), 10.5f, Col.White.A(0.45f * t), FontWeight.Bold);
         y += 20;
         var area = new Box(p.X, y, p.W, p.Bottom - y);

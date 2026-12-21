@@ -48,7 +48,7 @@ public static class IslandTabs
         "weather" when !Isola.Services.WeatherService.SetUp(c, haConfigured) => "Shows once a city is set below",
         "calendar" when !c.Calendar => "The calendar is off below",
         "calendar" when c.CalendarLinks.Count == 0 => "Shows once a calendar link is set below",
-        "notes" when !c.Notes => "Notes are off below",
+        "notes" when !c.Notes => "Reminders are off below",
         "shelf" when !c.Shelf => "The shelf is off below",
         "downloads" or "convert" when !c.Downloads => "Downloads and conversion are off in Downloads",
         "clipboard" when !c.Clipboard => "Clipboard history is off below",

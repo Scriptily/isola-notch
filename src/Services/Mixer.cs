@@ -103,6 +103,8 @@ public sealed partial class AudioService
     readonly Dictionary<uint, (string name, string exe)> procCache = new();
 
     int mixerBusy;
+    /// <summary>The outputs have been read once, so none listed means this PC has none (and not "still reading").</summary>
+    public bool MixerRead { get; internal set; }
 
     /// <summary>
     /// Re-read devices and app sessions on a worker thread (Core Audio objects
@@ -116,7 +118,7 @@ public sealed partial class AudioService
         Task.Run(() =>
         {
             try { RefreshMixer(); }
-            finally { Interlocked.Exchange(ref mixerBusy, 0); }
+            finally { MixerRead = true; Interlocked.Exchange(ref mixerBusy, 0); }
             Ui.Post(done);
         });
     }

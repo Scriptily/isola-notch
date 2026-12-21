@@ -146,5 +146,7 @@ public sealed class Alert
     public string Sound;
     public double Created;
     public bool Sticky;                // stays until dismissed or resolved (calls)
+    /// <summary>Back after making way for a brief notice: it's been heard once, so it comes back without its sound.</summary>
+    public bool Quiet;
     public bool Message;               // a text from the phone (Phone Link's messages): the sender's initials when there's no picture
 }

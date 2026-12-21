@@ -1,0 +1,226 @@
+using Isola.App;
+using Isola.Island;
+using Isola.Render;
+using Isola.Services;
+
+namespace Isola.Tests;
+
+/// <summary>What a full pass over every feature and setting turned up (December 2026).</summary>
+public static partial class Scenarios
+{
+    [Scenario("no setting's title or subtitle is cut off with \"...\", whatever is on, off or picked (Glow colors lost the end of its sentence)")]
+    public static void SettingsTextFits()
+    {
+        var cut = new HashSet<string>();
+        void Look(Config cfg)
+        {
+            using var rig = new SettingsRig(new Hub(), cfg);
+            rig.W.CutForTest = cut;
+            foreach (var (name, _) in SettingsWindow.Sections) { rig.W.GoTo(name); rig.Frames(2); }
+        }
+        var on = new Config(); var off = new Config();
+        foreach (var p in typeof(Config).GetProperties().Where(p => p.PropertyType == typeof(bool) && p.CanWrite)) { p.SetValue(on, true); p.SetValue(off, false); }
+        on.ReduceMotion = false;
+        Look(new Config()); Look(on); Look(off);
+        foreach (var theme in new[] { "glass", "halo", "tinted", "graphite", "ink" }) Look(new Config { Theme = theme, ReduceMotion = theme == "glass" });
+        Look(new Config { IdleFace = "clock", GlowColors = "custom", WeatherSource = "homeassistant", RecordQuality = "best", RecordFps = 60 });
+        Look(new Config { IdleFace = "none", WeatherSource = "openmeteo", RecordQuality = "smaller", AutoHideMinutes = 0 });
+        foreach (var codec in new[] { "h265", "vp9", "av1", "any" }) Look(new Config { DownloadCodec = codec, DownloadContainer = codec == "vp9" ? "webm" : "mkv", DownloadAudioFormat = "flac", DownloadTo = "shelf" });
+        True(cut.Count == 0, "cut off: " + string.Join("\n    ", cut));
+    }
+
+    [Scenario("a tab switched off says so by the name its switch has: Reminders, not the \"Notes\" they used to be")]
+    public static void TabReasonsNameTheirSwitch()
+    {
+        string why = IslandTabs.Unready("notes", new Config { Notes = false }, false, false);
+        Eq("Reminders are off below", why, "the Reminders tab");
+    }
+
+    /// <summary>A tab drawn for two seconds of the island's own time, saved for eyeballing; whether a placeholder or spinner is still up at the end.</summary>
+    static bool StillLoading(string tab, string shot, Action<Island.Island, FakeClock> give, Config cfg = null)
+    {
+        var (isl, _, clock) = NewIsland(cfg ?? new Config());
+        give(isl, clock);
+        using var off = new Offscreen(1000, 520);
+        isl.Expand(isl.P.Dashboard.TabIndex(tab));
+        for (int f = 0; f < 120; f++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); if (f % 20 == 0) Thread.Sleep(5); }
+        Eq(tab, isl.P.Dashboard.CurrentIdForTest, "the tab shown");
+        if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir) off.SavePng(Path.Combine(dir, shot + ".png"));
+        return off.Canvas.LoaderDrawn;
+    }
+
+    [Scenario("a PC with nothing to list says so instead of loading forever: Clipboard with Windows' history off (as Windows comes), Sound with no output, Devices with no Bluetooth or nothing paired")]
+    public static void EmptyTabsSaySo()
+    {
+        False(StillLoading("clipboard", "empty-clipboard", (isl, _) => { isl.Svc.Clipboard = new ClipboardHistory(); isl.Svc.Clipboard.Refresh(); }), "Clipboard: still loading after 2 s with Windows' history off");
+        False(StillLoading("sound", "empty-sound", (isl, _) => isl.Svc.Audio = new AudioService()), "Sound: still loading after 2 s with no output");
+        False(StillLoading("devices", "empty-devices", (isl, clock) => isl.Svc.Bluetooth = new BluetoothService(clock) { Enumerated = true }), "Devices: still loading");
+        True(StillLoading("devices", "loading-devices", (isl, clock) => isl.Svc.Bluetooth = new BluetoothService(clock)), "Devices: still being listed, so rows in their shape");
+    }
+
+    [Scenario("an app's first notification, taken off Windows' screen because the island has it, stays on the island for its full time (it closed there too, a second later); one you dismiss in Windows leaves at once")]
+    public static void FirstNotificationStays()
+    {
+        var (isl, _, clock) = NewIsland(new Config { AlertSeconds = 5 });
+        var tookOff = new HashSet<uint> { 7 };
+        isl.Alert(Alerts.Notification("7", "Messages", "Sam", "Lunch at noon?", null, 5));
+        clock.Advance(1, isl);
+        Isola.App.App.NotificationLeft(isl, tookOff, new NotificationItem { Id = 7, App = "Messages" });   // Windows reports the island's own removal
+        clock.Advance(2.5, isl);
+        Eq(Mode.Alert, isl.Mode, "3.5 s in: still showing");
+        clock.Advance(4, isl);
+        Eq(Mode.Rest, isl.Mode, "gone when its time is up");
+
+        isl.Alert(Alerts.Notification("8", "Messages", "Sam", "Or one?", null, 5));
+        clock.Advance(1, isl);
+        Isola.App.App.NotificationLeft(isl, tookOff, new NotificationItem { Id = 8, App = "Messages" });
+        clock.Advance(0.5, isl);
+        Eq(Mode.Rest, isl.Mode, "dismissed in Windows: gone from the island");
+    }
+
+    static Alert Message(string id, string text = "On my way") => Alerts.Notification(id, "Messages", "Sam", text, null, 5);
+    static Alert WaitsForAnswer(string key = "reminder:1") => new() { Key = key, Kind = "reminder", Title = "Call the dentist", Priority = 2, Sticky = true, MaxSeconds = 600, Seconds = 30, Sound = Sounds.Notice };
+
+    [Scenario("a reminder waiting for an answer makes way for the messages that come meanwhile, then comes back silently for the time it had left (they waited up to ten minutes behind it, unseen): the notice, the open island and the line under the strip")]
+    public static void WaitingNoticeMakesWay()
+    {
+        // the notice
+        var (isl, _, clock) = NewIsland(new Config());
+        var sounds = new List<string>(); isl.SoundOn = a => sounds.Add(a.Key);
+        isl.Alert(WaitsForAnswer());
+        clock.Advance(1, isl);
+        isl.Alert(Message("1")); isl.Alert(Message("2"));
+        clock.Advance(1, isl);
+        Eq("reminder:1", isl.CurrentAlert?.Key, "2 s in: the reminder has its moment first");
+        clock.Advance(2.5, isl);
+        Eq("notif:1", isl.CurrentAlert?.Key, "then the first message");
+        clock.Advance(1, isl); isl.Alert(Message("2b")); clock.Advance(0.5, isl);
+        Eq("notif:1", isl.CurrentAlert?.Key, "another one arriving doesn't bring the reminder back over it");
+        clock.Advance(2.5, isl);
+        Eq("notif:2", isl.CurrentAlert?.Key, "then the second");
+        clock.Advance(10, isl);
+        Eq("reminder:1", isl.CurrentAlert?.Key, "and the reminder is back");
+        Eq("reminder:1,notif:1,notif:2,notif:2b", string.Join(",", sounds), "heard once each: the reminder doesn't chime again");
+        clock.Advance(500, isl);
+        Eq("reminder:1", isl.CurrentAlert?.Key, "still waiting for an answer");
+        clock.Advance(100, isl);
+        True(isl.CurrentAlert == null, "over at its ten minutes, not ten more from when it came back");
+
+        // a call never makes way
+        isl.Alert(new Alert { Key = "call:1", Kind = "call", Title = "Mom", Priority = 3, Sticky = true, MaxSeconds = 75 });
+        isl.Alert(Message("3")); clock.Advance(10, isl);
+        Eq("call:1", isl.CurrentAlert?.Key, "a ringing call stays");
+        isl.DismissAlert("call:1"); clock.Advance(10, isl);
+
+        // answered while a message has its turn: it doesn't come back
+        isl.Alert(WaitsForAnswer("reminder:2")); isl.Alert(Message("4")); clock.Advance(4.5, isl);
+        Eq("notif:4", isl.CurrentAlert?.Key, "its turn");
+        isl.DismissAlert("reminder:2"); clock.Advance(10, isl);
+        True(isl.CurrentAlert == null && isl.Mode is Mode.Rest or Mode.Hidden, $"gone for good ({isl.CurrentAlert?.Key}, {isl.Mode})");
+
+        // the island open
+        isl.Expand(0); clock.Advance(1, isl);
+        using (var off = new Offscreen(1000, 560)) off.Draw(c => isl.Render(c));
+        isl.MouseMove(500, 200); clock.Advance(0.1, isl);
+        isl.Alert(WaitsForAnswer("reminder:3")); clock.Advance(0.5, isl);
+        isl.Alert(Message("5")); clock.Advance(1, isl);
+        Eq("reminder:3", isl.InlineAlert?.Key, "open: the reminder first");
+        clock.Advance(3, isl);
+        Eq("notif:5", isl.InlineAlert?.Key, "open: then the message");
+        clock.Advance(6, isl);
+        Eq("reminder:3", isl.InlineAlert?.Key, "open: and the reminder is back");
+
+        // under the game strip
+        var (game, _, gclock) = NewIsland(new Config());
+        game.Svc.Perf = new PerfService(new FakePerf());
+        game.SetStrip(true, true, "Some Game"); gclock.Advance(0.5, game);
+        game.Alert(WaitsForAnswer("reminder:4")); game.Alert(Message("6")); gclock.Advance(3, game);
+        Eq("reminder:4", game.UnderAlert?.Key, "strip: the reminder first");
+        gclock.Advance(1.5, game);
+        Eq("notif:6", game.UnderAlert?.Key, "strip: then the message");
+        gclock.Advance(6, game);
+        Eq("reminder:4", game.UnderAlert?.Key, "strip: and the reminder is back");
+    }
+
+    [Scenario("a notification's lines stay apart (an email's subject ran into its message), one with no words says so instead of its app's name twice, and an app's registered picture replaces the bell")]
+    public static void NotificationTextAndIcon()
+    {
+        var mail = new NotificationItem { App = "Mail" };
+        NotificationFeed.Shape(mail, new() { "Morgan Lee", "Quarterly plan", "Hi all, the draft is attached." }, null);
+        Eq("Morgan Lee", mail.Title, "the title");
+        Eq("Quarterly plan\nHi all, the draft is attached.", mail.Body, "each line on its own");
+        var none = new NotificationItem { App = "Mail" };
+        NotificationFeed.Shape(none, new(), null);
+        Eq("New notification", none.Title, "no words");
+        Eq("Quarterly plan · Hi all, the draft is attached.", Alerts.OneLine(mail.Body), "in one line: told apart");
+        Eq("Done. See you there 12 34", Alerts.OneLine("Done.\r\n\nSee you   there\t12  34\n"), "its own punctuation is enough; tabs and gaps are one space");
+        Eq("482913", OneTimeCode.Find("Example Bank", "Sign-in\nYour verification code is 482913"), "a code on a later line is still found");
+
+        string dir = Path.Combine(Path.GetTempPath(), "isola-icon-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(dir);
+        try
+        {
+            string png = Path.Combine(dir, "app icon.png"); File.WriteAllBytes(png, new byte[] { 1, 2, 3 });
+            Eq(3, NotificationFeed.RegisteredIcon("some.app", _ => png)?.Length ?? 0, "a plain path");
+            Eq(3, NotificationFeed.RegisteredIcon("some.app", _ => new Uri(png).AbsoluteUri)?.Length ?? 0, "a file address");
+            True(NotificationFeed.RegisteredIcon("some.app", _ => null) == null, "nothing registered");
+            True(NotificationFeed.RegisteredIcon("some.app", _ => Path.Combine(dir, "gone.png")) == null, "a picture that's gone");
+            True(NotificationFeed.RegisteredIcon("some.app", _ => @"\\server\share\icon.png") == null, "never over the network");
+            True(NotificationFeed.RegisteredIcon("some.app", _ => "ms-appx:///icon.png") == null, "an address that isn't a file");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string sddl, uint revision, out nint sd, out uint size);
+
+    [Scenario("only one island runs, whichever version it is: the second start finds the first, one started as administrator included (its lock can't be opened, which was read as free), and a restart takes over once the old one has gone")]
+    public static void OnlyOneIsland()
+    {
+        string name = "Local\\Isola-test-" + Guid.NewGuid().ToString("N");
+        True(OneIsland.Claim(name, 0, out nint first), "the first start has it");
+        bool? second = null, restarted = null;
+        // another process, as far as a mutex is concerned: another thread
+        void Other(Action a) { var t = new Thread(() => a()); t.Start(); t.Join(); }
+        Other(() => second = OneIsland.Claim(name, 0, out _));
+        False(second.Value, "the second start finds it taken");
+        var leaving = new Thread(() => { }); leaving.Start(); leaving.Join();
+        string gone = name + "-gone";
+        Other(() => OneIsland.Claim(gone, 0, out _));   // its thread ends holding it, as a process that quit does
+        restarted = OneIsland.Claim(gone, 2000, out _);
+        True(restarted.Value, "a restart takes over once the old one is gone");
+
+        // one whose lock this start may not open, as an administrator's
+        string admin = name + "-admin";
+        True(ConvertStringSecurityDescriptorToSecurityDescriptorW("D:(D;;GA;;;WD)", 1, out nint sd, out _), "a lock closed to everyone");
+        unsafe
+        {
+            nint* attr = stackalloc nint[3];   // SECURITY_ATTRIBUTES: length, descriptor, inherit
+            attr[0] = 24; attr[1] = sd; attr[2] = 0;
+            True(Isola.Native.Win32.CreateMutexW((nint)attr, true, admin) != 0, "held");
+        }
+        False(OneIsland.Claim(admin, 0, out _), "refused is taken, not free");
+    }
+
+    [Scenario("started again while running, the island opens to show where it is and closes by itself when nobody comes (it stayed open over everything); with the pointer on it, it stays")]
+    public static void SecondLaunchCloses()
+    {
+        var (isl, _, clock) = NewIsland(new Config());
+        isl.SecondLaunch(); clock.Advance(1, isl);
+        Eq(Mode.Expanded, isl.Mode, "open");
+        clock.Advance(30, isl);
+        True(isl.Mode is Mode.Rest or Mode.Hidden, $"closed by itself ({isl.Mode})");
+        isl.SecondLaunch(); clock.Advance(1, isl);
+        isl.MouseMove(450, 40); clock.Advance(30, isl);
+        Eq(Mode.Expanded, isl.Mode, "being looked at, it stays");
+    }
+
+    [Scenario("an app whose notifications are left to Windows shows none of them on the island too (its plain ones came up in both places)")]
+    public static void LeftToWindowsShowsOnce()
+    {
+        var cfg = new Config { LiveNotificationApps = new() { "some.updater" } };
+        True(Isola.App.App.WindowsShows(cfg, new NotificationItem { AppId = "Some.Updater" }, true), "left to Windows");
+        False(Isola.App.App.WindowsShows(cfg, new NotificationItem { AppId = "some.chat" }, true), "any other app: the island's");
+        False(Isola.App.App.WindowsShows(cfg, new NotificationItem { AppId = "some.updater" }, false), "Windows' banners on for all: the island shows it as it does every app's");
+        False(Isola.App.App.WindowsShows(cfg, new NotificationItem { AppId = "" }, true), "no app known");
+    }
+}

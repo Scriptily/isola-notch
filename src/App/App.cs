@@ -475,14 +475,7 @@ public sealed unsafe partial class App
         // one is on its way: the output wakes while it's being read, so its chime doesn't wait for that after
         svc.Notifications.Stirring += () => { if (cfg.Sounds && cfg.NotificationSound) Sounds.Expect(2); };
         ToastActions.WarmShortcuts();   // which apps take a notification's click through a handler on their shortcut
-        // gone from Windows (dismissed there, or the call ended): gone from the island too, queued or showing
-        // one Isola took off Windows' screen itself (an app's first, shown twice) is still the island's to act on;
-        // anything else that leaves the notification center is gone, its buttons with it
-        svc.Notifications.Removed += n =>
-        {
-            string key = (n.IsCall ? "call:" : "notif:") + n.Id;
-            if (tookOff.Remove(n.Id)) island.DismissAlert(key); else island.NotificationGone(key);
-        };
+        svc.Notifications.Removed += n => NotificationLeft(island, tookOff, n);
         island.OpenNotificationCenter = () => Services.Shell.Open("ms-actioncenter:");
         island.StartCapture = k => StartCapture(k switch
         {
@@ -590,6 +583,9 @@ public sealed unsafe partial class App
 
     void OnNotification(NotificationItem n)
     {
+        // an app whose notifications Windows shows (only it can act on them, below): this one too. A plain one from it
+        // came up in both places, as its banners are on again
+        if (!n.IsCall && WindowsShows(cfg, n, banners is { Active: true })) return;
         if (n.IsCall && cfg.Calls)
         {
             // Phone Link's own icon says nothing about who's calling (and only showed when its lookup worked,
@@ -613,7 +609,6 @@ public sealed unsafe partial class App
         bool live = ToastActions.Ready && ToastActions.LiveOnly(n.Toast, n.AppId, n.Toast != null ? ToastActions.ActivatorFor(n.AppId) : null);
         if (live && !string.IsNullOrEmpty(n.AppId))
         {
-            if (banners is { Active: true } && cfg.LiveNotificationApps.Contains(n.AppId, StringComparer.OrdinalIgnoreCase)) return;   // Windows shows it
             if (!cfg.LiveNotificationApps.Contains(n.AppId, StringComparer.OrdinalIgnoreCase))
             {
                 cfg.LiveNotificationApps.Add(n.AppId); SaveConfig();
@@ -644,7 +639,22 @@ public sealed unsafe partial class App
         }
     }
 
+    /// <summary>Its app's banners are left to Windows while the others' are off, so Windows is showing this one.</summary>
+    internal static bool WindowsShows(Config cfg, NotificationItem n, bool bannersOff) =>
+        bannersOff && !string.IsNullOrEmpty(n.AppId) && cfg.LiveNotificationApps.Contains(n.AppId, StringComparer.OrdinalIgnoreCase);
+
     readonly HashSet<uint> tookOff = new();
+
+    /// <summary>
+    /// A notification left Windows' notification center. Dismissed there, or the call ended: gone from the island too,
+    /// queued or showing, its buttons with it. One Isola took off Windows' screen itself (an app's first, which Windows
+    /// showed as well) stays for its full time: closing it here took it from both screens after a second, or before it
+    /// was ever shown when another was up.
+    /// </summary>
+    internal static void NotificationLeft(Island.Island island, HashSet<uint> tookOff, NotificationItem n)
+    {
+        if (!tookOff.Remove(n.Id)) island.NotificationGone((n.IsCall ? "call:" : "notif:") + n.Id);
+    }
 
     /// <summary>A click on a notification (or one of its buttons) does what it would on Windows' own banner.</summary>
     void ActivateToast(NotificationItem n, ToastButton button, string typed = null) =>
@@ -1427,7 +1437,7 @@ public sealed unsafe partial class App
                 quit = true;
                 break;
             case WM_SHOW_EXISTING:
-                island.Reveal("second launch"); if (island.Mode == Mode.Rest) island.Expand();
+                island.SecondLaunch();
                 break;
             case Win32.WM_WTSSESSION_CHANGE:
                 if (w == (nint)Win32.WTS_SESSION_UNLOCK) { Log.I("app", "session unlocked"); Ui.After(0.8, () => { displays.Refresh("unlock"); host.RequestFrame(); }); }

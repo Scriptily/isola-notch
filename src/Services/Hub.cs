@@ -609,7 +609,9 @@ public sealed class ClipboardHistory
     /// <summary>Debounced re-read of Windows' list.</summary>
     public void Refresh()
     {
-        if (!WindowsHistory) return;
+        // Windows' history is off (as Windows comes): there's nothing to read, and what's copied from here on is added as
+        // it comes. Not counted as read, the tab showed placeholders for a list that was never coming
+        if (!WindowsHistory) { if (!Loaded) { Loaded = true; Changed?.Invoke(); } return; }
         Ui.Cancel(ref refreshTimer);
         refreshTimer = Ui.After(0.15, () => _ = Load());
     }

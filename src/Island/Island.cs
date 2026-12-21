@@ -570,20 +570,30 @@ public sealed partial class Island : ITouchTarget
             return;
         }
         underQueue.Add(a);
+        MakeWayUnder();
+    }
+
+    void MakeWayUnder()
+    {
+        if (UnderAlert is not { } up || Waiting(up, underQueue, underShownAt, false, MakeWayUnder) is not { } brief) return;
+        underQueue.Remove(brief);
+        ComeBack(up, underQueue, underAlertEnds);
+        ShowUnderAlert(brief);
     }
 
     void ShowUnderAlert(Alert a)
     {
         if (UnderAlert != null && SoundOff != null) Ui.Guard("alert sound", () => SoundOff(UnderAlert));
         UnderAlert = a;
+        underShownAt = Clock.Now;
         Log.D("alert", $"{a.Kind} in one line under the strip");
         if (a.Shown != null) Ui.Guard("alert shown", a.Shown);
-        if (SoundOn != null) Ui.Guard("alert sound", () => SoundOn(a));
+        if (SoundOn != null && !a.Quiet) Ui.Guard("alert sound", () => SoundOn(a));
         ArmUnder(a);
         ActivityChanged();
     }
 
-    double underAlertEnds;
+    double underAlertEnds, underShownAt;
     void ArmUnder(Alert a)
     {
         Ui.Cancel(ref underAlertTimer);
@@ -605,9 +615,11 @@ public sealed partial class Island : ITouchTarget
         }
         if (underQueue.Count > 0)
         {
-            var next = underQueue.OrderByDescending(q => q.Priority).First();
+            // (the most urgent first; one that made way comes back once the brief ones are through)
+            var next = underQueue.OrderBy(q => q.Quiet && underQueue.Any(o => !o.Sticky)).ThenByDescending(q => q.Priority).First();
             underQueue.Remove(next);
             ShowUnderAlert(next);
+            MakeWayUnder();
             return;
         }
         ActivityChanged();
@@ -761,6 +773,20 @@ public sealed partial class Island : ITouchTarget
         if (Mode != Mode.Hidden) return;
         MarkActive();
         SetMode(Mode.Rest, why);
+    }
+
+    /// <summary>
+    /// Isola started while it's already running: the island opens, to show where it is. Nobody pointed at it, so it
+    /// closes by itself unless the pointer comes (it stayed open over everything until it was hovered and left).
+    /// </summary>
+    public void SecondLaunch()
+    {
+        Reveal("second launch");
+        if (Mode != Mode.Rest) return;
+        Expand();
+        if (Mode != Mode.Expanded) return;
+        Ui.Cancel(ref collapseTimer);
+        collapseTimer = Ui.After(TouchIdleClose, () => { if (!Hovering && !KeyboardTaken && Mode == Mode.Expanded) CloseToRest("nobody came"); });
     }
 
     // ---- live activity hooks ------------------------------------------------
@@ -1042,15 +1068,17 @@ public sealed partial class Island : ITouchTarget
     // the width its buttons get: the open island's (Dashboard.Size) less the card's insets (16 a side) and theirs (11)
     float InlineButtonsW => Math.Min(620, Host.WindowWidth - 24) - 32 - 22;
     long inlineTimer;
+    double inlineShownAt, inlineEndsAt;
     Box inlineBox;
 
     void ShowInline(Alert a)
     {
         InlineAlert = a;
+        inlineShownAt = Clock.Now; inlineEndsAt = Clock.Now + InlineSeconds(a);
         PaletteForAlert(a);
         Ux.Forget("inline:in");
         Log.D("alert", $"{a.Kind} at the bottom of the open island");
-        if (SoundOn != null) Ui.Guard("alert sound", () => SoundOn(a));
+        if (SoundOn != null && !a.Quiet) Ui.Guard("alert sound", () => SoundOn(a));
         if (a.Shown != null) Ui.Guard("alert shown", a.Shown);
         ArmInline(InlineSeconds(a));
         Retarget();
@@ -1123,7 +1151,7 @@ public sealed partial class Island : ITouchTarget
         }
         float tx = ib.Right + 12, tw = right - 4 - tx;
         c.Marquee(al.Title, new Box(tx, b.Y + 9, tw, 20), 13.5f, Col.White, Vortice.DirectWrite.FontWeight.SemiBold, Clock.Now);
-        string sub = string.IsNullOrEmpty(al.Detail) ? al.Subtitle : (string.IsNullOrEmpty(al.Subtitle) ? al.Detail : al.Subtitle + " · " + al.Detail);
+        string sub = string.IsNullOrEmpty(al.Detail) ? al.Subtitle : string.IsNullOrEmpty(al.Subtitle) ? App.Alerts.OneLine(al.Detail) : al.Subtitle + " · " + App.Alerts.OneLine(al.Detail);
         c.Marquee(sub?.Replace('\n', ' ') ?? "", new Box(tx, b.Y + 30, tw, 18), 12, Col.White.A(0.6f), Vortice.DirectWrite.FontWeight.Medium, Clock.Now);
         // a click dismisses it (and opens what it's for, if anything)
         Ux.Add("inline:alert", b, () => { var open = al.Opens; EndInline("dismissed"); open?.Invoke(); }, 24);
@@ -1379,7 +1407,13 @@ public sealed partial class Island : ITouchTarget
     {
         Fold();
         if (alertQueue.Count == 0) return;
-        var next = alertQueue[0];
+        // one that made way comes back after what came meanwhile, whatever its rank
+        var next = alertQueue.FirstOrDefault(q => !q.Quiet);
+        if (next == null)
+        {
+            if (Mode == Mode.Alert && CurrentAlert != null || Mode == Mode.Expanded && InlineAlert != null) return;
+            next = alertQueue[0];
+        }
         // the island open on a tab or in search: a banner drops in at its top instead of the notice waiting
         // unseen until it closed; hovering the pill isn't being busy (and hovering a notice pauses it anyway)
         // typing in search: notices wait until it closes (a banner dropped over the field you were typing in);
@@ -1390,7 +1424,17 @@ public sealed partial class Island : ITouchTarget
             // one at a time; a more urgent one (a call, an alarm) puts the current one back to follow it
             if (InlineAlert != null)
             {
-                if (next.Priority <= InlineAlert.Priority) return;
+                if (next.Priority <= InlineAlert.Priority)
+                {
+                    if (Waiting(InlineAlert, alertQueue, inlineShownAt, Ux.PointerIn(inlineBox) || Typing, PumpAlerts) is not { } brief) return;
+                    var stays = InlineAlert;
+                    alertQueue.Remove(brief);
+                    EndInline("makes way", true);
+                    alertQueue.Remove(stays);
+                    ComeBack(stays, alertQueue, inlineEndsAt);
+                    ShowInline(brief);
+                    return;
+                }
                 var cut = InlineAlert;
                 alertQueue.Remove(next);
                 EndInline("steps aside", true);
@@ -1404,12 +1448,21 @@ public sealed partial class Island : ITouchTarget
         }
         if (Mode == Mode.Alert && CurrentAlert != null)
         {
-            if (next.Priority <= CurrentAlert.Priority) return;  // let the current one finish
-            // Something more urgent: the current alert steps aside and comes back
-            // after it. It used to be dropped, never shown again.
             var cut = CurrentAlert;
-            int i = alertQueue.FindIndex(1, q => q.Priority <= cut.Priority);
-            alertQueue.Insert(i < 0 ? alertQueue.Count : i, cut);
+            if (next.Priority <= cut.Priority)
+            {
+                // let the current one finish; one that waits for an answer makes way for a brief one
+                if (Waiting(cut, alertQueue, alertShownAt, Hovering || Typing, PumpAlerts) is not { } brief) return;
+                next = brief;
+                ComeBack(cut, alertQueue, transientEndsAt);
+            }
+            else
+            {
+                // Something more urgent: the current alert steps aside and comes back
+                // after it. It used to be dropped, never shown again.
+                int i = alertQueue.FindIndex(1, q => q.Priority <= cut.Priority);
+                alertQueue.Insert(i < 0 ? alertQueue.Count : i, cut);
+            }
             Log.D("alert", $"{cut.Kind} steps aside for {next.Kind}");
             if (cut.Suspended != null) Ui.Guard("alert suspended", cut.Suspended);
             if (SoundOff != null) Ui.Guard("alert sound", () => SoundOff(cut));
@@ -1433,7 +1486,36 @@ public sealed partial class Island : ITouchTarget
         bool others = next.Kind is "notification" or "summary" && alertQueue.Any(q => q.Priority <= next.Priority);
         ArmTransient(next.Sticky ? next.MaxSeconds : others ? Math.Min(next.Seconds, BriskSeconds) : next.Seconds);
         if (next.Shown != null) Ui.Guard("alert shown", next.Shown);
-        if (SoundOn != null) Ui.Guard("alert sound", () => SoundOn(next));
+        if (SoundOn != null && !next.Quiet) Ui.Guard("alert sound", () => SoundOn(next));
+    }
+
+    // ---- making way ---------------------------------------------------------
+    // A notice that stays until it's answered (a reminder, an app's own reminder, an agent asking for permission) can
+    // be up for ten minutes. Everything that came meanwhile waited behind it with no sign of it: messages went unseen.
+    // After its moment it steps aside for each brief one, and comes back, without its sound, for the time it had left.
+
+    /// <summary>How long a notice that waits for an answer is up, at least, before it makes way for a brief one.</summary>
+    internal const double StickyTurn = 4;
+    long wayTimer;
+
+    /// <summary>The brief notice to show in place of <paramref name="up"/> now, or null: none waits, it isn't one to
+    /// make way (a call never does), or it's in use or hasn't had its moment (looked at again when it has).</summary>
+    Alert Waiting(Alert up, List<Alert> queue, double shownAt, bool inUse, Action again)
+    {
+        if (!up.Sticky || up.Kind == "call" || queue.FirstOrDefault(q => !q.Sticky) is not { } brief) return null;
+        double wait = inUse ? 1.5 : StickyTurn - (Clock.Now - shownAt);
+        if (wait <= 0.01) return brief;
+        Ui.Cancel(ref wayTimer);
+        wayTimer = Ui.After(wait, again);
+        return null;
+    }
+
+    /// <summary>Back in the queue behind the brief ones, for the time it had left.</summary>
+    void ComeBack(Alert a, List<Alert> queue, double endsAt)
+    {
+        a.Quiet = true;
+        if (a.MaxSeconds > 0) a.MaxSeconds = Math.Max(StickyTurn, endsAt - Clock.Now);
+        queue.Insert(queue.FindLastIndex(q => !q.Sticky) + 1, a);
     }
 
     public void Hud(HudKind kind, float value, string label = null)

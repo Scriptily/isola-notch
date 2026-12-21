@@ -664,10 +664,13 @@ public sealed unsafe partial class SettingsWindow
     // that was simply cut off, set the two-line group a little high, and
     // reserve the same 300 for every control, so a slider crowded its subtitle.
     const float TitleH = 19, SubLineH = 16;
+    /// <summary>Rows whose title or subtitle didn't fit and was cut off with "...", when a test asks for them.</summary>
+    internal HashSet<string> CutForTest;
     Box LabeledRow(Layout L, string id, string title, string sub, float reserve, float minH, string help = null)
     {
         float textW = L.W - 20 - reserve - 16;
-        float subH = sub == null ? 0 : Math.Min(2 * SubLineH, canvas.Measure(sub, 11.5f, FontWeight.Normal, textW, true).h);
+        float fullH = sub == null ? 0 : canvas.Measure(sub, 11.5f, FontWeight.Normal, textW, true).h, subH = Math.Min(2 * SubLineH, fullH);
+        if (fullH > 2 * SubLineH + 1 || canvas.Measure(title, 13.5f, FontWeight.Medium).w > textW) CutForTest?.Add($"{id}: {title} | {sub}");
         float groupH = TitleH + (sub == null ? 0 : 2 + subH);
         var b = L.Row(Math.Max(minH, groupH + 26));
         Indexed(id, title, sub, b);
@@ -1379,7 +1382,7 @@ public sealed unsafe partial class SettingsWindow
         // their drift shows in the rim, and in Tinted's whole island
         bool colorsUsed = colored && (work.Glow || work.Theme == "tinted");
         using (When("glow2", colored))
-            Seg(L, "glowc", "Glow colors", "Also the island's accents. Auto follows the album art of what's playing", new[] { "Auto", "Aurora", "Sunset", "Ocean", "Mono", "Custom" }, new[] { "auto", "aurora", "sunset", "ocean", "mono", "custom" }, work.GlowColors, v => work.GlowColors = v);
+            Seg(L, "glowc", "Glow colors", "Accents too. Auto follows the album art", new[] { "Auto", "Aurora", "Sunset", "Ocean", "Mono", "Custom" }, new[] { "auto", "aurora", "sunset", "ocean", "mono", "custom" }, work.GlowColors, v => work.GlowColors = v);
         // the three colors of Custom, each a circle that opens a color wheel; set while another choice is on, they wait
         using (When("glow4", colored && work.GlowColors == "custom"))
             GlowSwatches(L);
@@ -2595,7 +2598,7 @@ public sealed unsafe partial class SettingsWindow
         if (dl != null)
         {
             int n = dl.Jobs.Count(j => !j.Active);
-            Button(L, "dlhist", "History", n == 0 ? "Nothing yet" : $"{n} downloads and conversions, in the Shelf's Downloads", "Clear", () => { dl.ClearHistory(); dirty = true; });
+            Button(L, "dlhist", "History", n == 0 ? "Nothing yet" : n == 1 ? "1 download or conversion" : $"{n} downloads and conversions", "Clear", () => { dl.ClearHistory(); dirty = true; });
         }
         L.Note("Download only what you have the right to keep.");
     }

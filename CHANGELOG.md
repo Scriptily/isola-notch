@@ -40,6 +40,20 @@ GitHub release notes.
 
 ### Fixed
 
+- An app's first notification left the island after about a second, or never
+  appeared if another was showing. Isola takes that first one off Windows'
+  screen, since Windows shows it too, and closed its own copy with it. It now
+  stays for its full time.
+- With Windows' clipboard history off, as Windows comes, the Clipboard tab
+  showed loading placeholders until you copied something. It now says it's
+  empty. The Sound tab did the same on a PC with no speakers or headphones,
+  and Devices showed an empty "Paired" list on one without Bluetooth.
+- A reminder, or an AI agent asking for permission, could hide every
+  notification behind it for up to ten minutes. It now makes way for each one
+  and comes back quietly afterwards.
+- Starting Isola normally while it was already running as administrator opened
+  a second island on top of the first. Only one runs now, including when both
+  the GitHub and Microsoft Store versions are installed.
 - On Windows 10, setup crashed whenever it showed one of its own message boxes. Uninstall in Control Panel or Settings -> Apps did nothing at all, and Windows then said Isola "might not have uninstalled correctly". Setup asked Windows for its warning icon with a value Windows 10 can't read. Uninstall now opens the setup wizard, and the message boxes show where they're still used.
 - Cancelling the setup wizard that Windows' Uninstall opened no longer makes Windows ask whether Isola "uninstalled correctly".
 - On Windows 10, every start logged a warning about Windows' Focus, which only Windows 11 has. Isola no longer asks for it there.
@@ -78,6 +92,15 @@ GitHub release notes.
   setup installs it, but the Store version has no setup, so every icon was
   blank. Isola now downloads its own copy from Microsoft on first start and
   uses Windows 10's Segoe MDL2 Assets until it arrives.
+- Starting Isola while it's running opens the island to show where it is. It
+  stayed open until you hovered it; it now closes by itself after 8 seconds.
+- Apps whose notifications are left to Windows showed their plain ones twice,
+  once in Windows and once on the island.
+- A notification's lines stay on their own lines. An email's subject ran into
+  its first sentence. Desktop apps with no Start menu entry show their own
+  icon instead of a bell.
+- Settings: the note under Glow colors was cut off, and a switched-off
+  Reminders tab said "Notes are off".
 
 ### Removed
 

@@ -112,6 +112,23 @@ public static class Alerts
     // and laying out the rest every frame is wasted work.
     internal static string Cap(string s, int max) => string.IsNullOrEmpty(s) ? s ?? "" : s.Length <= max ? s : s[..max].TrimEnd() + "…";
 
+    /// <summary>A notice's lines where there's room for one: "Quarterly plan · Hi all", and tabs and runs of spaces as
+    /// one space. After a line that ends in its own punctuation, only a space.</summary>
+    public static string OneLine(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return s ?? "";
+        var sb = new System.Text.StringBuilder(s.Length);
+        for (int i = 0; i < s.Length;)
+        {
+            if (!char.IsWhiteSpace(s[i])) { sb.Append(s[i++]); continue; }
+            bool line = false;
+            for (; i < s.Length && char.IsWhiteSpace(s[i]); i++) line |= s[i] is '\n' or '\r';
+            if (sb.Length == 0 || i == s.Length) continue;   // none at the ends
+            sb.Append(line && !char.IsPunctuation(sb[^1]) ? " · " : " ");
+        }
+        return sb.ToString();
+    }
+
     public static Alert Notification(string id, string app, string title, string body, byte[] icon, double seconds) => new()
     {
         Key = "notif:" + id, Kind = "notification", Title = Cap(title, 160), Subtitle = Cap(app, 80), Detail = Cap(body, 400), Image = icon, Sound = Sounds.Notification,

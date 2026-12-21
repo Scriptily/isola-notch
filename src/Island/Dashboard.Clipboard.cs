@@ -95,7 +95,7 @@ public sealed partial class DashboardPage
         }
         if (cb.Items.Count == 0 && pinCount == 0)
         {
-            Empty(c, p, Glyph.Clipboard, "Clipboard history is empty", cb.WindowsHistory ? "Things you copy show up here - the same list as Win+V." : "Windows clipboard history is off. Turn it on to see the Win+V list here.", t);
+            Empty(c, p, Glyph.Clipboard, "Clipboard history is empty", cb.WindowsHistory ? "Things you copy show up here - the same list as Win+V." : "Things you copy show up here. Turn on Windows' clipboard history to see its Win+V list too.", t);
             if (!cb.WindowsHistory) ux.Pill("clip:enable", Box.Centered(p.CX, p.Bottom - 18, 190, 30), "Clipboard settings", () => Services.Shell.Open("ms-settings:clipboard"), Col.White, Glyph.Settings);
             return;
         }

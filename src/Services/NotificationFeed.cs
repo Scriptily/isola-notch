@@ -216,14 +216,16 @@ public sealed partial class NotificationFeed
     internal static void Shape(NotificationItem it, List<string> texts, string phoneBundle)
     {
         it.Lines = texts.ToList();
-        it.Title = texts.Count > 0 ? texts[0] : it.App;
-        it.Body = string.Join(" ", texts.Skip(1));
+        // one with no words at all says it's a notification; its app's name stood there twice
+        it.Title = texts.Count > 0 ? texts[0] : "New notification";
+        // each on its own line, as Windows shows them: an email's subject ran into its first sentence
+        it.Body = string.Join("\n", texts.Skip(1));
         if (phoneBundle == null || texts.Count < 2) return;
         it.App = PhoneLink.Clean(texts[0]);
         it.Via = "Phone Link";
         it.Bundle = phoneBundle;
         it.Title = texts[1];
-        it.Body = string.Join(" ", texts.Skip(2));
+        it.Body = string.Join("\n", texts.Skip(2));
     }
 
     /// <summary>
@@ -268,7 +270,7 @@ public sealed partial class NotificationFeed
         string aumid = n.AppInfo?.AppUserModelId;
         if (!string.IsNullOrEmpty(aumid))
         {
-            var png = await Task.Run(() => StaIcon(aumid)).ConfigureAwait(false);
+            var png = await Task.Run(() => StaIcon(aumid) ?? RegisteredIcon(aumid)).ConfigureAwait(false);
             if (png != null) return png;
         }
         try
@@ -281,6 +283,35 @@ public sealed partial class NotificationFeed
             return ms.ToArray();
         }
         catch { return null; }
+    }
+
+    /// <summary>
+    /// The picture a desktop app with no Start menu entry registered for its notifications (its key under
+    /// AppUserModelId, where Windows' banner takes it from). It showed a bell here.
+    /// </summary>
+    internal static byte[] RegisteredIcon(string aumid, Func<string, string> read = null)
+    {
+        try
+        {
+            read ??= id =>
+            {
+                foreach (var hive in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+                {
+                    using var k = hive.OpenSubKey(@"Software\Classes\AppUserModelId\" + id);
+                    if (k?.GetValue("IconUri") is string { Length: > 0 } v) return v;
+                }
+                return null;
+            };
+            string path = read(aumid);
+            if (path == null) return null;
+            if (path.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) path = new Uri(path).LocalPath;
+            path = Environment.ExpandEnvironmentVariables(path);
+            // a file on this PC only: a network path could hang, or give the PC away
+            if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\")) return null;
+            var f = new FileInfo(path);
+            return f.Exists && f.Length is > 0 and < 4_000_000 ? File.ReadAllBytes(path) : null;
+        }
+        catch (Exception ex) { Log.D("notify", $"registered icon for {aumid}: {ex.Message}"); return null; }
     }
 
     // The shell's icon handlers want a single-threaded apartment; give the

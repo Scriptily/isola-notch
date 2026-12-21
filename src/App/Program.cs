@@ -75,14 +75,8 @@ public static class Program
             Shared.Switchover.QuitGitHubIsland(m => Log.I("app", m));
 
         // One island per user session. A second launch just wakes the first.
-        nint mutex = Win32.CreateMutexW(0, true, "Local\\Isola-" + Environment.UserName);
-        bool exists = Marshal.GetLastPInvokeError() == 183 /*ERROR_ALREADY_EXISTS*/;
-        if (exists && (args.Contains("--restarted") || args.Contains("--updated")))
-        {
-            // the copy we replace is on its way out: wait for it, then carry on
-            uint w = Win32.WaitForSingleObject(mutex, 15000);
-            exists = !(w == 0 || w == 0x80 /*WAIT_ABANDONED*/);
-        }
+        bool replacing = args.Contains("--restarted") || args.Contains("--updated");
+        bool exists = !OneIsland.Claim(OneIsland.Name, replacing ? 15000 : 0, out nint mutex);
         // The Run backup firing after the sign-in task already started us: no
         // need to wake the running island (that would pop it open at sign-in).
         if (exists && args.Contains(Shared.Autostart.Arg)) { Log.D("app", "already started at sign-in"); Log.Flush(); return 0; }
