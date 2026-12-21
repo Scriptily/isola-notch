@@ -24,6 +24,31 @@ public static class Region
         return false;
     }
 
+    /// <summary>Windows writes the day before the month (its long date, or else its short one, has a d before the M;
+    /// dddd and ddd are the weekday, not the day).</summary>
+    public static bool DayFirst()
+    {
+        foreach (var f in new[] { Read(null, "sLongDate"), Read(null, "sShortDate") })
+        {
+            if (string.IsNullOrEmpty(f)) continue;
+            bool quoted = false;
+            for (int i = 0; i < f.Length; i++)
+            {
+                char ch = f[i];
+                if (ch == '\'') { quoted = !quoted; continue; }
+                if (quoted) continue;
+                if (ch == 'M') return false;
+                if (ch == 'd')
+                {
+                    int run = 1; while (i + run < f.Length && f[i + run] == 'd') run++;
+                    if (run <= 2) return true;
+                    i += run - 1;
+                }
+            }
+        }
+        return false;
+    }
+
     static readonly HashSet<string> fahrenheit = new(StringComparer.OrdinalIgnoreCase) { "US", "PR", "GU", "VI", "AS", "MP", "UM", "BS", "BZ", "KY", "PW", "FM", "MH", "LR" };
     /// <summary>The country Windows is set to measures the weather in Fahrenheit.</summary>
     public static bool UsesFahrenheit() => fahrenheit.Contains(Read("Geo", "Name") ?? "");

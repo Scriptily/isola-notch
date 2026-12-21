@@ -1609,6 +1609,14 @@ public sealed partial class Island : ITouchTarget
         }
     }
 
+    /// <summary>Settings, opened from the island: the island tucks away first, or it stays open over the window it just
+    /// opened (on a small screen it covered Settings' title and search until the pointer left).</summary>
+    public void OpenSettings(string section = null)
+    {
+        if (Mode is Mode.Expanded or Mode.Peek or Mode.Search) CloseToRest("settings opened");
+        Host.OpenSettings(section);
+    }
+
     public void CloseToRest(string why)
     {
         ReleaseKeyboard();

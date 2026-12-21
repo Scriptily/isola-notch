@@ -268,7 +268,7 @@ public static class Launcher
             var t = TimeZoneInfo.ConvertTime(DateTime.Now, zone);
             var diff = zone.GetUtcOffset(DateTime.UtcNow) - TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow);
             string rel = diff == TimeSpan.Zero ? "same as here" : $"{(diff > TimeSpan.Zero ? "+" : "-")}{Math.Abs(diff.TotalHours):0.#}h from here";
-            list.Add(Copyable($"{t:h:mm tt} in {c}", $"{t:dddd, MMM d} · {rel}", "Time", "\uE823", $"{t:h:mm tt}"));
+            list.Add(Copyable($"{t:h:mm tt} in {c}", $"{Dates.WithWeekday(t, shortDay: false)} · {rel}", "Time", "\uE823", $"{t:h:mm tt}"));
         }
     }
 
@@ -456,7 +456,7 @@ public static class Launcher
         new("Stopwatch", "Count up, with laps", "\uE916", new[] { "stopwatch", "lap" }, i => () => { if (i.Svc?.Stopwatch is { Running: false } sw) sw.Start(); i.Expand(i.P.Dashboard.TabIndex("timer")); }),
         new("Downloads", "Save videos and songs from a link, with what you've downloaded", "\uE896", new[] { "downloads", "download history" }, i => () => i.ShowDownloads()),
         new("Convert files", "Change a file's format, make it smaller, or zip files", "\uE8AB", new[] { "convert files", "file converter", "converter", "compress files", "zip files" }, i => () => i.ShowConvert()),
-        new("Island settings", "Isola", "\uE713", new[] { "settings", "preferences", "island settings" }, i => () => i.Host.OpenSettings()),
+        new("Island settings", "Isola", "\uE713", new[] { "settings", "preferences", "island settings" }, i => () => i.OpenSettings()),
         new("Hide the island", "Isola", "\uED1A", new[] { "hide island", "hide" }, i => () => i.SetMode(Mode.Hidden, "command")),
         new("Switch island style", "Pill ⇄ Notch", "\uE8AB", new[] { "style", "notch", "pill" }, i => () => { i.Cfg.Style = i.Cfg.Style == "pill" ? "notch" : "pill"; i.ApplyConfig(i.Cfg); i.SettingsChanged?.Invoke(); }),
         new("Clear clipboard history", "Windows clipboard history", "\uE894", new[] { "clear clipboard" }, i => () => i.Svc?.Clipboard?.Clear()),
@@ -511,8 +511,8 @@ public static class Launcher
         new("New note", "Isola", "\uE70B", new[] { "new note" }, i => () => i.Expand(i.P.Dashboard.TabIndex("notes"))),
         new("Check for updates", "Isola", "\uE895", new[] { "check for updates", "island update", "updates" }, i => () => { if (i.Svc?.Updates is { } u) _ = u.CheckAsync(true); }),
         new("Preview popups", "Isola: one of each kind", "\uEA8F", new[] { "preview popups", "test popups" }, i => () => i.PreviewPopups?.Invoke()),
-        new("Spotify settings", "Isola", "\uE8D6", new[] { "spotify", "connect spotify" }, i => () => i.Host.OpenSettings("Spotify")),
-        new("Home Assistant settings", "Isola", "\uE80F", new[] { "home assistant", "ha settings" }, i => () => i.Host.OpenSettings("Home Assistant")),
+        new("Spotify settings", "Isola", "\uE8D6", new[] { "spotify", "connect spotify" }, i => () => i.OpenSettings("Spotify")),
+        new("Home Assistant settings", "Isola", "\uE80F", new[] { "home assistant", "ha settings" }, i => () => i.OpenSettings("Home Assistant")),
         new("Island logs", "Isola: open the log", "\uE7C3", new[] { "island log", "logs folder" }, i => () => Services.Shell.Open(Paths.LogFile)),
     };
 
@@ -553,7 +553,7 @@ public static class Launcher
         if (w[0] is "now" or "timestamp" or "date" or "time" && w.Length == 1)
         {
             var now = DateTime.Now;
-            list.Add(Copyable(now.ToString("yyyy-MM-dd HH:mm:ss"), now.ToString("dddd, MMMM d, yyyy"), "Now", "\uE787", now.ToString("yyyy-MM-dd HH:mm:ss")));
+            list.Add(Copyable(now.ToString("yyyy-MM-dd HH:mm:ss"), Dates.WithWeekday(now, false, false, true), "Now", "\uE787", now.ToString("yyyy-MM-dd HH:mm:ss")));
             long epoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var it = Copyable(epoch.ToString(), "Unix time (seconds)", "Now", "\uE916", epoch.ToString()); it.Score = 990; list.Add(it);
         }

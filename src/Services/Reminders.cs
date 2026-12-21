@@ -270,7 +270,7 @@ public static class Reminders
         if (due.Date == now.Date.AddDays(1)) return "Tomorrow " + t;
         if (due.Date == now.Date.AddDays(-1)) return "Yesterday " + t;
         if (due.Date < now.Date.AddDays(7) && due.Date > now.Date) return due.ToString("ddd", inv) + " " + t;
-        return due.ToString(due.Year == now.Year ? "MMM d" : "MMM d, yyyy", inv) + " " + t;
+        return Dates.MonthDay(due, year: due.Year != now.Year) + " " + t;
     }
 }
 

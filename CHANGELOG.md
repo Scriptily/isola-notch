@@ -35,6 +35,9 @@ GitHub release notes.
 
 ### Fixed
 
+- Dates follow your region. Isola wrote every date the American way ("Monday, December 21"), even where the day comes first. On a UK PC it's now "Monday 21 December", and the same goes for the calendar, weather, reminders, history and the launcher.
+- Opening Settings from the island closes the island. On a small screen, the island stayed open over the Settings window it had just opened, covering its title and search.
+- A text box cleared while it was hidden, like Settings' search after Enter, no longer shows its old text again for a moment when you click back into it.
 - The launcher ranks results by how well the name matches. Typing a word's
   first letters finds the app (`tm` for Task Manager, `ms store` for
   Microsoft Store), and one or two letters no longer match the middle of

@@ -140,7 +140,7 @@ public static class Paint
     {
         if (t <= 0.01f) return;
         var w = isl.Clock.Wall;
-        string time = TimeText(w, isl.Cfg.Use24Hour), date = w.ToString("ddd, MMM d", System.Globalization.CultureInfo.InvariantCulture);
+        string time = TimeText(w, isl.Cfg.Use24Hour), date = Dates.WithWeekday(w);
         float tw = c.Measure(time, 12, FontWeight.SemiBold).w, dw = c.Measure(date, 12, FontWeight.Medium).w;
         c.Text(time, new Box(row.X, row.Y, tw + 4, row.H), 12, Col.White.A(0.92f * t), FontWeight.SemiBold);
         c.Text(date, new Box(row.X + tw + 7, row.Y, dw + 4, row.H), 12, Col.White.A(0.55f * t), FontWeight.Medium);
@@ -1214,7 +1214,7 @@ public sealed class PeekPage : Page
     static void Glance(Island isl, Canvas c, Ux ux, Box a, float t)
     {
         var w = isl.Clock.Wall;
-        string date = w.ToString("dddd, MMMM d");
+        string date = Dates.WithWeekday(w, false, false);
         string clock = Paint.Clock(w, isl.Cfg.Use24Hour), mer = Paint.Meridiem(w, isl.Cfg.Use24Hour);
         c.Text(clock, new Box(a.X + 24, a.Y + 14, 150, 44), 34, Col.White.A(t), FontWeight.SemiBold, HAlign.Left, VAlign.Top);
         // AM or PM beside the digits on a 12-hour clock, smaller and dimmer, on their baseline

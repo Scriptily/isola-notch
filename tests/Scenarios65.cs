@@ -138,6 +138,48 @@ public static partial class Scenarios
         False(rig.W.WorkForTest.SearchLearn, "learning switched off");
     }
 
+    [Scenario("dates follow the region's order in Isola's English: Monday 21 December in the UK, Monday, December 21 in the US; read from Windows' own date patterns")]
+    public static void DatesFollowRegion()
+    {
+        var read = Region.Read;
+        try
+        {
+            bool First(string longDate, string shortDate = null) { Region.Read = (sub, name) => name == "sLongDate" ? longDate : name == "sShortDate" ? shortDate : null; return Region.DayFirst(); }
+            True(First("dd MMMM yyyy"), "the UK");
+            False(First("dddd, MMMM d, yyyy"), "the US: dddd is the weekday, not the day");
+            True(First("dddd, d. MMMM yyyy"), "Germany");
+            False(First("yyyy'年'M'月'd'日'"), "Japan: year, month, day");
+            True(First("'le' dd MMMM yyyy"), "words in quotes aren't the pattern");
+            True(First(null, "dd/MM/yyyy"), "only a short date");
+            False(First(null), "Windows won't say: as before");
+
+            var d = new DateTime(2026, 12, 21);
+            Dates.DayFirst = true;
+            Eq("Monday 21 December", Dates.WithWeekday(d, false, false), "UK long");
+            Eq("Mon 21 Dec", Dates.WithWeekday(d), "UK short");
+            Eq("21 Dec 2026", Dates.MonthDay(d, year: true), "UK with the year");
+            Eq("Reminder Mon 21 Dec at 18:30", Isola.Island.DashboardPage.On("Reminder", d.AddHours(18.5), d.AddDays(5), true), "and where the island writes it");
+            Dates.DayFirst = false;
+            Eq("Monday, December 21", Dates.WithWeekday(d, false, false), "US long");
+            Eq("Mon, Dec 21", Dates.WithWeekday(d), "US short");
+            Eq("December 21, 2026", Dates.MonthDay(d, false, true), "US with the year");
+        }
+        finally { Region.Read = read; Dates.DayFirst = false; }
+    }
+
+    [Scenario("the island's gear opens Settings and tucks the island away, so it doesn't sit over the window it opened")]
+    public static void GearTucksIslandAway()
+    {
+        var (isl, host, clock) = NewIsland();
+        using var off = new Offscreen(1000, 560);
+        isl.Expand();
+        for (int i = 0; i < 30; i++) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); }
+        isl.MouseMove(isl.Ux.Find("dash:settings").Box.CX, isl.Ux.Find("dash:settings").Box.CY);   // the pointer still on the island, as after a click
+        isl.Ux.Find("dash:settings").Click(); clock.Advance(0.6, isl);
+        Eq(1, host.SettingsOpened, "Settings opened");
+        Eq(Mode.Rest, isl.Mode, "and the island tucked away");
+    }
+
     [Scenario("Settings search: Enter goes to the setting and the typed words fade then, not on the next click; Forget from the results asks first too")]
     public static void SettingsSearchEnterAndForget()
     {

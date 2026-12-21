@@ -17,7 +17,7 @@ public sealed partial class DashboardPage
     public static readonly Color4 CalendarColor = Col.Hex(0xff8a7a);
 
     internal static string DayLabel(DateTime day, DateTime today) =>
-        day == today ? "Today" : day == today.AddDays(1) ? "Tomorrow" : day.ToString("dddd, MMM d", System.Globalization.CultureInfo.InvariantCulture);
+        day == today ? "Today" : day == today.AddDays(1) ? "Tomorrow" : Dates.WithWeekday(day, shortDay: false);
 
     internal static string Clock(DateTime t, bool h24) => t.ToString(h24 ? "HH:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -77,7 +77,7 @@ public sealed partial class DashboardPage
                 if (!e.AllDay) c.Text(under ? "Now" : Length(e.End - e.Start), new Box(tx, row.Y + 21, timeW, 14), 10.5f, (under ? CalendarColor : Col.White).A((under ? 0.95f : 0.45f) * t), FontWeight.SemiBold);
                 bool join = e.Join != null && !over;
                 float textX = tx + timeW + 8, textR = row.Right - (join ? 82 : 12);
-                string sub = e.AllDay ? (e.End - e.Start).TotalDays > 1 ? $"Until {e.End.AddDays(-1).ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture)}" : "" : $"{Clock(e.Start, h24)} – {Clock(e.End, h24)}";
+                string sub = e.AllDay ? (e.End - e.Start).TotalDays > 1 ? $"Until {Dates.MonthDay(e.End.AddDays(-1))}" : "" : $"{Clock(e.Start, h24)} – {Clock(e.End, h24)}";
                 if (!string.IsNullOrEmpty(e.Location) && !(e.Join != null && e.Location.Contains("http", StringComparison.OrdinalIgnoreCase))) sub = sub.Length > 0 ? sub + " · " + e.Location : e.Location;
                 // the title in the middle too when there's nothing under it
                 c.Text(e.Title, new Box(textX, sub.Length > 0 ? row.Y + 5 : row.CY - 9, textR - textX, 18), 13, Col.White.A((over ? 0.45f : 0.95f) * t), FontWeight.Medium);

@@ -212,7 +212,7 @@ public sealed class SearchPage : Page
         {
             // a question, with web answers off: how to get the answer right here
             var on = new LItem { Title = "Answer this right here", Subtitle = "Turn on web answers in Settings -> Search & Keys", Tag = "Web", Icon = "\uE774", Score = -900 };
-            on.Run = () => isl.Host.OpenSettings("Search & Keys");
+            on.Run = () => isl.OpenSettings("Search & Keys");
             on.Actions.Add(("Open Settings", Glyph.Settings, "Enter", on.Run));
             all.Add(on);
         }

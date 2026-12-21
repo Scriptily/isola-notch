@@ -462,7 +462,7 @@ public sealed partial class DashboardPage : Page
         }
         // search on the left; the bell (Recent) and settings on the right
         ux.IconButton("dash:search", a.X + 34, stripY + stripH / 2, 32, Glyph.Search, () => isl.OpenSearch(), null, 14, isl.Cfg.Search);
-        ux.IconButton("dash:settings", a.Right - 34, stripY + stripH / 2, 32, Glyph.Settings, () => isl.Host.OpenSettings(), null, 14);
+        ux.IconButton("dash:settings", a.Right - 34, stripY + stripH / 2, 32, Glyph.Settings, () => isl.OpenSettings(), null, 14);
         if (recentIdx >= 0)
         {
             bool onRecent = isl.Tab == recentIdx;
@@ -814,7 +814,7 @@ public sealed partial class DashboardPage : Page
             if (sp.Connecting) { Paint.Spinner(c, row.CX, row.CY, 14, Col.White.A(0.6f), isl.Clock.Now, t); return; }
             bool canRenew = sp.Expired && !string.IsNullOrEmpty(isl.Cfg.SpotifyClientId);
             ux.Pill("sp:connect", Box.Centered(row.CX, row.CY, 300, 28), canRenew ? "Spotify signed out - sign in again" : "Connect Spotify to control its volume",
-                () => { if (canRenew) _ = sp.ConnectAsync(); else isl.Host.OpenSettings("Spotify"); }, Col.White, Glyph.Settings, false, 11.5f);
+                () => { if (canRenew) _ = sp.ConnectAsync(); else isl.OpenSettings("Spotify"); }, Col.White, Glyph.Settings, false, 11.5f);
             return;
         }
         sp.Poll();
@@ -1072,7 +1072,7 @@ public sealed partial class DashboardPage : Page
         c.Text(title, new Box(p.X, top + 42, p.W, 20), 14.5f, Col.White.A(0.8f * t), FontWeight.SemiBold, HAlign.Center);
         c.Text(sub, new Box(p.X + 40, top + 68, p.W - 80, subH), 12, Col.White.A(0.5f * t), FontWeight.Normal, HAlign.Center, VAlign.Top, true);
         float bw = ux.PillWidth(label, true);
-        ux.Pill("ha:settings", Box.Centered(p.CX, top + 68 + subH + 18 + 15, bw, 30), label, () => isl.Host.OpenSettings("Home Assistant"), Col.White, Glyph.Settings);
+        ux.Pill("ha:settings", Box.Centered(p.CX, top + 68 + subH + 18 + 15, bw, 30), label, () => isl.OpenSettings("Home Assistant"), Col.White, Glyph.Settings);
     }
 
     /// <summary>
@@ -1412,7 +1412,7 @@ public sealed partial class DashboardPage : Page
         c.Blurred(4 * (1 - st), () =>
         {
             float lx = b.X + 18 + slide;
-            string when = wxDays ? (idx == 0 ? "Today" : idx == 1 ? "Tomorrow" : f.At.ToString("dddd, MMM d"))
+            string when = wxDays ? (idx == 0 ? "Today" : idx == 1 ? "Tomorrow" : Dates.WithWeekday(f.At, shortDay: false))
                 : (idx == 0 ? "Now" : (f.At.Date == isl.Clock.Wall.Date ? "Today " : f.At.Date == isl.Clock.Wall.Date.AddDays(1) ? "Tomorrow " : f.At.ToString("ddd ")) + f.Label);
             c.Text(when, new Box(lx, b.Y + 14, 220, 16), 11.5f, Col.White.A(0.55f * t), FontWeight.SemiBold);
             Paint.Weather(c, f.Icon, lx + 22, b.Y + 62, 38, t);
@@ -1760,13 +1760,13 @@ public sealed partial class DashboardPage : Page
     /// "Added Mon, Dec 1 at 4:12 PM", with the year once it isn't this year's.</summary>
     internal static string AddedOn(DateTime then, DateTime now, bool use24) => On("Added", then, now, use24);
 
-    /// <summary>"<paramref name="what"/> today at 2:31 PM", "... yesterday at ...", "... Mon, Dec 1 at ...".</summary>
+    /// <summary>"<paramref name="what"/> today at 2:31 PM", "... yesterday at ...", "... Mon, Dec 1 at ..." (Mon 1 Dec where the day comes first).</summary>
     internal static string On(string what, DateTime then, DateTime now, bool use24)
     {
         var en = System.Globalization.CultureInfo.InvariantCulture;
         string time = then.ToString(use24 ? "HH:mm" : "h:mm tt", en);
         string day = then.Date == now.Date ? "today" : then.Date == now.Date.AddDays(-1) ? "yesterday"
-            : then.ToString(then.Year == now.Year ? "ddd, MMM d" : "ddd, MMM d, yyyy", en);
+            : Dates.WithWeekday(then, year: then.Year != now.Year);
         return $"{what} {day} at {time}";
     }
     void Flash(string id, string word) { if (word == null) return; shelfFlash = word; shelfFlashId = id; shelfFlashAt = isl.Clock.Now; }

@@ -2063,7 +2063,7 @@ public sealed unsafe partial class SettingsWindow
         if (sp == null) { L.Note("Spotify isn't available in this build."); return; }
         L.Header("Account");
         string sub = sp.Connected
-            ? (sp.AccountName.Length > 0 ? "Signed in as " + sp.AccountName : "Signed in") + (sp.ReauthBy is DateTime by ? $" · sign in again by {by:MMM d, yyyy}" : "")
+            ? (sp.AccountName.Length > 0 ? "Signed in as " + sp.AccountName : "Signed in") + (sp.ReauthBy is DateTime by ? $" · sign in again by {Dates.MonthDay(by, year: true)}" : "")
             : sp.Status;
         Button(L, "spconnect", sp.Connected ? "Connected" : sp.Expired ? "Sign in again" : "Connect Spotify", sub, sp.Connected ? "Disconnect" : "Connect",
             () => { if (sp.Connected) sp.Disconnect(); else { apply(work.Clone()); _ = sp.ConnectAsync(); } }, sp.Connecting,
@@ -2446,7 +2446,7 @@ public sealed unsafe partial class SettingsWindow
         if (d.TotalDays < 1) return (int)d.TotalHours == 1 ? "an hour ago" : $"{(int)d.TotalHours} hours ago";
         if (d.TotalDays < 2) return "yesterday";
         if (d.TotalDays < 30) return $"{(int)d.TotalDays} days ago";
-        return "on " + then.ToLocalTime().ToString(then.Year == now.Year ? "MMM d" : "MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        return "on " + Dates.MonthDay(then.ToLocalTime(), year: then.Year != now.Year);
     }
 
     // a sentence field: its label above, the field across the card
@@ -2878,7 +2878,7 @@ public sealed unsafe partial class SettingsWindow
                 canvas.Text(tag, pill, 10.5f, Col.Hex(0x64b5ff), FontWeight.SemiBold, HAlign.Center, VAlign.Middle);
             }
             if (rel.Date != default)
-                canvas.Text(rel.Date.ToLocalTime().ToString("MMMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture), new Box(x, yy, w, 22), 11.5f, Col.White.A(0.45f), FontWeight.Medium, HAlign.Right);
+                canvas.Text(Dates.MonthDay(rel.Date.ToLocalTime(), shortMonth: false, year: true), new Box(x, yy, w, 22), 11.5f, Col.White.A(0.45f), FontWeight.Medium, HAlign.Right);
             body:
             yy += 30;
             if (rel.Sections.Count == 0) { if (Seen(yy, 18)) canvas.Text("No changelog for this release.", new Box(x, yy, w, 18), 12, Col.White.A(0.5f)); yy += 26; }
