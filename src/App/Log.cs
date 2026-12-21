@@ -7,7 +7,10 @@ namespace Isola.App;
 public enum LogLevel { Debug, Info, Warn, Error }
 
 /// <summary>
-/// Verbose, rotating log in the data folder (isola.log, 1 MB x 4; see Paths).
+/// Verbose log in the data folder (isola.log, see Paths): today's lines, each earlier day in its own file
+/// (isola.log.2026-12-20), kept three days. It used to be four files of 1 MB, which verbose logging filled in
+/// anything from hours to days, so how far back a log went was luck. A day's file past 8 MB, or all of them past
+/// 64 MB, gives up its oldest lines first, so a chatty day can't fill a disk.
 /// Writes go through a queue to a background thread so a slow disk can never
 /// stall a frame, and each write is pushed through Windows' cache to the disk
 /// itself: a PC switched off by its power button, or a driver taking Windows
@@ -25,11 +28,15 @@ public static class Log
     public static LogLevel MinLevel = LogLevel.Debug;
     public static bool Echo;              // also write to stdout (tests, --console)
     public static Action<string> Sink;    // tests capture lines here
-    const long MaxBytes = 1 << 20;
-    const int Keep = 4;
+    internal static long MaxBytes = 8 << 20, MaxTotal = 64 << 20;
+    internal static TimeSpan KeepFor = TimeSpan.FromDays(3);
+    /// <summary>Tests move the day.</summary>
+    internal static Func<DateTime> Now = () => DateTime.Now;
     static readonly object fileLock = new();
 
     public static string FilePath => path;
+    /// <summary>Tests: write to another file for a while; gives back the one it was.</summary>
+    internal static string UseFileForTest(string file) { lock (fileLock) { Flush(); var was = path; path = file; return was; } }
 
     // ---- keeping private things out ------------------------------------------------------------------------
     // The log is what gets attached to a bug report, so it holds how Isola behaved, not what's yours: the Windows
@@ -75,6 +82,7 @@ public static class Log
         Hide(Environment.MachineName, "<pc>");
         writer = new Thread(Pump) { IsBackground = true, Name = "log", Priority = ThreadPriority.BelowNormal };
         writer.Start();
+        ThreadPool.QueueUserWorkItem(_ => { lock (fileLock) Prune(); });
     }
 
     public static void D(string area, string msg) => Write(LogLevel.Debug, area, msg);
@@ -167,7 +175,7 @@ public static class Log
             try
             {
                 var fi = new FileInfo(path);
-                if (fi.Exists && fi.Length > MaxBytes) Rotate();
+                if (fi.Exists && fi.Length > 0 && (fi.LastWriteTime.Date < Now().Date || fi.Length > MaxBytes)) Rotate(fi.LastWriteTime.Date);
                 using var f = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 1);
                 f.Write(Encoding.UTF8.GetBytes(text));
                 f.Flush(flushToDisk: true);
@@ -177,17 +185,82 @@ public static class Log
         }
     }
 
-    static void Rotate()
+    /// <summary>The day's file set aside under its date (a second one that day: .2, .3), then the old ones pruned.</summary>
+    static void Rotate(DateTime day)
     {
         try
         {
-            for (int i = Keep - 1; i >= 1; i--)
-            {
-                string from = i == 1 ? path : $"{path}.{i - 1}", to = $"{path}.{i}";
-                if (File.Exists(from)) { File.Copy(from, to, true); }
-            }
-            File.WriteAllText(path, "");
+            string to = $"{path}.{day:yyyy-MM-dd}";
+            for (int n = 2; File.Exists(to); n++) to = $"{path}.{day:yyyy-MM-dd}.{n}";
+            try { File.Move(path, to); }
+            catch { File.Copy(path, to, true); File.WriteAllText(path, ""); }   // something has it open without sharing a delete
         }
         catch { }
+        Prune();
+    }
+
+    /// <summary>The earlier days' files, oldest first.</summary>
+    internal static List<FileInfo> Older()
+    {
+        try
+        {
+            var dir = new DirectoryInfo(Path.GetDirectoryName(path)!);
+            return dir.GetFiles(Path.GetFileName(path) + ".*").OrderBy(f => f.LastWriteTime).ToList();
+        }
+        catch { return new(); }
+    }
+
+    /// <summary>Gone: what's older than <see cref="KeepFor"/>, then the oldest while they all come to more than <see cref="MaxTotal"/>.</summary>
+    static void Prune()
+    {
+        if (path == null) return;
+        var old = Older();
+        foreach (var f in old.ToList())
+            if (Now() - f.LastWriteTime > KeepFor) { try { f.Delete(); old.Remove(f); } catch { } }
+        long total = old.Sum(f => f.Length) + (File.Exists(path) ? new FileInfo(path).Length : 0);
+        foreach (var f in old)
+        {
+            if (total <= MaxTotal) break;
+            try { total -= f.Length; f.Delete(); } catch { }
+        }
+    }
+
+    /// <summary>
+    /// The log's last <paramref name="chars"/> characters, for a report: from the day before too when today's file is
+    /// still short (a problem just before midnight, reported just after).
+    /// </summary>
+    public static string Tail(int chars)
+    {
+        Flush();
+        var parts = new List<string>();
+        int left = chars;
+        lock (fileLock)
+        {
+            foreach (var f in new[] { path }.Concat(Older().AsEnumerable().Reverse().Select(o => o.FullName)))
+            {
+                if (left <= 0) break;
+                string text = ReadEnd(f, left);
+                if (text.Length == 0) continue;
+                parts.Insert(0, text);
+                left -= text.Length;
+            }
+        }
+        return string.Concat(parts);
+    }
+
+    static string ReadEnd(string file, int chars)
+    {
+        try
+        {
+            using var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            long bytes = Math.Min(f.Length, (long)chars * 4);   // UTF-8: a character is at most 4 bytes
+            f.Seek(-bytes, SeekOrigin.End);
+            using var r = new StreamReader(f, Encoding.UTF8);
+            string s = r.ReadToEnd();
+            if (bytes < f.Length) { int nl = s.IndexOf('\n'); if (nl >= 0) s = s[(nl + 1)..]; }   // from a whole line
+            if (s.Length > chars) { s = s[^chars..]; int nl = s.IndexOf('\n'); if (nl >= 0 && nl < s.Length - 1) s = s[(nl + 1)..]; }
+            return s;
+        }
+        catch { return ""; }
     }
 }

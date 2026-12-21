@@ -30,6 +30,10 @@ GitHub release notes.
   index even while Everything runs). Everything and MagicPods are labeled as
   optional third-party apps, and the launcher no longer says Everything isn't
   running unless you have it and turned it on.
+- The log keeps the last three days, one file per day (isola.log for today,
+  then isola.log.2026-12-20 and so on). It used to be four 1 MB files, which
+  could cover a few hours or a few days depending on how busy Isola was. A
+  report sent just after midnight also includes the end of the day before.
 - Settings -> Feedback attaches Isola's log by default. It's on each time you
   open the page, and stays off once you switch it off. Without the log, a
   report rarely says enough to find the problem.

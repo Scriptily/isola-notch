@@ -86,8 +86,8 @@ computer names, your user folder, the Home Assistant address, an owner's name
 in a device's name, and the Spotify account; song and video titles and search
 queries appear only as their length and a short fingerprint. It records which
 app a notification came from, never who sent it or what it said. The log is
-always the detailed one, and it stays on your PC unless you attach it to a
-report yourself.
+always the detailed one, kept for three days, and it stays on your PC unless
+you attach it to a report yourself.
 
 ## What it sends, and where
 

@@ -2522,14 +2522,12 @@ public sealed unsafe partial class SettingsWindow
         string logs = null;
         if (fbLogs)
         {
-            Log.Flush();
             try
             {
-                using var f = new FileStream(Paths.LogFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                using var r = new StreamReader(f);
+                string tail = Log.Tail(Feedback.LogMaxChars);   // today's end, and yesterday's when today's is short
                 string details = "";
                 try { details = app.SystemDetails(); } catch (Exception ex) { Log.W("feedback", "couldn't describe the computer: " + ex.Message); }
-                logs = Feedback.WithDetails(details, r.ReadToEnd(), Environment.UserName, Environment.MachineName,
+                logs = Feedback.WithDetails(details, tail, Environment.UserName, Environment.MachineName,
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), new[] { work.HaBaseUrl, work.HaToken, work.SpotifyClientId, work.City });
             }
             catch (Exception ex) { Log.W("feedback", "couldn't read the log: " + ex.Message); }

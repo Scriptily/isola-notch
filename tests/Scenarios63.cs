@@ -316,3 +316,63 @@ public static partial class Scenarios
         finally { File.Delete(f); }
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("the log keeps three days: a file for each earlier day (isola.log.2026-12-20), older ones pruned; a chatty day or a full folder gives up its oldest first; a report takes yesterday's end too when today's file is short")]
+    public static void LogKeepsThreeDays()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-logs-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(dir);
+        string file = Path.Combine(dir, "isola.log");
+        var (now, maxB, maxT) = (Log.Now, Log.MaxBytes, Log.MaxTotal);
+        string was = Log.UseFileForTest(file);
+        try
+        {
+            var today = new DateTime(2026, 12, 21, 10, 0, 0);
+            Log.Now = () => today;
+            // an older install's size-based files, and earlier days
+            void Old(string name, int daysAgo, int kb) { var f = Path.Combine(dir, name); File.WriteAllText(f, new string('x', kb * 1024) + "\n"); File.SetLastWriteTime(f, today.AddDays(-daysAgo)); }
+            Old("isola.log.3", 6, 10); Old("isola.log.2", 4, 10); Old("isola.log.1", 2, 10);
+
+            // yesterday's file, still the current one when the first line of today comes
+            File.WriteAllText(file, "2026-12-20 23:58:00.000 INF [test      ] the night before\n");
+            File.SetLastWriteTime(file, today.AddDays(-1).Date.AddHours(23.97));
+            Log.I("test", "first line today"); Log.Flush();
+            True(File.Exists(Path.Combine(dir, "isola.log.2026-12-20")), "yesterday set aside under its date");
+            True(File.ReadAllText(Path.Combine(dir, "isola.log.2026-12-20")).Contains("the night before"), "with its lines");
+            var cur = File.ReadAllText(file);
+            True(cur.Contains("first line today") && !cur.Contains("the night before"), "today's file starts fresh");
+            False(File.Exists(Path.Combine(dir, "isola.log.3")), "six days old: pruned");
+            False(File.Exists(Path.Combine(dir, "isola.log.2")), "four days old: pruned");
+            True(File.Exists(Path.Combine(dir, "isola.log.1")), "two days old: kept");
+
+            // a report just after midnight: today's few lines and the end of yesterday's
+            string tail = Log.Tail(2000);
+            True(tail.Contains("the night before") && tail.Contains("first line today"), "a report reaches back into yesterday");
+            True(tail.IndexOf("the night before") < tail.IndexOf("first line today"), "in order");
+            True(Log.Tail(30).Length <= 30, "never more than asked");
+
+            // a chatty day: past the day's size, a second file for the same day
+            Log.MaxBytes = 4096;
+            int setAside = Directory.GetFiles(dir, "isola.log.*").Length;
+            for (int i = 0; i < 80; i++) { Log.I("test", "busy " + i + new string('y', 60)); if (i % 10 == 9) Log.Flush(); }
+            Log.Flush();
+            True(Directory.GetFiles(dir, "isola.log.*").Length > setAside, "the day's first part set aside");
+            True(new FileInfo(file).Length <= 4096 + 2000, "the current file stays within a batch of its limit");
+
+            // everything together past the total: the oldest go first
+            Log.MaxTotal = 12 * 1024;
+            for (int i = 0; i < 80; i++) { Log.I("test", "busier " + i + new string('z', 60)); if (i % 10 == 9) Log.Flush(); }
+            Log.Flush();
+            long total = Directory.GetFiles(dir, "isola.log*").Sum(f => new FileInfo(f).Length);
+            True(total <= Log.MaxTotal + 2000, $"all of them within the limit ({total} bytes)");
+            False(File.Exists(Path.Combine(dir, "isola.log.1")), "the oldest gone first");
+        }
+        finally
+        {
+            Log.UseFileForTest(was); (Log.Now, Log.MaxBytes, Log.MaxTotal) = (now, maxB, maxT);
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+}
