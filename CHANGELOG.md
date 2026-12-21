@@ -8,6 +8,22 @@ changes, so 1.4 with two fixes is 1.4.2. Releases that used to end in .0 (1.4.0,
 1.11.0) were renamed without it. Each release's section below is also its
 GitHub release notes.
 
+## [Unreleased]
+
+### Changed
+
+- Settings -> Feedback attaches Isola's log by default and turns it back on
+  when you pick Bug or glitch. Without the log, a report rarely says enough to
+  find the problem. You can still switch it off before sending.
+
+### Fixed
+
+- Icons show on Windows 10 in the Microsoft Store version. Isola draws its
+  icons with Segoe Fluent Icons, which Windows 10 doesn't have. The GitHub
+  setup installs it, but the Store version has no setup, so every icon was
+  blank. When the font is missing, Isola now uses Windows 10's own Segoe MDL2
+  Assets, which has all of Isola's icons.
+
 ## [1.20] - 2026-12-20
 
 # **Isola 1.20 is a major update**

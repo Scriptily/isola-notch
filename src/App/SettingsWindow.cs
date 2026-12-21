@@ -2170,7 +2170,10 @@ public sealed unsafe partial class SettingsWindow
 
     internal const string BugHint = "What happened, and what did you expect instead?\nSteps to reproduce:\n1. Open …\n2. Click …\n3. See …";
     FeedbackKind fbKind = FeedbackKind.Feature;
-    bool fbLogs, fbBusy;
+    // on from the start: a report without the log rarely says enough to act on (one said only that no icons showed),
+    // and the switch is right there to turn off
+    bool fbLogs = true, fbBusy;
+    internal bool FeedbackLogsForTest => fbLogs;
     string fbError;
     double fbSentAt = -10, fbShownAt = -10, fbCopiedAt = -10, fbSpinAt = -10, fbAskAt = -10, fbHistAt = -1000;
     long fbSentReport;
@@ -2213,7 +2216,12 @@ public sealed unsafe partial class SettingsWindow
 
         L.Header("Send feedback");
         Seg(L, "fbkind", "Type", null, new[] { "Feature request", "Bug or glitch" }, new[] { "feature", "bug" },
-            fbKind == FeedbackKind.Bug ? "bug" : "feature", v => fbKind = v == "bug" ? FeedbackKind.Bug : FeedbackKind.Feature);
+            fbKind == FeedbackKind.Bug ? "bug" : "feature", v =>
+            {
+                // a bug turns the log back on, in case it was switched off for an idea
+                if (v == "bug" && fbKind != FeedbackKind.Bug) fbLogs = true;
+                fbKind = v == "bug" ? FeedbackKind.Bug : FeedbackKind.Feature;
+            });
         // label above a full-width field: these hold sentences, not settings
         StackedField(L, "fbsub", "Subject", subject, fbKind == FeedbackKind.Bug ? "What went wrong, in a few words" : "What would you like Isola to do?", 32);
         StackedField(L, "fbtext", "Description", text,
@@ -2481,7 +2489,7 @@ public sealed unsafe partial class SettingsWindow
                 // when the button turns to Sent: its spinner keeps a short minimum, and the celebration waits for the check.
                 // Set only here, for a report that went: worked out from the spinner, a failed send threw confetti too
                 fbShownAt = Math.Max(fbSentAt, fbSpinAt + MinSpin);
-                fbSentReport = res.Report; fields["fbsub"].Set(""); fields["fbtext"].Set(""); fbLogs = false;
+                fbSentReport = res.Report; fields["fbsub"].Set(""); fields["fbtext"].Set(""); fbLogs = true;
                 fbHistAt = -1000;   // the list reads it back, so the new one is there with its status
             }
             else fbError = res.Error;

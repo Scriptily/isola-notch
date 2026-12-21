@@ -146,6 +146,36 @@ public sealed class Canvas
     public const string SmallFont = "Segoe UI Variable Small";
     public const string IconFont = "Segoe Fluent Icons";
 
+    /// <summary>
+    /// The icon fonts, best first. Windows 10 has no Segoe Fluent Icons: the GitHub setup installs it there, but the
+    /// Store version has no setup, so every icon came out blank. Segoe MDL2 Assets, which Windows 10 has, holds the same
+    /// code points for every icon Isola draws.
+    /// </summary>
+    internal static string[] IconFonts = { IconFont, "Segoe MDL2 Assets" };
+    static string iconFamily;
+
+    /// <summary>The first of <see cref="IconFonts"/> this computer has, looked up once.</summary>
+    internal static string IconFamily
+    {
+        get
+        {
+            if (iconFamily != null) return iconFamily;
+            string pick = null;
+            try
+            {
+                using var fonts = Gfx.DWrite.GetSystemFontCollection(false);
+                pick = IconFonts.FirstOrDefault(f => fonts.FindFamilyName(f, out _));
+            }
+            catch (Exception ex) { Log.W("gfx", "couldn't list the fonts: " + ex.Message); }
+            pick ??= IconFonts[0];
+            if (pick != IconFont) Log.I("gfx", $"no {IconFont} on this computer: icons drawn with {pick}");
+            return iconFamily = pick;
+        }
+    }
+
+    /// <summary>Tests change <see cref="IconFonts"/>: look again.</summary>
+    internal static void ForgetIconFamily() => iconFamily = null;
+
     public void Begin(ID2D1DeviceContext ctx)
     {
         Frame++;
@@ -1277,7 +1307,7 @@ public sealed class Canvas
         if (color.A <= 0.003f || Culled(cx - size, cy - size, 2 * size, 2 * size)) return;
         // the icon font has no sparkle (its codepoint is a lightning bolt): drawn, a big star and a small one
         if (glyph == Glyph.Sparkle) { SparkleShape(cx + size * 0.08f, cy + size * 0.08f, size * 0.92f, color); SparkleShape(cx - size * 0.38f, cy - size * 0.38f, size * 0.36f, color); return; }
-        var fmt = Format(size, FontWeight.Normal, IconFont, false, HAlign.Center, false, false);
+        var fmt = Format(size, FontWeight.Normal, IconFamily, false, HAlign.Center, false, false);
         var l = Layout(glyph.ToString(), fmt, size * 2, size * 2);
         var m = l.Metrics;
         C.DrawTextLayout(new Vector2(cx - size, cy - m.Height / 2), l, Brush(color), DrawTextOptions.None);
