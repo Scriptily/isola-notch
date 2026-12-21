@@ -1481,6 +1481,10 @@ public sealed unsafe partial class SettingsWindow
         if (svc.AirPods?.MagicPodsFound == true)
             using (When("magic", work.AirPods))
                 Toggle(L, "magic", "Read live AirPods data from MagicPods", "Off, Isola reads the AirPods' own Bluetooth broadcasts", work.UseMagicPods, v => work.UseMagicPods = v);
+        // where it isn't: what it adds, plainly a recommendation and nothing more (the GitHub setup offers it too)
+        else if (svc.AirPods != null)
+            using (When("getmagic", work.AirPods))
+                Button(L, "getmagic", "MagicPods", MagicPodsNote, "View in Store", () => Services.Shell.Open("ms-windows-store://pdp/?productid=" + SetupChecks.MagicPodsStoreId));
         Toggle(L, "disp", "Display alerts", "When a screen connects or disconnects", work.DisplayAlerts, v => work.DisplayAlerts = v);
         L.Header("Downloads");
         Toggle(L, "browserdl", "Browser downloads", "Chrome, Edge and Firefox downloading to your Downloads folder: the file and its speed, then Open when it's done",
@@ -3147,14 +3151,16 @@ public sealed unsafe partial class SettingsWindow
     string revealNext;   // a row to show once the page can be measured (the next frame)
 
     internal const string MagicPodsPage = "https://magicpods.app", EverythingPage = "https://www.voidtools.com";
+    internal const string MagicPodsNote = "A paid app with full AirPods controls, like switching noise control. Isola reads the battery without it. Not affiliated with Isola, and we earn nothing from it";
+    internal const string CreditsEnd = " when it finds them, but we're not affiliated with either and earn nothing from recommending them. Be sure to check out their projects and support them! :)";
 
     /// <summary>The apps Isola works with, each name a link to its website, wrapped to the row's width.</summary>
     void Credits(Layout L)
     {
         var parts = new (string text, string url)[]
         {
-            ("Although we provide seamless integration support for ", null), ("MagicPods", MagicPodsPage), (" and ", null),
-            ("Everything", EverythingPage), (" when detected, we are not affiliated with them. Be sure to check out their projects and support them! :)", null),
+            ("Isola works with ", null), ("MagicPods", MagicPodsPage), (" and ", null),
+            ("Everything", EverythingPage), (CreditsEnd, null),
         };
         const float size = 12f, line = 18;
         float width = L.W - 40;

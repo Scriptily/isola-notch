@@ -154,3 +154,34 @@ public static partial class Scenarios
         finally { (SettingsWindow.EverythingThere, SettingsWindow.WingetThere, SettingsWindow.EverythingGet, SettingsWindow.EverythingStart) = (there, winget, get, start); }
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("Settings -> Live Activities shows MagicPods where it isn't installed: says it's paid, that Isola reads the battery without it, and that Isola isn't affiliated and earns nothing; View in Store opens its Store page. Once it's installed the row is the toggle instead. About's credit says no commissions too")]
+    public static void SettingsRecommendsMagicPods()
+    {
+        var was = Services.Shell.Opener;
+        try
+        {
+            var opened = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            Services.Shell.Opener = (file, _, _, _, _) => { opened.Enqueue(file); return true; };
+            var pods = new AirPodsService(new FakeClock());
+            using var rig = new SettingsRig(new Hub { AirPods = pods });
+            rig.W.GoTo("Live Activities"); rig.Frames(4);
+            True(rig.Has("b:getmagic"), "offered where MagicPods isn't installed");
+            False(rig.Has("t:magic"), "and no toggle for an app that isn't there");
+            foreach (var w in new[] { "paid", "battery without it", "Not affiliated", "earn nothing" })
+                True(App.SettingsWindow.MagicPodsNote.Contains(w), $"the row says \"{w}\"");
+            rig.Shot("magicpods-row");
+            rig.W.UxForTest.Find("b:getmagic").Click();
+            for (int i = 0; i < 200 && opened.IsEmpty; i++) Thread.Sleep(5);
+            Eq("ms-windows-store://pdp/?productid=9P6SKKFKSHKM", opened.FirstOrDefault(), "its Store page");
+
+            pods.TestSetMagicPodsFound(true); rig.W.Invalidate(); rig.Frames(4);
+            False(rig.Has("b:getmagic"), "installed: no longer recommended");
+            True(rig.Has("t:magic"), "its toggle instead");
+            True(App.SettingsWindow.CreditsEnd.Contains("not affiliated") && App.SettingsWindow.CreditsEnd.Contains("earn nothing"), "About: not affiliated, no commissions");
+        }
+        finally { Services.Shell.Opener = was; }
+    }
+}

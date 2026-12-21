@@ -245,11 +245,12 @@ if Isola ever stops.
 * **[Everything](https://www.voidtools.com/)**: the launcher finds any file on
   your disk instantly. The setup, or Settings -> Search & Keys, installs it for
   you.
-* **[MagicPods](https://apps.microsoft.com/detail/9P6SKKFKSHKM)**: exact
-  AirPods battery levels instead of 10% steps.
+* **[MagicPods](https://apps.microsoft.com/detail/9P6SKKFKSHKM)** (paid):
+  exact AirPods battery levels instead of 10% steps, and its own app for
+  AirPods controls like noise control.
 
 Both are optional. Isola isn't affiliated with them, Apple, Spotify or Home
-Assistant.
+Assistant, and earns nothing from recommending them.
 
 ## Install
 

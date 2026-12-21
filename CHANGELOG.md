@@ -16,12 +16,18 @@ GitHub release notes.
   Everything installs it through the Windows Package Manager, or starts it if
   it's installed but not running. The GitHub setup already offered this; now
   the Microsoft Store version has it too.
+- Settings -> Live Activities links to MagicPods' Store page when it isn't
+  installed. The row says it's a paid app, that Isola reads AirPods battery
+  without it, and that Isola isn't affiliated with it and earns nothing from
+  recommending it. The GitHub setup already offered it.
 
 ### Changed
 
 - Settings -> Feedback attaches Isola's log by default. It's on each time you
   open the page, and stays off once you switch it off. Without the log, a
   report rarely says enough to find the problem.
+- About's credit for MagicPods and Everything now says Isola earns nothing
+  from recommending them.
 
 ### Fixed
 
