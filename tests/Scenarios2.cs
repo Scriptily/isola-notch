@@ -268,6 +268,7 @@ public static partial class Scenarios
         Eq("link", s.Items.First(i => i.Text == "https://example.com/page").Kind, "bare URL text becomes a link");
         var again = new ShelfStore(f);
         Eq(5, again.Items.Count, "persisted");
+        LaterFile.Flush();
         File.WriteAllText(f, "not json");
         var broken = new ShelfStore(f);
         Eq(0, broken.Items.Count, "starts empty"); True(File.Exists(f + ".broken"), "keeps the broken file");

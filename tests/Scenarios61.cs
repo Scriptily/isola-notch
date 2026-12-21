@@ -50,7 +50,7 @@ public static partial class Scenarios
         File.WriteAllBytes(f, new byte[3_400_000]);
         var j = new DownloadJob { Kind = "video", Title = "A clip", Output = f, OutputBytes = 3_400_000, State = "done" };
         True(DashboardPage.Describe(j).StartsWith("MP4 · 3.4 MB · in "), DashboardPage.Describe(j));
-        File.Delete(f);
+        File.Delete(f); FileFacts.Forget(f);
         Eq("MP4 · 3.4 MB · moved or deleted", DashboardPage.Describe(j), "gone, its size kept");
         j.OutputBytes = 0;   // finished before sizes were kept
         Eq("MP4 · moved or deleted", DashboardPage.Describe(j), "gone, its size never known");

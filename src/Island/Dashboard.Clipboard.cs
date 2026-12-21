@@ -154,7 +154,7 @@ public sealed partial class DashboardPage
         c.Icon(g, row.X + 18, row.Y + 20, 13, Col.White.A(0.5f * t));
         if (item.Kind == "image")
         {
-            var img = Paint.Image(c, "clipimg:" + item.Id, item.Image);
+            var img = item.Image == null ? null : Paint.Small(c, "clip:" + item.Id, item.Image);
             if (img != null) c.Image(img, new Box(row.X + 36, row.Y + 6, 120, row.H - 12), t, 8);
         }
         else

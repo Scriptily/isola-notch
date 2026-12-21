@@ -213,7 +213,7 @@ public static class Alerts
         Key = "download:" + job.Id, Kind = "download",
         Title = !job.IsConversion ? "Downloaded" : job.Format == "small" ? "Compressed" : job.Format == "zip" ? "Zipped" : "Converted",
         // the file's name already says what it is; on the shelf, say where it went; compressed, by how much
-        Subtitle = job.ToShelf ? job.Label : Path.GetFileName(job.Output),
+        Subtitle = job.More > 0 ? $"{job.Label} and {job.More} more" : job.ToShelf ? job.Label : Path.GetFileName(job.Output),
         Detail = string.Join(" · ", new[] { Services.Downloads.Saved(job), job.ToShelf ? "On your shelf" : null }.Where(x => x != null)),
         Glyph = Glyph.Download, Accent = Col.Hex(0x34c759), Seconds = 6, Sound = Services.Sounds.Notification,
         Actions =
@@ -222,6 +222,28 @@ public static class Alerts
             new AlertAction { Label = "Show in folder", Glyph = Glyph.Folder, Run = reveal },
         },
     };
+
+    /// <summary>Several started together are through: how many worked, and what to do about the rest. One notice, not one each.</summary>
+    public static Alert BatchDone(IReadOnlyList<DownloadJob> jobs, Action reveal, Action retry)
+    {
+        var done = jobs.Where(j => j.State == "done").ToList(); var failed = jobs.Where(j => j.State == "failed").ToList();
+        bool conv = jobs[0].IsConversion, small = jobs[0].Format == "small";
+        string did = conv ? small ? "compressed" : "converted" : "downloaded", make = conv ? small ? "compress" : "convert" : "download";
+        string Files(int n) => n == 1 ? "1 file" : $"{n} files";
+        long before = done.Sum(j => j.SourceBytes), after = done.Sum(j => j.OutputBytes);
+        string saved = conv && small && before > 0 && after < before * 0.9 ? $"{(1 - (double)after / before) * 100:0}% smaller in all" : null;
+        var a = new Alert
+        {
+            Key = "download:" + jobs[0].Batch, Kind = "download",
+            Title = done.Count == 0 ? $"Couldn't {make} {Files(failed.Count)}" : $"{Files(done.Count)} {did}",
+            Subtitle = done.Count == 0 ? failed[0].Error : failed.Count > 0 ? $"{failed.Count} couldn't be: {failed[0].Error}"
+                : saved ?? (done.Any(j => j.ToShelf) ? "On your shelf" : string.Join(", ", done.Take(3).Select(j => j.Label))),
+            Glyph = failed.Count > 0 ? Glyph.Warning : Glyph.Download, Accent = failed.Count > 0 ? Col.Hex(0xff9f0a) : Col.Hex(0x34c759), Seconds = failed.Count > 0 ? 8 : 6, Sound = Services.Sounds.Notification,
+        };
+        if (failed.Count > 0) a.Actions.Add(new AlertAction { Label = failed.Count == 1 ? "Try it again" : "Try those again", Glyph = Glyph.Refresh, Tint = Col.Hex(0x0a84ff), Primary = true, Run = retry });
+        if (done.Count > 0) a.Actions.Add(new AlertAction { Label = "Show in folder", Glyph = Glyph.Folder, Tint = Col.Hex(0x0a84ff), Primary = failed.Count == 0, Run = reveal });
+        return a;
+    }
 
     /// <summary>It didn't work: why, in words, and a way to try again.</summary>
     public static Alert DownloadFailed(DownloadJob job, Action retry) => new()

@@ -76,7 +76,7 @@ public sealed partial class DashboardPage : Page
             if (r is { What.Length: > 0 }) notes.AddReminder(r);
             else if (noteWhen != null || !noteAsNote && Reminders.Asks(noteBox.Text)) { noteBadAt = isl.Clock.Now; isl.Ux.Kick("notes:shake", 1); return; }
             else notes.Add(noteBox.Text);
-            noteBox.Set(""); isl.Ux.Kick("notes:added", 1); noteBadAt = -10;
+            noteBox.Set(""); sentFrom = noteBox; isl.Ux.Kick("notes:added", 1); noteBadAt = -10;
             noteWhen = null; noteAsNote = false; noteTimes = false;
         };
         noteBox.Escape = () => { noteFocused = false; isl.ReleaseKeyboard(); };
@@ -216,6 +216,13 @@ public sealed partial class DashboardPage : Page
 
     /// <summary>A text box on a tab has the caret.</summary>
     internal bool AnyFieldFocused => noteFocused || timerFocused || linkFocused || clipFocused;
+    /// <summary>
+    /// The box that has the caret is empty because what was in it was just sent (a link started, a note added): it's
+    /// ready for another, but nothing is being typed, so the island may close as the pointer leaves. It stayed open
+    /// until something else was clicked.
+    /// </summary>
+    internal bool FieldSent => sentFrom != null && AnyFieldFocused && sentFrom.Text.Length == 0;
+    TextBox sentFrom;
     /// <summary>
     /// Takes the caret out of whichever box has it, as clicking away from a text box does everywhere else: a click on
     /// the island that isn't on a text box, or one in another window. The teleprompter keeps the keyboard it needs.
@@ -1715,17 +1722,18 @@ public sealed partial class DashboardPage : Page
             case "image":
             {
                 var (w, h) = PngSize(it.Path);
-                what = "Picture" + (w > 0 ? $" · {w} × {h}" : "") + (File.Exists(it.Path) ? $" · {Size(new FileInfo(it.Path).Length)}" : "");
+                what = "Picture" + (w > 0 ? $" · {w} × {h}" : "") + (FileFacts.Of(it.Path) is { Exists: true, Size: >= 0 } pf ? $" · {Size(pf.Size)}" : "");
                 break;
             }
             default:
-                if (Directory.Exists(it.Path)) what = $"{it.Name}\nFolder";
-                else if (!File.Exists(it.Path)) what = $"{it.Name}\nMoved or deleted";
+                var ff = FileFacts.Of(it.Path);
+                if (ff.Folder) what = $"{it.Name}\nFolder";
+                else if (!ff.Exists) what = $"{it.Name}\nMoved or deleted";
                 else
                 {
                     string ext = Path.GetExtension(it.Path).TrimStart('.').ToUpperInvariant();
                     var (w, h) = Path.GetExtension(it.Path).Equals(".png", StringComparison.OrdinalIgnoreCase) ? PngSize(it.Path) : (0, 0);
-                    what = $"{it.Name}\n{KindOf(ext)}" + (w > 0 ? $" · {w} × {h}" : "") + $" · {Size(new FileInfo(it.Path).Length)}";
+                    what = $"{it.Name}\n{KindOf(ext)}" + (w > 0 ? $" · {w} × {h}" : "") + (ff.Size >= 0 ? $" · {Size(ff.Size)}" : "");
                 }
                 break;
         }
@@ -1747,6 +1755,14 @@ public sealed partial class DashboardPage : Page
     /// <summary>A PNG's width and height from its header (the shelf's pictures and screenshots are PNGs); 0 when
     /// it isn't one or can't be read.</summary>
     static (int w, int h) PngSize(string path)
+    {
+        // read once: tiles ask on every frame, and a stored picture doesn't change
+        if (pngSizes.TryGetValue(path, out var known)) return known;
+        if (pngSizes.Count > 300) pngSizes.Clear();
+        return pngSizes[path] = ReadPngSize(path);
+    }
+    static readonly Dictionary<string, (int w, int h)> pngSizes = new(StringComparer.OrdinalIgnoreCase);
+    static (int w, int h) ReadPngSize(string path)
     {
         try
         {
@@ -1790,10 +1806,11 @@ public sealed partial class DashboardPage : Page
                 return w > 0 ? $"{w} × {h}" : "PNG";
             }
             default:
-                if (Directory.Exists(it.Path)) return "Folder";
-                if (!File.Exists(it.Path)) return "Moved or deleted";
+                var f = FileFacts.Of(it.Path);
+                if (f.Folder) return "Folder";
+                if (!f.Exists) return "Moved or deleted";
                 string ext = Path.GetExtension(it.Path).TrimStart('.').ToUpperInvariant();
-                return (ext.Length > 0 ? ext : "File") + " · " + Size(new FileInfo(it.Path).Length);
+                return (ext.Length > 0 ? ext : "File") + (f.Size >= 0 ? " · " + Size(f.Size) : "");
         }
     }
 
@@ -1973,9 +1990,12 @@ public sealed partial class DashboardPage : Page
                 c.Icon(Glyph.Globe, pv.CX, pv.CY, 16, Col.Hex(0x64d2ff).A(t));
                 break;
             default:
-                if (IsPicture(it) && it.Exists && Paint.Image(c, "shelfimg:" + it.Path, ImageBytes(it.Path)) is { } img)
+                if (IsPicture(it) && it.Exists && Paint.Small(c, it.Path) is { } img)
                 {
-                    c.Image(img, pv, t, 8, smooth: true);
+                    // out of a little blur, as if it came into focus
+                    float seen = isl.Ux.AnimFrom("shelfimg:" + it.Path, 0, 1, SpringSpec.Content);
+                    if (seen < 0.99f) c.Blurred(4 * (1 - seen), () => c.Image(img, pv, 1, 8, smooth: true), seen * t);
+                    else c.Image(img, pv, t, 8, smooth: true);
                     break;
                 }
                 var ic = it.Exists && !it.IsFolder ? AppIcon(c, it.Path, 34) : null;
@@ -2052,14 +2072,6 @@ public sealed partial class DashboardPage : Page
     }
 
     static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : url;
-    static readonly Dictionary<string, byte[]> imageCache = new();
-    static byte[] ImageBytes(string path)
-    {
-        if (imageCache.TryGetValue(path, out var b)) return b;
-        try { b = File.Exists(path) && new FileInfo(path).Length < 30_000_000 ? File.ReadAllBytes(path) : null; } catch { b = null; }
-        if (imageCache.Count > 40) imageCache.Clear();
-        return imageCache[path] = b;
-    }
 
     // ==== Devices ==========================================================
 

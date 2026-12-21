@@ -108,6 +108,8 @@ public sealed class Alert
     public byte[] Image;               // app icon / avatar
     public Color4 Accent = new(0.35f, 0.6f, 1f, 1f);
     public double Seconds = 5;
+    /// <summary>How long its message takes to scroll through (known once it's drawn): it stays at least that long.</summary>
+    public double ReadFor;
     public int Priority;               // 3 = call, 2 = timer (both interrupt anything), 1 = high, 0 = normal
     public List<AlertAction> Actions = new();
     /// <summary>

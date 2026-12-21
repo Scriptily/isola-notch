@@ -231,7 +231,7 @@ public static partial class Scenarios
             var ok = dl.Download("https://www.youtube.com/watch?v=bbbbbbbbbbb", audio: false);
             Until(() => started.Count == 2, "second run");
             Directory.CreateDirectory(cfg.DownloadFolder);
-            string file = Path.Combine(cfg.DownloadFolder, "Clip.mp4"); File.WriteAllText(file, "video");
+            string file = Path.Combine(dl.TempDir, ok.Id, "Clip.mp4"); File.WriteAllText(file, "video");
             started[1].Say("ISOLA|file|" + file); started[1].End(0);
             Until(() => ok.State == "done", "done");
             Step(0.5);
@@ -317,10 +317,9 @@ public static partial class Scenarios
             Eq("Merging", Isola.Island.CompactPage.DownloadLabel(job, 1, 0), "and the pill says so");
             p.Say("[Merger] Merging formats into \"C:\\x\\Me at the zoo.mp4\"");
             Eq("Merging", job.Stage, "its own line changes nothing");
-            string outFile = Path.Combine(cfg.DownloadFolder, "Me at the zoo.mp4");
-            Directory.CreateDirectory(cfg.DownloadFolder);
-            File.WriteAllText(outFile, "video");
-            p.Say("ISOLA|file|" + outFile);
+            string outFile = Path.Combine(cfg.DownloadFolder, "Me at the zoo.mp4"), workFile = Path.Combine(dl.TempDir, job.Id, "Me at the zoo.mp4");
+            File.WriteAllText(workFile, "video");
+            p.Say("ISOLA|file|" + workFile);
             p.End(0);
             Until(() => job.State == "done", "done");
             Eq(outFile, job.Output, "the file");
@@ -333,8 +332,8 @@ public static partial class Scenarios
             Until(() => started.Count == 2, "another run");
             var r = started[1];
             string real = Path.Combine(cfg.DownloadFolder, "What really happens in a factory\u2026.mp4");
-            File.WriteAllText(real, "video");
-            r.Say("ISOLA|file|" + Path.Combine(cfg.DownloadFolder, "What really happens in a factory\uFFFD.mp4"));
+            File.WriteAllText(Path.Combine(dl.TempDir, odd.Id, "What really happens in a factory\u2026.mp4"), "video");
+            r.Say("ISOLA|file|" + Path.Combine(dl.TempDir, odd.Id, "What really happens in a factory\uFFFD.mp4"));
             r.End(0);
             Until(() => odd.State is "done" or "failed", "finished");
             Eq("done", odd.State, "not \"no file came out\"");
@@ -347,12 +346,10 @@ public static partial class Scenarios
             Until(() => started.Count == 3, "third run");
             var q = started[2];
             True(q.Args.Contains("-x") && q.Args.Contains("mp3"), "extract audio as MP3");
-            True(q.Args.Contains(dl.ShelfDir), "into the shelf's folder");
-            Directory.CreateDirectory(dl.ShelfDir);
-            string mp3 = Path.Combine(dl.ShelfDir, "Song.mp3"); File.WriteAllText(mp3, "a");
+            string mp3 = Path.Combine(dl.ShelfDir, "Song.mp3"), made = Path.Combine(dl.TempDir, a.Id, "Song.mp3"); File.WriteAllText(made, "a");
             q.Say("ISOLA|pp|started|ExtractAudio");
             Eq("Converting to MP3", a.Stage, "converting");
-            q.Say("ISOLA|file|" + mp3); q.End(0);
+            q.Say("ISOLA|file|" + made); q.End(0);
             Until(() => a.State == "done", "audio done");
             Until(() => shelf.Items.Any(i => i.Path == mp3), "kept on the shelf");
             // the history survives a restart
@@ -362,23 +359,23 @@ public static partial class Scenarios
         finally { try { Directory.Delete(home, true); } catch { } }
     }
 
-    [Scenario("downloads: two at a time, the rest wait; cancelling stops the program; errors read as sentences; anything running when Isola closed shows as not finished")]
+    [Scenario("downloads: three at a time, the rest wait; cancelling stops the program; errors read as sentences; what was running when Isola closed is picked up again, unless it keeps closing on it")]
     public static void DownloadQueueCancelAndErrors()
     {
         var (_, _, clock) = NewIsland();
         var (dl, started, home, cfg) = JobsWorld(clock);
         try
         {
-            var jobs = Enumerable.Range(0, 4).Select(i => dl.Download($"https://example.com/v{i}", false)).ToList();
-            Until(() => started.Count == 2, "two started");
+            var jobs = Enumerable.Range(0, 5).Select(i => dl.Download($"https://example.com/v{i}", false)).ToList();
+            Until(() => started.Count == 3, "three started");
             Thread.Sleep(100); Ui.Drain();
-            Eq(2, started.Count, "only two at a time");
-            Eq("queued", jobs[2].State, "the third waits");
+            Eq(3, started.Count, "only three at a time");
+            Eq("queued", jobs[3].State, "the fourth waits");
             True(started[0].Args[^1].EndsWith("v0") && started[1].Args[^1].EndsWith("v1"), "in the order asked");
             dl.Cancel(jobs[0]);
             True(started[0].Killed, "cancel ends the program (and what it started)");
             Eq("cancelled", jobs[0].State, "cancelled");
-            Until(() => started.Count == 3, "the next one starts in its place");
+            Until(() => started.Count == 4, "the next one starts in its place");
             started[1].Say("ERROR: [youtube] abc: Private video. Sign in if you've been granted access to this video");
             started[1].End(1);
             Until(() => jobs[1].State == "failed", "failed");
@@ -386,9 +383,25 @@ public static partial class Scenarios
             Eq("That site isn't supported.", Downloads.Explain("ERROR: Unsupported URL: https://example.com/x"), "unsupported");
             Eq("There's nothing at that link (the page wasn't found).", Downloads.Explain("ERROR: [generic] Unable to download webpage: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)"), "a 404 isn't a connection problem");
             Eq("Couldn't reach the site. Check your connection.", Downloads.Explain("ERROR: [generic] Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>"), "offline");
-            // what was running when Isola closed
-            var after = new Downloads(Path.Combine(home, "downloads.json"), new DownloadTools(Path.Combine(home, "download-tools"), clock));
-            True(after.Jobs.Where(j => j.Source.EndsWith("v2") || j.Source.EndsWith("v3")).All(j => j.State == "failed" && j.Error.Contains("closed")), "shown as not finished, not stuck running");
+            // what was running when Isola closed: waiting, then going on once Isola is up; after three times, given up
+            Until(() => started.Count == 5, "all started");
+            dl.Close();
+            True(started.Skip(2).All(s => s.Killed), "closing ends the programs");
+            Eq("running", jobs[3].State, "but not the jobs");
+            LaterFile.Flush();
+            var again = new List<FakeJob>();
+            Downloads Reopen() => new(Path.Combine(home, "downloads.json"), new DownloadTools(Path.Combine(home, "download-tools"), clock)) { Cfg = () => cfg, Run = (exe, args) => { var j = new FakeJob { Exe = exe, Args = args }; lock (again) again.Add(j); return j; } };
+            var after = Reopen();
+            Eq(3, after.Jobs.Count(j => j.State == "queued"), "waiting, not failed");
+            Thread.Sleep(50);
+            Eq(0, again.Count, "nothing runs before Isola is up");
+            after.Resume();
+            Until(() => again.Count == 3, "they go on");
+            True(again.All(j => j.Args.Contains(Path.Combine(dl.TempDir, jobs[2].Id)) || j.Args.Contains(Path.Combine(dl.TempDir, jobs[3].Id)) || j.Args.Contains(Path.Combine(dl.TempDir, jobs[4].Id))), "in the folders with what they had");
+            after.Close(); LaterFile.Flush();
+            for (int k = 0; k < 2; k++) { after = Reopen(); after.Close(); LaterFile.Flush(); }
+            after = Reopen();
+            True(after.Jobs.Where(j => j.Source.EndsWith("v2") || j.Source.EndsWith("v3")).All(j => j.State == "failed" && j.Error.Contains("closed")), "closed on four times: shown as not finished");
             foreach (var s in started) s.End(1);
         }
         finally { try { Directory.Delete(home, true); } catch { } }
@@ -446,7 +459,7 @@ public static partial class Scenarios
             Until(() => job.State == "done", "done");
             Eq(Path.Combine(cfg.DownloadFolder, "Holiday clip (2).mp3"), job.Output, "beside the older one, not over it");
             Eq("older", File.ReadAllText(Path.Combine(cfg.DownloadFolder, "Holiday clip.mp3")), "which is untouched");
-            True(!Directory.EnumerateFiles(dl.TempDir).Any(), "nothing left in the work folder");
+            True(!Directory.EnumerateFileSystemEntries(dl.TempDir).Any(), "nothing left in the work folder");
         }
         finally { try { Directory.Delete(home, true); } catch { } }
     }

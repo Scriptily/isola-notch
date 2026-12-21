@@ -42,6 +42,7 @@ public sealed partial class DashboardPage
             string full;
             try { full = Path.GetFullPath(raw.Trim().Trim('"')); } catch { continue; }
             if (!File.Exists(full) && !Directory.Exists(full)) continue;
+            FileFacts.Forget(full);
             if (staged.Contains(full, StringComparer.OrdinalIgnoreCase)) continue;
             staged.Add(full); n++;
         }
@@ -68,7 +69,7 @@ public sealed partial class DashboardPage
         try
         {
             if (opt.Id == "zip") dl.Zip(staged.ToList());
-            else foreach (var f in staged) dl.Convert(f, opt.Id);
+            else dl.Convert(staged.ToList(), opt.Id);
             Log.I("convert", $"{(opt.Id == "zip" ? "zipping" : "converting")} {staged.Count} file(s) to {opt.Id}");
             staged.Clear(); convChoice = null; scroll["convjobs"] = 0;
         }
@@ -124,10 +125,10 @@ public sealed partial class DashboardPage
     {
         var dl = isl.Svc?.Downloads;
         if (dl == null) return;
-        staged.RemoveAll(f => !File.Exists(f) && !Directory.Exists(f));
+        staged.RemoveAll(f => !FileFacts.Of(f).Exists);
         if (convShelf) { ConvertFromShelf(c, ux, p, t); return; }
         if (staged.Count > 0) { Staging(c, ux, p, t); DropRing(c, ux, p, t); return; }
-        var jobs = dl.Jobs.Where(j => j.IsConversion).ToList();
+        var jobs = dl.Listed(conversions: true);
         float drop = ux.Anim("conv:drop", isl.DragHover ? 1 : 0, SpringSpec.Snappy);
         var accent = Paint.Accent(isl);
         if (jobs.Count == 0)
@@ -157,8 +158,8 @@ public sealed partial class DashboardPage
         c.Text(isl.DragHover ? "Drop to convert" : "Drop files here", new Box(strip.X + 50, strip.Y, strip.W - 60 - waysW, strip.H), 12.5f, Col.White.A(0.88f * t), FontWeight.SemiBold);
         var rest = new Box(p.X, strip.Bottom + 14, p.W, p.Bottom - strip.Bottom - 14);
         int running = jobs.Count(j => j.Active);
-        c.Text(running > 0 ? $"{running} in progress" : jobs.Count == 1 ? "1 conversion" : $"{jobs.Count} conversions", new Box(rest.X + 2, rest.Y - 2, 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
-        if (jobs.Any(j => !j.Active)) ux.Pill("conv:clear", new Box(rest.Right - 70, rest.Y - 4, 70, 22), "Clear", () => { dl.ClearHistory(kind: "convert"); scroll["convjobs"] = 0; }, Col.White, '\0', false, 11);
+        c.Text(running > 0 ? Going(jobs, "in progress") : jobs.Count == 1 ? "1 conversion" : $"{jobs.Count} conversions", new Box(rest.X + 2, rest.Y - 2, 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
+        ListButtons(ux, rest, jobs, "conv", "convert", "convjobs");
         JobList(c, ux, new Box(rest.X, rest.Y + 24, rest.W, rest.H - 24), jobs, "convjobs", t);
     }
 
@@ -199,8 +200,8 @@ public sealed partial class DashboardPage
     void Staging(Canvas c, Ux ux, Box p, float t)
     {
         // what's here, in a line: "3 videos · 48.2 MB"
-        var kinds = staged.Select(f => Directory.Exists(f) ? "other" : Convertible.KindOf(f)).Distinct().ToList();
-        long bytes = staged.Sum(f => File.Exists(f) ? new FileInfo(f).Length : 0);
+        var kinds = staged.Select(f => FileFacts.Of(f).Folder ? "other" : Convertible.KindOf(f)).Distinct().ToList();
+        long bytes = staged.Sum(f => Math.Max(0, FileFacts.Of(f).Size));
         string what = kinds.Count == 1 ? $"{staged.Count} {Convertible.Noun(kinds[0], staged.Count).ToLowerInvariant()}" : $"{staged.Count} files";
         if (staged.Count == 1) what = Convertible.Noun(kinds[0]);
         c.Text(bytes > 0 ? $"{what} · {Size(bytes)}" : what, new Box(p.X + 2, p.Y - 2, p.W - 160, 18), 11, Col.White.A(0.5f * t), FontWeight.SemiBold);
@@ -295,10 +296,10 @@ public sealed partial class DashboardPage
     /// <summary>A file's picture (a picture's own, small), its app's icon, or a glyph for its kind.</summary>
     void Thumb(Canvas c, string path, Box b, float t)
     {
-        string kind = Directory.Exists(path) ? "folder" : Convertible.KindOf(path);
+        string kind = FileFacts.Of(path).Folder ? "folder" : Convertible.KindOf(path);
         if (kind == "image" || kind == "gif")
         {
-            var img = Paint.Image(c, "thumb:" + path, ImageBytes(path));
+            var img = Paint.Small(c, path);
             if (img != null) { c.Image(img, b, t, 6, smooth: true); return; }
         }
         var ic = kind == "folder" ? null : AppIcon(c, path, b.W - 2);
@@ -310,16 +311,11 @@ public sealed partial class DashboardPage
     /// <summary>"MP4 video · 24.1 MB", "Folder · 12 files".</summary>
     static string FileLine(string path)
     {
-        try
-        {
-            if (Directory.Exists(path))
-            {
-                int n = Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Take(1000).Count();
-                return n == 1 ? "Folder · 1 file" : n >= 1000 ? "Folder · 1,000+ files" : $"Folder · {n} files";
-            }
-            return $"{KindOf(Path.GetExtension(path).TrimStart('.').ToUpperInvariant())} · {Size(new FileInfo(path).Length)}";
-        }
-        catch { return "Can't be read"; }
+        var f = FileFacts.Of(path);
+        if (!f.Exists) return "Moved or deleted";
+        if (f.Folder) return f.Count < 0 ? "Folder" : f.Count == 1 ? "Folder · 1 file" : f.Count >= FileFacts.MaxCount ? "Folder · 1,000+ files" : $"Folder · {f.Count} files";
+        string kind = KindOf(Path.GetExtension(path).TrimStart('.').ToUpperInvariant());
+        return f.Size < 0 ? kind : $"{kind} · {Size(f.Size)}";
     }
 
     /// <summary>Picking from the shelf: what's there that can be converted, ticked to add.</summary>

@@ -519,6 +519,8 @@ public static unsafe partial class Win32
         finally { CloseClipboard(); }
     }
 
+    [LibraryImport("kernel32.dll")] public static partial uint SetThreadExecutionState(uint flags);
+
     public static bool ShellExecute(string file, string args = null, string verb = null, string dir = null, int show = SW_SHOWNORMAL, uint mask = 0)
     {
         fixed (char* f = file) fixed (char* a = args) fixed (char* v = verb) fixed (char* d = dir)

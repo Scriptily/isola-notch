@@ -91,7 +91,7 @@ public static class Convertible
     public static IReadOnlyList<ConvertOption> OptionsFor(IReadOnlyList<string> paths)
     {
         if (paths.Count == 0) return Array.Empty<ConvertOption>();
-        var sets = paths.Select(p => Options(Directory.Exists(p) ? "other" : KindOf(p), Path.GetExtension(p))).ToList();
+        var sets = paths.Select(p => Options(FileFacts.Of(p).Folder ? "other" : KindOf(p), Path.GetExtension(p))).ToList();
         var all = sets[0].Where(o => sets.All(s => s.Any(x => x.Id == o.Id))).ToList();
         bool mixed = paths.Select(KindOf).Distinct().Count() > 1;
         if (mixed) all = all.Select(o => o.Id == "small" ? o with { Hint = "Each one smaller, in its own kind of file" } : o).ToList();
@@ -132,17 +132,22 @@ public static class Convertible
         }
         using var _dec = dec;
         using var frame = dec.GetFrame(0);
-        var size = frame.Size;
+        // a phone saves its photos lying down with a note of which way is up: PNGs and most apps ignore the note, so the
+        // picture itself is turned. It came out on its side
+        using var turner = Upright(wic, frame, WayUp(frame));
+        IWICBitmapSource upright = (IWICBitmapSource)turner ?? frame;
+        var size = upright.Size;
         int w = size.Width, h = size.Height;
         int max = format switch { "small" => 2560, "ico" => 256, _ => int.MaxValue };
         float k = Math.Min(1f, (float)max / Math.Max(w, h));
         int nw = Math.Max(1, (int)Math.Round(w * k)), nh = Math.Max(1, (int)Math.Round(h * k));
-        IWICBitmapSource source = frame;
+        if ((long)nw * nh * 4 > int.MaxValue - 64) throw new InvalidOperationException("This picture is too big to convert.");
+        IWICBitmapSource source = upright;
         IWICBitmapScaler scaler = null;
         if (nw != w || nh != h)
         {
             scaler = wic.CreateBitmapScaler();
-            scaler.Initialize(frame, (uint)nw, (uint)nh, BitmapInterpolationMode.HighQualityCubic);
+            scaler.Initialize(upright, (uint)nw, (uint)nh, BitmapInterpolationMode.HighQualityCubic);
             source = scaler;
         }
         using var _sc = scaler;
@@ -187,6 +192,37 @@ public static class Convertible
         finally { if (format == "ico") { try { File.Delete(target); } catch { } } }
     }
 
+    /// <summary>Which way up a photo was taken, as its Exif note says: 1 (upright) to 8.</summary>
+    internal static int WayUp(IWICBitmapFrameDecode frame)
+    {
+        try
+        {
+            using var meta = frame.MetadataQueryReader;
+            // Windows' own name for it, the same for every kind of picture; the answer comes wrapped, and read as a plain
+            // number it threw, so every photo was taken for upright
+            object v = meta?.GetMetadataByName("System.Photo.Orientation");
+            if (v is SharpGen.Runtime.Win32.Variant wrapped) v = wrapped.Value;
+            if (v is IConvertible && System.Convert.ToInt32(v) is >= 1 and <= 8 and var n) return n;
+        }
+        catch { }   // this kind of picture carries no notes
+        return 1;
+    }
+
+    /// <summary>The picture turned upright, or null when it already is.</summary>
+    internal static IWICBitmapFlipRotator Upright(IWICImagingFactory wic, IWICBitmapSource source, int way)
+    {
+        if (way == 1) return null;
+        var turn = way switch
+        {
+            2 => BitmapTransformOptions.FlipHorizontal, 3 => BitmapTransformOptions.Rotate180, 4 => BitmapTransformOptions.FlipVertical,
+            5 => BitmapTransformOptions.Rotate270 | BitmapTransformOptions.FlipHorizontal, 6 => BitmapTransformOptions.Rotate90,
+            7 => BitmapTransformOptions.Rotate90 | BitmapTransformOptions.FlipHorizontal, _ => BitmapTransformOptions.Rotate270,
+        };
+        var r = wic.CreateBitmapFlipRotator();
+        r.Initialize(source, turn);
+        return r;
+    }
+
     /// <summary>An .ico holding one PNG image (ICONDIR, one ICONDIRENTRY, the PNG).</summary>
     internal static byte[] Icon(byte[] png, int w, int h)
     {
@@ -203,16 +239,18 @@ public static class Convertible
     // ---- ZIPs --------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Files (and folders, with what's in them) into one ZIP. Two files with the same name keep both ("photo.jpg",
-    /// "photo (2).jpg"). <paramref name="progress"/> hears 0 to 1 as each file goes in.
+    /// Files (and folders, with what's in them, empty ones included) into one ZIP. Two files with the same name keep
+    /// both ("photo.jpg", "photo (2).jpg"). A file open in another program is read as it is on the disk; one that can't
+    /// be read at all stops the ZIP, naming it: an archive quietly missing a file is worse than none.
+    /// <paramref name="progress"/> hears 0 to 1 as it goes, and it can be stopped in the middle of a big file.
     /// </summary>
-    public static void Zip(IReadOnlyList<string> paths, string dst, Action<double> progress = null, Func<bool> cancelled = null)
+    public static void Zip(IReadOnlyList<string> paths, string dst, Action<double> progress = null, CancellationToken stop = default)
     {
         var entries = new List<(string file, string name)>();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string Free(string name)
+        string Free(string name, bool folder)
         {
-            string stem = Path.ChangeExtension(name, null), ext = Path.GetExtension(name), n = name;
+            string ext = folder ? "" : Path.GetExtension(name), stem = name[..^ext.Length], n = name;
             for (int i = 2; !used.Add(n); i++) n = $"{stem} ({i}){ext}";
             return n;
         }
@@ -220,24 +258,51 @@ public static class Convertible
         {
             if (Directory.Exists(p))
             {
-                string root = Free(Path.GetFileName(Path.TrimEndingDirectorySeparator(p)));
-                foreach (var f in Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories))
-                    entries.Add((f, root + "/" + Path.GetRelativePath(p, f).Replace('\\', '/')));
+                string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(p));
+                string root = Free(name.Length > 0 ? name : Path.GetPathRoot(p)[..1], true);   // a whole drive: its letter
+                // links to other folders aren't followed: one back to its own parent never ended
+                var all = new System.IO.Enumeration.FileSystemEnumerable<(string path, bool folder)>(p, (ref System.IO.Enumeration.FileSystemEntry e) => (e.ToFullPath(), e.IsDirectory),
+                    new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false })
+                { ShouldRecursePredicate = (ref System.IO.Enumeration.FileSystemEntry e) => (e.Attributes & FileAttributes.ReparsePoint) == 0 };
+                foreach (var (path, folder) in all)
+                {
+                    stop.ThrowIfCancellationRequested();
+                    string at = root + "/" + Path.GetRelativePath(p, path).Replace('\\', '/');
+                    if (!folder) entries.Add((path, at));
+                    else if (!Directory.EnumerateFileSystemEntries(path).Any()) entries.Add((null, at + "/"));
+                }
             }
-            else if (File.Exists(p)) entries.Add((p, Free(Path.GetFileName(p))));
+            else if (File.Exists(p)) entries.Add((p, Free(Path.GetFileName(p), false)));
         }
-        if (entries.Count == 0) throw new InvalidOperationException("None of those files are there any more.");
-        long total = Math.Max(1, entries.Sum(e => new FileInfo(e.file).Length)), done = 0;
+        if (entries.Count == 0) throw new InvalidOperationException(paths.Any(Directory.Exists) ? "There's nothing in that folder." : "None of those files are there any more.");
+        long total = Math.Max(1, entries.Sum(e => e.file == null ? 0 : new FileInfo(e.file).Length)), done = 0;
         using var zip = ZipFile.Open(dst, ZipArchiveMode.Create);
+        var buf = new byte[1 << 17];
         foreach (var (file, name) in entries)
         {
-            if (cancelled?.Invoke() == true) return;
+            stop.ThrowIfCancellationRequested();
+            if (file == null) { zip.CreateEntry(name); continue; }
             // already-compressed media gains nothing from a second squeeze: stored, it goes in far faster
-            var level = KindOf(file) is "video" or "audio" or "gif" || Path.GetExtension(file).ToLowerInvariant() is ".jpg" or ".jpeg" or ".zip" or ".7z" or ".rar" or ".webp"
+            var level = KindOf(file) is "video" or "audio" or "gif" || Path.GetExtension(file).ToLowerInvariant() is ".jpg" or ".jpeg" or ".zip" or ".7z" or ".rar" or ".webp" or ".heic"
                 ? CompressionLevel.NoCompression : CompressionLevel.Optimal;
-            zip.CreateEntryFromFile(file, name, level);
-            done += new FileInfo(file).Length;
-            progress?.Invoke((double)done / total);
+            FileStream src;
+            try { src = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new InvalidOperationException($"{Path.GetFileName(file)} can't be read: {(ex is UnauthorizedAccessException ? "Windows doesn't allow it" : ex is FileNotFoundException ? "it's gone" : "another program is using it")}."); }
+            using (src)
+            {
+                var entry = zip.CreateEntry(name, level);
+                var at = File.GetLastWriteTime(file);
+                if (at.Year is >= 1980 and <= 2107) entry.LastWriteTime = at;   // the years a ZIP can hold
+                using var to = entry.Open();
+                int n;
+                while ((n = src.Read(buf)) > 0)
+                {
+                    stop.ThrowIfCancellationRequested();
+                    to.Write(buf, 0, n);
+                    done += n;
+                    progress?.Invoke(Math.Min(1, (double)done / total));
+                }
+            }
         }
     }
 }

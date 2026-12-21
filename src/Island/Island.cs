@@ -1216,7 +1216,7 @@ public sealed partial class Island : ITouchTarget
         { InlineAlert = a; ArmInline(InlineSeconds(a)); Host.RequestFrame(); return; }
         if (CurrentAlert != null && CurrentAlert.Key == a.Key && a.Key != "" && Mode == Mode.Alert)
         {
-            CurrentAlert = a; PaletteForAlert(a); UpdateGlowColors(); Ux.Kick("alertbump", 1); squish.Kick(-1.5); ArmTransient(a.Sticky ? a.MaxSeconds : a.Seconds); Retarget(); return;
+            CurrentAlert = a; PaletteForAlert(a); UpdateGlowColors(); Ux.Kick("alertbump", 1); squish.Kick(-1.5); alertShownAt = Clock.Now; ArmTransient(a.Sticky ? a.MaxSeconds : a.Seconds); Retarget(); return;
         }
         Enqueue(a);
         Fold();
@@ -1484,7 +1484,7 @@ public sealed partial class Island : ITouchTarget
         UpdateGlowColors();
         squish.Kick(-2.5);
         bool others = next.Kind is "notification" or "summary" && alertQueue.Any(q => q.Priority <= next.Priority);
-        ArmTransient(next.Sticky ? next.MaxSeconds : others ? Math.Min(next.Seconds, BriskSeconds) : next.Seconds);
+        ArmTransient(next.Sticky ? next.MaxSeconds : others ? Math.Min(next.Seconds, BriskSeconds) : Math.Max(next.Seconds, next.ReadFor));
         if (next.Shown != null) Ui.Guard("alert shown", next.Shown);
         if (SoundOn != null && !next.Quiet) Ui.Guard("alert sound", () => SoundOn(next));
     }
@@ -1549,6 +1549,19 @@ public sealed partial class Island : ITouchTarget
             hiddenBeforeTransient = Mode == Mode.Hidden || Mode == Mode.Off;
             modeBeforeTransient = Mode is Mode.Peek ? Mode.Peek : Mode.Rest;
         }
+    }
+
+    /// <summary>
+    /// The showing notice's message is longer than fits, and takes this long to scroll through: it stays for that, if
+    /// the time in Settings is shorter. Not while others wait for their turn (it's all in Recent).
+    /// </summary>
+    internal void Reading(Alert a, double seconds)
+    {
+        if (a.ReadFor == seconds) return;
+        a.ReadFor = seconds;
+        if (a != CurrentAlert || Mode != Mode.Alert || a.Sticky || alertQueue.Any(q => q.Priority <= a.Priority)) return;
+        double left = alertShownAt + seconds - Clock.Now;
+        if (left > transientEndsAt - Clock.Now) ArmTransient(left);
     }
 
     void ArmTransient(double seconds)
@@ -1804,7 +1817,7 @@ public sealed partial class Island : ITouchTarget
         if (Ux.Dragging != null) return;
         if (Mode is Mode.Peek or Mode.Expanded)
         {
-            if (Mode == Mode.Expanded && (KeyboardTaken || P.Dashboard.Prompting)) return;   // typing a note, or reading a script: stay
+            if (Mode == Mode.Expanded && (KeyboardTaken && !P.Dashboard.FieldSent || P.Dashboard.Prompting)) return;   // typing a note, or reading a script: stay
             // A second leave for the same departure (Windows' own notice arriving
             // after the polled one) must not restart the countdown.
             if (!was && collapseTimer != 0) return;
@@ -2055,8 +2068,8 @@ public sealed partial class Island : ITouchTarget
             ShowConvert(d.Files); squish.Kick(2.5); Host.RequestFrame(); return;
         }
         // a link on the Downloads tab: into its bar, ready to download
-        string link = d.Url ?? (d.Text?.Trim() is { } tx && Services.Downloads.IsLink(tx) ? tx : null);
-        if (on == "downloads" && link != null && Converts) { P.Dashboard.LinkDropped(link); squish.Kick(2.5); Host.RequestFrame(); return; }
+        string link = d.Url ?? d.Text;
+        if (on == "downloads" && link != null && Converts && Services.Downloads.Links(link).Count > 0) { P.Dashboard.LinkDropped(link); squish.Kick(2.5); Host.RequestFrame(); return; }
         var sh = Cfg.Shelf ? Svc?.Shelf : null;
         if (sh != null)
         {

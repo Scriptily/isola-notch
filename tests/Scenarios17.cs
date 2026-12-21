@@ -175,17 +175,59 @@ public static partial class Scenarios
         Eq(null, Alerts.Monogram(Alerts.Notification("4", "YouTube · Phone Link", "Ludwig", "New video", new byte[] { 1 }, 5)), "with its icon: the icon");
     }
 
-    [Scenario("a long message scrolls up through the rest within the time it's on screen, after a pause, and stays at the end")]
+    [Scenario("a long message scrolls up through the rest at a steady reading pace, after a pause, and stays at the end; its notice stays until it has, however short the time in Settings (it raced through ten lines in two seconds)")]
     public static void LongMessagesScrollInTime()
     {
         float over = 48;   // three lines more than fit
-        Eq(0f, Render.Canvas.MarqueeVOffset(over, 1.0, 10), "rests at first");
-        float mid = Render.Canvas.MarqueeVOffset(over, 3.5, 10);
+        Eq(0f, Render.Canvas.MarqueeVOffset(over, 1.9), "rests at first");
+        float mid = Render.Canvas.MarqueeVOffset(over, 4.5);
         True(mid > 0 && mid < over, $"scrolling ({mid:0.0})");
-        Eq(over, Render.Canvas.MarqueeVOffset(over, 9.0, 10), "at the end before the 10 s are up");
-        Eq(over, Render.Canvas.MarqueeVOffset(over, 9.9, 10), "and stays there");
-        True(Render.Canvas.MarqueeVOffset(400, 4.0, 5) >= 399.9f, "a very long one speeds up to get there in time");
-        Eq(0f, Render.Canvas.MarqueeVOffset(0, 5, 10), "one that fits doesn't move");
+        Eq(over, Render.Canvas.MarqueeVOffset(over, 9.0), "at the end before the 10 s are up");
+        Eq(over, Render.Canvas.MarqueeVOffset(over, 60), "and stays there");
+        Eq(0f, Render.Canvas.MarqueeVOffset(0, 5), "one that fits doesn't move");
+        foreach (float o in new[] { 5f, 16, 48, 112, 160, 214, 400, 2000 })
+        {
+            float was = 0, fastest = 0;
+            for (double t = 0; t < 300; t += 1 / 60.0) { float at = Render.Canvas.MarqueeVOffset(o, t); True(at >= was - 0.001f, "never back"); fastest = Math.Max(fastest, (at - was) * 60); was = at; }
+            Near(o, was, 0.01, "all the way");
+            True(fastest <= 13.2f, $"{o} DIPs more: never faster than a line in 1.2 s ({fastest:0.0} DIP/s)");
+            double read = Render.Canvas.ReadSeconds(o);
+            True(read <= 20, $"{read} s at the most");
+            if (o < 200) Eq(o, Render.Canvas.MarqueeVOffset(o, read - 1.4), $"{o}: through before it goes, with a moment to spare");
+        }
+
+        // the notice itself, set to 5 seconds
+        var (isl, host, clock) = NewIsland(new Config { AlertSeconds = 5 });
+        using var off = new Offscreen(1000, 300);
+        void Step(double s) { for (double t = 0; t < s; t += 0.05) { clock.Advance(0.05, isl); off.Draw(c => isl.Render(c)); } }
+        Eq(10, new Config().AlertSeconds, "10 seconds unless changed");
+        string ten = string.Join("\n", Enumerable.Range(1, 10).Select(i => $"Line {i} of the plan for the weekend trip"));
+        isl.Alert(App.Alerts.Notification("1", "Mail", "Sam", "See you at noon", null, 5));
+        Step(5.4); True(isl.Mode != Island.Mode.Alert, "a short one: its 5 seconds");
+        Step(2);
+        isl.Alert(App.Alerts.Notification("2", "Mail", "Sam", ten, null, 5));
+        Step(1); Shot(off, "long-notice-1");
+        Step(7); Eq(Island.Mode.Alert, isl.Mode, "8 s in: still scrolling, still up"); Shot(off, "long-notice-8");
+        Step(6.5); Eq(Island.Mode.Alert, isl.Mode, "at its end"); Shot(off, "long-notice-end");
+        Step(4); True(isl.Mode != Island.Mode.Alert, "then it goes");
+        Step(2);
+        // the same again: from its top
+        isl.Alert(App.Alerts.Notification("3", "Mail", "Sam", ten, null, 5)); Step(1); Shot(off, "long-notice-again");
+        Eq(0f, Isola.Island.AlertPage.ScrolledForTest, "the same message a second time starts at its top");
+        // the wheel over it reads on, and back
+        var z = isl.Ux.Zones.First(q => q.Id == "alert:text");
+        isl.MouseMove(z.Box.CX, z.Box.CY); Step(0.1);
+        isl.Wheel(z.Box.CX, z.Box.CY, -120 * 10, false); Step(0.6); Shot(off, "long-notice-wheel");
+        True(Isola.Island.AlertPage.ScrolledForTest > 100, "the wheel took it to its end");
+        isl.Wheel(z.Box.CX, z.Box.CY, 120, false); Step(0.6); True(Isola.Island.AlertPage.ScrolledForTest is > 60 and < 100, "and a notch back up: two lines");
+        Step(25); Eq(Island.Mode.Alert, isl.Mode, "the pointer over it: it stays");
+        isl.MouseDown(z.Box.CX, z.Box.CY); isl.MouseUp(z.Box.CX, z.Box.CY); Step(0.3);
+        True(isl.Mode != Island.Mode.Alert, "a click on the message still dismisses it");
+        // others waiting: it doesn't hold them up
+        isl.MouseLeave(); Step(1);
+        isl.Alert(App.Alerts.Notification("4", "Mail", "Sam", ten, null, 5)); Step(0.5);
+        isl.Alert(App.Alerts.Notification("5", "Mail", "Kim", "Hello", null, 5)); Step(3.2);
+        Eq("notif:5", isl.CurrentAlert?.Key, "the next one's turn");
     }
 
     [Scenario("the popup takes the message's real line count once it's known (a text estimated at two lines wrapped to three)")]

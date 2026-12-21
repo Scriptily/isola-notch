@@ -865,49 +865,65 @@ public sealed class Canvas
         Unfade();
     }
 
-    /// <summary>How fast a long message scrolls up, DIPs a second, at the least: about a line every 1.2 s.</summary>
-    public const float MarqueeVSpeed = 13;
+    /// <summary>How fast a long message scrolls up, DIPs a second: a line about every 1.8 s, the pace of reading along.</summary>
+    public const float MarqueeVSpeed = 9;
+    /// <summary>A very long one, at the most: a line every 1.2 s, still followed by eye.</summary>
+    public const float MarqueeVFastest = 13;
+    /// <summary>How long a notice stays for its message to be read through, at the most.</summary>
+    public const double LongestRead = 20;
+    const double ReadHold = 2, ReadEnd = 1.5, ReadRamp = 0.5;
+
+    /// <summary>The pace for a message <paramref name="over"/> DIPs taller than its box: the reading one, a little quicker if that gets it read within <see cref="LongestRead"/>.</summary>
+    static double PaceOf(float over) => Math.Clamp(over / (LongestRead - ReadHold - ReadEnd - ReadRamp), MarqueeVSpeed, MarqueeVFastest);
+
+    /// <summary>How long it takes to read a message through as it scrolls: the pause before, the way up, and a moment at the end.</summary>
+    public static double ReadSeconds(float over) => over <= 0 ? 0 : Math.Min(LongestRead, ReadHold + over / PaceOf(over) + ReadRamp + ReadEnd);
 
     /// <summary>
-    /// How far a message <paramref name="over"/> DIPs taller than its box has scrolled, <paramref name="t"/> seconds in.
-    /// Given the time it's on screen (<paramref name="within"/>), it rests, scrolls to the end (faster if that's
-    /// what it takes to get there in time) and stays; without one, it goes back and forth like a title.
+    /// How far a message <paramref name="over"/> DIPs taller than its box has scrolled, <paramref name="t"/> seconds in:
+    /// a pause, then up at a steady reading pace (easing in and out), and it stays at the end. It used to go as fast as
+    /// it took to be through before its notice left, which with a long message and a short time was a blur; the notice
+    /// waits for it now (<see cref="ReadSeconds"/>). <paramref name="loop"/>: back to the top after a moment, and again.
     /// </summary>
-    public static float MarqueeVOffset(float over, double t, double within)
+    public static float MarqueeVOffset(float over, double t, bool loop = false)
     {
         if (over <= 0) return 0;
-        const double hold = 1.4, endHold = 1.2;
-        static double Ease(double x) => x < 0.5 ? 2 * x * x : 1 - Math.Pow(-2 * x + 2, 2) / 2;
-        if (within <= 0)
-        {
-            double g = Math.Max(1.2, over / MarqueeVSpeed), cycle = hold + g + endHold + g;
-            t %= cycle;
-            double q = t < hold ? 0 : t < hold + g ? Ease((t - hold) / g) : t < hold + g + endHold ? 1 : 1 - Ease((t - hold - g - endHold) / g);
-            return (float)(q * over);
-        }
-        double glide = Math.Max(1.0, Math.Min(over / MarqueeVSpeed, within - hold - endHold));
-        return (float)(over * (t < hold ? 0 : Ease(Math.Min(1, (t - hold) / glide))));
+        double v = PaceOf(over), ramp = Math.Min(ReadRamp, over / v), glide = over / v + ramp;
+        // steady, with its speed easing up at the start and down at the end
+        double Way(double x) => x <= 0 ? 0 : x >= glide ? over
+            : x < ramp ? v * x * x / (2 * ramp) : x > glide - ramp ? over - v * (glide - x) * (glide - x) / (2 * ramp) : v * (x - ramp / 2);
+        if (!loop) return (float)Way(t - ReadHold);
+        const double back = 0.6;
+        t %= ReadHold + glide + ReadEnd + back;
+        if (t < ReadHold + glide + ReadEnd) return (float)Way(t - ReadHold);
+        double q = (t - ReadHold - glide - ReadEnd) / back;
+        return (float)(over * (1 - q * q * (3 - 2 * q)));
     }
 
     /// <summary>
     /// A message wrapped in its box; one taller than the box scrolls up slowly so all of it can be read (like a
-    /// long title slides sideways), its top and bottom fading where more of it lies beyond.
+    /// long title slides sideways), its top and bottom fading where more of it lies beyond. Returns how much taller it
+    /// is, and where it has got to. <paramref name="at"/>: where the wheel put it, which it then stays at.
     /// </summary>
-    public void MarqueeV(string text, Box b, float size, Color4 color, FontWeight weight, double now, double within = 0)
+    public (float over, float off) MarqueeV(string text, Box b, float size, Color4 color, FontWeight weight, double now, bool loop = true, float? at = null)
     {
-        if (string.IsNullOrEmpty(text)) return;
+        if (string.IsNullOrEmpty(text)) return default;
         float h = Measure(text, size, weight, b.W, true).h;
-        if (h <= b.H + 0.5f) { Text(text, b, size, color, weight, HAlign.Left, VAlign.Top, true); return; }
+        if (h <= b.H + 0.5f) { Text(text, b, size, color, weight, HAlign.Left, VAlign.Top, true); return default; }
         string key = "v|" + text + "|" + MathF.Round(b.W) + "|" + size;
-        if (!marqueeStart.TryGetValue(key, out double start)) { if (marqueeStart.Count > 64) marqueeStart.Clear(); marqueeStart[key] = start = now; }
-        float over = h - b.H, off = MarqueeVOffset(over, now - start, within);
+        // off screen for a moment: from the top again (the same message a second time started at its end)
+        if (!marqueeV.TryGetValue(key, out var m) || now - m.seen > 0.7 || now < m.seen) { if (marqueeV.Count > 64) marqueeV.Clear(); m.start = now; }
+        marqueeV[key] = (m.start, now);
+        float over = h - b.H, off = at is { } put ? Math.Clamp(put, 0, over) : MarqueeVOffset(over, now - m.start, loop);
         marqueeFrame = Frame;
         bool gliding = off > 0.01f && off < over - 0.01f;
         if (gliding) glideFrame = Frame; else off = MathF.Round(off);
-        FadeScroll(new Box(b.X - 2, b.Y, b.W + 4, b.H), off, over, 6);
+        FadeScroll(new Box(b.X - 2, b.Y, b.W + 4, b.H), off, over, 6 + 5 * Math.Clamp(Math.Min(off, over - off) / 8, 0, 1));   // a line on its way out dissolves before it meets what's above
         Text(text, new Box(b.X, b.Y - off, b.W, h + 4), size, color, weight, HAlign.Left, VAlign.Top, true, moving: gliding);
         Unfade();
+        return (over, off);
     }
+    readonly Dictionary<string, (double start, double seen)> marqueeV = new();
 
     /// <summary>
     /// A list is gliding to a new scroll position: its text is drawn unsnapped until the list's fade ends. A fade

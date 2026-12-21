@@ -88,6 +88,43 @@ public static class Paint
         return b;
     }
 
+    static readonly Dictionary<string, (ID2D1Bitmap1 bmp, int gen, DateTime written, (byte[] px, int w, int h)? fresh)> pictures = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A picture's small copy for a tile or a row, opened in the background (<see cref="Services.PictureLoader"/>):
+    /// null until it's here, or when it can't be opened. A file changed since is opened again, the old one shown
+    /// meanwhile. <paramref name="data"/>: one already in memory, under the name <paramref name="key"/>.
+    /// </summary>
+    public static ID2D1Bitmap1 Small(Canvas c, string key, byte[] data = null)
+    {
+        if (string.IsNullOrEmpty(key)) return null;
+        Services.PictureLoader.Delivered ??= (k, r) =>
+        {
+            if (pictures.TryGetValue(k, out var had)) pictures[k] = had with { fresh = r ?? (null, 0, 0) };
+            Services.FileFacts.Changed?.Invoke();
+        };
+        var written = data != null ? default : Services.FileFacts.Of(key).Written;
+        if (!pictures.TryGetValue(key, out var e))
+        {
+            if (pictures.Count > 60) foreach (var kv in pictures.Take(20).ToList()) { kv.Value.bmp?.Dispose(); pictures.Remove(kv.Key); }
+            pictures[key] = e = (null, Gfx.Generation, written, null);
+            Services.PictureLoader.Request(key, key, data);
+        }
+        if (e.fresh is { } got)
+        {
+            e.bmp?.Dispose();
+            pictures[key] = e = (got.px == null ? null : Canvas.FromBgra(c.C, got.px, got.w, got.h), Gfx.Generation, written, null);
+        }
+        else if (e.gen != Gfx.Generation || written != e.written && written != default)
+        {
+            // the graphics device was made anew (its pictures went with the old one), or the file changed
+            if (e.gen != Gfx.Generation) { e.bmp?.Dispose(); e.bmp = null; }
+            pictures[key] = e = (e.bmp, Gfx.Generation, written, null);
+            Services.PictureLoader.Request(key, key, data);
+        }
+        return e.bmp;
+    }
+
     public static void Art(Canvas c, MediaInfo m, Box b, float radius, float alpha = 1)
     {
         var bmp = m == null ? null : Image(c, "art:" + m.ArtKey, m.Art);
@@ -901,7 +938,7 @@ public sealed class CompactPage : Page
                 c.Arc(a.X + 19, a.CY, 9, 0, MathF.PI * 2 * Math.Max(0.001f, pr), blue.A(t), 2.6f);
             }
             // what it's doing, not just "Downloading": the step while it gets ready, then the size and speed
-            double speed = j?.ShownSpeed ?? 0;   // steady: a few seconds' average, changed once a second
+            double speed = dl.ShownSpeed;   // all of them together; steady: a few seconds' average, changed once a second
             string label = DownloadLabel(j, dl.ActiveCount, speed);
             c.Text(label, new Box(a.X + 36, a.Y, a.W - 36 - (waiting ? 14 : 60), a.H), 12.5f, Col.White.A(0.75f * t), FontWeight.SemiBold);
             if (!waiting) c.Text($"{pr * 100:0}%", new Box(a.Right - 62, a.Y, 48, a.H), 14, blue.A(t), FontWeight.SemiBold, HAlign.Right);
@@ -1358,7 +1395,9 @@ public sealed class PeekPage : Page
 public sealed partial class AlertPage : Page
 {
     public override string Key => "alert:" + (cur?.Key ?? "") + ":" + (cur?.Created ?? 0);
-    Alert cur;
+    Alert cur, wheelOn;
+    float? wheelAt;
+    internal static float ScrolledForTest;
     public override (float, float, float) Size(Island isl)
     {
         cur = isl.CurrentAlert;
@@ -1395,7 +1434,9 @@ public sealed partial class AlertPage : Page
     {
         if (string.IsNullOrEmpty(s)) return 0;
         if (Measured.TryGetValue(actions + "|" + s, out int n)) return Math.Clamp(n, 1, 3);
-        return Math.Clamp((int)Math.Ceiling(TextW(s, 12) / (DetailWidth - 54 * actions)), 1, 3);
+        int lines = 0;   // each of its own lines takes at least one
+        foreach (var line in s.AsSpan().EnumerateLines()) if ((lines += Math.Max(1, (int)Math.Ceiling(line.Length * 12 * 0.55f / (DetailWidth - 54 * actions)))) >= 3) break;
+        return Math.Clamp(lines, 1, 3);
     }
 
     public override void Draw(Island isl, Canvas c, Ux ux, Box a, float t)
@@ -1469,8 +1510,24 @@ public sealed partial class AlertPage : Page
             string mk = (al.ButtonRow ? 0 : al.Actions.Count) + "|" + al.Detail;
             int real = (int)Math.Ceiling(c.Measure(al.Detail, 12, FontWeight.Normal, tw, true).h / 16f - 0.1f);
             if (!Measured.TryGetValue(mk, out int was) || was != real) { if (Measured.Count > 200) Measured.Clear(); Measured[mk] = real; }
-            // longer than three lines: it scrolls up through the rest within the time it's on screen
-            c.MarqueeV(al.Detail, new Box(tx, ty + 37, tw, 16 * dl + 2), 12, Col.White.A(0.8f * t), FontWeight.Normal, isl.Clock.Now, al.Seconds);
+            // longer than three lines: it scrolls up through the rest, and the notice stays until it's been read; the
+            // wheel over it takes it from there, up and down
+            if (wheelOn != al) { wheelOn = al; wheelAt = null; }
+            var msg = new Box(tx, ty + 37, tw, 16 * dl + 2);
+            float? put = wheelAt is { } to ? ux.Anim("alert:wheel", to, SpringSpec.Snappy, 0.05) : null;
+            var (over, off) = c.MarqueeV(al.Detail, msg, 12, Col.White.A(0.8f * t), FontWeight.Normal, isl.Clock.Now, loop: false, at: put);
+            ScrolledForTest = off;
+            if (over > 0 && real > 3)
+            {
+                isl.Reading(al, Canvas.ReadSeconds(over));
+                var z = ux.Add("alert:text", new Box(tx, ty, tw, a.Bottom - ty), null, 0, CursorKind.Arrow);
+                z.Wheel = (d, _) =>
+                {
+                    if (wheelAt == null) { ux.Forget("alert:wheel"); ux.Anim("alert:wheel", off, SpringSpec.Snappy, 0.05); }
+                    wheelAt = Math.Clamp((wheelAt ?? off) - d / 120f * 32, 0, over);
+                    isl.Host.RequestFrame();
+                };
+            }
         }
     }
 }

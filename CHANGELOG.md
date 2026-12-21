@@ -18,9 +18,30 @@ GitHub release notes.
   crowding the list. It only reorders results that already match. What it
   learns stays on your PC, encrypted to your Windows account. Settings ->
   Search & Keys can switch it off or forget it all.
+- Paste or drop several links on the Downloads tab, or type them in the
+  launcher, and they all start. They're found inside a message too, and work
+  without `https://`. A link dropped on the tab starts right away, and the box
+  keeps the cursor for the next one.
+- Drag a finished download or conversion straight out of its row, into a chat
+  or a folder. With two or more going, Cancel all stops the lot.
 
 ### Changed
 
+- Downloads, conversions and ZIPs no longer wait on each other. Three
+  downloads run at once beside two video or audio conversions, two pictures
+  and a ZIP, so a picture is done in a second even with long videos going.
+  Files started together get one notification at the end instead of one each.
+- A download that loses its connection waits and picks up where it stopped.
+  Downloads that were running when Isola closed go on the next time it
+  starts, and Try again continues in the same row from what it already had.
+  The PC stays awake until they're done.
+- Converting keeps what already fits. MKV to MP4, or a video's own sound to
+  M4A, takes seconds and loses nothing, where it used to be encoded again. A
+  song keeps its cover.
+- Notifications stay on screen for 10 seconds instead of 5. If you've used
+  Isola before, your own setting is kept. A message too long to fit scrolls at
+  reading pace, stays until it has scrolled through (up to 20 seconds), and
+  scrolls by hand with the wheel. With a short time set, it used to race past.
 - Uninstalling Isola from Windows' Settings -> Apps or Control Panel opens
   Isola's setup wizard on its Repair / Uninstall page, with Uninstall chosen,
   instead of a bare "Uninstall Isola?" box. Modify opens the same page with
@@ -40,6 +61,13 @@ GitHub release notes.
 
 ### Fixed
 
+- Downloads and conversions got in each other's way. Canceling one deleted
+  the unfinished parts of the others, two files with the same name could
+  overwrite each other, and closing Isola left its download program running.
+  Each now works in its own folder and stops with Isola.
+- Opening the shelf or the Convert tab could freeze the island for a second
+  or more with large photos, or with a file on a network drive that had gone
+  offline. Previews and file details now load in the background.
 - An app's first notification left the island after about a second, or never
   appeared if another was showing. Isola takes that first one off Windows'
   screen, since Windows shows it too, and closed its own copy with it. It now
@@ -98,6 +126,13 @@ GitHub release notes.
 - Download speeds and time left on the island jumped around and changed every
   frame. They now show the average of the last few seconds, updated once a
   second, for downloads, conversions and compression.
+- Photos taken with the phone on its side came out sideways when converted,
+  and in the shelf's previews.
+- ZIPs skipped empty folders, cut off folder names with a dot in them ("Trip
+  v1.2" became "Trip v1"), failed on files open in another program, and
+  couldn't be canceled in the middle of a big file.
+- A failed download or conversion says why in plain words, like "There's no
+  sound in this file" or "The disk is full", instead of FFmpeg's own message.
 - Icons show on Windows 10 in the Microsoft Store version. Isola draws its
   icons with Segoe Fluent Icons, which Windows 10 doesn't have. The GitHub
   setup installs it, but the Store version has no setup, so every icon was

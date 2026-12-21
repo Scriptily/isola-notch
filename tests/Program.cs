@@ -230,6 +230,7 @@ public static class Program
         // every conversion the Convert tab offers, run for real with an FFmpeg already on this PC (no network): sample
         // files made by FFmpeg itself, each turned into everything it can become, the results read back
         //   dotnet run -c Release -- --try-converts <folder> <folder with ffmpeg.exe and yt-dlp.exe>
+        if (args.Length == 3 && args[0] == "--try-many") return TryMany.Run(args[1], args[2]);
         if (args.Length >= 3 && args[0] == "--try-converts") return TryConverts(args[1], args[2]);
         // a share of the scenarios, so several runs can go side by side: --shard 1/3, --shard 2/3, --shard 3/3
         int share = 0, shares = 1;
@@ -301,7 +302,7 @@ public static class Program
         for (int i = 0; i < 40 && c.State != "running"; i++) { Thread.Sleep(50); Ui.Drain(); }
         dl.Cancel(c);
         Thread.Sleep(1500); Ui.Drain();
-        bool clean = !Directory.EnumerateFiles(dl.TempDir).Any();
+        bool clean = !Directory.EnumerateFiles(dl.TempDir, "*", SearchOption.AllDirectories).Any();
         Console.WriteLine($"{(c.State == "cancelled" && clean ? "ok  " : "FAIL")} cancel: {c.State}, work folder {(clean ? "empty" : "NOT empty")}");
         if (!(c.State == "cancelled" && clean)) fails++;
         var bad = Go(() => dl.Download("https://example.com/not-a-video", false));

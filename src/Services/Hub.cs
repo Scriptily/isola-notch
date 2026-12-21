@@ -405,7 +405,7 @@ public sealed class NotesStore
     public NotesStore(string path)
     {
         file = path;
-        try { if (Isola.Shared.Vault.ReadText(file) is { } text) Items = JsonSerializer.Deserialize(text, StoreJson.Default.ListNote) ?? new(); }
+        try { if (LaterFile.Read(file) is { } text) Items = JsonSerializer.Deserialize(text, StoreJson.Default.ListNote) ?? new(); }
         catch (Exception ex) { Log.W("notes", "notes.json unreadable, starting empty (kept as .broken): " + ex.Message); try { File.Copy(file, file + ".broken", true); } catch { } }
     }
     public void Add(string text) { text = text?.Trim(); if (string.IsNullOrEmpty(text)) return; Items.Insert(0, new Note { Text = text }); Save(); }
@@ -417,7 +417,7 @@ public sealed class NotesStore
     public void MarkDone(Note n) { n.Done = true; Save(); }
     void Save()
     {
-        try { Isola.Shared.Vault.WriteText(file, JsonSerializer.Serialize(Items, StoreJson.Default.ListNote)); }
+        try { LaterFile.Write(file, JsonSerializer.Serialize(Items, StoreJson.Default.ListNote)); }
         catch (Exception ex) { Log.W("notes", "save failed: " + ex.Message); }
         Changed?.Invoke();
     }
@@ -442,8 +442,8 @@ public sealed class ShelfItem
         _ => System.IO.Path.GetFileName(Path.TrimEnd('\\')) is { Length: > 0 } n ? n : Path,
     };
     static string OneLine(string t, int max) { t = t.Replace("\r", " ").Replace("\n", " ").Trim(); return t.Length > max ? t[..max] + "…" : t; }
-    [JsonIgnore] public bool IsFolder => Kind == "file" && Directory.Exists(Path);
-    [JsonIgnore] public bool Exists => Kind is "text" or "link" || File.Exists(Path) || Directory.Exists(Path);
+    [JsonIgnore] public bool IsFolder => Kind == "file" && FileFacts.Of(Path).Folder;
+    [JsonIgnore] public bool Exists => Kind is "text" or "link" || FileFacts.Of(Path).Exists;
 }
 
 /// <summary>
@@ -464,7 +464,7 @@ public sealed class ShelfStore
     {
         file = path;
         imageDir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, "shelf");
-        try { if (Isola.Shared.Vault.ReadText(file) is { } text) Items = JsonSerializer.Deserialize(text, StoreJson.Default.ListShelfItem) ?? new(); }
+        try { if (LaterFile.Read(file) is { } text) Items = JsonSerializer.Deserialize(text, StoreJson.Default.ListShelfItem) ?? new(); }
         catch (Exception ex) { Log.W("shelf", "shelf.json unreadable (kept as .broken): " + ex.Message); try { File.Copy(file, file + ".broken", true); } catch { } }
     }
     public void Add(IReadOnlyList<string> paths)
@@ -542,7 +542,7 @@ public sealed class ShelfStore
     }
     void Save()
     {
-        try { Isola.Shared.Vault.WriteText(file, JsonSerializer.Serialize(Items, StoreJson.Default.ListShelfItem)); }
+        try { LaterFile.Write(file, JsonSerializer.Serialize(Items, StoreJson.Default.ListShelfItem)); }
         catch (Exception ex) { Log.W("shelf", "save failed: " + ex.Message); }
         Changed?.Invoke();
     }

@@ -121,7 +121,7 @@
   "RecordFps": 30,
   "RecordSound": true,
   "CaptureSounds": true,
-  "AlertSeconds": 5,
+  "AlertSeconds": 10,
   "Weather": true,
   "WeatherSource": "auto",
   "WeatherEntity": "",

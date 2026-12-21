@@ -286,11 +286,13 @@ public static partial class Scenarios
             string nf = Path.Combine(dir, "notes.json");
             var notes = new NotesStore(nf);
             notes.Add("pick up the prescription");
+            LaterFile.Flush();
             True(Vault.IsSealed(nf) && !System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(nf)).Contains("prescription"), "a note sealed");
             Eq("pick up the prescription", new NotesStore(nf).Items[0].Text, "and read back");
             string sf = Path.Combine(dir, "shelf.json");
             var shelf = new ShelfStore(sf);
             shelf.AddText("my address is 12 Example Road");
+            LaterFile.Flush();
             True(Vault.IsSealed(sf) && !System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(sf)).Contains("Example Road"), "the shelf's list sealed");
             True(new ShelfStore(sf).Items.Any(i => i.Text == "my address is 12 Example Road"), "and read back");
         }

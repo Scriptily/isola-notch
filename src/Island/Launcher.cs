@@ -356,21 +356,24 @@ public static class Launcher
         string s = q.Trim();
         int sp = s.IndexOf(' ');
         string head = sp > 0 ? s[..sp].ToLowerInvariant() : s.ToLowerInvariant(), rest = sp > 0 ? s[(sp + 1)..].Trim() : "";
-        void Offer(string url, bool audio, double score)
+        // the links in it: several pasted together (one a line, or in a message) all start at once
+        var links = Downloads.Links(rest);
+        void Offer(IReadOnlyList<string> urls, bool audio, double score)
         {
             string fmt = audio ? (isl.Cfg.DownloadAudioFormat == "m4a" ? "M4A" : "MP3") : "MP4";
             var it = new LItem
             {
-                Title = audio ? "Download the audio" : "Download the video", Subtitle = $"{fmt} · {(url.Length > 70 ? url[..70] + "…" : url)}",
+                Title = urls.Count > 1 ? (audio ? $"Download {urls.Count} links as audio" : $"Download {urls.Count} videos") : audio ? "Download the audio" : "Download the video",
+                Subtitle = $"{fmt} · {(urls[0].Length > 70 ? urls[0][..70] + "…" : urls[0])}{(urls.Count > 1 ? $" and {urls.Count - 1} more" : "")}",
                 Tag = "Download", Icon = audio ? "\uE8D6" : "\uE714", Score = score, Answer = true,
-                Run = () => { try { dl.Download(url, audio); isl.ShowDownloads(); } catch (Exception ex) { Log.W("downloads", ex.Message); } },
+                Run = () => { try { dl.Download(urls, audio); isl.ShowDownloads(); } catch (Exception ex) { Log.W("downloads", ex.Message); } },
             };
             it.Actions.Add((audio ? "Download audio" : "Download video", Render.Glyph.Download, "Enter", it.Run));
             list.Add(it);
         }
-        if (head is "download" or "dl" or "get" or "video" or "save" && Downloads.IsLink(rest)) { Offer(rest, false, 990); Offer(rest, true, 980); return; }
-        if (head is "audio" or "mp3" or "music" or "song" or "m4a" && Downloads.IsLink(rest)) { Offer(rest, true, 990); return; }
-        if (Downloads.IsLink(s)) { Offer(s, false, 939); Offer(s, true, 938); return; }   // under "Open" (940): a link is usually typed to open it
+        if (head is "download" or "dl" or "get" or "video" or "save" && links.Count > 0) { Offer(links, false, 990); Offer(links, true, 980); return; }
+        if (head is "audio" or "mp3" or "music" or "song" or "m4a" && links.Count > 0) { Offer(links, true, 990); return; }
+        if (Downloads.IsLink(s)) { Offer(new[] { s }, false, 939); Offer(new[] { s }, true, 938); return; }   // under "Open" (940): a link is usually typed to open it
         if (head is "convert" or "conv" or "to" or "make" or "gif" or "compress" or "shrink" or "zip")
         {
             // into what: a format named anywhere in it ("convert png", "compress", "zip")
@@ -382,7 +385,7 @@ public static class Launcher
             string typed = rest.Trim('"');
             if (typed.Length > 3 && (File.Exists(typed) || Directory.Exists(typed))) files.Add(Path.GetFullPath(typed));
             files.AddRange(isl.Svc.Shelf?.Items.Where(i => i.Kind is "file" or "image" && i.Exists).Select(i => i.Path) ?? Enumerable.Empty<string>());
-            files.AddRange(dl.Jobs.Where(j => j.State == "done" && File.Exists(j.Output)).Select(j => j.Output));
+            files.AddRange(dl.Jobs.Where(j => j.State == "done" && Services.FileFacts.Of(j.Output).Exists).Select(j => j.Output));
             files = files.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             // (the tab itself is the "Convert files" command, listed with these)
             double score = 960;
@@ -400,7 +403,7 @@ public static class Launcher
             }
             foreach (var f in files.Take(5))
             {
-                var opts = Convertible.Options(Directory.Exists(f) ? "other" : Convertible.KindOf(f), Path.GetExtension(f));
+                var opts = Convertible.Options(Services.FileFacts.Of(f).Folder ? "other" : Convertible.KindOf(f), Path.GetExtension(f));
                 // the one asked for; or, asked for nothing, the likeliest and Compress (just ZIP for other files)
                 var offer = fmt != null ? opts.Where(o => o.Id == fmt) : opts.Where(o => o.Id != "zip").Take(1).Concat(opts.Where(o => o.Id == "small")).DistinctBy(o => o.Id).ToList();
                 if (fmt == null && !offer.Any()) offer = opts.Where(o => o.Id == "zip");   // not media: it can still be zipped

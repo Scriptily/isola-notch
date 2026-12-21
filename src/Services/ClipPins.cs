@@ -35,7 +35,7 @@ public sealed class ClipPins
     public ClipPins(string path)
     {
         file = path;
-        try { if (Isola.Shared.Vault.ReadText(file) is { } text) Items = JsonSerializer.Deserialize(text, StoreJson.Default.ListPinnedClip) ?? new(); }
+        try { if (LaterFile.Read(file) is { } text) Items = JsonSerializer.Deserialize(text, StoreJson.Default.ListPinnedClip) ?? new(); }
         catch (Exception ex) { Log.W("clip", "clip-pins.json unreadable, starting empty (kept as .broken): " + ex.Message); try { File.Copy(file, file + ".broken", true); } catch { } }
     }
 
@@ -92,7 +92,7 @@ public sealed class ClipPins
 
     void Save()
     {
-        try { Isola.Shared.Vault.WriteText(file, JsonSerializer.Serialize(Items, StoreJson.Default.ListPinnedClip)); }
+        try { LaterFile.Write(file, JsonSerializer.Serialize(Items, StoreJson.Default.ListPinnedClip)); }
         catch (Exception ex) { Log.W("clip", "pins save failed: " + ex.Message); }
         Changed?.Invoke();
     }

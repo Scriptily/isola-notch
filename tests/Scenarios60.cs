@@ -130,7 +130,7 @@ public static partial class Scenarios
             var bad = Run(heic, "jpg");
             Eq("failed", bad.State, "not a picture Windows can open");
             True(bad.Error.Contains("HEIF Image Extensions"), "and it says what would help: " + bad.Error);
-            True(!Directory.EnumerateFiles(dl.TempDir).Any(), "nothing left in the work folder");
+            True(!Directory.EnumerateFileSystemEntries(dl.TempDir).Any(), "nothing left in the work folder");
 
             // how much smaller, said only when it's worth saying
             var j2 = new DownloadJob { Kind = "convert", State = "done", Output = small.Output, SourceBytes = new FileInfo(small.Output).Length * 4 };
@@ -158,7 +158,7 @@ public static partial class Scenarios
             Eq("done", job.State, "done: " + job.Error);
             Eq(0, started.Count, "nothing run for it");
             Eq("photo and 2 more", job.Title, "titled after the first and how many more");
-            Eq(Path.Combine(cfg.DownloadFolder, "photo and more.zip"), job.Output, "named after the first");
+            Eq(Path.Combine(cfg.DownloadFolder, "photo and 2 more.zip"), job.Output, "named after the first");
             using (var z = ZipFile.OpenRead(job.Output))
             {
                 Eq("Trip/day 1/notes.txt,photo (2).jpg,photo.jpg", string.Join(",", z.Entries.Select(e => e.FullName).OrderBy(x => x, StringComparer.Ordinal)), "both photos, and the folder with what's in it");
@@ -453,7 +453,7 @@ public static partial class Scenarios
             True(!dl.Jobs.Contains(j), "Clear forgets finished downloads");
             True(dl.Jobs.Contains(conv), "but not the conversions");
             isl.Drop(new Isola.Shell.DropPayload { Url = "https://www.youtube.com/watch?v=bbbbbbbbbbb" }); Step(0.3);
-            Eq("https://www.youtube.com/watch?v=bbbbbbbbbbb", d.LinkTextForTest, "a link dropped on it is in the bar, ready for Enter");
+            True(dl.Jobs.Any(x => x.Active && x.Source == "https://www.youtube.com/watch?v=bbbbbbbbbbb"), "a link dropped on it starts downloading");
             Eq(0, isl.Svc.Shelf.Items.Count, "and not kept on the shelf");
         }
         finally { off.Dispose(); try { Directory.Delete(home, true); } catch { } }

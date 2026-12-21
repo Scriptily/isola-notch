@@ -373,9 +373,11 @@ public sealed unsafe partial class App
         svc.Tools = new DownloadTools(Paths.DownloadTools, clock) { Enabled = () => cfg.Downloads, AutoUpdate = () => cfg.AutoUpdate, RemovedNote = Paths.ToolsRemoved, Metered = DownloadTools.OnMetered };
         svc.Downloads = new Downloads(Paths.DownloadsHistory, svc.Tools) { Cfg = () => cfg, Shelf = svc.Shelf };
         int downloading = 0;
+        if (!Showcasing) Ui.After(4, svc.Downloads.Resume);   // what an update, a restart or a power cut interrupted
         svc.Downloads.Changed += () =>
         {
             island.Host.RequestFrame();
+            KeepAwake(svc.Downloads.Working);
             // a download starting or the last one ending changes the island's live activity
             int now = svc.Downloads.ActiveCount;
             if ((now > 0) != (downloading > 0)) island.ActivityChanged();
@@ -401,7 +403,11 @@ public sealed unsafe partial class App
         };
         svc.Downloads.Finished += job => island.Alert(job.State == "done"
             ? Alerts.DownloadDone(job, () => Services.Shell.Open(job.Output), () => Services.Shell.RevealInExplorer(job.Output))
-            : Alerts.DownloadFailed(job, () => { try { svc.Downloads.Retry(job); } catch (Exception ex) { Log.W("downloads", ex.Message); } }));
+            : Alerts.DownloadFailed(job, () => svc.Downloads.Retry(job)));
+        FileFacts.Changed = () => island.Host.RequestFrame();
+        svc.Downloads.BatchFinished += jobs => island.Alert(Alerts.BatchDone(jobs,
+            () => { if (jobs.FirstOrDefault(j => j.State == "done") is { } j) Services.Shell.RevealInExplorer(j.Output); },
+            () => { foreach (var j in jobs.Where(j => j.State == "failed").ToList()) svc.Downloads.Retry(j); }));
         if (!Showcasing) svc.Tools.Start();
         browserDownloads = new BrowserDownloads(svc.Downloads, KnownFolders.Downloads, () => cfg.BrowserDownloads);
         if (!Showcasing) browserDownloads.Start();
@@ -1468,6 +1474,8 @@ public sealed unsafe partial class App
                     banners?.Restore("signing out");
                     ducker?.RestoreAll("signing out");
                     recorder?.StopForExit();
+                    svc?.Downloads?.Close();
+                    LaterFile.Flush();
                     Log.Flush();
                 }
                 break;
@@ -1477,6 +1485,18 @@ public sealed unsafe partial class App
     // ======================================================================
     // tray, menu, settings, autostart
     // ======================================================================
+
+    bool awake;
+    /// <summary>
+    /// The PC doesn't go to sleep on its own in the middle of a download or a conversion (the screen still turns off),
+    /// as browsers do: a long one left going was found stopped at 30%.
+    /// </summary>
+    void KeepAwake(bool on)
+    {
+        if (on == awake) return;
+        awake = on;
+        Win32.SetThreadExecutionState(on ? 0x80000001 /* CONTINUOUS | SYSTEM_REQUIRED */ : 0x80000000);
+    }
 
     void Tray(bool add)
     {
@@ -2241,6 +2261,8 @@ public sealed unsafe partial class App
         Log.I("app", "shutting down");
         controls?.Close();
         recorder?.StopForExit();
+        svc.Downloads?.Close();
+        LaterFile.Flush();
         FrameCounter.Stop();
         ducker?.RestoreAll("quitting");
         banners?.Restore("quitting");

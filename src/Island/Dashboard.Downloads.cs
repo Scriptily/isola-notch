@@ -13,7 +13,7 @@ namespace Isola.Island;
 /// </summary>
 public sealed partial class DashboardPage
 {
-    readonly TextBox linkBox = new() { Placeholder = "Paste a link to download a video or its audio", MaxLength = 2000 };
+    readonly TextBox linkBox = new() { Placeholder = "Paste a link to download a video or its audio", MaxLength = 20000 };
     bool linkFocused, linkAudio;
     internal string LinkTextForTest => linkBox.Text;
     double linkBadAt = -10; string linkBad = "";
@@ -34,12 +34,8 @@ public sealed partial class DashboardPage
         Ui.After((link.Length / step + 2) * 0.05 + 0.6, StartLink);
     }
 
-    /// <summary>A link dropped on the Downloads tab goes into its bar, ready for Enter (Video or Audio first).</summary>
-    public void LinkDropped(string url)
-    {
-        linkBox.Set(url.Trim(), true); linkFocused = true; noteFocused = false; timerFocused = false;
-        isl.TakeKeyboard(); linkBox.Touch(isl.Clock.Now); isl.Host.RequestFrame();
-    }
+    /// <summary>A link dropped on the Downloads tab is there to be downloaded: it starts, as the video or the audio, whichever the bar is on.</summary>
+    public void LinkDropped(string text) => StartLinks(text);
 
     void InitDownloads()
     {
@@ -50,11 +46,20 @@ public sealed partial class DashboardPage
     void StartLink()
     {
         var dl = isl.Svc?.Downloads;
-        string s = linkBox.Text.Trim();
-        if (dl == null || s.Length == 0) return;
-        if (!Downloads.IsLink(s)) { Bad("That isn't a web link (it starts with https://)"); return; }
-        try { dl.Download(s, linkAudio); linkBox.Set(""); linkFocused = false; isl.ReleaseKeyboard(); }
-        catch (Exception ex) { Bad(ex.Message); }
+        if (dl == null || linkBox.Text.Trim().Length == 0) return;
+        // the caret stays, for the next link
+        if (StartLinks(linkBox.Text)) { linkBox.Set(""); sentFrom = linkBox; }
+    }
+
+    /// <summary>Starts every link in what was pasted or dropped: one, or a whole list of them.</summary>
+    bool StartLinks(string text)
+    {
+        var dl = isl.Svc?.Downloads;
+        var links = Downloads.Links(text);
+        if (dl == null) return false;
+        if (links.Count == 0) { Bad("That isn't a web link"); return false; }
+        try { dl.Download(links, linkAudio); scroll["dl"] = 0; isl.Host.RequestFrame(); return true; }
+        catch (Exception ex) { Bad(ex.Message); return false; }
     }
 
     void Bad(string why) { linkBadAt = isl.Clock.Now; linkBad = why; isl.Ux.Kick("link:shake", 14); isl.Host.RequestFrame(); }
@@ -93,7 +98,8 @@ public sealed partial class DashboardPage
         {
             linkFocused = true; noteFocused = false; timerFocused = false; isl.TakeKeyboard(); linkBox.Touch(isl.Clock.Now);
             // a link on the clipboard is what you came to paste: in it goes, ready for Enter
-            if (linkBox.Text.Length == 0 && Native.Win32.GetClipboardText()?.Trim() is { } clip && Downloads.IsLink(clip)) linkBox.Set(clip, true);
+            // (not the one just downloaded: it's still on the clipboard when you come back for the next)
+            if (linkBox.Text.Length == 0 && ClipboardText()?.Trim() is { Length: < 4000 } clip && Downloads.IsLink(clip) && isl.Svc?.Downloads?.Jobs.Any(j => j.Source == clip) != true) linkBox.Set(clip, true);
         }, 12, CursorKind.IBeam);
     }
 
@@ -102,11 +108,15 @@ public sealed partial class DashboardPage
     {
         string id = "job:" + j.Id;
         float h = ux.HoverT(id);
+        row = row.Offset(ux.Anim(id + ":shake", 0, SpringSpec.Wobbly), 0);
         // the row itself is only for hovering (it lights up and shows its remove button); its buttons do things.
         // Added first, so the buttons, added after, sit above it: added last, it took their clicks (the folder
         // button opened the video). The island only hovers what answers a click, so it answers with nothing
         var rz = ux.Add(id, row, () => { }, 12, CursorKind.Arrow);
         // when it finished, in full, on hover (the row says how long ago)
+        var file = j.State == "done" ? FileFacts.Of(j.Output) : default;
+        // a finished one's file can be dragged straight out, into a chat, a folder, an editor
+        if (file.Exists) rz.Drag = (x, y, final) => { if (final) return; ux.CancelPress(); isl.Host.StartFileDrag(new[] { j.Output }); };
         if (!j.Active && j.Finished is DateTime fin)
             rz.Tooltip = On(j.State == "done" ? (j.IsConversion ? Finished(j.Format) : "Downloaded") : j.State == "failed" ? "Failed" : "Canceled", fin, DateTime.Now, isl.Cfg.Use24Hour);
         c.Fill(row, Col.White.A((0.06f + 0.03f * h) * t), 12);
@@ -139,7 +149,7 @@ public sealed partial class DashboardPage
         // the action at the right end: cancel while it runs, then open, or try again
         // a browser's own download is canceled in the browser
         if (j.Active && j.Kind != "browser") { ux.IconButton(id + ":cancel", right - 13, cy, 26, Glyph.Close, () => isl.Svc.Downloads.Cancel(j), null, 10); right -= 32; }
-        else if (j.State == "done" && File.Exists(j.Output))
+        else if (file.Exists)
         {
             ux.IconButton(id + ":folder", right - 13, cy, 26, Glyph.Folder, () => Services.Shell.RevealInExplorer(j.Output), null, 11);
             ux.Pill(id + ":open", new Box(right - 30 - 64, cy - 13, 62, 26), "Open", () => Services.Shell.Open(j.Output), Col.White, '\0', false, 11.5f);
@@ -147,7 +157,7 @@ public sealed partial class DashboardPage
         }
         else if (j.State is "failed" or "cancelled")
         {
-            ux.Pill(id + ":retry", new Box(right - 84, cy - 13, 84, 26), "Try again", () => { try { isl.Svc.Downloads.Retry(j); } catch (Exception ex) { Log.W("downloads", ex.Message); } }, Col.White, '\0', false, 11.5f);
+            ux.Pill(id + ":retry", new Box(right - 84, cy - 13, 84, 26), "Try again", () => { if (!isl.Svc.Downloads.Retry(j).Active) { ux.Kick(id + ":shake", 14); isl.Host.RequestFrame(); } }, Col.White, '\0', false, 11.5f);
             right -= 90;
         }
         if (!j.Active && (h > 0.3f || ux.TouchMode)) { ux.IconButton(id + ":x", right - 11, cy, 22, Glyph.Delete, () => isl.Svc.Downloads.Remove(j), null, 10); right -= 26; }
@@ -173,10 +183,11 @@ public sealed partial class DashboardPage
             string where = j.ToShelf ? "on the shelf" : Path.GetDirectoryName(j.Output) is { } d && string.Equals(d, KnownFolders.Downloads, StringComparison.OrdinalIgnoreCase) ? "in Downloads" : "in " + Path.GetFileName(Path.GetDirectoryName(j.Output));
             // a file that isn't there any more (moved, renamed, deleted) has no size to read: it counted as nothing,
             // which shows as "1 KB". Its size from when it finished, if that was kept, and where it went
-            bool here = File.Exists(j.Output);
-            long size = here ? new FileInfo(j.Output).Length : j.OutputBytes;
+            var f = FileFacts.Of(j.Output);
+            bool here = f.Exists;
+            long size = here && f.Size >= 0 ? f.Size : j.OutputBytes;
             string saved = Downloads.Saved(j), ext = Path.GetExtension(j.Output).TrimStart('.').ToUpperInvariant();
-            return string.Join(" · ", new[] { ext, size > 0 ? Size(size) : null, saved, here ? where : "moved or deleted" }.Where(x => !string.IsNullOrEmpty(x)));
+            return string.Join(" · ", new[] { j.More > 0 ? $"{j.More + 1} files" : null, ext, size > 0 ? Size(size) : null, saved, here ? where : "moved or deleted" }.Where(x => !string.IsNullOrEmpty(x)));
         }
         // a browser's: how much so far and how fast (its whole size isn't known)
         if (j.Kind == "browser") { double bs = j.ShownSpeed; return bs >= 1000 ? $"{j.Stage} · {Size((long)bs)}/s" : j.Stage; }
@@ -198,7 +209,7 @@ public sealed partial class DashboardPage
         var dl = isl.Svc?.Downloads;
         if (dl == null) return;
         LinkBar(c, ux, new Box(p.X, p.Y, p.W, 36), t);
-        var jobs = dl.Jobs.Where(j => !j.IsConversion).ToList();
+        var jobs = dl.Listed(conversions: false);
         var rest = new Box(p.X, p.Y + 50, p.W, p.H - 50);
         if (jobs.Count == 0)
         {
@@ -206,12 +217,29 @@ public sealed partial class DashboardPage
             return;
         }
         int running = jobs.Count(j => j.Active);
-        c.Text(running > 0 ? $"{running} downloading" : jobs.Count == 1 ? "1 download" : $"{jobs.Count} downloads", new Box(rest.X + 2, rest.Y - 2, 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
-        if (jobs.Any(j => !j.Active)) ux.Pill("dl:clear", new Box(rest.Right - 70, rest.Y - 4, 70, 22), "Clear", () => { dl.ClearHistory(kind: "download"); scroll["dl"] = 0; }, Col.White, '\0', false, 11);
+        c.Text(running > 0 ? Going(jobs, "downloading") : jobs.Count == 1 ? "1 download" : $"{jobs.Count} downloads", new Box(rest.X + 2, rest.Y - 2, 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
+        ListButtons(ux, rest, jobs, "dl", "download", "dl");
         JobList(c, ux, new Box(rest.X, rest.Y + 24, rest.W, rest.H - 24), jobs, "dl", t);
     }
 
-    /// <summary>Jobs as rows, scrolling when there are more than fit.</summary>
+    /// <summary>"3 downloading, 2 waiting": what waits for its turn isn't counted as going.</summary>
+    internal static string Going(List<DownloadJob> jobs, string word)
+    {
+        int waiting = jobs.Count(j => j.State == "queued"), going = jobs.Count(j => j.Active) - waiting;
+        return going == 0 ? $"{waiting} waiting" : waiting == 0 ? $"{going} {word}" : $"{going} {word}, {waiting} waiting";
+    }
+
+    /// <summary>A list's header buttons: Clear for what's finished and, with more than one going, Cancel all.</summary>
+    void ListButtons(Ux ux, Box rest, List<DownloadJob> jobs, string id, string kind, string key)
+    {
+        var dl = isl.Svc.Downloads;
+        float x = rest.Right;
+        if (jobs.Any(j => !j.Active)) { ux.Pill(id + ":clear", new Box(x - 70, rest.Y - 4, 70, 22), "Clear", () => { dl.ClearHistory(kind); scroll[key] = 0; }, Col.White, '\0', false, 11); ux.Find(id + ":clear").Tooltip = "Clears the list. The files stay."; x -= 78; }
+        if (jobs.Count(j => j.Active && j.Kind != "browser") > 1) ux.Pill(id + ":cancel-all", new Box(x - 80, rest.Y - 4, 80, 22), "Cancel all", () => dl.CancelAll(kind == "convert"), Col.White, '\0', false, 11);
+    }
+
+    /// <summary>Jobs as rows, scrolling when there are more than fit. A row that moves (its turn came, it finished) glides
+    /// to its new place.</summary>
     void JobList(Canvas c, Ux ux, Box list, List<DownloadJob> jobs, string key, float t)
     {
         const float rh = 50;
@@ -223,7 +251,7 @@ public sealed partial class DashboardPage
         c.FadeScroll(list, sc, content - list.H);
         for (int i = 0; i < jobs.Count; i++)
         {
-            var row = new Box(list.X, list.Y + i * rh - sc, list.W, rh - 6);
+            var row = new Box(list.X, list.Y + ux.Anim("job:" + jobs[i].Id + ":at", i, SpringSpec.Smooth, 0.005) * rh - sc, list.W, rh - 6);
             if (row.Bottom < list.Y || row.Y > list.Bottom) continue;
             JobRow(c, ux, jobs[i], row, t);
         }
