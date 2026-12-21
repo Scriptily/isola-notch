@@ -137,9 +137,10 @@ up.
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/search-dark.webp"><img src="assets/readme/search-light.webp" alt="The launcher opens with six pinned apps in a row; typing who is ada lovelace brings a Wikipedia answer and Google suggestions"></picture></p>
 
-`Alt+Space`, or pulling the island down, opens a launcher. It finds apps and
-files (any file on the disk with [Everything](https://www.voidtools.com/)
-running), and answers math (`15% of 80`), units (`10 km to mi`), colors and
+`Alt+Space`, or pulling the island down, opens a launcher. It finds apps
+(type a few letters, or their first letters: `tm` for Task Manager) and the
+files in your own folders, or anywhere on the disk with
+[Everything](https://www.voidtools.com/) running. It also answers math (`15% of 80`), units (`10 km to mi`), colors and
 time zones as you type. Over 60 commands cover power, Windows settings and
 Isola itself: `note buy milk`, `timer 10m`, `vol 40`, `convert clip to gif`,
 `teleprompter`. Pin up to six apps there and open them with `Ctrl+1` to
@@ -243,8 +244,8 @@ if Isola ever stops.
 ## Works even better with
 
 * **[Everything](https://www.voidtools.com/)**: the launcher finds any file on
-  your disk instantly. The setup, or Settings -> Search & Keys, installs it for
-  you.
+  your disk, not just your own folders. The setup, or Settings -> Search &
+  Keys, installs it for you, and Compare there times both on your PC.
 * **[MagicPods](https://apps.microsoft.com/detail/9P6SKKFKSHKM)** (paid):
   exact AirPods battery levels instead of 10% steps, and its own app for
   AirPods controls like noise control.

@@ -57,18 +57,94 @@ public sealed class FileSearch
         }
     }
 
+    /// <summary>The last search's time, from typing to results, by where it was answered (milliseconds; 0 not yet).</summary>
+    public double LastIndexMs { get; private set; }
+    public double LastEverythingMs { get; private set; }
+    /// <summary>Tests: Everything's answers without Everything.</summary>
+    internal Action<string, int, Action<List<SearchResult>>> AskEverything;
+
     public void Query(string text, int max, Action<List<SearchResult>> done)
     {
-        Local.IncludeFiles = Files();
-        if (!UsingEverything) { Local.Query(text, max, done, appsOnly: !Files()); return; }
-        // Everything can close between the check and the query: fall back then
-        Everything.Query(text, max, r => { if (r == null) Local.Query(text, max, done); else done(r); });
+        bool ev = UsingEverything;
+        // with Everything the folders needn't be walked; its files and Isola's apps are merged
+        Local.IncludeFiles = Files() && !ev;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        if (!ev) { Local.Query(text, max, r => { LastIndexMs = sw.Elapsed.TotalMilliseconds; done(r); }, appsOnly: !Files()); return; }
+        (AskEverything ?? Everything.Query)(text, max, r =>
+        {
+            // Everything can close between the check and the query: Isola's index then
+            if (r == null) { Local.IncludeFiles = Files(); Local.Query(text, max, done); return; }
+            Local.Query(text, max, apps =>
+            {
+                LastEverythingMs = sw.Elapsed.TotalMilliseconds;
+                done(apps.Concat(r).OrderByDescending(x => x.Score).Take(max).ToList());
+            }, appsOnly: true);
+        });
     }
 
-    /// <summary>Starts the built-in index ahead of the first search, if it will be needed.</summary>
-    public void Warm() { Local.IncludeFiles = Files(); if (!UsingEverything) Local.EnsureFresh(); }
+    /// <summary>
+    /// Times Isola's own index against Everything on this PC, for Settings: a fresh index built (and let go after),
+    /// then the same searches through each. So whether Everything is worth having is a measurement, not a guess.
+    /// </summary>
+    public void Compare(Action<SearchSpeed> done)
+    {
+        Task.Run(() =>
+        {
+            var idx = new LocalIndex { Roots = Local.Roots };
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            idx.BuildNow();
+            double build = sw.Elapsed.TotalMilliseconds;
+            var (a, f) = idx.Snapshot();
+            LocalIndex.Match(a, f, "x", 12);   // the first search pays for warming up; it isn't the one that's timed
+            sw.Restart();
+            const int rounds = 3;
+            for (int r = 0; r < rounds; r++) foreach (var w in SpeedWords) LocalIndex.Match(a, f, w, 12);
+            double per = sw.Elapsed.TotalMilliseconds / (rounds * SpeedWords.Length);
+            int items = a.Count + f.Count;
+            Ui.Post(() =>
+            {
+                if (Everything?.Available != true) { done(new SearchSpeed(items, build, per, false, 0)); return; }
+                // one after another: Everything answers one search at a time
+                double total = 0; int k = 0;
+                void Next()
+                {
+                    if (k == SpeedWords.Length) { done(new SearchSpeed(items, build, per, true, total / SpeedWords.Length)); return; }
+                    var t = System.Diagnostics.Stopwatch.StartNew();
+                    Everything.Query(SpeedWords[k++], 12, r =>
+                    {
+                        total += t.Elapsed.TotalMilliseconds;
+                        if (r == null) { done(new SearchSpeed(items, build, per, false, 0)); return; }
+                        Next();
+                    });
+                }
+                Next();
+            });
+        });
+    }
+
+    internal static readonly string[] SpeedWords = { "set", "doc", "png", "read", "log" };
+
+    /// <summary>Starts the built-in index ahead of the first search: the apps always, the folders when Everything won't be searching them.</summary>
+    public void Warm() { Local.IncludeFiles = Files() && !UsingEverything; Local.EnsureFresh(); }
 
     public unsafe void OnCopyData(Native.COPYDATASTRUCT* cds, nint sender) => Everything?.OnCopyData(cds, sender);
+}
+
+/// <summary>Isola's index (its size, how long it took to build, a search's time) against Everything's search time, in ms.</summary>
+public sealed record SearchSpeed(int Items, double BuildMs, double IndexMs, bool Everything, double EverythingMs)
+{
+    static string Ms(double ms) => ms < 1 ? "under 1 ms" : ms < 10 ? $"{ms:0.#} ms" : $"{ms:0} ms";
+
+    /// <summary>What Settings says after comparing: both measured, and which is worth it.</summary>
+    public string Describe()
+    {
+        string isola = $"Isola: {Items:N0} items in your folders, {Ms(IndexMs)} a search";
+        if (!Everything) return $"{isola}, ready {(BuildMs < 1000 ? "in under a second" : $"{BuildMs / 1000:0} s")} after starting. Everything isn't running to compare";
+        string verdict = EverythingMs < 100 && IndexMs < 100 ? "Both feel instant; Everything only adds files outside those folders"
+            : EverythingMs < IndexMs ? "Everything is faster here, and finds files outside those folders"
+            : "Isola is faster here; Everything only adds files outside those folders";
+        return $"{isola}. Everything: every drive, {Ms(EverythingMs)}. {verdict}";
+    }
 }
 
 /// <summary>
@@ -133,6 +209,9 @@ public sealed class LocalIndex
 
     /// <summary>Builds the index on this thread (tests; the app builds in the background).</summary>
     internal void BuildNow() => Build();
+    internal (List<SearchResult>, List<SearchResult>) Snapshot() { lock (gate) return (apps, files); }
+    /// <summary>Tests: these apps and files, as if just built.</summary>
+    internal void SetForTest(List<SearchResult> a, List<SearchResult> f) { lock (gate) { apps = a; files = f; } builtAt = DateTime.Now; }
 
     void Build()
     {
@@ -241,15 +320,20 @@ public sealed class LocalIndex
         Task.Run(() => Match(a, f, q, max)).ContinueWith(t => Ui.Post(() => done(t.IsCompletedSuccessfully ? t.Result : new())));
     }
 
-    /// <summary>Every word of the query in the name (in any order), ranked as Everything's results are.</summary>
+    /// <summary>
+    /// Files: every word of the query in the name, in any order. Apps also by their words' first letters ("tm") and
+    /// shortened words ("vs code"), which found nothing before. Ranked as Everything's results are.
+    /// </summary>
     internal static List<SearchResult> Match(IEnumerable<SearchResult> apps, IEnumerable<SearchResult> files, string q, int max)
     {
         var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         bool Hit(SearchResult r) { string n = r.Display; foreach (var w in words) if (n.IndexOf(w, StringComparison.OrdinalIgnoreCase) < 0) return false; return true; }
         var hits = new List<SearchResult>();
-        foreach (var r in apps) if (Hit(r)) hits.Add(r);
+        foreach (var r in apps) if (Hit(r) || EverythingSearch.NameMatch(r.Display, q, true) > 0) hits.Add(r);
         foreach (var r in files) if (Hit(r)) hits.Add(r);
         foreach (var r in hits) r.Score = EverythingSearch.Rank(r, q);
+        // the letters somewhere inside a long name, and nothing better: not a result for one or two letters
+        hits.RemoveAll(r => r.Match == 0 && q.Trim().Length < 3);
         return hits.OrderByDescending(r => r.Score).Take(max).ToList();
     }
 }

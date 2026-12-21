@@ -47,6 +47,9 @@ public static partial class Scenarios
         Eq(ToastRoute.System, ToastActions.RouteFor("system", "dismiss", "Some.App", null), "Windows' own Dismiss is done here");
         Eq(ToastRoute.Live, ToastActions.RouteFor("foreground", "yes", "GitForWindows.Updater", null), "a desktop app with no handler: only it can take it");
         Eq(ToastRoute.OpenApp, ToastActions.RouteFor("foreground", "", "Some.Desktop.App", null), "nothing to pass on: the app opens");
+        Eq(ToastRoute.Live, ToastActions.RouteFor("foreground", "", "Windows.SystemToast.AutoPlay", null), "AutoPlay's disc notice: only Windows' own notification answers it, there's no app to open");
+        True(ToastActions.LiveOnly(ToastActions.Parse("<toast><visual><binding template=\"ToastText02\"><text id=\"1\">DVD Drive (E:) DISC</text><text id=\"2\">Choose what to do with this disc.</text></binding></visual></toast>"),
+            "Windows.SystemToast.AutoPlay", null), "so its banners stay Windows', where the choice is offered");
     }
 
     [Scenario("an app whose buttons only it can act on (Git's updater) is told apart from one with a handler")]

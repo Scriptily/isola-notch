@@ -81,7 +81,7 @@ public sealed class SearchPage : Page
         for (int k = 0; k < Visible; k++) listH += RowH(items[top + k]);
         bool empty = box.Text.Trim().Length == 0;
         if (empty) listH = 0;
-        float actH = items.Count > 0 ? Actions().Count * 34 + 20 : 0;
+        float actH = items.Count > 0 ? Actions().Count * 34 + 20 + PanelHead : 0;
         float h = 62 + (listH > 0 ? Math.Max(listH, actH) + 18 : 0) + (unavailable && listH > 0 ? 26 : 0);
         if (empty && i.Cfg.PinnedApps.Count > 0) h += PinnedH;
         return (680, Math.Min(h, 540), 30);
@@ -200,8 +200,8 @@ public sealed class SearchPage : Page
             {
                 Title = f.Display, Subtitle = f.IsApp ? "Application" : f.Folder, Tag = f.IsApp ? "App" : f.IsFolder ? "Folder" : "File",
                 IconPath = f.FullPath, File = f,
-                // apps first, as in Raycast; then files by Everything rank
-                Score = f.Score + (f.IsApp ? 120 : 0) - (f.IsFolder ? 15 : 0),
+                // apps first, as in Raycast, when their name really matches; then files by rank
+                Score = f.Score + (f.IsApp && f.Match >= EverythingSearch.Strong ? 120 : 0) - (f.IsFolder ? 15 : 0),
                 Run = () => Open(ff, null),
             };
             FileActions(it);
@@ -494,25 +494,46 @@ public sealed class SearchPage : Page
         }
         // actions for the selection
         if (acts.Count == 0) return;
-        var panel = new Box(a.X + 14 + listW + 10, y, a.Right - 14 - (a.X + 14 + listW + 10), acts.Count * 34 + 14);
+        var panel = new Box(a.X + 14 + listW + 10, y, a.Right - 14 - (a.X + 14 + listW + 10), acts.Count * 34 + 14 + PanelHead);
         c.Fill(panel, Col.White.A(0.06f * t), 14);
         var cur = items.ElementAtOrDefault(sel);
+        // Two results with the same buttons (two apps: Open, Run as administrator...) left the panel unchanged when the
+        // arrows moved between them, as if it were stuck on the first. It names the result its buttons act on, and
+        // its contents come in out of a slight blur as the selection moves, so the change shows.
+        if (!ReferenceEquals(cur, panelFor)) { panelFor = cur; panelAt = i.Clock.Now; }
+        float swap = PanelSwap(i.Clock.Now - panelAt);
+        if (swap < 1) isl.Host.RequestFrame();
+        float rise = (1 - swap) * 3;
+        void Head() => c.Text(cur?.Title ?? "", new Box(panel.X + 14, panel.Y + 8 + rise, panel.W - 28, 18), 11, Col.White.A(0.5f * t * swap), FontWeight.SemiBold);
+        if (swap < 1) c.Blurred((1 - swap) * 4, Head); else Head();
         for (int k = 0; k < acts.Count; k++)
         {
             var act = acts[k];
-            var row = new Box(panel.X + 6, panel.Y + 7 + k * 34, panel.W - 12, 32);
+            var row = new Box(panel.X + 6, panel.Y + 7 + PanelHead + k * 34, panel.W - 12, 32);
             bool on = k == actSel;
             float h = ux.HoverT("sa:" + k);
             c.Fill(row, (on ? accent.A(0.4f) : Col.White.A(0.08f * h)).A(t), 9);
             var run = act.run;
             ux.Add("sa:" + k, row, () => Run(cur, run), 9);
-            c.Icon(act.glyph, row.X + 15, row.CY, 13, Col.White.A(0.85f * t));
-            c.Text(act.label, new Box(row.X + 32, row.Y, row.W - 40, row.H), 12, Col.White.A(0.92f * t), FontWeight.Medium);
+            // the row's fill stays put (it's where the pointer is); what's on it settles in a beat after the name
+            float fade = t * (0.35f + 0.65f * swap);
+            float dy = rise;
+            c.Icon(act.glyph, row.X + 15, row.CY + dy, 13, Col.White.A(0.85f * fade));
+            c.Text(act.label, new Box(row.X + 32, row.Y + dy, row.W - 40, row.H), 12, Col.White.A(0.92f * fade), FontWeight.Medium);
             float lw = c.Measure(act.label, 12, FontWeight.Medium).w;
             float hw = string.IsNullOrEmpty(act.hint) ? 0 : c.Measure(act.hint, 9.5f, FontWeight.SemiBold).w;
-            if (hw > 0 && 32 + lw + 12 + hw < row.W - 8) c.Text(act.hint, new Box(row.Right - hw - 10, row.Y, hw + 2, row.H), 9.5f, Col.White.A(0.35f * t), FontWeight.SemiBold, HAlign.Right);
+            if (hw > 0 && 32 + lw + 12 + hw < row.W - 8) c.Text(act.hint, new Box(row.Right - hw - 10, row.Y + dy, hw + 2, row.H), 9.5f, Col.White.A(0.35f * fade), FontWeight.SemiBold, HAlign.Right);
         }
     }
+
+    /// <summary>The line over the actions naming the result they act on.</summary>
+    const float PanelHead = 24;
+    LItem panelFor;
+    double panelAt = double.NegativeInfinity;
+    /// <summary>The actions' swap after the selection moves: 0 just moved, 1 settled (140 ms, eased out: arrow keys are pressed fast).</summary>
+    internal static float PanelSwap(double since) { double p = Math.Clamp(since / 0.14, 0, 1); return (float)(1 - (1 - p) * (1 - p) * (1 - p)); }
+    /// <summary>Tests: the result the action panel names, and how far its swap has got.</summary>
+    internal (string name, float swap) PanelForTest(double now) => (panelFor?.Title, PanelSwap(now - panelAt));
 
     /// <summary>A definition, translation or summary: the answer large, what it is under it, then a few lines of it.</summary>
     /// <summary>

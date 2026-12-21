@@ -16,6 +16,12 @@ GitHub release notes.
   Everything installs it through the Windows Package Manager, or starts it if
   it's installed but not running. The GitHub setup already offered this; now
   the Microsoft Store version has it too.
+- Settings -> Search & Keys can compare Isola's own index with Everything on
+  your PC. It runs the same searches through both and shows how many items
+  Isola indexed and how long a search takes in each, so you can tell whether
+  Everything is worth installing. On a typical PC both answer in well under a
+  tenth of a second; Everything's advantage is files outside your main
+  folders.
 - Settings -> Live Activities links to MagicPods' Store page when it isn't
   installed. The row says it's a paid app, that Isola reads AirPods battery
   without it, and that Isola isn't affiliated with it and earns nothing from
@@ -42,6 +48,26 @@ GitHub release notes.
 
 ### Fixed
 
+- The launcher ranks results by how well the name matches. Typing a word's
+  first letters finds the app (`tm` for Task Manager, `ms store` for
+  Microsoft Store), and one or two letters no longer match the middle of
+  words (`ps` listed every "...Apps" shortcut). An app only jumps ahead of
+  files when its name really matches: `word` put 1Password above files whose
+  names start with "word".
+- With Everything, the launcher missed Store apps such as Settings and
+  Calculator, which aren't files, and often the right file too: it took
+  Everything's first 40 results in the order they were last opened, and
+  Windows' own folders filled them. Apps now come from Isola's own list. Files
+  whose names start with what you typed come first, and system folders are
+  left out.
+- Moving through launcher results with the arrow keys, the actions panel
+  didn't change when the next result had the same buttons, so it looked stuck
+  on the first. It now shows the selected result's name above its buttons, and
+  they swap in with a quick blur as the selection moves.
+- Clicking Windows' own notices on the island did nothing (AutoPlay's "Choose
+  what to do with this disc", for example), because only Windows can answer
+  them. Isola now leaves their banners to Windows, and a click on the island
+  presses the real notice, as it already did for apps like Git's updater.
 - A browser download that finished before the browser named it (Chrome's
   "Unconfirmed" file, renamed straight to the finished file) was taken for a
   canceled one and left the island without a word. It now counts as finished,

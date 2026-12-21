@@ -1188,6 +1188,21 @@ public sealed unsafe partial class SettingsWindow
         else ux.Pill("b:" + id, pill, label, click, Col.White);
     }
 
+    bool compareBusy;
+    string compareNote;
+    internal string CompareNoteForTest => compareNote;
+    internal void ShowCompareForTest(SearchSpeed s) { compareNote = s.Describe(); dirty = true; }
+    void CompareSearch()
+    {
+        if (svc.Search == null || compareBusy) return;
+        compareBusy = true; dirty = true;
+        svc.Search.Compare(s =>
+        {
+            compareBusy = false; compareNote = s.Describe(); dirty = true;
+            Log.I("search", $"compared: index {s.Items} items, built {s.BuildMs:0} ms, {s.IndexMs:0.00} ms a search; Everything {(s.Everything ? $"{s.EverythingMs:0} ms" : "not running")}");
+        });
+    }
+
     bool everythingBusy, everythingThere;
     string everythingNote;
     double everythingAt = -10;
@@ -1738,6 +1753,8 @@ public sealed unsafe partial class SettingsWindow
                     Button(L, "everything", "Everything isn't running", everythingNote ?? "Isola is searching your folders itself until it is", "Start Everything", GetEverything, everythingBusy);
             }
             else Button(L, "everything", "Everything", everythingNote ?? EverythingGetNote, "Get Everything", GetEverything, everythingBusy);
+            // whether Everything is worth having, measured here rather than claimed
+            Button(L, "evcompare", "Isola's index or Everything", compareNote ?? "Times both with the same searches on this PC", compareNote == null ? "Compare" : "Again", CompareSearch, compareBusy);
         }
         using (When("results", work.Search))
             Slider(L, "results", "Results to show", null, work.SearchResults, 3, 12, v => $"{v:0}", v => work.SearchResults = (int)v, 1);

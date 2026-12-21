@@ -15,6 +15,8 @@ public sealed class SearchResult
     public DateTime Modified;
     public uint RunCount;
     public double Score;
+    /// <summary>How well the name alone matches the query (see <see cref="EverythingSearch.NameMatch"/>).</summary>
+    public double Match;
     public string FullPath => IsFolder && Folder.Length == 0 ? Name : Path.Combine(Folder, Name);
     public string Display => Title ?? (IsApp && Name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Name[..^4] : Name);
 }
@@ -50,51 +52,127 @@ public sealed unsafe class EverythingSearch
     };
 
     /// <summary>
-    /// Run two queries - shortcuts (apps), then everything - and hand back
-    /// ranked, merged results. Everything works on one IPC search at a time and
-    /// drops the one in flight when another arrives, so the second query is only
-    /// sent once the first has answered; and nothing waits more than 700 ms.
+    /// Files from Everything (apps come from Isola's own list, which has the Store apps Everything can't see): names
+    /// that start with what was typed, then any that contain it, ranked and merged. It used to ask for 60 shortcuts
+    /// and 40 files in Everything's order (how often each was opened), so with thousands of matches the right one was
+    /// rarely among them, and Windows' own folders (WinSxS, WindowsApps) filled the list. Everything works on one IPC
+    /// search at a time and drops the one in flight when another arrives, so the second query is only sent once the
+    /// first has answered; and nothing waits more than 700 ms.
     /// </summary>
     public void Query(string text, int max, Action<List<SearchResult>> done)
     {
         text = text.Trim();
         if (text.Length == 0) { done(new()); return; }
-        List<SearchResult> apps = null, files = null;
+        List<SearchResult> starts = null, files = null;
         bool finished = false;
         long timeout = 0;
         void Merge(bool force)
         {
-            if (finished || (!force && (apps == null || files == null))) return;
+            if (finished || (!force && (starts == null || files == null))) return;
             finished = true;
             Ui.Cancel(ref timeout);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var all = new List<SearchResult>();
-            // shortcuts that live in a Start menu are the installed apps
-            foreach (var a in apps ?? new())
-                if (StartMenuDirs.Any(d => a.Folder.StartsWith(d, StringComparison.OrdinalIgnoreCase)) && seen.Add(a.FullPath)) { a.IsApp = true; all.Add(a); }
-            foreach (var f in files ?? new()) if (seen.Add(f.FullPath)) all.Add(f);
+            // Start menu shortcuts are apps, and Isola lists those itself
+            foreach (var f in (starts ?? new()).Concat(files ?? new()))
+                if (!StartMenuDirs.Any(d => f.Folder.StartsWith(d, StringComparison.OrdinalIgnoreCase)) && seen.Add(f.FullPath)) all.Add(f);
             foreach (var r in all) r.Score = Rank(r, text);
             done(all.OrderByDescending(r => r.Score).Take(max).ToList());
         }
+        string q = Escape(text);
         bool filesSent = false;
-        void SendFiles() { if (filesSent || finished) return; filesSent = true; Send(Escape(text), 40, r => { files = r; Merge(false); }); }
-        if (!Send("ext:lnk " + Escape(text), 60, r => { apps = r; SendFiles(); Merge(false); })) { done(null); return; }
+        void SendFiles() { if (filesSent || finished) return; filesSent = true; Send(q + NotHere, 200, r => { files = r; Merge(false); }); }
+        if (!Send($"startwith:\"{q}\"" + NotHere, 60, r => { starts = r; SendFiles(); Merge(false); })) { done(null); return; }
         timeout = Ui.After(0.35, () =>
         {
             if (finished) return;
-            if (!filesSent) { Log.D("search", "apps query got no answer; asking for files"); apps ??= new(); SendFiles(); }
+            if (!filesSent) { Log.D("search", "first query got no answer; asking for the rest"); starts ??= new(); SendFiles(); }
             timeout = Ui.After(0.35, () => { if (!finished) Log.D("search", "a reply didn't come; showing what arrived"); Merge(true); });
         });
     }
 
+    /// <summary>Windows' and apps' own folders, left out of every search (a term with a backslash matches the path).</summary>
+    internal const string NotHere = @" !\Windows\WinSxS\ !\Windows\servicing\ !\Windows\Installer\ !\Windows\assembly\ !\System32\DriverStore\ !\WindowsApps\ !\$Recycle.Bin\ !\node_modules\ !\AppData\Local\Temp\ !\AppData\Local\Packages\";
+
     static string Escape(string s) => s.Replace("\"", "");
+
+    /// <summary>A match at least this good is a real one: an app leads the list only with one.</summary>
+    public const double Strong = 55;
+
+    /// <summary>
+    /// How well a name matches what was typed: the whole name 100, its start 80 (closer to the whole name, a little
+    /// more), a word's start 65, every typed word starting a word 60, a word's first letters ("tm" Task Manager,
+    /// "vsc" Visual Studio Code) 58, each typed word's letters in order inside a word of its own ("ms store",
+    /// "vs code") 55, the letters anywhere inside 25 (three or more: "ps" inside "apps" is noise), else 0.
+    /// The last three that don't need the letters side by side are for apps only: few, and what's typed for them.
+    /// </summary>
+    public static double NameMatch(string name, string q, bool loose)
+    {
+        if (string.IsNullOrEmpty(name) || string.IsNullOrWhiteSpace(q)) return 0;
+        string n = name.ToLowerInvariant(), s = q.Trim().ToLowerInvariant();
+        if (n == s) return 100;
+        if (n.StartsWith(s, StringComparison.Ordinal)) return 80 - Math.Min(8, (n.Length - s.Length) * 0.4);
+        var words = Words(name);
+        var typed = s.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (typed.Length == 1 && words.Any(w => w.StartsWith(s, StringComparison.Ordinal))) return 65;
+        if (typed.Length > 1 && typed.All(t => words.Any(w => w.StartsWith(t, StringComparison.Ordinal)))) return 60;
+        if (loose)
+        {
+            if (typed.Length == 1 && s.Length >= 2 && s.All(char.IsLetterOrDigit))
+            {
+                string initials = string.Concat(words.Select(w => w[0]));
+                if (initials.Contains(s, StringComparison.Ordinal)) return 58;
+            }
+            if (typed.Length > 1 && Each(typed, words)) return 55;
+        }
+        if (s.Length >= 3 && n.Contains(s, StringComparison.Ordinal)) return 25;
+        return 0;
+    }
+
+    /// <summary>A name's words: split at spaces and punctuation, and where a capital follows a small letter (PowerShell, VSCodium).</summary>
+    internal static List<string> Words(string name)
+    {
+        var words = new List<string>();
+        var w = new System.Text.StringBuilder();
+        for (int i = 0; i < name.Length; i++)
+        {
+            char ch = name[i];
+            bool split = !char.IsLetterOrDigit(ch) || (i > 0 && char.IsUpper(ch) && char.IsLower(name[i - 1]));
+            if (split && w.Length > 0) { words.Add(w.ToString()); w.Clear(); }
+            if (char.IsLetterOrDigit(ch)) w.Append(char.ToLowerInvariant(ch));
+        }
+        if (w.Length > 0) words.Add(w.ToString());
+        return words;
+    }
+
+    // every typed word in a word of its own: starting it, its other letters in order inside it ("ms" in "microsoft")
+    static bool Each(string[] typed, List<string> words)
+    {
+        var used = new bool[words.Count];
+        foreach (var t in typed)
+        {
+            int found = -1;
+            for (int k = 0; k < words.Count && found < 0; k++)
+            {
+                if (used[k] || words[k][0] != t[0]) continue;
+                int at = 0;
+                foreach (char ch in t) { at = words[k].IndexOf(ch, at); if (at < 0) break; at++; }
+                if (at > 0) found = k;
+            }
+            if (found < 0) return false;
+            used[found] = true;
+        }
+        return true;
+    }
 
     internal static double Rank(SearchResult r, string q)
     {
-        string name = (r.Title ?? Path.GetFileNameWithoutExtension(r.Name)).ToLowerInvariant(), ql = q.ToLowerInvariant();
-        double s = 0;
-        if (name == ql) s += 100; else if (name.StartsWith(ql)) s += 60; else if (name.Split(' ', '-', '_', '.').Any(w => w.StartsWith(ql))) s += 40; else if (name.Contains(ql)) s += 20;
-        if (r.IsApp) s += 45;
+        double m = NameMatch(r.Title ?? Path.GetFileNameWithoutExtension(r.Name), q, r.IsApp);
+        r.Match = m;
+        double s = m;
+        // an app ahead of files only when its name really matches: "word" put 1Password (the letters inside it)
+        // above files whose names start with "word"
+        if (r.IsApp && m >= Strong) s += 45;
         if (r.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) s += 10;
         s += Math.Min(30, Math.Log2(1 + r.RunCount) * 8);
         double days = (DateTime.Now - r.Modified).TotalDays;

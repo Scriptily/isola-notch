@@ -145,6 +145,10 @@ public static partial class ToastActions
         if (activation == "protocol") return Uri.TryCreate(args, UriKind.Absolute, out _) ? ToastRoute.Protocol : ToastRoute.OpenApp;
         if (activator is { } g && g != Guid.Empty) return ToastRoute.Activator;
         if (!string.IsNullOrEmpty(aumid) && aumid.Contains('!')) return ToastRoute.Packaged;
+        // Windows' own notices (AutoPlay's "Choose what to do with this disc", a device to set up) aren't an app's:
+        // the shell takes their click itself, and there's no app to open, so only Windows' own notification can
+        // answer it, as with an app still waiting for its click
+        if (aumid != null && aumid.StartsWith("Windows.SystemToast.", StringComparison.OrdinalIgnoreCase)) return ToastRoute.Live;
         // a desktop app with no handler: only its own process, while it's still waiting, can take a click that
         // carries something (arguments, a button); one that carries nothing just opens the app
         return string.IsNullOrEmpty(args) ? ToastRoute.OpenApp : ToastRoute.Live;
