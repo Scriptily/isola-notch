@@ -135,6 +135,9 @@ public sealed unsafe partial class SettingsWindow
     internal void CreateForTest(Monitor m) => Create(m);
     internal Surface SurfaceForTest => surface;
     internal void TypeSearchForTest(string q) { searchBox.Set(q); scrollTarget = 0; dirty = true; }
+    internal TextBox SearchBoxForTest => searchBox;
+    internal void SubmitSearchForTest() => searchBox.Submit?.Invoke();
+    internal void FocusSearchForTest() { focusField = "search"; dirty = true; }
     internal void DrawForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, float w, float h) { canvas.Begin(ctx); DrawPage(w, h); }
     internal void ChangedForTest() => Changed();
     internal Config WorkForTest => work;
@@ -578,7 +581,7 @@ public sealed unsafe partial class SettingsWindow
         string name = Sections[section].name;
         bodyBlur = Searching || name is not ("About" or "Feedback") ? 7 * nt : 0;
         if (Searching) canvas.Blurred(7 * nt, () => SearchResults(L));
-        else if (name is not ("About" or "Feedback")) canvas.Blurred(7 * nt, () => Page(name, L));
+        else if (name is not ("About" or "Feedback")) canvas.Blurred(7 * nt, () => DrawSection(L, name));
         else switch (name)
         {
             case "About":
@@ -2641,25 +2644,6 @@ public sealed unsafe partial class SettingsWindow
     float bodyBlur;
     internal float BodyBlurForTest => bodyBlur;
 
-    void Page(string name, Layout L)
-    {
-        switch (name)
-        {
-            case "Appearance": Appearance(L); break;
-            case "Behavior": Behavior(L); break;
-            case "Live Activities": Activities(L); break;
-            case "Games": GamesSection(L); break;
-            case "Notifications": Notifications(L); break;
-            case "Sounds": SoundsSection(L); break;
-            case "Widgets": Widgets(L); break;
-            case "Capture": CaptureSection(L); break;
-            case "Downloads": DownloadsSection(L); break;
-            case "Search & Keys": Keys(L); break;
-            case "Home Assistant": HomeAssistantSection(L); break;
-            case "Spotify": SpotifySection(L); break;
-        }
-    }
-
     // ---- every setting back to its default: a popup asks first, and it can be taken back after ----
     Config beforeReset; bool resetOpen;
     string resetFor;   // what was searched when it was asked: another search takes the popup away with its row
@@ -2947,7 +2931,8 @@ public sealed unsafe partial class SettingsWindow
         if (focused) c.Stroke(b, accent, 8, 1.5f);
         c.Icon(Glyph.Search, b.X + 16, b.CY, 12, Col.White.A(0.55f));
         var tb = new Box(b.X + 30, b.Y, b.W - 30 - (Searching ? 28 : 10), b.H);
-        if (searchBox.Text.Length > 0 || focused) searchBox.Draw(c, tb, 13, focused, Ui.Clock.Now, accent);
+        // drawn while its words fade too: Enter clears it as it goes to a page, and that fade plays then, not on the next click
+        if (searchBox.Text.Length > 0 || focused || searchBox.Dissolving != null) searchBox.Draw(c, tb, 13, focused, Ui.Clock.Now, accent);
         else c.Text("Search settings", tb, 13, Col.White.A(0.4f));
         FieldZone("search", searchBox, b, 8);
         if (Searching)

@@ -52,6 +52,12 @@ public static partial class Scenarios
         tb.Char('x', 200); Ink(200);
         tb.Key(0x08, false, false, 200);   // backspace back to empty
         Eq(0, Ink(200.01), "typed into again, the old clear doesn't come back");
+
+        // cleared while off screen (drawn before, then not for a while): nothing to replay when it's next drawn
+        tb.Set("budget"); Ink(300);
+        tb.Set("");
+        Eq(0, Ink(305), "a clear nobody saw doesn't play the next time the box shows");
+        Eq(null, tb.Dissolving, "and is dropped");
     }
 
     [Scenario("a swapped icon grows in from 0.9 as it crossfades; a block's second line trails the first; a menu scales out of the corner it hangs from")]

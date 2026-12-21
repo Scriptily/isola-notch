@@ -589,7 +589,7 @@ public sealed class TextBox
     public void Set(string s, bool select = false)
     {
         // emptied (a note added, a search cleared): the words dissolve instead of vanishing in one frame
-        if ((s ?? "").Length == 0 && Text.Trim().Length > 0) { Dissolving = Text; dissolveAt = double.NaN; }
+        if ((s ?? "").Length == 0 && Text.Trim().Length > 0) { Dissolving = Text; dissolveAt = double.NaN; shownBeforeClear = lastDrawn; }
         else if ((s ?? "").Length > 0) Dissolving = null;
         Text = s ?? ""; Caret = Text.Length; Anchor = select ? 0 : Caret;
         Changed?.Invoke();
@@ -598,6 +598,10 @@ public sealed class TextBox
     /// <summary>The words of a box just cleared, while they dissolve (null otherwise).</summary>
     public string Dissolving { get; private set; }
     double dissolveAt;
+    // when the box was last drawn, and when it had been as it was cleared: a box off screen then (Settings' search,
+    // cleared by Enter as it leaves for a page and drawn as a plain label until clicked) dropped nothing, and its
+    // fade waited to play the next time the box was clicked: the old words back for a frame, then dissolving
+    double lastDrawn = double.NaN, shownBeforeClear = double.NaN;
     public const double DissolveWordGap = 0.045, DissolveWordTime = 0.24;
 
     /// <summary>
@@ -742,6 +746,9 @@ public sealed class TextBox
         }
         bool dissolved = false;
         if (!empty) Dissolving = null;   // typed into again: an old clear is never replayed later
+        // not on screen when it was cleared (drawn before, but not lately): nobody saw the words go, so there's no fade to play
+        if (Dissolving != null && double.IsNaN(dissolveAt) && !double.IsNaN(shownBeforeClear) && now - shownBeforeClear > 0.25) Dissolving = null;
+        lastDrawn = now;
         if (empty && Dissolving != null)
         {
             if (double.IsNaN(dissolveAt)) dissolveAt = now;

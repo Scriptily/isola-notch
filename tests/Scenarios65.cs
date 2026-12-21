@@ -137,4 +137,35 @@ public static partial class Scenarios
         rig.W.UxForTest.Find("t:learn").Click(); rig.Frames(2);
         False(rig.W.WorkForTest.SearchLearn, "learning switched off");
     }
+
+    [Scenario("Settings search: Enter goes to the setting and the typed words fade then, not on the next click; Forget from the results asks first too")]
+    public static void SettingsSearchEnterAndForget()
+    {
+        var mem = new SearchMemory { Write = null };
+        mem.Opened("ch", new SearchResult { Name = "Chrome.lnk", Folder = @"C:\ProgramData\Microsoft\Windows\Start Menu\Programs", IsApp = true });
+        using var rig = new SettingsRig(new Hub { Search = new FileSearch(new LocalIndex { Roots = Array.Empty<string>() }) { Memory = mem } });
+        rig.Frames(10);
+        rig.W.FocusSearchForTest(); rig.Frames(5);
+        rig.W.TypeSearchForTest("forget"); rig.Frames(20);
+        True(rig.Has("b:forget"), "Forget is in the results");
+
+        // Forget from the results: the same popup, over the blurred results; the search stays as it was
+        rig.W.UxForTest.Find("b:forget").Click(); rig.Frames(20);
+        Eq("Forget what search has learned?", rig.W.ConfirmTitleForTest, "asked first from the results too");
+        True(rig.W.BodyBlurForTest > 6, "the results blur behind it");
+        rig.Shot("search-forget-results");
+        rig.W.UxForTest.Find("reset:yes").Click(); rig.Frames(20);
+        Eq(0, mem.Count, "forgotten");
+        Eq(null, rig.W.ConfirmTitleForTest, "the popup closed");
+        Eq("forget", rig.W.SearchBoxForTest.Text, "the search is still there");
+
+        // Enter: off to the setting, the box cleared, its words fading right away
+        rig.W.SubmitSearchForTest(); rig.Frames(3);
+        Eq("", rig.W.SearchBoxForTest.Text, "cleared");
+        Eq("forget", rig.W.SearchBoxForTest.Dissolving, "the words fade as it goes");
+        rig.Frames(60);
+        Eq(null, rig.W.SearchBoxForTest.Dissolving, "and are gone by the time it's clicked again");
+        rig.W.FocusSearchForTest(); rig.Frames(3);
+        Eq(null, rig.W.SearchBoxForTest.Dissolving, "clicking the box again replays nothing");
+    }
 }
