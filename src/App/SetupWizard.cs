@@ -126,7 +126,7 @@ public sealed unsafe partial class SetupWizard
         if (preview < 0 && (setup == null || !File.Exists(setup))) { Log.E("wizard", "no setup program given", null); return 3; }
         try
         {
-            // Programs started from here (the installed island on "Open", setup)
+            // Programs started from here (the installed island as the wizard closes, setup)
             // inherit the working folder; the wizard's own temp folder
             // would stay locked by the island and never be cleaned up.
             try { Directory.SetCurrentDirectory(Path.GetTempPath()); } catch { }
@@ -345,6 +345,7 @@ public sealed unsafe partial class SetupWizard
                 Win32.DestroyWindow(hwnd); return 0;
             case 0x0002 /*WM_DESTROY*/:
                 quit = true;
+                Closed();
                 // The Store version's question runs on the island's own thread,
                 // just before the island starts: a WM_QUIT left in the queue
                 // ended the island the moment it was ready.
@@ -677,10 +678,38 @@ public sealed unsafe partial class SetupWizard
                 else { c.Fill(primary, Col.White.A(0.08f), 17); Paint.Spinner(c, primary.CX, primary.CY, 14, Col.White.A(0.8f), Ui.Clock.Now); }
                 break;
             case 3:
-                if (exitCode == 0 && !uninstalled) Primary(primary, "Open", () => { try { Process.Start(new ProcessStartInfo(installedExe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(installedExe) }); } catch { } Win32.DestroyWindow(hwnd); });
-                ux.Pill("close", secondary, "Close", () => Win32.DestroyWindow(hwnd), Col.White);
+                // one way out: the island starts as the wizard closes, whichever way it's closed (see Closed)
+                Primary(primary, exitCode == 0 && !uninstalled ? "Done" : "Close", () => Win32.DestroyWindow(hwnd));
                 break;
         }
+    }
+
+    /// <summary>
+    /// The window is going. After an install, repair or update the island starts now, however the wizard was closed
+    /// (Done, the X, Alt+F4): with "Close" beside "Open", closing left nothing running until the next sign-in, right
+    /// after the page said the island sits at the top of the screen.
+    /// </summary>
+    void Closed()
+    {
+        if (!finished || exitCode != 0 || uninstalled || StoreSide || islandStarted) return;
+        islandStarted = true;
+        try { StartProgram(installedExe); Log.I("wizard", "started the island"); }
+        catch (Exception ex) { Log.E("wizard", "couldn't start the island", ex); }
+    }
+    bool islandStarted;
+    internal static Action<string> StartProgram = exe => Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
+
+    /// <summary>The last page after an install, or after an uninstall, and what closing it starts (tests).</summary>
+    internal static (Ux ux, List<string> started) DoneForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, bool uninstall)
+    {
+        var w = new SetupWizard(null) { checksDone = true, winOk = true, finished = true, exitCode = 0, uninstalled = uninstall, page = 3 };
+        w.canvas.Begin(ctx);
+        w.Render(706, 560 - 7);
+        var started = new List<string>();
+        var was = StartProgram;
+        StartProgram = started.Add;
+        try { w.Closed(); w.Closed(); } finally { StartProgram = was; }
+        return (w.ux, started);
     }
 
     void Primary(Box b, string label, System.Action click, Color4? tint = null)

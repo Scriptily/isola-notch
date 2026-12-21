@@ -305,3 +305,24 @@ public static partial class Scenarios
         True(row.StartsWith("Windows 1") && !row.Contains("NT"), "the wizard's row on this PC: " + row);
     }
 }
+
+public static partial class Scenarios
+{
+    [Scenario("the setup wizard's last page has one button, Done, and the island starts as the wizard closes, whichever way (Close beside Open left nothing running until the next sign-in); after an uninstall it only closes")]
+    public static void WizardDoneStartsIsland()
+    {
+        Ui.Reset(); Ui.Clock = new FakeClock();
+        using var off = new Offscreen(706, 553);
+        (Ux ux, List<string> started) r = default;
+        off.Draw(_ => r = SetupWizard.DoneForTest(off.Ctx, uninstall: false));
+        if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } d) off.SavePng(Path.Combine(d, "setup-done.png"));
+        True(r.ux.Find("p:Done") != null, "Done");
+        True(r.ux.Find("close") == null && r.ux.Find("p:Open") == null, "and no Close beside an Open");
+        Eq(1, r.started.Count, "closing starts the island, once");
+        True(r.started[0].EndsWith(@"Programs\Isola\Isola.exe"), "the installed one: " + r.started[0]);
+
+        off.Draw(_ => r = SetupWizard.DoneForTest(off.Ctx, uninstall: true));
+        True(r.ux.Find("p:Close") != null, "after an uninstall: Close");
+        Eq(0, r.started.Count, "and nothing starts");
+    }
+}
