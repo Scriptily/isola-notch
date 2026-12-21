@@ -337,4 +337,25 @@ public static partial class Scenarios
         True(QuickSwitches.FocusApiExists(new Version(10, 0, 22621)), "Windows 11 22H2: asked");
         True(QuickSwitches.FocusApiExists(new Version(10, 0, 26300)), "and after");
     }
+
+    [Scenario("setup's own message boxes show on Windows 10: TaskDialog's icon is MAKEINTRESOURCE(-1), 0xFFFF, where a 64-bit -1 crashed setup in ntdll (Uninstall from Control Panel did nothing); and setup declares Windows 10, so cancelling the wizard Windows' Uninstall opened doesn't bring up \"might not have uninstalled correctly\"")]
+    public static void SetupDialogsOnWindows10()
+    {
+        foreach (var kind in new[] { "Warning", "Error", "Info", "Question" })
+        {
+            long icon = IsolaSetup.Maintenance.DialogIcon(kind);
+            True(icon >= 0 && icon <= 0xFFFF, $"{kind}: a resource number (IS_INTRESOURCE), never a pointer-sized -1 ({icon:x})");
+        }
+        Eq((nint)0xFFFF, IsolaSetup.Maintenance.DialogIcon("Warning"), "TD_WARNING_ICON");
+        Eq((nint)0xFFFE, IsolaSetup.Maintenance.DialogIcon("Error"), "TD_ERROR_ICON");
+        Eq((nint)0xFFFD, IsolaSetup.Maintenance.DialogIcon("Info"), "TD_INFORMATION_ICON");
+        Eq((nint)0, IsolaSetup.Maintenance.DialogIcon("Question"), "no icon for a question (TaskDialog's -4 is the administrator shield)");
+
+        string dir = AppContext.BaseDirectory;
+        while (dir != null && !File.Exists(Path.Combine(dir, "installer", "setup.manifest"))) dir = Path.GetDirectoryName(dir);
+        True(dir != null, "setup's manifest found");
+        var manifest = System.Xml.Linq.XDocument.Load(Path.Combine(dir, "installer", "setup.manifest"));
+        True(manifest.Descendants().Any(e => e.Name.LocalName == "supportedOS" && (string)e.Attribute("Id") == "{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"),
+            "setup declares Windows 10 and 11, so Windows' compatibility assistant leaves it alone");
+    }
 }

@@ -50,4 +50,18 @@ public static class Maintenance
 
     /// <summary>Values earlier versions wrote that this one doesn't (NoModify hid Modify).</summary>
     public static readonly string[] Dropped = { "NoModify" };
+
+    /// <summary>
+    /// TaskDialog's pszIcon for setup's plain dialogs. The TD_*_ICON constants are MAKEINTRESOURCE(-1) and so on,
+    /// which casts through a WORD: 0xFFFF, not a 64-bit -1. Windows 10 took -1 for a string pointer and crashed in
+    /// ntdll, so every plain dialog closed setup without a word (1.20's Uninstall from Control Panel among them).
+    /// No icon for a question: TaskDialog has none, and its -4 is the administrator shield.
+    /// </summary>
+    public static nint DialogIcon(string kind) => kind switch
+    {
+        "Warning" => 0xFFFF,    // TD_WARNING_ICON
+        "Error" => 0xFFFE,      // TD_ERROR_ICON
+        "Info" => 0xFFFD,       // TD_INFORMATION_ICON
+        _ => 0,
+    };
 }

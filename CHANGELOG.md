@@ -40,6 +40,8 @@ GitHub release notes.
 
 ### Fixed
 
+- On Windows 10, setup crashed whenever it showed one of its own message boxes. Uninstall in Control Panel or Settings -> Apps did nothing at all, and Windows then said Isola "might not have uninstalled correctly". Setup asked Windows for its warning icon with a value Windows 10 can't read. Uninstall now opens the setup wizard, and the message boxes show where they're still used.
+- Cancelling the setup wizard that Windows' Uninstall opened no longer makes Windows ask whether Isola "uninstalled correctly".
 - On Windows 10, every start logged a warning about Windows' Focus, which only Windows 11 has. Isola no longer asks for it there.
 - Closing the setup wizard after installing left Isola not running until the next sign-in, right after it said the island was at the top of the screen. Only Open started it. The last page now has one button, Done, and the island starts however the wizard is closed.
 - On a PC without a graphics driver (a new install still waiting for one, a virtual machine, or Remote Desktop), Windows draws no blur. Settings' background then showed the desktop through sharp, icon labels and all, under its rows, and the Sea glass island came out black. Settings and the setup wizard now have a solid background there, and Sea glass waits, saying why, with the island solid.

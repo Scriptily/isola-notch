@@ -300,7 +300,7 @@ public static unsafe partial class Setup
     static bool Dialog(string title, string main, string body, Icon icon, bool ask, string yes = null, string no = null)
     {
         int buttons = ask ? 0x1 | 0x8 /*OK|CANCEL*/ : 0x1;
-        nint ic = icon switch { Icon.Warning => -1, Icon.Error => -2, Icon.Info => -3, _ => -4 };   // TD_*_ICON
+        nint ic = Maintenance.DialogIcon(icon.ToString());
         if (yes != null) { buttons = 0x2 | 0x4; }   // YES|NO
         int hr = TaskDialog(0, 0, title, main, body, buttons, ic, out int res);
         if (hr < 0) return MessageBoxW(0, main + "\n\n" + body, title, ask ? 0x21u : 0x40u) is 1 or 6;
