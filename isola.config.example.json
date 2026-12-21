@@ -142,6 +142,7 @@
   "Search": true,
   "SearchResults": 8,
   "SearchFiles": true,
+  "SearchLearn": true,
   "HomeAssistant": true,
   "HaBaseUrl": "",
   "HaToken": "",

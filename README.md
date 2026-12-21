@@ -139,7 +139,9 @@ up.
 
 `Alt+Space`, or pulling the island down, opens a launcher. It finds apps
 (type a few letters, or their first letters: `tm` for Task Manager) and the
-files in your own folders, which Isola indexes itself. It also answers math (`15% of 80`), units (`10 km to mi`), colors and
+files in your own folders, which Isola indexes itself. It learns what you
+open: pick something for `bud` once and it comes first the next time you
+type `bud`. It also answers math (`15% of 80`), units (`10 km to mi`), colors and
 time zones as you type. Over 60 commands cover power, Windows settings and
 Isola itself: `note buy milk`, `timer 10m`, `vol 40`, `convert clip to gif`,
 `teleprompter`. Pin up to six apps there and open them with `Ctrl+1` to

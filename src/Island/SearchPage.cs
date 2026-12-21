@@ -292,9 +292,10 @@ public sealed class SearchPage : Page
         isl.CloseToRest("context menu");
     }
 
-    void Open(SearchResult r, string verb)
+    void Open(SearchResult r, string verb, bool typed = true)
     {
         Log.I("search", $"open {(verb ?? "")} {r.FullPath}");
+        isl.Svc?.Search?.Opened(typed ? box.Text : "", r);
         isl.CloseToRest("search open");
         Win32.AllowSetForegroundWindow(-1);   // let the launched app take the foreground from us
         // a Store app opens through shell:AppsFolder, with no working folder
@@ -309,7 +310,7 @@ public sealed class SearchPage : Page
     {
         var (title, path) = PinnedApps.Parse(isl.Cfg.PinnedApps.ElementAtOrDefault(n));
         if (path == null) return;
-        Open(new SearchResult { Name = Path.GetFileName(path), Folder = Path.GetDirectoryName(path) ?? "", Title = title, IsApp = true }, null);
+        Open(new SearchResult { Name = Path.GetFileName(path), Folder = Path.GetDirectoryName(path) ?? "", Title = title, IsApp = true }, null, typed: false);
     }
 
     void Activate()

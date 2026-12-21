@@ -215,6 +215,8 @@ public sealed class Config
     public int SearchResults { get; set; } = 8;
     /// <summary>Files and folders in the launcher's results; off, only apps (and Isola doesn't walk your folders).</summary>
     public bool SearchFiles { get; set; } = true;
+    /// <summary>What's opened from the launcher ranks higher next time (kept on this PC, encrypted).</summary>
+    public bool SearchLearn { get; set; } = true;
 
     // ---- Home Assistant ---------------------------------------------------
     public bool HomeAssistant { get; set; } = true;

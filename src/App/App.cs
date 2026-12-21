@@ -312,6 +312,8 @@ public sealed unsafe partial class App
 
         svc.Search = new FileSearch { HideNote = Showcasing };
         svc.Search.Files = () => cfg.SearchFiles;
+        svc.Search.Learn = () => cfg.SearchLearn;
+        svc.Search.Memory = new SearchMemory(Paths.SearchMemory);
         Log.I("search", cfg.SearchFiles ? "search: apps and your folders" : "search: apps only");
         // built ahead of the first search, after startup has settled
         Ui.After(20, () => svc.Search.Warm());

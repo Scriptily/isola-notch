@@ -1,0 +1,139 @@
+using Isola.App;
+using Isola.Island;
+using Isola.Services;
+
+namespace Isola.Tests;
+
+public static partial class Scenarios
+{
+    [Scenario("the launcher learns from what you open: the pick for the same words leads next time, words starting the same way follow, it fades after a few weeks, and it never adds what doesn't match")]
+    public static void SearchLearnsWhatYouOpen()
+    {
+        var apps = new List<SearchResult> { ShortcutApp("Camera"), ShortcutApp("Calendar"), ShortcutApp("Calculator"), ShortcutApp("Chrome"), ShortcutApp("Clock") };
+        double t = 1_800_000_000;
+        var mem = new SearchMemory { Now = () => t, Write = null };
+        List<string> Top(string q, int max = 8) => LocalIndex.Match(apps, new List<SearchResult>(), q, max, r => mem.Boost(q, r)).Select(r => r.Display).ToList();
+
+        var before = Top("ca");
+        True(before[0] != "Calculator", "Calculator isn't first for 'ca' to begin with: " + string.Join(",", before));
+        mem.Opened("ca", apps.First(a => a.Display == "Calculator"));
+        Eq("Calculator", Top("ca").First(), "opened for 'ca': first for 'ca'");
+        Eq("Calculator", Top("cal").First(), "and for 'cal', which starts the same way");
+        Eq("Calculator", Top("c").First(), "and for 'c'");
+
+        // the pick for exactly these words outweighs a closer name
+        mem.Opened("cal", apps.First(a => a.Display == "Calendar"));
+        Eq("Calendar", Top("cal").First(), "picked for 'cal': Calendar there");
+        Eq("Calculator", Top("ca").First(), "while 'ca' still means Calculator");
+
+        // cut to the first few after learning, not before: a habit could otherwise never reach a short list
+        var shortList = Top("c", 2);
+        True(shortList.Contains("Calculator"), "learned results make a short list: " + string.Join(",", shortList));
+
+        Eq(0, Top("zz").Count, "learning adds nothing that doesn't match");
+
+        double was = mem.Boost("ca", apps.First(a => a.Display == "Calculator"));
+        t += 60 * 86400;
+        double later = mem.Boost("ca", apps.First(a => a.Display == "Calculator"));
+        True(later < was / 10, $"two months on it has faded ({was:0} then {later:0})");
+        Eq(string.Join(",", before), string.Join(",", Top("ca")), "and the list is as it was");
+
+        mem.Forget();
+        Eq(0, mem.Count, "forgotten");
+        Eq(0.0, mem.Boost("cal", apps.First(a => a.Display == "Calendar")), "no boost left");
+    }
+
+    [Scenario("what search learns is kept encrypted to this Windows account (no search or path readable in the file), read back on the next start, and Forget deletes the file; with learning off nothing is recorded")]
+    public static void SearchMemoryKeptPrivately()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-mem-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "search-memory.dat");
+        try
+        {
+            var file = new SearchResult { Name = "quarterly budget.xlsx", Folder = @"C:\Users\someone\Documents" };
+            var mem = new SearchMemory(path);
+            mem.Opened("budget", file);
+            mem.Flush();
+            True(File.Exists(path), "saved");
+            True(Isola.Shared.Vault.IsSealed(path), "sealed");
+            string raw = System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)) + System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(path));
+            False(raw.Contains("budget") || raw.Contains("someone"), "neither the search nor the path is readable");
+
+            var again = new SearchMemory(path);
+            Eq(1, again.Count, "read back");
+            True(again.Boost("budget", file) > 100, "with what it learned");
+            again.Forget();
+            False(File.Exists(path), "Forget deletes the file");
+
+            bool learn = false;
+            var fs = new FileSearch(new LocalIndex { Roots = Array.Empty<string>() }) { Memory = new SearchMemory { Write = null }, Learn = () => learn };
+            fs.Opened("budget", file);
+            Eq(0, fs.Memory.Count, "learning off: nothing recorded");
+            learn = true;
+            fs.Opened("budget", file);
+            Eq(1, fs.Memory.Count, "on: recorded");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Scenario("opening a launcher result teaches it: Enter on the second result for 'budget' makes it the first the next time 'budget' is typed")]
+    public static void LauncherLearnsFromEnter()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "isola-learn-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "budget.txt"), "x");
+        File.WriteAllText(Path.Combine(root, "budget review.txt"), "x");
+        var launch = SearchPage.Launch;
+        try
+        {
+            var opened = new List<string>();
+            SearchPage.Launch = (p, _, _) => { opened.Add(p); return true; };
+            var (isl, host, clock) = NewIsland(new Config());
+            var idx = new LocalIndex { Roots = new[] { root }, IncludeApps = false };
+            idx.BuildNow();
+            isl.Svc.Search = new FileSearch(idx) { Memory = new SearchMemory { Write = null } };
+            List<string> Results()
+            {
+                isl.OpenSearch(); clock.Advance(0.3, isl);
+                isl.P.Search.Type("budget");
+                for (int k = 0; k < 60; k++) { Thread.Sleep(5); clock.Advance(1 / 60.0, isl); }
+                clock.Advance(0.3, isl);
+                return isl.P.Search.Items.Where(x => x.File != null).Select(x => x.Title).ToList();
+            }
+            var first = Results();
+            Eq("budget.txt", first.FirstOrDefault(), "the exact name first, to begin with");
+            True(isl.P.Search.OnKey(isl, 0x28, false, false), "down to the second");
+            True(isl.P.Search.OnKey(isl, 0x0D, false, false), "Enter");
+            Eq(Path.Combine(root, "budget review.txt"), opened.LastOrDefault(), "opened");
+            clock.Advance(1, isl);
+            Eq("budget review.txt", Results().FirstOrDefault(), "next time it leads");
+        }
+        finally { SearchPage.Launch = launch; try { Directory.Delete(root, true); } catch { } }
+    }
+
+    [Scenario("Settings -> Search & Keys: a switch to learn from what you open, and Forget, which says how much it knows and empties it")]
+    public static void SettingsForgetsSearchMemory()
+    {
+        var mem = new SearchMemory { Write = null };
+        mem.Opened("ch", new SearchResult { Name = "Chrome.lnk", Folder = @"C:\ProgramData\Microsoft\Windows\Start Menu\Programs", IsApp = true });
+        mem.Opened("notes", new SearchResult { Name = "notes.txt", Folder = @"C:\Users\someone\Documents" });
+        using var rig = new SettingsRig(new Hub { Search = new FileSearch(new LocalIndex { Roots = Array.Empty<string>() }) { Memory = mem } });
+        rig.W.GoTo("Search & Keys"); rig.Frames(30);
+        True(rig.Has("t:learn"), "the switch");
+        True(rig.Has("b:forget"), "and Forget, with something to forget");
+        rig.Shot("search-learn");
+        rig.W.UxForTest.Find("b:forget").Click(); rig.Frames(20);
+        Eq("Forget what search has learned?", rig.W.ConfirmTitleForTest, "asked first, in the same popup as Reset");
+        Eq(2, mem.Count, "nothing forgotten yet");
+        rig.Shot("search-forget-ask");
+        rig.W.UxForTest.Find("reset:cancel").Click(); rig.Frames(20);
+        Eq(2, mem.Count, "Cancel keeps it");
+        rig.W.UxForTest.Find("b:forget").Click(); rig.Frames(20);
+        rig.W.UxForTest.Find("reset:yes").Click(); rig.Frames(20);
+        Eq(0, mem.Count, "Forget empties it");
+        rig.Shot("search-forgotten");
+        rig.W.UxForTest.Find("t:learn").Click(); rig.Frames(2);
+        False(rig.W.WorkForTest.SearchLearn, "learning switched off");
+    }
+}

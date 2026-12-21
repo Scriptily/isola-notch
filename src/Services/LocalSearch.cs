@@ -14,8 +14,10 @@ public sealed class FileSearch
 
     public FileSearch(LocalIndex local = null) { Local = local ?? new LocalIndex(); }
 
-    /// <summary>Settings: files at all (off: apps only).</summary>
-    public Func<bool> Files = () => true;
+    /// <summary>Settings: files at all (off: apps only), and learning from what's opened.</summary>
+    public Func<bool> Files = () => true, Learn = () => true;
+    /// <summary>What's been opened from the launcher, to rank it higher next time (null: nothing is learned).</summary>
+    public SearchMemory Memory;
     public bool Available => true;
 
     /// <summary>Recordings (development only) leave the line out.</summary>
@@ -31,8 +33,13 @@ public sealed class FileSearch
     {
         Local.IncludeFiles = Files();
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        Local.Query(text, max, r => { LastIndexMs = sw.Elapsed.TotalMilliseconds; done(r); }, appsOnly: !Files());
+        var mem = Learn() ? Memory : null;
+        Local.Query(text, max, r => { LastIndexMs = sw.Elapsed.TotalMilliseconds; done(r); }, appsOnly: !Files(),
+            boost: mem == null ? null : r => mem.Boost(text, r));
     }
+
+    /// <summary>A result was opened from the launcher for what was typed: learned, while learning is on.</summary>
+    public void Opened(string query, SearchResult r) { if (Learn()) Memory?.Opened(query, r); }
 
     /// <summary>Starts the index ahead of the first search: the apps always, the folders when files are searched.</summary>
     public void Warm() { Local.IncludeFiles = Files(); Local.EnsureFresh(); }
@@ -201,21 +208,23 @@ public sealed class LocalIndex
         return list;
     }
 
-    public void Query(string text, int max, Action<List<SearchResult>> done, bool appsOnly = false)
+    public void Query(string text, int max, Action<List<SearchResult>> done, bool appsOnly = false, Func<SearchResult, double> boost = null)
     {
         EnsureFresh();
         string q = text.Trim();
         if (q.Length == 0) { done(new()); return; }
         List<SearchResult> a, f;
         lock (gate) { a = apps; f = appsOnly ? new() : files; }
-        Task.Run(() => Match(a, f, q, max)).ContinueWith(t => Ui.Post(() => done(t.IsCompletedSuccessfully ? t.Result : new())));
+        Task.Run(() => Match(a, f, q, max, boost)).ContinueWith(t => Ui.Post(() => done(t.IsCompletedSuccessfully ? t.Result : new())));
     }
 
     /// <summary>
     /// Files: every word of the query in the name, in any order. Apps also by their words' first letters ("tm") and
-    /// shortened words ("vs code"), which found nothing before. Ranked by <see cref="SearchRank.Rank"/>.
+    /// shortened words ("vs code"), which found nothing before. Ranked by <see cref="SearchRank.Rank"/>, plus what's
+    /// been learned (<paramref name="boost"/>) before the list is cut to <paramref name="max"/>: added after, a habit
+    /// could only reorder results that had already made the cut.
     /// </summary>
-    internal static List<SearchResult> Match(IEnumerable<SearchResult> apps, IEnumerable<SearchResult> files, string q, int max)
+    internal static List<SearchResult> Match(IEnumerable<SearchResult> apps, IEnumerable<SearchResult> files, string q, int max, Func<SearchResult, double> boost = null)
     {
         var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         bool Hit(SearchResult r) { string n = r.Display; foreach (var w in words) if (n.IndexOf(w, StringComparison.OrdinalIgnoreCase) < 0) return false; return true; }
@@ -225,6 +234,7 @@ public sealed class LocalIndex
         foreach (var r in hits) r.Score = SearchRank.Rank(r, q);
         // the letters somewhere inside a long name, and nothing better: not a result for one or two letters
         hits.RemoveAll(r => r.Match == 0 && q.Trim().Length < 3);
+        if (boost != null) foreach (var r in hits) r.Score += boost(r);
         return hits.OrderByDescending(r => r.Score).Take(max).ToList();
     }
 }

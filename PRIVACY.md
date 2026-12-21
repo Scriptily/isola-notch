@@ -74,7 +74,8 @@ anywhere:
 Your settings, notes, shelf and log are stored in `%LOCALAPPDATA%\Isola` for
 your Windows account only. Everything Isola keeps there for itself (the
 settings, notes, the shelf's list, clipboard pins, the Spotify sign-in, the
-timer and stopwatch, the download history and its smaller state files) is encrypted with Windows' data protection
+timer and stopwatch, the download history, what the launcher has learned from
+what you open, and its smaller state files) is encrypted with Windows' data protection
 for your account, so a copy can't be read on another account or PC, and a file
 changed outside Isola is set aside rather than trusted. The Home Assistant
 token and the Spotify sign-in are encrypted once more on their own inside it.

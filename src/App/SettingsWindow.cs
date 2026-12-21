@@ -1188,6 +1188,8 @@ public sealed unsafe partial class SettingsWindow
         else ux.Pill("b:" + id, pill, label, click, Col.White);
     }
 
+    double forgotAt;
+
     // what each agent's settings say, read again every few seconds (not every frame: they're files)
     readonly Dictionary<string, (bool on, bool there)> agentState = new();
     double agentStateAt = -10;
@@ -1683,6 +1685,19 @@ public sealed unsafe partial class SettingsWindow
             Toggle(L, "files", "Files and folders", !work.SearchFiles ? "Off: apps only"
                 : "Your Desktop, Documents, Downloads, Pictures, Music, Videos and OneDrive, indexed by Isola",
                 work.SearchFiles, v => work.SearchFiles = v);
+        using (When("learn", work.Search))
+            Toggle(L, "learn", "Learn from what you open", "What you pick comes first the next time you type the same. Kept on this PC, encrypted",
+                work.SearchLearn, v => work.SearchLearn = v);
+        if (svc.Search?.Memory is { } mem)
+            using (When("forget", work.Search && (mem.Count > 0 || forgotAt > 0)))
+                Button(L, "forget", "What search has learned",
+                    mem.Count > 0 ? $"{mem.Count} {(mem.Count == 1 ? "app or file" : "apps and files")} you've opened" : "Nothing yet",
+                    mem.Count > 0 ? "Forget" : "Forgotten", () =>
+                    {
+                        if (mem.Count == 0) return;
+                        Ask("Forget what search has learned?", "The launcher goes back to ranking by name alone, and starts learning again from what you open next. This can't be undone.",
+                            "Forget", () => { mem.Forget(); forgotAt = Ui.Clock.Now; dirty = true; Log.I("search", "search memory forgotten"); });
+                    });
         using (When("results", work.Search))
             Slider(L, "results", "Results to show", null, work.SearchResults, 3, 12, v => $"{v:0}", v => work.SearchResults = (int)v, 1);
         using (When("webans", work.Search))
@@ -2633,6 +2648,15 @@ public sealed unsafe partial class SettingsWindow
     // ---- every setting back to its default: a popup asks first, and it can be taken back after ----
     Config beforeReset; bool resetOpen;
     string resetFor;   // what was searched when it was asked: another search takes the popup away with its row
+    /// <summary>What the confirm popup asks (reset, or forgetting what search learned): one popup, the same for both.</summary>
+    (string title, string text, string yes, Action act) confirm;
+
+    void Ask(string title, string text, string yes, Action act)
+    {
+        confirm = (title, text, yes, act);
+        focusField = null; helpOpen = null; choiceOpen = null; resetOpen = true; resetFor = searchBox.Text; ux.Forget("reset:in"); dirty = true;
+    }
+    internal string ConfirmTitleForTest => resetOpen ? confirm.title : null;
 
     void ResetRow(Layout L)
     {
@@ -2643,9 +2667,8 @@ public sealed unsafe partial class SettingsWindow
             });
         else
             Button(L, "reset", "Reset to default", "Every setting as it first was. Connections, notes, the shelf, pins and history stay", "Reset", () =>
-            {
-                focusField = null; helpOpen = null; choiceOpen = null; resetOpen = true; resetFor = searchBox.Text; ux.Forget("reset:in"); dirty = true;
-            });
+                Ask("Reset every setting?", "Everything goes back to how it first was. Your connections, notes, the shelf, pinned apps and history stay. You can undo it right after.",
+                    "Reset", ResetNow));
     }
 
     void ResetNow()
@@ -2657,7 +2680,7 @@ public sealed unsafe partial class SettingsWindow
         Log.I("settings", "reset to default");
     }
 
-    /// <summary>"Reset every setting?", over the page (blurred behind it, as for the release notes). Cancel, Esc or a click beside it leaves everything alone.</summary>
+    /// <summary>"Reset every setting?" (or another question <see cref="Ask"/> puts), over the page (blurred behind it, as for the release notes). Cancel, Esc or a click beside it leaves everything alone.</summary>
     void ResetPopover(float W, float H)
     {
         float a = ux.AnimFrom("reset:in", 0, resetOpen ? 1 : 0, SpringSpec.Content);
@@ -2669,8 +2692,8 @@ public sealed unsafe partial class SettingsWindow
             away.Wheel = (_, _) => { };   // the page under it stays where it is
         }
         canvas.Fill(content, Col.Black.A(0.28f * a));
-        const string title = "Reset every setting?";
-        const string text = "Everything goes back to how it first was. Your connections, notes, the shelf, pinned apps and history stay. You can undo it right after.";
+        var (title, text, yes, act) = confirm;
+        if (title == null) return;
         const float pad = 24, r = 18, bh = 36;
         float cw = Math.Min(380, content.W - 64), tw = cw - 2 * pad;
         float th = WrappedH(text, 13, tw);
@@ -2692,7 +2715,7 @@ public sealed unsafe partial class SettingsWindow
             canvas.Text(label, bb, 13, Col.White, FontWeight.SemiBold, HAlign.Center, VAlign.Middle);
         }
         PopButton("reset:cancel", new Box(card.X + 18, by, bw, bh), "Cancel", Col.White.A(0.1f), Col.White.A(0.17f), () => { resetOpen = false; dirty = true; });
-        PopButton("reset:yes", new Box(card.Right - 18 - bw, by, bw, bh), "Reset", Col.Hex(0xd93a30), Col.Hex(0xec4a40), ResetNow);
+        PopButton("reset:yes", new Box(card.Right - 18 - bw, by, bw, bh), yes, Col.Hex(0xd93a30), Col.Hex(0xec4a40), () => { resetOpen = false; dirty = true; act?.Invoke(); });
         canvas.Pop();
         canvas.Transform = oldT;
     }

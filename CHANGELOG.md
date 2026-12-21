@@ -10,6 +10,15 @@ GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- The launcher learns what you open. Pick something for `bud` and it comes
+  first the next time you type `bud`, or `bu`. Things you open often rank a
+  little higher, and habits fade after a few weeks, so an old project stops
+  crowding the list. It only reorders results that already match. What it
+  learns stays on your PC, encrypted to your Windows account. Settings ->
+  Search & Keys can switch it off or forget it all.
+
 ### Changed
 
 - Settings -> Search & Keys: "Search apps and files" turned off the whole
