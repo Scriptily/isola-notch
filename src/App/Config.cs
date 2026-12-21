@@ -69,7 +69,6 @@ public sealed class Config
     public List<string> PinnedApps { get; set; } = new();   // the launcher's pinned apps, "name|path" (Island.PinnedApps)
     public bool BluetoothAlerts { get; set; } = true;
     public bool AirPods { get; set; } = true;
-    public bool UseMagicPods { get; set; } = true;
     public bool DisplayAlerts { get; set; } = true;
     public bool BatteryAlerts { get; set; } = true;
     public int LowBatteryPercent { get; set; } = 20;
@@ -216,8 +215,6 @@ public sealed class Config
     public int SearchResults { get; set; } = 8;
     /// <summary>Files and folders in the launcher's results; off, only apps (and Isola doesn't walk your folders).</summary>
     public bool SearchFiles { get; set; } = true;
-    /// <summary>Files through Everything (an optional third-party app) when it's running; off or not running, Isola's own index.</summary>
-    public bool UseEverything { get; set; } = true;
 
     // ---- Home Assistant ---------------------------------------------------
     public bool HomeAssistant { get; set; } = true;

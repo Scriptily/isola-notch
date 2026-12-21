@@ -7,13 +7,10 @@ namespace Isola.App;
 /// What the setup wizard checks and installs. The island itself is one
 /// self-contained program (no .NET or other runtime to install); what a fresh
 /// computer can lack is the icon font (part of Windows 11, missing on Windows 10),
-/// a permission or two, and the optional helpers: Everything and MagicPods.
+/// and a permission or two. Isola needs no other app.
 /// </summary>
 public static class SetupChecks
 {
-    public const string EverythingWingetId = "voidtools.Everything";
-    public const string MagicPodsFamily = "715AleksandrMaslov.MagicPods_vk1h99z2mpttm";
-    public const string MagicPodsStoreId = "9P6SKKFKSHKM";   // apps.microsoft.com/detail/9P6SKKFKSHKM - a paid app, so the Store installs it, not winget
     public const string IconFontUrl = "https://aka.ms/SegoeFluentIcons";
 
     /// <summary>Windows 10 2004 (build 19041) or later: the media, notification and Bluetooth APIs the island uses.</summary>
@@ -25,66 +22,7 @@ public static class SetupChecks
     public static bool IconFontPresent() =>
         File.Exists(Path.Combine(WinFonts, "SegoeIcons.ttf")) || File.Exists(Path.Combine(UserFonts, "SegoeIcons.ttf"));
 
-    // ---- Everything -------------------------------------------------------
-
-    internal static bool IsEverythingEntry(string displayName, string publisher) =>
-        displayName != null && displayName.StartsWith("Everything", StringComparison.OrdinalIgnoreCase)
-        && publisher != null && publisher.Contains("voidtools", StringComparison.OrdinalIgnoreCase);
-
-    public static string EverythingExe()
-    {
-        foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-                                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs") })
-        {
-            var f = Path.Combine(root, "Everything", "Everything.exe");
-            if (File.Exists(f)) return f;
-        }
-        return null;
-    }
-
-    /// <summary>Installed (any edition, per-machine or per-user) or simply running.</summary>
-    public static bool EverythingInstalled()
-    {
-        if (Native.Win32.FindWindowW("EVERYTHING_TASKBAR_NOTIFICATION", null) != 0) return true;
-        if (EverythingExe() != null) return true;
-        foreach (var (hive, path) in UninstallRoots())
-        {
-            try
-            {
-                using var k = hive.OpenSubKey(path);
-                if (k == null) continue;
-                foreach (var name in k.GetSubKeyNames())
-                {
-                    using var e = k.OpenSubKey(name);
-                    if (IsEverythingEntry(e?.GetValue("DisplayName") as string, e?.GetValue("Publisher") as string)) return true;
-                }
-            }
-            catch { }
-        }
-        return false;
-    }
-
-    static IEnumerable<(RegistryKey, string)> UninstallRoots()
-    {
-        yield return (Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
-        yield return (Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall");
-        yield return (Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
-    }
-
-    // ---- MagicPods --------------------------------------------------------
-
-    public static bool MagicPodsInstalled()
-    {
-        // a Store app keeps its data folder under Packages while it is installed
-        string pk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", MagicPodsFamily);
-        if (Directory.Exists(pk)) return true;
-        try { return new Windows.Management.Deployment.PackageManager().FindPackagesForUser(string.Empty, MagicPodsFamily).Any(); }
-        catch { return false; }
-    }
-
     // ---- environment ------------------------------------------------------
-
-    public static bool WingetAvailable() => Run("winget", "--version", 8000).code == 0;
 
     public static string NotificationAccess()
     {
@@ -145,25 +83,6 @@ public static class SetupChecks
     }
 
     // ---- installs ---------------------------------------------------------
-
-    /// <summary>Everything through winget (its signed MSI from voidtools; Windows asks for administrator rights), then started.</summary>
-    public static (bool ok, string detail) InstallEverything()
-    {
-        var (code, output) = Run("winget", $"install --id {EverythingWingetId} -e --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", 15 * 60 * 1000);
-        bool ok = EverythingInstalled();
-        if (!ok) return (false, code == -1 ? "winget isn't available" : LastLine(output));
-        StartEverything();
-        return (true, "Installed and running");
-    }
-
-    /// <summary>Starts Everything in the background (in the tray), unless it's running already.</summary>
-    public static bool StartEverything()
-    {
-        if (Native.Win32.FindWindowW("EVERYTHING_TASKBAR_NOTIFICATION", null) != 0) return true;
-        var exe = EverythingExe();
-        if (exe == null) return false;
-        try { Process.Start(new ProcessStartInfo(exe, "-startup") { UseShellExecute = true }); return true; } catch { return false; }
-    }
 
     static string LastLine(string s) => s.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
 

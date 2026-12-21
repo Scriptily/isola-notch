@@ -116,7 +116,7 @@ public static partial class Scenarios
         var dismissed = new List<string>();
         var list = Alerts.Samples(k => dismissed.Add(k), null, new Vortice.Mathematics.Color4(1, 0, 0, 1));
         var kinds = list.Select(a => a.Kind).Distinct().OrderBy(k => k).ToList();
-        foreach (var k in new[] { "airpods", "audio", "battery", "bluetooth", "call", "display", "info", "notification", "timer", "track" })
+        foreach (var k in new[] { "audio", "battery", "bluetooth", "call", "display", "info", "notification", "timer", "track" })
             True(kinds.Contains(k), "includes a " + k + " popup: " + string.Join(",", kinds));
         True(list.All(a => !a.Sticky && a.Priority == 0 && a.Seconds <= 4), "every one passes on its own, in order");
         True(list.Select(a => a.Key).Distinct().Count() == list.Count, "distinct keys, so none replaces another");

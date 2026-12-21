@@ -119,50 +119,6 @@ public static partial class Scenarios
     // AirPods
     // =====================================================================
 
-    [Scenario("MagicPods' log lines give battery, charging, in-ear and lid state")]
-    public static void MagicPodsLog()
-    {
-        var a = new AirPodsService(new FakeClock());
-        True(a.ParseLine("2026-11-13 14:26:47    Srv    Info     13      AirPods Pro 2       Apple battery updated l=45, lc=0, r=40, rc=1, c=-1, cc=0"), "battery line changes state");
-        Eq(45, a.State.Left, "left"); Eq(40, a.State.Right, "right"); Eq(true, a.State.RightCharging, "right charging"); Eq(-1, a.State.Case, "case unknown kept");
-        Eq("AirPods Pro 2", a.State.Name, "name");
-        string lid = null; a.Event += e => lid = e;
-        a.ParseLine("2026-11-13 14:29:32    Srv    Info     19      AirPods Pro 2 -     Case open (LR) : L out R out");
-        Eq("lid-open", lid, "lid event"); Eq(false, a.State.LeftInEar, "out of ear");
-        a.ParseLine("2026-11-13 12:57:12    Srv    Info     8       BaseHeadphones      AirPods Pro 2 - Find My has been connected");
-        Eq("AirPods Pro 2", a.State.Name, "' - Find My' trimmed");
-        True(!a.ParseLine("2026-11-13 14:27:48    Srv    Info     13      TrayTileControll    Try to set cached battery"), "noise ignored");
-        True(!a.ParseLine("garbage"), "garbage ignored");
-    }
-
-    [Scenario("starting up, the MagicPods log's recent lines restore the AirPods' state without replaying their events (an old 'Case open' showed its card on every start)")]
-    public static void MagicPodsCatchUpIsQuiet()
-    {
-        string dir = Path.Combine(Path.GetTempPath(), "isola-pods-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        string log = Path.Combine(dir, "MagicPodsServiceLog.txt");
-        try
-        {
-            File.WriteAllText(log, string.Join("\n",
-                "2026-11-13 12:57:12    Srv    Info     8       BaseHeadphones      AirPods Pro 2 - Find My has been connected",
-                "2026-11-13 14:26:47    Srv    Info     13      AirPods Pro 2       Apple battery updated l=45, lc=0, r=40, rc=0, c=60, cc=0",
-                "2026-11-13 14:29:32    Srv    Info     19      AirPods Pro 2 -     Case open (LR) : L out R out",
-                "") + "\n");
-            var a = new AirPodsService(new FakeClock()) { UseMagicPods = () => true };
-            var events = new List<string>(); a.Event += events.Add;
-            a.Start(log);
-            Eq(0, events.Count, "no events from old lines: " + string.Join(",", events));
-            Eq(45, a.State.Left, "battery restored"); Eq(true, a.State.LidOpen, "lid state restored");
-            Eq("AirPods Pro 2", a.State.Name, "name restored");
-            // live lines still fire
-            a.ParseLine("2026-11-13 14:30:02    Srv    Info     19      AirPods Pro 2 -     Case close(  ) : L in  R in");
-            a.ParseLine("2026-11-13 14:31:40    Srv    Info     19      AirPods Pro 2 -     Case open (LR) : L out R out");
-            Eq("lid-close,lid-open", string.Join(",", events), "new lines still fire");
-
-        }
-        finally { try { Directory.Delete(dir, true); } catch { } }
-    }
-
     [Scenario("Apple's BLE proximity broadcast decodes to per-bud battery")]
     public static void BleDecode()
     {
@@ -178,35 +134,6 @@ public static partial class Scenarios
     // =====================================================================
     // search
     // =====================================================================
-
-    [Scenario("Everything's LIST2 reply is parsed field by field")]
-    public static unsafe void EverythingParse()
-    {
-        var ms = new MemoryStream(); var bw = new BinaryWriter(ms);
-        uint flags = 0x1 | 0x2 | 0x10 | 0x40 | 0x400;
-        bw.Write(2u); bw.Write(2u); bw.Write(0u); bw.Write(flags); bw.Write(20u);   // header
-        long itemsAt = ms.Position; bw.Write(new byte[16]);                          // two ITEM2s, patched below
-        uint Field(string name, string path, long size, long ft, uint runs)
-        {
-            uint off = (uint)ms.Position;
-            bw.Write((uint)name.Length); bw.Write(Encoding.Unicode.GetBytes(name + "\0"));
-            bw.Write((uint)path.Length); bw.Write(Encoding.Unicode.GetBytes(path + "\0"));
-            bw.Write(size); bw.Write(ft); bw.Write(runs);
-            return off;
-        }
-        uint o1 = Field("Google Chrome.lnk", @"C:\ProgramData\Microsoft\Windows\Start Menu\Programs", 2345, new DateTime(2026, 1, 2).ToFileTime(), 7);
-        uint o2 = Field("Chrome", @"C:\Program Files\Google", -1, new DateTime(2026, 3, 4).ToFileTime(), 0);
-        ms.Position = itemsAt; bw.Write(0u); bw.Write(o1); bw.Write(1u); bw.Write(o2);
-        var buf = ms.ToArray();
-        List<SearchResult> r;
-        fixed (byte* p = buf) r = EverythingSearch.ParseList2(p, buf.Length);
-        Eq(2, r.Count, "items");
-        Eq("Google Chrome.lnk", r[0].Name, "name"); Eq(7u, r[0].RunCount, "run count"); Eq(2345L, r[0].Size, "size");
-        Eq(true, r[1].IsFolder, "folder flag"); Eq(new DateTime(2026, 3, 4), r[1].Modified, "date");
-        Eq("Google Chrome.lnk", r[0].Display, "the parser doesn't decide what's an app");
-        r[0].IsApp = true;
-        Eq("Google Chrome", r[0].Display, "once ranked as an app, .lnk is hidden in the title");
-    }
 
     [Scenario("launcher answers: math, units, colors; junk is not an answer")]
     public static void LauncherAnswers()

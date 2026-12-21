@@ -173,7 +173,6 @@ each the island large over the trailer's desktop with a headline. The
 trailer is uploaded at 1920x1080, the only size the Store takes, scaled down
 from the 4K render; its thumbnail is the frame at 8.5 s: the lyrics with a
 line half sung.
-`store/screenshots` holds the ones from 1.9.
 
 **Privacy policy URL:** `https://github.com/Scriptily/isola-notch/blob/main/PRIVACY.md`
 

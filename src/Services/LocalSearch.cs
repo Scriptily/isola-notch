@@ -4,155 +4,46 @@ using Isola.App;
 namespace Isola.Services;
 
 /// <summary>
-/// Search for apps and files: Everything when it is running (and wanted), otherwise the
-/// island's own index. Without Everything, search used to say so and find
-/// nothing at all - not even apps, which also came from Everything. Everything is an
-/// optional third-party app: Isola works the same without it, and only mentions it to
-/// someone who has it and asked for it.
+/// Search for apps and files through Isola's own index: the apps in the Start menu and the files in the person's
+/// main folders. It used to hand files to Everything (voidtools) when that was running; that was dropped, as the
+/// launcher is for quick jumps to what people use, and a whole-disk index mostly added noise to it.
 /// </summary>
 public sealed class FileSearch
 {
-    public readonly EverythingSearch Everything;
     public readonly LocalIndex Local;
-    readonly Func<bool> everythingUp;
 
-    public FileSearch(EverythingSearch everything, LocalIndex local = null, Func<bool> everythingUp = null)
-    {
-        Everything = everything;
-        Local = local ?? new LocalIndex();
-        this.everythingUp = everythingUp ?? (() => Everything?.Available == true);
-    }
+    public FileSearch(LocalIndex local = null) { Local = local ?? new LocalIndex(); }
 
-    /// <summary>Settings: files at all (off: apps only), and Everything for them.</summary>
-    public Func<bool> Files = () => true, WantEverything = () => true;
-    /// <summary>Whether Everything is installed (it reads the registry: asked at most twice a minute).</summary>
-    public Func<bool> EverythingInstalled = () => false;
-    bool installed; double installedAt = double.NegativeInfinity;
-    bool Installed()
-    {
-        double now = Environment.TickCount64 / 1000.0;
-        if (now - installedAt > 30) { installedAt = now; try { installed = EverythingInstalled(); } catch { installed = false; } }
-        return installed;
-    }
-
-    public bool UsingEverything => Files() && WantEverything() && everythingUp();
+    /// <summary>Settings: files at all (off: apps only).</summary>
+    public Func<bool> Files = () => true;
     public bool Available => true;
 
-    /// <summary>Recordings (development only) leave the line out: they run without Everything so no real file shows.</summary>
+    /// <summary>Recordings (development only) leave the line out.</summary>
     public bool HideNote { get; init; }
 
-    /// <summary>
-    /// A line for the search page, or null: while Isola's index is still being built, or when Everything is
-    /// installed and turned on but not running. Without Everything installed there's nothing to say: the index
-    /// is simply how search works.
-    /// </summary>
-    public string Note
-    {
-        get
-        {
-            if (UsingEverything || HideNote) return null;
-            bool idle = Files() && WantEverything() && Installed();
-            if (Local.Building) return idle ? "Everything isn't running: searching your apps and folders (still indexing)" : "Indexing your apps and folders";
-            return idle ? "Everything isn't running: searching your apps and folders" : null;
-        }
-    }
+    /// <summary>A line for the search page while Isola's index is still being built, otherwise null.</summary>
+    public string Note => HideNote || !Local.Building ? null : "Indexing your apps and folders";
 
-    /// <summary>The last search's time, from typing to results, by where it was answered (milliseconds; 0 not yet).</summary>
+    /// <summary>The last search's time, from typing to results (milliseconds; 0 not yet).</summary>
     public double LastIndexMs { get; private set; }
-    public double LastEverythingMs { get; private set; }
-    /// <summary>Tests: Everything's answers without Everything.</summary>
-    internal Action<string, int, Action<List<SearchResult>>> AskEverything;
 
     public void Query(string text, int max, Action<List<SearchResult>> done)
     {
-        bool ev = UsingEverything;
-        // with Everything the folders needn't be walked; its files and Isola's apps are merged
-        Local.IncludeFiles = Files() && !ev;
+        Local.IncludeFiles = Files();
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        if (!ev) { Local.Query(text, max, r => { LastIndexMs = sw.Elapsed.TotalMilliseconds; done(r); }, appsOnly: !Files()); return; }
-        (AskEverything ?? Everything.Query)(text, max, r =>
-        {
-            // Everything can close between the check and the query: Isola's index then
-            if (r == null) { Local.IncludeFiles = Files(); Local.Query(text, max, done); return; }
-            Local.Query(text, max, apps =>
-            {
-                LastEverythingMs = sw.Elapsed.TotalMilliseconds;
-                done(apps.Concat(r).OrderByDescending(x => x.Score).Take(max).ToList());
-            }, appsOnly: true);
-        });
+        Local.Query(text, max, r => { LastIndexMs = sw.Elapsed.TotalMilliseconds; done(r); }, appsOnly: !Files());
     }
 
-    /// <summary>
-    /// Times Isola's own index against Everything on this PC, for Settings: a fresh index built (and let go after),
-    /// then the same searches through each. So whether Everything is worth having is a measurement, not a guess.
-    /// </summary>
-    public void Compare(Action<SearchSpeed> done)
-    {
-        Task.Run(() =>
-        {
-            var idx = new LocalIndex { Roots = Local.Roots };
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            idx.BuildNow();
-            double build = sw.Elapsed.TotalMilliseconds;
-            var (a, f) = idx.Snapshot();
-            LocalIndex.Match(a, f, "x", 12);   // the first search pays for warming up; it isn't the one that's timed
-            sw.Restart();
-            const int rounds = 3;
-            for (int r = 0; r < rounds; r++) foreach (var w in SpeedWords) LocalIndex.Match(a, f, w, 12);
-            double per = sw.Elapsed.TotalMilliseconds / (rounds * SpeedWords.Length);
-            int items = a.Count + f.Count;
-            Ui.Post(() =>
-            {
-                if (Everything?.Available != true) { done(new SearchSpeed(items, build, per, false, 0)); return; }
-                // one after another: Everything answers one search at a time
-                double total = 0; int k = 0;
-                void Next()
-                {
-                    if (k == SpeedWords.Length) { done(new SearchSpeed(items, build, per, true, total / SpeedWords.Length)); return; }
-                    var t = System.Diagnostics.Stopwatch.StartNew();
-                    Everything.Query(SpeedWords[k++], 12, r =>
-                    {
-                        total += t.Elapsed.TotalMilliseconds;
-                        if (r == null) { done(new SearchSpeed(items, build, per, false, 0)); return; }
-                        Next();
-                    });
-                }
-                Next();
-            });
-        });
-    }
-
-    internal static readonly string[] SpeedWords = { "set", "doc", "png", "read", "log" };
-
-    /// <summary>Starts the built-in index ahead of the first search: the apps always, the folders when Everything won't be searching them.</summary>
-    public void Warm() { Local.IncludeFiles = Files() && !UsingEverything; Local.EnsureFresh(); }
-
-    public unsafe void OnCopyData(Native.COPYDATASTRUCT* cds, nint sender) => Everything?.OnCopyData(cds, sender);
-}
-
-/// <summary>Isola's index (its size, how long it took to build, a search's time) against Everything's search time, in ms.</summary>
-public sealed record SearchSpeed(int Items, double BuildMs, double IndexMs, bool Everything, double EverythingMs)
-{
-    static string Ms(double ms) => ms < 1 ? "under 1 ms" : ms < 10 ? $"{ms:0.#} ms" : $"{ms:0} ms";
-
-    /// <summary>What Settings says after comparing: both measured, and which is worth it.</summary>
-    public string Describe()
-    {
-        string isola = $"Isola: {Items:N0} items in your folders, {Ms(IndexMs)} a search";
-        if (!Everything) return $"{isola}, ready {(BuildMs < 1000 ? "in under a second" : $"{BuildMs / 1000:0} s")} after starting. Everything isn't running to compare";
-        string verdict = EverythingMs < 100 && IndexMs < 100 ? "Both feel instant; Everything only adds files outside those folders"
-            : EverythingMs < IndexMs ? "Everything is faster here, and finds files outside those folders"
-            : "Isola is faster here; Everything only adds files outside those folders";
-        return $"{isola}. Everything: every drive, {Ms(EverythingMs)}. {verdict}";
-    }
+    /// <summary>Starts the index ahead of the first search: the apps always, the folders when files are searched.</summary>
+    public void Warm() { Local.IncludeFiles = Files(); Local.EnsureFresh(); }
 }
 
 /// <summary>
-/// The island's own index, for when Everything isn't running: installed apps
-/// (Start menu shortcuts and Store apps) and the files in your own folders
-/// (Desktop, Documents, Downloads, Pictures, Music, Videos, OneDrive). Not a
-/// whole-disk index like Everything's, which needs its service to read the
-/// drive's file table: a walk of those folders in the background, apps first
+/// The island's own index: installed apps (Start menu shortcuts and Store
+/// apps) and the files in your own folders (Desktop, Documents, Downloads,
+/// Pictures, Music, Videos, OneDrive). Not a whole-disk index, on purpose: the
+/// launcher is for what people use, and system and program files only crowded
+/// it. A walk of those folders in the background, apps first
 /// so they are searchable within a second, refreshed every ten minutes.
 /// </summary>
 public sealed class LocalIndex
@@ -322,16 +213,16 @@ public sealed class LocalIndex
 
     /// <summary>
     /// Files: every word of the query in the name, in any order. Apps also by their words' first letters ("tm") and
-    /// shortened words ("vs code"), which found nothing before. Ranked as Everything's results are.
+    /// shortened words ("vs code"), which found nothing before. Ranked by <see cref="SearchRank.Rank"/>.
     /// </summary>
     internal static List<SearchResult> Match(IEnumerable<SearchResult> apps, IEnumerable<SearchResult> files, string q, int max)
     {
         var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         bool Hit(SearchResult r) { string n = r.Display; foreach (var w in words) if (n.IndexOf(w, StringComparison.OrdinalIgnoreCase) < 0) return false; return true; }
         var hits = new List<SearchResult>();
-        foreach (var r in apps) if (Hit(r) || EverythingSearch.NameMatch(r.Display, q, true) > 0) hits.Add(r);
+        foreach (var r in apps) if (Hit(r) || SearchRank.NameMatch(r.Display, q, true) > 0) hits.Add(r);
         foreach (var r in files) if (Hit(r)) hits.Add(r);
-        foreach (var r in hits) r.Score = EverythingSearch.Rank(r, q);
+        foreach (var r in hits) r.Score = SearchRank.Rank(r, q);
         // the letters somewhere inside a long name, and nothing better: not a result for one or two letters
         hits.RemoveAll(r => r.Match == 0 && q.Trim().Length < 3);
         return hits.OrderByDescending(r => r.Score).Take(max).ToList();

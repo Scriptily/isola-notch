@@ -310,13 +310,9 @@ public sealed unsafe partial class App
         svc.Weather.Changed += () => host.RequestFrame();
         if (cfg.Weather) svc.Weather.Start();
 
-        // ISOLA_NO_EVERYTHING=1 (testing): behave as if Everything weren't running
-        var ev = new EverythingSearch(host.Input);
-        svc.Search = Environment.GetEnvironmentVariable("ISOLA_NO_EVERYTHING") == "1" ? new FileSearch(ev, null, () => false) { HideNote = Showcasing } : new FileSearch(ev);
+        svc.Search = new FileSearch { HideNote = Showcasing };
         svc.Search.Files = () => cfg.SearchFiles;
-        svc.Search.WantEverything = () => cfg.UseEverything;
-        svc.Search.EverythingInstalled = SetupChecks.EverythingInstalled;
-        Log.I("search", !cfg.SearchFiles ? "search: apps only" : svc.Search.UsingEverything ? "Everything is running: search through it" : "the built-in index searches apps and your folders");
+        Log.I("search", cfg.SearchFiles ? "search: apps and your folders" : "search: apps only");
         // built ahead of the first search, after startup has settled
         Ui.After(20, () => svc.Search.Warm());
 
@@ -343,17 +339,15 @@ public sealed unsafe partial class App
 
         svc.AirPods = new AirPodsService(clock)
         {
-            UseMagicPods = () => cfg.UseMagicPods,
             AirPodsConnected = () => svc.Bluetooth.Devices.Any(d => d.IsAirPods && d.Connected),
         };
         svc.AirPods.Changed += () => host.RequestFrame();
-        svc.AirPods.Event += OnAirPodsEvent;
         svc.Bluetooth.Changed += () => { if (cfg.AirPods) svc.AirPods.DevicesChanged(); };
         if (showDevices)
         {
             var ps = svc.AirPods.State;
-            ps.Name = "AirPods Pro 2"; ps.Left = 82; ps.Right = 79; ps.Case = 64; ps.CaseCharging = true;
-            ps.LeftInEar = true; ps.RightInEar = true; ps.Connected = true; ps.Source = "MagicPods"; ps.UpdatedAt = clock.Now;
+            ps.Name = "AirPods Pro 2"; ps.Left = 80; ps.Right = 80; ps.Case = 60; ps.CaseCharging = true;
+            ps.LeftInEar = true; ps.RightInEar = true; ps.Connected = true; ps.Source = "BLE"; ps.UpdatedAt = clock.Now;
         }
         else if (cfg.AirPods) svc.AirPods.Start();
 
@@ -590,16 +584,6 @@ public sealed unsafe partial class App
     {
         if (!cfg.BluetoothAlerts) return;
         island.Alert(Alerts.Device(d.Id, d.Name, d.Glyph, connected, d.Battery, d.IsAirPods && cfg.AirPods ? svc.AirPods?.State : null));
-    }
-
-    void OnAirPodsEvent(string e)
-    {
-        if (!cfg.AirPods) return;
-        if (e == "lid-open")
-        {
-            // the iPhone-style "your AirPods" card when the case opens
-            island.Alert(Alerts.PodsCase(svc.AirPods.State));
-        }
     }
 
     void OnNotification(NotificationItem n)
@@ -1410,9 +1394,6 @@ public sealed unsafe partial class App
                 else if (w == HK_TEXT) { Log.D("keys", "text capture hotkey"); StartCapture(CaptureOverlay.Kind.Text); }
                 else if (w == HK_COLOR) { Log.D("keys", "color picker hotkey"); StartCapture(CaptureOverlay.Kind.Color); }
                 break;
-            case Win32.WM_COPYDATA:
-                svc.Search?.OnCopyData((COPYDATASTRUCT*)l, w);   // wParam: the sending window
-                break;
             case Win32.WM_DISPLAYCHANGE:
             case Win32.WM_DPICHANGED:
                 Ui.After(0.3, () => { displays.Refresh(m == Win32.WM_DPICHANGED ? "dpi change" : "display change"); RefreshTrayIcon(); });
@@ -1765,7 +1746,7 @@ public sealed unsafe partial class App
         if (!FeedWanted(cfg) && feedWas) svc.Notifications.Stop();
         if (cfg.Weather && !weatherWas) svc.Weather.Start();
         else if (cfg.Weather && cfg.Fahrenheit != fahrenheitWas) svc.Weather.UnitsChanged(cfg.Fahrenheit);
-        svc.Search?.Warm();   // files back on, or Everything off: the index is ready by the next search
+        svc.Search?.Warm();   // files back on: the index is ready by the next search
         ReloadHotkeys();
         UpdateRawInput();
         SyncAutostart();

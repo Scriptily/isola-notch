@@ -2063,8 +2063,8 @@ public sealed partial class DashboardPage : Page
 
     /// <summary>
     /// Whether the AirPods card shows: only while they're actually connected
-    /// (radio on, a connected AirPods device). MagicPods keeps logging the last
-    /// reading, so a reading from earlier in the day used to keep the card up
+    /// (radio on, a connected AirPods device). The last reading is kept, so a
+    /// reading from earlier in the day used to keep the card up
     /// with stale percentages long after the buds went back in the case.
     /// Without the Bluetooth service, a reading under two minutes old will do.
     /// </summary>
@@ -2098,7 +2098,7 @@ public sealed partial class DashboardPage : Page
             c.Icon(Glyph.Headphones, card.X + 30, card.CY - 10, 26, Col.White.A(t));
             c.Text(s.Name, new Box(card.X + 56, card.Y + 16, 220, 22), 15, Col.White.A(t), FontWeight.SemiBold);
             string ear = s.LeftInEar == true || s.RightInEar == true ? $"In ear: {(s.LeftInEar == true ? "L " : "")}{(s.RightInEar == true ? "R" : "")}" : s.LidOpen == true ? "Case open" : "In case";
-            c.Text($"{ear} · via {s.Source}", new Box(card.X + 56, card.Y + 38, 260, 18), 11.5f, Col.White.A(0.5f * t), FontWeight.Medium);
+            c.Text(ear, new Box(card.X + 56, card.Y + 38, 260, 18), 11.5f, Col.White.A(0.5f * t), FontWeight.Medium);
             float rx = card.Right - 34;
             foreach (var (lbl, pct, chg) in new[] { ("Case", s.Case, s.CaseCharging), ("R", s.Right, s.RightCharging), ("L", s.Left, s.LeftCharging) })
             {

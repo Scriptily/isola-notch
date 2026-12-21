@@ -42,9 +42,9 @@ download, a timer. Hover it for a glance, click it for its tabs, and press
   Actions and scanned on VirusTotal, with the report in its notes.
 * **Private.** No telemetry. What goes online is listed in
   [Privacy](#privacy), and each part can be turned off.
-* **Works on its own.** It finds your music, notifications and devices by
-  itself, and follows Windows for the clock and temperature. Every setting
-  applies the moment you change it.
+* **Works on its own.** Nothing else to install. It finds your music,
+  notifications and devices by itself, and follows Windows for the clock and
+  temperature. Every setting applies the moment you change it.
 
 ## What it does
 
@@ -139,8 +139,7 @@ up.
 
 `Alt+Space`, or pulling the island down, opens a launcher. It finds apps
 (type a few letters, or their first letters: `tm` for Task Manager) and the
-files in your own folders, or anywhere on the disk with
-[Everything](https://www.voidtools.com/) running. It also answers math (`15% of 80`), units (`10 km to mi`), colors and
+files in your own folders, which Isola indexes itself. It also answers math (`15% of 80`), units (`10 km to mi`), colors and
 time zones as you type. Over 60 commands cover power, Windows settings and
 Isola itself: `note buy milk`, `timer 10m`, `vol 40`, `convert clip to gif`,
 `teleprompter`. Pin up to six apps there and open them with `Ctrl+1` to
@@ -240,18 +239,6 @@ administrator rights.
 It draws only while something moves, on the power-saving graphics chip. A
 second, small process makes sure Windows' own notification banners come back
 if Isola ever stops.
-
-## Works even better with
-
-* **[Everything](https://www.voidtools.com/)**: the launcher finds any file on
-  your disk, not just your own folders. The setup, or Settings -> Search &
-  Keys, installs it for you, and Compare there times both on your PC.
-* **[MagicPods](https://apps.microsoft.com/detail/9P6SKKFKSHKM)** (paid):
-  exact AirPods battery levels instead of 10% steps, and its own app for
-  AirPods controls like noise control.
-
-Both are optional. Isola isn't affiliated with them, Apple, Spotify or Home
-Assistant, and earns nothing from recommending them.
 
 ## Install
 
@@ -366,4 +353,4 @@ Isola is free and always will be. If you'd like to say thanks, you can
 
 ## License
 
-[GPL-3.0](LICENSE).
+[GPL-3.0](LICENSE). Isola isn't affiliated with Apple, Spotify or Home Assistant.

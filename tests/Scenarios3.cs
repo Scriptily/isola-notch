@@ -65,7 +65,7 @@ public static partial class Scenarios
         True(loud > quiet * 1.2f, "real loudness still makes it taller");
     }
 
-    [Scenario("the AirPods card shows only while they're connected, not from an earlier MagicPods reading")]
+    [Scenario("the AirPods card shows only while they're connected, not from an earlier reading")]
     public static void AirPodsCardOnlyWhenConnected()
     {
         Ui.Reset(); var clock = new FakeClock(); Ui.Clock = clock;

@@ -47,7 +47,7 @@ public static class SettingsSearch
         (new[] { "bt" }, new[] { "bluetooth" }),
         (new[] { "alarm", "pomodoro", "countdown", "stopwatch" }, new[] { "timer" }),
         (new[] { "convert", "mp3", "mp4", "save" }, new[] { "downloads" }),
-        (new[] { "find", "files", "everything", "launcher", "spotlight" }, new[] { "search" }),
+        (new[] { "find", "files", "launcher", "spotlight", "palette" }, new[] { "search" }),
         (new[] { "smart", "lights", "homeassistant", "ha", "light" }, new[] { "home assistant" }),
         (new[] { "update", "updates", "version", "upgrade" }, new[] { "updates" }),
         (new[] { "logs", "debug", "verbose", "diagnostics" }, new[] { "log" }),

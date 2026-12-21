@@ -10,32 +10,12 @@ GitHub release notes.
 
 ## [Unreleased]
 
-### Added
-
-- Settings -> Search & Keys offers Everything when search isn't using it. Get
-  Everything installs it through the Windows Package Manager, or starts it if
-  it's installed but not running. The GitHub setup already offered this; now
-  the Microsoft Store version has it too.
-- Settings -> Search & Keys can compare Isola's own index with Everything on
-  your PC. It runs the same searches through both and shows how many items
-  Isola indexed and how long a search takes in each, so you can tell whether
-  Everything is worth installing. On a typical PC both answer in well under a
-  tenth of a second; Everything's advantage is files outside your main
-  folders.
-- Settings -> Live Activities links to MagicPods' Store page when it isn't
-  installed. The row says it's a paid app, that Isola reads AirPods battery
-  without it, and that Isola isn't affiliated with it and earns nothing from
-  recommending it. The GitHub setup already offered it.
-
 ### Changed
 
 - Settings -> Search & Keys: "Search apps and files" turned off the whole
-  launcher, shortcut included. It's now called Launcher, and file search has
-  its own switches: Files and folders (off for apps only, and Isola stops
-  indexing your folders) and Use Everything (off, Isola searches with its own
-  index even while Everything runs). Everything and MagicPods are labeled as
-  optional third-party apps, and the launcher no longer says Everything isn't
-  running unless you have it and turned it on.
+  launcher, shortcut included. It's now called Launcher, and Files and folders
+  has its own switch: off, the launcher finds apps only and Isola stops
+  indexing your folders.
 - The log keeps the last three days, one file per day (isola.log for today,
   then isola.log.2026-12-20 and so on). It used to be four 1 MB files, which
   could cover a few hours or a few days depending on how busy Isola was. A
@@ -43,8 +23,6 @@ GitHub release notes.
 - Settings -> Feedback attaches Isola's log by default. It's on each time you
   open the page, and stays off once you switch it off. Without the log, a
   report rarely says enough to find the problem.
-- About's credit for MagicPods and Everything now says Isola earns nothing
-  from recommending them.
 
 ### Fixed
 
@@ -54,12 +32,6 @@ GitHub release notes.
   words (`ps` listed every "...Apps" shortcut). An app only jumps ahead of
   files when its name really matches: `word` put 1Password above files whose
   names start with "word".
-- With Everything, the launcher missed Store apps such as Settings and
-  Calculator, which aren't files, and often the right file too: it took
-  Everything's first 40 results in the order they were last opened, and
-  Windows' own folders filled them. Apps now come from Isola's own list. Files
-  whose names start with what you typed come first, and system folders are
-  left out.
 - Moving through launcher results with the arrow keys, the actions panel
   didn't change when the next result had the same buttons, so it looked stuck
   on the first. It now shows the selected result's name above its buttons, and
@@ -83,6 +55,17 @@ GitHub release notes.
   setup installs it, but the Store version has no setup, so every icon was
   blank. Isola now downloads its own copy from Microsoft on first start and
   uses Windows 10's Segoe MDL2 Assets until it arrives.
+
+### Removed
+
+- Everything (voidtools). The launcher no longer hands file search to it, and
+  the setup and Settings no longer offer to install it. Isola's own index of
+  your apps and main folders answers in about a millisecond, and a whole-disk
+  index mostly filled the launcher with system and program files.
+- MagicPods. Isola no longer reads its log, and the setup and Settings no
+  longer offer it. Isola reads AirPods battery from their own Bluetooth
+  broadcast, in 10% steps, so nothing else needs installing.
+- The "Case open" card for AirPods, which only MagicPods' log could trigger.
 
 ## [1.20] - 2026-12-20
 

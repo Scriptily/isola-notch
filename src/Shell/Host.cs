@@ -529,7 +529,7 @@ public sealed unsafe partial class Host : IIslandHost
         if (SystemMessage != null && m != Win32.WM_NCHITTEST)
         {
             SystemMessage(m, w, l);
-            if (m is App.App.WM_QUIT_ISLAND or Win32.WM_HOTKEY or Win32.WM_COPYDATA or Win32.WM_POWERBROADCAST or Win32.WM_DISPLAYCHANGE or Win32.WM_INPUT or Win32.WM_CLIPBOARDUPDATE or Win32.WM_DPICHANGED) return m == Win32.WM_COPYDATA ? 1 : 0;
+            if (m is App.App.WM_QUIT_ISLAND or Win32.WM_HOTKEY or Win32.WM_POWERBROADCAST or Win32.WM_DISPLAYCHANGE or Win32.WM_INPUT or Win32.WM_CLIPBOARDUPDATE or Win32.WM_DPICHANGED) return 0;
         }
         return null;
     }

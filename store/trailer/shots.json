@@ -14,6 +14,6 @@
  {"name": "7-notes", "clip": "tour", "frame": 20, "rot": 0.08, "az": -14, "el": 28, "fill": 0.45,
   "lead": "Notes and timers,", "line": "always at hand.", "sub": "Plus a shelf for files and your clipboard history."},
  {"name": "8-airpods", "still": "devices", "rot": -0.3, "az": 28, "el": 14, "roll": 1.5, "textSide": "right",
-  "lead": "Your AirPods,", "line": "bud by bud.", "sub": "Exact battery with MagicPods, and every Bluetooth device."},
+  "lead": "Your AirPods,", "line": "bud by bud.", "sub": "Each bud and the case, and every Bluetooth device."},
  {"name": "9-isola", "logo": true}
 ]

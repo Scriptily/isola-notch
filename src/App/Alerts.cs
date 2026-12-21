@@ -39,14 +39,6 @@ public static class Alerts
         return a;
     }
 
-    /// <summary>The iPhone-style card when the AirPods case opens.</summary>
-    public static Alert PodsCase(AirPodsState s)
-    {
-        var a = new Alert { Key = "pods", Kind = "airpods", Title = s.Name, Subtitle = "Case open", Glyph = Glyph.Headphones, Accent = Col.Gray(0.85f), Seconds = 4, Sound = Sounds.Connect };
-        AddPods(a, s);
-        return a;
-    }
-
     static void AddPods(Alert a, AirPodsState s)
     {
         if (s.Left < 0 && s.Right < 0) return;
@@ -623,13 +615,12 @@ public static class Alerts
     /// </summary>
     public static List<Alert> Samples(Action<string> dismiss, byte[] art, Color4 artAccent)
     {
-        var pods = new AirPodsState { Name = "AirPods Pro 2", Left = 82, Right = 79, Case = 64, CaseCharging = true };
+        var pods = new AirPodsState { Name = "AirPods Pro 2", Left = 80, Right = 80, Case = 60, CaseCharging = true };
         var list = new List<Alert>
         {
             Device("preview-pods", "AirPods Pro 2", Glyph.Headphones, true, -1, pods),
             Device("preview-speaker", "Bluetooth Speaker", Glyph.Volume3, true, 60, null),
             Device("preview-gone", "Wireless Keyboard", Glyph.Bluetooth, false, -1, null),
-            PodsCase(pods),
             BluetoothRadio(true),
             Display("Living Room TV", "HDMI · 3840×2160 @ 120 Hz", true),
             Display("Living Room TV", "", false),

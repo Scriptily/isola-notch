@@ -13,7 +13,7 @@ namespace Isola.Island;
 /// Spotlight / Raycast for Windows. Type; ↑↓ move; Enter runs; → (or Tab)
 /// shows the selected item's actions. Answers (math, conversions, colors, time,
 /// commands, Home Assistant, notes, web) appear instantly; apps and files come
-/// from Everything a moment later and are ranked in with them.
+/// from Isola's index a moment later and are ranked in with them.
 /// </summary>
 public sealed class SearchPage : Page
 {
@@ -201,7 +201,7 @@ public sealed class SearchPage : Page
                 Title = f.Display, Subtitle = f.IsApp ? "Application" : f.Folder, Tag = f.IsApp ? "App" : f.IsFolder ? "Folder" : "File",
                 IconPath = f.FullPath, File = f,
                 // apps first, as in Raycast, when their name really matches; then files by rank
-                Score = f.Score + (f.IsApp && f.Match >= EverythingSearch.Strong ? 120 : 0) - (f.IsFolder ? 15 : 0),
+                Score = f.Score + (f.IsApp && f.Match >= SearchRank.Strong ? 120 : 0) - (f.IsFolder ? 15 : 0),
                 Run = () => Open(ff, null),
             };
             FileActions(it);

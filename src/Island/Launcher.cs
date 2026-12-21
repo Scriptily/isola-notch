@@ -20,7 +20,7 @@ public sealed class LItem
     public Action Run;                // Enter
     public List<(string label, char glyph, string hint, Action run)> Actions = new();
     public bool Confirm;              // destructive: Enter twice
-    public SearchResult File;         // when it came from Everything
+    public SearchResult File;         // when it came from the index
     public bool Answer;               // calculator / conversion / time: pinned to the top
     public WebAnswer Card;            // a definition, translation or summary, shown as a taller card
     public bool KeepsOpen;            // running it changes the search instead of leaving it

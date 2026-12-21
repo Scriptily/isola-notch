@@ -111,7 +111,7 @@ def rect(h):
 def take(state, seconds, delay, fps, bg, fast=()):
     quit_island()
     time.sleep(0.8)
-    env = dict(os.environ, ISOLA_HOME=str(WORK / "home"), ISOLA_BACKDROP=bg, ISOLA_NO_EVERYTHING="1")
+    env = dict(os.environ, ISOLA_HOME=str(WORK / "home"), ISOLA_BACKDROP=bg)
     if state not in ("rest", "hello"):
         env["ISOLA_SHOWCASE"] = state
     subprocess.Popen([str(EXE)], env=env, cwd=str(WORK))

@@ -40,7 +40,7 @@ anywhere:
   computer's sound" on (Settings -> Capture): every app's but Isola's own,
   written to a temporary file on your PC, joined into the recording and then
   deleted. Nothing is sent anywhere
-- Search results from your apps and folders, or from Everything if it's running
+- Search results from your apps and folders, from Isola's own index on your PC
 - Which apps are using a camera or recording from a microphone (as Windows
   reports it, the same as its own in-use indicators), to name them as they
   start and stop (Settings -> Notifications -> Privacy). Isola never
@@ -53,7 +53,6 @@ anywhere:
   is let go the moment you leave the tab or the island closes. Isola reads
   Windows' camera privacy settings (not the camera) to grey the switch out
   when the camera is blocked
-- MagicPods' log file, if MagicPods is installed, to read AirPods battery levels
 - The computer's load for the System tab, the performance strip and the
   optional struggling-computer notices: processor, graphics, memory, disk and
   network use, temperatures, the battery, and which apps use the most. They're
@@ -119,13 +118,7 @@ Assistant is your own server.
 The setup program gets the download tools from GitHub, as in the table above.
 On Windows 10, where the Segoe Fluent Icons font is missing, the setup
 program (or, in the Microsoft Store version, Isola itself on first start)
-downloads it from Microsoft. Only if you ask, the setup program or Settings ->
-Search & Keys and Live Activities can also:
-
-- install [Everything](https://www.voidtools.com/) through the Windows Package
-  Manager, which downloads it from voidtools
-- open [MagicPods](https://apps.microsoft.com/detail/9P6SKKFKSHKM) in the
-  Microsoft Store
+downloads it from Microsoft. Isola installs no other apps.
 
 ## Changes Isola makes to Windows
 

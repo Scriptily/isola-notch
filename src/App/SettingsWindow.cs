@@ -1188,56 +1188,6 @@ public sealed unsafe partial class SettingsWindow
         else ux.Pill("b:" + id, pill, label, click, Col.White);
     }
 
-    bool compareBusy;
-    string compareNote;
-    internal string CompareNoteForTest => compareNote;
-    internal void ShowCompareForTest(SearchSpeed s) { compareNote = s.Describe(); dirty = true; }
-    void CompareSearch()
-    {
-        if (svc.Search == null || compareBusy) return;
-        compareBusy = true; dirty = true;
-        svc.Search.Compare(s =>
-        {
-            compareBusy = false; compareNote = s.Describe(); dirty = true;
-            Log.I("search", $"compared: index {s.Items} items, built {s.BuildMs:0} ms, {s.IndexMs:0.00} ms a search; Everything {(s.Everything ? $"{s.EverythingMs:0} ms" : "not running")}");
-        });
-    }
-
-    bool everythingBusy, everythingThere;
-    string everythingNote;
-    double everythingAt = -10;
-    internal string EverythingNoteForTest => everythingNote;
-    internal static Func<bool> EverythingThere = SetupChecks.EverythingInstalled, WingetThere = SetupChecks.WingetAvailable, EverythingStart = SetupChecks.StartEverything;
-    internal static Func<(bool ok, string detail)> EverythingGet = SetupChecks.InstallEverything;
-
-    // it reads the registry: every few seconds, not every frame
-    bool EverythingThereCached()
-    {
-        if (Ui.Clock.Now - everythingAt > 3) { everythingThere = EverythingThere(); everythingAt = Ui.Clock.Now; }
-        return everythingThere;
-    }
-
-    void GetEverything()
-    {
-        everythingBusy = true; everythingNote = null; dirty = true;
-        Task.Run(() =>
-        {
-            string note;
-            try
-            {
-                if (EverythingThere()) note = EverythingStart() ? "Running: search goes through it now" : "Couldn't start it";
-                else if (!WingetThere()) { Services.Shell.Open(EverythingPage + "/downloads"); note = "Its download page is open in your browser"; }
-                else
-                {
-                    var (ok, detail) = EverythingGet();   // Windows asks for an administrator's OK
-                    note = ok ? "Installed and running: search goes through it now" : "Not installed: " + detail;
-                }
-            }
-            catch (Exception ex) { note = "Not installed: " + ex.Message; }
-            Ui.Post(() => { everythingBusy = false; everythingNote = note; everythingAt = -10; dirty = true; });
-        });
-    }
-
     // what each agent's settings say, read again every few seconds (not every frame: they're files)
     readonly Dictionary<string, (bool on, bool there)> agentState = new();
     double agentStateAt = -10;
@@ -1492,14 +1442,6 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Devices");
         Toggle(L, "bt", "Bluetooth alerts", "Devices connecting and disconnecting, and the radio turning on or off", work.BluetoothAlerts, v => work.BluetoothAlerts = v);
         Toggle(L, "pods", "AirPods detail", "Left, right and case battery, in-ear and lid", work.AirPods, v => work.AirPods = v);
-        // only where MagicPods is installed: everywhere else the row could only say it wasn't found
-        if (svc.AirPods?.MagicPodsFound == true)
-            using (When("magic", work.AirPods))
-                Toggle(L, "magic", "Read live AirPods data from MagicPods", MagicPodsUseNote, work.UseMagicPods, v => work.UseMagicPods = v);
-        // where it isn't: what it adds, plainly a recommendation and nothing more (the GitHub setup offers it too)
-        else if (svc.AirPods != null)
-            using (When("getmagic", work.AirPods))
-                Button(L, "getmagic", "MagicPods", MagicPodsNote, "View in Store", () => Services.Shell.Open("ms-windows-store://pdp/?productid=" + SetupChecks.MagicPodsStoreId));
         Toggle(L, "disp", "Display alerts", "When a screen connects or disconnects", work.DisplayAlerts, v => work.DisplayAlerts = v);
         L.Header("Downloads");
         Toggle(L, "browserdl", "Browser downloads", "Chrome, Edge and Firefox downloading to your Downloads folder: the file and its speed, then Open when it's done",
@@ -1739,23 +1681,8 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "search", "Launcher", "Apps, files, commands and math, from the shortcut below", work.Search, v => work.Search = v);
         using (When("files", work.Search))
             Toggle(L, "files", "Files and folders", !work.SearchFiles ? "Off: apps only"
-                : work.UseEverything && svc.Search?.UsingEverything == true ? "Any file on your computer, through Everything"
                 : "Your Desktop, Documents, Downloads, Pictures, Music, Videos and OneDrive, indexed by Isola",
                 work.SearchFiles, v => work.SearchFiles = v);
-        // Everything is optional and third-party: a switch where it's installed, an offer where it isn't (as the GitHub setup makes)
-        using (When("everything", work.Search && work.SearchFiles))
-        {
-            bool there = EverythingThereCached();
-            if (there)
-            {
-                Toggle(L, "useev", "Use Everything", EverythingUseNote, work.UseEverything, v => work.UseEverything = v);
-                if (work.UseEverything && svc.Search?.UsingEverything != true)
-                    Button(L, "everything", "Everything isn't running", everythingNote ?? "Isola is searching your folders itself until it is", "Start Everything", GetEverything, everythingBusy);
-            }
-            else Button(L, "everything", "Everything", everythingNote ?? EverythingGetNote, "Get Everything", GetEverything, everythingBusy);
-            // whether Everything is worth having, measured here rather than claimed
-            Button(L, "evcompare", "Isola's index or Everything", compareNote ?? "Times both with the same searches on this PC", compareNote == null ? "Compare" : "Again", CompareSearch, compareBusy);
-        }
         using (When("results", work.Search))
             Slider(L, "results", "Results to show", null, work.SearchResults, 3, 12, v => $"{v:0}", v => work.SearchResults = (int)v, 1);
         using (When("webans", work.Search))
@@ -2682,7 +2609,6 @@ public sealed unsafe partial class SettingsWindow
         canvas.Text($"GPU: {Gfx.AdapterName}  ·  Memory: {MemoryLine()}", new Box(b.X + 20, b.Y + 58, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
         canvas.Text($"Data folder: {Paths.Home}", new Box(b.X + 20, b.Y + 78, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
         Unlisted(() => Button(L, "sponsor", "Support Isola", "It's free and open source. A one-time or monthly sponsorship on GitHub keeps it going", "Sponsor", () => Services.Shell.Open(SponsorPage)));
-        Credits(L);
         L.Header("Updates");
         if (Packaging.IsStore && svc.StoreUpdates?.Available == true)
             Button(L, "updstore", "Update available", (svc.StoreUpdates.AvailableVersion is { } sv ? $"Isola {Updater.Short(sv)}" : "A new version") + " is ready in the Microsoft Store", "Update", () => Services.Shell.Open(StoreUpdates.ProductPage));
@@ -3175,48 +3101,6 @@ public sealed unsafe partial class SettingsWindow
     /// <summary>Opened to set the weather's city: its row in view, the cursor in it.</summary>
     public void EditCity() { GoTo("Widgets"); revealNext = "city"; dirty = true; }
     string revealNext;   // a row to show once the page can be measured (the next frame)
-
-    internal const string MagicPodsPage = "https://magicpods.app", EverythingPage = "https://www.voidtools.com";
-    internal const string MagicPodsNote = "Optional paid third-party app: exact battery percent, not 10% steps, plus noise control and more. Not affiliated; we earn nothing from it";
-    internal const string MagicPodsUseNote = "Optional third-party app: exact battery percentages. Off, or when it isn't running, Isola reads the AirPods' own broadcasts in 10% steps";
-    internal const string EverythingUseNote = "Optional third-party app: any file on any drive, always up to date. Off, or when it isn't running, Isola searches your main folders, re-indexed every 10 minutes";
-    internal const string EverythingGetNote = "Optional free third-party app: any file on any drive, as you type. Without it, Isola searches your main folders. Not affiliated";
-    internal const string CreditsEnd = " when it finds them, but we're not affiliated with either and earn nothing from recommending them. Be sure to check out their projects and support them! :)";
-
-    /// <summary>The apps Isola works with, each name a link to its website, wrapped to the row's width.</summary>
-    void Credits(Layout L)
-    {
-        var parts = new (string text, string url)[]
-        {
-            ("Isola works with ", null), ("MagicPods", MagicPodsPage), (" and ", null),
-            ("Everything", EverythingPage), (CreditsEnd, null),
-        };
-        const float size = 12f, line = 18;
-        float width = L.W - 40;
-        // lay the words out first, to know how tall the row is
-        var words = new List<(string w, string url, float x, float y, float wd)>();
-        float x = 0, y = 0;
-        foreach (var (text, url) in parts)
-            foreach (var w in System.Text.RegularExpressions.Regex.Split(text, @"(?<= )"))
-            {
-                if (w.Length == 0) continue;
-                float wd = canvas.Measure(w, size, url != null ? FontWeight.SemiBold : FontWeight.Normal).w;
-                if (x > 0 && x + wd > width && !w.StartsWith(' ')) { x = 0; y += line; }
-                words.Add((w, url, x, y, wd)); x += wd;
-            }
-        var b = L.Row(y + line + 24);
-        foreach (var (w, url, wx, wy, wd) in words)
-        {
-            var box = new Box(b.X + 20 + wx, b.Y + 12 + wy, wd + 2, line);
-            if (url == null) { canvas.Text(w, box, size, Col.White.A(0.62f)); continue; }
-            string id = "credit:" + url;
-            ux.Add(id + ":" + wx + ":" + wy, box.Inset(-4, -3), () => Services.Shell.Open(url), 4).Tooltip = url.Replace("https://", "");
-            float h = Math.Max(ux.HoverT(id + ":" + wx + ":" + wy), 0);
-            var color = Col.Mix(Col.Hex(0x0a84ff), Col.Hex(0x64b5ff), h);
-            canvas.Text(w, box, size, color, FontWeight.SemiBold);
-            if (h > 0.01f) canvas.Fill(new Box(box.X, box.Bottom - 2.5f, (wd - (w.EndsWith(' ') ? 4 : 0)) * h, 1.25f), color, 0.6f);
-        }
-    }
 
     /// <summary>"Created by Scriptily", the name a link to the project's page.</summary>
     void AuthorLine(float x, float y)

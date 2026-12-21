@@ -390,7 +390,7 @@ public static partial class Scenarios
         return root;
     }
 
-    [Scenario("without Everything, the built-in index finds your files by every word, skipping hidden and dependency folders")]
+    [Scenario("the built-in index finds your files by every word, skipping hidden and dependency folders")]
     public static void BuiltInIndexFindsFiles()
     {
         Ui.Reset(); Ui.Clock = new FakeClock();
@@ -414,7 +414,7 @@ public static partial class Scenarios
 
     static List<SearchResult> Walked(string root) => LocalIndex.Walk(root).ToList();
 
-    [Scenario("search uses Everything while it runs and the built-in index when it doesn't; a Store app is found by its name")]
+    [Scenario("search finds files through Isola's own index; a Store app is found by its name")]
     public static void SearchFallsBackToIndex()
     {
         Ui.Reset(); var clock = new FakeClock(); Ui.Clock = clock;
@@ -423,15 +423,11 @@ public static partial class Scenarios
         {
             var idx = new LocalIndex { Roots = new[] { root }, IncludeApps = false };
             idx.BuildNow();
-            bool up = false;
-            var fs = new FileSearch(null, idx, () => up) { EverythingInstalled = () => true };
-            True(fs.Note != null, "Everything installed and wanted but not running: a note says the built-in index is in use");
+            var fs = new FileSearch(idx);
             List<SearchResult> got = null;
             fs.Query("quarterly", 10, r => got = r);
             for (int i = 0; i < 200 && got == null; i++) { Thread.Sleep(5); clock.Advance(0.01); }
-            Eq("Quarterly Report.xlsx", got?.FirstOrDefault()?.Name, "found without Everything");
-            up = true;
-            Eq(null, fs.Note, "no note while Everything runs");
+            Eq("Quarterly Report.xlsx", got?.FirstOrDefault()?.Name, "found");
 
             var store = new SearchResult { Name = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", Title = "Calculator", Folder = "shell:AppsFolder", IsApp = true };
             var apps = LocalIndex.Match(new[] { store }, Array.Empty<SearchResult>(), "calc", 5);
@@ -439,22 +435,6 @@ public static partial class Scenarios
             Eq(@"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", apps[0].FullPath, "opened through shell:AppsFolder");
         }
         finally { Directory.Delete(root, true); }
-    }
-
-    [Scenario("MagicPods installed but not running: the island reads the AirPods itself at once, not after three minutes")]
-    public static void AirPodsWithoutMagicPodsRunning()
-    {
-        Ui.Reset(); var clock = new FakeClock(); Ui.Clock = clock;
-        var pods = new AirPodsService(clock) { MagicPodsRunning = () => false };
-        pods.TestSetMagicPodsFound(true);
-        pods.State.UpdatedAt = clock.Now; pods.State.Source = "MagicPods";   // its log said something a moment ago
-        Eq(false, pods.MagicPodsInCharge, "closed MagicPods isn't in charge, however fresh its log");
-        var running = new AirPodsService(clock) { MagicPodsRunning = () => true };
-        running.TestSetMagicPodsFound(true);
-        running.State.UpdatedAt = clock.Now; running.State.Source = "MagicPods";
-        Eq(true, running.MagicPodsInCharge, "running and fresh: MagicPods leads");
-        clock.Advance(200);
-        Eq(false, running.MagicPodsInCharge, "its log stale: the island takes over");
     }
 
     [Scenario("a notification lends the glow its app icon's colors, then the glow returns to the music - or to the next song's")]
@@ -483,12 +463,9 @@ public static partial class Scenarios
         Eq(blue, isl.GlowTarget0, "and the song's come back when it goes");
     }
 
-    [Scenario("setup: Everything found by its uninstall entry, Windows 10 2004+ required, and 'don't start at sign-in' written into the config")]
+    [Scenario("setup: Windows 10 2004+ required, and 'don't start at sign-in' written into the config")]
     public static void SetupChecksAndChoices()
     {
-        Eq(true, SetupChecks.IsEverythingEntry("Everything 1.4.1.1032 (x64)", "voidtools"), "Everything's own entry");
-        Eq(false, SetupChecks.IsEverythingEntry("Everything Toolbar", "stnkl"), "someone else's 'Everything'");
-        Eq(false, SetupChecks.IsEverythingEntry(null, "voidtools"), "no name");
         Eq(true, SetupChecks.WindowsSupported(new Version(10, 0, 26300)), "Windows 11");
         Eq(true, SetupChecks.WindowsSupported(new Version(10, 0, 19041)), "Windows 10 2004");
         Eq(false, SetupChecks.WindowsSupported(new Version(10, 0, 18363)), "Windows 10 1909");
@@ -861,39 +838,6 @@ public static partial class Scenarios
             Eq(true, dash.TabIds.Contains("home"), "back online: the tab comes back without opening anything");
         }
         finally { listener.Stop(); }
-    }
-
-    [Scenario("a crafted search reply (huge lengths, truncated fields) is read safely: nothing past the buffer, good items kept")]
-    public static unsafe void EverythingReplyBounds()
-    {
-        // header: 5 uints (totalFolders, numItems, offset, request flags, sort); then items (flags, offset)
-        const uint REQ_NAME = 0x1, REQ_PATH = 0x2;
-        var ms = new MemoryStream(); var bw = new BinaryWriter(ms);
-        bw.Write(0u); bw.Write(3u); bw.Write(0u); bw.Write(REQ_NAME | REQ_PATH); bw.Write(0u);
-        long itemsAt = ms.Position; for (int i = 0; i < 6; i++) bw.Write(0u);
-        uint Good(string name, string path)
-        {
-            uint off = (uint)ms.Position;
-            bw.Write((uint)name.Length); bw.Write(Encoding.Unicode.GetBytes(name + "\0"));
-            bw.Write((uint)path.Length); bw.Write(Encoding.Unicode.GetBytes(path + "\0"));
-            return off;
-        }
-        uint ok1 = Good("notes.txt", @"C:\Docs");
-        uint evil = (uint)ms.Position; bw.Write(0x7FFFFFFFu);            // a name "two billion characters long"
-        uint ok2 = Good("photo.jpg", @"C:\Pics");
-        uint cut = (uint)ms.Position; bw.Write(40u); bw.Write(Encoding.Unicode.GetBytes("short"));   // claims 40 chars, buffer ends
-        ms.Position = itemsAt; bw.Write(0u); bw.Write(ok1); bw.Write(0u); bw.Write(evil); bw.Write(0u); bw.Write(ok2);
-        var buf = ms.ToArray();
-        // and an item table that claims more items than fit
-        List<SearchResult> r;
-        fixed (byte* p = buf) r = EverythingSearch.ParseList2(p, buf.Length);
-        Eq("notes.txt,photo.jpg", string.Join(",", r.Select(x => x.Name)), "the good items, the crafted one skipped");
-        var tail = buf.Take((int)cut + 12).ToArray();
-        tail[4] = 200;                                                        // numItems: 200
-        fixed (byte* p = tail) r = EverythingSearch.ParseList2(p, tail.Length);
-        True(r.Count <= 3, "an item count larger than the reply is cut to what's there");
-        fixed (byte* p = buf) r = EverythingSearch.ParseList2(p, 12);
-        Eq(0, r.Count, "a reply too short for its header: nothing");
     }
 
     [Scenario("tokens are saved encrypted for this Windows user, read back, and a plain token from an older config still works")]

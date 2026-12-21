@@ -9,8 +9,8 @@ namespace Isola.Services;
 
 /// <summary>
 /// Every service the island draws from. Each one is optional: a feature whose
-/// dependency is missing (Everything not running, MagicPods not installed, Home
-/// Assistant unreachable, no Bluetooth radio) is simply absent or reports
+/// dependency is missing (Home Assistant unreachable, no Bluetooth radio, no
+/// Spotify sign-in) is simply absent or reports
 /// itself unavailable; nothing else is affected.
 /// </summary>
 public sealed class Hub
