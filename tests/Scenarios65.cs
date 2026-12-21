@@ -126,6 +126,7 @@ public static partial class Scenarios
         rig.W.UxForTest.Find("b:forget").Click(); rig.Frames(20);
         Eq("Forget what search has learned?", rig.W.ConfirmTitleForTest, "asked first, in the same popup as Reset");
         Eq(2, mem.Count, "nothing forgotten yet");
+        True(rig.W.BodyBlurForTest > 6, $"the page's rows blur behind it, not only its title ({rig.W.BodyBlurForTest:0.0})");
         rig.Shot("search-forget-ask");
         rig.W.UxForTest.Find("reset:cancel").Click(); rig.Frames(20);
         Eq(2, mem.Count, "Cancel keeps it");

@@ -573,21 +573,14 @@ public sealed unsafe partial class SettingsWindow
         y += 52;
         var L = new Layout(this, c, area.X, y, area.W);
         pageH = H;
+        // under a popup the page goes out of focus, every page alike: only the title did on most pages, the rows
+        // stayed sharp under "Forget what search has learned?" (About and the search results did it themselves)
+        string name = Sections[section].name;
+        bodyBlur = Searching || name is not ("About" or "Feedback") ? 7 * nt : 0;
         if (Searching) canvas.Blurred(7 * nt, () => SearchResults(L));
-        else switch (Sections[section].name)
+        else if (name is not ("About" or "Feedback")) canvas.Blurred(7 * nt, () => Page(name, L));
+        else switch (name)
         {
-            case "Appearance": Appearance(L); break;
-            case "Behavior": Behavior(L); break;
-            case "Live Activities": Activities(L); break;
-            case "Games": GamesSection(L); break;
-            case "Notifications": Notifications(L); break;
-            case "Sounds": SoundsSection(L); break;
-            case "Widgets": Widgets(L); break;
-            case "Capture": CaptureSection(L); break;
-            case "Downloads": DownloadsSection(L); break;
-            case "Search & Keys": Keys(L); break;
-            case "Home Assistant": HomeAssistantSection(L); break;
-            case "Spotify": SpotifySection(L); break;
             case "About":
                 // open, the page behind is recorded once and only blurred again each frame: it was drawn and
                 // recorded anew for every frame of a scroll (7 ms of a 8 ms frame at 120 Hz), so it stuttered
@@ -2643,6 +2636,28 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Reset");
         ResetRow(L);
         L.End();
+    }
+
+    float bodyBlur;
+    internal float BodyBlurForTest => bodyBlur;
+
+    void Page(string name, Layout L)
+    {
+        switch (name)
+        {
+            case "Appearance": Appearance(L); break;
+            case "Behavior": Behavior(L); break;
+            case "Live Activities": Activities(L); break;
+            case "Games": GamesSection(L); break;
+            case "Notifications": Notifications(L); break;
+            case "Sounds": SoundsSection(L); break;
+            case "Widgets": Widgets(L); break;
+            case "Capture": CaptureSection(L); break;
+            case "Downloads": DownloadsSection(L); break;
+            case "Search & Keys": Keys(L); break;
+            case "Home Assistant": HomeAssistantSection(L); break;
+            case "Spotify": SpotifySection(L); break;
+        }
     }
 
     // ---- every setting back to its default: a popup asks first, and it can be taken back after ----
