@@ -40,6 +40,9 @@ public sealed class MediaInfo
     {
         if (string.IsNullOrWhiteSpace(artist)) return "";
         string a = artist.Trim();
+        // commas that are part of one name ("Tyler, The Creator" was shown as "Tyler")
+        foreach (var name in CommaNames)
+            if (a.StartsWith(name, StringComparison.OrdinalIgnoreCase)) return a[..name.Length];
         foreach (var sep in new[] { ", ", "; ", " / ", " feat. ", " feat ", " ft. ", " ft ", " featuring ", " with ", " x " })
         {
             int i = a.IndexOf(sep, StringComparison.OrdinalIgnoreCase);
@@ -47,6 +50,12 @@ public sealed class MediaInfo
         }
         return a.Trim();
     }
+
+    static readonly string[] CommaNames =
+    {
+        "Tyler, The Creator", "Earth, Wind & Fire", "Crosby, Stills, Nash & Young", "Crosby, Stills & Nash", "Emerson, Lake & Palmer",
+        "Peter, Paul and Mary", "Peter, Paul & Mary", "Blood, Sweat & Tears", "Now, Now",
+    };
 
     /// <summary>A session with nothing to show but the app: Chrome's "A site is playing media", an empty title, or the app's own name.</summary>
     public bool IsPlaceholder =>

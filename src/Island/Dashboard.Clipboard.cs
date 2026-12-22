@@ -38,12 +38,15 @@ public sealed partial class DashboardPage
     {
         var cb = isl.Svc?.Clipboard; var pins = isl.Svc?.ClipPins;
         string q = clipBox.Text.Trim();
-        var pinned = (pins?.Items ?? new()).Where(p => ClipMatches(p.Text, q)).ToList();
-        var history = (cb?.Items ?? new()).Where(i => ClipMatches(i.Text, q) && pins?.IsPinned(i) != true).ToList();
+        q = q.Length == 0 ? "" : Fold(q);
+        bool Has(ClipItem i) => q.Length == 0 || i.Folded.Contains(q, StringComparison.Ordinal);
+        ClipItem View(PinnedClip p) => pinView.TryGetValue(p.Id, out var v) ? v : pinView[p.Id] = ClipPins.AsItem(p);
+        var pinned = (pins?.Items ?? new()).Where(p => Has(View(p))).ToList();
+        var history = (cb?.Items ?? new()).Where(i => Has(i) && pins?.IsPinned(i) != true).ToList();
         var rows = new List<(string, ClipItem, PinnedClip)>();
         bool both = pinned.Count > 0 && history.Count > 0;
         if (both) rows.Add(("Pinned", null, null));
-        foreach (var p in pinned) rows.Add((null, pinView.TryGetValue(p.Id, out var v) ? v : pinView[p.Id] = ClipPins.AsItem(p), p));
+        foreach (var p in pinned) rows.Add((null, View(p), p));
         if (both) rows.Add(("History", null, null));
         foreach (var i in history) rows.Add((null, i, null));
         return rows;
@@ -106,7 +109,7 @@ public sealed partial class DashboardPage
         }
         float RowH((string label, ClipItem item, PinnedClip pin) r) => r.label != null ? 22 : r.item.Kind == "image" ? 84 : 44;
         float total = rows.Sum(RowH);
-        float sc = ux.Anim("scroll:clip", Math.Clamp(scroll.GetValueOrDefault("clip"), 0, Math.Max(0, total - list.H)), ScrollSpring, 0.05);
+        float sc = Scrolled(ux, "clip", total, list.H);
         var clipScroll = ux.Add("clip:scroll", list, null, 0, CursorKind.Arrow); clipScroll.ScrollPx = 44; clipScroll.Wheel = (d, h) => { scroll["clip"] = Math.Clamp(scroll.GetValueOrDefault("clip") - d / 120f * 44, 0, Math.Max(0, total - list.H)); isl.Host.RequestFrame(); };
         Bar(c, ux, "clip", list, sc, total, t);
         if (Paint.Scrolls(total, list.H)) list = new Box(list.X, list.Y, list.W - Paint.ScrollLane, list.H);
@@ -140,8 +143,7 @@ public sealed partial class DashboardPage
         }
         else
         {
-            string one = item.Text.Replace("\r", " ").Replace("\n", " ⏎ ").Replace("\t", " ");
-            c.Text(one, new Box(row.X + 36, row.Y, row.W - 110, row.H), 12.5f, Col.White.A(0.88f * t), FontWeight.Normal);
+            c.Text(item.Line, new Box(row.X + 36, row.Y, row.W - 110, row.H), 12.5f, Col.White.A(0.88f * t), FontWeight.Normal);
         }
         // how long ago at rest; with the pointer on it, its two buttons in the same place
         bool flash = copiedFlash == item.Id && isl.Clock.Now - copiedAt < 1.2;

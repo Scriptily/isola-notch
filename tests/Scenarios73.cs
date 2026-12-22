@@ -1,0 +1,268 @@
+using System.Numerics;
+using Isola.App;
+using Isola.Island;
+using Isola.Native;
+using Isola.Render;
+using Isola.Services;
+using Isola.Shell;
+using static Isola.App.Annotations;
+using Monitor = Isola.Shell.Monitor;
+using DashboardPage = Isola.Island.DashboardPage;
+
+namespace Isola.Tests;
+
+/// <summary>More of what the read-through before 1.21 turned up: capture mode, the timer, and lists of long texts.</summary>
+public static partial class Scenarios
+{
+    /// <summary>Capture mode over a striped screen, with what it took kept in the returned list.</summary>
+    static (CaptureOverlay o, List<CaptureOverlay.Result> took, Shot desk) StripedCapture()
+    {
+        if (Gfx.D2DDevice == null) Gfx.Init(true);
+        var desk = Flat(0, 0, 800, 600, 0, 0, 0);
+        for (int i = 0; i < desk.Bgra.Length; i += 8) desk.Bgra[i] = desk.Bgra[i + 1] = desk.Bgra[i + 2] = 255;   // black and white columns
+        var o = CaptureOverlay.ForTest(CaptureOverlay.Kind.Screenshot, new Monitor(0, "TEST", new RECT(0, 0, 800, 600), 96), desk, new());
+        o.IsDown = _ => false;
+        var took = new List<CaptureOverlay.Result>();
+        o.Done = took.Add;
+        return (o, took, desk);
+    }
+
+    [Scenario("capture: a blur still held when Enter, a right-click, another mode or undo comes is put in where it is, never left out of the picture")]
+    public static void HeldBlurIsInThePicture()
+    {
+        static bool Hidden(Shot s, int x, int y) { var p = s.At(x, y); return p.r is > 60 and < 200; }
+        // drawn and still held: Enter takes the screen
+        {
+            var (o, took, _) = StripedCapture();
+            o.Marks.Current = Tool.Blur;
+            o.LeftDown(new POINT(200, 300)); o.Moved(new POINT(400, 400), false);
+            o.Editor.Key(0x20, false, false, false); o.Settle(); Ui.Drain();
+            True(took.Count == 1 && Hidden(took[0].Shot, 300, 350), "drawn, the button still down: what's under it is hidden in the picture");
+        }
+        // dragged elsewhere and still held
+        {
+            var (o, took, _) = StripedCapture();
+            o.Marks.Current = Tool.Blur;
+            o.LeftDown(new POINT(200, 300)); o.Moved(new POINT(400, 400), false); o.LeftUp(new POINT(400, 400));
+            o.LeftDown(new POINT(300, 350)); o.Moved(new POINT(300, 450), false);
+            o.Editor.Key(0x20, false, false, false); o.Settle(); Ui.Drain();
+            True(took.Count == 1 && Hidden(took[0].Shot, 300, 480), "moved: hidden where it was moved to");
+        }
+        // a right-click ends the drag
+        {
+            var (o, _, _) = StripedCapture();
+            o.Marks.Current = Tool.Blur;
+            o.LeftDown(new POINT(200, 300)); o.Moved(new POINT(400, 400), false); o.LeftUp(new POINT(400, 400));
+            o.LeftDown(new POINT(300, 350)); o.Moved(new POINT(300, 450), false);
+            o.RightDown(new POINT(300, 450));
+            True(Hidden(o.View, 300, 480), "after a right-click it's there again, not gone until the next change");
+            o.LeftUp(new POINT(300, 450));
+            Eq(1, o.Marks.Marks.Count, "still one");
+        }
+        // on to another mode with it held, and back
+        {
+            var (o, _, _) = StripedCapture();
+            o.Marks.Current = Tool.Blur;
+            o.LeftDown(new POINT(200, 300)); o.Moved(new POINT(400, 400), false);
+            o.SetMode(CaptureOverlay.Kind.Color);
+            True(o.Marks.Drawing == null && Hidden(o.View, 300, 350), "another mode: it's let go");
+        }
+        // undo with it held takes that one back, not the one before it
+        {
+            var (o, _, desk) = StripedCapture();
+            o.Marks.Current = Tool.Blur;
+            o.LeftDown(new POINT(20, 300)); o.Moved(new POINT(120, 400), false); o.LeftUp(new POINT(120, 400));
+            o.LeftDown(new POINT(200, 300)); o.Moved(new POINT(400, 400), false);
+            o.UndoRedo(false);
+            True(Hidden(o.View, 70, 350) && o.View.At(300, 350) == desk.At(300, 350), "the held one is taken back, the first stays");
+        }
+    }
+
+    [Scenario("capture: Enter while an area is still being drawn takes that area, not the window under the pointer")]
+    public static void EnterTakesTheAreaBeingDrawn()
+    {
+        var ed = new RegionEditor(new RECT(0, 0, 800, 600), new[] { new RECT(0, 0, 800, 600) }, _ => new RECT(50, 50, 700, 500));
+        ed.Down(new POINT(100, 100)); ed.MoveTo(new POINT(299, 199));
+        ed.Key(0x0D, false, false, false);
+        Eq("100,100,200,100", $"{ed.Captured.Left},{ed.Captured.Top},{ed.Captured.Width},{ed.Captured.Height}", "what was drawn");
+        // Ctrl+C while drawing: that area as well, not every screen
+        var (o, took, _) = StripedCapture();
+        o.LeftDown(new POINT(100, 300)); o.Moved(new POINT(299, 399), false);
+        o.Take(); o.Settle(); Ui.Drain();
+        Eq("200x100", took.Count == 1 ? $"{took[0].Shot.W}x{took[0].Shot.H}" : "none", "copied: the area drawn so far");
+    }
+
+    [Scenario("capture: right-clicking a text that's being changed removes it, and undo brings it back as it was")]
+    public static void DroppedTextComesBack()
+    {
+        var a = new Annotations { Current = Tool.Text };
+        a.Down(new Vector2(100, 100)); foreach (char ch in "Total") a.Char(ch, false); a.CommitText();
+        var t = a.Marks[0];
+        a.EditText(t); a.Char('s', false);
+        a.DropText();
+        True(a.Marks.Count == 0 && a.Typing == null, "removed");
+        a.Undo();
+        Eq("Total", a.Marks.SingleOrDefault()?.Text, "back, with its words from before");
+        // one just begun leaves nothing behind, not even a step to undo
+        var b = new Annotations { Current = Tool.Text };
+        b.Down(new Vector2(100, 100)); b.Char('x', false); b.DropText();
+        True(b.Marks.Count == 0 && !b.CanUndo, "a new one is simply gone");
+    }
+
+    [Scenario("capture: softening a patch the size of a 4K screen gives the same picture whether the work is shared or not, and quickly")]
+    public static void SoftenBigPatch()
+    {
+        // the same stripes in a small patch and in the corner of a big one: far from the edges they blur the same
+        static byte[] Stripes(int w, int h) { var px = new byte[w * h * 4]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { byte v = (byte)(x / 5 % 2 * 200 + y / 7 % 2 * 50); int i = (y * w + x) * 4; px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255; } return px; }
+        var small = Stripes(200, 200); Annotations.Soften(small, 200, 200, 0, 0, new RECT(0, 0, 200, 200), 9);
+        var big = Stripes(3840, 2160);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Annotations.Soften(big, 3840, 2160, 0, 0, new RECT(0, 0, 3840, 2160), 9);
+        Console.WriteLine($"    a whole 4K screen: {sw.ElapsedMilliseconds} ms");
+        for (int y = 0; y < 150; y += 7) for (int x = 0; x < 150; x += 7)
+            True(Math.Abs(small[(y * 200 + x) * 4] - big[(y * 3840 + x) * 4]) <= 1, $"the same at {x},{y}");
+    }
+
+    [Scenario("focus sessions: one that ends while Isola is closed still counts toward the long break")]
+    public static void FocusEndsWhileClosed()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-focus-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string file = Path.Combine(dir, "timer.json");
+            var clock = new FakeClock(); var wall = new DateTime(2026, 12, 7, 9, 0, 0);
+            var tm = new CountdownTimer(clock) { File = file, Wall = () => wall };
+            tm.SetFocusLengths(25 * 60, 5 * 60); tm.StartFocus();
+            wall = wall.AddHours(1);
+            var back = new CountdownTimer(clock) { File = file, Wall = () => wall };
+            back.Load();
+            Eq("False/focus/1", $"{back.Running}/{back.Phase}/{back.Round}", "it ran out, and it's one done");
+            var again = new CountdownTimer(clock) { File = file, Wall = () => wall };
+            again.Load();
+            Eq(1, again.Round, "counted once, however often Isola starts after that");
+            // the notice then: a break to start when it suits, keeping the count, not a plain timer to run "Again"
+            int gone = 0;
+            var al = App.App.FocusFollowUp(back, () => gone++, whileClosed: true);
+            Eq("1 focus session done", al.Title, "it says what was done"); False(back.Running, "nothing starts by itself");
+            al.Actions.First(a => a.Label == "Take a break").Run();
+            Eq("True/break/1/1", $"{back.Running}/{back.Phase}/{back.Round}/{gone}", "the break, and still one done");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Scenario("clipboard and shelf: a copied text of several megabytes costs no more to show than a short one, and is searched whole")]
+    public static void HugeClipIsCheap()
+    {
+        string huge = "First words\r\n\tthen " + string.Concat(Enumerable.Repeat("lorem ipsum dolor\r\n", 400_000)) + "the Café at the end";
+        var clip = new ClipItem { Id = "big", Text = huge };
+        True(clip.Line.StartsWith("First words") && clip.Line.Length < 1000 && !clip.Line.Contains('\n'), "its row has the start, on one line");
+        True(ReferenceEquals(clip.Line, clip.Line) && ReferenceEquals(clip.Folded, clip.Folded), "worked out once");
+        True(clip.Folded.Contains("CAFE AT THE END"), "and all of it is searched");
+
+        var shelf = new ShelfItem { Kind = "text", Text = "\r\n\r\n" + huge };
+        Eq(81, shelf.Name.Length, "the shelf's name for it: 80 letters and an ellipsis, as ever");
+        True(shelf.Name.StartsWith("First words  \tthen lorem ipsum dolor  lorem") && shelf.Name.EndsWith("…"), "from its first word");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 200; i++) _ = shelf.Name;
+        True(sw.ElapsedMilliseconds < 200, $"200 frames of it: {sw.ElapsedMilliseconds} ms");
+        Eq("short", new ShelfItem { Kind = "text", Text = " short\n" }.Name, "a short one");
+    }
+
+    [Scenario("lists: with rows taken away while scrolled to the end, what's left is in view and not an empty list, on Notes and the shelf")]
+    public static void ListsStayInViewWhenTheyShrink()
+    {
+        var (isl, _, clock) = NewIsland();
+        string dir = Path.Combine(Path.GetTempPath(), "isola-shrink-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            isl.Svc.Notes = new NotesStore(Path.Combine(dir, "notes.json"));
+            isl.Svc.Shelf = new ShelfStore(Path.Combine(dir, "shelf.json"));
+            for (int i = 0; i < 40; i++) { isl.Svc.Notes.Add("note " + i); isl.Svc.Shelf.AddText("text number " + i); }
+            using var off = new Offscreen(1000, 700);
+            void Steps(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(cv => isl.Render(cv)); } }
+            void Check(string tab, string zone, Action shrink, int left)
+            {
+                isl.Expand(isl.P.Dashboard.TabIndex(tab)); isl.MouseMove(isl.Shape.CX, 200); Steps(1);
+                var z = isl.Ux.LiveForTest.First(q => q.Id == tab + ":scroll");
+                for (int k = 0; k < 60; k++) z.Wheel(-120, false);
+                Steps(1.5);
+                shrink(); Steps(1.5);
+                int seen = isl.Ux.LiveForTest.Count(q => q.Id.StartsWith(zone) && q.Id.Count(ch => ch == ':') == 1);
+                Eq(left, seen, $"{tab}: what's left is there to see");
+            }
+            Check("notes", "note:", () => { foreach (var n in isl.Svc.Notes.Items.Skip(3).ToList()) isl.Svc.Notes.Remove(n); }, 3);
+            Check("shelf", "shelf:text", () => isl.Svc.Shelf.Remove(isl.Svc.Shelf.Items.Skip(3).ToList()), 3);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Scenario("text: cut short or clicked beside an emoji, it's never half of one")]
+    public static void EmojiStaysWhole()
+    {
+        string s = new string('a', 159) + "\U0001F600 and more words after it";
+        var al = Alerts.Notification("1", "Chat", s, s, null, 5);
+        False(al.Title.Any(char.IsSurrogate), "the title ends before the one that doesn't fit");
+        True(new ShelfItem { Kind = "text", Text = new string('b', 79) + "\U0001F600 tail" }.Name.EndsWith("b…"), "a note's name too");
+
+        using var off = new Offscreen(400, 60);
+        var tb = new Isola.Island.TextBox(); tb.Set("hi \U0001F600");
+        off.Draw(c => tb.Draw(c, new Box(10, 10, 300, 30), 14, true, 1, Col.White));
+        int at = tb.IndexAt(300, 25);
+        Eq(5, at, "a click past the end lands after it, not inside it");
+    }
+
+    [Scenario("names: an artist whose own name has a comma keeps all of it; a notification's picture is never read from another computer")]
+    public static void CommaArtistsAndFarPictures()
+    {
+        Eq("Tyler, The Creator", MediaInfo.MainArtist("Tyler, The Creator, Kali Uchis"), "one name with a comma, without the guest");
+        Eq("Earth, Wind & Fire", MediaInfo.MainArtist("Earth, Wind & Fire"), "a band");
+        Eq("mgk", MediaInfo.MainArtist("mgk, Avril Lavigne"), "others as before");
+        string f = Path.Combine(Path.GetTempPath(), "isola-far-" + Guid.NewGuid().ToString("N") + ".png");
+        File.WriteAllBytes(f, new byte[] { 1, 2, 3 });
+        try
+        {
+            Eq(3, ToastActions.LogoBytes(new ToastInfo { Logo = new Uri(f).AbsoluteUri }, null)?.Length ?? 0, "one on this disk is read");
+            foreach (var src in new[] { @"\\server\share\a.png", "file://server/share/a.png", "//server/share/a.png", "https://example.com/a.png" })
+                Eq(null, ToastActions.LogoPath(new ToastInfo { Logo = src }, null), "one elsewhere isn't");
+        }
+        finally { File.Delete(f); }
+    }
+
+    [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
+    public static void ScriptWordsCountedOnce()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-words-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string f = Path.Combine(dir, "talk.md"); File.WriteAllText(f, "# Hello\n\nthree more words");
+            var (isl, _, _) = NewIsland();
+            var dash = new DashboardPage(isl);
+            var item = new ShelfItem { Kind = "file", Path = f };
+            for (int i = 0; i < 50; i++) Eq(4, dash.ScriptWords(item), "the words read out");
+            Eq(1, dash.ScriptReads, "50 frames, one read");
+            File.WriteAllText(f, "# Hello\n\nand now there are more words"); File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddSeconds(5));
+            Eq(7, dash.ScriptWords(item), "changed: counted again");
+            File.Delete(f);
+            Eq(0, dash.ScriptWords(item), "gone: none, and no crash");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Scenario("System tab: graphics names lose their (R) and (TM) but keep the model, and 128 cores still get their bars")]
+    public static void SystemNamesAndManyCores()
+    {
+        Eq("Radeon", DashboardPage.ShortGpu("AMD Radeon(TM) Graphics"), "a Ryzen's built-in one");
+        Eq("Iris Xe", DashboardPage.ShortGpu("Intel(R) Iris(R) Xe Graphics"), "an Intel laptop's");
+        Eq("Arc A770", DashboardPage.ShortGpu("Intel(R) Arc(TM) A770 Graphics"), "an Arc");
+        Eq("Radeon RX 7800", DashboardPage.ShortGpu("AMD Radeon RX 7800 XT"), "three words at most");
+        foreach (int n in new[] { 1, 8, 24, 64, 128, 256 })
+        {
+            var (w, gap) = DashboardPage.CoreBars(250, n);
+            True(w > 0.5f && gap >= 0 && n * w + (n - 1) * gap <= 250.5f, $"{n} cores: bars {w:0.0} wide, {gap:0.0} apart");
+        }
+        Eq(3f, DashboardPage.CoreBars(250, 16).gap, "an everyday processor's as before");
+    }
+}

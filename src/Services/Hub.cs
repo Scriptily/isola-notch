@@ -232,7 +232,12 @@ public sealed class CountdownTimer
             {
                 double left = (at.ToLocalTime() - Wall()).TotalSeconds;
                 if (left > 0) { endsAt = clock.Now + left; Running = true; Paused = false; Arm(); Log.I("timer", $"restored, {Describe(left)} left"); }
-                else { Running = false; Save(); Log.I("timer", "ran out while the island wasn't running"); Ui.Post(() => Finished?.Invoke(Length, true)); }
+                else
+                {
+                    Running = false;
+                    if (Phase == "focus") Round++;   // it was still a session done, toward the long break
+                    Save(); Log.I("timer", "ran out while the island wasn't running"); Ui.Post(() => Finished?.Invoke(Length, true));
+                }
             }
         }
         catch (Exception ex) { Log.W("timer", "couldn't restore: " + ex.Message); }
@@ -444,7 +449,15 @@ public sealed class ShelfItem
         "image" => "Image",
         _ => System.IO.Path.GetFileName(Path.TrimEnd('\\')) is { Length: > 0 } n ? n : Path,
     };
-    static string OneLine(string t, int max) { t = t.Replace("\r", " ").Replace("\n", " ").Trim(); return t.Length > max ? t[..max] + "…" : t; }
+    // (cut first: every frame asks for this, and a copied text can be megabytes long)
+    // what a tile shows of a text, worked out once: it's drawn every frame, and the text can be megabytes long
+    int words = -1, lines = -1; string start, tile;
+    [JsonIgnore] internal int Words => words >= 0 ? words : words = Text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length;
+    [JsonIgnore] internal int Lines => lines >= 0 ? lines : lines = Text.Count(ch => ch == '\n') + 1;
+    /// <summary>Its first words, as many as a tile could ever show.</summary>
+    [JsonIgnore] internal string Start { get { if (start != null) return start; var s = Text.AsSpan().Trim(); return start = s[..Math.Min(600, s.Length)].ToString(); } }
+    [JsonIgnore] internal string TileId => tile ??= "shelf:" + Kind + Path + Text.GetHashCode() + Added.Ticks;
+    static string OneLine(string t, int max) { if (t.Length > max * 8) t = t.AsSpan().TrimStart()[..Math.Min(max * 8, t.AsSpan().TrimStart().Length)].ToString(); t = t.Replace("\r", " ").Replace("\n", " ").Trim(); return t.Length > max ? Isola.App.Alerts.Cut(t, max) + "…" : t; }
     [JsonIgnore] public bool IsFolder => Kind == "file" && FileFacts.Of(Path).Folder;
     [JsonIgnore] public bool Exists => Kind is "text" or "link" || FileFacts.Of(Path).Exists;
 }
@@ -639,6 +652,11 @@ public sealed class ClipItem
     internal Windows.ApplicationModel.DataTransfer.ClipboardHistoryItem Source;
     /// <summary>What it's the same clip as, for its pin (worked out once: a picture's is a hash of its bytes).</summary>
     internal string PinKey;
+    string line, folded;
+    /// <summary>Its start as one line, for its row: all of a long text would be laid out again for every frame.</summary>
+    internal string Line => line ??= (Text.Length > 400 ? Text[..400] : Text).Replace("\r", " ").Replace("\n", " ⏎ ").Replace("\t", " ");
+    /// <summary>Its text ready to be searched, worked out once.</summary>
+    internal string Folded => folded ??= Isola.Island.DashboardPage.Fold(Text);
 }
 
 /// <summary>

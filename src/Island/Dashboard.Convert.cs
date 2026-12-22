@@ -221,7 +221,7 @@ public sealed partial class DashboardPage
         int rows = Math.Min(StagedRows, staged.Count);
         var list = new Box(p.X, p.Y + 26, p.W, rows * StagedRowH - 4);
         float content = staged.Count * StagedRowH - 4;
-        float sc = ux.Anim("scroll:conv", scroll.GetValueOrDefault("conv"), ScrollSpring, 0.05);
+        float sc = Scrolled(ux, "conv", content, list.H);
         if (staged.Count > rows)
         {
             ux.Add("conv:scroll", list, null, 0, CursorKind.Arrow).Wheel = (d, h) => { scroll["conv"] = Math.Clamp(scroll.GetValueOrDefault("conv") - d / 120f * StagedRowH, 0, Math.Max(0, content - list.H)); isl.Host.RequestFrame(); };
@@ -361,7 +361,7 @@ public sealed partial class DashboardPage
     {
         const float rh = 44;
         float content = rows.Count * rh - 4;
-        float sc = ux.Anim("scroll:" + key, scroll.GetValueOrDefault(key), ScrollSpring, 0.05);
+        float sc = Scrolled(ux, key, content, list.H);
         bool scrolls = Paint.Scrolls(content, list.H);
         if (scrolls)
         {

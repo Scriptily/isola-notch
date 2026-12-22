@@ -360,7 +360,6 @@ public static partial class ToastActions
 
     static readonly Guid IID_INotificationActivationCallback = new("53E31837-6600-4A81-9395-75CFFE746F94");
 
-    /// <summary>Calls the app's toast activator as Windows does: its INotificationActivationCallback::Activate, with the arguments.</summary>
     /// <summary>The last activation's result (HRESULT), for the log and checks.</summary>
     internal static int LastResult;
 
@@ -376,6 +375,7 @@ public static partial class ToastActions
     /// <summary>Whether a reply typed in the island can reach the app: only through a handler it registered (Windows passes the text to it).</summary>
     public static bool CanReply(string aumid) => ActivatorFor(aumid) != null;
 
+    /// <summary>Calls the app's toast activator as Windows does: its INotificationActivationCallback::Activate, with the arguments.</summary>
     internal static unsafe bool CallActivator(Guid clsid, string aumid, string args, IReadOnlyDictionary<string, string> inputs = null)
     {
         nint obj = 0;
@@ -424,6 +424,13 @@ public static partial class ToastActions
     /// </summary>
     public static byte[] LogoBytes(ToastInfo t, string aumid)
     {
+        try { return LogoPath(t, aumid) is { } path && File.Exists(path) && new FileInfo(path).Length <= 4_000_000 ? File.ReadAllBytes(path) : null; }
+        catch { return null; }
+    }
+
+    /// <summary>Where that picture is on this computer; null for one that isn't.</summary>
+    internal static string LogoPath(ToastInfo t, string aumid)
+    {
         if (t == null || string.IsNullOrWhiteSpace(t.Logo)) return null;
         try
         {
@@ -442,8 +449,8 @@ public static partial class ToastActions
                 }
             }
             else if (Path.IsPathRooted(src)) path = src;
-            if (path == null || !File.Exists(path) || new FileInfo(path).Length > 4_000_000) return null;
-            return File.ReadAllBytes(path);
+            // (nor from another computer: a path on one makes Windows sign in there with this account)
+            return path == null || path.StartsWith(@"\\") || path.StartsWith("//") ? null : path;
         }
         catch { return null; }
     }

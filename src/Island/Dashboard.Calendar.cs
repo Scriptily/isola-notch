@@ -42,7 +42,7 @@ public sealed partial class DashboardPage
         }
         float content = rows.Sum(r => r.e == null ? CalDayH : CalRowH) + (cal.Status.Length > 0 ? 20 : 0);
         var list = p;
-        float sc = ux.Anim("scroll:cal", scroll.GetValueOrDefault("cal"), ScrollSpring, 0.05);
+        float sc = Scrolled(ux, "cal", content, list.H);
         var area = ux.Add("cal:scroll", list, null, 0, CursorKind.Arrow);
         area.ScrollPx = 40;
         area.Wheel = (d, h) => { scroll["cal"] = Math.Clamp(scroll.GetValueOrDefault("cal") - d / 120f * 40, 0, Math.Max(0, content - list.H)); isl.Host.RequestFrame(); };

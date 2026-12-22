@@ -262,7 +262,7 @@ public sealed partial class DashboardPage
     {
         const float rh = 50;
         float content = jobs.Count * rh - 6;
-        float sc = ux.Anim("scroll:" + key, scroll.GetValueOrDefault(key), ScrollSpring, 0.05);
+        float sc = Scrolled(ux, key, content, list.H);
         ux.Add(key + ":scroll", list, null, 0, CursorKind.Arrow).Wheel = (d, h) => { scroll[key] = Math.Clamp(scroll.GetValueOrDefault(key) - d / 120f * 50, 0, Math.Max(0, content - list.H)); isl.Host.RequestFrame(); };
         Bar(c, ux, key, list, sc, content, t);
         if (Paint.Scrolls(content, list.H)) list = new Box(list.X, list.Y, list.W - Paint.ScrollLane, list.H);

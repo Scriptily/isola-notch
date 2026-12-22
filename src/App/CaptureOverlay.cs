@@ -254,6 +254,9 @@ public sealed unsafe partial class CaptureOverlay
                 return;
             case RegionEditor.Outcome.Capture:
                 marks.CommitText();
+                // a blur still held counts too: its patch is only put in once it's let go, and the picture went out
+                // with what it covers in plain sight
+                LetGo();
                 var c = ed.Captured;
                 Shot s = null;
                 try { s = Compose(view, c, kind == Kind.Screenshot ? marks : null); }
@@ -304,14 +307,27 @@ public sealed unsafe partial class CaptureOverlay
         return new Shot(crop.X, crop.Y, crop.W, crop.H, o);
     }
 
-    /// <summary>The screen with every blur applied: what the overlay shows and what's taken.</summary>
     /// <summary>Undo or redo, from the toolbar or the keys; a blur that came or went changes the picture under it.</summary>
     internal void UndoRedo(bool redo)
     {
+        LetGo();
         var m = redo ? marks.Redo() : marks.Undo();
         if (m != null && Annotations.Hides(m.Kind)) Reblur();
     }
 
+    /// <summary>
+    /// Ends the drag in progress where it is, as if the button had been let go there: a key, a click with the other
+    /// button or another mode took over. The release that follows then finds nothing to end.
+    /// </summary>
+    void LetGo()
+    {
+        var m = marks.Editing ?? marks.Drawing;
+        if (marks.Editing != null) marks.EndEdit(); else if (marks.Drawing != null) marks.Up();
+        ed.LetGo();
+        if (m != null && Annotations.Hides(m.Kind)) Reblur();
+    }
+
+    /// <summary>The screen with every blur applied: what the overlay shows and what's taken.</summary>
     void Reblur()
     {
         // one being drawn or dragged shows as its outline until it's let go
@@ -454,6 +470,7 @@ public sealed unsafe partial class CaptureOverlay
     /// <summary>Tab: the next mode (Shift+Tab, the one before). Text being typed is finished first.</summary>
     internal void NextMode(int dir)
     {
+        LetGo();
         marks.CommitText();
         marks.Selected = null;
         int i = Array.FindIndex(Modes, m => m.kind == kind);
@@ -461,7 +478,7 @@ public sealed unsafe partial class CaptureOverlay
         hoverButton = null;
     }
 
-    internal void SetMode(Kind k) { marks.CommitText(); marks.Selected = null; kind = k; }
+    internal void SetMode(Kind k) { LetGo(); marks.CommitText(); marks.Selected = null; kind = k; }
 
     /// <summary>
     /// Another capture key pressed while capture mode is open: it switches to that key's mode in place, the area and
@@ -891,9 +908,10 @@ public sealed unsafe partial class CaptureOverlay
     }
 
     /// <summary>The toolbar's check: the region, or the whole screen when there's none.</summary>
-    void Take()
+    internal void Take()
     {
         marks.CommitText();
+        LetGo();
         // (Enter with no area takes the window under the pointer: from the toolbar, whatever is behind the toolbar)
         ed.Key(ed.Region != null ? 0x0D : 0x20, false, false, false);
     }
@@ -1039,9 +1057,9 @@ public sealed unsafe partial class CaptureOverlay
         if (kind == Kind.Color) { Finish(null); return; }
         ed.MoveTo(p);
         // ShareX: a right-click on a drawing removes it; on the region clears it; anywhere else closes
-        if (marks.Typing != null) { marks.Remove(marks.Typing); marks.CommitText(); return; }
+        if (marks.Typing != null) { marks.DropText(); return; }
         if (marks.Drawing != null) { marks.Remove(marks.Drawing); marks.Up(); return; }
-        if (marks.Editing != null) { marks.EndEdit(); return; }
+        if (marks.Editing != null) { LetGo(); return; }
         if (kind == Kind.Screenshot && marks.At(V(ed.Cursor)) is { } hit)
         {
             bool blur = Annotations.Hides(hit.Kind);
@@ -1071,12 +1089,13 @@ public sealed unsafe partial class CaptureOverlay
     internal bool SelectionKey(Annotations.Mark m, int vk, bool shift, bool ctrl, bool alt)
     {
         if (ctrl || alt) return false;
-        if (vk is 0x2E or 0x08) { bool blur = Annotations.Hides(m.Kind); marks.Delete(m); if (blur) Reblur(); return true; }
-        if (vk == 0x1B) { marks.Selected = null; return true; }
+        if (vk is 0x2E or 0x08) { LetGo(); bool blur = Annotations.Hides(m.Kind); marks.Delete(m); if (blur) Reblur(); return true; }
+        if (vk == 0x1B) { LetGo(); marks.Selected = null; return true; }
         if (vk is >= 0x25 and <= 0x28)
         {
             float step = shift ? 10 : 1;
             var by = vk switch { 0x25 => new Vector2(-step, 0), 0x26 => new Vector2(0, -step), 0x27 => new Vector2(step, 0), _ => new Vector2(0, step) };
+            LetGo();
             marks.Nudge(m, by);
             if (Annotations.Hides(m.Kind)) Reblur();
             return true;

@@ -93,17 +93,33 @@ public sealed partial class DashboardPage
         ux.Pill("prompt:shelf-back", new Box(view.Right - 80, view.Y - 5, 80, 24), "Back", () => { promptShelf = false; isl.Host.RequestFrame(); }, Col.White, '\0', false, 11);
         string Line(ShelfItem i)
         {
-            string text = i.Kind == "text" ? i.Text : ReadScript(i.Path) ?? "";
-            int words = text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length;
+            int words = ScriptWords(i);
             string w = words == 1 ? "1 word" : $"{words:N0} words";
             return i.Kind == "text" ? "Note · " + w : $"{Path.GetExtension(i.Path).TrimStart('.').ToUpperInvariant()} file · {w}";
         }
         var byKey = new Dictionary<string, ShelfItem>();
-        foreach (var i in items) byKey.TryAdd(i.Kind == "text" ? "text:" + i.Added.Ticks + ":" + i.Text.GetHashCode() : i.Path, i);
+        foreach (var i in items) byKey.TryAdd(i.Kind == "text" ? "text:" + i.TileId : i.Path, i);
         PickList(c, ux, new Box(view.X, view.Y + 26, view.W, view.H - 26), "promptpick",
-            byKey.Select(kv => (kv.Key, kv.Value.Kind == "text" ? FirstLine(kv.Value.Text) : kv.Value.Name, Line(kv.Value), (bool?)null)).ToList(),
+            byKey.Select(kv => (kv.Key, kv.Value.Kind == "text" ? FirstLine(kv.Value.Start) : kv.Value.Name, Line(kv.Value), (bool?)null)).ToList(),
             key => ScriptFromShelf(byKey[key]), t, key => key.StartsWith("text:") ? Glyph.Note : Glyph.File);
     }
+
+    readonly Dictionary<string, (long size, DateTime at, int words)> scriptWords = new();
+    /// <summary>How many words a script has. Files are counted once and again when they change, not read for every frame.</summary>
+    internal int ScriptWords(ShelfItem i)
+    {
+        static int Count(string s) => s.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length;
+        if (i.Kind == "text") return i.Words;
+        long size = -1; DateTime at = default;
+        try { var f = new FileInfo(i.Path); if (f.Exists) { size = f.Length; at = f.LastWriteTimeUtc; } } catch (Exception) { }
+        if (scriptWords.TryGetValue(i.Path, out var was) && was.size == size && was.at == at) return was.words;
+        ScriptReads++;
+        int n = Count(ReadScript(i.Path) ?? "");
+        scriptWords[i.Path] = (size, at, n);
+        return n;
+    }
+    /// <summary>Script files read to count their words, for the tests.</summary>
+    internal int ScriptReads;
 
     /// <summary>A script from the clipboard (the Paste buttons and Ctrl+V).</summary>
     void PasteScript()

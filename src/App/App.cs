@@ -1898,7 +1898,7 @@ public sealed unsafe partial class App
     /// </summary>
     void TimerDone(double length, bool whileClosed)
     {
-        if (!whileClosed && FocusFollowUp(svc.Timer, () => island.DismissAlert("timer")) is { } next) { island.Alert(next); return; }
+        if (FocusFollowUp(svc.Timer, () => island.DismissAlert("timer"), whileClosed) is { } next) { island.Alert(next); return; }
         island.Alert(Alerts.Timer(length, whileClosed,
             again: () => { island.DismissAlert("timer"); svc.Timer.Start(length); },
             stop: () => island.DismissAlert("timer"),
@@ -1907,12 +1907,14 @@ public sealed unsafe partial class App
 
     /// <summary>
     /// Focus sessions run on: a finished one starts its break and says so; a finished break asks before the next
-    /// session. Null for a plain timer (it rings as before).
+    /// session. Null for a plain timer (it rings as before). One that ended while Isola was closed asks first (its
+    /// break used to be offered as a plain "Again" timer, which ended the run of sessions).
     /// </summary>
-    internal static Alert FocusFollowUp(CountdownTimer tm, Action dismiss)
+    internal static Alert FocusFollowUp(CountdownTimer tm, Action dismiss, bool whileClosed = false)
     {
         if (tm.Phase == "focus")
         {
+            if (whileClosed) return Alerts.FocusMissed(tm.Round, rest: () => { dismiss(); tm.StartBreak(); }, stop: () => { dismiss(); tm.EndFocus(); });
             tm.StartBreak();
             return Alerts.FocusDone(tm.Round, tm.Length,
                 skip: () => { dismiss(); tm.StartFocus(); },

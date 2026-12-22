@@ -160,6 +160,13 @@ public sealed class RegionEditor
         // a double-click on a window with no region yet: the first click made it the region, this takes it
     }
 
+    /// <summary>Whatever is being dragged ends where it is, as if the button had been let go there (a key took over).</summary>
+    public void LetGo()
+    {
+        if (drag == Drag.Create) Region = Drawn();
+        drag = Drag.None;
+    }
+
     public void RightDown(POINT p)
     {
         if (Result != Outcome.None) return;
@@ -183,7 +190,8 @@ public sealed class RegionEditor
         switch (vk)
         {
             case 0x1B: Result = Outcome.Cancel; return;
-            case 0x0D: if (Region is RECT r) Capture(r); else Capture(Fit(target(Cursor))); return;
+            // with an area still being drawn, that's the one meant, not the window under the pointer
+            case 0x0D: LetGo(); if (Region is RECT r) Capture(r); else Capture(Fit(target(Cursor))); return;
             case 0x2E: Region = null; drag = Drag.None; return;   // Delete
             case 0x20: Capture(desk); return;                     // Space: every screen
             case 0xC0:                                            // ~: the screen under the pointer

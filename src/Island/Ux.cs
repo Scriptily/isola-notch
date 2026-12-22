@@ -840,7 +840,7 @@ public sealed class TextBox
     {
         if (lastLayout == null || Text.Length == 0) return 0;
         var hm = lastLayout.HitTestPoint(x - lastOrigin.X, y - lastOrigin.Y, out var trailing, out _);
-        return (int)hm.TextPosition + (trailing ? 1 : 0);
+        return (int)hm.TextPosition + (trailing ? (int)hm.Length : 0);   // (an emoji is two: past half of one, what's typed there broke it)
     }
     public void Touch(double now) => lastTypeTime = now;
 }

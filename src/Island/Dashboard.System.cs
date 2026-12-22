@@ -152,8 +152,8 @@ public sealed partial class DashboardPage
     internal static string ShortGpu(string name)
     {
         if (string.IsNullOrEmpty(name)) return "";
-        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(w => w is not ("NVIDIA" or "GeForce" or "AMD" or "Intel(R)" or "Intel" or "(TM)" or "Laptop" or "GPU" or "Graphics" or "Microsoft") && !w.EndsWith("(R)")).ToList();
+        var words = name.Replace("(R)", " ").Replace("(TM)", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => w is not ("NVIDIA" or "GeForce" or "AMD" or "Intel" or "Laptop" or "GPU" or "Graphics" or "Microsoft")).ToList();
         return words.Count == 0 ? name : string.Join(' ', words.Take(3));
     }
 
@@ -423,16 +423,24 @@ public sealed partial class DashboardPage
         if (kind == "cpu" && s.Cores.Length > 0 && ry < b.Bottom - 40)
         {
             int n = s.Cores.Length;
-            float cw = Math.Min(14, (rw - (n - 1) * 3) / n), ch = Math.Min(40, b.Bottom - 20 - (ry + 8));
+            var (cw, gap) = CoreBars(rw, n);
+            float ch = Math.Min(40, b.Bottom - 20 - (ry + 8));
             for (int i = 0; i < n; i++)
             {
-                var cb = new Box(rx + i * (cw + 3), ry + 8, cw, ch);
+                var cb = new Box(rx + i * (cw + gap), ry + 8, cw, ch);
                 c.Fill(cb, Col.White.A(0.07f * t), 3);
                 float f = (float)Math.Clamp(s.Cores[i], 0, 1);
                 if (f > 0.01f) c.Fill(new Box(cb.X, cb.Bottom - cb.H * f, cb.W, cb.H * f), col.A(0.85f * t), 3);
             }
         }
         c.Pop();
+    }
+
+    /// <summary>How wide each core's bar is and the gap between them: closer together the more there are, so 128 still fit.</summary>
+    internal static (float w, float gap) CoreBars(float room, int n)
+    {
+        float gap = Math.Min(3, room / n * 0.25f);
+        return (Math.Min(14, (room - (n - 1) * gap) / n), gap);
     }
 
     /// <summary>The opened tile's details, as label and value.</summary>

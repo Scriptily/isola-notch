@@ -651,7 +651,7 @@ public sealed partial class DashboardPage : Page
         for (int i = 0; i < h.Count; i++) { var ra = h[h.Count - 1 - i].alert; heights[i] = RecentRowH(c, ra, tw) + RecentUnder(ra, uw); total += heights[i]; }
         if (Math.Abs(total - recentH) > 0.5f) isl.Host.RequestFrame();
         recentH = total;
-        float sc = ux.Anim("scroll:recent", scroll.GetValueOrDefault("recent"), ScrollSpring, 0.05);
+        float sc = Scrolled(ux, "recent", total, list.H);
         var rs = ux.Add("recent:scroll", list, null, 0, CursorKind.Arrow); rs.ScrollPx = 54;
         rs.Wheel = (d, hz) => { scroll["recent"] = Math.Clamp(scroll.GetValueOrDefault("recent") - d / 120f * 54, 0, Math.Max(0, total - list.H)); isl.Host.RequestFrame(); };
         Bar(c, ux, "recent", list, sc, total, t);
@@ -722,8 +722,15 @@ public sealed partial class DashboardPage : Page
     static float RecentRowH(Canvas c, Alert al, float w) => string.IsNullOrEmpty(al.Detail) ? 56 : 44 + RecentLines(c, al, w) * RecentLineH + 10 + 6;
 
     /// <summary>A list's scroll bar, dragged or pressed to move the list (its scroll target and spring).</summary>
+    /// <summary>
+    /// Where a list is scrolled to, never past its end: rows taken away from under it (Clear done, a file removed)
+    /// left it scrolled beyond what remained, showing nothing until the wheel was turned.
+    /// </summary>
+    float ScrollTo(string key, float content, float view) => Math.Clamp(scroll.GetValueOrDefault(key), 0, Math.Max(0, content - view));
+    float Scrolled(Ux ux, string key, float content, float view) => ux.Anim("scroll:" + key, ScrollTo(key, content, view), ScrollSpring, 0.05);
+
     void Bar(Canvas c, Ux ux, string key, Box view, float sc, float content, float t) =>
-        Paint.ScrollBar(c, ux, key, view, sc, scroll.GetValueOrDefault(key), content, t,
+        Paint.ScrollBar(c, ux, key, view, sc, ScrollTo(key, content, view.H), content, t,
             v => { scroll[key] = v; isl.Host.RequestFrame(); }, "scroll:" + key);
 
     static void Empty(Canvas c, Box p, char glyph, string title, string sub, float t)
@@ -865,8 +872,8 @@ public sealed partial class DashboardPage : Page
         if (isl.Clock.Now - lastMixer > 1.0) { au.RefreshMixerAsync(() => isl.Host.RequestFrame()); lastMixer = isl.Clock.Now; }
         // a PC with no speakers or headphones (or none plugged in): said, not left loading
         if (au.MixerRead && au.Outputs.Count == 0 && au.Apps.Count == 0) { Empty(c, p, Glyph.Mute, "No sound output", "Speakers and headphones show here once they're connected.", t); return; }
-        float sc = ux.Anim("scroll:sound", scroll.GetValueOrDefault("sound"), ScrollSpring, 0.05);
         var view = p.Inset(0, -4);
+        float sc = Scrolled(ux, "sound", contentH, view.H);
         Bar(c, ux, "sound", view, sc, contentH, t);
         if (Paint.Scrolls(contentH, view.H)) p = new Box(p.X, p.Y, p.W - Paint.ScrollLane, p.H);
         var soundScroll = ux.Add("sound:scroll", view, null, 0, CursorKind.Arrow); soundScroll.ScrollPx = 40; soundScroll.Overflows = contentH > view.H + 0.5f; soundScroll.Wheel = (d, h) => { scroll["sound"] = Math.Clamp(scroll.GetValueOrDefault("sound") - d / 120f * 40, 0, Math.Max(0, contentH - view.H)); isl.Host.RequestFrame(); };
@@ -980,7 +987,7 @@ public sealed partial class DashboardPage : Page
         if (Paint.Scrolls(homeH, grid.H)) grid = new Box(grid.X, grid.Y, grid.W - Paint.ScrollLane, grid.H);   // the tiles narrow for the bar
         int cols = 4; float gap = 10, tw = (grid.W - gap * (cols - 1)) / cols, th = TileH;
         int k = 0;
-        float sc = ux.Anim("scroll:home", scroll.GetValueOrDefault("home"), ScrollSpring, 0.05);
+        float sc = Scrolled(ux, "home", homeH, grid.H);
         var haScroll = ux.Add("ha:scroll", grid, null, 0, CursorKind.Arrow); haScroll.Overflows = homeH > grid.H + 0.5f;
         haScroll.Wheel = (d, h) => { haMenu = null; scroll["home"] = Math.Clamp(scroll.GetValueOrDefault("home") - d / 120f * 50, 0, Math.Max(0, homeH - grid.H)); isl.Host.RequestFrame(); };
         Bar(c, ux, "home", homeView, sc, homeH, t);
@@ -1572,7 +1579,7 @@ public sealed partial class DashboardPage : Page
         else c.Text(notes.Items.Count == 0 ? "" : $"{done}/{notes.Items.Count} done", new Box(p.X + 4, p.Y + 44, 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
         if (done > 0 && !noteTimes) ux.Pill("notes:clear", new Box(p.Right - 92, p.Y + 42, 92, 22), "Clear done", notes.ClearDone, Col.White, '\0', false, 11);
         var list = new Box(p.X, p.Y + 70, p.W, p.H - 70);
-        float sc = ux.Anim("scroll:notes", scroll.GetValueOrDefault("notes"), ScrollSpring, 0.05);
+        float sc = Scrolled(ux, "notes", notes.Items.Count * 38, list.H);
         var notesScroll = ux.Add("notes:scroll", list, null, 0, CursorKind.Arrow); notesScroll.ScrollPx = 40; notesScroll.Wheel = (d, h) => { scroll["notes"] = Math.Clamp(scroll.GetValueOrDefault("notes") - d / 120f * 40, 0, Math.Max(0, notes.Items.Count * 38 - list.H)); isl.Host.RequestFrame(); };
         if (notes.Items.Count == 0) { c.Text("Nothing here yet. Type above and press Enter.", list.Inset(0, 30), 12, Col.White.A(0.4f * t), FontWeight.Normal, HAlign.Center, VAlign.Top); return; }
         Bar(c, ux, "notes", list, sc, notes.Items.Count * 38, t);
@@ -1842,8 +1849,8 @@ public sealed partial class DashboardPage : Page
         m.Add(new("Remove", Glyph.Delete, () => shelf.Remove(it), true));
         return m;
     }
-    static string Short(ShelfItem i) => i.Kind switch { "text" => "a note", "link" => "a link", "image" => "a picture", _ => i.Name.Length > 24 ? i.Name[..23] + "…" : i.Name };
-    static string TileId(ShelfItem it) => "shelf:" + it.Kind + it.Path + it.Text.GetHashCode() + it.Added.Ticks;
+    static string Short(ShelfItem i) => i.Kind switch { "text" => "a note", "link" => "a link", "image" => "a picture", _ => i.Name.Length > 24 ? App.Alerts.Cut(i.Name, 23) + "…" : i.Name };
+    static string TileId(ShelfItem it) => it.TileId;
     /// <summary>Text, or a text file, can be read out in the teleprompter.</summary>
     static bool Readable(ShelfItem i) => i.Kind == "text" ? i.Text.Contains(' ') : i.Kind == "file" && IsScriptFile(i.Path) && i.Exists;
 
@@ -1872,7 +1879,7 @@ public sealed partial class DashboardPage : Page
         {
             case "text":
             {
-                int lines = it.Text.Split('\n').Length;
+                int lines = it.Lines;
                 what = $"Note · {it.Text.Length:N0} characters" + (lines > 1 ? $" · {lines} lines" : "");
                 break;
             }
@@ -1956,7 +1963,7 @@ public sealed partial class DashboardPage : Page
         {
             case "text":
             {
-                int words = it.Text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length;
+                int words = it.Words;
                 return words == 1 ? "1 word" : $"{words:N0} words";
             }
             case "link": return Host(it.Text).Replace("www.", "");
@@ -2050,7 +2057,7 @@ public sealed partial class DashboardPage : Page
 
         var grid = new Box(p.X, p.Y + 26, p.W, p.H - 26);
         float shelfH = (float)Math.Ceiling(n / (double)ShelfCols) * ShelfRowH - 8;
-        float sc = ux.Anim("scroll:shelf", scroll.GetValueOrDefault("shelf"), ScrollSpring, 0.05);
+        float sc = Scrolled(ux, "shelf", shelfH, grid.H);
         Bar(c, ux, "shelf", grid, sc, shelfH, t);
         if (Paint.Scrolls(shelfH, grid.H)) grid = new Box(grid.X, grid.Y, grid.W - Paint.ScrollLane, grid.H);
         float cw = (grid.W + 8) / ShelfCols;
@@ -2142,7 +2149,7 @@ public sealed partial class DashboardPage : Page
             case "text":
                 // clear of the check in the corner while picking
                 var words = pv.Inset(9, 7); if (shelfSel.Count > 0) words = new Box(words.X, words.Y, words.W - 20, words.H);
-                c.Text(it.Text.Trim(), words, 10.5f, Col.White.A(0.78f * t), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+                c.Text(it.Start, words, 10.5f, Col.White.A(0.78f * t), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
                 break;
             case "link":
                 c.Circle(pv.CX, pv.CY, 17, Col.Hex(0x64d2ff).A(0.16f * t));
@@ -2294,7 +2301,7 @@ public sealed partial class DashboardPage : Page
         y += 20;
         var area = new Box(p.X, y, p.W, p.Bottom - y);
         c.ClipRect(area);
-        float sc = ux.Anim("scroll:dev", scroll.GetValueOrDefault("dev"), ScrollSpring, 0.05);
+        float sc = Scrolled(ux, "dev", list.Count * 34, area.H);
         var devScroll = ux.Add("dev:scroll", area, null, 0, CursorKind.Arrow); devScroll.ScrollPx = 40; devScroll.Wheel = (d, h) => { scroll["dev"] = Math.Clamp(scroll.GetValueOrDefault("dev") - d / 120f * 40, 0, Math.Max(0, list.Count * 34 - area.H)); isl.Host.RequestFrame(); };
         Bar(c, ux, "dev", area, sc, list.Count * 34, t);
         if (Paint.Scrolls(list.Count * 34, area.H)) p = new Box(p.X, p.Y, p.W - Paint.ScrollLane, p.H);   // the rows are laid out across p

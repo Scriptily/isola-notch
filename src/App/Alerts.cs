@@ -98,7 +98,7 @@ public static class Alerts
 
     public static Alert Call(string id, string caller, byte[] icon, Action decline, Action answer, Action open) => new()
     {
-        Key = "call:" + id, Kind = "call", Title = caller, Subtitle = "Incoming call · iPhone", Glyph = Glyph.Phone, Image = icon,
+        Key = "call:" + id, Kind = "call", Title = caller, Subtitle = "Incoming call · Phone Link", Glyph = Glyph.Phone, Image = icon,
         // outranks the timer; gives up after 75 s even if the call's end is never seen
         Accent = Col.Hex(0x34c759), Priority = 3, Sticky = true, MaxSeconds = 75, Seconds = 30, Sound = Sounds.Call,
         Actions =
@@ -110,7 +110,9 @@ public static class Alerts
 
     // A notification can carry pages of text; the popup shows two lines at most,
     // and laying out the rest every frame is wasted work.
-    internal static string Cap(string s, int max) => string.IsNullOrEmpty(s) ? s ?? "" : s.Length <= max ? s : s[..max].TrimEnd() + "…";
+    internal static string Cap(string s, int max) => string.IsNullOrEmpty(s) ? s ?? "" : s.Length <= max ? s : Cut(s, max).TrimEnd() + "…";
+    /// <summary>The first <paramref name="max"/> characters, never half of an emoji (which shows as a broken box).</summary>
+    internal static string Cut(string s, int max) => s.Length <= max ? s : s[..(max > 0 && char.IsHighSurrogate(s[max - 1]) ? max - 1 : max)];
 
     /// <summary>A notice's lines where there's room for one: "Quarterly plan · Hi all", and tabs and runs of spaces as
     /// one space. After a line that ends in its own punctuation, only a space.</summary>
@@ -258,7 +260,6 @@ public static class Alerts
         Actions = { new AlertAction { Label = "Try again", Glyph = Glyph.Refresh, Tint = Col.Hex(0x0a84ff), Primary = true, Run = retry } },
     };
 
-    /// <summary>The moment after copying: a check, briefly.</summary>
     /// <summary>The Store version started next to a GitHub install: bring its settings over and remove it.</summary>
     public static Alert GitHubCopy(Action bringOver)
     {
@@ -288,6 +289,7 @@ public static class Alerts
         Accent = Col.Hex(0xff9f0a), Priority = 1, Seconds = 8, Sound = Sounds.Notice,
     };
 
+    /// <summary>The moment after copying: a check, briefly.</summary>
     public static Alert Copied() => new()
     {
         Key = "copied", Kind = "copied", Title = "Code copied", Subtitle = "Paste it where it's asked for",
@@ -381,6 +383,19 @@ public static class Alerts
         },
     };
 
+    /// <summary>A focus session ended while Isola wasn't running: its break waits to be started, it may have been taken already.</summary>
+    public static Alert FocusMissed(int round, Action rest, Action stop) => new()
+    {
+        Key = "timer", Kind = "timer", Feel = Isola.Island.Feeling.Happy, Glyph = Glyph.Timer, Accent = BreakColor, Priority = 2, Seconds = 12,
+        Title = round == 1 ? "1 focus session done" : $"{round} focus sessions done",
+        Subtitle = "It ended while the island wasn't running",
+        Actions =
+        {
+            new AlertAction { Label = "Take a break", Glyph = Glyph.Play, Tint = BreakColor, Primary = true, Run = rest },
+            new AlertAction { Label = "Done", Glyph = Glyph.Check, Tint = Col.White, Run = stop },
+        },
+    };
+
     /// <summary>A break between focus sessions ended: the next one starts when you say.</summary>
     public static Alert BreakOver(int round, Action next, Action stop) => new()
     {
@@ -395,8 +410,6 @@ public static class Alerts
         },
     };
 
-    /// <summary>A newer Isola was found; the island then shows it downloading.</summary>
-    /// <summary>The Store version's monthly ask for a review: a click opens Isola's page in the Store.</summary>
     /// <summary>A first start: notifications come to the island from now on, and Windows' popups are a press away.</summary>
     public static Alert NotificationsHere(Action windowsPopups)
     {
@@ -421,6 +434,7 @@ public static class Alerts
         return a;
     }
 
+    /// <summary>The Store version's monthly ask for a review: a click opens Isola's page in the Store.</summary>
     public static Alert Review(Action open) => new()
     {
         Key = "review", Kind = "info", Title = "Enjoying Isola?", Subtitle = "Leave us a review in the Microsoft Store", Glyph = Glyph.Star,
@@ -438,6 +452,7 @@ public static class Alerts
     internal static bool AnnounceFound(string phase, Version incoming, Version found, string pillShows) =>
         StillDownloading(phase, incoming, found) && pillShows != "update";
 
+    /// <summary>A newer Isola was found; the island then shows it downloading.</summary>
     public static Alert UpdateFound(string version) => new()
     {
         Key = "update-found", Kind = "info", Title = $"Isola {version} is available", Subtitle = "Downloading it now", Glyph = Glyph.Download, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3,
@@ -513,7 +528,7 @@ public static class Alerts
         string first = lines[0].Trim();
         var a = new Alert
         {
-            Key = "capture", Kind = "info", Title = "Text copied", Subtitle = first.Length > 90 ? first[..90] + "…" : first,
+            Key = "capture", Kind = "info", Title = "Text copied", Subtitle = Cap(first, 90),
             Detail = lines.Length > 1 ? $"{lines.Length} lines" : "", Glyph = Glyph.Copy, Accent = Col.Hex(0x34c759), Seconds = 4, Sound = Sounds.Notice,
         };
         if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Add, Run = keep });

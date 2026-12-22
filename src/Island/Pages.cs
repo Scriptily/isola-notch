@@ -314,16 +314,16 @@ public static class Paint
     }
 
     /// <summary>
-    /// A loading placeholder in the shape of what is coming: a soft block with
-    /// a highlight sweeping across it (all skeletons share one sweep, so a
-    /// column of them shimmers together).
-    /// </summary>
-    /// <summary>
     /// A block's <paramref name="line"/>th line (0 the first) as the block comes in: each line follows the one before,
     /// so a title and its subline arrive one after the other instead of as one slab (and leave in the reverse order).
     /// </summary>
     public static float Trail(float t, int line) => line <= 0 ? t : Math.Clamp((t - 0.22f * line) / (1 - 0.22f * line), 0, 1);
 
+    /// <summary>
+    /// A loading placeholder in the shape of what is coming: a soft block with
+    /// a highlight sweeping across it (all skeletons share one sweep, so a
+    /// column of them shimmers together).
+    /// </summary>
     public static void Skeleton(Canvas c, Box b, float radius, double now, float alpha = 1)
     {
         if (alpha <= 0.003f || b.W <= 0 || b.H <= 0) return;
@@ -1309,15 +1309,16 @@ public sealed class PeekPage : Page
         // scrubber: drag to seek; shows the drag position while held
         // (in the hover card it sat 7 px under the cover: it read as stuck to it)
         float by = art.Bottom + (large ? 28 : 24);
-        var track = new Box(a.X + pad + 46, by - 6, a.W - 2 * pad - 92, 12);
+        float timeW = m.Duration >= 36000 ? 56 : 44;   // "-10:00:00" lost its end to an ellipsis on a ten-hour video
+        var track = new Box(a.X + pad + timeW + 2, by - 6, a.W - 2 * pad - 2 * timeW - 4, 12);
         double pos = m.LivePosition(now);
         float frac = m.Duration > 0 ? (float)(pos / m.Duration) : 0;
         if (scrubbing != null && ux.Dragging == "seek") frac = scrubbing.Value;
         if (m.Duration > 0 && m.CanSeek)
             ux.Slider("seek", track, frac, (v, fin) => { scrubbing = v; if (fin) { media.Seek(v * m.Duration); scrubbing = null; } }, Col.White.A(0.9f * t), 4.5f);
         else ux.Slider("seek-ro", track, frac, (v, f) => { }, Col.White.A(0.55f * t), 4.5f);
-        c.Text(Paint.Time(scrubbing.HasValue && ux.Dragging == "seek" ? scrubbing.Value * m.Duration : pos), new Box(a.X + pad, by - 9, 44, 18), 11, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Left);
-        c.Text(m.Duration > 0 ? "-" + Paint.Time(m.Duration - pos) : "LIVE", new Box(a.Right - pad - 44, by - 9, 44, 18), 11, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
+        c.Text(Paint.Time(scrubbing.HasValue && ux.Dragging == "seek" ? scrubbing.Value * m.Duration : pos), new Box(a.X + pad, by - 9, timeW, 18), 11, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Left);
+        c.Text(m.Duration > 0 ? "-" + Paint.Time(m.Duration - pos) : "LIVE", new Box(a.Right - pad - timeW, by - 9, timeW, 18), 11, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
 
         // transport
         float btn = large ? 50 : 44;

@@ -114,6 +114,10 @@ GitHub release notes.
   of mark in use. A copy that another app blocks says so instead of showing
   "Copied", and a long list of screenshots no longer takes hundreds of
   megabytes of memory.
+- In capture mode, a blur or pixelate patch you were still dragging when you
+  pressed Enter was left out of the picture, so what it covered could be read.
+  It's now always in, wherever it had got to. Enter while you're still drawing
+  the area takes that area, not the window under the pointer.
 - An app's first notification left the island after about a second, or never
   appeared if another was showing. Isola takes that first one off Windows'
   screen, since Windows shows it too, and closed its own copy with it. It now
@@ -278,6 +282,20 @@ GitHub release notes.
   set to, with working Answer and Decline buttons. Only English worked.
 - After a dropped connection, the launcher kept showing no answer for the same
   question. A tool download or update that went quiet halfway never gave up.
+- Lists you had scrolled down went blank when rows were taken away, like Notes
+  after "Clear done" or the shelf after removing files.
+- A focus session that ended while Isola was closed didn't count toward the
+  long break, and the notice offered to run it again as a plain timer.
+- With a very long text in the clipboard history or on the shelf, the island
+  stuttered while those tabs were open.
+- Right-clicking a text you were changing in capture mode deleted it for good.
+  Undo now brings it back.
+- Calls through Phone Link said "iPhone" even from an Android phone.
+- Artists with a comma in their name keep all of it ("Tyler, The Creator" showed
+  as "Tyler"), long text is never cut in the middle of an emoji, and videos of
+  ten hours or more show their whole time.
+- The System tab shows "Radeon" and "Iris Xe" without a stray (TM), and
+  processors with more than 100 threads get their bars.
 - Settings: the note under Glow colors was cut off, and a switched-off
   Reminders tab said "Notes are off".
 

@@ -204,6 +204,18 @@ public sealed class Annotations
         else if (i >= 0) Did(new Step(true, t, i));
     }
 
+    /// <summary>
+    /// Takes away the text being typed (a right-click on it). One that was on the picture before is removed as it was,
+    /// so undo brings it back.
+    /// </summary>
+    public void DropText()
+    {
+        if (Typing is not { } t) return;
+        var was = typingBefore;
+        Typing = null; typingBefore = null;
+        if (was != null) { Restore(t, was); Delete(t); } else Marks.Remove(t);
+    }
+
     /// <summary>Types into a text already on the picture (it was double-clicked); Enter or a click elsewhere ends it.</summary>
     public void EditText(Mark m)
     {
@@ -477,7 +489,9 @@ public sealed class Annotations
     {
         int n = horizontal ? w : h, lines = horizontal ? h : w;
         float inv = 1f / (2 * rad + 1);
-        for (int line = 0; line < lines; line++)
+        // a patch the size of a 4K screen took seconds on one core, with the screen frozen under it
+        if ((long)w * h > 100_000) Parallel.For(0, lines, Line); else for (int line = 0; line < lines; line++) Line(line);
+        void Line(int line)
         {
             int At(int t) => horizontal ? (line * w + Math.Clamp(t, 0, n - 1)) * 3 : (Math.Clamp(t, 0, n - 1) * w + line) * 3;
             for (int c = 0; c < 3; c++)

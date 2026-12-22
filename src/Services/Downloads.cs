@@ -901,7 +901,7 @@ public sealed class Downloads
         if (Regex.IsMatch(e, @"--cookies|logged-in|login required", RegexOptions.IgnoreCase)) return "The site only gives this one to people signed in to it.";
         if (e.Contains("Unable to download", StringComparison.OrdinalIgnoreCase) || e.Contains("getaddrinfo", StringComparison.OrdinalIgnoreCase) || e.Contains("timed out", StringComparison.OrdinalIgnoreCase) || IsConnection(err)) return "Couldn't reach the site. Check your connection.";
         if (e.Contains("No space left", StringComparison.OrdinalIgnoreCase)) return "The disk is full.";
-        return e.Length > 160 ? e[..160] + "…" : e;
+        return Isola.App.Alerts.Cap(e, 160);
     }
 
     static double Num(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : -1;
