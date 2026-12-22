@@ -8,7 +8,7 @@ changes, so 1.4 with two fixes is 1.4.2. Releases that used to end in .0 (1.4.0,
 1.11.0) were renamed without it. Each release's section below is also its
 GitHub release notes.
 
-## [Unreleased]
+## [1.21] - 2026-12-22
 
 ### Added
 
@@ -104,6 +104,11 @@ GitHub release notes.
 
 ### Fixed
 
+- Icons show on Windows 10 in the Microsoft Store version. Isola draws its
+  icons with Segoe Fluent Icons, which Windows 10 doesn't have. The GitHub
+  setup installs it, but the Store version has no setup, so every icon was
+  blank. Isola now downloads its own copy from Microsoft on first start and
+  uses Windows 10's Segoe MDL2 Assets until it arrives.
 - In capture mode, a blur or pixelate patch you were still dragging when you
   pressed Enter was left out of the picture, so what it covered could be read.
   It's now always in, wherever it had got to. Enter while you're still drawing
@@ -166,11 +171,6 @@ GitHub release notes.
   and setup crashed whenever it showed one of its own message boxes. Uninstall
   now opens the setup wizard, and canceling it no longer makes Windows ask
   whether Isola uninstalled correctly.
-- Icons show on Windows 10 in the Microsoft Store version. Isola draws its
-  icons with Segoe Fluent Icons, which Windows 10 doesn't have. The GitHub
-  setup installs it, but the Store version has no setup, so every icon was
-  blank. Isola now downloads its own copy from Microsoft on first start and
-  uses Windows 10's Segoe MDL2 Assets until it arrives.
 - With several notifications waiting, a one-time code could be gone after three
   seconds, and "Code copied" came up long after you pressed the button. Codes
   now go ahead of the rest and stay long enough to read, and what you press is
@@ -304,7 +304,8 @@ GitHub release notes.
   empty. The Sound tab did the same on a PC with no speakers or headphones.
 - The Devices tab kept Bluetooth devices you had removed, and showed some
   headsets and speakers with the wrong icon. Plugging in a Bluetooth or Wi-Fi
-  adapter while Isola runs is now noticed.
+  adapter while Isola runs is now noticed, and AirPods battery keeps updating
+  after the PC sleeps or Bluetooth is switched off and on.
 - Muting an app, or moving its volume, changed only one of its sounds when it
   was playing several.
 - After a dropped connection, the launcher kept showing no answer for the same
@@ -343,8 +344,12 @@ GitHub release notes.
   fullscreen app covered the island when it came. It now waits until you're at
   the PC and nothing is fullscreen. The monthly review notice waits the same
   way, and two of them are at least 20 days apart.
-- Opening the Mirror tab, or recording the screen with your microphone, no
-  longer brings up a notice that Isola is using them.
+- Opening the Mirror tab no longer brings up a notice that Isola is using your
+  camera.
+- Start with Windows was set up again at every start when Isola's folder had
+  letters outside English in its path. If Isola's data folder can't be opened,
+  Isola now starts on a temporary one instead of closing without a word.
+- Notepad, Calculator and other Windows apps were listed twice in the launcher.
 
 ### Removed
 

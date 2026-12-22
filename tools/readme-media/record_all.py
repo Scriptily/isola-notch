@@ -29,9 +29,9 @@ JOBS = [
     ("music", "peek;next@3.4", 7.85, 1.75, 30, False, ["--from-open", "150"], "music"),
     # opens on its pinned apps, then a question is typed over them
     ("search", "search;search:who is ada lovelace@1.5", 8.0, 1.9, 25, False, ["--from-open", "150"], ""),
-    ("popups", "alert:11/2.3;alert:13/2.6@2.5;alert:0/2.8@5.3", 8.4, 1.65, 25, False, [], ""),
+    ("popups", "alert:10/2.3;alert:12/2.6@2.5;alert:0/2.8@5.3", 8.4, 1.65, 25, False, [], ""),
     # notices arriving while music plays wait, then come back as one summary once it's paused
-    ("focus", "alert:11@0.2;alert:14@0.5;alert:0@0.8;pause@2.1", 6.5, 2.8, 25, False, [], "media"),
+    ("focus", "alert:10@0.2;alert:13@0.5;alert:0@0.8;pause@2.1", 6.5, 2.8, 25, False, [], "media"),
     # a real download: the waits (finding the video, the transfer) are sped up six times
     ("downloads", f"download:{VIDEO};downloads@3.2", 34, 0, 20, False, ["--from-open", "150", "--squeeze", "4"], "tools"),
     ("tour", "timer:754;expand:notes@0.1;expand:timer@1.8;expand:clipboard@3.5;expand:shelf@5.2", 7, 1.75, 30, False, ["--from-open", "150"], "media"),

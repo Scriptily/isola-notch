@@ -99,8 +99,8 @@ public sealed class PrivacyWatch
 
     /// <summary>
     /// What's using the camera and microphone now, one entry per app (Chrome's many processes are one Chrome). Not
-    /// Isola itself: its camera is on because you opened the Mirror tab, its microphone because you're recording with it,
-    /// and both say so where you're looking.
+    /// Isola itself: its camera is on because you opened the Mirror tab, which says so where you're looking (and it
+    /// never records from a microphone).
     /// </summary>
     public static IEnumerable<DeviceUse> Live(Func<List<uint>> recording, Func<IReadOnlyList<CameraUse>> cameras)
     {

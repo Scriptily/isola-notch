@@ -6,10 +6,10 @@
 
   Why each unusual line is here:
   - No unvirtualizedResources: Microsoft didn't grant it, so the package's
-    registry and AppData writes go to its own private copy. The Store version
-    therefore doesn't hide Windows' banners itself (Settings links to Windows'
-    notification settings instead) and keeps its data apart from the GitHub
-    install's.
+    registry and AppData writes go to its own private copy. Windows' banners
+    are hidden by a copy of Isola outside the package
+    (src/Services/OutsidePackage.cs), and its data is kept apart from the
+    GitHub install's.
   - userNotificationListener: reading notifications from a package needs it.
   - bluetooth, radios: AirPods' battery broadcast and the Bluetooth switch.
   - DisplayName is the name reserved in Partner Center ("Isola" was taken);
