@@ -44,8 +44,17 @@ public sealed partial class NotificationFeed
     readonly IClock clock;
     UserNotificationListener listener;
 
-    /// <summary>Takes a notification off Windows' screen and out of its notification center.</summary>
-    public void Remove(uint id) { try { listener?.RemoveNotification(id); } catch (Exception ex) { Log.D("notify", "couldn't remove one: " + ex.Message); } }
+    /// <summary>
+    /// Takes a notification off Windows' screen and out of its notification center. Not on the caller's thread: it's
+    /// Windows' time (a frame or so, more on a busy computer), and the island is opening for the same notification.
+    /// </summary>
+    public void Remove(uint id)
+    {
+        var take = TakeAway ?? (i => listener?.RemoveNotification(i));
+        Task.Run(() => { try { take(id); } catch (Exception ex) { Log.D("notify", "couldn't remove one: " + ex.Message); } });
+    }
+    /// <summary>Tests: Windows' part of <see cref="Remove"/>.</summary>
+    internal Action<uint> TakeAway;
     readonly Dictionary<uint, NotificationItem> seen = new();
     readonly Dictionary<string, byte[]> icons = new();
     public readonly List<NotificationItem> Recent = new();
@@ -58,7 +67,7 @@ public sealed partial class NotificationFeed
     long timer;
     bool primed, busy, running;
 
-    public NotificationFeed(IClock c) { clock = c; }
+    public NotificationFeed(IClock c) { clock = c; ReadOne = OneOf; ReadAll = AllOf; }
 
     public async Task StartAsync()
     {
@@ -103,7 +112,7 @@ public sealed partial class NotificationFeed
     }
     double accessAt;
 
-    public void Stop() { running = false; allowed = false; Ui.Cancel(ref timer); Unwatch(); Status = "Off"; primed = false; seen.Clear(); }
+    public void Stop() { running = false; allowed = false; Ui.Cancel(ref timer); Unwatch(); Status = "Off"; primed = trusted = false; seen.Clear(); }
 
     /// <summary>A notification may be arriving (the store changed), before it's been read: UI thread.</summary>
     public event Action Stirring;
@@ -144,8 +153,8 @@ public sealed partial class NotificationFeed
     internal double NextLook(bool found)
     {
         ownUntil = clock.Now + 0.12;
-        bool soon = again && !found;
-        again = false;
+        bool soon = again && !found || pending;
+        again = pending = false;
         return soon ? 0.2 : 1.5;
     }
 
@@ -167,43 +176,111 @@ public sealed partial class NotificationFeed
         bool found = false;
         try
         {
-            var list = await listener.GetNotificationsAsync(NotificationKinds.Toast).AsTask().ConfigureAwait(false);
-            var items = new List<NotificationItem>();
-            foreach (var n in list)
-            {
-                if (seen.ContainsKey(n.Id)) { items.Add(seen[n.Id]); continue; }
-                found = true;
-                var it = new NotificationItem { Id = n.Id, At = n.CreationTime.LocalDateTime };
-                try
-                {
-                    it.App = n.AppInfo?.DisplayInfo?.DisplayName ?? "";
-                    it.AppId = n.AppInfo?.AppUserModelId ?? "";
-                }
-                catch { }
-                try
-                {
-                    var b = n.Notification?.Visual?.GetBinding(KnownNotificationBindings.ToastGeneric);
-                    var texts = b?.GetTextElements().Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).ToList() ?? new();
-                    string bundle = PhoneLink.Is(it.AppId) && texts.Count >= 2 ? await PhoneLink.BundleForAsync(texts[0], clock.Now).ConfigureAwait(false) : null;
-                    Shape(it, texts, bundle);
-                }
-                catch { }
-                it.Toast = ToastActions.Read(n.Id);
-                it.Caller = CallerOf(it) ?? "";
-                it.Avatar = ToastActions.LogoBytes(it.Toast, it.AppId);
-                it.IsCall = it.Caller.Length > 0;
-                // relayed phone apps all share Phone Link's id: their icons are keyed by app
-                string iconKey = it.Bundle != null ? "phone:" + it.Bundle : it.AppId;
-                if (!string.IsNullOrEmpty(iconKey) && !icons.ContainsKey(iconKey))
-                    // an app relayed from the phone: its own icon or none (Phone Link's logo says nothing about it)
-                    icons[iconKey] = it.Bundle != null ? PhoneLink.Icon(it.Bundle) : await Logo(n).ConfigureAwait(false);
-                it.Icon = icons.GetValueOrDefault(iconKey);
-                items.Add(it);
-            }
-            Ui.Post(() => Apply(items));
+            long asked = Environment.TickCount64;
+            var known = new Dictionary<uint, NotificationItem>(seen);
+            bool all = !primed || !trusted || clock.Now - allAt > AllEvery;
+            if (all) allAt = clock.Now;
+            var items = await Task.Run(() => Look(known, all)).ConfigureAwait(false);
+            found = items?.Any(i => !known.ContainsKey(i.Id)) == true;
+            if (found && primed) Log.D("notify", $"a new one, read in {Environment.TickCount64 - asked} ms{(all ? " with the whole list" : "")}");
+            if (items != null) Ui.Post(() => Apply(items));
         }
         catch (Exception ex) { Log.D("notify", "poll failed: " + ex.Message); }
         finally { busy = false; Ui.Post(() => Schedule(NextLook(found))); }
+    }
+
+    // ---- finding what's new, quickly --------------------------------------------------------------------------
+    // Windows takes about 40 ms over each notification still in its list to hand the list over (half a second with
+    // ten of them, measured), and a new one waited for all that before it showed and sounded. It was also asked every
+    // second and a half with nothing changed. Which ones there are stands in Windows' store, read in a millisecond or
+    // two, so only the new one is asked for. The whole list is still read now and then, and every time if the store
+    // can't be read or doesn't agree with it.
+
+    /// <summary>How often the whole list is read anyway, seconds.</summary>
+    internal const double AllEvery = 60;
+    double allAt = double.NegativeInfinity;
+    volatile bool trusted;
+    internal bool Trusted => trusted;
+    /// <summary>One stands in the store that Windows didn't hand over yet: looked at again right away, not in 1.5 s.</summary>
+    volatile bool pending;
+    /// <summary>In the store, but Windows doesn't hand it over: asked for this many times, then left alone until the whole list is next read.</summary>
+    const int Tries = 3;
+    Dictionary<uint, int> refused = new();
+
+    /// <summary>The ids in Windows' store, or null when it can't be read (tests put their own in, as for the next two).</summary>
+    internal Func<HashSet<uint>> StoreIds = ToastActions.Ids;
+    internal Func<uint, Task<NotificationItem>> ReadOne;
+    internal Func<Dictionary<uint, NotificationItem>, Task<List<NotificationItem>>> ReadAll;
+
+    /// <summary>What's in Windows' list now, or null if nothing changed since <paramref name="known"/>.</summary>
+    internal async Task<List<NotificationItem>> Look(Dictionary<uint, NotificationItem> known, bool all)
+    {
+        if (!all && StoreIds() is { } ids)
+        {
+            var fresh = ids.Where(i => !known.ContainsKey(i) && refused.GetValueOrDefault(i) < Tries).ToList();
+            if (fresh.Count == 0 && known.Keys.All(ids.Contains)) return null;
+            var items = known.Values.Where(k => ids.Contains(k.Id)).ToList();
+            bool left = false;
+            foreach (var id in fresh)
+            {
+                var it = await ReadOne(id).ConfigureAwait(false);
+                if (it != null) { items.Add(it); refused.Remove(id); }
+                else left |= (refused[id] = refused.GetValueOrDefault(id) + 1) < Tries;
+            }
+            pending = left;
+            return items;
+        }
+        var list = await ReadAll(known).ConfigureAwait(false);
+        var now = StoreIds();
+        // one in the list the store doesn't know would be taken for gone: the list is read every time then, as before
+        trusted = now != null && list.All(i => now.Contains(i.Id));
+        refused = now == null ? new() : now.Where(i => list.All(l => l.Id != i)).ToDictionary(i => i, _ => Tries);
+        return list;
+    }
+
+    async Task<NotificationItem> OneOf(uint id)
+    {
+        UserNotification n = null;
+        try { n = listener?.GetNotification(id); } catch { }   // gone again already, or not ready yet
+        return n == null ? null : await Shaped(n).ConfigureAwait(false);
+    }
+
+    async Task<List<NotificationItem>> AllOf(Dictionary<uint, NotificationItem> known)
+    {
+        var items = new List<NotificationItem>();
+        foreach (var n in await listener.GetNotificationsAsync(NotificationKinds.Toast).AsTask().ConfigureAwait(false))
+            items.Add(known.TryGetValue(n.Id, out var had) ? had : await Shaped(n).ConfigureAwait(false));
+        return items;
+    }
+
+    async Task<NotificationItem> Shaped(UserNotification n)
+    {
+        var it = new NotificationItem { Id = n.Id, At = n.CreationTime.LocalDateTime };
+        try
+        {
+            it.App = n.AppInfo?.DisplayInfo?.DisplayName ?? "";
+            it.AppId = n.AppInfo?.AppUserModelId ?? "";
+        }
+        catch { }
+        try
+        {
+            var b = n.Notification?.Visual?.GetBinding(KnownNotificationBindings.ToastGeneric);
+            var texts = b?.GetTextElements().Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).ToList() ?? new();
+            string bundle = PhoneLink.Is(it.AppId) && texts.Count >= 2 ? await PhoneLink.BundleForAsync(texts[0], clock.Now).ConfigureAwait(false) : null;
+            Shape(it, texts, bundle);
+        }
+        catch { }
+        it.Toast = ToastActions.Read(n.Id);
+        it.Caller = CallerOf(it) ?? "";
+        it.Avatar = ToastActions.LogoBytes(it.Toast, it.AppId);
+        it.IsCall = it.Caller.Length > 0;
+        // relayed phone apps all share Phone Link's id: their icons are keyed by app
+        string iconKey = it.Bundle != null ? "phone:" + it.Bundle : it.AppId;
+        if (!string.IsNullOrEmpty(iconKey) && !icons.ContainsKey(iconKey))
+            // an app relayed from the phone: its own icon or none (Phone Link's logo says nothing about it)
+            icons[iconKey] = it.Bundle != null ? PhoneLink.Icon(it.Bundle) : await Logo(n).ConfigureAwait(false);
+        it.Icon = icons.GetValueOrDefault(iconKey);
+        return it;
     }
 
     /// <summary>

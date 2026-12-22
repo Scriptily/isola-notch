@@ -553,6 +553,62 @@ public static partial class Scenarios
         }
     }
 
+    [Scenario("taking a notification off Windows' screen never holds up the island, however long Windows takes over it")]
+    public static void TakingOneOffDoesntWait()
+    {
+        var feed = new NotificationFeed(new FakeClock());
+        using var go = new ManualResetEventSlim(); using var done = new ManualResetEventSlim();
+        uint taken = 0;
+        feed.TakeAway = id => { go.Wait(5000); taken = id; done.Set(); };
+        var t = System.Diagnostics.Stopwatch.StartNew();
+        feed.Remove(41);
+        True(t.ElapsedMilliseconds < 500 && taken == 0, "it returned while Windows was still busy");
+        go.Set();
+        True(done.Wait(5000) && taken == 41, "and the notification is taken off all the same");
+        done.Reset(); feed.TakeAway = _ => { done.Set(); throw new InvalidOperationException("gone already"); };
+        feed.Remove(42);
+        True(done.Wait(5000), "one that's gone already is no trouble");
+    }
+
+    [Scenario("a new notification is read by itself: the ones already there aren't read again, and nothing is asked when nothing changed")]
+    public static void OnlyTheNewOneIsRead()
+    {
+        var clock = new FakeClock();
+        var feed = new NotificationFeed(clock);
+        var store = new HashSet<uint> { 1, 2 };
+        var asked = new List<uint>(); int whole = 0; bool ready = true;
+        feed.StoreIds = () => store == null ? null : new(store);
+        feed.ReadOne = id => { asked.Add(id); return Task.FromResult(ready ? new NotificationItem { Id = id, App = "Mail" } : null); };
+        feed.ReadAll = _ => { whole++; return Task.FromResult(new List<NotificationItem> { new() { Id = 1 }, new() { Id = 2 } }); };
+        List<NotificationItem> Look(bool all = false, params uint[] known) => feed.Look(known.ToDictionary(i => i, i => new NotificationItem { Id = i }), all).Result;
+
+        Eq(2, Look(true).Count, "the first time, the whole list");
+        True(feed.Trusted, "the store agrees with it");
+        True(Look(false, 1, 2) == null && whole == 1 && asked.Count == 0, "nothing changed: Windows is asked nothing");
+        store.Add(3);
+        Eq("1,2,3", string.Join(",", Look(false, 1, 2).Select(i => i.Id)), "a new one joins them");
+        True(whole == 1 && asked.SequenceEqual(new uint[] { 3 }), "and only it was asked for");
+        store.Remove(1); asked.Clear();
+        True(string.Join(",", Look(false, 1, 2, 3).Select(i => i.Id)) == "2,3" && asked.Count == 0, "one taken away goes, and nothing is asked for that");
+
+        // in the store a moment before Windows hands it over
+        store.Add(4); ready = false;
+        True(Look(false, 2, 3).All(i => i.Id != 4), "not there yet");
+        Near(feed.NextLook(false), 0.2, 0.001, "looked at again right away");
+        ready = true;
+        True(Look(false, 2, 3).Any(i => i.Id == 4), "then it comes");
+        ready = false; store.Add(5); asked.Clear();
+        for (int i = 0; i < 6; i++) { Look(false, 2, 3, 4); feed.NextLook(false); }
+        Eq(3, asked.Count, "one Windows never hands over isn't asked for over and over");
+        Near(feed.NextLook(false), 1.5, 0.001, "and the looks go back to their usual pace");
+
+        // a store that can't be read, or that doesn't know what's in the list, is never relied on
+        whole = 0; store = null;
+        True(Look(false, 1, 2) != null && whole == 1 && !feed.Trusted, "it can't be read: the whole list, every time");
+        store = new HashSet<uint> { 1 };
+        Look(true); True(!feed.Trusted, "it lacks one that's in the list: not relied on either");
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {

@@ -61,6 +61,8 @@ GitHub release notes.
   Isola before, your own setting is kept. A message too long to fit scrolls at
   reading pace, stays until it has scrolled through (up to 20 seconds), and
   scrolls by hand with the wheel. With a short time set, it used to race past.
+- Notifications come up sooner: with ten waiting in the notification center,
+  Isola reads a new one in about 0.1 seconds instead of half a second.
 - Isola's sounds are wider and sit in a more natural room, with the same notes
   as before. A new sound fades out the one before it instead of cutting it off,
   and quiet volumes keep their detail.

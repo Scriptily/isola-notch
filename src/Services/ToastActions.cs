@@ -172,6 +172,28 @@ public static partial class ToastActions
     static string DbPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Notifications", "wpndatabase.db");
 
     /// <summary>The notification with this id (UserNotification.Id), from Windows' notification database; null if it's gone or unreadable.</summary>
+    /// <summary>The ids of the notifications Windows has now, straight from its store; null when it can't be read.</summary>
+    internal static HashSet<uint> Ids()
+    {
+        nint db = 0, st = 0;
+        try
+        {
+            if (!File.Exists(DbPath) || sqlite3_open_v2(DbPath, out db, 1 /* read-only */, 0) != 0) return null;
+            sqlite3_busy_timeout(db, 100);
+            if (sqlite3_prepare_v2(db, "SELECT Id FROM Notification WHERE Type = 'toast'", -1, out st, 0) != 0) return null;
+            var ids = new HashSet<uint>();
+            int r;
+            while ((r = sqlite3_step(st)) == 100 /* SQLITE_ROW */) ids.Add((uint)sqlite3_column_int64(st, 0));
+            return r == 101 /* SQLITE_DONE */ ? ids : null;   // half a list would look like the rest had gone
+        }
+        catch { return null; }
+        finally
+        {
+            if (st != 0) sqlite3_finalize(st);
+            if (db != 0) sqlite3_close_v2(db);
+        }
+    }
+
     public static ToastInfo Read(uint id)
     {
         nint db = 0, st = 0;
@@ -206,6 +228,7 @@ public static partial class ToastActions
     [LibraryImport("winsqlite3.dll")] private static partial int sqlite3_bind_int64(nint stmt, int index, long value);
     [LibraryImport("winsqlite3.dll")] private static partial int sqlite3_step(nint stmt);
     [LibraryImport("winsqlite3.dll")] private static partial nint sqlite3_column_blob(nint stmt, int col);
+    [LibraryImport("winsqlite3.dll")] private static partial long sqlite3_column_int64(nint stmt, int col);
     [LibraryImport("winsqlite3.dll")] private static partial int sqlite3_column_bytes(nint stmt, int col);
     [LibraryImport("winsqlite3.dll")] private static partial int sqlite3_finalize(nint stmt);
     [LibraryImport("winsqlite3.dll")] private static partial int sqlite3_close_v2(nint db);
