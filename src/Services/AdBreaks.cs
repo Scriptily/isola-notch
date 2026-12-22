@@ -39,6 +39,17 @@ internal sealed class AdBreaks
 
     readonly Dictionary<string, Hold> holds = new();
     readonly Dictionary<string, double> titleSince = new();
+    readonly Dictionary<string, double> asked = new();
+    /// <summary>How soon after Next or Previous a new title is what was asked for.</summary>
+    public const double AskedWithin = 6;
+
+    /// <summary>
+    /// Next or Previous was pressed for the session: the title that comes now was asked for, not an ad. It was held as
+    /// one, so a song skipped partway through in a browser (YouTube Music, web Spotify) kept the old song on the
+    /// island for 20 seconds.
+    /// </summary>
+    public void Asked(string id, double now) => asked[id] = now;
+    bool WasAsked(string id, double now) => asked.TryGetValue(id, out var at) && now - at < AskedWithin;
 
     public bool Holding(string id) => holds.ContainsKey(id);
 
@@ -55,6 +66,7 @@ internal sealed class AdBreaks
         if (holds.TryGetValue(id, out var h))
         {
             if (title == h.Title && artist == h.Artist) { holds.Remove(id); titleSince[id] = h.TitleSince; return Verdict.Back; }
+            if (WasAsked(id, now)) { holds.Remove(id); asked.Remove(id); titleSince[id] = now; return Verdict.Back; }
             // another ad after the first (or the gap between them): its length is learned from its timeline
             h.Until = Math.Max(h.Until, now + Tentative);
             h.GoneAt = double.NaN;
@@ -63,6 +75,7 @@ internal sealed class AdBreaks
         if (title == shown.Title && artist == shown.Artist) return Verdict.Apply;
         double since = titleSince.GetValueOrDefault(id, double.NaN);
         titleSince[id] = now;
+        if (title.Length > 0 && WasAsked(id, now)) { asked.Remove(id); return Verdict.Apply; }   // an ad right after it is still caught, by the title's age
         if (!browser || title.Length == 0 || Cut(shown, since, now) is not bool mid) return Verdict.Apply;
         titleSince[id] = since;
         holds[id] = new Hold { Title = shown.Title, Artist = shown.Artist, Mid = mid, VideoLen = shown.Duration, Until = now + Tentative, TitleSince = since };
@@ -112,7 +125,7 @@ internal sealed class AdBreaks
     {
         if (!holds.TryGetValue(id, out var h))
         {
-            if (!browser || Cut(shown, titleSince.GetValueOrDefault(id, double.NaN), now) is not bool mid) return false;
+            if (!browser || WasAsked(id, now) || Cut(shown, titleSince.GetValueOrDefault(id, double.NaN), now) is not bool mid) return false;
             holds[id] = new Hold
             {
                 Title = shown.Title, Artist = shown.Artist, Mid = mid, VideoLen = shown.Duration, Until = now + Tentative,
@@ -138,5 +151,5 @@ internal sealed class AdBreaks
         h.Until = Math.Max(h.Until, now + Tentative);
     }
 
-    public void Forget(string id) { holds.Remove(id); titleSince.Remove(id); }
+    public void Forget(string id) { holds.Remove(id); titleSince.Remove(id); asked.Remove(id); }
 }

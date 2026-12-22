@@ -13,10 +13,10 @@ namespace Isola.Services;
 /// they were chosen by ear. While the island shows notifications, Windows' own
 /// chime is off (see WindowsBanners), so these are what you hear.
 ///
-/// Played with PlaySound from memory, asynchronously; looping ones (a call's
-/// ringtone, the timer) play until stopped. One sound at a time, as PlaySound
-/// allows: a newer one replaces what's playing, which is what a call
-/// interrupting a chime should do anyway.
+/// Played on the island's own stream (<see cref="SoundOut"/>), or with Windows'
+/// PlaySound where that can't be opened; looping ones (a call's ringtone, the
+/// timer) play until stopped. One sound at a time: a newer one fades out what's
+/// playing, which is what a call interrupting a chime should do anyway.
 /// </summary>
 public static class Sounds
 {
@@ -101,14 +101,22 @@ public static class Sounds
     /// <summary>The silence a sound starts with: none for a loop or an awake output, else enough for it to wake.</summary>
     internal static double LeadFor(string kind)
     {
-        double now = Ui.Clock.Now;
-        if (Loops(kind) || now < awakeUntil) return 0;
-        bool awake = false;
-        try { awake = OutputAwake(); } catch { }
-        if (awake) return 0;
-        double need = OutputIsBluetooth() ? LeadInBluetooth : LeadIn;
+        double now = Ui.Clock.Now, need = Loops(kind) ? 0 : Waking();
+        if (need <= 0) return 0;
         return now <= wokenUntil ? Math.Max(0, need - (now - wokenAt)) : need;
     }
+
+    /// <summary>How long the output needs to wake: nothing when it's playing or Isola just used it.</summary>
+    static double Waking()
+    {
+        if (Ui.Clock.Now < awakeUntil) return 0;
+        try { if (OutputAwake()) return 0; } catch { }
+        return WakeTime();
+    }
+    static double WakeTime() { try { return OutputIsBluetooth() ? LeadInBluetooth : LeadIn; } catch { return LeadIn; } }
+
+    /// <summary>The default output changed: a sound that's playing follows it.</summary>
+    public static void OutputMoved() => SoundOut.Moved((int)(WakeTime() * Rate));
 
     /// <summary>How long a sound lasts as played (its lead-in, when the output needs waking, included); a loop: one round.</summary>
     public static double Length(string kind, string variant)
@@ -124,6 +132,13 @@ public static class Sounds
     internal static Func<nint, uint, bool> Output = (wav, flags) => Win32.PlaySoundMem(wav, 0, flags);
     internal static Action Silence = () => Win32.PlaySound(null, 0, 0);
 
+    /// <summary>
+    /// The island's own stream: samples, volume, frames of silence the output needs to wake, looping, and what to do if it can't be opened
+    /// (set by the app; without it, as in tests, sounds go through <see cref="Output"/>).
+    /// </summary>
+    internal static Action<short[], float, int, bool, Action> Direct;
+    internal static Action DirectStop = () => { };
+
     /// <summary>"kind:variant" of the sound playing, or null.</summary>
     public static string Playing { get; private set; }
 
@@ -138,7 +153,40 @@ public static class Sounds
             variant = Valid(kind, variant);
             var samples = Samples(kind, variant, !loop && Loops(kind));
             double lead = LeadFor(kind);
-            byte[] wav = Wav(samples, Math.Clamp(volume, 0, 1), (int)Math.Round(lead * Rate));
+            volume = Math.Clamp(volume, 0, 1);
+            int silence = (int)Math.Round(lead * Rate);
+            if (Direct != null)
+            {
+                string name = kind + ":" + variant;
+                // a loop too, here: the silence comes once, before its first round, so its rhythm stays even
+                int waking = (int)Math.Round(Waking() * Rate);
+                lock (gate)
+                {
+                    Unpin();
+                    Playing = name;
+                    awakeUntil = loop ? double.PositiveInfinity : Ui.Clock.Now + lead + samples.Length / 2.0 / Rate + StaysAwake;
+                }
+                Direct(samples, volume, waking, loop, () => Ui.Post(() => { if (Playing == name) PlayWindows(kind, variant, samples, volume, lead, silence, loop); }));
+            }
+            else PlayWindows(kind, variant, samples, volume, lead, silence, loop);
+            // Failing safe: a looping sound stops by itself after a while, so a
+            // missed stop (anywhere) can never leave a ringtone going forever.
+            Ui.Cancel(ref loopLimit);
+            if (loop && Playing != null)
+            {
+                string mine = Playing;
+                loopLimit = Ui.After(MaxLoopSeconds, () => { if (Playing == mine) { Log.W("sound", $"{mine} still looping after {MaxLoopSeconds} s; stopped"); Stop(); } });
+            }
+        }
+        catch (Exception ex) { Log.D("sound", $"{kind}: {ex.Message}"); }
+    }
+
+    /// <summary>Windows' own player, for when the island's stream can't be had.</summary>
+    static void PlayWindows(string kind, string variant, short[] samples, float volume, double lead, int silence, bool loop)
+    {
+        try
+        {
+            byte[] wav = Wav(samples, volume, silence);
             lock (gate)
             {
                 Stop();
@@ -156,14 +204,6 @@ public static class Sounds
                 Playing = ok ? kind + ":" + variant : null;
                 // awake through this sound and a little after (a loop: until it stops, see Stop)
                 if (ok) awakeUntil = loop ? double.PositiveInfinity : Ui.Clock.Now + lead + samples.Length / 2.0 / Rate + StaysAwake;
-            }
-            // Failing safe: a looping sound stops by itself after a while, so a
-            // missed stop (anywhere) can never leave a ringtone going forever.
-            Ui.Cancel(ref loopLimit);
-            if (loop && Playing != null)
-            {
-                string mine = Playing;
-                loopLimit = Ui.After(MaxLoopSeconds, () => { if (Playing == mine) { Log.W("sound", $"{mine} still looping after {MaxLoopSeconds} s; stopped"); Stop(); } });
             }
         }
         catch (Exception ex) { Log.D("sound", $"{kind}: {ex.Message}"); }
@@ -202,10 +242,19 @@ public static class Sounds
         lock (gate)
         {
             if (double.IsPositiveInfinity(awakeUntil)) awakeUntil = Ui.Clock.Now + StaysAwake;
-            try { Silence(); } catch { }
-            if (playing.IsAllocated) playing.Free();
+            DirectStop();
+            if (Direct == null) try { Silence(); } catch { }
+            Unpin();
             Playing = null;
         }
+    }
+
+    /// <summary>Lets go of a sound Windows' own player had (it reads the memory while it plays: silenced first).</summary>
+    static void Unpin()
+    {
+        if (!playing.IsAllocated) return;
+        if (Direct != null) try { Silence(); } catch { }
+        playing.Free();
     }
 
     static long previewStop;

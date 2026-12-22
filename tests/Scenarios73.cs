@@ -456,6 +456,71 @@ public static partial class Scenarios
         finally { (Isola.Shared.AsYourself.Raised, Isola.Shared.AsYourself.ShellIsPlain, Isola.Shared.AsYourself.Start) = (raised, plain, start); }
     }
 
+    [Scenario("the island's own sound stream: a new sound fades out the old one, a stop never clicks, a loop runs on without a gap, a quiet volume keeps its detail, and a new output is given time to wake")]
+    public static void SoundStreamMix()
+    {
+        const int R = Sounds.Rate;
+        static short[] Hold(int frames, short v) { var p = new short[frames * 2]; Array.Fill(p, v); return p; }
+        static float Step(float[] o) { float m = 0; for (int i = 2; i < o.Length; i += 2) m = Math.Max(m, Math.Abs(o[i] - o[i - 2])); return m; }
+
+        // replaced: the old one is still there a moment later, going down, and gone in under a tenth of a second
+        var m = new SoundOut.Mixer();
+        m.Play(Hold(R, 16384), 1, 0, false);
+        var a = new float[960]; m.Fill(a);
+        Near(0.5, a[500], 0.001, "a sound plays at its level");
+        m.Play(Hold(R, 0), 1, 0, false);
+        var b = new float[R / 5 * 2]; m.Fill(b);
+        True(b[R / 50 * 2] > 0.3 && b[R / 20 * 2] is > 0.05f and < 0.45f, "the sound it replaces is on its way down, not cut");
+        Eq(0f, b[R / 10 * 2], "and gone within 100 ms");
+        True(Step(b) < 0.001, $"with no step on the way (largest {Step(b):0.0000})");
+
+        // stopped
+        m = new SoundOut.Mixer(); m.Play(Hold(R, 16384), 1, 0, true); m.Fill(new float[960]); m.Stop();
+        var c = new float[R / 25 * 2]; m.Fill(c);
+        True(Step(c) < 0.005 && c[^2] == 0, $"a ringtone stopped fades out without a click (largest step {Step(c):0.0000})");
+        True(!m.Busy, "and is let go of");
+        m = new SoundOut.Mixer(); m.Play(Hold(R, 16384), 1, 100, false); m.Stop(); m.Fill(c);
+        True(c.All(v => v == 0), "stopped before it was heard: nothing is");
+
+        // a loop's rounds follow on, whatever sizes the device asks for
+        var ramp = new short[1000 * 2]; for (int i = 0; i < 1000; i++) ramp[i * 2] = ramp[i * 2 + 1] = (short)(i * 32);
+        m = new SoundOut.Mixer(); m.Play(ramp, 1, 0, true);
+        var all = new List<float>(); foreach (int n in new[] { 480, 7, 1333, 480, 1200 }) { var o = new float[n * 2]; m.Fill(o); all.AddRange(o); }
+        for (int i = 0; i < all.Count / 2; i++) if (Math.Abs(all[i * 2] - i % 1000 * 32 / 32768f) > 1e-5) { True(false, $"the loop is off at frame {i}"); break; }
+
+        // a tone 60 dB down, at a tenth of the volume: 16-bit samples would have three steps left of it
+        var soft = new short[4800 * 2]; for (int i = 0; i < 4800; i++) soft[i * 2] = soft[i * 2 + 1] = (short)Math.Round(33 * Math.Sin(i * 0.05));
+        m = new SoundOut.Mixer(); m.Play(soft, 0.1f, 0, false);
+        var q = new float[4800 * 2]; m.Fill(q);
+        True(q.Distinct().Count() > 40, $"a tail played quietly keeps its shape ({q.Distinct().Count()} levels)");
+
+        // moved to headphones mid-ring: silence while they wake, then on from where it was
+        m = new SoundOut.Mixer(); m.Play(ramp, 1, 0, true); m.Fill(new float[300 * 2]); m.Wait(500);
+        var w = new float[600 * 2]; m.Fill(w);
+        True(w.Take(1000).All(v => v == 0), "silent while the new output wakes");
+        Near(300 * 32 / 32768.0, w[1000], 0.0001, "then it goes on from where it was");
+    }
+
+    [Scenario("Next in a browser's player: the song asked for shows at once instead of being held back as an ad; an ad after it, or with nothing asked for, still is")]
+    public static void NextIsNoAd()
+    {
+        var ads = new AdBreaks();
+        MediaInfo Shown(string t, double at) => new() { SessionId = "Edge", Title = t, Artist = "The Lanterns", Playing = true, Duration = 210, Position = 60, PositionStamp = at, Rate = 1 };
+        Eq(AdBreaks.Verdict.Apply, ads.Props("Edge", new MediaInfo { SessionId = "Edge" }, "First Light", "The Lanterns", true, 0), "a song starts");
+        ads.Asked("Edge", 60);
+        Eq(AdBreaks.Verdict.Apply, ads.Props("Edge", Shown("First Light", 60), "Second Wind", "The Lanterns", true, 60.4), "Next: the next song shows");
+        Eq(AdBreaks.Verdict.Hold, ads.Props("Edge", Shown("Second Wind", 62), "Fresh Every Morning", "Corner Bakery", true, 63), "an ad seconds after it is still held");
+        ads.Asked("Edge", 65);
+        Eq(AdBreaks.Verdict.Back, ads.Props("Edge", Shown("Second Wind", 62), "Third Rail", "The Lanterns", true, 65.5), "Next during an ad: what comes is shown");
+        True(!ads.Holding("Edge"), "and nothing is held any more");
+        Eq(AdBreaks.Verdict.Hold, ads.Props("Edge", Shown("Third Rail", 125), "Sky Racers Trailer", "Game Studio", true, 126), "nothing asked for, partway through: held, as before");
+        // each song a session of its own
+        ads = new AdBreaks();
+        ads.Props("Edge", new MediaInfo { SessionId = "Edge" }, "First Light", "The Lanterns", true, 0);
+        ads.Asked("Edge", 60);
+        True(!ads.KeepGone("Edge", Shown("First Light", 60), true, 60.3), "its session closing after Next isn't an ad cutting in");
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {

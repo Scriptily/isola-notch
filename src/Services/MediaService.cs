@@ -406,7 +406,7 @@ public sealed partial class MediaService : IMediaSourceEx
                         return;
                     case AdBreaks.Verdict.Back:
                         adProps.Remove(id);
-                        Log.D("media", $"[{m.AppName}] back to the video after its ad");
+                        Log.D("media", $"[{m.AppName}] the hold is over: what plays now is shown");
                         ApplyProps(id, m, title, artist, album, art);
                         RefreshPlayback(id);
                         RefreshTimeline(id);
@@ -821,8 +821,9 @@ public sealed partial class MediaService : IMediaSourceEx
         Ui.After(0.4, () => { RefreshPlayback(id); Choose(); });
         Ui.After(PlayHold + 0.2, () => { RefreshPlayback(id); Choose(); });
     }
-    public void Next() => Do("next", s => s.TrySkipNextAsync());
-    public void Previous() => Do("previous", s => s.TrySkipPreviousAsync());
+    public void Next() { AskedFor(); Do("next", s => s.TrySkipNextAsync()); }
+    public void Previous() { AskedFor(); Do("previous", s => s.TrySkipPreviousAsync()); }
+    void AskedFor() { if (Current is { } m) ads.Asked(m.SessionId, clock.Now); }
     // where a seek went, held a moment against reports from before the app applied it
     double seekTo, seekAt, seekHoldUntil; string seekFor;
     internal const double SeekHold = 1.5;

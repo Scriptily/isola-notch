@@ -104,10 +104,13 @@ public sealed class CountdownTimer
     /// <summary>The break after this many rounds is the long one.</summary>
     public static bool LongBreakAfter(int round) => round > 0 && round % RoundsToLongBreak == 0;
     double endsAt, pausedLeft;
-    long timer;
+    long timer, nearly;
     /// <summary>The timer ran out: its length, and whether that happened while the island wasn't running.</summary>
     public event Action<double, bool> Finished;
     public event Action Changed;
+    /// <summary>A second to go: what sounds at the end can get ready.</summary>
+    public event Action Nearly;
+    const double NearlyAt = 1;
 
     public CountdownTimer(IClock c) { clock = c; }
 
@@ -160,7 +163,7 @@ public sealed class CountdownTimer
     {
         if (!Running) return;
         if (Paused) { endsAt = clock.Now + pausedLeft; Paused = false; Arm(); }
-        else { pausedLeft = Math.Max(0, endsAt - clock.Now); Paused = true; Ui.Cancel(ref timer); }
+        else { pausedLeft = Math.Max(0, endsAt - clock.Now); Paused = true; Ui.Cancel(ref timer); Ui.Cancel(ref nearly); }
         Save(); Changed?.Invoke();
     }
 
@@ -185,6 +188,8 @@ public sealed class CountdownTimer
     {
         Ui.Cancel(ref timer);
         timer = Ui.After(Math.Max(0, endsAt - clock.Now), Fire);
+        Ui.Cancel(ref nearly);
+        nearly = Ui.After(Math.Max(0, endsAt - clock.Now - NearlyAt), () => { if (Running && !Paused) Nearly?.Invoke(); });
     }
 
     void Fire()

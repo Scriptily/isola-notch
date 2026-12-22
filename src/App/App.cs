@@ -199,7 +199,8 @@ public sealed unsafe partial class App
         Task.Run(() => { var all = svc.Audio.AllDuckSessions(); Ui.Post(() => Ducker.RestoreLeftovers(Path.Combine(Paths.Home, "ducked.txt"), all)); });
         Sounds.OutputIsBluetooth = () => AudioService.IsBluetoothOutput(svc.Audio.Bus, svc.Audio.ContainerId, svc.Audio.DeviceName, svc.Bluetooth?.Devices);
         Sounds.OutputAwake = () => svc.Audio.PeakNow() > 0.0005f;
-        Sounds.KeepOutputOpen = OutputWake.Hold;
+        Sounds.KeepOutputOpen = SoundOut.Hold;
+        Sounds.Direct = SoundOut.Play; Sounds.DirectStop = SoundOut.Stop;
         svc.Audio.VolumeChanged += (m, v) => { if (cfg.VolumeHud) island.Hud(m ? HudKind.Mute : HudKind.Volume, v); };
         svc.Audio.OutputChanged += name => island.Alert(Alerts.Output(name));
 
@@ -223,6 +224,7 @@ public sealed unsafe partial class App
         svc.Timer = new CountdownTimer(clock) { File = Paths.TimerFile };
         svc.Timer.Changed += () => island.ActivityChanged();
         svc.Timer.Finished += TimerDone;
+        svc.Timer.Nearly += () => { if (cfg.Sounds && cfg.TimerSound) Sounds.Expect(3); };
         svc.Timer.Load();
         svc.Stopwatch = new LapTimer(clock) { File = Paths.StopwatchFile };
         svc.Stopwatch.Changed += () => island.ActivityChanged();
@@ -1192,6 +1194,7 @@ public sealed unsafe partial class App
             capturing = true;
             UpdateCaptureExclusion();
             var mons = displays.Monitors.Count > 0 ? displays.Monitors : new[] { new Isola.Shell.Monitor(Win32.MonitorFromWindow(0, 1), "", Win32.MonitorRect(Win32.MonitorFromWindow(0, 1)), 96, true) };
+            ExpectCaptureSound();
             bool open = CaptureOverlay.Start(kind, mons, r => Captured(r?.Kind ?? kind, r));
             capturing = false;
             UpdateCaptureExclusion();
@@ -1278,6 +1281,14 @@ public sealed unsafe partial class App
         rec.Began += () => Ui.Post(UpdateCaptureExclusion);
         rec.PauseChanged += () => controls?.Refresh();
         return rec;
+    }
+
+    /// <summary>While something's being picked its sound is a click away, so the output is kept awake for it (two minutes at most).</summary>
+    void ExpectCaptureSound(int more = 24)
+    {
+        if (!cfg.CaptureSounds) return;
+        Sounds.Expect(6);
+        if (more > 0) Ui.After(5, () => { if (CaptureOverlay.Active) ExpectCaptureSound(more - 1); });
     }
 
     /// <summary>

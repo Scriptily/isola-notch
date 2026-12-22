@@ -181,6 +181,7 @@ public sealed partial class AudioService
             {
                 if (id == boundId) return;
                 Bind();
+                Sounds.OutputMoved();
                 Log.I("audio", $"default output -> {DeviceName} on {Bus}");
                 OutputChanged?.Invoke(DeviceName);
             });
