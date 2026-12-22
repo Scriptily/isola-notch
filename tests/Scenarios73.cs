@@ -609,6 +609,15 @@ public static partial class Scenarios
         Look(true); True(!feed.Trusted, "it lacks one that's in the list: not relied on either");
     }
 
+    [Scenario("the mirror and a recording's microphone aren't announced: only other apps' use of the camera and microphone is")]
+    public static void OwnCameraIsNoNews()
+    {
+        uint me = (uint)Environment.ProcessId;
+        True(!PrivacyWatch.Live(() => new() { me }, () => new[] { new CameraUse(me, "Webcam", false) }).Any(), "Isola's own: nothing said");
+        var other = PrivacyWatch.Live(() => new() { me, 4 }, () => new[] { new CameraUse(me, "Webcam", false), new CameraUse(4, "Webcam", true) }).ToList();
+        Eq("microphone,camera", string.Join(",", other.Select(u => u.Device)), "another app's still is, also at the same time");
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {

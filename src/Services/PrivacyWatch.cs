@@ -98,14 +98,16 @@ public sealed class PrivacyWatch
     static readonly Dictionary<string, string> names = new();
 
     /// <summary>
-    /// What's using the camera and microphone now, one entry per app (Chrome's many processes are one Chrome).
+    /// What's using the camera and microphone now, one entry per app (Chrome's many processes are one Chrome). Not
+    /// Isola itself: its camera is on because you opened the Mirror tab, its microphone because you're recording with it,
+    /// and both say so where you're looking.
     /// </summary>
     public static IEnumerable<DeviceUse> Live(Func<List<uint>> recording, Func<IReadOnlyList<CameraUse>> cameras)
     {
         var list = new List<DeviceUse>();
-        foreach (var app in (recording?.Invoke() ?? new()).Select(p => AppOf(p, false)).Where(a => a != null).Distinct())
+        foreach (var app in (recording?.Invoke() ?? new()).Where(p => p != Environment.ProcessId).Select(p => AppOf(p, false)).Where(a => a != null).Distinct())
             list.Add(new DeviceUse("microphone", app, app.ToLowerInvariant(), true));
-        foreach (var app in (cameras?.Invoke() ?? Array.Empty<CameraUse>()).Select(c => AppOf(c.Pid, c.Infrared)).Where(a => a != null).Distinct())
+        foreach (var app in (cameras?.Invoke() ?? Array.Empty<CameraUse>()).Where(c => c.Pid != Environment.ProcessId).Select(c => AppOf(c.Pid, c.Infrared)).Where(a => a != null).Distinct())
             list.Add(new DeviceUse("camera", app, app.ToLowerInvariant(), true));
         return list;
     }

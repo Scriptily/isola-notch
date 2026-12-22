@@ -336,6 +336,8 @@ GitHub release notes.
 - A clear night said "Sunny" beside the moon, calls through Phone Link said
   "iPhone" even from an Android phone, and the System tab showed "Radeon" and
   "Iris Xe" with a stray (TM).
+- Opening the Mirror tab, or recording the screen with your microphone, no
+  longer brings up a notice that Isola is using them.
 
 ### Removed
 
