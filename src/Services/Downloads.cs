@@ -649,7 +649,7 @@ public sealed class Downloads
         }
     }
 
-    static bool IsFull(Exception ex) => (ex.HResult & 0xFFFF) is 0x70 or 0x27;   // ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL
+    internal static bool IsFull(Exception ex) => (ex.HResult & 0xFFFF) is 0x70 or 0x27;   // ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL
 
     static string InWords(Exception ex) => IsFull(ex) ? "The disk is full." : ex switch
     {

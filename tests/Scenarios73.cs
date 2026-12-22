@@ -351,6 +351,41 @@ public static partial class Scenarios
         Eq("Clear", string.Join(",", f.Select(x => x.Condition)), "in the hours ahead too");
     }
 
+    [Scenario("a list that can't be written is kept and tried again, and a picture that couldn't be saved says so")]
+    public static void FailedSavesAreKept()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-later-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(dir);
+        int was = LaterFile.RetryAfter;
+        try
+        {
+            string f = Path.Combine(dir, "notes.json");
+            LaterFile.Write(f, "one"); LaterFile.Flush();
+            LaterFile.RetryAfter = 100;
+            using (new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                LaterFile.Write(f, "two");
+                Thread.Sleep(400);   // it has failed by now, and been tried again
+                Eq("two", LaterFile.Read(f), "still what was last saved");
+            }
+            Until(() => Isola.Shared.Vault.ReadText(f) == "two", "written once it can be");
+            True(!File.Exists(f + ".tmp"), "nothing left beside it");
+            LaterFile.RetryAfter = 60000;
+            using (new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None)) { LaterFile.Write(f, "three"); Thread.Sleep(300); }
+            True(LaterFile.Flush(), "closing"); Eq("three", Isola.Shared.Vault.ReadText(f), "closing tries once more");
+
+            // the folder's name is taken by a file: nothing can be written in it
+            string taken = Path.Combine(dir, "Captures"); File.WriteAllText(taken, "x");
+            Eq(null, Isola.App.App.SaveScreenshot(new byte[] { 1 }, out string why, taken), "not saved");
+            Eq("Not saved: " + why, Alerts.Screenshot(10, 10, true, null, null, null, why).Subtitle, "and it says so");
+            Eq("the disk is full", WholeFile.InWords(new IOException("x", unchecked((int)0x80070070))), "in words");
+            string told = null;
+            File.WriteAllText(Path.Combine(dir, "shelf"), "x");
+            var shelf = new ShelfStore(Path.Combine(dir, "shelf.json")) { Failed = w => told = w };
+            True(!shelf.AddImage(new byte[] { 1 }) && told != null && shelf.Items.Count == 0, "the shelf too: " + told);
+        }
+        finally { LaterFile.RetryAfter = was; try { Directory.Delete(dir, true); } catch { } }
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {

@@ -309,6 +309,9 @@ GitHub release notes.
   processors with more than 100 threads get their bars.
 - Clicking a notification from an app Windows has no Start menu entry for put a
   "Windows cannot find" error box on the screen.
+- Notes, the shelf and downloads that couldn't be saved (a full disk, a file held
+  by another program) were gone after a restart. Isola keeps trying now. A
+  screenshot that couldn't be saved says why instead of leaving an empty file.
 - With no connection, the Weather tab showed Windows' own network error. It says
   so in plain words now, and looks again within seconds instead of five minutes
   later, so the weather is there soon after you sign in or wake the computer.

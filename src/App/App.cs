@@ -264,7 +264,7 @@ public sealed unsafe partial class App
         Ui.After(60, PollBattery);
 
         svc.Notes = new NotesStore(Paths.Notes);
-        svc.Shelf = new ShelfStore(Paths.Shelf);
+        svc.Shelf = new ShelfStore(Paths.Shelf) { Failed = why => island.Alert(Alerts.NotKept(why)) };
         svc.Shelf.Changed += () => host.RequestFrame();
         svc.Notes.Changed += () => host.RequestFrame();
         svc.ReminderClock = new ReminderClock(svc.Notes) { Wall = () => clock.Wall };
@@ -1338,19 +1338,19 @@ public sealed unsafe partial class App
                 CaptureSound(Sounds.Shutter);
                 Task.Run(() =>
                 {
-                    byte[] png = null, thumb = null; string file = null;
+                    byte[] png = null, thumb = null; string file = null, unsaved = null;
                     try
                     {
                         png = ScreenGrab.Png(shot);
                         thumb = ScreenGrab.Png(ScreenGrab.Thumbnail(shot, 240));
-                        if (save) file = SaveScreenshot(png);
+                        if (save) file = SaveScreenshot(png, out unsaved);
                     }
                     catch (Exception ex) { Log.E("capture", "saving the screenshot failed", ex); }
                     Ui.Post(() =>
                     {
                         bool copied = png != null && ScreenGrab.ToClipboard(shot, png);
                         Log.I("capture", $"screenshot {shot.W}x{shot.H}: {(copied ? "copied" : "not copied")}{(file != null ? ", saved" : "")}");
-                        island.Alert(Quiet(Alerts.Screenshot(shot.W, shot.H, copied, file, thumb, png == null ? null : () => { svc.Shelf?.AddImage(png); island.ShowKept(); })));
+                        island.Alert(Quiet(Alerts.Screenshot(shot.W, shot.H, copied, file, thumb, png == null ? null : () => { if (svc.Shelf?.AddImage(png) == true) island.ShowKept(); }, unsaved)));
                     });
                 });
                 break;
@@ -1372,8 +1372,10 @@ public sealed unsafe partial class App
     }
 
     /// <summary>Writes a screenshot into Isola's Screenshots folder; its path, or null.</summary>
-    internal static string SaveScreenshot(byte[] png, string folder = null, DateTime? when = null)
+    internal static string SaveScreenshot(byte[] png, string folder = null, DateTime? when = null) => SaveScreenshot(png, out _, folder, when);
+    internal static string SaveScreenshot(byte[] png, out string unsaved, string folder = null, DateTime? when = null)
     {
+        unsaved = null;
         folder ??= Paths.Captures;
         try
         {
@@ -1381,10 +1383,10 @@ public sealed unsafe partial class App
             string stem = Path.Combine(folder, $"Screenshot {when ?? DateTime.Now:yyyy-MM-dd HH-mm-ss}");
             string f = stem + ".png";
             for (int n = 2; File.Exists(f); n++) f = $"{stem} ({n}).png";   // two in the same second
-            File.WriteAllBytes(f, png);
+            WholeFile.Write(f, png);
             return f;
         }
-        catch (Exception ex) { Log.W("capture", "couldn't save the screenshot: " + ex.Message); return null; }
+        catch (Exception ex) { Log.W("capture", "couldn't save the screenshot: " + ex.Message); unsaved = WholeFile.InWords(ex); return null; }
     }
 
     void ToggleMic()

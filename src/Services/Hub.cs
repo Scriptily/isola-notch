@@ -516,19 +516,24 @@ public sealed class ShelfStore
         Log.I("shelf", "kept a link");
         Save();
     }
-    public void AddImage(byte[] png)
+    /// <summary>A picture couldn't be put on the shelf, and why.</summary>
+    public Action<string> Failed;
+
+    /// <summary>Keeps a picture; false if it couldn't be written.</summary>
+    public bool AddImage(byte[] png)
     {
-        if (png == null || png.Length == 0) return;
+        if (png == null || png.Length == 0) return false;
         try
         {
             Directory.CreateDirectory(imageDir);
             string f = System.IO.Path.Combine(imageDir, $"image-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png");
-            File.WriteAllBytes(f, png);
+            WholeFile.Write(f, png);
             Items.Insert(0, Latest = new ShelfItem { Kind = "image", Path = f });
             Log.I("shelf", $"kept an image ({png.Length / 1024} KB)");
             Save();
+            return true;
         }
-        catch (Exception ex) { Log.W("shelf", "couldn't store image: " + ex.Message); }
+        catch (Exception ex) { Log.W("shelf", "couldn't store image: " + ex.Message); Failed?.Invoke(WholeFile.InWords(ex)); return false; }
     }
     /// <summary>
     /// A file in Windows' temporary folder won't be there long: a picture dragged out of a browser, a file dragged out

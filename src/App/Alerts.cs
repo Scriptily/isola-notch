@@ -486,14 +486,21 @@ public static class Alerts
         Subtitle = "Click to update it in the Microsoft Store", Glyph = Glyph.Download, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 8, Opens = open,
     };
 
+    /// <summary>Something put on the shelf couldn't be kept there.</summary>
+    public static Alert NotKept(string why) => new()
+    {
+        Key = "shelf-failed", Next = true, Kind = "info", Title = "Couldn't keep the picture", Subtitle = char.ToUpperInvariant(why[0]) + why[1..],
+        Glyph = Glyph.Folder, Accent = Col.Hex(0xff9f0a), Seconds = 6, Sound = Sounds.Notice,
+    };
+
     /// <summary>A screenshot was taken: its picture, its size, and where it went.</summary>
-    public static Alert Screenshot(int w, int h, bool copied, string file, byte[] thumb, Action keep)
+    public static Alert Screenshot(int w, int h, bool copied, string file, byte[] thumb, Action keep, string unsaved = null)
     {
         var a = new Alert
         {
             Key = "capture", Next = true, Kind = "info", Title = copied ? "Screenshot copied" : "Screenshot taken",
-            Subtitle = $"{w} × {h}" + (file != null ? " · saved in Isola's folder" : ""), Image = thumb, Glyph = Glyph.Check,
-            Accent = Col.Hex(0x34c759), Seconds = 4, Sound = Sounds.Notice,
+            Subtitle = unsaved != null ? "Not saved: " + unsaved : $"{w} × {h}" + (file != null ? " · saved in Isola's folder" : ""), Image = thumb, Glyph = Glyph.Check,
+            Accent = Col.Hex(0x34c759), Seconds = unsaved != null ? 7 : 4, Sound = Sounds.Notice,
             Opens = file != null ? () => Services.Shell.Open(file) : null,
         };
         if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Add, Run = keep });

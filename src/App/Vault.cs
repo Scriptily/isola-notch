@@ -141,7 +141,8 @@ public static partial class Vault
         var b = Seal(text);
         using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, 1))
         {
-            f.Write(b); f.Flush();
+            try { f.Write(b); f.Flush(); }
+            catch { try { File.Delete(tmp); } catch { } throw; }   // a full disk: half a file only takes more of it
             var handle = f.SafeFileHandle;
             var flush = Task.Run(() => { try { ToDisk(handle); return true; } catch { return false; } });
             if (!flush.Wait(Patience)) Warn($"{Path.GetFileName(path)}: the disk was slow; saved without waiting for it");
