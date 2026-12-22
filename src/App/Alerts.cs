@@ -281,6 +281,13 @@ public static class Alerts
         Accent = Col.Hex(0xff453a), Seconds = 2.5,
     };
 
+    /// <summary>The app didn't take a reply typed on the island; it opens, and the words are on the clipboard.</summary>
+    public static Alert ReplyNotSent(string app) => new()
+    {
+        Key = "reply-failed", Kind = "error", Title = "Reply not sent", Subtitle = $"It's copied: paste it in {app}", Glyph = Glyph.Warning,
+        Accent = Col.Hex(0xff9f0a), Priority = 1, Seconds = 8, Sound = Sounds.Notice,
+    };
+
     public static Alert Copied() => new()
     {
         Key = "copied", Kind = "copied", Title = "Code copied", Subtitle = "Paste it where it's asked for",

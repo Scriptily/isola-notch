@@ -144,7 +144,11 @@ GitHub release notes.
   screen. The privacy policy said searches weren't readable there. None of
   these are written any more.
 - Clicking the "12 more notifications" summary only closed it. It now opens
-  Recent.
+  Recent, and what's listed there doesn't pop up again afterwards.
+- A reply an app wouldn't take vanished with its notification. Isola now says
+  it wasn't sent, copies it and opens the app so you can paste it.
+- Canceling a capture over the desktop left the keyboard on the Start button,
+  so the next Enter opened Start. It goes back to where it was.
 - A timer you set a few minutes before a meeting was hidden behind the
   meeting's countdown. The timer now shows, with the meeting under it when you
   point at the island.

@@ -701,7 +701,9 @@ public sealed unsafe partial class App
                 for (int i = 0; i < 8; i++) { Thread.Sleep(250); if (PhoneLink.PressToast(n.Title, label)) return; }
                 Log.W("toast", $"couldn't find \"{label ?? n.Title}\" on Windows' notification: left the notification center open");
             }),
-            inputs: ToastActions.Inputs(n.Toast, button?.InputId, typed));
+            inputs: ToastActions.Inputs(n.Toast, button?.InputId, typed),
+            // a reply the app didn't take: its words aren't lost with the notice
+            refused: typed == null ? null : () => Ui.Post(() => { Win32.SetClipboardText(typed); island.Alert(Alerts.ReplyNotSent(n.App)); }));
 
     /// <summary>Copies a one-time code, kept out of clipboard history (Isola's and Windows') and cloud sync.</summary>
     void CopyCode(string code)

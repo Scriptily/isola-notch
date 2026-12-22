@@ -1338,7 +1338,16 @@ public sealed partial class Island : ITouchTarget
     internal static string AppName(string subtitle) =>
         subtitle != null && subtitle.EndsWith(" · Phone Link", StringComparison.Ordinal) ? subtitle[..^" · Phone Link".Length] : subtitle;
 
-    void OpenRecent() => Expand(P.Dashboard.TabIndex("recent"));
+    /// <summary>Recent, from a summary's click: what still waited is in it, so it doesn't come up again one by one after.</summary>
+    void OpenRecent()
+    {
+        foreach (var q in alertQueue.Where(q => q.Kind == "notification").ToList())
+        {
+            alertQueue.Remove(q);
+            if (q.Ended != null) Ui.Guard("alert ended", q.Ended);
+        }
+        Expand(P.Dashboard.TabIndex("recent"));
+    }
 
     Alert FocusSummary(List<Alert> rest)
     {

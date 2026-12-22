@@ -225,6 +225,7 @@ public static partial class ToastActions
     /// arguments): in the registry for most (Windows' own, Spotify, PowerToys), on its Start menu shortcut for
     /// others (Chrome, Edge, Discord). Null when it has none, or while the shortcuts are still being read.
     /// </summary>
+    internal static void ActivatorForTest(string aumid, Guid g) { lock (activators) activators[aumid] = g; }
     public static Guid? ActivatorFor(string aumid)
     {
         if (string.IsNullOrEmpty(aumid)) return null;
@@ -311,9 +312,10 @@ public static partial class ToastActions
     /// Does what a click would: the whole notification when <paramref name="button"/> is null, else that button.
     /// <paramref name="dismiss"/> takes it off Windows' list (for Windows' own Dismiss button);
     /// <paramref name="whenLive"/> runs when only the app itself could have taken it (opens the notification
-    /// center, where the real one still is). Returns how it went, for the log.
+    /// center, where the real one still is); <paramref name="refused"/> when the app's handler didn't start or
+    /// wouldn't have it (off the UI thread), before the app itself is opened instead. Returns how it went, for the log.
     /// </summary>
-    public static ToastRoute Run(ToastInfo t, ToastButton button, string aumid, Action dismiss, Action whenLive, IReadOnlyDictionary<string, string> inputs = null)
+    public static ToastRoute Run(ToastInfo t, ToastButton button, string aumid, Action dismiss, Action whenLive, IReadOnlyDictionary<string, string> inputs = null, Action refused = null)
     {
         string activation = button?.Activation ?? t?.Activation ?? "foreground";
         string args = button?.Arguments ?? t?.Launch ?? "";
@@ -330,13 +332,16 @@ public static partial class ToastActions
         {
             case ToastRoute.Protocol: Services.Shell.Open(args); break;
             case ToastRoute.System: if (args == "dismiss" || args.Length == 0) dismiss?.Invoke(); break;
-            case ToastRoute.Activator: OnComThread(() => { if (!CallActivator(activator!.Value, aumid, args, inputs)) OpenApp(aumid); }); break;
+            case ToastRoute.Activator: OnComThread(() => { if (CallActivator(activator!.Value, aumid, args, inputs)) return; refused?.Invoke(); Launch(aumid); }); break;
             case ToastRoute.Packaged: OnComThread(() => { if (!StartPackaged(aumid, args)) OpenApp(aumid); }); break;
             case ToastRoute.Live: whenLive?.Invoke(); break;
             case ToastRoute.OpenApp: OpenApp(aumid); break;
         }
         return route;
     }
+
+    /// <summary>Opens the app when its handler won't act; tests watch it.</summary>
+    internal static Action<string> Launch = OpenApp;
 
     static void OpenApp(string aumid) { if (!string.IsNullOrEmpty(aumid)) Services.Shell.Open(@"shell:AppsFolder\" + aumid); }
 

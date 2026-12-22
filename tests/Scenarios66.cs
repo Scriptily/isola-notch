@@ -80,6 +80,38 @@ public static partial class Scenarios
         True(a < 0 && b > 0 && Math.Abs(a + b) <= 4, $"the title from {a} to {b} of the middle");
     }
 
+    [Scenario("a reply its app didn't take (its handler won't start) isn't lost with the notice: told so, before the app opens")]
+    public static void ReplyRefused()
+    {
+        var launch = ToastActions.Launch; string app = "isola.test." + Guid.NewGuid().ToString("N");
+        try
+        {
+            string opened = null, order = ""; ToastActions.Launch = a => { order += "open"; opened = a; };
+            ToastActions.ActivatorForTest(app, Guid.NewGuid());   // registered nowhere: it can't start
+            var t = new ToastInfo { Inputs = { new ToastInput { Id = "r", Type = "text" } } };
+            Eq(ToastRoute.Activator, ToastActions.Run(t, new ToastButton { Label = "Send", Arguments = "send", InputId = "r" }, app, null, null, ToastActions.Inputs(t, "r", "Yes"), refused: () => order += "refused,"), "through its handler");
+            Until(() => opened != null, "the app opened instead");
+            Eq(app, opened, "that app"); Eq("refused,open", order, "told first");
+            var a = Alerts.ReplyNotSent("Discord"); Eq("Reply not sent", a.Title, "says so"); True(a.Subtitle.Contains("Discord"), "and where to paste it");
+        }
+        finally { ToastActions.Launch = launch; }
+    }
+
+    [Scenario("a click on the summary of many notifications opens Recent, and what's listed there doesn't come up again afterwards")]
+    public static void SummaryOpensRecent()
+    {
+        var (isl, _, clock) = NewIsland(new Config());
+        using var off = new Offscreen(1000, 600);
+        for (int i = 1; i <= 9; i++) isl.Alert(Message("m" + i));
+        for (int i = 0; i < 400 && isl.CurrentAlert?.Kind != "summary"; i++) clock.Advance(0.05, isl);
+        Eq("summary", isl.CurrentAlert?.Kind, "the summary shows");
+        clock.Advance(0.5, isl); off.Draw(c => isl.Render(c));
+        var b = isl.Shape; isl.MouseMove(b.CX, b.CY); isl.MouseDown(b.CX, b.CY); isl.MouseUp(b.CX, b.CY); clock.Advance(0.5, isl);
+        Eq(Mode.Expanded, isl.Mode, "opened"); Eq("recent", isl.P.Dashboard.CurrentTabId, "on Recent");
+        isl.CloseToRest("test"); clock.Advance(3, isl);
+        Eq(Mode.Rest, isl.Mode, "closed: nothing seen there comes up again");
+    }
+
     [Scenario("an app's first notification, taken off Windows' screen because the island has it, stays on the island for its full time (it closed there too, a second later); one you dismiss in Windows leaves at once")]
     public static void FirstNotificationStays()
     {
