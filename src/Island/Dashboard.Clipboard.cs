@@ -164,14 +164,14 @@ public sealed partial class DashboardPage
         }
         bool flash = copiedFlash == item.Id && isl.Clock.Now - copiedAt < 1.2;
         // how long ago, like Recent and the shelf; the time itself on hover
-        ux.SwapText(id + ":ago", flash ? "Copied" : Ago(item.At, DateTime.Now), new Box(row.Right - 140, row.Y, 64, 40), 11, (flash ? Col.Hex(0x34c759) : Col.White).A((flash ? 0.9f : 0.5f) * t), FontWeight.SemiBold, HAlign.Right);
+        ux.SwapText(id + ":ago", flash ? "Copied" : Ago(item.At, DateTime.Now), new Box(row.Right - 110 - ux.Apart(30), row.Y, 64, 40), 11, (flash ? Col.Hex(0x34c759) : Col.White).A((flash ? 0.9f : 0.5f) * t), FontWeight.SemiBold, HAlign.Right);
         if (flash) isl.Host.RequestFrame();
         var ci = item; var cp = pin;
-        ux.Add(id, new Box(row.X, row.Y, row.W - 70, row.H), () => CopyClip(ci, cp), 10).Tooltip = On(pin != null ? "Pinned" : "Copied", ci.At, DateTime.Now, isl.Cfg.Use24Hour);
+        ux.Add(id, new Box(row.X, row.Y, row.W - 40 - ux.Apart(30), row.H), () => CopyClip(ci, cp), 10).Tooltip = On(pin != null ? "Pinned" : "Copied", ci.At, DateTime.Now, isl.Cfg.Use24Hour);
         // pin (filled and lit when pinned) and remove: a pinned row's remove unpins it
         if (pins != null && (pin != null || ClipPins.CanPin(item)))
         {
-            ux.IconButton(id + ":pin", row.Right - 50, row.Y + 20, 26, pin != null ? Glyph.Unpin : Glyph.Pin, () => { if (cp != null) pins.Remove(cp); else pins.Toggle(ci); isl.Host.RequestFrame(); }, pin != null ? Paint.Accent(isl) : null, 11);
+            ux.IconButton(id + ":pin", row.Right - 20 - ux.Apart(30), row.Y + 20, 26, pin != null ? Glyph.Unpin : Glyph.Pin, () => { if (cp != null) pins.Remove(cp); else pins.Toggle(ci); isl.Host.RequestFrame(); }, pin != null ? Paint.Accent(isl) : null, 11);
             if (ux.Find(id + ":pin") is { } z) z.Tooltip = pin != null ? "Unpin" : "Pin to the top";
         }
         if (pin == null) ux.IconButton(id + ":del", row.Right - 20, row.Y + 20, 26, Glyph.Delete, () => cb.Delete(ci), null, 11);

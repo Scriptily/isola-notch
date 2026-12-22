@@ -34,6 +34,8 @@ public interface IIslandHost
     void SetShown(bool shown);
     /// <summary>Take or release keyboard focus for typing.</summary>
     void TakeKeyboard(bool on);
+    /// <summary>A text box was tapped with a finger (or is done with): Windows' touch keyboard, where it's wanted.</summary>
+    void TouchTyping(bool on);
     void SetCursor(CursorKind k);
     /// <summary>Cursor in window DIPs, and whether it is on the laptop screen at all.</summary>
     (float x, float y, bool onScreen) Cursor();
@@ -1720,8 +1722,13 @@ public sealed partial class Island : ITouchTarget
         PumpAlerts();
     }
 
-    public void TakeKeyboard() { if (!KeyboardTaken) { KeyboardTaken = true; Host.TakeKeyboard(true); } }
-    public void ReleaseKeyboard() { if (KeyboardTaken) { KeyboardTaken = false; Host.TakeKeyboard(false); } }
+    /// <summary>The keys come to the island. For typing in a box a finger tapped, Windows' touch keyboard comes up too.</summary>
+    public void TakeKeyboard(bool typing = true)
+    {
+        if (!KeyboardTaken) { KeyboardTaken = true; Host.TakeKeyboard(true); }
+        if (typing && Ux.TouchMode) Host.TouchTyping(true);
+    }
+    public void ReleaseKeyboard() { if (KeyboardTaken) { KeyboardTaken = false; Host.TouchTyping(false); Host.TakeKeyboard(false); } }
 
     // ====================================================================
     // input (window DIPs)
@@ -2048,16 +2055,34 @@ public sealed partial class Island : ITouchTarget
         string on = Mode == Mode.Expanded ? P.Dashboard.CurrentTabId : null;
         string tab = on == "convert" && Converts || on == "downloads" && Converts ? on : Cfg.Shelf ? "shelf" : files && Converts ? "convert" : null;
         if (tab == null) return;
+        if (Mode != Mode.Expanded) dragOpened = true;
+        Ui.Cancel(ref collapseTimer);
         DragHover = true; DragFiles = files; MarkActive();
         if (Mode == Mode.Hidden) Reveal("file drag");
         Expand(P.Dashboard.TabIndex(tab));
     }
     /// <summary>The drag moved: the Shelf lights the side it's over.</summary>
     public void DragOver() { if (DragHover) Host.RequestFrame(); }
-    public void DragLeave() { DragHover = false; Host.RequestFrame(); }
+    /// <summary>The drag went away again: an island it had opened closes (it stayed open over everything).</summary>
+    public void DragLeave() { DragHover = false; Host.RequestFrame(); CloseAfterDrag(0.6, "the drag left"); }
+    bool dragOpened;
+    /// <summary>After something was dropped, how long the island it opened shows where it went.</summary>
+    internal const double AfterDrop = 2.5;
+    void CloseAfterDrag(double after, string why)
+    {
+        if (!dragOpened) return;
+        Ui.Cancel(ref collapseTimer);
+        collapseTimer = Ui.After(after, () =>
+        {
+            if (DragHover) return;
+            dragOpened = false;
+            if (!Hovering && !KeyboardTaken && Mode == Mode.Expanded) CloseToRest(why);
+        });
+    }
     public void Drop(Shell.DropPayload d)
     {
         DragHover = false;
+        CloseAfterDrag(AfterDrop, "dropped");
         // on the open teleprompter, text or a text file is its new script, not something for the shelf
         if (Prompting && P.Dashboard.PromptDrop(d)) { squish.Kick(2.5); Host.RequestFrame(); return; }
         string on = Mode == Mode.Expanded ? P.Dashboard.CurrentTabId : null;
@@ -2069,11 +2094,11 @@ public sealed partial class Island : ITouchTarget
         }
         // a link on the Downloads tab: into its bar, ready to download
         string link = d.Url ?? d.Text;
-        if (on == "downloads" && link != null && Converts && Services.Downloads.Links(link).Count > 0) { P.Dashboard.LinkDropped(link); squish.Kick(2.5); Host.RequestFrame(); return; }
+        if (on == "downloads" && link != null && d.Files.Count == 0 && Converts && Services.Downloads.Links(link).Count > 0) { P.Dashboard.LinkDropped(link); squish.Kick(2.5); Host.RequestFrame(); return; }
         var sh = Cfg.Shelf ? Svc?.Shelf : null;
         if (sh != null)
         {
-            if (d.Files.Count > 0) sh.Add(d.Files);
+            if (d.Files.Count > 0) { sh.Add(d.Files); if (sh.Latest != null) P.Dashboard.JustKept(sh.Latest); }
             else if (d.Url != null) sh.AddLink(d.Url, d.UrlTitle);
             else if (d.Png != null) sh.AddImage(d.Png);
             else if (d.Text != null) sh.AddText(d.Text);

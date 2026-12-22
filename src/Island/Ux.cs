@@ -20,6 +20,8 @@ public sealed class Ux
     public sealed class Zone
     {
         public string Id; public Box Box; public float Radius;
+        /// <summary>A finger pressing and holding it (what a right-click or Ctrl+click is to a mouse).</summary>
+        public Action Hold;
         public Action Click; public Action RightClick; public Action<float, float, bool> Drag;   // x, y, final
         public Action<float, bool> Wheel;   // delta, horizontal
         public CursorKind Cursor = CursorKind.Hand;
@@ -50,7 +52,7 @@ public sealed class Ux
     public void Inert(int from)
     {
         // the zones being drawn this frame (it changed last frame's, already replaced: the controls kept working)
-        for (int i = from; i < building.Count; i++) { var z = building[i]; z.Click = null; z.Drag = null; z.RightClick = null; z.Cursor = CursorKind.Arrow; z.Tooltip = null; }
+        for (int i = from; i < building.Count; i++) { var z = building[i]; z.Click = null; z.Drag = null; z.RightClick = null; z.Hold = null; z.Cursor = CursorKind.Arrow; z.Tooltip = null; }
     }
     readonly Dictionary<string, Spring> springs = new();
     readonly HashSet<string> touched = new();
@@ -192,7 +194,7 @@ public sealed class Ux
         {
             var z = live[i];
             if (z.Click == null && z.Drag == null && z.RightClick == null) continue;
-            if (z.Box.Contains(x, y)) return z;
+            if (z.Box.Contains(x, y)) return Small(z) ? Nearest(z, i, x, y) : z;
         }
         if (Slop <= 0) return null;
         Zone best = null; float bestD = Slop;
@@ -206,6 +208,23 @@ public sealed class Ux
         }
         return best;
     }
+
+    static bool Small(Zone z) => z.Box.W <= 48 && z.Box.H <= 48;
+    /// <summary>
+    /// Icon buttons take presses a little outside the circle they draw, so two side by side share a strip: it goes to
+    /// the one whose middle is nearer, not to whichever was drawn last.
+    /// </summary>
+    Zone Nearest(Zone hit, int from, float x, float y)
+    {
+        static float Far(Zone z, float x, float y) => (z.Box.CX - x) * (z.Box.CX - x) + (z.Box.CY - y) * (z.Box.CY - y);
+        for (int i = from - 1; i >= 0; i--)
+            if (live[i] is { Click: not null } q && Small(q) && q.Box.Contains(x, y) && Far(q, x, y) < Far(hit, x, y)) hit = q;
+        return hit;
+    }
+
+    /// <summary>How far apart small buttons sit: <paramref name="mouse"/> for a pointer, a fingertip under a finger.</summary>
+    public float Apart(float mouse) => TouchMode ? Math.Max(mouse, FingerApart) : mouse;
+    public const float FingerApart = 42;
 
     /// <summary>A fingertip covers more than a pointer: while one is down, controls take presses this far outside them.</summary>
     public float Slop;
@@ -349,7 +368,9 @@ public sealed class Ux
         }
         else if (Pressed != null)
         {
-            var z = HitTest(x, y);
+            // a finger that didn't travel lets go of what it pressed: the first tap spreads small buttons apart, and
+            // the pressed one is no longer quite under it
+            var z = Slop > 0 ? PressedZone : HitTest(x, y);
             if (z != null && z.Id == Pressed) { z.Click?.Invoke(); handled = true; }
         }
         Pressed = null; Dragging = null;
@@ -583,7 +604,7 @@ public sealed class TextBox
     public Action Submit;
     public Action Escape;
     public Func<int, bool> SpecialKey;   // arrows etc. a view wants first (search list navigation)
-    readonly Stack<(string, int)> undo = new();
+    readonly Stack<(string, int)> undo = new(), redo = new();
     double lastTypeTime;
 
     public void Set(string s, bool select = false)
@@ -617,7 +638,7 @@ public sealed class TextBox
     bool HasSel => Anchor != Caret;
     (int a, int b) Sel => (Math.Min(Anchor, Caret), Math.Max(Anchor, Caret));
 
-    void Snapshot(double now) { if (now - lastTypeTime > 0.8 || undo.Count == 0) undo.Push((Text, Caret)); lastTypeTime = now; if (undo.Count > 200) { var keep = undo.Take(100).Reverse().ToList(); undo.Clear(); foreach (var k in keep) undo.Push(k); } }
+    void Snapshot(double now) { redo.Clear(); if (now - lastTypeTime > 0.8 || undo.Count == 0) undo.Push((Text, Caret)); lastTypeTime = now; if (undo.Count > 200) { var keep = undo.Take(100).Reverse().ToList(); undo.Clear(); foreach (var k in keep) undo.Push(k); } }
 
     void Replace(string ins, double now)
     {
@@ -625,11 +646,20 @@ public sealed class TextBox
         var (a, b) = Sel;
         if (!Multiline) ins = ins.Replace("\r", "").Replace("\n", " ");
         else ins = ins.Replace("\r\n", "\n").Replace('\r', '\n');
+        // more than fits: what fits (a long paste did nothing at all, with no word about it)
+        int room = MaxLength - (Text.Length - (b - a));
+        if (ins.Length > room)
+        {
+            if (room <= 0) return;
+            if (char.IsHighSurrogate(ins[room - 1])) room--;
+            ins = ins[..room];
+        }
         string t = Text[..a] + ins + Text[b..];
-        if (t.Length > MaxLength) return;
         Text = t; Caret = Anchor = a + ins.Length;
         Changed?.Invoke();
     }
+
+    internal void InsertForTest(string s, double now = 0) => Replace(s, now);
 
     /// <summary>Tab types a tab here (no box does today: in search it switches to the actions).</summary>
     public bool AcceptsTab;
@@ -643,6 +673,18 @@ public sealed class TextBox
         Replace(ch.ToString(), now);
     }
 
+    // one step is one character as it's seen: an emoji, a flag or a letter with its accents is several chars, and
+    // Backspace took half of one, leaving a box in its place
+    int Next(int i) => i >= Text.Length ? Text.Length : i + System.Globalization.StringInfo.GetNextTextElementLength(Text, i);
+    int Prev(int i)
+    {
+        if (i <= 0) return 0;
+        // from the start of its line, or a stretch before it: clusters are only found going forward
+        int at = Math.Max(LineStart(Math.Min(i, Text.Length)), i - 64);
+        if (at >= i) return i - 1;
+        if (at > 0 && char.IsLowSurrogate(Text[at])) at--;
+        while (true) { int n = Next(at); if (n >= i) return at; at = n; }
+    }
     static bool IsWord(char c) => char.IsLetterOrDigit(c) || c == '_';
     int WordLeft(int i) { while (i > 0 && !IsWord(Text[i - 1])) i--; while (i > 0 && IsWord(Text[i - 1])) i--; return i; }
     int WordRight(int i) { while (i < Text.Length && !IsWord(Text[i])) i++; while (i < Text.Length && IsWord(Text[i])) i++; return i; }
@@ -657,20 +699,20 @@ public sealed class TextBox
         switch (vk)
         {
             case 0x25: // left
-                if (HasSel && !shift) MoveTo(Sel.a); else MoveTo(ctrl ? WordLeft(Caret) : Caret - 1); return true;
+                if (HasSel && !shift) MoveTo(Sel.a); else MoveTo(ctrl ? WordLeft(Caret) : Prev(Caret)); return true;
             case 0x27: // right
-                if (HasSel && !shift) MoveTo(Sel.b); else MoveTo(ctrl ? WordRight(Caret) : Caret + 1); return true;
+                if (HasSel && !shift) MoveTo(Sel.b); else MoveTo(ctrl ? WordRight(Caret) : Next(Caret)); return true;
             case 0x24: MoveTo(ctrl || !Multiline ? 0 : LineStart(Caret)); return true;            // home
             case 0x23: MoveTo(ctrl || !Multiline ? Text.Length : LineEnd(Caret)); return true;    // end
             case 0x26: if (!Multiline) return false; { int ls = LineStart(Caret), col = Caret - ls; if (ls == 0) { MoveTo(0); return true; } int ps = LineStart(ls - 1); MoveTo(Math.Min(ps + col, ls - 1)); } return true;
             case 0x28: if (!Multiline) return false; { int ls = LineStart(Caret), col = Caret - ls, le = LineEnd(Caret); if (le >= Text.Length) { MoveTo(Text.Length); return true; } int ns = le + 1; MoveTo(Math.Min(ns + col, LineEnd(ns))); } return true;
             case 0x08: // backspace
                 if (HasSel) Replace("", now);
-                else if (Caret > 0) { Anchor = ctrl ? WordLeft(Caret) : Caret - 1; Replace("", now); }
+                else if (Caret > 0) { Anchor = ctrl ? WordLeft(Caret) : Prev(Caret); Replace("", now); }
                 return true;
             case 0x2E: // delete
                 if (HasSel) Replace("", now);
-                else if (Caret < Text.Length) { Anchor = ctrl ? WordRight(Caret) : Caret + 1; Replace("", now); }
+                else if (Caret < Text.Length) { Anchor = ctrl ? WordRight(Caret) : Next(Caret); Replace("", now); }
                 return true;
             case 0x0D: // enter
                 if (Multiline && !ctrl) { Replace("\n", now); return true; }
@@ -680,9 +722,21 @@ public sealed class TextBox
             case 0x43 when ctrl: if (HasSel) Native.Win32.SetClipboardText(Text[Sel.a..Sel.b]); return true;
             case 0x58 when ctrl: if (HasSel) { Native.Win32.SetClipboardText(Text[Sel.a..Sel.b]); Replace("", now); } return true;
             case 0x56 when ctrl: { var s = Native.Win32.GetClipboardText(); if (!string.IsNullOrEmpty(s)) Replace(s, now); } return true;
-            case 0x5A when ctrl: if (undo.Count > 0) { var (t, c) = undo.Pop(); Text = t; Caret = Anchor = Math.Min(c, t.Length); Changed?.Invoke(); } return true;
+            case 0x5A when ctrl && shift:
+            case 0x59 when ctrl: Back(redo, undo); return true;
+            case 0x5A when ctrl: Back(undo, redo); return true;
         }
         return false;
+    }
+
+    /// <summary>Undo, or redo: the last state of one pile, with the one it replaces put on the other.</summary>
+    void Back(Stack<(string, int)> from, Stack<(string, int)> to)
+    {
+        if (from.Count == 0) return;
+        to.Push((Text, Caret));
+        var (t, c) = from.Pop();
+        Text = t; Caret = Anchor = Math.Min(c, t.Length); lastTypeTime = double.NegativeInfinity;
+        Changed?.Invoke();
     }
 
     public void ClickAt(int index, bool shift) { Caret = Math.Clamp(index, 0, Text.Length); if (!shift) Anchor = Caret; }

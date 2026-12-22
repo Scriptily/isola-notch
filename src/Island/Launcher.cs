@@ -97,7 +97,7 @@ public static class Launcher
         Try(() => Calculator(q, list));
         Try(() => Units(q, list));
         Try(() => Color(q, list));
-        Try(() => TimeIn(q, list));
+        Try(() => TimeIn(q, list, isl?.Cfg.Use24Hour == true));
         Try(() => Prefixes(q, isl, list));
         Try(() => DownloadAnswers(q, isl, list));
         Try(() => Generators(q, list));
@@ -257,7 +257,7 @@ public static class Launcher
         ("Johannesburg", "South Africa Standard Time"), ("Lagos", "W. Central Africa Standard Time"), ("Tehran", "Iran Standard Time"), ("Amman", "Jordan Standard Time"),
     };
 
-    static void TimeIn(string q, List<LItem> list)
+    static void TimeIn(string q, List<LItem> list, bool h24)
     {
         string s = q.Trim().ToLowerInvariant();
         string city = s.StartsWith("time in ") ? s[8..] : s.StartsWith("time ") ? s[5..] : s.EndsWith(" time") ? s[..^5] : null;
@@ -268,7 +268,8 @@ public static class Launcher
             var t = TimeZoneInfo.ConvertTime(DateTime.Now, zone);
             var diff = zone.GetUtcOffset(DateTime.UtcNow) - TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow);
             string rel = diff == TimeSpan.Zero ? "same as here" : $"{(diff > TimeSpan.Zero ? "+" : "-")}{Math.Abs(diff.TotalHours):0.#}h from here";
-            list.Add(Copyable($"{t:h:mm tt} in {c}", $"{Dates.WithWeekday(t, shortDay: false)} · {rel}", "Time", "\uE823", $"{t:h:mm tt}"));
+            string at = t.ToString(h24 ? "H:mm" : "h:mm tt", CultureInfo.InvariantCulture);
+            list.Add(Copyable($"{at} in {c}", $"{Dates.WithWeekday(t, shortDay: false)} · {rel}", "Time", "\uE823", at));
         }
     }
 
@@ -547,7 +548,7 @@ public static class Launcher
         string s = q.Trim().ToLowerInvariant();
         string[] w = s.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (w.Length == 0) return;
-        if (w[0] is "uuid" or "guid") { var g = Guid.NewGuid().ToString(); list.Add(Copyable(g, "A new UUID", "Generate", "🆔", g)); }
+        if (w[0] is "uuid" or "guid") { var g = Guid.NewGuid().ToString(); list.Add(Copyable(g, "A new UUID", "Generate", "\uE8EC", g)); }
         if (w[0] is "password" or "pw" or "pass")
         {
             int len = w.Length > 1 && int.TryParse(w[1], out int n) ? n : 20;

@@ -25,6 +25,12 @@ public sealed class SearchPage : Page
     long debounce;
     Island isl;
     bool waiting;
+    // the row chosen with the arrows, Tab or a right-click, by what it is: results landing late move the rows about,
+    // and the choice stays on it instead of on whatever slid into its place
+    string picked;
+    static string KeyOf(LItem i) => i == null ? null : i.File != null ? "file|" + i.File.FullPath : i.Tag + "|" + i.Title;
+    // Enter pressed before the apps and files were in (typed fast): done as soon as they are
+    Action whenIn; long whenInTimer;
     LItem armed; double armedAt;     // destructive command waiting for a second Enter
     // the web's part: suggestions and an answer, a moment after typing stops
     List<string> webSuggest = new();
@@ -36,6 +42,9 @@ public sealed class SearchPage : Page
     bool CardPending => webPending && webAnswer == null;
     internal IReadOnlyList<LItem> Items => items;
     internal string Query => box.Text;
+    internal LItem SelectedForTest => items.ElementAtOrDefault(sel);
+    /// <summary>Tests: another answer lands while the list is up.</summary>
+    internal void AnswersForTest(LItem it) { answers.Add(it); Rebuild(); }
     // cut short by a call or a timer: what was typed, to carry on with
     string keptText; double keptAt;
     internal bool Resuming;
@@ -55,9 +64,10 @@ public sealed class SearchPage : Page
     {
         isl = i;
         box.Set("", false);
-        items.Clear(); answers.Clear(); files.Clear(); sel = 0; actSel = -1; armed = null;
+        items.Clear(); answers.Clear(); files.Clear(); sel = 0; actSel = -1; armed = null; picked = null; whenIn = null; Ui.Cancel(ref whenInTimer);
         ClearWeb();
         box.Submit = () => Activate();
+        i.Svc?.Search?.LauncherOpened();
         // fetch Home Assistant's entity list now, so devices are searchable by the time you've typed
         if (i.Svc?.Ha is { Configured: true } ha && ha.All.Count == 0 && !ha.Busy) _ = ha.RefreshAsync(true);
         box.Escape = () => isl.CloseToRest("search escape");
@@ -91,7 +101,7 @@ public sealed class SearchPage : Page
     {
         Ui.Cancel(ref debounce);
         string q = box.Text;
-        armed = null;
+        armed = null; picked = null; whenIn = null; Ui.Cancel(ref whenInTimer);
         answers = Launcher.Answers(q, isl);
         KeepWeb(q);
         Rebuild();
@@ -101,7 +111,32 @@ public sealed class SearchPage : Page
         if (answers.Any(x => x.Tag is "Calculator" or "Convert" or "Color" or "Time")) { files.Clear(); waiting = false; ClearWeb(); Rebuild(); return; }
         StartWeb(q);
         waiting = true;
-        debounce = Ui.After(0.09, () => Run(q));
+        debounce = Ui.After(0.09, () => { debounce = 0; Run(q); });
+    }
+
+    /// <summary>
+    /// Enter. Typed and pressed at once, the app meant isn't in the list yet: "chrome" and Enter searched Google for
+    /// it. It waits the moment the results take (they're asked for right away), then runs the top one.
+    /// </summary>
+    void Enter(bool ctrl, bool shift)
+    {
+        var it = items.ElementAtOrDefault(sel);
+        if (waiting && picked == null && actSel < 0 && it is not { Answer: true })
+        {
+            whenIn = () => Enter(ctrl, shift);
+            Ui.Cancel(ref whenInTimer);
+            whenInTimer = Ui.After(0.8, () => { whenInTimer = 0; waiting = false; Landed(); });   // never left hanging
+            if (debounce != 0) { Ui.Cancel(ref debounce); Run(box.Text); }
+            return;
+        }
+        if (it?.File != null && ctrl && shift) { Open(it.File, "runas"); return; }
+        if (it?.File != null && ctrl) { Services.Shell.RevealInExplorer(it.File.FullPath); isl.CloseToRest("search reveal"); return; }
+        Activate();
+    }
+    void Landed()
+    {
+        var go = whenIn; whenIn = null; Ui.Cancel(ref whenInTimer);
+        if (go != null && isl?.Mode == Mode.Search) go();
     }
 
     // ---- the web: suggestions and answers --------------------------------
@@ -178,7 +213,7 @@ public sealed class SearchPage : Page
     void Run(string q)
     {
         var s = isl?.Svc?.Search;
-        if (s == null) { waiting = false; files.Clear(); Rebuild(); return; }
+        if (s == null) { waiting = false; files.Clear(); Rebuild(); Landed(); return; }
         s.Query(q, 12, r =>
         {
             if (q != box.Text) return;          // a newer query is on its way
@@ -186,6 +221,7 @@ public sealed class SearchPage : Page
             files = r ?? new();
             Log.D("search", $"'{q}' -> {files.Count} file result(s), {answers.Count} answer(s)");
             Rebuild();
+            Landed();
         });
     }
 
@@ -231,7 +267,12 @@ public sealed class SearchPage : Page
         int keep = Math.Min(items.Count, isl?.Cfg.SearchResults ?? 8);
         if (items.Count > keep && !items.Take(keep).Any(x => x.Tag == "Web" && !x.Answer)) { var web = items.Last(); items = items.Take(keep - 1).Append(web).ToList(); }
         else items = items.Take(keep).ToList();
-        sel = Math.Clamp(sel, 0, Math.Max(0, items.Count - 1)); actSel = -1;
+        int kept = picked == null ? -1 : items.FindIndex(x => KeyOf(x) == picked);
+        if (kept >= 0) { sel = kept; actSel = Math.Min(actSel, items[kept].Actions.Count - 1); KeepSelVisible(); }
+        else { sel = 0; actSel = -1; picked = null; }
+        // the same rows, made anew: what was armed or just copied still is
+        if (armed != null) { string k = KeyOf(armed); armed = items.FirstOrDefault(x => KeyOf(x) == k); }
+        if (copied != null) { string k = KeyOf(copied); copied = items.FirstOrDefault(x => KeyOf(x) == k); }
         isl?.Retarget();
     }
 
@@ -341,19 +382,18 @@ public sealed class SearchPage : Page
         int n = items.Count;
         switch (vk)
         {
-            case 0x26: if (actSel >= 0) actSel = Math.Max(0, actSel - 1); else if (n > 0) { sel = (sel - 1 + n) % n; KeepSelVisible(); } armed = null; return true;
-            case 0x28: if (actSel >= 0) actSel = Math.Min(Actions().Count - 1, actSel + 1); else if (n > 0) { sel = (sel + 1) % n; KeepSelVisible(); } armed = null; return true;
-            case 0x09: if (n > 0) actSel = actSel < 0 ? 0 : -1; return true;
-            case 0x27 when box.Caret >= box.Text.Length && n > 0: if (actSel < 0) actSel = 0; return true;
+            case 0x26: if (actSel >= 0) actSel = Math.Max(0, actSel - 1); else if (n > 0) { sel = (sel - 1 + n) % n; KeepSelVisible(); Pick(); } armed = null; return true;
+            case 0x28: if (actSel >= 0) actSel = Math.Min(Actions().Count - 1, actSel + 1); else if (n > 0) { sel = (sel + 1) % n; KeepSelVisible(); Pick(); } armed = null; return true;
+            case 0x09: if (n > 0) { actSel = actSel < 0 ? 0 : -1; Pick(); } return true;
+            case 0x27 when box.Caret >= box.Text.Length && n > 0: if (actSel < 0) actSel = 0; Pick(); return true;
             case 0x25 when actSel >= 0: actSel = -1; return true;
             case 0x0D:
-                var it = items.ElementAtOrDefault(sel);
-                if (it?.File != null && ctrl && shift) { Open(it.File, "runas"); return true; }
-                if (it?.File != null && ctrl) { Services.Shell.RevealInExplorer(it.File.FullPath); isl.CloseToRest("search reveal"); return true; }
-                Activate(); return true;
+                Enter(ctrl, shift); return true;
         }
         return box.Key(vk, ctrl, shift, i.Clock.Now);
     }
+
+    void Pick() => picked = KeyOf(items.ElementAtOrDefault(sel));
 
     public override bool OnChar(Island i, char ch) { box.Char(ch, i.Clock.Now); return true; }
 
@@ -457,7 +497,9 @@ public sealed class SearchPage : Page
             bool on = top + k == sel;
             float selT = ux.Anim("sr:sel" + k, on ? 1 : 0, SpringSpec.Snappy);
             int kk = top + k;
-            ux.Add("sr:" + k, row, () => { if (sel == kk && actSel < 0) Activate(); else { sel = kk; actSel = -1; armed = null; } }, 12);
+            // a click opens it, as in the Start menu; a right-click (or a finger held on it) picks it, for its actions
+            var rz = ux.Add("sr:" + k, row, () => { sel = kk; actSel = -1; Pick(); Activate(); }, 12);
+            rz.RightClick = rz.Hold = () => { if (kk >= items.Count) return; sel = kk; actSel = -1; armed = null; Pick(); isl.Host.RequestFrame(); };
             float h = ux.HoverT("sr:" + k);
             c.Fill(row, Col.Mix(Col.White.A(0.06f * h), accent.A(0.32f), selT).A(t), 12);
             if (it.Card != null) { DrawCard(c, it, row, on, t, i.Clock.Now); continue; }

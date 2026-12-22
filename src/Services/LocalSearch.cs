@@ -24,7 +24,7 @@ public sealed class FileSearch
     public bool HideNote { get; init; }
 
     /// <summary>A line for the search page while Isola's index is still being built, otherwise null.</summary>
-    public string Note => HideNote || !Local.Building ? null : "Indexing your apps and folders";
+    public string Note => HideNote || !Local.Building || Local.Built ? null : "Indexing your apps and folders";
 
     /// <summary>The last search's time, from typing to results (milliseconds; 0 not yet).</summary>
     public double LastIndexMs { get; private set; }
@@ -43,6 +43,16 @@ public sealed class FileSearch
 
     /// <summary>Starts the index ahead of the first search: the apps always, the folders when files are searched.</summary>
     public void Warm() { Local.IncludeFiles = Files(); Local.EnsureFresh(); }
+
+    /// <summary>
+    /// The launcher opened: a file saved a moment ago should be in it. An index that's quick to build is built again
+    /// when it's a minute old; a slow one no more than a fiftieth of the time.
+    /// </summary>
+    public void LauncherOpened()
+    {
+        Local.IncludeFiles = Files();
+        Local.EnsureFresh(TimeSpan.FromSeconds(Math.Max(60, Local.BuildTime.TotalSeconds * 50)));
+    }
 }
 
 /// <summary>
@@ -77,6 +87,10 @@ public sealed class LocalIndex
         }
     }
     public bool Building => building is { IsCompleted: false };
+    /// <summary>Built once already: a refresh goes on behind the one in use.</summary>
+    public bool Built => builtAt != DateTime.MinValue;
+    /// <summary>How long the last build took.</summary>
+    public TimeSpan BuildTime { get; private set; }
     public int Count { get { lock (gate) return apps.Count + files.Count; } }
 
     static readonly string[] StartMenuDirs =
@@ -98,10 +112,11 @@ public sealed class LocalIndex
         return all.Where(d => !all.Any(o => o != d && d.StartsWith(o + "\\", StringComparison.OrdinalIgnoreCase))).ToList();
     }
 
-    public void EnsureFresh()
+    public void EnsureFresh(TimeSpan? olderThan = null)
     {
         if (Building) return;
-        if (DateTime.Now - builtAt < RefreshAfter) return;
+        var after = olderThan is { } o && o < RefreshAfter ? o : RefreshAfter;
+        if (DateTime.Now - builtAt < after) return;
         building = Task.Run(Build);
     }
 
@@ -131,18 +146,21 @@ public sealed class LocalIndex
                 lock (gate) apps = a;
             }
             var f = new List<SearchResult>();
+            bool first; lock (gate) first = files.Count == 0;
             foreach (var root in includeFiles ? Roots : Array.Empty<string>())
             {
                 foreach (var r in Walk(root))
                 {
                     f.Add(r);
                     if (f.Count >= MaxFiles) break;
-                    if (f.Count % 5000 == 0) lock (gate) files = new List<SearchResult>(f);   // searchable while it grows
+                    // the first time, searchable while it grows. A refresh keeps the full list until the new one is
+                    // whole: swapped for its first 5,000, files went missing for seconds every ten minutes
+                    if (first && f.Count % 5000 == 0) lock (gate) files = new List<SearchResult>(f);
                 }
                 if (f.Count >= MaxFiles) break;
             }
             lock (gate) files = includeFiles ? f : new();
-            builtAt = DateTime.Now;
+            builtAt = DateTime.Now; BuildTime = sw.Elapsed;
             Log.I("search", $"built-in index: {apps.Count} app(s), {f.Count} file(s) in {sw.ElapsedMilliseconds} ms");
         }
         catch (Exception ex) { Log.E("search", "built-in index failed", ex); builtAt = DateTime.Now; }
@@ -231,7 +249,9 @@ public sealed class LocalIndex
         var hits = new List<SearchResult>();
         foreach (var r in apps) if (Hit(r) || SearchRank.NameMatch(r.Display, q, true) > 0) hits.Add(r);
         foreach (var r in files) if (Hit(r)) hits.Add(r);
-        foreach (var r in hits) r.Score = SearchRank.Rank(r, q);
+        // scored on copies: the index's own are shared, and two searches running at once (typing fast) wrote their
+        // scores over each other's
+        for (int i = 0; i < hits.Count; i++) { hits[i] = hits[i].Copy(); hits[i].Score = SearchRank.Rank(hits[i], q); }
         // the letters somewhere inside a long name, and nothing better: not a result for one or two letters
         hits.RemoveAll(r => r.Match == 0 && q.Trim().Length < 3);
         if (boost != null) foreach (var r in hits) r.Score += boost(r);

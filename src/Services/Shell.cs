@@ -30,6 +30,19 @@ public partial interface IContextMenu
 /// <summary>Explorer things: reveal, verbs, the real context menu, icons.</summary>
 public static unsafe partial class Shell
 {
+    /// <summary>To the Recycle Bin, without asking or showing anything. A file it can't take there stays.</summary>
+    public static void Recycle(string path)
+    {
+        if (!File.Exists(path)) return;
+        const uint FO_DELETE = 3; const ushort Quietly = 0x40 /*ALLOWUNDO*/ | 0x10 /*NOCONFIRMATION*/ | 0x4 /*SILENT*/ | 0x400 /*NOERRORUI*/;
+        fixed (char* from = Path.GetFullPath(path) + "\0\0")
+        {
+            var op = new Win32.SHFILEOPSTRUCTW { wFunc = FO_DELETE, pFrom = from, fFlags = Quietly };
+            int hr = Win32.SHFileOperationW(&op);
+            if (hr != 0) Log.W("shelf", $"the Recycle Bin didn't take a file (0x{hr:X})");
+        }
+    }
+
     static readonly StrategyBasedComWrappers cw = new();
     static readonly Guid BHID_SFUIObject = new("3981e225-f559-11d3-8e3a-00c04f6837d5");
 

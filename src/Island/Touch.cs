@@ -30,12 +30,16 @@ public sealed class TouchInput
     /// <summary>How far a finger travels before it's a drag, scroll or swipe instead of a tap, in DIPs.</summary>
     public const float Decide = 10;
 
-    enum Kind { Undecided, Drag, Scroll, Tug, Swipe }
+    /// <summary>A finger resting this long on something that answers to it (a shelf item) is a press and hold.</summary>
+    public const double HoldAfter = 0.45;
+
+    enum Kind { Undecided, Drag, Scroll, Tug, Swipe, Held }
     readonly ITouchTarget target;
     Kind kind;
     float x0, y0, lastY, vel;
     double lastT;
-    Ux.Zone scroll;
+    Ux.Zone scroll, held;
+    long holdTimer;
 
     public TouchInput(ITouchTarget target) { this.target = target; }
 
@@ -48,6 +52,14 @@ public sealed class TouchInput
         target.MouseDown(x, y);
         scroll = ux.ScrollZoneAt(x, y);
         if (ux.Dragging != null) kind = Kind.Drag;   // a slider took the press: it follows the finger from here
+        App.Ui.Cancel(ref holdTimer);
+        held = kind == Kind.Undecided && ux.PressedZone is { Hold: not null } z ? z : null;
+        if (held != null) holdTimer = App.Ui.After(HoldAfter, () =>
+        {
+            holdTimer = 0;
+            if (kind != Kind.Undecided || held == null) return;
+            kind = Kind.Held; ux.CancelPress(); held.Hold(); ux.RequestFrame();
+        });
     }
 
     public void Move(float x, float y, double t)
@@ -57,6 +69,7 @@ public sealed class TouchInput
         if (t > lastT) vel = vel * 0.6f + 0.4f * (float)((y - lastY) / (t - lastT));
         if (kind == Kind.Undecided && Math.Abs(dx) + Math.Abs(dy) > Decide)
         {
+            App.Ui.Cancel(ref holdTimer);
             var pressed = ux.PressedZone;
             bool vertical = Math.Abs(dy) > Math.Abs(dx);
             if (!vertical && pressed?.Drag != null) kind = Kind.Drag;
@@ -68,6 +81,8 @@ public sealed class TouchInput
             }
         }
         else if (kind == Kind.Scroll) ux.Pan(scroll, y - lastY);
+        // held, then pulled: it comes along, as on a phone
+        else if (kind == Kind.Held && held?.Drag != null && Math.Abs(dx) + Math.Abs(dy) > Decide) { var h = held; held = null; h.Drag(x, y, false); }
         if (kind == Kind.Drag) target.MouseMove(x, y);
         else if (kind == Kind.Tug) target.DragTo(dx, dy);
         lastY = y; lastT = t;
@@ -76,6 +91,7 @@ public sealed class TouchInput
     public void Up(float x, float y, double t)
     {
         var ux = target.TouchUx;
+        App.Ui.Cancel(ref holdTimer);
         if (t - lastT > 0.08) vel = 0;   // it stopped before lifting: no throw
         switch (kind)
         {

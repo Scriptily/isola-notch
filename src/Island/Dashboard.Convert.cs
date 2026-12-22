@@ -208,9 +208,9 @@ public sealed partial class DashboardPage
         // more, from anywhere, and start over
         float bx = p.Right - 12;
         ux.IconButton("conv:restart", bx, p.Y + 7, 26, Glyph.Close, () => { staged.Clear(); convChoice = null; isl.Host.RequestFrame(); }, null, 10, tooltip: "Start over");
-        bx -= 30;
-        if (ShelfFiles().Count > 0) { ux.IconButton("conv:more-shelf", bx, p.Y + 7, 26, Glyph.Folder, () => { convShelf = true; convShelfSel.Clear(); scroll["convpick"] = 0; }, null, 11, tooltip: "Add from the Shelf"); bx -= 30; }
-        ux.IconButton("conv:more-paste", bx, p.Y + 7, 26, Glyph.Clipboard, PasteToConvert, null, 11, tooltip: "Paste files"); bx -= 30;
+        bx -= ux.Apart(30);
+        if (ShelfFiles().Count > 0) { ux.IconButton("conv:more-shelf", bx, p.Y + 7, 26, Glyph.Folder, () => { convShelf = true; convShelfSel.Clear(); scroll["convpick"] = 0; }, null, 11, tooltip: "Add from the Shelf"); bx -= ux.Apart(30); }
+        ux.IconButton("conv:more-paste", bx, p.Y + 7, 26, Glyph.Clipboard, PasteToConvert, null, 11, tooltip: "Paste files"); bx -= ux.Apart(30);
         ux.IconButton("conv:more", bx, p.Y + 7, 26, Glyph.Add, ChooseToConvert, null, 11, tooltip: "Add files");
 
         // the files, a row each

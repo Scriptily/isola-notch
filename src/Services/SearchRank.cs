@@ -11,6 +11,7 @@ public sealed class SearchResult
     public double Score;
     /// <summary>How well the name alone matches the query (see <see cref="SearchRank.NameMatch"/>).</summary>
     public double Match;
+    public SearchResult Copy() => (SearchResult)MemberwiseClone();
     public string FullPath => IsFolder && Folder.Length == 0 ? Name : Path.Combine(Folder, Name);
     public string Display => Title ?? (IsApp && Name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Name[..^4] : Name);
 }

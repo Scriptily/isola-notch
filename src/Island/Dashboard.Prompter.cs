@@ -39,7 +39,7 @@ public sealed partial class DashboardPage
         prompt = new PromptState();
         SetScript(text);
         isl.Expand();
-        isl.TakeKeyboard();
+        isl.TakeKeyboard(typing: false);   // it's read, not typed in
         Log.I("prompter", $"started, {prompt.Words} words");
     }
 

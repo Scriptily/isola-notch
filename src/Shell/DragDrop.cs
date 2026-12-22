@@ -46,13 +46,14 @@ public sealed partial class DropTarget : IDropTarget
     const uint DROPEFFECT_COPY = 1, DROPEFFECT_LINK = 4;
     static readonly ushort CF_URLW = (ushort)Win32.RegisterClipboardFormatW("UniformResourceLocatorW");
     static readonly ushort CF_PNG = (ushort)Win32.RegisterClipboardFormatW("PNG");
+    static readonly ushort CF_DESCRIPTOR = (ushort)Win32.RegisterClipboardFormatW("FileGroupDescriptorW"), CF_CONTENTS = (ushort)Win32.RegisterClipboardFormatW("FileContents");
 
     public int DragEnter(nint dataObj, uint keys, POINTL pt, ref uint effect)
     {
-        accept = Has(dataObj, (ushort)Win32.CF_HDROP) || Has(dataObj, 13) || Has(dataObj, CF_URLW) || Has(dataObj, CF_PNG);
+        accept = Has(dataObj, (ushort)Win32.CF_HDROP) || Has(dataObj, 13) || Has(dataObj, CF_URLW) || Has(dataObj, CF_PNG) || Has(dataObj, CF_DESCRIPTOR);
         // the shelf keeps a reference or a copy; it never moves the source
         effect = !accept ? 0 : (effect & DROPEFFECT_COPY) != 0 ? DROPEFFECT_COPY : DROPEFFECT_LINK;
-        if (accept) Enter?.Invoke(Has(dataObj, (ushort)Win32.CF_HDROP));
+        if (accept) Enter?.Invoke(Has(dataObj, (ushort)Win32.CF_HDROP) || Has(dataObj, CF_DESCRIPTOR) && Handed(dataObj).Count > 0);
         return 0;
     }
     public int DragOver(uint keys, POINTL pt, ref uint effect) { effect = !accept ? 0 : (effect & DROPEFFECT_COPY) != 0 ? DROPEFFECT_COPY : DROPEFFECT_LINK; if (accept) Over?.Invoke(); return 0; }
@@ -60,6 +61,7 @@ public sealed partial class DropTarget : IDropTarget
     public int Drop(nint dataObj, uint keys, POINTL pt, ref uint effect)
     {
         var p = new DropPayload { Files = Files(dataObj) };
+        if (p.Files.Count == 0) p.Files = Unpack(dataObj, Isola.Services.ShelfStore.DropFolder);
         if (p.Files.Count == 0)
         {
             p.Url = Read(dataObj, CF_URLW);
@@ -71,6 +73,98 @@ public sealed partial class DropTarget : IDropTarget
         accept = false;
         if (p.Any) Dropped?.Invoke(p); else Leave?.Invoke();
         return 0;
+    }
+
+    // ---- files that aren't on the disk yet ----
+    // A picture dragged out of a web page, an attachment out of an email, a file out of a ZIP: the program hands over
+    // names (FileGroupDescriptorW) and, for each, its contents. Without these, a picture from a page was only kept as
+    // its link, and an attachment wasn't taken at all.
+
+    const int DescriptorSize = 592, NameAt = 72, AttributesAt = 36;
+    /// <summary>No more than this is taken from another program in one go, so a drop can't fill the disk or hold the island.</summary>
+    internal const long MostHanded = 300_000_000;
+
+    /// <summary>The files offered: each one's place in the list and a name that's safe to use. A link's own shortcut (.url) isn't one: the link is taken as a link.</summary>
+    static unsafe List<(int index, string name)> Handed(nint obj)
+    {
+        var list = new List<(int, string)>();
+        var bytes = ReadBytes(obj, CF_DESCRIPTOR);
+        if (bytes == null || bytes.Length < 4) return list;
+        int n = Math.Min(BitConverter.ToInt32(bytes, 0), (bytes.Length - 4) / DescriptorSize);
+        for (int i = 0; i < Math.Min(n, 200); i++)
+        {
+            var d = bytes.AsSpan(4 + i * DescriptorSize, DescriptorSize);
+            if ((BitConverter.ToUInt32(d[AttributesAt..]) & 0x10) != 0 && (BitConverter.ToUInt32(d) & 4) != 0) continue;   // a folder
+            string name = new string(MemoryMarshal.Cast<byte, char>(d[NameAt..])).Split('\0')[0];
+            name = SafeName(name);
+            if (name != null && !name.EndsWith(".url", StringComparison.OrdinalIgnoreCase)) list.Add((i, name));
+        }
+        return list;
+    }
+
+    /// <summary>A file's name from another program, with nothing in it that could put the file somewhere else; null when nothing's left.</summary>
+    internal static string SafeName(string name)
+    {
+        name = (name ?? "")[((name ?? "").LastIndexOfAny(new[] { '\\', '/' }) + 1)..];
+        name = string.Concat(name.Select(ch => ch < 32 || "<>:\"|?*".Contains(ch) ? '_' : ch)).Trim(' ', '.');
+        if (name.Length > 150) { string ext = Path.GetExtension(name); name = name[..(150 - Math.Min(20, ext.Length))].TrimEnd(' ', '.') + (ext.Length <= 20 ? ext : ""); }
+        return name.Length == 0 ? null : name;
+    }
+
+    internal static unsafe List<string> Unpack(nint obj, string folder)
+    {
+        var made = new List<string>();
+        if (!Has(obj, CF_DESCRIPTOR)) return made;
+        long left = MostHanded;
+        foreach (var (i, name) in Handed(obj))
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                string to = Isola.Services.Downloads.Unique(folder, Path.GetFileNameWithoutExtension(name), Path.GetExtension(name));
+                long got = 0;
+                using (var f = File.Create(to)) got = Contents(obj, i, f, left);
+                if (got <= 0) { File.Delete(to); if (got < 0) Log.W("shelf", "a dropped file is too big to take"); continue; }
+                left -= got; made.Add(to);
+            }
+            catch (Exception ex) { Log.W("shelf", "couldn't take a dropped file: " + ex.Message); }
+        }
+        return made;
+    }
+
+    /// <summary>One offered file's contents written out: how many bytes, or -1 when it's more than <paramref name="most"/>.</summary>
+    static unsafe long Contents(nint obj, int index, Stream to, long most)
+    {
+        var fmt = new FORMATETC { cfFormat = CF_CONTENTS, dwAspect = 1, lindex = index, tymed = 4 | 1 /*ISTREAM | HGLOBAL*/ };
+        var med = new STGMEDIUM();
+        var getData = (delegate* unmanaged[Stdcall]<nint, FORMATETC*, STGMEDIUM*, int>)(*(*(void***)obj + 3));
+        if (getData(obj, &fmt, &med) < 0 || med.handle == 0) return 0;
+        try
+        {
+            if (med.tymed == 1)
+            {
+                nint p = Win32.GlobalLock(med.handle); if (p == 0) return 0;
+                try { long n = (long)Win32.GlobalSize(med.handle); if (n > most) return -1; to.Write(new ReadOnlySpan<byte>((void*)p, (int)n)); return n; }
+                finally { Win32.GlobalUnlock(med.handle); }
+            }
+            if (med.tymed != 4) return 0;
+            // IStream slots: 3 = Read, 5 = Seek (some programs hand it over standing at its end)
+            void** v = *(void***)med.handle;
+            var read = (delegate* unmanaged[Stdcall]<nint, byte*, uint, uint*, int>)v[3];
+            var seek = (delegate* unmanaged[Stdcall]<nint, long, uint, ulong*, int>)v[5];
+            seek(med.handle, 0, 0, null);
+            var buf = new byte[64 * 1024]; long total = 0;
+            fixed (byte* b = buf)
+                while (true)
+                {
+                    uint n = 0; int hr = read(med.handle, b, (uint)buf.Length, &n);
+                    if (n == 0) return total;
+                    if ((total += n) > most) return -1;
+                    to.Write(buf, 0, (int)n);
+                    if (hr < 0) return total;
+                }
+        }
+        finally { Win32.ReleaseStgMedium(&med); }
     }
 
     // IDataObject slots, called directly: 3 = GetData, 5 = QueryGetData
@@ -191,20 +285,10 @@ public static unsafe class DragOut
     public static void Files(IReadOnlyList<string> paths)
     {
         if (paths.Count == 0) return;
-        nint parent = 0; var children = new List<nint>(); var full = new List<nint>();
         try
         {
-            foreach (var p in paths)
-            {
-                if (Win32.SHParseDisplayName(p, 0, out nint pidl, 0, out _) != 0 || pidl == 0) continue;
-                full.Add(pidl);
-            }
-            if (full.Count == 0) return;
-            parent = Win32.ILClone(full[0]); Win32.ILRemoveLastID(parent);
-            foreach (var f in full) children.Add(Win32.ILFindLastID(f));
-            nint data;
-            fixed (nint* kids = children.ToArray())
-                if (Win32.SHCreateDataObject(parent, (uint)children.Count, kids, 0, new Guid("0000010e-0000-0000-C000-000000000046"), out data) != 0 || data == 0) return;
+            nint data = DataFor(paths);
+            if (data == 0) return;
             var src = new DropSource();
             nint unk = cw.GetOrCreateComInterfaceForObject(src, CreateComInterfaceFlags.None);
             Marshal.QueryInterface(unk, typeof(IDropSource).GUID, out nint ds);
@@ -216,10 +300,34 @@ public static unsafe class DragOut
             finally { Marshal.Release(ds); Marshal.Release(unk); Marshal.Release(data); }
         }
         catch (Exception ex) { Log.W("shelf", "drag out failed: " + ex.Message); }
+    }
+
+    /// <summary>
+    /// The shell's own data object for files (0 when none can be found). Each file from its own folder: they were all
+    /// taken to be in the first one's, so files from two folders dragged together came out as files that don't exist.
+    /// </summary>
+    internal static nint DataFor(IReadOnlyList<string> paths)
+    {
+        nint array = 0; var full = new List<nint>();
+        try
+        {
+            foreach (var p in paths)
+                if (Win32.SHParseDisplayName(p, 0, out nint pidl, 0, out _) == 0 && pidl != 0) full.Add(pidl);
+            if (full.Count == 0) return 0;
+            fixed (nint* items = full.ToArray())
+                if (Win32.SHCreateShellItemArrayFromIDLists((uint)full.Count, items, out array) != 0 || array == 0) return 0;
+            // IShellItemArray slot 3 = BindToHandler, asked for the items' data object
+            Guid handler = new("B8C0BD9F-ED24-455c-83E6-D5390C4FE8C4"), wanted = new("0000010e-0000-0000-C000-000000000046"); nint data = 0;
+            var bind = (delegate* unmanaged[Stdcall]<nint, nint, Guid*, Guid*, nint*, int>)(*(*(void***)array + 3));
+            return bind(array, 0, &handler, &wanted, &data) == 0 ? data : 0;
+        }
         finally
         {
-            if (parent != 0) Win32.ILFree(parent);
+            if (array != 0) Marshal.Release(array);
             foreach (var f in full) Win32.CoTaskMemFree(f);
         }
     }
+
+    /// <summary>Something is being dragged on this PC right now: Windows' own picture of it is following the pointer.</summary>
+    public static bool InProgress() { nint w = Win32.FindWindowW("SysDragImage", null); return w != 0 && Win32.IsWindowVisible(w) && (Win32.GetAsyncKeyState(0x01) & 0x8000) != 0; }
 }

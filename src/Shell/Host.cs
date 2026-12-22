@@ -315,6 +315,8 @@ public sealed unsafe partial class Host : IIslandHost
     }
     int lastRadius;
 
+    public void TouchTyping(bool on) => TouchKeyboard.Want(Input, on);
+
     public void TakeKeyboard(bool on)
     {
         keyboard = on;
@@ -509,7 +511,7 @@ public sealed unsafe partial class Host : IIslandHost
             case Win32.WM_KEYDOWN:
             case Win32.WM_SYSKEYDOWN:
             {
-                bool ctrl = Win32.GetKeyState(0x11) < 0, shift = Win32.GetKeyState(0x10) < 0;
+                bool ctrl = Win32.CtrlHeld(), shift = Win32.GetKeyState(0x10) < 0;
                 if (isl != null && isl.KeyDown((int)w, ctrl, shift)) return 0;
                 return null;
             }

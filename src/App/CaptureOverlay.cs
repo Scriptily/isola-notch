@@ -94,7 +94,7 @@ public sealed unsafe partial class CaptureOverlay
     {
         kind = k; screen = m; mon = m.Bounds; this.k = Math.Max(1, m.Dpi / 96f); this.desk = desk; view = desk; this.windows = windows; this.done = done;
         marks.Scale = this.k;
-        ed = new RegionEditor(mon, new[] { mon }, Target);
+        ed = new RegionEditor(mon, new[] { mon }, Target) { Grip = (int)(7 * this.k), Slop = (int)(4 * this.k) };   // as big to the hand on every screen
     }
 
     /// <summary>
@@ -520,7 +520,7 @@ public sealed unsafe partial class CaptureOverlay
             {
                 c.Fill(full, Col.Black.A(0.42f));
                 buttons.Clear();
-                ModeBar(c, full);
+                ActionBar(c, full, ModeBar(c, full), false);
                 NeedCard(c, full, need);
                 return;
             }
@@ -561,7 +561,7 @@ public sealed unsafe partial class CaptureOverlay
 
             buttons.Clear();
             float barsBottom = ModeBar(c, full);
-            if (kind == Kind.Screenshot) barsBottom = Toolbar(c, full, barsBottom);
+            barsBottom = kind == Kind.Screenshot ? Toolbar(c, full, barsBottom) : ActionBar(c, full, barsBottom, true);
             float cx = cur.X - ox + 0.5f, cy = cur.Y - oy + 0.5f;
             bool onBar = hoverButton != null;
             if (kind != Kind.Color && ed.Region == null && !ed.Dragging && !Drawing && !onBar)
@@ -580,6 +580,7 @@ public sealed unsafe partial class CaptureOverlay
     internal static CaptureOverlay ForTest(Kind k, Monitor m, Shot desk, List<RECT> windows) => new(k, m, desk, windows, _ => { });
     internal RegionEditor Editor => ed;
     internal Annotations Marks => marks;
+    internal bool Over => closed || ending;
     internal Shot View => view;
     internal void Blurred() => Reblur();
     internal Shot Taken() => Compose(view, ed.Captured, kind == Kind.Screenshot ? marks : null);
@@ -767,12 +768,46 @@ public sealed unsafe partial class CaptureOverlay
         c.Icon('', rb.CX, rb.CY, 15 * k, Col.White.A(marks.CanRedo ? 0.9f : 0.35f));
         x += bs + gap;
         var tb = new Box(x, y, bs, bs);
-        Button(c, tb, "take", ed.Region != null ? "Capture the area (Enter)" : "Capture the whole screen (Enter)", Take, false, ir);
+        Button(c, tb, "take", ed.Region != null ? "Capture the area (Enter)" : "Capture the whole screen (Space)", Take, false, ir);
         c.Icon('', tb.CX, tb.CY, 15 * k, Col.Hex(0x34c759));
         x += bs + gap;
         var xb = new Box(x, y, bs, bs);
         Button(c, xb, "close", "Cancel (Esc)", () => Finish(null), false, ir);
         c.Icon('', xb.CX, xb.CY, 14 * k, Col.White.A(0.9f));
+        return bar.Bottom;
+    }
+
+    /// <summary>
+    /// The other modes' bar, where the drawing tools are in Screenshot: go, and close. Without it, recording or reading
+    /// an area could only be started by double-clicking it or from the keyboard, and closing took Esc or a
+    /// right-click, none of which a finger has. Returns its bottom edge.
+    /// </summary>
+    float ActionBar(Canvas c, Box full, float top, bool ready)
+    {
+        bool area = ed.Region != null;
+        string word = !ready ? null : kind switch
+        {
+            Kind.Video => area ? "Start recording" : "Record the whole screen",
+            Kind.Gif => area ? "Start the GIF" : "Make a GIF of the whole screen",
+            Kind.Text => area ? "Copy the text" : "Copy all the text",
+            _ => null,
+        };
+        float bs = 34 * k, pad = 5 * k, gap = 4 * k, fs = 12.5f * k;
+        float ww = word == null ? 0 : c.Measure(word, fs, FontWeight.SemiBold).w + 28 * k;
+        var bar = Box.Centered(full.W / 2, top + 8 * k + (bs + 2 * pad) / 2, pad * 2 + bs + (word != null ? ww + gap : 0), bs + 2 * pad);
+        float r = bar.H / 2, ir = r - pad, x = bar.X + pad, y = bar.Y + pad;
+        c.Fill(bar, Col.Gray(0.13f, 0.94f), r);
+        c.Stroke(bar, Col.White.A(0.12f), r, 1);
+        if (word != null)
+        {
+            var gb = new Box(x, y, ww, bs);
+            Button(c, gb, "take", area ? word + " (Enter)" : word + " (Space)", Take, area, ir);
+            c.Text(word, gb, fs, Col.White.A(area ? 1 : 0.85f), FontWeight.SemiBold, HAlign.Center);
+            x += ww + gap;
+        }
+        var xb = new Box(x, y, bs, bs);
+        Button(c, xb, "close", "Cancel (Esc)", () => Finish(null), false, ir);
+        c.Icon('\uE711', xb.CX, xb.CY, 14 * k, Col.White.A(0.9f));
         return bar.Bottom;
     }
 
@@ -853,8 +888,8 @@ public sealed unsafe partial class CaptureOverlay
     void Take()
     {
         marks.CommitText();
-        ed.Key(0x0D, false, false, false);
-        if (ed.Result == RegionEditor.Outcome.Capture && ed.Region == null) ed.Key(0x20, false, false, false);
+        // (Enter with no area takes the window under the pointer: from the toolbar, whatever is behind the toolbar)
+        ed.Key(ed.Region != null ? 0x0D : 0x20, false, false, false);
     }
 
     void Hint(Canvas c, Box full, float cx, float cy, float barsBottom)
@@ -1109,6 +1144,9 @@ public sealed unsafe partial class CaptureOverlay
         }
         switch (m)
         {
+            // a finger or pen held still is about to draw or drag: not Windows' press and hold, which ends as a
+            // right-click and closed capture mode
+            case 0x02CC /*WM_TABLET_QUERYSYSTEMGESTURESTATUS*/: return 0x00000001 /*no press and hold*/ | 0x00010000 /*no flicks*/;
             case Win32.WM_SETCURSOR:
             {
                 int id = CursorId();
@@ -1171,6 +1209,8 @@ public sealed unsafe partial class CaptureOverlay
                 }
                 bool ctrl = Held(0x11), alt = Held(0x12);
                 // a mode that can't be used yet: Enter gets what it needs, Esc closes, nothing picks an area
+                // Ctrl+C: copy it, as everywhere (the area, or the whole screen)
+                if (ctrl && vk == 'C' && NeedNow == null) { Take(); Settle(); return 0; }
                 if (NeedNow is { } nd)
                 {
                     if (vk == 0x1B) { Finish(null); return 0; }

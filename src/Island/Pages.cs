@@ -805,7 +805,7 @@ public sealed class CompactPage : Page
         if (ux != null)
         {
             var stop = Box.Centered(a.Right - 18, a.CY, 26, 26);
-            var pp = Box.Centered(a.Right - 50, a.CY, 26, 26);
+            var pp = Box.Centered(a.Right - 18 - ux.Apart(32), a.CY, 26, 26);
             ux.Add("act:sw:pp", pp.Inset(-5), () => { sw.PauseResume(); isl.Host.RequestFrame(); }, 18).Tooltip = sw.Paused ? "Resume" : "Pause";
             ux.Add("act:sw:stop", stop.Inset(-5), () => { sw.Reset(); isl.ActivityChanged(); }, 18).Tooltip = "Reset the stopwatch";
             float hp = ux.HoverT("act:sw:pp"), hs = ux.HoverT("act:sw:stop");
@@ -841,7 +841,7 @@ public sealed class CompactPage : Page
             {
                 // pause or resume, and cancel, right on the row: no trip to the Timer tab
                 var stop = Box.Centered(a.Right - 18, a.CY, 26, 26);
-                var pp = Box.Centered(a.Right - 50, a.CY, 26, 26);
+                var pp = Box.Centered(a.Right - 18 - ux.Apart(32), a.CY, 26, 26);
                 ux.Add("act:timer:pp", pp.Inset(-5), () => { tm.PauseResume(); isl.Host.RequestFrame(); }, 18).Tooltip = tm.Paused ? "Resume" : "Pause";
                 ux.Add("act:timer:stop", stop.Inset(-5), () => { tm.Cancel(); isl.ActivityChanged(); }, 18).Tooltip = "Cancel the timer";
                 float hp = ux.HoverT("act:timer:pp"), hs = ux.HoverT("act:timer:stop");

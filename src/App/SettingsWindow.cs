@@ -378,7 +378,7 @@ public sealed unsafe partial class SettingsWindow
                 when KeyFieldMessage(m, (int)w, HeldModifiers()): return 0;
             case Win32.WM_KILLFOCUS: StopListening(); return null;
             case Win32.WM_KEYDOWN:
-                return KeyDown((int)w, Win32.GetKeyState(0x11) < 0, Win32.GetKeyState(0x10) < 0) ? 0 : null;
+                return KeyDown((int)w, Win32.CtrlHeld(), Win32.GetKeyState(0x10) < 0) ? 0 : null;
             case Win32.WM_KEYUP:
                 if (w == 0x1B && escToClose) { escToClose = false; Win32.ShowWindow(hwnd, Win32.SW_HIDE); return 0; }
                 return null;
@@ -439,7 +439,7 @@ public sealed unsafe partial class SettingsWindow
                 if (touchKind == 2) { var (to, v) = pan.End(now); scrollTarget = to; ux.SetVelocity("set:scroll", v); }
                 else if (touchKind == 3) { var (to, v) = pan.End(now); notesScrollTarget = to; ux.SetVelocity("notes:scroll", v); }
                 else if (touchKind == 4) ux.CancelPress();   // a swipe beside the open popup scrolls nothing
-                else ux.Up(x, y);
+                else { ux.Up(x, y); TouchKeyboard.Want(hwnd, focusField != null); }
                 ux.Slop = 0; ux.Leave(); touchId = 0;
                 break;
         }

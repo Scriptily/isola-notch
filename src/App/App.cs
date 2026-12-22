@@ -2217,6 +2217,7 @@ public sealed unsafe partial class App
     double lastPoll;
     bool buttonWasDown;
 
+    double dragUpAt = -1;
     void PollCursor()
     {
         // a click near the top of the screen, beside the island, means someone is working up there:
@@ -2237,7 +2238,7 @@ public sealed unsafe partial class App
             Log.D("island", "pointer left (noticed by polling)");
             island.MouseLeave();
         }
-        if (island.Mode != Mode.Hidden || displays.Laptop == null) { reveal.Reset(); return; }
+        if (island.Mode != Mode.Hidden || displays.Laptop == null) { reveal.Reset(); dragUpAt = -1; return; }
         double now = clock.Now;
         if (now - lastPoll < 0.07) return;
         lastPoll = now;
@@ -2245,6 +2246,10 @@ public sealed unsafe partial class App
         var (x, y, on) = host.Cursor();
         float half = cfg.RevealZoneWidth / 2f;
         bool inZone = on && Math.Abs(x - host.WindowWidth / 2) <= half && y <= cfg.RevealZoneHeight;
+        // something being dragged up here is meant for the island: it comes out to take it. (Only its sliver took
+        // drops while it was hidden, a few pixels to hit.)
+        if (inZone && DragOut.InProgress()) { if (dragUpAt < 0) dragUpAt = now; else if (now - dragUpAt >= 0.12) { dragUpAt = -1; island.Reveal("something dragged to the top"); } return; }
+        dragUpAt = -1;
         if (!inZone)
         {
             reveal.Reset();
@@ -2262,6 +2267,7 @@ public sealed unsafe partial class App
         controls?.Close();
         recorder?.StopForExit();
         svc.Downloads?.Close();
+        svc.Shelf?.Close();
         LaterFile.Flush();
         FrameCounter.Stop();
         ducker?.RestoreAll("quitting");

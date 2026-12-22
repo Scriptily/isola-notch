@@ -22,8 +22,10 @@ anywhere:
 - Your clipboard history (Win+V), if the Clipboard tab is on, and the clips
   you pin there
 - Bluetooth devices and battery levels, including AirPods
-- The files you drop on the shelf, your notes and reminders, your timer and
-  stopwatch, and the apps you pin to the launcher
+- The files you drop on the shelf (a copy is kept in Isola's own folder when
+  the original sits in a temporary folder or comes from a web page or an email,
+  and goes to the Recycle Bin when you remove it), your notes and reminders,
+  your timer and stopwatch, and the apps you pin to the launcher
 - The names and sizes of files your browser is downloading to your Downloads
   folder, while it downloads (Settings -> Live Activities -> Browser
   downloads). Finished ones join the download history; nothing is read from

@@ -182,7 +182,7 @@ public sealed class Annotations
     {
         if (Typing == null) return;
         if (ch == '\r') { if (shift) Typing.Text += "\n"; else CommitText(); return; }
-        if (ch == '\b') { if (Typing.Text.Length > 0) Typing.Text = Typing.Text[..^1]; return; }
+        if (ch == '\b') { var at = System.Globalization.StringInfo.ParseCombiningCharacters(Typing.Text); if (at.Length > 0) Typing.Text = Typing.Text[..at[^1]]; return; }
         if (ch >= ' ') Typing.Text += ch;
     }
 
@@ -328,8 +328,9 @@ public sealed class Annotations
         if (Typing != null)
         {
             // text being typed goes as a whole, as a drawing would
-            var t = Typing; Typing = null;
-            Marks.Remove(t);
+            // (one that was there before, being changed, goes back to how it was: it vanished for good)
+            var t = Typing; var was = typingBefore; Typing = null; typingBefore = null;
+            if (was != null) Restore(t, was); else Marks.Remove(t);
             return t;
         }
         if (done.Count == 0) return null;

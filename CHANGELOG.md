@@ -22,6 +22,16 @@ GitHub release notes.
   launcher, and they all start. They're found inside a message too, and work
   without `https://`. A link dropped on the tab starts right away, and the box
   keeps the cursor for the next one.
+- Select several things on the shelf with Ctrl+click or Shift+click, then drag
+  them out together, convert, copy or remove them in one go. Remove and Clear
+  can be undone for a few seconds.
+- Isola works by touch. Press and hold does what a right-click does, buttons
+  that sit close together move apart under a finger, tiles on the shelf are
+  selected by holding one, and Windows' touch keyboard comes up for text boxes.
+  Every capture mode has buttons to start and to close, so none needs a
+  keyboard.
+- Pictures dragged from a web page and attachments dragged from an email now
+  land on the shelf as files.
 - Drag a finished download or conversion straight out of its row, into a chat
   or a folder. With two or more going, Cancel all stops the lot.
 
@@ -59,8 +69,18 @@ GitHub release notes.
   open the page, and stays off once you switch it off. Without the log, a
   report rarely says enough to find the problem.
 
+- Dragging something to the top of the screen brings a hidden island out to
+  catch it. It closes again by itself after the drop, or if you drag away.
+- The launcher opens a result with one click; a right-click selects it and
+  shows its other actions. New apps and files turn up sooner, because the index
+  refreshes in the background when you open the launcher.
+
 ### Fixed
 
+- Typing fast in the launcher and pressing Enter could open a web search, or
+  the row above the one you meant, because the results changed under the
+  selection. Enter now waits the few milliseconds the results need, and the row
+  you pick stays picked.
 - Downloads and conversions got in each other's way. Canceling one deleted
   the unfinished parts of the others, two files with the same name could
   overwrite each other, and closing Isola left its download program running.
@@ -126,6 +146,17 @@ GitHub release notes.
 - Download speeds and time left on the island jumped around and changed every
   frame. They now show the average of the last few seconds, updated once a
   second, for downloads, conversions and compression.
+- Letters typed with AltGr (such as @ or € on many European keyboards) were
+  taken for shortcuts in Isola's text boxes. Backspace and the arrow keys treat
+  an emoji or accented letter as one character, a long paste keeps the part
+  that fits, and Ctrl+Y redoes.
+- The check button in capture mode, with no area chosen, took the window behind
+  the toolbar. It now takes the whole screen.
+- Copying could fail without a word while another program had the clipboard
+  open. Isola tries again for a moment.
+- Something dragged to the shelf from a program's temporary folder, such as an
+  archive opened in 7-Zip, was gone once that program closed. The shelf now
+  keeps its own copy.
 - Photos taken with the phone on its side came out sideways when converted,
   and in the shelf's previews.
 - ZIPs skipped empty folders, cut off folder names with a dot in them ("Trip

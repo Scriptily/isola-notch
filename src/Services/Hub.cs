@@ -470,9 +470,10 @@ public sealed class ShelfStore
     public void Add(IReadOnlyList<string> paths)
     {
         int n = 0;
-        foreach (var p in paths)
+        foreach (var given in paths)
         {
-            if (string.IsNullOrWhiteSpace(p)) continue;
+            if (string.IsNullOrWhiteSpace(given)) continue;
+            string p = KeepSafe(given);
             var had = Items.FirstOrDefault(i => i.Kind == "file" && string.Equals(i.Path, p, StringComparison.OrdinalIgnoreCase));
             if (had != null) { Latest = had; continue; }
             Items.Insert(0, Latest = new ShelfItem { Kind = "file", Path = p }); n++;
@@ -513,17 +514,74 @@ public sealed class ShelfStore
         }
         catch (Exception ex) { Log.W("shelf", "couldn't store image: " + ex.Message); }
     }
-    public void Remove(ShelfItem i)
+    /// <summary>
+    /// A file in Windows' temporary folder won't be there long: a picture dragged out of a browser, a file dragged out
+    /// of an archive that's cleaned up once it's dropped. The shelf keeps its own copy of those; anything else stays
+    /// where it is, however big.
+    /// </summary>
+    string KeepSafe(string path)
     {
-        Items.Remove(i);
-        if (i.Kind == "image") { try { File.Delete(i.Path); } catch { } }
+        try
+        {
+            if (!Passing(path) || !File.Exists(path)) return path;
+            string dir = System.IO.Path.Combine(imageDir, "files");
+            Directory.CreateDirectory(dir);
+            string to = Downloads.Unique(dir, System.IO.Path.GetFileNameWithoutExtension(path), System.IO.Path.GetExtension(path));
+            if (path.StartsWith(DropFolder, StringComparison.OrdinalIgnoreCase)) File.Move(path, to); else File.Copy(path, to);
+            return to;
+        }
+        catch (Exception ex) { Log.W("shelf", "couldn't keep a copy of a temporary file: " + ex.Message); return path; }
+    }
+    /// <summary>Whether a path is somewhere files don't stay (tests keep theirs there).</summary>
+    internal static Func<string, bool> Passing = path => path.StartsWith(System.IO.Path.GetTempPath(), StringComparison.OrdinalIgnoreCase);
+    /// <summary>Where what's dragged out of a browser or an email is put as it's dropped.</summary>
+    public static string DropFolder => System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Isola", "dropped");
+
+    // ---- removing, with a way back ----
+    /// <summary>What was just removed, while it can still be put back.</summary>
+    public IReadOnlyList<ShelfItem> Gone => gone.Select(g => g.item).ToList();
+    List<(ShelfItem item, int at)> gone = new();
+    long goneTimer;
+    /// <summary>How long Undo is offered.</summary>
+    public const double UndoFor = 8;
+    /// <summary>Files of the shelf's own go to the Recycle Bin (tests just delete theirs).</summary>
+    internal static Action<string> Recycle = Shell.Recycle;
+
+    public void Remove(ShelfItem i) => Remove(new[] { i });
+    public void Clear() => Remove(Items.ToList());
+    public void Remove(IReadOnlyCollection<ShelfItem> which)
+    {
+        Forget();
+        gone = Items.Select((item, at) => (item, at)).Where(x => which.Contains(x.item)).ToList();
+        if (gone.Count == 0) return;
+        Items.RemoveAll(which.Contains);
+        Log.I("shelf", $"removed {gone.Count}");
+        goneTimer = Ui.After(UndoFor, () => { goneTimer = 0; Forget(); Changed?.Invoke(); });
         Save();
     }
-    public void Clear()
+    /// <summary>Back where they were.</summary>
+    public void Undo()
     {
-        foreach (var i in Items.Where(i => i.Kind == "image").ToList()) { try { File.Delete(i.Path); } catch { } }
-        Items.Clear(); Save();
+        Ui.Cancel(ref goneTimer);
+        foreach (var (item, at) in gone) Items.Insert(Math.Min(at, Items.Count), item);
+        gone = new();
+        Save();
     }
+    /// <summary>
+    /// Too late for Undo: the files the shelf made for itself (pictures pasted, screenshots, downloads kept here) go
+    /// to the Recycle Bin. Files of yours are only ever pointed at; they're left alone.
+    /// </summary>
+    public void Forget()
+    {
+        Ui.Cancel(ref goneTimer);
+        var files = gone.Select(g => g.item).Where(i => i.Kind is "image" or "file" && i.Path.StartsWith(imageDir + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            && !Items.Any(k => string.Equals(k.Path, i.Path, StringComparison.OrdinalIgnoreCase))).Select(i => i.Path).ToList();
+        gone = new();
+        if (files.Count > 0) recycling = Task.WhenAll(recycling, Task.Run(() => { foreach (var f in files) try { Recycle(f); } catch (Exception ex) { Log.W("shelf", "couldn't remove a file: " + ex.Message); } }));
+    }
+    Task recycling = Task.CompletedTask;
+    /// <summary>Isola is closing: what was removed is gone for good, without waiting out the Undo.</summary>
+    public void Close() { Forget(); try { recycling.Wait(2000); } catch { } }
     /// <summary>Click: open files and links, copy text. Returns a word to flash, or null.</summary>
     public string Activate(ShelfItem i)
     {

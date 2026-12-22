@@ -365,11 +365,11 @@ public static unsafe partial class Win32
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial uint DragQueryFileW(nint drop, uint index, char* buf, uint size);
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial int SHParseDisplayName(string name, nint bindCtx, out nint pidl, uint sfgaoIn, out uint sfgaoOut);
     [LibraryImport("shell32.dll")] public static partial int SHOpenFolderAndSelectItems(nint pidlFolder, uint count, nint* items, uint flags);
+    [StructLayout(LayoutKind.Sequential)] public struct SHFILEOPSTRUCTW { public nint hwnd; public uint wFunc; public char* pFrom, pTo; public ushort fFlags; public int fAnyOperationsAborted; public nint hNameMappings; public char* lpszProgressTitle; }
+    [LibraryImport("shell32.dll")] public static partial int SHFileOperationW(SHFILEOPSTRUCTW* op);
+    [LibraryImport("shell32.dll")] public static partial int SHCreateShellItemArrayFromIDLists(uint n, nint* pidls, out nint array);
+    [LibraryImport("powrprof.dll")] public static partial int PowerDeterminePlatformRoleEx(uint version);
     [LibraryImport("shell32.dll")] public static partial int SHCreateDataObject(nint pidlFolder, uint cidl, nint* apidl, nint pdtInner, in Guid riid, out nint ppv);
-    [LibraryImport("shell32.dll")] public static partial nint ILFindLastID(nint pidl);
-    [LibraryImport("shell32.dll")] public static partial nint ILClone(nint pidl);
-    [LibraryImport("shell32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool ILRemoveLastID(nint pidl);
-    [LibraryImport("shell32.dll")] public static partial void ILFree(nint pidl);
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial int SHCreateItemFromParsingName(string path, nint bc, in Guid riid, out nint ppv);
     public const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2, NIM_SETVERSION = 4, NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4, NIF_SHOWTIP = 0x80;
     public const uint SEE_MASK_INVOKEIDLIST = 0xC, SEE_MASK_NOASYNC = 0x100, SEE_MASK_FLAG_NO_UI = 0x400;
@@ -409,6 +409,17 @@ public static unsafe partial class Win32
         var mi = new MONITORINFOEXW { cbSize = (uint)sizeof(MONITORINFOEXW) };
         return GetMonitorInfo(mon, &mi) ? (work ? mi.rcWork : mi.rcMonitor) : default;
     }
+    /// <summary>Ctrl on its own. AltGr is Ctrl and Alt to Windows, and on many keyboards it types letters: taken for Ctrl, Polish "ą" (AltGr+A) selected everything and replaced it.</summary>
+    public static bool CtrlHeld() => GetKeyState(0x11) < 0 && GetKeyState(0x12) >= 0;
+
+    /// <summary>
+    /// Opens the clipboard, trying again for a moment: only one program can have it open, and right after a copy the
+    /// others that watch it (a clipboard manager, Windows' own history, a remote desktop) are often still reading it.
+    /// </summary>
+    public static bool ClipboardOpen()
+    {
+        for (int i = 0; ; i++) { if (OpenClipboard(0)) return true; if (i == 8) return false; Thread.Sleep(5); }
+    }
     /// <summary>
     /// Copies files the way Explorer does (CF_HDROP), so they paste into a chat, an email or a folder. True if copied.
     /// </summary>
@@ -419,7 +430,7 @@ public static unsafe partial class Win32
         // final empty one, in UTF-16
         string list = string.Join('\0', files) + "\0\0";
         nuint bytes = (nuint)(20 + list.Length * 2);
-        if (!OpenClipboard(0)) return false;
+        if (!ClipboardOpen()) return false;
         try
         {
             EmptyClipboard();
@@ -438,7 +449,7 @@ public static unsafe partial class Win32
 
     public static void SetClipboardText(string s)
     {
-        if (!OpenClipboard(0)) return;
+        if (!ClipboardOpen()) return;
         try
         {
             EmptyClipboard();
@@ -455,7 +466,7 @@ public static unsafe partial class Win32
     /// </summary>
     public static void SetClipboardSecret(string s)
     {
-        if (!OpenClipboard(0)) return;
+        if (!ClipboardOpen()) return;
         try
         {
             EmptyClipboard();
@@ -473,7 +484,7 @@ public static unsafe partial class Win32
     }
     public static string GetClipboardText()
     {
-        if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(0)) return null;
+        if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !ClipboardOpen()) return null;
         try { nint h = GetClipboardData(CF_UNICODETEXT); if (h == 0) return null; char* p = (char*)GlobalLock(h); try { return p == null ? null : new string(p); } finally { GlobalUnlock(h); } }
         finally { CloseClipboard(); }
     }
@@ -481,7 +492,7 @@ public static unsafe partial class Win32
     public static List<string> GetClipboardFiles()
     {
         var list = new List<string>();
-        if (!IsClipboardFormatAvailable(CF_HDROP) || !OpenClipboard(0)) return list;
+        if (!IsClipboardFormatAvailable(CF_HDROP) || !ClipboardOpen()) return list;
         try
         {
             nint h = GetClipboardData(CF_HDROP);
@@ -499,7 +510,7 @@ public static unsafe partial class Win32
     {
         uint png = RegisterClipboardFormatW("PNG");
         bool hasPng = IsClipboardFormatAvailable(png), hasDib = IsClipboardFormatAvailable(CF_DIB);
-        if ((!hasPng && !hasDib) || !OpenClipboard(0)) return null;
+        if ((!hasPng && !hasDib) || !ClipboardOpen()) return null;
         try
         {
             nint h = GetClipboardData(hasPng ? png : CF_DIB);

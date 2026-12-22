@@ -13,6 +13,7 @@ public static class Program
 {
     public static int Main(string[] args)
     {
+        Services.ShelfStore.Recycle = File.Delete; Services.ShelfStore.Passing = _ => false;   // nothing of the tests' goes to this PC's Recycle Bin
         App.Dates.DayFirst = false;   // the tests read dates the American way, whatever this PC's region is
         // regenerate the shipped example from the real defaults
         if (args.Length == 2 && args[0] == "--example-config")

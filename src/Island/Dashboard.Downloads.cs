@@ -153,7 +153,7 @@ public sealed partial class DashboardPage
         {
             ux.IconButton(id + ":folder", right - 13, cy, 26, Glyph.Folder, () => Services.Shell.RevealInExplorer(j.Output), null, 11);
             ux.Pill(id + ":open", new Box(right - 30 - 64, cy - 13, 62, 26), "Open", () => Services.Shell.Open(j.Output), Col.White, '\0', false, 11.5f);
-            right -= 100;
+            right -= ux.TouchMode ? 110 : 100;
         }
         else if (j.State is "failed" or "cancelled")
         {

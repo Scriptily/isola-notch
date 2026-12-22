@@ -235,7 +235,7 @@ public sealed partial class DashboardPage : Page
         isl.Host.RequestFrame();
     }
 
-    public override void Hidden(Island i) { StopPrompter(); isl.Svc?.Mirror?.Stop(); DropMirror(); mirrorAsked = false; noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; visiting = null; timerMode = null; }
+    public override void Hidden(Island i) { shelfSel.Clear(); StopPrompter(); isl.Svc?.Mirror?.Stop(); DropMirror(); mirrorAsked = false; noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; visiting = null; timerMode = null; }
 
     public override double AmbientInterval(Island i) => prompt != null ? 1 / 60.0 : CurrentId switch
     {
@@ -354,7 +354,7 @@ public sealed partial class DashboardPage : Page
         isl.Tab = idx;
         isl.Ux.Forget("tabx");
         isl.Ux.ClearZones();
-        noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; promptShelf = false;
+        noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; promptShelf = false; shelfSel.Clear();
         Shown(isl);
         isl.Retarget();
         isl.MarkActive();
@@ -1344,7 +1344,7 @@ public sealed partial class DashboardPage : Page
             }
         }
         c.Text($"{w.Location} · {w.Source} · updated {Ago(w.Updated, DateTime.Now)}", new Box(p.X, p.Bottom - 16, p.W - 40, 16), 10.5f, Col.White.A(0.35f * t), FontWeight.Medium);
-        RefreshButton(ux, c, "wx:refresh", p.Right - 10, p.Bottom - 8, ws.Busy, wxSpinUntil, () => { wxSpinUntil = isl.Clock.Now + MinSpin; _ = ws.RefreshAsync(); }, t);
+        RefreshButton(ux, c, "wx:refresh", p.Right - 10, p.Bottom - (ux.TouchMode ? 12 : 8), ws.Busy, wxSpinUntil, () => { wxSpinUntil = isl.Clock.Now + MinSpin; _ = ws.RefreshAsync(); }, t);
     }
 
     bool wxDays;          // the forecast shows days (else hours)
@@ -1413,8 +1413,9 @@ public sealed partial class DashboardPage : Page
         float st = wxFrom == 0 ? 1 : ux.AnimFrom("wx:step", 0, 1, SpringSpec.Snappy);
         void Go(int k) { if (k >= 0 && k < list.Count) { wxDetail = k; isl.Host.RequestFrame(); } }
         ux.IconButton("wx:close", b.Right - 22, b.Y + 22, 26, Glyph.Close, () => { CloseWxDetail(); isl.Retarget(); }, null, 10, tooltip: "Close");
-        ux.IconButton("wx:next", b.Right - 52, b.Y + 22, 26, Glyph.Right, () => Go(idx + 1), null, 10, idx < list.Count - 1, tooltip: wxDays ? "Next day" : "Next hour");
-        ux.IconButton("wx:prev", b.Right - 80, b.Y + 22, 26, Glyph.Left, () => Go(idx - 1), null, 10, idx > 0, tooltip: wxDays ? "Day before" : "Hour before");
+        float apart = ux.Apart(29);
+        ux.IconButton("wx:next", b.Right - 22 - apart, b.Y + 22, 26, Glyph.Right, () => Go(idx + 1), null, 10, idx < list.Count - 1, tooltip: wxDays ? "Next day" : "Next hour");
+        ux.IconButton("wx:prev", b.Right - 22 - 2 * apart, b.Y + 22, 26, Glyph.Left, () => Go(idx - 1), null, 10, idx > 0, tooltip: wxDays ? "Day before" : "Hour before");
 
         // what it is
         float slide = (1 - st) * 10 * wxFrom;
@@ -1604,7 +1605,7 @@ public sealed partial class DashboardPage : Page
                     // a few pixels over the measured width: laid out in exactly that much, the text rounds a hair
                     // wider and loses its end to an ellipsis ("Sat 9:00 A…")
                     float ww = MathF.Ceiling(c.Measure(when, 11, FontWeight.SemiBold).w) + 4;
-                    float right = row.Right - 36 * h - 10;
+                    float right = row.Right - 36 * (ux.TouchMode ? 1 : h) - 10;   // clear of the remove button when that's up
                     var wc = (past ? Col.Hex(0xff9f0a) : Col.White).A((past ? 0.95f : 0.55f - 0.17f * dt) * t);
                     c.Text(when, new Box(right - ww, row.Y, ww, row.H), 11, wc, FontWeight.SemiBold, HAlign.Right);
                     c.Icon(Glyph.Bell, right - ww - 10, row.CY, 10, wc);
@@ -1682,10 +1683,113 @@ public sealed partial class DashboardPage : Page
     /// <summary>Shows the Shelf scrolled to <paramref name="it"/>, marked for a moment.</summary>
     public void ShowKept(ShelfItem it)
     {
-        keptItem = it; keptAt = isl.Clock.Now;
+        JustKept(it);
         int i = isl.Svc?.Shelf?.Items.IndexOf(it) ?? -1;
         scroll["shelf"] = i < 0 ? 0 : (i / ShelfCols) * ShelfRowH;
     }
+    /// <summary>Rings it for a moment, so the eye finds what was just dropped (or was already there).</summary>
+    internal void JustKept(ShelfItem it) { keptItem = it; keptAt = isl.Clock.Now; }
+
+    // several at once: Ctrl+click or Shift+click with a mouse, a press and hold with a finger, then a click each
+    readonly HashSet<ShelfItem> shelfSel = new();
+    ShelfItem shelfAnchor;
+    internal IReadOnlyCollection<ShelfItem> ShelfPicked => shelfSel;
+    internal void CancelPickForTest() => shelfSel.Clear();
+    /// <summary>Whether a modifier key is down (tests hold their own).</summary>
+    internal static Func<int, bool> KeyHeld = vk => Native.Win32.GetKeyState(vk) < 0;
+
+    void PickShelf(ShelfItem it, bool range = false)
+    {
+        var items = isl.Svc.Shelf.Items;
+        if (range && shelfAnchor != null && items.IndexOf(shelfAnchor) is >= 0 and var from)
+        {
+            int to = items.IndexOf(it);
+            for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++) shelfSel.Add(items[i]);
+        }
+        else { if (!shelfSel.Remove(it)) shelfSel.Add(it); shelfAnchor = it; }
+        isl.Host.RequestFrame();
+    }
+
+    void PressShelf(ShelfItem it, string id)
+    {
+        bool touch = isl.Ux.TouchMode;
+        if (!touch && KeyHeld(0x10)) PickShelf(it, true);
+        else if (shelfSel.Count > 0 || !touch && KeyHeld(0x11)) PickShelf(it);
+        else Flash(id, isl.Svc.Shelf.Activate(it));
+    }
+
+    /// <summary>What a drag that starts on <paramref name="it"/> takes along: all that's picked, if it's one of them.</summary>
+    void DragShelf(ShelfItem it)
+    {
+        var all = shelfSel.Contains(it) ? isl.Svc.Shelf.Items.Where(shelfSel.Contains).ToList() : new List<ShelfItem> { it };
+        var files = all.Where(i => i.Kind is "file" or "image" && i.Exists).Select(i => i.Path).ToList();
+        if (files.Count > 0) isl.Host.StartFileDrag(files);
+        else if (all.Any(i => i.Kind is "text" or "link")) isl.Host.StartTextDrag(string.Join(Environment.NewLine, all.Where(i => i.Kind is "text" or "link").Select(i => i.Text)));
+    }
+
+    /// <summary>Several on the clipboard: files as files (they paste into a chat or a folder), notes and links as lines.</summary>
+    string CopyShelf(List<ShelfItem> all)
+    {
+        var files = all.Where(i => i.Kind is "file" or "image" && i.Exists).Select(i => i.Path).ToList();
+        if (files.Count > 0) return CopyFiles(files) ? "Copied" : "Can't copy it";
+        string text = string.Join(Environment.NewLine, all.Where(i => i.Kind is "text" or "link").Select(i => i.Text));
+        if (text.Length == 0) return "Can't copy it";
+        CopyWords(text);
+        return "Copied";
+    }
+    internal static Func<IReadOnlyList<string>, bool> CopyFiles = Native.Win32.SetClipboardFiles;
+    internal static Action<string> CopyWords = Native.Win32.SetClipboardText;
+
+    /// <summary>
+    /// The line over the tiles. Usually how many there are, and three quiet buttons. With some picked, what can be done
+    /// with them, in words. After something was removed, the way back.
+    /// </summary>
+    void ShelfHeader(Canvas c, Ux ux, Box p, float t, bool convertible)
+    {
+        var shelf = isl.Svc.Shelf;
+        int n = shelf.Items.Count;
+        shelfSel.RemoveWhere(i => !shelf.Items.Contains(i));
+        var picked = shelf.Items.Where(shelfSel.Contains).ToList();
+        string says = picked.Count > 0 ? $"{picked.Count} selected" : shelf.Gone.Count > 0 ? shelf.Gone.Count == 1 ? $"Removed {Short(shelf.Gone[0])}" : $"Removed {shelf.Gone.Count} items" : n == 0 ? "" : n == 1 ? "1 item" : $"{n} items";
+        ux.SwapText("shelf:says", says, new Box(p.X + 2, p.Y + (picked.Count > 0 || shelf.Gone.Count > 0 ? 1 : -2), 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold, HAlign.Left);
+        float bar = ux.Anim("shelf:picked", picked.Count > 0 ? 1 : 0, SpringSpec.Snappy);
+        if (picked.Count > 0)
+        {
+            float x = p.Right, gap = ux.TouchMode ? 10 : 6;
+            void Act(string id, string word, Action run, Color4? tint = null)
+            {
+                float w = ux.PillWidth(word, false, 11.5f);
+                x -= w;
+                c.Push(null, bar); ux.Pill("shelf:sel:" + id, new Box(x, p.Y - 4 + 4 * (1 - bar), w, 26), word, run, tint ?? Col.White, '\0', false, 11.5f); c.Pop();
+                x -= gap;
+            }
+            void Done() { shelfSel.Clear(); isl.Host.RequestFrame(); }
+            Act("done", "Done", Done);
+            Act("remove", "Remove", () => { shelf.Remove(picked); Done(); }, Col.Hex(0xff3b30));
+            var one = picked.Count == 1 ? picked[0] : null;
+            Act("copy", "Copy", () => { string said = CopyShelf(picked); foreach (var i in picked) Flash(TileId(i), said); Done(); });
+            if (one != null && one.Kind is "file" or "image") Act("show", "Show in folder", () => { shelf.Secondary(one); Done(); });
+            if (one != null && one.Exists && IsPicture(one)) Act("ocr", "Copy text", () => { CopyText(one, TileId(one)); Done(); });
+            if (one != null && Readable(one)) Act("read", "Teleprompter", () => { Done(); StartPrompter(one.Kind == "text" ? one.Text : ReadScript(one.Path)); });
+            var files = picked.Where(i => i.Kind is "file" or "image" && i.Exists).Select(i => i.Path).ToList();
+            if (convertible && files.Count > 0) Act("conv", files.Count > 1 ? "Convert or ZIP" : "Convert", () => { Done(); isl.ShowConvert(files); });
+            return;
+        }
+        if (shelf.Gone.Count > 0)
+        {
+            float tw = Math.Min(200, c.Measure(says, 11, FontWeight.SemiBold).w) + 12;
+            ux.Pill("shelf:undo", new Box(p.X + 2 + tw, p.Y - 4, ux.PillWidth("Undo", false, 11.5f), 26), "Undo", () => { shelf.Undo(); isl.Host.RequestFrame(); }, Paint.Accent(isl), '\0', false, 11.5f);
+        }
+        if (n == 0) return;
+        float hx = p.Right - 12, step = ux.Apart(30);
+        ux.IconButton("shelf:clear", hx, p.Y + 6, 26, Glyph.Delete, shelf.Clear, null, 11, tooltip: "Remove everything");
+        ux.IconButton("shelf:capture", hx - step, p.Y + 6, 26, Recording ? Glyph.Stop : '\uE722', Capture, null, 11, tooltip: Recording ? "Stop recording" : "Capture the screen");
+        ux.IconButton("shelf:paste", hx - 2 * step, p.Y + 6, 26, Glyph.Clipboard, PasteToShelf, null, 11, tooltip: "Add what's on the clipboard");
+    }
+    static string Short(ShelfItem i) => i.Kind switch { "text" => "a note", "link" => "a link", "image" => "a picture", _ => i.Name.Length > 24 ? i.Name[..23] + "…" : i.Name };
+    static string TileId(ShelfItem it) => "shelf:" + it.Kind + it.Path + it.Text.GetHashCode() + it.Added.Ticks;
+    /// <summary>Text, or a text file, can be read out in the teleprompter.</summary>
+    static bool Readable(ShelfItem i) => i.Kind == "text" ? i.Text.Contains(' ') : i.Kind == "file" && IsScriptFile(i.Path) && i.Exists;
 
     /// <summary>How long it has been on the shelf, as short as fits in an item's corner: "now", "5m", "3h", "3d",
     /// "2w", "4mo", "1y".</summary>
@@ -1881,16 +1985,12 @@ public sealed partial class DashboardPage : Page
             ux.Pill("shelf:paste", new Box(x0, p.Bottom - 37, pw, 30), "Paste", PasteToShelf, Col.White, Glyph.Clipboard);
             ux.Pill("shelf:capture", new Box(x0 + pw + 8, p.Bottom - 37, cw0, 30), capLabel, Capture, Col.White, Recording ? Glyph.Stop : '');
             ux.Find("shelf:paste").Tooltip = "Add what's on the clipboard";
+            ShelfHeader(c, ux, p, t, convertible);
             ShelfDrop(c, ux, p, t, convertible);
             return;
         }
-        // the header: how many, and three quiet buttons (their words are in their tooltips)
         int n = shelf.Items.Count;
-        c.Text(n == 1 ? "1 item" : $"{n} items", new Box(p.X + 2, p.Y - 2, 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
-        float hx = p.Right - 12;
-        ux.IconButton("shelf:clear", hx, p.Y + 6, 26, Glyph.Delete, shelf.Clear, null, 11, tooltip: "Remove everything");
-        ux.IconButton("shelf:capture", hx - 30, p.Y + 6, 26, Recording ? Glyph.Stop : '', Capture, null, 11, tooltip: Recording ? "Stop recording" : "Capture the screen");
-        ux.IconButton("shelf:paste", hx - 60, p.Y + 6, 26, Glyph.Clipboard, PasteToShelf, null, 11, tooltip: "Add what's on the clipboard");
+        ShelfHeader(c, ux, p, t, convertible);
 
         var grid = new Box(p.X, p.Y + 26, p.W, p.H - 26);
         float shelfH = (float)Math.Ceiling(n / (double)ShelfCols) * ShelfRowH - 8;
@@ -1905,7 +2005,7 @@ public sealed partial class DashboardPage : Page
             var it = shelf.Items[i];
             var cell = new Box(grid.X + (i % ShelfCols) * cw, grid.Y + (i / ShelfCols) * ShelfRowH - sc, cw - 8, ShelfRowH - 8);
             if (cell.Bottom < grid.Y || cell.Y > grid.Bottom) continue;
-            string id = "shelf:" + it.Kind + it.Path + it.Text.GetHashCode() + it.Added.Ticks;
+            string id = TileId(it);
             float h = ux.HoverT(id), pr = ux.PressT(id);
             // a new item fades in from 97%: grown from far smaller, it looked cartoonish
             float appear = ux.AnimFrom(id + ":in", 0, 1, SpringSpec.Content);
@@ -1925,7 +2025,7 @@ public sealed partial class DashboardPage : Page
                 if (age < 1.6)
                 {
                     float k = (float)Math.Min(1, (1.6 - age) / 0.5);
-                    c.Stroke(cb.Inset(-1), Paint.Accent(isl).A(0.9f * k * t), 15, 2);
+                    c.Stroke(cb.Inset(1), Paint.Accent(isl).A(0.9f * k * t), 13, 2);
                     isl.Host.RequestFrame();
                 }
                 else keptItem = null;
@@ -1938,16 +2038,29 @@ public sealed partial class DashboardPage : Page
             }
             if (appear < 0.999f) c.Pop();
             var ii = it; string iid = id;
-            var z = ux.Add(id, cb, () => Flash(iid, shelf.Activate(ii)), 14);
+            // picked: ringed in the accent, its check drawn in the corner; while picking, the others show an empty one
+            float pick = ux.Anim(id + ":pick", shelfSel.Contains(it) ? 1 : 0, SpringSpec.Snappy);
+            if (pick > 0.01f) { c.Fill(cb, Paint.Accent(isl).A(0.14f * pick * t), 14); c.Stroke(cb, Paint.Accent(isl).A(0.9f * pick * t), 14, 1.6f); }
+            if (pick > 0.01f || shelfSel.Count > 0)
+            {
+                float cx = pv.Right - 14, cy = pv.Y + 14;
+                c.Circle(cx, cy, 11, Col.Black.A((it.Kind == "text" ? 0.8f : 0.45f) * t));
+                c.Ring(cx, cy, 9, Col.White.A(0.55f * (1 - pick) * t), 1.4f);
+                if (pick > 0.01f) { c.Circle(cx, cy, 9 * (0.8f + 0.2f * pick), Paint.Accent(isl).A(pick * t)); c.DrawnCheck(cx, cy, 10, pick, Col.InkOn(Paint.Accent(isl), t), 1.8f); }
+            }
+            var z = ux.Add(id, cb, () => PressShelf(ii, iid), 14);
+            z.Hold = () => PickShelf(ii);
             z.Tooltip = Details(ii, DateTime.Now, isl.Cfg.Use24Hour);
             z.RightClick = () => Flash(iid, shelf.Secondary(ii));
             z.Drag = (x, y, fin) =>
             {
                 if (fin || !ii.Exists) return;
                 ux.CancelPress();
-                if (ii.Kind is "text" or "link") isl.Host.StartTextDrag(ii.Text); else isl.Host.StartFileDrag(new[] { ii.Path });
+                DragShelf(ii);
             };
-            if (!(h > 0.4f || ux.TouchMode)) continue;
+            // (under a finger there's no hover, and small buttons all over a tile it means to open are in the way: a press
+            // and hold picks it, and the line above says what can be done with it)
+            if (h <= 0.4f || ux.TouchMode || shelfSel.Count > 0) continue;
             // on hover: remove in the top corner, and what this one can do along the preview's foot, side by side, a
             // whole hit area (36) apart so no button takes another's click
             ux.IconButton(id + ":x", pv.Right - 13, pv.Y + 13, 24, Glyph.Close, () => shelf.Remove(ii), Col.Black, 9, tooltip: "Remove");
@@ -1960,7 +2073,7 @@ public sealed partial class DashboardPage : Page
             // anything kept as a file can be converted (or at least zipped) on the Convert tab
             if (convertible && ii.Exists && ii.Kind is "file" or "image") Act(":conv", Glyph.Convert, () => isl.ShowConvert(new[] { ii.Path }), "Convert");
             // text, or a text file, can be read out in the teleprompter
-            if (ii.Kind == "text" ? ii.Text.Contains(' ') : ii.Kind == "file" && IsScriptFile(ii.Path) && ii.Exists)
+            if (Readable(ii))
                 Act(":prompt", '', () => StartPrompter(ii.Kind == "text" ? ii.Text : ReadScript(ii.Path)), "Read in the teleprompter");
             // a picture's text can be copied out of it
             if (ii.Exists && IsPicture(ii)) Act(":ocr", '\uE8D2', () => CopyText(ii, iid), "Copy the text in it");

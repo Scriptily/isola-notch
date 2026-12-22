@@ -162,7 +162,7 @@ public static unsafe partial class ScreenGrab
     /// </summary>
     public static bool ToClipboard(Shot s, byte[] png)
     {
-        if (!Win32.OpenClipboard(0)) return false;
+        if (!Win32.ClipboardOpen()) return false;
         try
         {
             Win32.EmptyClipboard();
