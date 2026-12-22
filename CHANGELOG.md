@@ -336,6 +336,9 @@ GitHub release notes.
 - A clear night said "Sunny" beside the moon, calls through Phone Link said
   "iPhone" even from an Android phone, and the System tab showed "Radeon" and
   "Iris Xe" with a stray (TM).
+- With the mouse pointer left resting on the island, notifications after the
+  first one waited behind it, unseen and silent, until you moved it. They now
+  take their turn once the pointer has been still for 8 seconds.
 - Opening the Mirror tab, or recording the screen with your microphone, no
   longer brings up a notice that Isola is using them.
 

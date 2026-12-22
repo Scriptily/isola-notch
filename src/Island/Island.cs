@@ -1113,7 +1113,7 @@ public sealed partial class Island : ITouchTarget
     void ArmInline(double seconds)
     {
         Ui.Cancel(ref inlineTimer);
-        inlineTimer = Ui.After(seconds, () => { if (Ux.PointerIn(inlineBox) || Typing) ArmInline(1.5); else EndInline("timeout"); });
+        inlineTimer = Ui.After(seconds, () => { if (InUse(Ux.PointerIn(inlineBox))) ArmInline(1.5); else EndInline("timeout"); });
     }
 
     /// <param name="requeue">it isn't over (a call, an alarm, one stepping aside for a more urgent one): it waits to show again</param>
@@ -1469,7 +1469,7 @@ public sealed partial class Island : ITouchTarget
             {
                 if (next.Priority <= InlineAlert.Priority)
                 {
-                    if (Waiting(InlineAlert, alertQueue, inlineShownAt, Ux.PointerIn(inlineBox) || Typing, PumpAlerts) is not { } brief) return;
+                    if (Waiting(InlineAlert, alertQueue, inlineShownAt, InUse(Ux.PointerIn(inlineBox)), PumpAlerts) is not { } brief) return;
                     var stays = InlineAlert;
                     alertQueue.Remove(brief);
                     EndInline("makes way", true);
@@ -1495,7 +1495,7 @@ public sealed partial class Island : ITouchTarget
             if (next.Priority <= cut.Priority)
             {
                 // let the current one finish; one that waits for an answer makes way for a brief one
-                if (Waiting(cut, alertQueue, alertShownAt, Hovering || Typing, PumpAlerts) is not { } brief) return;
+                if (Waiting(cut, alertQueue, alertShownAt, InUse(Hovering), PumpAlerts) is not { } brief) return;
                 next = brief;
                 ComeBack(cut, alertQueue, transientEndsAt);
             }
@@ -1608,12 +1608,22 @@ public sealed partial class Island : ITouchTarget
         if (left > transientEndsAt - Clock.Now) ArmTransient(left);
     }
 
+    // Hovering a notice keeps it up while it's read. But a pointer left lying on the island isn't reading: with the
+    // laptop put aside, every notification after the first waited behind it, unseen and without its sound, for as
+    // long as the pointer lay there.
+    /// <summary>A pointer this long without moving, clicking or scrolling no longer holds a notice others wait behind.</summary>
+    internal const double LeftLying = 8;
+    double pointerUsedAt = double.NegativeInfinity;
+    bool Lying => Clock.Now - pointerUsedAt >= LeftLying && alertQueue.Any(q => !q.Quiet);
+    /// <summary>The notice is being used: pointed at, or its reply typed.</summary>
+    bool InUse(bool over) => over && !Lying || Typing;
+
     void ArmTransient(double seconds)
     {
         Ui.Cancel(ref transientTimer);
         transientEndsAt = seconds > 0 ? Clock.Now + seconds : double.PositiveInfinity;
         if (seconds <= 0) return;
-        transientTimer = Ui.After(seconds, () => { if (!Hovering && !Typing) EndTransient("timeout"); else ArmTransient(1.5); });
+        transientTimer = Ui.After(seconds, () => { if (!InUse(Hovering)) EndTransient("timeout"); else ArmTransient(1.5); });
     }
 
     public void EndTransient(string why)
@@ -1799,6 +1809,7 @@ public sealed partial class Island : ITouchTarget
     {
         bool wasHover = Hovering;
         Hovering = true;
+        if (!wasHover || x != ptrX || y != ptrY) pointerUsedAt = Clock.Now;   // Windows repeats a move when something changes under a still pointer
         ptrX = x; ptrY = y;
         Ux.Move(x, y);
         Host.SetCursor(Ux.CursorAt(x, y));
@@ -1898,7 +1909,7 @@ public sealed partial class Island : ITouchTarget
 
     public void MouseDown(float x, float y)
     {
-        MarkActive();
+        MarkActive(); pointerUsedAt = Clock.Now;
         Ui.Cancel(ref hoverTimer);
         // a click anywhere but a text box takes the caret out of the one that has it (it stayed, and typing went on
         // into a box no longer looked at); a button that goes on typing (the reminder chip's x) puts it back
@@ -1951,7 +1962,7 @@ public sealed partial class Island : ITouchTarget
 
     public void Wheel(float x, float y, float delta, bool horizontal, bool touchpad = false)
     {
-        MarkActive();
+        MarkActive(); pointerUsedAt = Clock.Now;
         if (menuOpen) { CloseMenu(); return; }   // what it was about would scroll away from under it
         // a swipe that started on the tabs stays with them: switching tabs rebuilds the zones under the pointer,
         // and the fingers drift down onto the panel as they go

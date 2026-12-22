@@ -618,6 +618,29 @@ public static partial class Scenarios
         Eq("microphone,camera", string.Join(",", other.Select(u => u.Device)), "another app's still is, also at the same time");
     }
 
+    [Scenario("a pointer left lying on the island doesn't keep the notifications after the first one waiting, unseen and silent")]
+    public static void PointerLeftOnTheIsland()
+    {
+        var (isl, host, clock) = NewIsland(new Config { Notifications = true });
+        var heard = new List<string>(); isl.SoundOn = a => heard.Add(a.Title);
+        Alert Note(string title) => new() { Key = "notif:" + title, Kind = "notification", Title = title, Subtitle = "Mail", Seconds = 5, Sound = Sounds.Notification };
+        void Run(double s) { for (int i = 0; i < s * 20; i++) { clock.Advance(0.05, isl); if (isl.Hovering) isl.MouseMove(450, 8); } }   // Windows repeats the last move
+
+        isl.MouseMove(450, 8); Run(20);
+        isl.Alert(Note("one")); Run(3);
+        isl.Alert(Note("two")); Run(12);
+        Eq("one,two", string.Join(",", heard), "the pointer hasn't moved: the second gets its turn, with its sound");
+        Run(20);
+        Eq("two", isl.CurrentAlert?.Title, "nothing waits behind the last: it stays, for when you're back");
+
+        // really pointed at, the first one stays for as long as it's read
+        isl.Alert(Note("three")); 
+        for (int i = 0; i < 100; i++) { isl.MouseMove(450 + i % 2 * 3, 8); clock.Advance(0.2, isl); }
+        Eq("two", isl.CurrentAlert?.Title, "the pointer moves over it: it's being read");
+        isl.MouseLeave(); clock.Advance(3, isl);
+        Eq("three", isl.CurrentAlert?.Title, "left: the next one");
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {
