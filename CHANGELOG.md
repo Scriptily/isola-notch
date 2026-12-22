@@ -32,6 +32,10 @@ GitHub release notes.
   keyboard.
 - Pictures dragged from a web page and attachments dragged from an email now
   land on the shelf as files.
+- The eyes react. They smile when a download finishes or you unlock the PC,
+  droop when one fails or the battery runs low, look around on their own, get
+  curious about a pointer that stays near them, and get dizzy if you circle
+  them.
 - Drag a finished download or conversion straight out of its row, into a chat
   or a folder. With two or more going, Cancel all stops the lot.
 

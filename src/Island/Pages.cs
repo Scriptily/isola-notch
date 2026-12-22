@@ -443,7 +443,8 @@ public sealed class HelloPage : Page
         // the eyes say hi first: open, then a wink
         float eyesIn = (float)Ease.OutCubic(Ease.Range(el, 0.05, 0.45));
         double wink = el is > 1.9 and < 2.25 ? Math.Sin((el - 1.9) / 0.35 * Math.PI) : 0;
-        IdlePage.Eyes(c, a.X + 46, a.CY, 1.0f * eyesIn, 0, 0, 1, (float)(1 - 0.9 * wink), happy: el > 2.4 ? (float)Ease.Range(el, 2.4, 2.7) : 0);
+        float along = reveal is > 0 and < 1 && !isl.Cfg.ReduceMotion ? (float)Math.Sin(reveal * Math.PI) : 0;   // they read along as it's written
+        Face.Eyes(c, a.X + 46, a.CY, 1.0f * eyesIn, (0.8f + 2.4f * reveal) * along, 0, 1, 1, new Face.Pose(OpenR: (float)(1 - 0.94 * wink), Smile: el > 2.4 ? (float)Ease.InOutSine(Ease.Range(el, 2.4, 2.7)) : 0));
     }
 }
 
@@ -453,9 +454,8 @@ public sealed class HelloPage : Page
 
 public sealed partial class IdlePage : Page
 {
-    double nextBlink, blinkStart = -10, lastNear = double.NaN, happyStart = -10;
-    bool asleep;
-    static readonly Random rng = new();
+    /// <summary>The eyes: what they feel, and where they look.</summary>
+    public readonly Face Face = new();
     public override string Key => "idle";
     // as wide as the face in the middle and the slots either side need (the clock with the date and the weather, the
     // eyes alone); the notch a little wider, its corners flaring into the edge
@@ -488,10 +488,8 @@ public sealed partial class IdlePage : Page
         if (isl.Cfg.IdleFace == "clock" || (SlotsMove(isl) && isl.Cfg.IdleFace != "eyes")) return 1.0;
         if (isl.Cfg.IdleFace != "eyes") return 0;
         double now = isl.Clock.Now;
-        if (SlotsMove(isl) && now - blinkStart >= 0.26 && now - happyStart >= 1.3 && !asleep) return Math.Clamp(nextBlink - now, 1 / 45.0, 1.0);
-        if (now - blinkStart < 0.26 || now - happyStart < 1.3) return 1 / 45.0;
-        if (asleep) return 0.9;                              // the z drifts slowly
-        return Math.Clamp(nextBlink - now, 1 / 45.0, 8);     // nothing to draw until then
+        // nothing to draw until its next moment
+        return Math.Clamp(Face.Next(now) - now, 1 / 45.0, SlotsMove(isl) ? 1.0 : 8);
     }
 
     // "Near" was 520 DIP either side and 420 below: the eyes turned and woke
@@ -530,64 +528,12 @@ public sealed partial class IdlePage : Page
         DrawSlot(isl, c, a, Slot(isl, false), false, t);
         if (isl.Cfg.IdleFace == "none") return;
         if (isl.Cfg.IdleFace == "clock") { ClockFace(isl, c, a, t); return; }
+        var (_, _, on) = isl.Host.Cursor();
         bool near = Near(isl, out float dx, out float dy);
-        if (double.IsNaN(lastNear)) lastNear = now;   // awake when we first appear
-        // dozing eyes only wake for a pointer that comes close, not one passing by
-        if (near && (!asleep || dx * dx + dy * dy < WakeRadius * WakeRadius)) { if (asleep) { asleep = false; happyStart = now; } lastNear = now; }
-        else if (now - lastNear > 90) asleep = true;
-        if (now > nextBlink) { blinkStart = now; nextBlink = now + 2.8 + rng.NextDouble() * 4.5; }
-        double bt = (now - blinkStart) / 0.22;
-        float blink = bt is >= 0 and < 1 ? (float)(1 - Math.Sin(bt * Math.PI) * 0.92) : 1;
-        float lookX = 0, lookY = 0;
-        if (near && !asleep && isl.Cfg.EyesFollowCursor)
-        {
-            float d = MathF.Sqrt(dx * dx + dy * dy) + 1;
-            lookX = Math.Clamp(dx / d, -1, 1) * Math.Min(1, d / 60) * 3.2f;
-            lookY = Math.Clamp(dy / d, -1, 1) * Math.Min(1, d / 60) * 2.2f;
-        }
-        // The gaze eases toward where it should look (and back to center): set
-        // straight from the pointer, it jumped the moment the pointer came near.
-        lookX = isl.Ux.Anim("eyes:lx", lookX, Gaze);
-        lookY = isl.Ux.Anim("eyes:ly", lookY, Gaze);
-        float sleep = isl.Ux.Anim("eyes:sleep", asleep ? 1 : 0, SpringSpec.Slow);
-        float happy = (float)Math.Max(0, 1 - Math.Abs((now - happyStart) - 0.6) / 0.6);
-        Eyes(c, a.CX, a.CY + 0.5f, t, lookX, lookY, 1 - sleep * 0.88f, blink, happy);
-        if (sleep > 0.6f)
-        {
-            float zt = (float)((now * 0.5) % 1.0);
-            c.Text("z", new Box(a.CX + 16 + zt * 8, a.Y + 2 - zt * 4, 14, 14), 9 + zt * 3, Col.White.A((sleep - 0.6f) * 2 * (1 - zt) * 0.7f), FontWeight.SemiBold);
-        }
-    }
-
-    // critically damped, about a third of a second: a glance, not a snap or a wobble
-    static readonly SpringSpec Gaze = new(0.34, 1.0);
-
-    /// <summary>Two soft white eyes. open: 0 closed .. 1 open; happy morphs them into ^ ^.</summary>
-    public static void Eyes(Canvas c, float cx, float cy, float alpha, float lx, float ly, float open, float blink, float happy = 0)
-    {
-        if (alpha <= 0.01f) return;
-        float sep = 13f, rx = 5.2f, ry = 8.2f;
-        float o = Math.Clamp(open * blink, 0.06f, 1);
-        var col = Col.White.A(alpha * 0.96f);
-        for (int s = -1; s <= 1; s += 2)
-        {
-            float ex = cx + s * sep + lx, ey = cy + ly;
-            if (happy > 0.05f)
-            {
-                // ^ shaped: draw an arc via two thick round lines
-                float hw = rx * 1.1f, hh = ry * 0.55f;
-                var a0 = new Vector2(ex - hw, ey + hh * 0.3f); var a1 = new Vector2(ex, ey - hh); var a2 = new Vector2(ex + hw, ey + hh * 0.3f);
-                c.Ellipse(ex, ey, rx, ry * o * (1 - happy), col.A(1 - happy));
-                c.C.DrawLine(a0, a1, c.Brush(col.A(happy)), 2.6f, c.RoundCap);
-                c.C.DrawLine(a1, a2, c.Brush(col.A(happy)), 2.6f, c.RoundCap);
-            }
-            else
-            {
-                // soft halo, then the eye
-                c.Ellipse(ex, ey, rx + 2.2f, ry * o + 2.2f, col.A(0.10f));
-                c.Ellipse(ex, ey, rx, Math.Max(0.9f, ry * o), col);
-            }
-        }
+        var b = isl.Svc?.Battery;
+        bool worn = b is { Present: true, Percent: >= 0, OnAc: false } && b.Percent <= b.LowThreshold();
+        var (look, pose) = Face.Step(now, on, near, dx, dy, cursorMovedAt, isl.Clock.Wall.Hour, isl.Cfg.EyesFollowCursor, worn, isl.Cfg.ReduceMotion);
+        Face.Draw(isl, c, ux, a.CX, a.CY + 0.5f, t, look, pose);
     }
 }
 

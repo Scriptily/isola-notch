@@ -1379,7 +1379,7 @@ public sealed unsafe partial class SettingsWindow
         ThemeCarousel(L);
         Seg(L, "face", "When idle, show", null, new[] { "Eyes", "Clock", "Nothing" }, new[] { "eyes", "clock", "none" }, work.IdleFace, v => work.IdleFace = v);
         using (When("eyes", work.IdleFace == "eyes"))
-            Toggle(L, "eyes", "Eyes follow the pointer", (work.IdleFace == "eyes" ? "They look toward the cursor when it's near" : "When idle shows the eyes"), work.EyesFollowCursor, v => work.EyesFollowCursor = v);
+            Toggle(L, "eyes", "Eyes follow the pointer", (work.IdleFace == "eyes" ? "They watch the pointer when it's near" : "When idle shows the eyes"), work.EyesFollowCursor, v => work.EyesFollowCursor = v);
         // either side of it: Auto keeps the date and the weather beside the clock, and brings the battery when it matters
         var slots = Isola.Island.IdlePage.SlotKinds.Select((k, i) => (Isola.Island.IdlePage.SlotLabels[i], k, true, (string)null)).ToArray();
         Choice(L, "restl", "On its left", work.IdleFace == "clock" ? "Auto shows the date" : "Auto leaves it empty", slots, work.RestLeft, v => work.RestLeft = v);

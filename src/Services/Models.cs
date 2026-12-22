@@ -101,6 +101,8 @@ public sealed class Alert
 {
     public string Key = "";            // a newer alert with the same key replaces the queued one
     public string Kind = "info";       // bluetooth, airpods, display, battery, notification, call, timer, ha, info, error
+    /// <summary>What the resting eyes make of it once it's gone; null: nothing.</summary>
+    public Isola.Island.Feeling? Feel;
     public string Title = "";
     public string Subtitle = "";
     public string Detail = "";         // third line (notification body)

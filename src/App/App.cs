@@ -1462,7 +1462,12 @@ public sealed unsafe partial class App
                 island.SecondLaunch();
                 break;
             case Win32.WM_WTSSESSION_CHANGE:
-                if (w == (nint)Win32.WTS_SESSION_UNLOCK) { Log.I("app", "session unlocked"); Ui.After(0.8, () => { displays.Refresh("unlock"); host.RequestFrame(); }); }
+                if (w == (nint)Win32.WTS_SESSION_UNLOCK)
+                {
+                    Log.I("app", "session unlocked");
+                    // a moment later, once the desktop is really there to see it on
+                    Ui.After(0.8, () => { displays.Refresh("unlock"); host.RequestFrame(); island.Welcome(); });
+                }
                 break;
             case Win32.WM_ENDSESSION:
                 if (w != 0)

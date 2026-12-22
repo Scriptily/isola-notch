@@ -183,6 +183,14 @@ public sealed partial class Island : ITouchTarget
         else SetMode(Mode.Rest, "launch");
     }
 
+    /// <summary>Windows was unlocked: the resting eyes are glad to see you.</summary>
+    public void Welcome()
+    {
+        if (Mode != Mode.Rest) return;
+        P.Idle.Face.React(Feeling.Happy, Clock.Now);
+        Host.RequestFrame();
+    }
+
     public void ApplyConfig(Config c)
     {
         Cfg = c;
@@ -1591,6 +1599,8 @@ public sealed partial class Island : ITouchTarget
         Ui.Cancel(ref transientTimer);
         var leaving = CurrentAlert;
         CurrentAlert = null;
+        // the eyes come back with how it went: glad a download is done, sorry it failed
+        if (leaving?.Feel is { } feel) P.Idle.Face.React(feel, Clock.Now + 0.25);
         if (leaving != null && SoundOff != null) Ui.Guard("alert sound", () => SoundOff(leaving));
         if (leaving?.Ended != null) Ui.Guard("alert ended", leaving.Ended);
         // the ended hook may itself have raised an alert that is now showing:

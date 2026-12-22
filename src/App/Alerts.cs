@@ -19,10 +19,10 @@ public static class Alerts
 
     public static Alert Battery(string e, int percent) => e switch
     {
-        "plugged" => new() { Key = "battery", Kind = "battery", Title = "Charging", Subtitle = $"{percent}%", Glyph = Glyph.Charging, Accent = Col.Hex(0x34c759), Seconds = 2.8, Sound = Sounds.Charge, Batteries = { ("", percent, true) } },
+        "plugged" => new() { Key = "battery", Kind = "battery", Feel = Isola.Island.Feeling.Happy, Title = "Charging", Subtitle = $"{percent}%", Glyph = Glyph.Charging, Accent = Col.Hex(0x34c759), Seconds = 2.8, Sound = Sounds.Charge, Batteries = { ("", percent, true) } },
         "unplugged" => new() { Key = "battery", Kind = "battery", Title = "On battery", Subtitle = $"{percent}% remaining", Glyph = Glyph.Battery, Accent = Col.Gray(0.5f), Sound = Sounds.Notice, Seconds = 2.5, Batteries = { ("", percent, false) } },
-        "low" => new() { Key = "battery", Kind = "battery", Title = "Low battery", Subtitle = $"{percent}% remaining · plug in soon", Glyph = Glyph.Battery, Accent = Col.Hex(0xff453a), Seconds = 6, Priority = 1, Sound = Sounds.Low, Batteries = { ("", percent, false) } },
-        _ => new() { Key = "battery", Kind = "battery", Title = "Fully charged", Subtitle = "100%", Glyph = Glyph.Battery, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3, Batteries = { ("", 100, false) } },
+        "low" => new() { Key = "battery", Kind = "battery", Feel = Isola.Island.Feeling.Sad, Title = "Low battery", Subtitle = $"{percent}% remaining · plug in soon", Glyph = Glyph.Battery, Accent = Col.Hex(0xff453a), Seconds = 6, Priority = 1, Sound = Sounds.Low, Batteries = { ("", percent, false) } },
+        _ => new() { Key = "battery", Kind = "battery", Feel = Isola.Island.Feeling.Happy, Title = "Fully charged", Subtitle = "100%", Glyph = Glyph.Battery, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3, Batteries = { ("", 100, false) } },
     };
 
     /// <summary>A Bluetooth device connecting or going; AirPods get their three battery rings.</summary>
@@ -210,7 +210,7 @@ public static class Alerts
     /// <summary>A download or conversion finished: open it, or show it in its folder.</summary>
     public static Alert DownloadDone(DownloadJob job, Action open, Action reveal) => new()
     {
-        Key = "download:" + job.Id, Kind = "download",
+        Key = "download:" + job.Id, Kind = "download", Feel = Isola.Island.Feeling.Happy,
         Title = !job.IsConversion ? "Downloaded" : job.Format == "small" ? "Compressed" : job.Format == "zip" ? "Zipped" : "Converted",
         // the file's name already says what it is; on the shelf, say where it went; compressed, by how much
         Subtitle = job.More > 0 ? $"{job.Label} and {job.More} more" : job.ToShelf ? job.Label : Path.GetFileName(job.Output),
@@ -234,7 +234,7 @@ public static class Alerts
         string saved = conv && small && before > 0 && after < before * 0.9 ? $"{(1 - (double)after / before) * 100:0}% smaller in all" : null;
         var a = new Alert
         {
-            Key = "download:" + jobs[0].Batch, Kind = "download",
+            Key = "download:" + jobs[0].Batch, Kind = "download", Feel = done.Count > 0 ? Isola.Island.Feeling.Happy : Isola.Island.Feeling.Sad,
             Title = done.Count == 0 ? $"Couldn't {make} {Files(failed.Count)}" : $"{Files(done.Count)} {did}",
             Subtitle = done.Count == 0 ? failed[0].Error : failed.Count > 0 ? $"{failed.Count} couldn't be: {failed[0].Error}"
                 : saved ?? (done.Any(j => j.ToShelf) ? "On your shelf" : string.Join(", ", done.Take(3).Select(j => j.Label))),
@@ -248,7 +248,7 @@ public static class Alerts
     /// <summary>It didn't work: why, in words, and a way to try again.</summary>
     public static Alert DownloadFailed(DownloadJob job, Action retry) => new()
     {
-        Key = "download:" + job.Id, Kind = "download", Title = !job.IsConversion ? "Couldn't download it" : job.Format == "small" ? "Couldn't compress it" : job.Format == "zip" ? "Couldn't make the ZIP" : "Couldn't convert it",
+        Key = "download:" + job.Id, Kind = "download", Feel = Isola.Island.Feeling.Sad, Title = !job.IsConversion ? "Couldn't download it" : job.Format == "small" ? "Couldn't compress it" : job.Format == "zip" ? "Couldn't make the ZIP" : "Couldn't convert it",
         Subtitle = job.Error, Detail = job.Label,
         Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 8,
         Actions = { new AlertAction { Label = "Try again", Glyph = Glyph.Refresh, Tint = Col.Hex(0x0a84ff), Primary = true, Run = retry } },
@@ -318,7 +318,7 @@ public static class Alerts
         string what = CountdownTimer.Describe(length) + " timer";
         return new Alert
         {
-            Key = "timer", Kind = "timer", Glyph = Glyph.Timer, Accent = Col.Hex(0xff9f0a), Priority = 2, Seconds = whileClosed ? 12 : 60,
+            Key = "timer", Kind = "timer", Feel = Isola.Island.Feeling.Happy, Glyph = Glyph.Timer, Accent = Col.Hex(0xff9f0a), Priority = 2, Seconds = whileClosed ? 12 : 60,
             Title = whileClosed ? "Timer ended" : "Timer done",
             Subtitle = whileClosed ? what + " ended while the island wasn't running" : what,
             // the alarm plays while the popup is on screen: a call interrupting it
@@ -359,7 +359,7 @@ public static class Alerts
     /// <summary>A focus session ended and its break has started.</summary>
     public static Alert FocusDone(int round, double breakLength, Action skip, Action stop) => new()
     {
-        Key = "timer", Kind = "timer", Glyph = Glyph.Timer, Accent = BreakColor, Priority = 2, Seconds = 10,
+        Key = "timer", Kind = "timer", Feel = Isola.Island.Feeling.Happy, Glyph = Glyph.Timer, Accent = BreakColor, Priority = 2, Seconds = 10,
         Title = round == 1 ? "1 focus session done" : $"{round} focus sessions done",
         Subtitle = $"Take {CountdownTimer.Describe(breakLength)}" + (CountdownTimer.LongBreakAfter(round) ? ", a longer break" : ""),
         Clicked = null, Sound = Sounds.Notice,
@@ -373,7 +373,7 @@ public static class Alerts
     /// <summary>A break between focus sessions ended: the next one starts when you say.</summary>
     public static Alert BreakOver(int round, Action next, Action stop) => new()
     {
-        Key = "timer", Kind = "timer", Glyph = Glyph.Timer, Accent = FocusColor, Priority = 2, Seconds = 30,
+        Key = "timer", Kind = "timer", Feel = Isola.Island.Feeling.Happy, Glyph = Glyph.Timer, Accent = FocusColor, Priority = 2, Seconds = 30,
         Title = "Break's over",
         Subtitle = $"Ready for session {round + 1}?",
         Clicked = null, Sound = Sounds.Notice,
