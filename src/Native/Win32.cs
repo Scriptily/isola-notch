@@ -565,6 +565,7 @@ public static unsafe partial class Win32
     }
 
     [LibraryImport("kernel32.dll")] public static partial uint SetThreadExecutionState(uint flags);
+    [LibraryImport("kernel32", StringMarshalling = StringMarshalling.Utf16)] public static partial int RegisterApplicationRestart(string commandLine, uint flags);
 
     public static bool ShellExecute(string file, string args = null, string verb = null, string dir = null, int show = SW_SHOWNORMAL, uint mask = 0)
     {

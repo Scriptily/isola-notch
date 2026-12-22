@@ -1268,6 +1268,21 @@ public static partial class Scenarios
         var offTile = Range("ctl:focus");
         True(offTile.lightest > 0.8f && offTile.darkest < 0.05f, $"a tile that's off, dark, keeps white words (lightest {offTile.lightest:0.00})");
     }
+    [System.Runtime.InteropServices.DllImport("kernel32")] static extern bool QueryThreadCycleTime(nint thread, out ulong cycles);
+    /// <summary>How fast that counter runs: the most it moved in a millisecond of doing nothing but looking at the clock.</summary>
+    static double CyclesPerMs()
+    {
+        double best = 0;
+        for (int i = 0; i < 20; i++)
+        {
+            QueryThreadCycleTime(-2, out ulong a); var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (sw.Elapsed.TotalMilliseconds < 1) { }
+            double t = sw.Elapsed.TotalMilliseconds; QueryThreadCycleTime(-2, out ulong b);
+            best = Math.Max(best, (b - a) / t);
+        }
+        return best;
+    }
+
     [Scenario("every theme's colors drift: Aurora's and Sea glass's pools, Halo's rim, the line along Tinted's and Graphite's lower edge, and Tinted's wash across the whole island (its dithered picture refilled at every frame, so it moves as smoothly as the rest: remade ten times a second against 15 frames, it moved on two frames in three and looked jumpy; and cheaply); with Glow drift off or Reduce motion on, all of them hold still; Ink has no color to move")]
     public static void GlowsDriftEveryTheme()
     {
@@ -1298,13 +1313,14 @@ public static partial class Scenarios
         // what remaking the wash costs
         using (var off = new Offscreen(400, 60))
         {
-            // the quickest of a few goes: a busy machine (the suite in parallel, a build server) slows some, never all of what it costs
-            int n = 40; double ms = double.MaxValue;
+            // the processor time this thread used, and the quickest of a few goes: time on the clock also counts every
+            // moment a busy machine (the suite in parallel, a build server) gave to something else
+            int n = 40; double ms = double.MaxValue, cyclesPerMs = CyclesPerMs();
             for (int round = 0; round < 8 && ms >= 0.5; round++)
             {
-                var sw = System.Diagnostics.Stopwatch.StartNew();
+                QueryThreadCycleTime(-2, out ulong c0);
                 off.Draw(c => { for (int k = 0; k < n; k++) c.DitheredLinearX(new Isola.Render.Box(0, 0, 400, 60), (0, Col.Hex(0x101820)), (0.2f + k * 0.001f, Col.Hex(0x101820)), (0.5f, Col.Hex(0x0c1a10)), (0.8f, Col.Hex(0x1a1020)), (1, Col.Hex(0x1a1020))); });
-                ms = Math.Min(ms, sw.Elapsed.TotalMilliseconds / n);
+                QueryThreadCycleTime(-2, out ulong c1); ms = Math.Min(ms, (c1 - c0) / cyclesPerMs / n);
             }
             Console.WriteLine($"    the Tinted wash: {ms:0.00} ms to remake, {ms * 30:0.0} ms a second at 30 frames a second");
             True(ms < 1, $"remaking it is cheap ({ms:0.00} ms)");

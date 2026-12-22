@@ -147,6 +147,9 @@ GitHub release notes.
   Recent, and what's listed there doesn't pop up again afterwards.
 - An automatic update could restart Isola in the middle of a screen recording
   or a call. It now waits until you're done. Check now still installs at once.
+- When the Microsoft Store updated Isola while it ran, the island was gone for
+  half a minute and stayed closed until you next signed in. It closes at once
+  and comes back.
 - Ctrl+V with the Shelf or Convert tab open pasted into the window behind it.
   Click the tab first and it pastes there (in Downloads, into the link box).
   On the Shelf, Ctrl+A, Ctrl+C, Delete, Ctrl+Z and Escape work too.

@@ -428,6 +428,7 @@ public sealed unsafe partial class App
         svc.Updates.WaitsFor = () => recorder is { Recording: true } or { Starting: true } ? "the recording ends" : CaptureOverlay.Active ? "the capture is done"
             : svc.Calls?.Current != null ? "the call ends" : island.Prompting ? "the teleprompter closes" : island.Mode is Mode.Expanded or Mode.Search ? "the island closes" : null;
         svc.Updates.Start();
+        if (Packaging.IsStore) Log.D("app", $"started again by Windows after a Store update: 0x{Win32.RegisterApplicationRestart("--restarted", AfterUpdateOnly):x}");
         // the Store version asks for a review once a month (the GitHub version never does)
         if (Packaging.IsStore && !Showcasing && Shared.Switchover.GitHubInstalled())
             Ui.After(6, () => island.Alert(Alerts.GitHubCopy(() =>
@@ -519,6 +520,13 @@ public sealed unsafe partial class App
     // ---- Windows' own banners ------------------------------------------------
     WindowsBanners banners;
     bool ending;   // Windows is signing out or shutting down
+    /// <summary>WM_ENDSESSION for this app alone (ENDSESSION_CLOSEAPP), not the whole sign-in.</summary>
+    internal static bool OnlyIsola(nint lParam) => (lParam & 1) != 0;
+    /// <summary>
+    /// How Windows starts the Store version again after updating it while it ran; without this the island stayed gone
+    /// until the next sign-in. Not after a crash or a hang (the watcher does that) nor a reboot (the startup task does).
+    /// </summary>
+    internal const uint AfterUpdateOnly = 1 | 2 | 8;
     readonly HashSet<string> bannerExempt = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Apps muted on the island, by their banner key: Windows shows theirs for as long as they are.</summary>
     readonly Dictionary<string, NotificationItem> mutedKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -1516,6 +1524,9 @@ public sealed unsafe partial class App
                     svc?.Downloads?.Close();
                     LaterFile.Flush();
                     Log.Flush();
+                    // only Isola is to close, for its own package to be updated or removed: gone at once. It stayed until
+                    // Windows ended it 30 seconds later, with no island on screen and no other one able to start
+                    if (OnlyIsola(l)) quit = true;
                 }
                 break;
         }

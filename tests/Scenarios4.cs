@@ -24,6 +24,15 @@ public static partial class Scenarios
         return (upd, gh, clock, events);
     }
 
+    [Scenario("Windows closing Isola alone (the Store updating or removing it) is told apart from signing out; it's started again after an update, never after a crash or a reboot")]
+    public static void ClosedForItsPackage()
+    {
+        True(App.App.OnlyIsola(1), "ENDSESSION_CLOSEAPP"); True(!App.App.OnlyIsola(0), "a shutdown");
+        True(!App.App.OnlyIsola(unchecked((nint)(int)0x80000000)), "signing out");
+        Eq(0u, App.App.AfterUpdateOnly & 4, "RESTART_NO_PATCH isn't set: an update brings it back");
+        Eq(11u, App.App.AfterUpdateOnly & 11, "a crash, a hang and a reboot have their own ways");
+    }
+
     [Scenario("an update nobody asked for waits for a recording or a call to end before it closes the island, says so, and Check now installs it at once")]
     public static void UpdateWaitsItsTurn()
     {
