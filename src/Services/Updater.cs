@@ -90,6 +90,34 @@ public sealed class Updater
 
     void Set(string s) { Status = s; Ui.Post(() => Changed?.Invoke()); }
 
+    /// <summary>
+    /// What an update that nobody asked for waits for ("the recording ends"), or null when it may go ahead: it closes
+    /// the island for a few seconds, which cut a screen recording short and took a call or a script off the screen.
+    /// Asked on the UI thread.
+    /// </summary>
+    public Func<string> WaitsFor = () => null;
+    /// <summary>How often a waiting update looks again.</summary>
+    internal const double LookAgainAfter = 20;
+    TaskCompletionSource go;
+
+    /// <summary>Done when nothing's in the way, or Check now is pressed.</summary>
+    Task Clear(Version v)
+    {
+        var g = go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string said = null;
+        void Look()
+        {
+            if (g.Task.IsCompleted) return;
+            string why = null;
+            Ui.Guard("update waits", () => why = WaitsFor());
+            if (why == null) { g.TrySetResult(); return; }
+            if (said != why) { said = why; Log.I("update", $"v{Short(v)} is ready; waits until {why}"); Phase = null; Set($"v{Short(v)} is ready, and installs when {why}"); }
+            Ui.After(LookAgainAfter, Look);
+        }
+        Ui.Post(Look);
+        return g.Task;
+    }
+
     /// <summary>A check or download is in flight.</summary>
     public bool Busy => busy;
 
@@ -100,7 +128,7 @@ public sealed class Updater
         var cfg = Cfg();
         Ui.Post(() => Schedule(CheckEvery));
         if (!cfg.AutoUpdate && !userAsked) return;
-        if (busy) return;
+        if (busy) { if (userAsked) go?.TrySetResult(); return; }   // asked for while one waits: now
         if (IsDev()) { Set("Running from the project folder: updates are off"); return; }
         busy = true;
         try
@@ -155,6 +183,7 @@ public sealed class Updater
             // on this pool thread; the app was gone 32 ms later and the setup
             // never started, leaving no island at all until the next logon. The
             // setup waits for this process to exit before it touches a file.
+            if (!userAsked) await Clear(ver).ConfigureAwait(false);
             bool started;
             try { started = StartInstaller(file, $"/update /wait {Environment.ProcessId}"); }
             catch (Exception ex) { Log.W("update", "couldn't start the installer: " + ex.Message); started = false; }
@@ -166,7 +195,7 @@ public sealed class Updater
         catch (Exception ex) { Log.W("update", "check failed: " + ex.Message); Set("Couldn't reach GitHub; will retry later"); }
         finally
         {
-            busy = false;
+            busy = false; go = null;
             if (Phase != "installing") { Phase = null; Progress = -1; Ui.Post(() => Changed?.Invoke()); }   // didn't get as far as installing: nothing to show
         }
     }

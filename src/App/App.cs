@@ -424,6 +424,9 @@ public sealed unsafe partial class App
         svc.Tools.Removed += freed => island.Alert(Alerts.ToolsRemoved(freed));
         // a moment of "Installing v..." on the island first (the setup waits for Isola to close anyway)
         svc.Updates.Installing += v => { Log.I("update", "handing over to the installer"); island.Host.RequestFrame(); Ui.After(Updater.ShowInstallingFor, () => { Log.Flush(); quit = true; }); };
+        // never in the middle of something its few seconds away would spoil
+        svc.Updates.WaitsFor = () => recorder is { Recording: true } or { Starting: true } ? "the recording ends" : CaptureOverlay.Active ? "the capture is done"
+            : svc.Calls?.Current != null ? "the call ends" : island.Prompting ? "the teleprompter closes" : island.Mode is Mode.Expanded or Mode.Search ? "the island closes" : null;
         svc.Updates.Start();
         // the Store version asks for a review once a month (the GitHub version never does)
         if (Packaging.IsStore && !Showcasing && Shared.Switchover.GitHubInstalled())

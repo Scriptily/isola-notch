@@ -24,6 +24,26 @@ public static partial class Scenarios
         return (upd, gh, clock, events);
     }
 
+    [Scenario("an update nobody asked for waits for a recording or a call to end before it closes the island, says so, and Check now installs it at once")]
+    public static void UpdateWaitsItsTurn()
+    {
+        byte[] setup = Encoding.ASCII.GetBytes("pretend installer " + Guid.NewGuid());
+        string sha = Convert.ToHexString(SHA256.HashData(setup)).ToLowerInvariant();
+        foreach (bool pressed in new[] { false, true })
+        {
+            var (upd, gh, clock, events) = NewUpdater(setup, sha);
+            upd.StartInstaller = (file, args) => { events.Add("start"); return true; };
+            string why = "the recording ends"; upd.WaitsFor = () => why;
+            var run = upd.CheckAsync(false);
+            Until(() => { clock.Advance(0.1); return upd.Status.Contains("is ready"); }, "downloaded, and waiting");
+            Eq("v1.1 is ready, and installs when the recording ends", upd.Status, "says what for");
+            clock.Advance(120); Eq(0, events.Count, "still recording: nothing closes"); Eq(null, upd.Phase, "and nothing on the island about it");
+            if (pressed) upd.CheckAsync(true).Wait(); else { why = null; clock.Advance(Updater.LookAgainAfter + 1); }
+            Until(() => { clock.Advance(0.1); return events.Count == 2; }, pressed ? "asked for: installed now" : "over: installed");
+            Eq("start", events[0], "the setup first"); run.Wait();
+        }
+    }
+
     [Scenario("an update quits the island only once the setup is running; a setup that won't start leaves the island running")]
     public static void UpdaterHandsOverSafely()
     {

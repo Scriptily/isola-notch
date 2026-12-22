@@ -145,6 +145,8 @@ GitHub release notes.
   these are written any more.
 - Clicking the "12 more notifications" summary only closed it. It now opens
   Recent, and what's listed there doesn't pop up again afterwards.
+- An automatic update could restart Isola in the middle of a screen recording
+  or a call. It now waits until you're done. Check now still installs at once.
 - Ctrl+V with the Shelf or Convert tab open pasted into the window behind it.
   Click the tab first and it pastes there (in Downloads, into the link box).
   On the Shelf, Ctrl+A, Ctrl+C, Delete, Ctrl+Z and Escape work too.
