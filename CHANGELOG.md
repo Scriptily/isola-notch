@@ -145,6 +145,13 @@ GitHub release notes.
   these are written any more.
 - Clicking the "12 more notifications" summary only closed it. It now opens
   Recent, and what's listed there doesn't pop up again afterwards.
+- Ctrl+V with the Shelf or Convert tab open pasted into the window behind it.
+  Click the tab first and it pastes there (in Downloads, into the link box).
+  On the Shelf, Ctrl+A, Ctrl+C, Delete, Ctrl+Z and Escape work too.
+- The outline around selected Shelf items was cut thin along the top row and
+  left column.
+- A finished or failed download was announced twice with its own tab open: in
+  the list and in a notice under it. Now only the list shows it.
 - A reply an app wouldn't take vanished with its notification. Isola now says
   it wasn't sent, copies it and opens the app so you can paste it.
 - Canceling a capture over the desktop left the keyboard on the Start button,

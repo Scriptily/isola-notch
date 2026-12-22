@@ -210,7 +210,7 @@ public static class Alerts
     /// <summary>A download or conversion finished: open it, or show it in its folder.</summary>
     public static Alert DownloadDone(DownloadJob job, Action open, Action reveal) => new()
     {
-        Key = "download:" + job.Id, Kind = "download", Feel = Isola.Island.Feeling.Happy,
+        Key = "download:" + job.Id, Kind = "download", ListedOn = job.IsConversion ? "convert" : "downloads", Feel = Isola.Island.Feeling.Happy,
         Title = !job.IsConversion ? "Downloaded" : job.Format == "small" ? "Compressed" : job.Format == "zip" ? "Zipped" : "Converted",
         // the file's name already says what it is; on the shelf, say where it went; compressed, by how much
         Subtitle = job.More > 0 ? $"{job.Label} and {job.More} more" : job.ToShelf ? job.Label : Path.GetFileName(job.Output),
@@ -237,7 +237,7 @@ public static class Alerts
         string saved = conv && small && before > 0 && after < before * 0.9 ? $"{(1 - (double)after / before) * 100:0}% smaller in all" : null;
         var a = new Alert
         {
-            Key = "download:" + jobs[0].Batch, Kind = "download", Feel = done.Count > 0 ? Isola.Island.Feeling.Happy : Isola.Island.Feeling.Sad,
+            Key = "download:" + jobs[0].Batch, Kind = "download", ListedOn = conv ? "convert" : "downloads", Feel = done.Count > 0 ? Isola.Island.Feeling.Happy : Isola.Island.Feeling.Sad,
             Title = done.Count == 0 ? $"Couldn't {make} {Files(failed.Count)}" : $"{Files(done.Count)} {did}",
             Subtitle = done.Count == 0 ? failed[0].Error : failed.Count > 0 ? $"{failed.Count} couldn't be: {failed[0].Error}"
                 : saved ?? (done.Any(j => j.ToShelf) ? "On your shelf" : Names(done)),
@@ -252,7 +252,7 @@ public static class Alerts
     /// <summary>It didn't work: why, in words, and a way to try again.</summary>
     public static Alert DownloadFailed(DownloadJob job, Action retry) => new()
     {
-        Key = "download:" + job.Id, Kind = "download", Feel = Isola.Island.Feeling.Sad, Title = !job.IsConversion ? "Couldn't download it" : job.Format == "small" ? "Couldn't compress it" : job.Format == "zip" ? "Couldn't make the ZIP" : "Couldn't convert it",
+        Key = "download:" + job.Id, Kind = "download", ListedOn = job.IsConversion ? "convert" : "downloads", Feel = Isola.Island.Feeling.Sad, Title = !job.IsConversion ? "Couldn't download it" : job.Format == "small" ? "Couldn't compress it" : job.Format == "zip" ? "Couldn't make the ZIP" : "Couldn't convert it",
         Subtitle = job.Error, Detail = job.Label,
         Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 8,
         Actions = { new AlertAction { Label = "Try again", Glyph = Glyph.Refresh, Tint = Col.Hex(0x0a84ff), Primary = true, Run = retry } },

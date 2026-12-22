@@ -400,6 +400,8 @@ public sealed partial class DashboardPage : Page
         if (timerFocused) return timerBox.Key(vk, ctrl, shift, isl.Clock.Now);
         if (linkFocused) return linkBox.Key(vk, ctrl, shift, isl.Clock.Now);
         if (clipFocused) return clipBox.Key(vk, ctrl, shift, isl.Clock.Now);
+        if (ctrl && !shift && vk == 0x56 && TakesPaste) { PasteHere(); return true; }
+        if (CurrentId == "shelf" && ShelfKey(vk, ctrl)) return true;
         if (vk == 0x25) { Swipe(i, -1); return true; }
         if (vk == 0x27) { Swipe(i, 1); return true; }
         return false;
@@ -1702,6 +1704,33 @@ public sealed partial class DashboardPage : Page
     /// <summary>Whether a modifier key is down (tests hold their own).</summary>
     internal static Func<int, bool> KeyHeld = vk => Native.Win32.GetKeyState(vk) < 0;
 
+    /// <summary>The open tab is one Ctrl+V does something on.</summary>
+    internal bool TakesPaste => prompt == null && CurrentId switch { "shelf" => isl.Svc?.Shelf != null, "convert" or "downloads" => isl.Svc?.Downloads != null, _ => false };
+
+    /// <summary>Ctrl+V on a tab: onto the shelf, into Convert, or into Downloads' link box.</summary>
+    void PasteHere()
+    {
+        if (CurrentId == "shelf") PasteToShelf();
+        else if (CurrentId == "convert") PasteToConvert();
+        else if (ClipboardText()?.Trim() is { Length: > 0 } link) { linkFocused = true; isl.TakeKeyboard(); linkBox.Set(link, true); linkBox.Touch(isl.Clock.Now); }
+    }
+
+    /// <summary>The keys a folder has: Ctrl+A, Ctrl+C, Delete, Ctrl+Z, and Escape lets go of what's picked before it closes the island.</summary>
+    bool ShelfKey(int vk, bool ctrl)
+    {
+        if (isl.Svc?.Shelf is not { } shelf) return false;
+        var picked = shelf.Items.Where(shelfSel.Contains).ToList();
+        switch (vk)
+        {
+            case 0x41 when ctrl && shelf.Items.Count > 0: foreach (var it in shelf.Items) shelfSel.Add(it); return true;
+            case 0x43 when ctrl && picked.Count > 0: string said = CopyShelf(picked); foreach (var it in picked) Flash(TileId(it), said); shelfSel.Clear(); return true;
+            case 0x2E when picked.Count > 0: shelf.Remove(picked); shelfSel.Clear(); return true;
+            case 0x5A when ctrl && shelf.Gone.Count > 0: shelf.Undo(); return true;
+            case 0x1B when picked.Count > 0: shelfSel.Clear(); return true;
+        }
+        return false;
+    }
+
     void PickShelf(ShelfItem it, bool range = false)
     {
         var items = isl.Svc.Shelf.Items;
@@ -2067,7 +2096,7 @@ public sealed partial class DashboardPage : Page
             var ii = it; string iid = id;
             // picked: ringed in the accent, its check drawn in the corner; while picking, the others show an empty one
             float pick = ux.Anim(id + ":pick", shelfSel.Contains(it) ? 1 : 0, SpringSpec.Snappy);
-            if (pick > 0.01f) { c.Fill(cb, Paint.Accent(isl).A(0.14f * pick * t), 14); c.Stroke(cb, Paint.Accent(isl).A(0.9f * pick * t), 14, 1.6f); }
+            if (pick > 0.01f) { c.Fill(cb, Paint.Accent(isl).A(0.14f * pick * t), 14); c.Stroke(cb.Inset(0.8f), Paint.Accent(isl).A(0.9f * pick * t), 13.2f, 1.6f); }   // inside the tile: half of it fell outside the list, cut off along the first row and column
             if (pick > 0.01f || shelfSel.Count > 0)
             {
                 float cx = pv.Right - 14, cy = pv.Y + 14;
@@ -2111,7 +2140,9 @@ public sealed partial class DashboardPage : Page
         switch (it.Kind)
         {
             case "text":
-                c.Text(it.Text.Trim(), pv.Inset(9, 7), 10.5f, Col.White.A(0.78f * t), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+                // clear of the check in the corner while picking
+                var words = pv.Inset(9, 7); if (shelfSel.Count > 0) words = new Box(words.X, words.Y, words.W - 20, words.H);
+                c.Text(it.Text.Trim(), words, 10.5f, Col.White.A(0.78f * t), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
                 break;
             case "link":
                 c.Circle(pv.CX, pv.CY, 17, Col.Hex(0x64d2ff).A(0.16f * t));

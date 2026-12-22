@@ -1235,6 +1235,13 @@ public sealed partial class Island : ITouchTarget
         }
         if (!CanShowAlerts && a.Priority < 2) { Log.D("alert", "suppressed (island off)"); return; }
         Remember(a);
+        // the open tab's own list shows it, with the same words and buttons: the sound, and no second copy under it
+        if (a.ListedOn != null && Mode == Mode.Expanded && a.ListedOn == P.Dashboard.CurrentTabId)
+        {
+            alertQueue.RemoveAll(q => q.Key == a.Key && a.Key != "");
+            if (SoundOn != null && !a.Quiet) Ui.Guard("alert sound", () => SoundOn(a));
+            return;
+        }
         alertQueue.RemoveAll(q => q.Key == a.Key && a.Key != "");
         if (InlineAlert != null && InlineAlert.Key == a.Key && a.Key != "" && Mode == Mode.Expanded)
         { ReplyMoves(InlineAlert, a); InlineAlert = a; ArmInline(InlineSeconds(a)); Host.RequestFrame(); return; }
@@ -1764,7 +1771,23 @@ public sealed partial class Island : ITouchTarget
     public void TakeKeyboard(bool typing = true)
     {
         if (!KeyboardTaken) { KeyboardTaken = true; Host.TakeKeyboard(true); }
+        if (typing) lent = false;
         if (typing && Ux.TouchMode) Host.TouchTyping(true);
+    }
+    /// <summary>
+    /// The island has the keys for a tab that takes a paste (Shelf, Convert, Downloads), with nothing being typed:
+    /// it still closes as the pointer leaves, and the keys go back to the window they came from.
+    /// </summary>
+    internal bool KeysLent => lent && KeyboardTaken;
+    bool lent;
+
+    // a click on one of those tabs, as on any window: Ctrl+V went to the window behind, which pasted the files there.
+    // Not for a finger (no keys to press), nor over something fullscreen, which would lose the keyboard mid-game.
+    void LendKeys()
+    {
+        if (Mode != Mode.Expanded || KeyboardTaken || Ux.TouchMode || AnyFullscreen || StripInGame || !P.Dashboard.TakesPaste) return;
+        lent = true;
+        TakeKeyboard(typing: false);
     }
     public void ReleaseKeyboard() { if (KeyboardTaken) { KeyboardTaken = false; Host.TouchTyping(false); Host.TakeKeyboard(false); } }
 
@@ -1862,7 +1885,7 @@ public sealed partial class Island : ITouchTarget
         if (Ux.Dragging != null) return;
         if (Mode is Mode.Peek or Mode.Expanded)
         {
-            if (Mode == Mode.Expanded && (KeyboardTaken && !P.Dashboard.FieldSent || P.Dashboard.Prompting)) return;   // typing a note, or reading a script: stay
+            if (Mode == Mode.Expanded && (KeyboardTaken && !KeysLent && !P.Dashboard.FieldSent || P.Dashboard.Prompting)) return;   // typing a note, or reading a script: stay
             // A second leave for the same departure (Windows' own notice arriving
             // after the polled one) must not restart the countdown.
             if (!was && collapseTimer != 0) return;
@@ -1880,6 +1903,7 @@ public sealed partial class Island : ITouchTarget
         // a click anywhere but a text box takes the caret out of the one that has it (it stayed, and typing went on
         // into a box no longer looked at); a button that goes on typing (the reminder chip's x) puts it back
         if (Mode == Mode.Expanded && P.Dashboard.AnyFieldFocused && Ux.HitTest(x, y) is not { Cursor: CursorKind.IBeam }) P.Dashboard.BlurFields();
+        LendKeys();   // before the click acts: a window it opens comes up in front
         if (Ux.Down(x, y)) return;
         squish.Kick(-1.2);
         pressedBackground = true;
@@ -1888,7 +1912,8 @@ public sealed partial class Island : ITouchTarget
 
     public void MouseUp(float x, float y)
     {
-        if (Ux.Up(x, y)) { pressedBackground = false; return; }
+        string tab = Mode == Mode.Expanded ? P.Dashboard.CurrentTabId : null;
+        if (Ux.Up(x, y)) { pressedBackground = false; if (tab != null && tab != P.Dashboard.CurrentTabId) LendKeys(); return; }
         if (!pressedBackground) return;
         pressedBackground = false;
         switch (Mode)

@@ -145,6 +145,75 @@ public static partial class Scenarios
         finally { (DashboardPage.CopyFiles, DashboardPage.CopyWords) = (files, words); off.Dispose(); web.Dispose(); try { Directory.Delete(home, true); } catch { } }
     }
 
+    [Scenario("a click on the Shelf, Convert or Downloads tab takes the keys: Ctrl+V pastes there and not into the window behind, Ctrl+A, Ctrl+C, Delete, Ctrl+Z and Escape work as in a folder; the island still closes as the pointer leaves, and gives the keys back; other tabs, a finger and a game leave them alone")]
+    public static void TabsTakeKeys()
+    {
+        var (isl, host, clock, home, off, step, web) = FullIsland();
+        var (files, png, text, copy) = (DashboardPage.ClipboardFiles, DashboardPage.ClipboardPng, DashboardPage.ClipboardText, DashboardPage.CopyFiles);
+        try
+        {
+            string clip = "Buy milk and bread"; List<string> copied = null;
+            DashboardPage.ClipboardFiles = () => new(); DashboardPage.ClipboardPng = () => null; DashboardPage.ClipboardText = () => clip;
+            DashboardPage.CopyFiles = f => { copied = f.ToList(); return true; };
+            var shelf = isl.Svc.Shelf; var d = isl.P.Dashboard;
+            isl.Expand(d.TabIndex("notes")); step(0.8);
+            var side = isl.Ux.Find("tab:shelf").Box;
+            void Click(float x, float y) { isl.MouseMove(x, y); isl.MouseDown(x, y); isl.MouseUp(x, y); step(0.2); }
+            True(!host.Keyboard, "open: the keys stay where they were");
+            Click(side.CX, side.CY); step(0.5);
+            Eq("shelf", d.CurrentTabId, "on the shelf"); True(host.Keyboard && isl.KeysLent, "its tab clicked: the keys come along");
+            int n = shelf.Items.Count;
+            isl.KeyDown(0x56, true, false); step(0.2);
+            Eq(n + 1, shelf.Items.Count, "Ctrl+V: on the shelf"); True(shelf.Items.Any(i => i.Text == clip), "the words copied");
+            isl.KeyDown(0x41, true, false); step(0.2); Eq(n + 1, d.ShelfPicked.Count, "Ctrl+A: everything"); step(0.6); Shot(off, "shelf-keys");
+            // the ring is as thick on every side: the first row's top and the first column's left were cut in half
+            var ring = TileOf(isl, shelf.Items[0]);
+            double Side(float x, float y, int dx, int dy) { double s = 0; for (int k = -3; k <= 3; k++) { var q = off.Pixel((int)MathF.Round(x) + k * dx, (int)MathF.Round(y) + k * dy); s += Math.Max(0, q.b - 90); } return s; }
+            float low = ring.Y + ring.H * 0.72f;
+            double left = Side(ring.X, low, 1, 0), right = Side(ring.Right, low, 1, 0), top = Side(ring.X + 30, ring.Y, 0, 1), bottom = Side(ring.X + 30, ring.Bottom, 0, 1);
+            double thin = new[] { left, right, top, bottom }.Min(), thick = new[] { left, right, top, bottom }.Max();
+            True(thin > 100 && thin > thick * 0.8, $"the ring is whole: left {left:0}, right {right:0}, top {top:0}, bottom {bottom:0}");
+            isl.KeyDown(0x43, true, false); True(copied is { Count: > 0 }, "Ctrl+C: copied"); Eq(0, d.ShelfPicked.Count, "and done");
+            isl.KeyDown(0x41, true, false); isl.KeyDown(0x1B, false, false); step(0.1);
+            Eq(0, d.ShelfPicked.Count, "Escape lets go of them"); Eq(Mode.Expanded, isl.Mode, "before it closes the island");
+            isl.KeyDown(0x41, true, false); isl.KeyDown(0x2E, false, false); step(0.2); Eq(0, shelf.Items.Count, "Delete");
+            isl.KeyDown(0x5A, true, false); step(0.2); Eq(n + 1, shelf.Items.Count, "Ctrl+Z: back");
+            isl.MouseLeave(); step(3);
+            Eq(Mode.Rest, isl.Mode, "the pointer gone, it closes"); True(!host.Keyboard, "the keys back where they were");
+
+            // the Downloads tab: into the link's box; a caret there keeps the island open, as before
+            isl.Expand(d.TabIndex("downloads")); step(0.8); clip = "https://example.com/clip.mp4";
+            var body = isl.Shape; isl.Ux.Find("tab:downloads"); Click(body.X + 40, body.Bottom - 12);
+            True(isl.KeysLent, "a click on the tab's own room"); isl.KeyDown(0x56, true, false); step(0.2);
+            True(d.AnyFieldFocused && !isl.KeysLent, "the link is in the box, with the caret"); Shot(off, "downloads-keys");
+            isl.CloseToRest("test"); step(1);
+
+            isl.Expand(d.TabIndex("notes")); step(0.8); Click(isl.Shape.X + 40, isl.Shape.Bottom - 12); True(!host.Keyboard, "nothing to paste onto there: the keys stay put");
+            isl.CloseToRest("test"); step(1); isl.Ux.TouchMode = true;
+            isl.Expand(d.TabIndex("shelf")); step(0.8); isl.Ux.TouchMode = true; Click(isl.Shape.X + 40, isl.Shape.Bottom - 12); True(!isl.KeysLent, "nor for a finger");
+        }
+        finally { (DashboardPage.ClipboardFiles, DashboardPage.ClipboardPng, DashboardPage.ClipboardText, DashboardPage.CopyFiles) = (files, png, text, copy); off.Dispose(); web.Dispose(); try { Directory.Delete(home, true); } catch { } }
+    }
+
+    [Scenario("a download or conversion that ends with its own tab open isn't told a second time under the list; on another tab it is, and its sound plays either way")]
+    public static void ListedNotTwice()
+    {
+        var (isl, host, clock, home, off, step, web) = FullIsland();
+        try
+        {
+            int sounds = 0; isl.SoundOn = _ => sounds++; var d = isl.P.Dashboard;
+            var job = new DownloadJob { Id = "t1", Output = @"C:\x\a.mp4", State = "done" };
+            isl.Expand(d.TabIndex("downloads")); step(0.8);
+            isl.Alert(Alerts.DownloadDone(job, () => { }, () => { })); step(0.3);
+            True(isl.InlineAlert == null, "its row says it"); Eq(1, sounds, "heard");
+            isl.Alert(Alerts.DownloadFailed(job, () => { })); step(0.3); True(isl.InlineAlert == null, "nor a failure");
+            isl.Expand(d.TabIndex("shelf")); step(0.8);
+            isl.Alert(Alerts.DownloadDone(job, () => { }, () => { })); step(0.3);
+            Eq("download:t1", isl.InlineAlert?.Key, "on another tab: told");
+        }
+        finally { off.Dispose(); web.Dispose(); try { Directory.Delete(home, true); } catch { } }
+    }
+
     [Scenario("several on the shelf with a mouse: Ctrl+click and Shift+click pick, a drag takes them all, whatever folders they're from; a plain click opens")]
     public static void ShelfSeveralAtOnce()
     {
