@@ -110,8 +110,9 @@ Click the island and scroll sideways through its tabs:
 * **Controls**: Wi-Fi, Focus, night light, the power mode and brightness
 * **Reminders**: to-dos, and a reminder for any with a time in it ("call Sam
   at 5"), or one picked from the quick times
-* **Shelf**: drop files, text or links on it, and drag them out again later
-* **Downloads**: a video or its sound from a link
+* **Shelf**: drop files, text, links or pictures from a web page on it, and
+  drag them out again later, one or several together
+* **Downloads**: videos or their sound, from one link or a whole list
 * **Convert**: drop files to turn them into another format, make them
   smaller, or zip them
 * **Clipboard**: your clipboard history, with pins and search
@@ -177,8 +178,10 @@ isn't touched. `Ctrl+Alt+F` shows or hides it.
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/downloads-dark.webp"><img src="assets/readme/downloads-light.webp" alt="A link pasted into the Downloads tab, found, downloaded and ready to open (the wait sped up)"></picture></p>
 
 Paste a link from YouTube or most video and music sites into the Downloads
-tab and save it as video or audio. Downloads from Chrome, Edge and Firefox
-show in the pill too.
+tab and save it as video or audio. Paste several and they all start. A
+download that loses its connection waits and carries on, and one that was
+running when Isola closed goes on the next time it starts. Downloads from
+Chrome, Edge, Firefox and Opera show in the pill too.
 
 The Convert tab takes files dropped on it, pasted, picked from a folder or
 taken from the Shelf, and offers what suits them: a video becomes an MP4,
@@ -223,7 +226,8 @@ games, and Settings -> Notifications -> Privacy keeps it out of screen shares
 and recordings.
 
 On a touchscreen, tap to open it, swipe to change tabs, and pull it down to
-search.
+search. Press and hold an item for its menu, or hold and pull to drag it out.
+Capture mode works with a finger or a pen too.
 
 ## Light on your computer
 
@@ -349,7 +353,6 @@ simulated windows, displays, clocks and devices
 ## Known limits
 
 * A window set to "Always on top" by Task Manager can cover the island.
-* The touch keyboard doesn't open by itself for Isola's text boxes.
 * Windows only.
 
 ## Support Isola

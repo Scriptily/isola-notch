@@ -27,9 +27,8 @@ GitHub release notes.
   can be undone for a few seconds.
 - Isola works by touch. Press and hold opens an item's menu, and holding then
   pulling drags the file out. Buttons that sit close together move apart under
-  a finger, and Windows' touch keyboard comes
-  up for text boxes. Every capture mode has buttons to start and to close, so
-  none needs a keyboard.
+  a finger, and Windows' touch keyboard comes up for text boxes. Every capture
+  mode has buttons to start and to close, so none needs a keyboard.
 - Pictures dragged from a web page and attachments dragged from an email now
   land on the shelf as files.
 - The eyes react. They smile when a download finishes or you unlock the PC,
@@ -96,230 +95,228 @@ GitHub release notes.
 
 ### Fixed
 
-- Typing fast in the launcher and pressing Enter could open a web search, or
-  the row above the one you meant, because the results changed under the
-  selection. Enter now waits the few milliseconds the results need, and the row
-  you pick stays picked.
-- Downloads and conversions got in each other's way. Canceling one deleted
-  the unfinished parts of the others, two files with the same name could
-  overwrite each other, and closing Isola left its download program running.
-  Each now works in its own folder and stops with Isola.
-- Opening the shelf or the Convert tab could freeze the island for a second
-  or more with large photos, or with a file on a network drive that had gone
-  offline. Previews and file details now load in the background.
-- Photos from an iPhone came out duller when converted, because their wider
-  color range was dropped. Their colors now carry over.
+- In capture mode, a blur or pixelate patch you were still dragging when you
+  pressed Enter was left out of the picture, so what it covered could be read.
+  It's now always in, wherever it had got to. Enter while you're still drawing
+  the area takes that area, not the window under the pointer.
+- The log, which can be attached to a report, held launcher searches in full,
+  opened file names, reminder text, meeting titles and text copied from the
+  screen. The privacy policy said searches weren't readable there. None of
+  these are written any more.
 - With Windows' clipboard history off, Isola could keep a password from an app
   that marks passwords in an older or less common way. It now skips every kind
   of mark in use. A copy that another app blocks says so instead of showing
   "Copied", and a long list of screenshots no longer takes hundreds of
   megabytes of memory.
-- In capture mode, a blur or pixelate patch you were still dragging when you
-  pressed Enter was left out of the picture, so what it covered could be read.
-  It's now always in, wherever it had got to. Enter while you're still drawing
-  the area takes that area, not the window under the pointer.
-- With several notifications waiting, a one-time code could be gone after three
-  seconds, and "Code copied" came up long after you pressed the button. Codes now
-  go ahead of the rest and stay long enough to read, and what you press is
-  answered at once.
-- Capture mode by touch or pen: an area or a stroke began a little past where you
-  put your finger down. It now starts right there, the buttons and corners are
-  easier to hit, and a color is picked when your finger lifts, so you can aim.
-- In capture mode, clicking Undo twice quickly undid one step, and the second of
-  two quick strokes could be lost.
-- When a Windows notification waiting for an answer had the keyboard, search
-  opened but nothing you typed reached it.
 - An app's first notification left the island after about a second, or never
   appeared if another was showing. Isola takes that first one off Windows'
   screen, since Windows shows it too, and closed its own copy with it. It now
   stays for its full time.
-- Notifications from an app installed while Isola was running were left to
-  Windows until the next restart. Isola now looks again when a new app shows
-  one. Apps you unmute come back to the island alone, not to Windows as well.
-- A reply you were typing was lost when the same chat sent another message. It
-  now stays, and goes to the newer message.
-- Notifications still waiting when a game or video went fullscreen didn't show
-  until another one arrived. They now come out when you leave it.
-- Settings and the setup wizard could open larger than the screen, with their
-  buttons under the taskbar, on a small laptop at 125% or 150% scale.
-- Something typed in a Settings box was lost if you closed the window within
-  half a second.
-- With Windows' clipboard history off, as Windows comes, the Clipboard tab
-  showed loading placeholders until you copied something. It now says it's
-  empty. The Sound tab did the same on a PC with no speakers or headphones.
+- Typing fast in the launcher and pressing Enter could open a web search, or
+  the row above the one you meant, because the results changed under the
+  selection. Enter now waits the few milliseconds the results need, and the row
+  you pick stays picked.
+- Downloads and conversions got in each other's way. Canceling one deleted the
+  unfinished parts of the others, two files with the same name could overwrite
+  each other, and closing Isola left its download program running. Each now
+  works in its own folder and stops with Isola.
+- A repeating reminder you didn't answer wasn't shown again until Isola
+  restarted, so one ignored day silenced a daily reminder. It now comes at its
+  next time regardless. Clicking a reminder away opens the Reminders tab, and
+  it no longer returns as "Missed" every time Isola starts.
 - A reminder, or an AI agent asking for permission, could hide every
   notification behind it for up to ten minutes, a second reminder included. It
   now makes way for each one and comes back quietly afterwards.
-- A repeating reminder you didn't answer wasn't shown again until Isola
-  restarted, so one ignored day silenced a daily reminder. It now comes at its
-  next time regardless. Clicking a reminder away opens the Reminders tab, and it
-  no longer returns as "Missed" every time Isola starts.
-- The log, which can be attached to a report, held launcher searches in full,
-  opened file names, reminder text, meeting titles and text copied from the
-  screen. The privacy policy said searches weren't readable there. None of
-  these are written any more.
-- Clicking the "12 more notifications" summary only closed it. It now opens
-  Recent, and what's listed there doesn't pop up again afterwards.
-- An automatic update could restart Isola in the middle of a screen recording
-  or a call. It now waits until you're done. Check now still installs at once.
-- When the Microsoft Store updated Isola while it ran, the island was gone for
-  half a minute and stayed closed until you next signed in. It closes at once
-  and comes back.
-- Ctrl+V with the Shelf or Convert tab open pasted into the window behind it.
-  Click the tab first and it pastes there (in Downloads, into the link box).
-  On the Shelf, Ctrl+A, Ctrl+C, Delete, Ctrl+Z and Escape work too.
-- The outline around selected Shelf items was cut thin along the top row and
-  left column.
-- A download went on showing a speed for a few seconds after it had come in.
-- A finished or failed download was announced twice with its own tab open: in
-  the list and in a notice under it. Now only the list shows it.
-- A reply an app wouldn't take vanished with its notification. Isola now says
-  it wasn't sent, copies it and opens the app so you can paste it.
-- Canceling a capture over the desktop left the keyboard on the Start button,
-  so the next Enter opened Start. It goes back to where it was.
-- A timer you set a few minutes before a meeting was hidden behind the
-  meeting's countdown. The timer now shows, with the meeting under it when you
-  point at the island.
-- Starting Isola normally while it was already running as administrator opened
-  a second island on top of the first. Only one runs now, including when both
-  the GitHub and Microsoft Store versions are installed.
-- When Windows Explorer restarted, Isola's tray icon stayed gone until Isola
-  was restarted. It now comes back with the taskbar.
-- With Settings open, anything changed elsewhere (a tab reordered on the
-  island, a shortcut, a snoozed app) was undone by the next click in Settings.
-  Both changes are now kept.
+- Signing out or shutting down during a screen recording lost the recording,
+  and could leave Windows' notifications off. Isola now saves the recording and
+  turns them back on first. An automatic update waits until you're done
+  recording or on a call.
+- Notes, the shelf and downloads that couldn't be saved (a full disk, a file
+  held by another program) were gone after a restart. Isola keeps trying now. A
+  screenshot that couldn't be saved says why instead of leaving an empty file.
 - If another program had the settings file open as Isola started, such as a
   backup or an antivirus scan, Isola came up with default settings. It now
   waits for the file.
-- Signing out or shutting down during a screen recording lost the recording,
-  and could leave Windows' notifications off. Isola now saves the recording
-  and turns them back on first.
-- Turning Now Playing off and on again listened to every player twice. Moving a
-  shortcut from one action to another could say another app was using it. The
-  weather settings mentioned Home Assistant on a PC that doesn't use it.
-- On Windows 10, setup crashed whenever it showed one of its own message boxes. Uninstall in Control Panel or Settings -> Apps did nothing at all, and Windows then said Isola "might not have uninstalled correctly". Setup asked Windows for its warning icon with a value Windows 10 can't read. Uninstall now opens the setup wizard, and the message boxes show where they're still used.
-- Cancelling the setup wizard that Windows' Uninstall opened no longer makes Windows ask whether Isola "uninstalled correctly".
-- On Windows 10, every start logged a warning about Windows' Focus, which only Windows 11 has. Isola no longer asks for it there.
-- Closing the setup wizard after installing left Isola not running until the next sign-in, right after it said the island was at the top of the screen. Only Open started it. The last page now has one button, Done, and the island starts however the wizard is closed.
-- On a PC without a graphics driver (a new install still waiting for one, a virtual machine, or Remote Desktop), Windows draws no blur. Settings' background then showed the desktop through sharp, icon labels and all, under its rows, and the Sea glass island came out black. Settings and the setup wizard now have a solid background there, and Sea glass waits, saying why, with the island solid.
-- The setup wizard shows Windows by its name, like "Windows 11 Home 25H2, build 26300", instead of "Microsoft Windows NT 10.0.26300.0".
-- Dates follow your region. Isola wrote every date the American way ("Monday, December 21"), even where the day comes first. On a UK PC it's now "Monday 21 December", and the same goes for the calendar, weather, reminders, history and the launcher.
-- Opening Settings from the island closes the island. On a small screen, the island stayed open over the Settings window it had just opened, covering its title and search.
-- A text box cleared while it was hidden, like Settings' search after Enter, no longer shows its old text again for a moment when you click back into it.
-- The launcher ranks results by how well the name matches. Typing a word's
-  first letters finds the app (`tm` for Task Manager, `ms store` for
-  Microsoft Store), and one or two letters no longer match the middle of
-  words (`ps` listed every "...Apps" shortcut). An app only jumps ahead of
-  files when its name really matches: `word` put 1Password above files whose
-  names start with "word".
-- Moving through launcher results with the arrow keys, the actions panel
-  didn't change when the next result had the same buttons, so it looked stuck
-  on the first. It now shows the selected result's name above its buttons, and
-  they swap in with a quick blur as the selection moves.
-- Clicking Windows' own notices on the island did nothing (AutoPlay's "Choose
-  what to do with this disc", for example), because only Windows can answer
-  them. Isola now leaves their banners to Windows, and a click on the island
-  presses the real notice, as it already did for apps like Git's updater.
-- A browser download that finished before the browser named it (Chrome's
-  "Unconfirmed" file, renamed straight to the finished file) was taken for a
-  canceled one and left the island without a word. It now counts as finished,
-  with the Downloaded notice.
-- A browser download that's named only at the end (Chrome does this when you
-  choose where to save) showed as just "Download". The island now says which
-  browser it's in, like "Chrome download".
-- Download speeds and time left on the island jumped around and changed every
-  frame. They now show the average of the last few seconds, updated once a
-  second, for downloads, conversions and compression.
-- Letters typed with AltGr (such as @ or € on many European keyboards) were
-  taken for shortcuts in Isola's text boxes. Backspace and the arrow keys treat
-  an emoji or accented letter as one character, a long paste keeps the part
-  that fits, and Ctrl+Y redoes.
-- The check button in capture mode, with no area chosen, took the window behind
-  the toolbar. It now takes the whole screen.
-- Copying could fail without a word while another program had the clipboard
-  open. Isola tries again for a moment.
-- Something dragged to the shelf from a program's temporary folder, such as an
-  archive opened in 7-Zip, was gone once that program closed. The shelf now
-  keeps its own copy.
-- Photos taken with the phone on its side came out sideways when converted,
-  and in the shelf's previews.
-- ZIPs skipped empty folders, cut off folder names with a dot in them ("Trip
-  v1.2" became "Trip v1"), failed on files open in another program, and
-  couldn't be canceled in the middle of a big file.
-- A failed download or conversion says why in plain words, like "There's no
-  sound in this file" or "The disk is full", instead of FFmpeg's own message.
+- With Settings open, anything changed elsewhere (a tab reordered on the
+  island, a shortcut, a snoozed app) was undone by the next click in Settings.
+  Both changes are now kept.
+- Starting Isola normally while it was already running as administrator opened
+  a second island on top of the first. Only one runs now, including when both
+  the GitHub and Microsoft Store versions are installed.
+- When the Microsoft Store updated Isola while it ran, the island was gone for
+  half a minute and stayed closed until you next signed in. It closes at once
+  and comes back.
+- Closing the setup wizard after installing left Isola not running until the
+  next sign-in, right after it said the island was at the top of the screen.
+  The last page now has one button, Done, and the island starts however the
+  wizard is closed.
+- On Windows 10, Uninstall in Control Panel or Settings -> Apps did nothing,
+  and setup crashed whenever it showed one of its own message boxes. Uninstall
+  now opens the setup wizard, and canceling it no longer makes Windows ask
+  whether Isola uninstalled correctly.
 - Icons show on Windows 10 in the Microsoft Store version. Isola draws its
   icons with Segoe Fluent Icons, which Windows 10 doesn't have. The GitHub
   setup installs it, but the Store version has no setup, so every icon was
   blank. Isola now downloads its own copy from Microsoft on first start and
   uses Windows 10's Segoe MDL2 Assets until it arrives.
-- Starting Isola while it's running opens the island to show where it is. It
-  stayed open until you hovered it; it now closes by itself after 8 seconds.
-- Apps whose notifications are left to Windows showed their plain ones twice,
-  once in Windows and once on the island.
-- A notification's lines stay on their own lines. An email's subject ran into
-  its first sentence. Desktop apps with no Start menu entry show their own
-  icon instead of a bell.
+- With several notifications waiting, a one-time code could be gone after three
+  seconds, and "Code copied" came up long after you pressed the button. Codes
+  now go ahead of the rest and stay long enough to read, and what you press is
+  answered at once.
+- Notifications from an app installed while Isola was running were left to
+  Windows until the next restart. Isola now looks again when a new app shows
+  one. Apps you unmute come back to the island alone, not to Windows as well.
+- A reply you were typing was lost when the same chat sent another message. It
+  now stays, and goes to the newer message.
+- A reply an app wouldn't take vanished with its notification. Isola now says
+  it wasn't sent, copies it and opens the app so you can paste it.
+- Notifications still waiting when a game or video went fullscreen didn't show
+  until another one arrived. They now come out when you leave it.
+- Clicking the "12 more notifications" summary only closed it. It now opens
+  Recent, and what's listed there doesn't pop up again afterwards.
+- Clicking Windows' own notices on the island did nothing (AutoPlay's "Choose
+  what to do with this disc", for example), because only Windows can answer
+  them. Isola now leaves their banners to Windows, and a click on the island
+  presses the real notice, as it already did for apps like Git's updater.
+- Phone calls through Phone Link ring on the island in any language Windows is
+  set to, with working Answer and Decline buttons. Only English worked.
+- Apps whose notifications are left to Windows showed their plain ones twice. A
+  notification's lines stay on their own lines, where an email's subject ran
+  into its first sentence. Desktop apps with no Start menu entry show their own
+  icon instead of a bell, and clicking one of their notifications no longer
+  brings up a "Windows cannot find" box.
+- Opening the shelf or the Convert tab could freeze the island for a second or
+  more with large photos, or with a file on a network drive that had gone
+  offline. Previews and file details now load in the background.
+- Capture mode by touch or pen: an area or a stroke began a little past where
+  you put your finger down. It now starts right there, the buttons and corners
+  are easier to hit, and a color is picked when your finger lifts, so you can
+  aim.
+- When a Windows notification waiting for an answer had the keyboard, the
+  launcher opened but nothing you typed reached it.
+- The launcher ranks results by how well the name matches. Typing a word's
+  first letters finds the app (`tm` for Task Manager, `ms store` for Microsoft
+  Store), and one or two letters no longer match the middle of words (`ps`
+  listed every "...Apps" shortcut). An app only jumps ahead of files when its
+  name really matches: `word` put 1Password above files whose names start with
+  "word".
+- Search ignores accents, both ways: `resume` finds "Résumé 2026.docx". This
+  covers the launcher, the clipboard history and looking up lyrics.
+- Ctrl+V with the Shelf or Convert tab open pasted into the window behind it.
+  Click the tab first and it pastes there (in Downloads, into the link box). On
+  the Shelf, Ctrl+A, Ctrl+C, Delete, Ctrl+Z and Escape work too.
+- Dates follow your region. Isola wrote every date the American way ("Monday,
+  December 21"), even where the day comes first. On a UK PC it's now "Monday 21
+  December", and the same goes for the calendar, weather, reminders, history
+  and the launcher.
+- Settings and the setup wizard could open larger than the screen, with their
+  buttons under the taskbar, on a small laptop at 125% or 150% scale.
+- Opening Settings from the island closes the island. On a small screen, the
+  island stayed open over the Settings window it had just opened, covering its
+  title and search.
+- Photos from an iPhone came out duller when converted, because their wider
+  color range was dropped. Their colors now carry over.
+- Photos taken with the phone on its side came out sideways when converted, and
+  in the shelf's previews.
+- Browser downloads: one that finished before the browser named it (Chrome) or
+  any in Firefox was taken for a canceled one and left without a word.
+  Firefox's showed random letters for a name, Chrome's just "Download", and
+  Opera's didn't show at all.
+- Download speeds and time left jumped around on every frame. They now show the
+  average of the last few seconds, updated once a second, and go away once the
+  file is in. A finished or failed download is no longer announced twice with
+  its own tab open.
+- A failed download or conversion says why in plain words, like "There's no
+  sound in this file" or "The disk is full", instead of FFmpeg's own message.
+- ZIPs skipped empty folders, cut off folder names with a dot in them ("Trip
+  v1.2" became "Trip v1"), failed on files open in another program, and
+  couldn't be canceled in the middle of a big file.
+- Something dragged to the shelf from a program's temporary folder, such as an
+  archive opened in 7-Zip, was gone once that program closed. The shelf now
+  keeps its own copy.
+- Very long text on the shelf or in the clipboard history made the island
+  stutter and used a lot of memory. Dropped or pasted on the shelf, it's kept
+  as a text file now.
+- With no connection, the Weather tab showed Windows' own network error. It
+  says so in plain words now, and looks again within seconds instead of five
+  minutes later, so the weather is there soon after you sign in or wake the
+  computer.
+- Weather for a city in another time zone started at this PC's hour. It now
+  follows the city's own clock, and changing the city while it's loading shows
+  the new one.
 - Calendar feeds: an event set in another time zone, or repeating on "the last
   weekday of the month" or "Friday the 13th", could show at the wrong time or
   on the wrong day. One entry Isola can't read no longer hides the rest, and a
   calendar that didn't load is tried again after a minute.
 - Changing the PC's clock, time zone or date format left the calendar,
   reminders and dates as they were until Isola restarted.
-- Search ignores accents, both ways: `resume` finds "Résumé 2026.docx". This
-  covers the launcher, the clipboard history and looking up lyrics.
-- Muting an app, or moving its volume, changed only one of its sounds when it
-  was playing several.
-- The Devices tab kept Bluetooth devices you had removed, and showed some
-  headsets and speakers with the wrong icon. Plugging in a Bluetooth or Wi-Fi
-  adapter while Isola runs is now noticed.
-- A paused recording whose pieces couldn't be joined kept only the first one.
-  The others are now saved beside it.
+- When Windows Explorer restarted, Isola's tray icon stayed gone until Isola
+  was restarted. It now comes back with the taskbar.
+- A timer you set a few minutes before a meeting was hidden behind the
+  meeting's countdown. The timer now shows, with the meeting under it when you
+  point at the island.
+- A focus session that ended while Isola was closed didn't count toward the
+  long break, and the notice offered to run it again as a plain timer.
+- On a PC without a graphics driver (a new install still waiting for one, a
+  virtual machine, or Remote Desktop), Windows draws no blur. Settings'
+  background then showed the desktop through sharp, icon labels and all, under
+  its rows, and the Sea glass island came out black. Settings and the setup
+  wizard now have a solid background there, and Sea glass waits, saying why,
+  with the island solid.
+- Letters typed with AltGr (such as @ or € on many European keyboards) were
+  taken for shortcuts in Isola's text boxes. Backspace and the arrow keys treat
+  an emoji or accented letter as one character, a long paste keeps the part
+  that fits, and Ctrl+Y redoes.
+- Something typed in a Settings box was lost if you closed the window within
+  half a second.
+- Copying could fail without a word while another program had the clipboard
+  open. Isola tries again for a moment.
+- Capture mode: two quick clicks on Undo undid only one step, and the second of
+  two quick strokes could be lost. The check button with no area chosen took
+  the window behind the toolbar, not the whole screen. Right-clicking a text
+  you were changing deleted it for good. Canceling a capture over the desktop
+  left the keyboard on the Start button. A paused recording whose pieces
+  couldn't be joined kept only the first one.
 - AI agents: a long command or file edit could fail to reach the island, and
   letters outside English came out wrong. Connecting an agent keeps a settings
   file that's a symbolic link as one.
-- Connecting Spotify could hang if the browser page was closed. Press the
-  button again to reopen the page.
-- The processor temperature was stuck at one number on PCs with a sensor that
-  never changes. Isola leaves that sensor out.
-- A Home Assistant address works as you'd type it, without `http://` or copied
-  from the browser with a page after it.
-- Downloads in Firefox were taken for canceled ones when they finished, and
-  showed random letters in their name. Opera's didn't show at all.
-- Weather for a city in another time zone started at this PC's hour. It now
-  follows the city's own clock, and changing the city while it's loading shows
-  the new one.
-- Phone calls through Phone Link ring on the island in any language Windows is
-  set to, with working Answer and Decline buttons. Only English worked.
+- With Windows' clipboard history off, as Windows comes, the Clipboard tab
+  showed loading placeholders until you copied something. It now says it's
+  empty. The Sound tab did the same on a PC with no speakers or headphones.
+- The Devices tab kept Bluetooth devices you had removed, and showed some
+  headsets and speakers with the wrong icon. Plugging in a Bluetooth or Wi-Fi
+  adapter while Isola runs is now noticed.
+- Muting an app, or moving its volume, changed only one of its sounds when it
+  was playing several.
 - After a dropped connection, the launcher kept showing no answer for the same
   question. A tool download or update that went quiet halfway never gave up.
+- Connecting Spotify could hang if the browser page was closed. Press the
+  button again to reopen the page.
+- A Home Assistant address works as you'd type it, without `http://` or copied
+  from the browser with a page after it.
+- The processor temperature was stuck at one number on PCs with a sensor that
+  never changes. Isola leaves that sensor out.
+- Moving through launcher results with the arrow keys, the actions panel didn't
+  change when the next result had the same buttons, so it looked stuck on the
+  first. It now shows the selected result's name above its buttons, and they
+  swap in with a quick blur as the selection moves.
+- Starting Isola while it's running opens the island to show where it is. It
+  stayed open until you hovered it; it now closes by itself after 8 seconds.
 - Lists you had scrolled down went blank when rows were taken away, like Notes
   after "Clear done" or the shelf after removing files.
-- A focus session that ended while Isola was closed didn't count toward the
-  long break, and the notice offered to run it again as a plain timer.
-- With a very long text in the clipboard history or on the shelf, the island
-  stuttered while those tabs were open.
-- Right-clicking a text you were changing in capture mode deleted it for good.
-  Undo now brings it back.
-- Calls through Phone Link said "iPhone" even from an Android phone.
-- Artists with a comma in their name keep all of it ("Tyler, The Creator" showed
-  as "Tyler"), long text is never cut in the middle of an emoji, and videos of
-  ten hours or more show their whole time.
-- The System tab shows "Radeon" and "Iris Xe" without a stray (TM), and
-  processors with more than 100 threads get their bars.
-- Clicking a notification from an app Windows has no Start menu entry for put a
-  "Windows cannot find" error box on the screen.
-- Notes, the shelf and downloads that couldn't be saved (a full disk, a file held
-  by another program) were gone after a restart. Isola keeps trying now. A
-  screenshot that couldn't be saved says why instead of leaving an empty file.
-- With no connection, the Weather tab showed Windows' own network error. It says
-  so in plain words now, and looks again within seconds instead of five minutes
-  later, so the weather is there soon after you sign in or wake the computer.
-- Very long text dropped or pasted on the shelf used a lot of memory for as long
-  as it was there. It's kept as a text file now.
-- A clear night said "Sunny" beside the moon. It's "Clear" now.
-- Settings: the note under Glow colors was cut off, and a switched-off
-  Reminders tab said "Notes are off".
+- The outline around selected Shelf items was cut thin along the top row and
+  left column.
+- Turning Now Playing off and on again listened to every player twice. Artists
+  with a comma in their name keep all of it ("Tyler, The Creator" showed as
+  "Tyler"), long text is never cut in the middle of an emoji, and videos of ten
+  hours or more show their whole time.
+- Small ones in Settings and setup: moving a shortcut from one action to
+  another could say another app was using it, a cleared text box showed its old
+  text again for a moment, the note under Glow colors was cut off, and setup
+  shows Windows by its name ("Windows 11 Home 25H2").
+- A clear night said "Sunny" beside the moon, calls through Phone Link said
+  "iPhone" even from an Android phone, and the System tab showed "Radeon" and
+  "Iris Xe" with a stray (TM).
 
 ### Removed
 
