@@ -400,6 +400,27 @@ public static partial class Scenarios
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 
+    [Scenario("very long text is kept on the shelf as a text file, not inside the list")]
+    public static void LongTextIsAFile()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-long-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(dir);
+        try
+        {
+            var shelf = new ShelfStore(Path.Combine(dir, "shelf.json"));
+            shelf.AddText("a short one");
+            Eq("text", shelf.Latest.Kind, "short text stays text");
+            string log = string.Concat(Enumerable.Repeat("a line of a log\n", 20000));
+            shelf.AddText(log);
+            Eq("file", shelf.Latest.Kind, "long text");
+            True(shelf.Latest.Path.EndsWith(".txt") && File.ReadAllText(shelf.Latest.Path) == log.Trim(), "all of it is in the file");
+            string f = shelf.Latest.Path;
+            shelf.Remove(shelf.Latest); shelf.AddText("another");
+            LaterFile.Flush();
+            True(new FileInfo(Path.Combine(dir, "shelf.json")).Length < 5000, "and the list stays small");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {

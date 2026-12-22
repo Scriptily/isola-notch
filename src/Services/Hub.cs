@@ -503,9 +503,30 @@ public sealed class ShelfStore
         if (string.IsNullOrEmpty(text)) return;
         bool url = Uri.TryCreate(text, UriKind.Absolute, out var u) && (u.Scheme is "http" or "https") && !text.Contains(' ');
         if (Items.FirstOrDefault(i => i.Text == text) is { } had) { Latest = had; return; }
+        if (text.Length > LongText && KeepAsFile(text)) return;
         Items.Insert(0, Latest = new ShelfItem { Kind = url ? "link" : "text", Text = text });
         Log.I("shelf", url ? "kept a link" : $"kept {text.Length} chars of text");
         Save();
+    }
+    /// <summary>
+    /// Text longer than this is kept as a text file. The list is held in memory and written whole on every change: a
+    /// copied log of 50 MB kept in it cost most of a gigabyte for as long as it was on the shelf.
+    /// </summary>
+    internal const int LongText = 200_000;
+    bool KeepAsFile(string text)
+    {
+        try
+        {
+            string dir = System.IO.Path.Combine(imageDir, "files");
+            Directory.CreateDirectory(dir);
+            string f = Downloads.Unique(dir, $"Text {DateTime.Now:yyyy-MM-dd HHmmss}", ".txt");
+            try { File.WriteAllText(f, text); } catch { try { File.Delete(f); } catch { } throw; }
+            Items.Insert(0, Latest = new ShelfItem { Kind = "file", Path = f });
+            Log.I("shelf", $"kept {text.Length} chars of text as a file");
+            Save();
+            return true;
+        }
+        catch (Exception ex) { Log.W("shelf", "couldn't keep long text as a file: " + ex.Message); return false; }
     }
     public void AddLink(string url, string title)
     {
