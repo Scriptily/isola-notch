@@ -57,6 +57,13 @@ public static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.Crash("unhandled", e.ExceptionObject as Exception); Log.Flush(); };
         TaskScheduler.UnobservedTaskException += (_, e) => { Log.E("task", "unobserved task fault", e.Exception); e.SetObserved(); };
 
+        // never as administrator: a plain Isola is started in this one's place (AsYourself), before it counts as the one island
+        if (Shared.AsYourself.Handed(Packaging.IsPackaged ? $"shell:AppsFolder\\{Shared.Switchover.StoreFamily}!Isola" : Environment.ProcessPath, args, m => Log.I("app", m)))
+        {
+            Log.Flush();
+            return 0;
+        }
+
         // From the island's "Bring over" (the Store version next to a GitHub install): the question to replace the
         // GitHub one, asked with the island closed so the settings it brings over aren't being written meanwhile;
         // the island starts again after, whatever the answer

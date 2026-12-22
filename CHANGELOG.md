@@ -84,6 +84,10 @@ GitHub release notes.
   `call Sam at 5`, without `remind me` in front. It finds an app when one
   letter is wrong (`notepda`), and its calculator reads `200-15%`, `3x4` and
   `1,5+1`.
+- Isola never runs as administrator. It doesn't need to, and it kept files from
+  being dragged onto the island and opened everything from the launcher as
+  administrator too. Started that way, Isola or its setup starts again as a
+  normal app.
 - The setup wizard shows Isola's name and tagline at the top.
 - Dragging something to the top of the screen brings a hidden island out to
   catch it. It closes again by itself after the drop, or if you drag away. The
@@ -143,6 +147,9 @@ GitHub release notes.
 - Starting Isola normally while it was already running as administrator opened
   a second island on top of the first. Only one runs now, including when both
   the GitHub and Microsoft Store versions are installed.
+- If the island couldn't be closed, uninstalling still said "Isola was removed"
+  with the island on the screen. Setup now closes it, or says what's in the way
+  and changes nothing.
 - When the Microsoft Store updated Isola while it ran, the island was gone for
   half a minute and stayed closed until you next signed in. It closes at once
   and comes back.

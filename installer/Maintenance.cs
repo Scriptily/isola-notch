@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
 namespace IsolaSetup;
 
 /// <summary>
@@ -6,8 +9,40 @@ namespace IsolaSetup;
 /// run by hand over an install, instead of Windows asking a bare "Uninstall Isola?". Apart from Setup so the tests
 /// check it.
 /// </summary>
-public static class Maintenance
+public static unsafe partial class Maintenance
 {
+    /// <summary>
+    /// The exit code when the island couldn't be closed: it runs as administrator, and setup doesn't. Setup went on
+    /// regardless and said "Isola was removed" with the island still at the top of the screen.
+    /// </summary>
+    public const int StillRunning = 5;
+    public const string StillRunningText = "Isola is running as administrator. Quit it from its tray icon, then try again";
+
+    /// <summary>
+    /// The programs with this name running from a folder. Their paths are asked for in the one way that works for a
+    /// program running as administrator too (Process.MainModule is refused, and it was passed over).
+    /// </summary>
+    public static List<int> RunningFrom(string name, string dir)
+    {
+        var found = new List<int>();
+        string under = Path.GetFullPath(dir).TrimEnd('\\', '/') + "\\";
+        char* b = stackalloc char[1024];
+        foreach (var p in Process.GetProcessesByName(name))
+            using (p)
+            {
+                nint h = OpenProcess(0x1000 /*PROCESS_QUERY_LIMITED_INFORMATION*/, 0, p.Id);
+                if (h == 0) continue;
+                int n = 1024;
+                if (QueryFullProcessImageNameW(h, 0, b, ref n) != 0 && new string(b, 0, n).StartsWith(under, StringComparison.OrdinalIgnoreCase)) found.Add(p.Id);
+                CloseHandle(h);
+            }
+        return found;
+    }
+
+    [LibraryImport("kernel32.dll")] private static partial nint OpenProcess(uint access, int inherit, int pid);
+    [LibraryImport("kernel32.dll")] private static partial int QueryFullProcessImageNameW(nint h, uint flags, char* name, ref int size);
+    [LibraryImport("kernel32.dll")] private static partial int CloseHandle(nint h);
+
     /// <summary>
     /// "uninstall" (Windows' Uninstall) or "maintain" (its Modify, or Control Panel's Change) when one of them started
     /// setup, so the wizard opens on Repair / Uninstall with that chosen; null otherwise. A silent uninstall

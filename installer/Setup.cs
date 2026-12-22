@@ -46,6 +46,9 @@ public static unsafe partial class Setup
         logFile = Path.Combine(Data, "setup.log");
         Log($"setup {Version} started: {string.Join(' ', args)}");
         relaunched = a.Contains("relaunched");
+        // Isola is installed for one account and needs no rights beyond it: setup steps down to the plain user too. Not
+        // a silent one, whose caller waits for this very process
+        if (!silent && !relaunched && Isola.Shared.AsYourself.Handed(Environment.ProcessPath, args, Log)) return 0;
         try
         {
             if (Maintenance.Mode(a, silent) is { } mode)
@@ -163,7 +166,11 @@ public static unsafe partial class Setup
             if (!Dialog("Isola setup", have == null ? $"Install Isola {Version}?" : $"Update Isola to {Version}?", body, Icon.Info, true)) return 2;
         }
 
-        StopRunning();
+        if (!StopRunning())
+        {
+            if (!silent) Dialog("Isola setup", "Isola couldn't be closed", Maintenance.StillRunningText + ".", Icon.Warning, false);
+            return Maintenance.StillRunning;
+        }
         Legacy.Migrate(Data, cls => FindWindowExW(0, 0, cls, null), h => PostMessageW(h, WM_QUIT_ISLAND, 0, 0), Log);
 
         // Unpack next to the old copy, then swap: a failure part-way leaves the
@@ -227,7 +234,11 @@ public static unsafe partial class Setup
     static int Uninstall(bool silent, bool wipeData = false)
     {
         if (!silent && !Dialog("Isola", "Uninstall Isola?", "The island closes and its program files, download tools included, are removed.", Icon.Warning, true)) return 2;
-        StopRunning();
+        if (!StopRunning())
+        {
+            if (!silent) Dialog("Isola setup", "Isola couldn't be closed", Maintenance.StillRunningText + ".", Icon.Warning, false);
+            return Maintenance.StillRunning;
+        }
         RestoreBanners();
         Isola.Shared.Autostart.Disable(Log);
         try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
@@ -254,7 +265,8 @@ public static unsafe partial class Setup
         catch (Exception ex) { Log("banner restore failed: " + ex.Message); }
     }
 
-    static void StopRunning()
+    /// <summary>Closes the installed island; false if it's still there (see Maintenance.StillRunning).</summary>
+    static bool StopRunning()
     {
         // ask nicely first: the island saves and exits on this message
         nint h = 0;
@@ -262,16 +274,18 @@ public static unsafe partial class Setup
         // only the installed island (and its watcher): the setup wizard is a copy
         // of the island too, running from a temp folder, and used to be ended here
         // in the middle of the install it was driving
-        var procs = Process.GetProcessesByName("Isola").Where(p =>
+        List<int> left = null;
+        for (int waited = 0; waited < 9000; waited += 100)
         {
-            try { return p.MainModule?.FileName is { } f && f.StartsWith(Dir + "\\", StringComparison.OrdinalIgnoreCase); }
-            catch { return false; }
-        });
-        foreach (var p in procs)
-        {
-            try { if (!p.WaitForExit(6000)) { Log($"pid {p.Id} didn't exit; ending it"); p.Kill(); p.WaitForExit(3000); } }
-            catch { }
+            if ((left = Maintenance.RunningFrom("Isola", Dir)).Count == 0) return true;
+            if (waited == 6000)
+                foreach (int pid in left)
+                    try { Log($"pid {pid} didn't exit; ending it"); using var p = Process.GetProcessById(pid); p.Kill(); }
+                    catch (Exception ex) { Log("couldn't end it: " + ex.Message); }
+            Thread.Sleep(100);
         }
+        Log($"the island is still running ({string.Join(", ", left)}): nothing changed");
+        return false;
     }
 
     static void WaitFor(int pid)

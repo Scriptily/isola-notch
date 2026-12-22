@@ -421,6 +421,41 @@ public static partial class Scenarios
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 
+    [Scenario("setup finds what runs from a folder by its path, and says what to do when the island can't be closed")]
+    public static void SetupSeesWhatRuns()
+    {
+        string me = Environment.ProcessPath, name = Path.GetFileNameWithoutExtension(me);
+        True(IsolaSetup.Maintenance.RunningFrom(name, Path.GetDirectoryName(me)).Contains(Environment.ProcessId), "this very program, from its folder");
+        Eq(0, IsolaSetup.Maintenance.RunningFrom(name, Path.Combine(Path.GetDirectoryName(me), "other")).Count, "not from another");
+        Eq(IsolaSetup.Maintenance.StillRunningText, SetupWizard.SetupSaid(IsolaSetup.Maintenance.StillRunning), "the wizard says the same");
+        Eq(null, SetupWizard.SetupSaid(1), "and other failures point at the log");
+    }
+
+    [Scenario("started as administrator, Isola hands over to a plain copy of itself, and stays where there's nothing plain to hand to")]
+    public static void NeverAsAdministrator()
+    {
+        var (raised, plain, start) = (Isola.Shared.AsYourself.Raised, Isola.Shared.AsYourself.ShellIsPlain, Isola.Shared.AsYourself.Start);
+        try
+        {
+            string started = null; bool admin = false, shell = true, works = true;
+            Isola.Shared.AsYourself.Raised = () => admin; Isola.Shared.AsYourself.ShellIsPlain = () => shell;
+            Isola.Shared.AsYourself.Start = (f, a) => { started = f + " " + a; return works; };
+            bool Hand() { started = null; return Isola.Shared.AsYourself.Handed("C:/Isola.exe", new[] { "--updated", "C:/My files/a.txt" }, _ => { }); }
+
+            True(!Hand() && started == null, "a normal start stays as it is");
+            admin = true;
+            True(Hand(), "as administrator: handed over");
+            Eq("C:/Isola.exe --updated \"C:/My files/a.txt\"", started, "with what it was started with");
+            shell = false;
+            True(!Hand() && started == null, "everything runs as administrator (UAC off): it stays, or it would start itself forever");
+            shell = true; works = false;
+            True(!Hand(), "Explorer wouldn't: it stays");
+            Isola.Shared.AsYourself.Raised = () => throw new InvalidOperationException("x");
+            True(!Hand(), "and nothing here keeps it from starting");
+        }
+        finally { (Isola.Shared.AsYourself.Raised, Isola.Shared.AsYourself.ShellIsPlain, Isola.Shared.AsYourself.Start) = (raised, plain, start); }
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {

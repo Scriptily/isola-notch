@@ -646,7 +646,7 @@ public sealed unsafe partial class SetupWizard
     {
         if (uninstalled)
         {
-            Title(c, a, anyFailed ? "Mostly removed" : "Isola was removed", wipeData ? "Its program, sign-in start, shortcuts and your data are gone." : "Your settings, notes and shelf are kept in case you install it again.");
+            Title(c, a, anyFailed ? "Isola wasn't removed" : "Isola was removed", anyFailed ? "It's still on this PC, with your settings, notes and shelf." : wipeData ? "Its program, sign-in start, shortcuts and your data are gone." : "Your settings, notes and shelf are kept in case you install it again.");
             float yy = a.Y + 90;
             lock (steps) foreach (var s in steps) { Line(c, a.X, yy, a.W, s.State, s.Title, s.Detail); yy += 52; }
             return;
@@ -747,6 +747,9 @@ public sealed unsafe partial class SetupWizard
 
     void Set(SetupStep s, StepState st, string detail) { s.State = st; s.Detail = detail; Ui.Post(() => dirty = true); }
 
+    /// <summary>What an exit code of setup's means, for the ones with something to do about (Maintenance.StillRunning).</summary>
+    internal static string SetupSaid(int code) => code == 5 ? "Isola is running as administrator. Quit it from its tray icon, then try again" : null;
+
     bool uninstalled;
 
     void StartUninstall()
@@ -762,7 +765,7 @@ public sealed unsafe partial class SetupWizard
                 if (!File.Exists(setup)) setup = setupExe;
                 var (code, _) = SetupChecks.Run(setup, "/uninstall /silent" + (wipeData ? " /wipe" : ""), 2 * 60 * 1000);
                 if (code == 0) { Set(st, StepState.Done, wipeData ? "Removed, with your data" : "Removed; your data kept"); exitCode = 0; }
-                else { Set(st, StepState.Failed, "Uninstall failed (" + code + "); details in setup.log"); exitCode = 1; anyFailed = true; }
+                else { Set(st, StepState.Failed, SetupSaid(code) ?? "Uninstall failed (" + code + "); details in setup.log"); exitCode = 1; anyFailed = true; }
             }
             catch (Exception ex) { Log.E("wizard", "uninstall failed", ex); anyFailed = true; exitCode = 1; }
             installing = false; finished = true;
@@ -833,7 +836,7 @@ public sealed unsafe partial class SetupWizard
                 Set(island, StepState.Running, "Copying files");
                 var (code, output) = SetupChecks.Run(runSetup, "/silent /nolaunch" + (optAutostart ? "" : " /noautostart"), 5 * 60 * 1000);
                 if (code == 0) { Set(island, StepState.Done, optAutostart ? "Installed; starts when you sign in" : "Installed"); exitCode = 0; }
-                else { Set(island, StepState.Failed, "Setup failed (" + code + "); details in setup.log"); exitCode = 1; anyFailed = true; }
+                else { Set(island, StepState.Failed, SetupSaid(code) ?? "Setup failed (" + code + "); details in setup.log"); exitCode = 1; anyFailed = true; }
 
                 Task<bool> getting = null;
                 if (dt != null && code == 0) getting = SetupTools.GetAsync(tools, (s, d) => Set(dt, s, d));

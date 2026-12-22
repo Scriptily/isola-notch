@@ -138,6 +138,9 @@ public sealed unsafe partial class App
         RegisterAppBar();
         // running as administrator, Windows would keep Explorer's message from it
         Win32.ChangeWindowMessageFilterEx(host.Input, TaskbarCreated, 1 /*MSGFLT_ALLOW*/, 0);
+        // running as administrator, the setup's request to close is let through too: it runs as the plain user, and
+        // Windows drops what it sends otherwise
+        Win32.ChangeWindowMessageFilterEx(host.Input, WM_QUIT_ISLAND, 1, 0);
         Tray(true);
         SyncAutostart();
         WatchConfig();
