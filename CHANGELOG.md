@@ -97,6 +97,13 @@ GitHub release notes.
 - Opening the shelf or the Convert tab could freeze the island for a second
   or more with large photos, or with a file on a network drive that had gone
   offline. Previews and file details now load in the background.
+- Photos from an iPhone came out duller when converted, because their wider
+  color range was dropped. Their colors now carry over.
+- With Windows' clipboard history off, Isola could keep a password from an app
+  that marks passwords in an older or less common way. It now skips every kind
+  of mark in use. A copy that another app blocks says so instead of showing
+  "Copied", and a long list of screenshots no longer takes hundreds of
+  megabytes of memory.
 - An app's first notification left the island after about a second, or never
   appeared if another was showing. Isola takes that first one off Windows'
   screen, since Windows shows it too, and closed its own copy with it. It now

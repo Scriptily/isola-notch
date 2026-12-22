@@ -151,10 +151,13 @@ public static class Convertible
             source = scaler;
         }
         using var _sc = scaler;
-        using var conv = wic.CreateFormatConverter();
-        conv.Initialize(source, PixelFormat.Format32bppBGRA, BitmapDitherType.None, null, 0, BitmapPaletteType.Custom).CheckError();
         var px = new byte[nw * nh * 4];
-        conv.CopyPixels((uint)(nw * 4), px);
+        if (!InStandardColors(wic, frame, source, nw, px))
+        {
+            using var conv = wic.CreateFormatConverter();
+            conv.Initialize(source, PixelFormat.Format32bppBGRA, BitmapDitherType.None, null, 0, BitmapPaletteType.Custom).CheckError();
+            conv.CopyPixels((uint)(nw * 4), px);
+        }
         bool flat = format is "jpg" or "jpeg" or "small" or "bmp";
         if (flat)
             for (int i = 0; i < px.Length; i += 4)
@@ -191,6 +194,33 @@ public static class Convertible
         }
         finally { if (format == "ico") { try { File.Delete(target); } catch { } } }
     }
+
+    /// <summary>
+    /// The pixels in the colors every app takes a picture to be in (sRGB), when it carries a color profile of another
+    /// kind, as an iPhone's photos do (Display P3). Copied as they were, without the profile, reds and greens came out
+    /// dull. False when there's nothing to change, or it can't be.
+    /// </summary>
+    static bool InStandardColors(IWICImagingFactory wic, IWICBitmapFrameDecode frame, IWICBitmapSource source, int w, byte[] px)
+    {
+        IWICColorContext[] all = null;
+        try
+        {
+            all = frame.TryGetColorContexts(wic);
+            var from = all?.FirstOrDefault(c => c?.Type == ColorContextType.Profile);
+            if (from == null || Standard(Bytes(from))) return false;
+            using var to = wic.CreateColorContext();
+            to.InitializeFromExifColorSpace(1);   // sRGB
+            using var turn = wic.CreateColorTransformer();
+            turn.Initialize(source, from, to, PixelFormat.Format32bppBGRA);
+            turn.CopyPixels((uint)(w * 4), px);
+            return true;
+        }
+        catch (Exception ex) { Isola.App.Log.D("convert", "colors kept as they are: " + ex.Message); return false; }
+        finally { foreach (var c in all ?? Array.Empty<IWICColorContext>()) c?.Dispose(); }
+    }
+    static byte[] Bytes(IWICColorContext c) { using var d = c.Profile; if (d == null) return null; var b = new byte[(int)d.Length]; d.ReadRange(b, 0, b.Length); return b; }
+    /// <summary>Whether a profile is sRGB itself, by the name it carries (in one byte a letter, or two).</summary>
+    static bool Standard(byte[] profile) => profile is not { Length: > 128 } || profile.AsSpan().IndexOf("sRGB"u8) >= 0 && profile.AsSpan(128).IndexOf("P3"u8) < 0 || profile.AsSpan().IndexOf("s\0R\0G\0B"u8) >= 0;
 
     /// <summary>Which way up a photo was taken, as its Exif note says: 1 (upright) to 8.</summary>
     internal static int WayUp(IWICBitmapFrameDecode frame)

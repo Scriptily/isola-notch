@@ -133,4 +133,53 @@ public static partial class Scenarios
         }
         finally { try { Directory.Delete(root, true); } catch { } }
     }
+
+    /// <summary>A small color profile like the one in an iPhone's photos: Display P3's colors, a 2.2 curve.</summary>
+    static byte[] P3Profile()
+    {
+        var tags = new List<(string sig, byte[] data)>();
+        byte[] B32(int v) => new[] { (byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v };
+        byte[] A(string s) => System.Text.Encoding.ASCII.GetBytes(s);
+        byte[] Xyz(double x, double y, double z) => A("XYZ ").Concat(B32(0)).Concat(B32((int)(x * 65536))).Concat(B32((int)(y * 65536))).Concat(B32((int)(z * 65536))).ToArray();
+        var name = A("Display P3\0");
+        tags.Add(("desc", A("desc").Concat(B32(0)).Concat(B32(name.Length)).Concat(name).Concat(new byte[4 + 4 + 2 + 1 + 67]).ToArray()));
+        tags.Add(("cprt", A("text").Concat(B32(0)).Concat(A("none\0")).ToArray()));
+        tags.Add(("wtpt", Xyz(0.9642, 1, 0.8249)));
+        tags.Add(("rXYZ", Xyz(0.5151, 0.2412, -0.0011))); tags.Add(("gXYZ", Xyz(0.2920, 0.6922, 0.0419))); tags.Add(("bXYZ", Xyz(0.1571, 0.0666, 0.7841)));
+        var curve = A("curv").Concat(B32(0)).Concat(B32(1)).Concat(new byte[] { 0x02, 0x33 }).ToArray();
+        foreach (var c in "rgb") tags.Add((c + "TRC", curve));
+        var body = new List<byte>(); var table = new List<byte>(B32(tags.Count)); int at = 128 + 4 + tags.Count * 12;
+        foreach (var (sig, data) in tags) { table.AddRange(A(sig)); table.AddRange(B32(at + body.Count)); table.AddRange(B32(data.Length)); body.AddRange(data); while (body.Count % 4 != 0) body.Add(0); }
+        var head = new byte[128]; B32(at + body.Count).CopyTo(head, 0); head[8] = 2; head[9] = 0x10;
+        A("mntrRGB XYZ ").CopyTo(head, 12); head[24 + 1] = 0; new byte[] { 0x07, 0xE6, 0, 1, 0, 1 }.CopyTo(head, 24); A("acsp").CopyTo(head, 36); B32(63190).CopyTo(head, 68); B32(65536).CopyTo(head, 72); B32(54061).CopyTo(head, 76);
+        return head.Concat(table).Concat(body).ToArray();
+    }
+
+    [Scenario("a phone's photo keeps its colors: converted from its wider ones (Display P3) to the ones every app expects, not copied as they are and left dull; an ordinary picture's pixels don't change")]
+    public static void PhotoColors()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-p3-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(dir);
+        try
+        {
+            using var wic = new Vortice.WIC.IWICImagingFactory();
+            string Make(string name, byte[] profile)
+            {
+                string f = Path.Combine(dir, name);
+                var px = new byte[64 * 64 * 4]; for (int i = 0; i < px.Length; i += 4) { px[i] = 61; px[i + 1] = 74; px[i + 2] = 220; px[i + 3] = 255; }   // a strong red
+                using var bmp = wic.CreateBitmapFromMemory(64, 64, Vortice.WIC.PixelFormat.Format32bppBGRA, px);
+                using var s = wic.CreateStream(f, FileAccess.Write); using var enc = wic.CreateEncoder(Vortice.WIC.ContainerFormat.Png, s); using var fr = enc.CreateNewFrame(out var props);
+                fr.Initialize(props); fr.SetSize(64, 64);
+                if (profile != null) unsafe { using var ctx = wic.CreateColorContext(); fixed (byte* p = profile) ctx.InitializeFromMemory(p, (uint)profile.Length); fr.SetColorContexts(new[] { ctx }); }
+                fr.WriteSource(bmp); fr.Commit(); enc.Commit();
+                return f;
+            }
+            (int r, int g, int b) Pixel(string f) { var (px, w, h) = PictureLoader.Small(wic, f, null); int o = (h / 2 * w + w / 2) * 4; return (px[o + 2], px[o + 1], px[o]); }
+            string phone = Make("phone.png", P3Profile()), plain = Make("plain.png", null), o1 = Path.Combine(dir, "o1.png"), o2 = Path.Combine(dir, "o2.png");
+            Convertible.ConvertPicture(phone, o1, "png"); Convertible.ConvertPicture(plain, o2, "png");
+            Eq((220, 74, 61), Pixel(o2), "an ordinary one: untouched");
+            var (r, g, b) = Pixel(o1);
+            True(r >= 236 && g < 66 && b < 56, $"the phone's: the same red, in standard numbers ({r}, {g}, {b})");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
 }
