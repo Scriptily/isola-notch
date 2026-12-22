@@ -141,6 +141,7 @@ public sealed unsafe partial class CaptureOverlay
         // left out of every other capture: a stream or recording in OBS keeps showing what's under it
         Win32.SetWindowDisplayAffinity(hwnd, 0x11 /*WDA_EXCLUDEFROMCAPTURE*/);
         Draw();   // drawn before it shows: the frozen screen appears in place of the live one, nothing flashes
+        cameFrom = Win32.GetForegroundWindow();
         Win32.ShowWindow(hwnd, 5 /*SW_SHOW*/);
         Win32.SetForegroundWindow(hwnd);
         // the pointer stays on this screen until the capture is done, as in ShareX; a game that was holding it to
@@ -151,6 +152,7 @@ public sealed unsafe partial class CaptureOverlay
         var clip = mon;
         ClipCursor(&clip);
     }
+    nint cameFrom;
     bool hadClip;
     RECT priorClip;
     static RECT virt => new(Win32.GetSystemMetrics(76), Win32.GetSystemMetrics(77), Win32.GetSystemMetrics(76) + Win32.GetSystemMetrics(78), Win32.GetSystemMetrics(77) + Win32.GetSystemMetrics(79));
@@ -177,8 +179,12 @@ public sealed unsafe partial class CaptureOverlay
         Win32.ReleaseCapture();
         picture?.Dispose();
         surface?.Dispose();
+        // back to what had the keyboard, unless something else has taken it since. Left to Windows, closing it over the
+        // desktop put the keyboard on the taskbar's Start button, and the next Enter opened Start
+        if (hwnd != 0 && cameFrom != 0 && Win32.GetForegroundWindow() == hwnd && Win32.IsWindow(cameFrom) && !Mine(cameFrom)) Win32.SetForegroundWindow(cameFrom);
         if (hwnd != 0) Win32.DestroyWindow(hwnd);
     }
+    static bool Mine(nint h) { Win32.GetWindowThreadProcessId(h, out uint pid); return pid == Environment.ProcessId; }
 
     internal void Finish(Result r)
     {
