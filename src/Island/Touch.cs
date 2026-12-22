@@ -47,7 +47,7 @@ public sealed class TouchInput
     {
         var ux = target.TouchUx;
         kind = Kind.Undecided; x0 = x; y0 = y; lastY = y; lastT = t; vel = 0;
-        ux.Slop = Slop; ux.TouchMode = true;
+        ux.Slop = Slop; ux.TouchMode = ux.FingerDown = true;
         target.MouseMove(x, y);
         target.MouseDown(x, y);
         scroll = ux.ScrollZoneAt(x, y);
@@ -100,7 +100,19 @@ public sealed class TouchInput
             case Kind.Tug: target.DragEnd(x - x0, y - y0, vel); break;
             case Kind.Swipe: ux.Up(-1e4f, -1e4f); target.Swipe(x - x0, y - y0); break;
         }
-        ux.Slop = 0;
+        ux.Slop = 0; ux.FingerDown = false;
+        target.TouchLifted();
+    }
+
+    /// <summary>Windows took the finger away (a drag out of the island began, another gesture won): nothing is pressed.</summary>
+    public void Cancel()
+    {
+        var ux = target.TouchUx;
+        if (!ux.FingerDown) return;
+        App.Ui.Cancel(ref holdTimer);
+        if (kind == Kind.Tug) target.DragEnd(0, 0, 0); else ux.CancelPress();
+        kind = Kind.Held; held = null;
+        ux.Slop = 0; ux.FingerDown = false;
         target.TouchLifted();
     }
 }

@@ -260,6 +260,16 @@ public static unsafe partial class Win32
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool InvalidateRect(nint h, nint r, [MarshalAs(UnmanagedType.Bool)] bool erase);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool ValidateRect(nint h, nint r);
     [LibraryImport("user32.dll")] public static partial uint SendInput(uint n, void* inputs, int size);
+    public const nint OwnButton = 0x49534F4C;
+    [LibraryImport("user32.dll")] public static partial nint GetMessageExtraInfo();
+    /// <summary>The left button down or up, where the pointer is.</summary>
+    public static void LeftButton(bool down)
+    {
+        byte* i = stackalloc byte[40]; new Span<byte>(i, 40).Clear();   // INPUT: type 0 (a mouse), then MOUSEINPUT from byte 8
+        *(uint*)(i + 20) = down ? 2u : 4u;                              // its flags: LEFTDOWN, LEFTUP
+        *(nint*)(i + 32) = OwnButton;                                   // tells it from a real click when it comes back as a message
+        SendInput(1, i, 40);
+    }
     [LibraryImport("user32.dll")] public static partial void keybd_event(byte vk, byte scan, uint flags, nuint extra);
 
     [LibraryImport("gdi32.dll")] public static partial nint CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);

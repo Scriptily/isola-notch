@@ -2239,7 +2239,7 @@ public sealed unsafe partial class App
         // window activates, as Settings does when opened from the gear): the
         // island then stayed open over the settings window for seconds. While
         // it's open and thinks it's hovered, check where the pointer really is.
-        if (island.Hovering && island.Mode is Mode.Peek or Mode.Expanded && island.Ux.Dragging == null && !host.PointerOverIsland())
+        if (island.Hovering && island.Mode is Mode.Peek or Mode.Expanded && island.Ux.Dragging == null && !island.Ux.FingerDown && !host.PointerOverIsland())
         {
             Log.D("island", "pointer left (noticed by polling)");
             island.MouseLeave();

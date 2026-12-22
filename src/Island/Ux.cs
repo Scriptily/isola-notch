@@ -233,6 +233,8 @@ public sealed class Ux
     /// hover (a shelf item's remove button, a note's delete) stay visible: a finger can't hover to find them.
     /// </summary>
     public bool TouchMode;
+    /// <summary>A finger is on it now. The mouse pointer is wherever it was left, so where that is says nothing.</summary>
+    public bool FingerDown;
     public Zone PressedZone => Pressed == null ? null : live.FirstOrDefault(q => q.Id == Pressed);
     /// <summary>A zone by id, from this frame if it's been added yet, else the last.</summary>
     public Zone Find(string id) => building.FirstOrDefault(q => q.Id == id) ?? live.FirstOrDefault(q => q.Id == id);

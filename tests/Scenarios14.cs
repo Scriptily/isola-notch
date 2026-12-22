@@ -87,6 +87,26 @@ public static partial class Scenarios
         True(f.Log.Contains("swipe -80,4"), "sideways is a swipe: " + string.Join(", ", f.Log));
     }
 
+    [Scenario("a finger Windows takes away presses nothing and leaves nothing held, and the island knows while one is on it")]
+    public static void TouchTakenAway()
+    {
+        var f = new FakeTouchTarget(); int taps = 0;
+        f.Build(u => u.Add("btn", new Box(100, 100, 30, 30), () => taps++));
+        var t = new TouchInput(f);
+        t.Down(115, 115, 1);
+        True(f.Ux.FingerDown, "a finger is on it");
+        t.Cancel();
+        True(!f.Ux.FingerDown && f.Ux.PressedZone == null && f.Ux.Slop == 0, "taken away: nothing held");
+        Eq("lifted", f.Log.LastOrDefault(), "the island is told, so it can close later");
+        f.Log.Clear(); t.Up(115, 115, 1.2);
+        Eq(0, taps, "a late lift isn't a tap");
+        t.Down(260, 40, 2); t.Move(260, 100, 2.1); t.Cancel();
+        True(f.Log.Any(l => l.StartsWith("tug end 0")), "a tugged island goes back: " + string.Join(", ", f.Log));
+        t.Down(115, 115, 3); t.Up(115, 115, 3.05);
+        Eq(1, taps, "the next tap works"); True(!f.Ux.FingerDown, "and lifts");
+        f.Log.Clear(); t.Cancel(); Eq(0, f.Log.Count, "nothing to take away");
+    }
+
     [Scenario("search results scroll a step per 80 px of finger travel, as a wheel notch does")]
     public static void TouchScrollsNotchedLists()
     {

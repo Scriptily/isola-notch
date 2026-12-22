@@ -387,8 +387,29 @@ public sealed unsafe partial class Host : IIslandHost
         ContextMenuRequested?.Invoke(p.X, p.Y);
     }
 
-    public void StartFileDrag(IReadOnlyList<string> paths) => Ui.Post(() => DragOut.Files(paths));
-    public void StartTextDrag(string text) => Ui.Post(() => DragOut.Text(text));
+    public void StartFileDrag(IReadOnlyList<string> paths) => Ui.Post(() => DragAway(() => DragOut.Files(paths)));
+    public void StartTextDrag(string text) => Ui.Post(() => DragAway(() => DragOut.Text(text)));
+
+    /// <summary>A drag out of the island. Windows' own drags only follow a held mouse button: with a finger, the button is
+    /// held for it and the pointer brought along until it lifts (as browsers do), or the drag ended where it began.</summary>
+    void DragAway(Action drag)
+    {
+        if (Island?.Ux.FingerDown != true) { drag(); return; }
+        fingerDrag = true;
+        // where the finger came down, which is on the island: a press further along could land in another window. The
+        // drag starts once the press has arrived as a message, as until then Windows takes the button for up
+        whenHeld = () =>
+        {
+            try { drag(); }
+            finally
+            {
+                if (fingerDrag) { fingerDrag = false; Win32.LeftButton(false); }
+                touch?.Cancel(); pointerId = 0;
+            }
+        };
+        Win32.SetCursorPos(fingerFrom.X, fingerFrom.Y); Win32.LeftButton(true);
+    }
+    bool fingerDrag; POINT finger, fingerFrom; Action whenHeld;
 
     // ---- window procedure ------------------------------------------------------
     [UnmanagedCallersOnly]
@@ -443,6 +464,10 @@ public sealed unsafe partial class Host : IIslandHost
                 return keyboard ? null : Win32.MA_NOACTIVATE;
             case Win32.WM_SETCURSOR:
                 return null;
+            case Win32.WM_MOUSEMOVE when fingerDrag: return 0;
+            case Win32.WM_LBUTTONDOWN or Win32.WM_LBUTTONUP when Win32.GetMessageExtraInfo() == Win32.OwnButton:   // held for a finger: not a click
+                if (m == Win32.WM_LBUTTONDOWN && whenHeld is { } start) { whenHeld = null; Ui.Post(start); }
+                return 0;
             case Win32.WM_MOUSEMOVE:
             {
                 // the mouse is back once it really moves (Windows also sends a move when a window changes shape under a still cursor)
@@ -512,6 +537,7 @@ public sealed unsafe partial class Host : IIslandHost
             case Win32.WM_POINTERDOWN:
             case Win32.WM_POINTERUPDATE:
             case Win32.WM_POINTERUP:
+            case WM_POINTERCAPTURECHANGED:
                 return Pointer(m, w) ? 0 : null;
             case Win32.WM_KEYDOWN:
             case Win32.WM_SYSKEYDOWN:
@@ -546,10 +572,23 @@ public sealed unsafe partial class Host : IIslandHost
     public bool MouseButtonDown => (Win32.GetAsyncKeyState(0x01) & 0x8000) != 0 || (Win32.GetAsyncKeyState(0x02) & 0x8000) != 0;
     (float x, float y) ScreenDip() { Win32.GetCursorPos(out POINT p); return (p.X / Scale, p.Y / Scale); }   // screen space: the region moves while dragging
 
+    const uint WM_POINTERCAPTURECHANGED = 0x024C;
     bool Pointer(uint m, nint w)
     {
         uint id = (uint)(w & 0xFFFF);
+        if (m == WM_POINTERCAPTURECHANGED) { if (id == pointerId && pointerId != 0 && !fingerDrag) { touch?.Cancel(); pointerId = 0; } return true; }
         if (!Win32.GetPointerInfo(id, out var pi) || pi.pointerType == Win32.PT_MOUSE) return false;
+        finger = pi.ptPixelLocation;
+        if (fingerDrag)
+        {
+            Win32.SetCursorPos(finger.X, finger.Y);
+            if (m == Win32.WM_POINTERUP)
+            {
+                fingerDrag = false; Win32.LeftButton(false);
+                if (whenHeld != null) { whenHeld = null; touch?.Cancel(); pointerId = 0; }   // lifted before it began
+            }
+            return true;
+        }
         var p = pi.ptPixelLocation; Win32.ScreenToClient(Input, ref p);
         float x = p.X / Scale, y = p.Y / Scale;
         var isl = Island; if (isl == null) return true;
@@ -557,7 +596,7 @@ public sealed unsafe partial class Host : IIslandHost
         double now = Ui.Clock.Now;
         switch (m)
         {
-            case Win32.WM_POINTERDOWN: pointerId = id; touch.Down(x, y, now); break;
+            case Win32.WM_POINTERDOWN: pointerId = id; fingerFrom = finger; touch.Down(x, y, now); break;
             case Win32.WM_POINTERUPDATE: if (id == pointerId) touch.Move(x, y, now); break;
             case Win32.WM_POINTERUP: if (id == pointerId) { touch.Up(x, y, now); pointerId = 0; } break;
         }

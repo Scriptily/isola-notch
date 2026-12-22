@@ -25,8 +25,9 @@ GitHub release notes.
 - Select several things on the shelf with Ctrl+click or Shift+click, then drag
   them out together, convert, copy or remove them in one go. Remove and Clear
   can be undone for a few seconds.
-- Isola works by touch. Press and hold opens an item's menu, buttons that sit
-  close together move apart under a finger, and Windows' touch keyboard comes
+- Isola works by touch. Press and hold opens an item's menu, and holding then
+  pulling drags the file out. Buttons that sit close together move apart under
+  a finger, and Windows' touch keyboard comes
   up for text boxes. Every capture mode has buttons to start and to close, so
   none needs a keyboard.
 - Pictures dragged from a web page and attachments dragged from an email now
