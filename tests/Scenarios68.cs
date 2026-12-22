@@ -101,7 +101,7 @@ public static partial class Scenarios
         try
         {
             List<string> copied = null; string said = null;
-            DashboardPage.CopyFiles = f => { copied = f.ToList(); return true; }; DashboardPage.CopyWords = w => said = w;
+            DashboardPage.CopyFiles = f => { copied = f.ToList(); return true; }; DashboardPage.CopyWords = w => { said = w; return true; };
             var shelf = isl.Svc.Shelf; var d = isl.P.Dashboard;
             isl.Expand(d.TabIndex("shelf")); isl.Ux.TouchMode = true; step(1);
             True(!isl.Ux.Zones.Any(z => z.Id.StartsWith("shelf:") && z.Id.EndsWith(":more") && z.Id != "shelf:more"), "no buttons on the tiles");

@@ -14,6 +14,8 @@ public sealed class PinnedClip
     public string Kind { get; set; } = "text";   // text, image
     public string Text { get; set; } = "";
     public byte[] Image { get; set; }
+    /// <summary>What it's the same clip as, when the picture was packed smaller than it was copied (<see cref="ClipPins.Key"/>).</summary>
+    public string Of { get; set; }
     public DateTime At { get; set; } = DateTime.Now;
 }
 
@@ -43,7 +45,7 @@ public sealed class ClipPins
     public static string Key(string kind, string text, byte[] image) =>
         kind == "image" && image != null ? "i:" + Convert.ToHexString(SHA256.HashData(image)) : "t:" + text;
 
-    string KeyOf(PinnedClip p) => keys.TryGetValue(p.Id, out var k) ? k : keys[p.Id] = Key(p.Kind, p.Text, p.Image);
+    string KeyOf(PinnedClip p) => keys.TryGetValue(p.Id, out var k) ? k : keys[p.Id] = p.Of ?? Key(p.Kind, p.Text, p.Image);
     public static string KeyOf(ClipItem i) => i.PinKey ??= Key(i.Kind, i.Text, i.Image);
 
     /// <summary>Text and pictures can be pinned; copied files and other formats can't be put back from here.</summary>
@@ -57,9 +59,38 @@ public sealed class ClipPins
     {
         if (Find(i) is { } have) { Remove(have); return true; }
         if (!CanPin(i) || Items.Count >= Max) return false;
-        Items.Insert(0, new PinnedClip { Kind = i.Kind, Text = i.Kind == "image" ? "Image" : i.Text, Image = i.Kind == "image" ? i.Image : null, At = DateTime.Now });
+        var pin = new PinnedClip { Kind = i.Kind, Text = i.Kind == "image" ? "Image" : i.Text, Image = i.Kind == "image" ? i.Image : null, At = DateTime.Now };
+        if (i.Whole != null) { pin.Of = KeyOf(i); _ = Fill(pin, i.Whole); }   // pinned at once, with its small copy until the whole one is read
+        Items.Insert(0, pin);
         Save();
         return true;
+    }
+
+    async Task Fill(PinnedClip pin, Func<Task<byte[]>> whole)
+    {
+        try
+        {
+            var bytes = await Task.Run(async () => Packed(await whole().ConfigureAwait(false))).ConfigureAwait(false);
+            if (bytes == null) return;
+            Ui.Post(() => { if (!Items.Contains(pin)) return; pin.Image = bytes; Save(); });
+        }
+        catch (Exception ex) { Log.W("clip", "the pinned picture is kept small, the whole one couldn't be read: " + ex.Message); }
+    }
+
+    /// <summary>A bitmap as PNG, a tenth of the size; anything already packed as it is. Null when it's still too big to keep.</summary>
+    internal static byte[] Packed(byte[] image)
+    {
+        if (image is { Length: > 2 } && image[0] == 'B' && image[1] == 'M')
+        {
+            using var wic = new IWICImagingFactory();
+            using var ms = new MemoryStream(image); using var dec = wic.CreateDecoderFromStream(ms, DecodeOptions.CacheOnDemand); using var frame = dec.GetFrame(0);
+            using var conv = wic.CreateFormatConverter();
+            conv.Initialize(frame, PixelFormat.Format32bppBGRA, BitmapDitherType.None, null, 0, BitmapPaletteType.Custom).CheckError();
+            var size = frame.Size; var px = new byte[size.Width * size.Height * 4];
+            conv.CopyPixels((uint)(size.Width * 4), px);
+            image = Png.Encode(px, size.Width, size.Height, false);
+        }
+        return image is { Length: <= MaxImageBytes } ? image : null;
     }
 
     public void Remove(PinnedClip p) { Items.Remove(p); keys.Remove(p.Id); Save(); }
@@ -68,9 +99,9 @@ public sealed class ClipPins
     public static ClipItem AsItem(PinnedClip p) => new() { Id = "pin:" + p.Id, Kind = p.Kind, Text = p.Text, Image = p.Image, At = p.At };
 
     /// <summary>Puts a pin back on the clipboard: its text, or its picture as a bitmap and PNG.</summary>
-    public static bool Copy(PinnedClip p, Action<string> setText, Func<Shot, byte[], bool> setImage)
+    public static bool Copy(PinnedClip p, Func<string, bool> setText, Func<Shot, byte[], bool> setImage)
     {
-        if (p.Kind == "text") { setText(p.Text); return true; }
+        if (p.Kind == "text") return setText(p.Text);
         if (p.Image == null) return false;
         try
         {

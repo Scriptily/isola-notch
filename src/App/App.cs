@@ -285,6 +285,7 @@ public sealed unsafe partial class App
         svc.Mirror.Changed += () => host.RequestFrame();
         svc.Clipboard = new ClipboardHistory { Max = cfg.ClipboardHistory };
         svc.ClipPins = new ClipPins(Paths.ClipPins);
+        Ui.After(30, () => Task.Run(() => ShelfStore.SweepTemp()));
         svc.ClipPins.Changed += () => host.RequestFrame();
         // recordings (development only): a made-up clipboard history from a file; Windows' own is never read then
         if (Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_CLIPBOARD") is { Length: > 0 } clipFile && File.Exists(clipFile))

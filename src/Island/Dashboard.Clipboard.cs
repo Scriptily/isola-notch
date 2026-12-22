@@ -75,8 +75,11 @@ public sealed partial class DashboardPage
     void CopyClip(ClipItem item, PinnedClip pin)
     {
         var cb = isl.Svc.Clipboard;
-        if (pin != null) ClipPins.Copy(pin, cb.CopyText, cb.ImageWriter);
-        else cb.Copy(item);
+        if (!(pin != null ? ClipPins.Copy(pin, cb.CopyText, cb.ImageWriter) : cb.Copy(item)))
+        {
+            isl.Alert(new Alert { Key = "clip:failed", Kind = "info", Title = "Couldn't copy it", Subtitle = "Another app is using the clipboard. Try again", Glyph = Glyph.Clipboard, Accent = Col.Gray(0.6f), Seconds = 2.6, Sound = Services.Sounds.Notice });
+            return;
+        }
         copiedFlash = item.Id; copiedAt = isl.Clock.Now;
         isl.Host.RequestFrame();
     }

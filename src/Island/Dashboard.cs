@@ -1739,11 +1739,10 @@ public sealed partial class DashboardPage : Page
         if (files.Count > 0) return CopyFiles(files) ? "Copied" : "Can't copy it";
         string text = string.Join(Environment.NewLine, all.Where(i => i.Kind is "text" or "link").Select(i => i.Text));
         if (text.Length == 0) return "Can't copy it";
-        CopyWords(text);
-        return "Copied";
+        return CopyWords(text) ? "Copied" : "Can't copy it";
     }
     internal static Func<IReadOnlyList<string>, bool> CopyFiles = Native.Win32.SetClipboardFiles;
-    internal static Action<string> CopyWords = Native.Win32.SetClipboardText;
+    internal static Func<string, bool> CopyWords = Native.Win32.SetClipboardText;
 
     /// <summary>
     /// The line over the tiles. Usually how many there are, and three quiet buttons. With some picked, what can be done
@@ -2193,9 +2192,9 @@ public sealed partial class DashboardPage : Page
         Task.Run(() => TextRecognition.TryReadFileAsync(i.Path)).ContinueWith(t => Ui.Post(() =>
         {
             string text = t.Result;
-            if (!string.IsNullOrEmpty(text)) Native.Win32.SetClipboardText(text);
+            bool ok = string.IsNullOrEmpty(text) || CopyWords(text);
             Log.I("ocr", text == null ? "shelf picture: couldn't read" : $"shelf picture: {text.Length} chars");
-            Flash(id, text == null ? "Can't read it" : text.Length == 0 ? "No text found" : "Text copied");
+            Flash(id, text == null ? "Can't read it" : text.Length == 0 ? "No text found" : ok ? "Text copied" : "Can't copy it");
             isl.Host.RequestFrame();
         }));
     }

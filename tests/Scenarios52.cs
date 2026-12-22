@@ -141,7 +141,7 @@ public static partial class Scenarios
             var (isl, _, clock) = NewIsland();
             var cb = new ClipboardHistory(); cb.Showcase(Items());
             var copiedText = new List<string>(); var copiedPics = new List<(int w, int h, bool png)>();
-            cb.TextWriter = copiedText.Add; cb.ImageWriter = (s, p) => { copiedPics.Add((s.W, s.H, p != null)); return true; };
+            cb.TextWriter = s => { copiedText.Add(s); return true; }; cb.ImageWriter = (s, p) => { copiedPics.Add((s.W, s.H, p != null)); return true; };
             string file = Path.Combine(dir, "clip-pins.json");
             isl.Svc.Clipboard = cb; isl.Svc.ClipPins = new ClipPins(file);
             isl.Expand(isl.P.Dashboard.TabIndex("clipboard"));

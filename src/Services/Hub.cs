@@ -534,6 +534,20 @@ public sealed class ShelfStore
     }
     /// <summary>Whether a path is somewhere files don't stay (tests keep theirs there).</summary>
     internal static Func<string, bool> Passing = path => path.StartsWith(System.IO.Path.GetTempPath(), StringComparison.OrdinalIgnoreCase);
+    /// <summary>Clears what earlier days left in Isola's temporary folder: pictures pasted to convert, things dropped from a browser that weren't kept.</summary>
+    internal static void SweepTemp(string root = null, DateTime? now = null)
+    {
+        foreach (string dir in new[] { "pasted", "dropped" })
+            try
+            {
+                var d = new DirectoryInfo(System.IO.Path.Combine(root ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Isola"), dir));
+                if (!d.Exists) continue;
+                foreach (var f in d.EnumerateFiles("*", SearchOption.AllDirectories))
+                    if ((now ?? DateTime.Now) - (f.CreationTime > f.LastWriteTime ? f.CreationTime : f.LastWriteTime) > TimeSpan.FromDays(3)) try { f.Delete(); } catch { }
+                foreach (var s in d.EnumerateDirectories()) if (!s.EnumerateFileSystemInfos().Any()) try { s.Delete(); } catch { }
+            }
+            catch (Exception ex) { Log.D("shelf", "couldn't tidy the temporary folder: " + ex.Message); }
+    }
     /// <summary>Where what's dragged out of a browser or an email is put as it's dropped.</summary>
     public static string DropFolder => System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Isola", "dropped");
 
@@ -587,7 +601,7 @@ public sealed class ShelfStore
     {
         switch (i.Kind)
         {
-            case "text": Win32.SetClipboardText(i.Text); return "Copied";
+            case "text": return Win32.SetClipboardText(i.Text) ? "Copied" : "Can't copy it";
             case "link": Services.Shell.Open(i.Text); return "Opened";
             default: if (i.Exists) Services.Shell.Open(i.Path); return null;
         }
@@ -596,7 +610,7 @@ public sealed class ShelfStore
     public string Secondary(ShelfItem i)
     {
         if (i.Kind is "file" or "image") { Shell.RevealInExplorer(i.Path); return null; }
-        Win32.SetClipboardText(i.Text); return "Copied";
+        return Win32.SetClipboardText(i.Text) ? "Copied" : "Can't copy it";
     }
     void Save()
     {
@@ -615,7 +629,9 @@ public sealed class ClipItem
     public string Id = "";
     public string Kind = "text";          // text, image, files, other
     public string Text = "";              // text, or file names
-    public byte[] Image;                  // encoded thumbnail for images
+    public byte[] Image;                  // a picture's bytes, or a small copy of a big one's (then Whole reads the rest)
+    /// <summary>Reads a picture as it was copied, when <see cref="Image"/> is only a small copy of it.</summary>
+    internal Func<Task<byte[]>> Whole;
     public DateTime At;
     internal Windows.ApplicationModel.DataTransfer.ClipboardHistoryItem Source;
     /// <summary>What it's the same clip as, for its pin (worked out once: a picture's is a hash of its bytes).</summary>
@@ -678,12 +694,14 @@ public sealed class ClipboardHistory
     {
         if (busy) { pending = true; return; }
         busy = true;
+        // taken here, on the UI thread: the list changes there while this reads
+        var known = new Dictionary<string, ClipItem>();
+        foreach (var i in Items) known[i.Id] = i;
         try
         {
             var r = await Windows.ApplicationModel.DataTransfer.Clipboard.GetHistoryItemsAsync().AsTask().ConfigureAwait(false);
             if (r.Status != Windows.ApplicationModel.DataTransfer.ClipboardHistoryItemsResultStatus.Success) { Log.D("clip", "history read: " + r.Status); return; }
             var list = new List<ClipItem>();
-            var known = Items.ToDictionary(i => i.Id);
             foreach (var it in r.Items.Take(Max))
             {
                 if (known.TryGetValue(it.Id, out var have)) { have.Source = it; list.Add(have); continue; }
@@ -695,9 +713,8 @@ public sealed class ClipboardHistory
                     else if (c.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Bitmap))
                     {
                         ci.Kind = "image"; ci.Text = "Image";
-                        var bmp = await c.GetBitmapAsync().AsTask().ConfigureAwait(false);
-                        using var s = await bmp.OpenReadAsync().AsTask().ConfigureAwait(false);
-                        if (s.Size < 30_000_000) { using var ns = s.AsStreamForRead(); using var ms = new MemoryStream(); await ns.CopyToAsync(ms).ConfigureAwait(false); ci.Image = ms.ToArray(); }
+                        Task<byte[]> Read() => ReadPicture(c);
+                        Slim(ci, await Read().ConfigureAwait(false), Read);
                     }
                     else if (c.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
                     {
@@ -713,7 +730,38 @@ public sealed class ClipboardHistory
             Ui.Post(() => { Items = list; Loaded = true; Changed?.Invoke(); });
         }
         catch (Exception ex) { Log.D("clip", "history read failed: " + ex.Message); }
-        finally { busy = false; Ui.Post(() => { if (!Loaded) { Loaded = true; Changed?.Invoke(); } }); if (pending) { pending = false; Ui.Post(Refresh); } }
+        // on the UI thread too: a change noted between "not busy" and the look at it here was forgotten
+        finally { Ui.Post(() => { busy = false; if (!Loaded) { Loaded = true; Changed?.Invoke(); } if (pending) { pending = false; Refresh(); } }); }
+    }
+
+    static async Task<byte[]> ReadPicture(Windows.ApplicationModel.DataTransfer.DataPackageView c)
+    {
+        var bmp = await c.GetBitmapAsync().AsTask().ConfigureAwait(false);
+        using var s = await bmp.OpenReadAsync().AsTask().ConfigureAwait(false);
+        if (s.Size > 150_000_000) return null;
+        using var ns = s.AsStreamForRead(); using var ms = new MemoryStream((int)s.Size);
+        await ns.CopyToAsync(ms).ConfigureAwait(false);
+        return ms.ToArray();
+    }
+
+    /// <summary>A picture up to this big is kept as it is.</summary>
+    internal const int SmallPicture = 400_000;
+
+    /// <summary>
+    /// Keeps a small copy of a big picture, and the way to read it whole again (to pin it). Windows hands out screenshots
+    /// uncompressed, 8 MB for a full HD one and 33 for 4K: a list of them kept hundreds of megabytes for its thumbnails.
+    /// </summary>
+    internal static void Slim(ClipItem ci, byte[] whole, Func<Task<byte[]>> read)
+    {
+        if (whole == null || whole.Length <= SmallPicture) { ci.Image = whole; return; }
+        ci.PinKey = ClipPins.Key("image", null, whole);
+        try
+        {
+            using var wic = new Vortice.WIC.IWICImagingFactory();
+            var (px, w, h) = PictureLoader.Small(wic, null, whole);
+            ci.Image = Png.Encode(px, w, h); ci.Whole = read;
+        }
+        catch (Exception ex) { Log.D("clip", "a copied picture didn't open: " + ex.Message); }
     }
 
     /// <summary>WM_CLIPBOARDUPDATE: only used when Windows' history is off.</summary>
@@ -723,8 +771,7 @@ public sealed class ClipboardHistory
         uint seq = Win32.GetClipboardSequenceNumber();
         if (seq == lastSeq) return;
         lastSeq = seq;
-        // Password managers mark secrets with this format; honor it.
-        if (Win32.IsClipboardFormatAvailable(Win32.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing"))) return;
+        if (Win32.ClipboardPrivate()) return;   // a password, as password managers mark them
         string s = null;
         try { s = Win32.GetClipboardText(); } catch { }
         if (string.IsNullOrWhiteSpace(s) || s.Length > 20000) return;
@@ -735,21 +782,22 @@ public sealed class ClipboardHistory
         Changed?.Invoke();
     }
 
-    public void Copy(ClipItem i)
+    /// <summary>Puts it back on the clipboard; false when that couldn't be done.</summary>
+    public bool Copy(ClipItem i)
     {
         if (i.Source != null)
         {
             var r = Windows.ApplicationModel.DataTransfer.Clipboard.SetHistoryItemAsContent(i.Source);
             Log.D("clip", "copy from history -> " + r);
-            if (r == Windows.ApplicationModel.DataTransfer.SetHistoryItemAsContentStatus.Success) return;
+            if (r == Windows.ApplicationModel.DataTransfer.SetHistoryItemAsContentStatus.Success) return true;
         }
-        if (i.Kind == "text") CopyText(i.Text);
+        return i.Kind == "text" && CopyText(i.Text);
     }
 
     /// <summary>Puts text on the clipboard, without it coming back as a new copy in the memory-only list.</summary>
-    public void CopyText(string s) { selfSet = s; TextWriter(s); }
+    public bool CopyText(string s) { selfSet = s; if (TextWriter(s)) return true; selfSet = null; return false; }
     /// <summary>Where text and pictures go when copied from here: the clipboard (tests catch them instead).</summary>
-    internal Action<string> TextWriter = Win32.SetClipboardText;
+    internal Func<string, bool> TextWriter = Win32.SetClipboardText;
     internal Func<Isola.Shell.Shot, byte[], bool> ImageWriter = Isola.Shell.ScreenGrab.ToClipboard;
 
     public void Delete(ClipItem i)

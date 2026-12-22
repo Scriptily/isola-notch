@@ -447,15 +447,36 @@ public static unsafe partial class Win32
         finally { CloseClipboard(); }
     }
 
-    public static void SetClipboardText(string s)
+    /// <summary>Copies text. False when another program has the clipboard open and won't let go.</summary>
+    public static bool SetClipboardText(string s)
     {
-        if (!ClipboardOpen()) return;
+        if (s == null || !ClipboardOpen()) return false;
         try
         {
             EmptyClipboard();
             nuint bytes = (nuint)((s.Length + 1) * 2); nint mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
             char* p = (char*)GlobalLock(mem); fixed (char* src = s) Buffer.MemoryCopy(src, p, (long)bytes, s.Length * 2); p[s.Length] = '\0'; GlobalUnlock(mem);
-            SetClipboardData(CF_UNICODETEXT, mem);
+            return SetClipboardData(CF_UNICODETEXT, mem) != 0;
+        }
+        finally { CloseClipboard(); }
+    }
+    /// <summary>
+    /// Whether what's on the clipboard asked not to be kept, as password managers mark a password: by the format
+    /// Windows documents for it, by "don't put this in the history", or by the older name clipboard managers agreed on.
+    /// </summary>
+    public static bool ClipboardPrivate()
+    {
+        if (IsClipboardFormatAvailable(RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing")) || IsClipboardFormatAvailable(RegisterClipboardFormatW("Clipboard Viewer Ignore"))) return true;
+        uint keep = RegisterClipboardFormatW("CanIncludeInClipboardHistory");
+        if (!IsClipboardFormatAvailable(keep)) return false;
+        // it's there: 0 says no. Unreadable is taken for no as well
+        if (!ClipboardOpen()) return true;
+        try
+        {
+            nint h = GetClipboardData(keep);
+            if (h == 0 || GlobalSize(h) < 4) return true;
+            uint* p = (uint*)GlobalLock(h);
+            try { return p == null || *p == 0; } finally { GlobalUnlock(h); }
         }
         finally { CloseClipboard(); }
     }
