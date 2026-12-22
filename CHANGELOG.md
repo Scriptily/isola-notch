@@ -133,8 +133,11 @@ GitHub release notes.
   showed loading placeholders until you copied something. It now says it's
   empty. The Sound tab did the same on a PC with no speakers or headphones.
 - A reminder, or an AI agent asking for permission, could hide every
-  notification behind it for up to ten minutes. It now makes way for each one
-  and comes back quietly afterwards.
+  notification behind it for up to ten minutes, a second reminder included. It
+  now makes way for each one and comes back quietly afterwards.
+- A timer you set a few minutes before a meeting was hidden behind the
+  meeting's countdown. The timer now shows, with the meeting under it when you
+  point at the island.
 - Starting Isola normally while it was already running as administrator opened
   a second island on top of the first. Only one runs now, including when both
   the GitHub and Microsoft Store versions are installed.

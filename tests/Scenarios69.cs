@@ -47,6 +47,12 @@ public static partial class Scenarios
         Eq("Remind me: call mom", Rem("call mom in 2 min"), "no word for it needed");
         Eq("Remind me: stand up", Rem("stand up at 17:30"), "a time of day");
         foreach (var q in new[] { "timer 5 min", "time in london at 5pm", "what's on at 8pm", "notes", "monday meeting", "5pm", "yt news at 9" }) Eq(null, Rem(q), q);
+        // a Windows app that's also a command is listed once
+        var (two, clock, _, _, type) = LauncherWorld();
+        two.Svc.Search.Local.SetForTest(new() { App("Notepad") }, new());
+        two.OpenSearch(); type("notepad");
+        Until(() => { clock.Advance(0.05, two); return two.P.Search.Items.Any(x => x.Tag == "App"); }, "Notepad found");
+        Eq(1, two.P.Search.Items.Count(x => x.Title == "Notepad"), "once, as the app");
     }
 
     [Scenario("the launcher, typed fast: Enter right after the last letter opens the app meant, not a web search; the choice made with the arrows stays on its row as more results land, and starts at the top again when more is typed; one click opens, a right-click picks")]

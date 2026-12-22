@@ -729,8 +729,9 @@ public sealed class CompactPage : Page
         var s = isl.Svc; var l = new List<string>();
         if (s == null) return l;
         if (isl.Cfg.AppCalls && s.Calls?.Current != null) l.Add("call");
-        if (isl.Cfg.Calendar && s.Calendar?.Soon(isl.Clock.Wall) != null) l.Add("meeting");
+        // the timer was just asked for; the meeting has notices of its own (a timer set minutes before one was out of sight)
         if (TimerOn(s)) l.Add("timer");
+        if (isl.Cfg.Calendar && s.Calendar?.Soon(isl.Clock.Wall) != null) l.Add("meeting");
         if (isl.Cfg.AgentNotices && s.Agents?.WorkingCount(isl.Clock.Now) > 0) l.Add("agent");
         if (s.Updates?.Phase != null) l.Add("update");
         if ((isl.Cfg.Downloads || isl.Cfg.BrowserDownloads) && s.Downloads?.ActiveCount > 0) l.Add("download");

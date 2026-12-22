@@ -140,6 +140,14 @@ public static partial class Scenarios
         isl.DismissAlert("reminder:2"); clock.Advance(10, isl);
         True(isl.CurrentAlert == null && isl.Mode is Mode.Rest or Mode.Hidden, $"gone for good ({isl.CurrentAlert?.Key}, {isl.Mode})");
 
+        // a second reminder due while the first waits: seen after its moment, and the first is back once it's answered
+        isl.Alert(WaitsForAnswer("reminder:a")); isl.Alert(WaitsForAnswer("reminder:b")); clock.Advance(2, isl);
+        Eq("reminder:a", isl.CurrentAlert?.Key, "two due: the first");
+        clock.Advance(3, isl); Eq("reminder:b", isl.CurrentAlert?.Key, "then the second");
+        clock.Advance(60, isl); Eq("reminder:b", isl.CurrentAlert?.Key, "and no turning back and forth");
+        isl.DismissAlert("reminder:b"); clock.Advance(1, isl); Eq("reminder:a", isl.CurrentAlert?.Key, "answered: the first again");
+        isl.DismissAlert("reminder:a"); clock.Advance(10, isl);
+
         // the island open
         isl.Expand(0); clock.Advance(1, isl);
         using (var off = new Offscreen(1000, 560)) off.Draw(c => isl.Render(c));

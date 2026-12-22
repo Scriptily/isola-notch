@@ -243,6 +243,8 @@ public sealed class SearchPage : Page
             FileActions(it);
             all.Add(it);
         }
+        // Notepad, Calculator and other Windows apps are commands too, for PCs where they aren't in the Start menu
+        all.RemoveAll(x => x.Tag == "Command" && all.Any(a => a.File?.IsApp == true && a.Title.Equals(x.Title, StringComparison.OrdinalIgnoreCase)));
         if (webAnswer != null) all.Add(CardItem(webAnswer, q));
         else if (q.Length > 0 && isl?.Svc?.Web != null && isl.Cfg.WebAnswers != true && WebAnswers.Intent(q) != null)
         {

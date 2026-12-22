@@ -257,6 +257,9 @@ public static partial class Scenarios
         if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "calendar-soon.png"));
         isl.DismissAlert(isl.CurrentAlert.Key); Step(0.6);
         Eq("meeting", CompactPage.Pick(isl), "the pill shows it");
+        isl.Svc.Timer = new CountdownTimer(clock); isl.Svc.Timer.Start(90);
+        Eq("timer", CompactPage.Pick(isl), "a timer set meanwhile isn't hidden behind it");
+        isl.Svc.Timer.Cancel();
         Eq(Mode.Rest, isl.Mode, "out where it can be seen, though the island had tucked itself away while nothing happened");
         if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "calendar-pill.png"));
         Wait(60);

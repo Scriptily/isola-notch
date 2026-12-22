@@ -629,7 +629,7 @@ public sealed partial class Island : ITouchTarget
         if (underQueue.Count > 0)
         {
             // (the most urgent first; one that made way comes back once the brief ones are through)
-            var next = underQueue.OrderBy(q => q.Quiet && underQueue.Any(o => !o.Sticky)).ThenByDescending(q => q.Priority).First();
+            var next = underQueue.OrderBy(q => q.Quiet).ThenByDescending(q => q.Priority).First();
             underQueue.Remove(next);
             ShowUnderAlert(next);
             MakeWayUnder();
@@ -1521,11 +1521,12 @@ public sealed partial class Island : ITouchTarget
     internal const double StickyTurn = 4;
     long wayTimer;
 
-    /// <summary>The brief notice to show in place of <paramref name="up"/> now, or null: none waits, it isn't one to
+    /// <summary>The notice to show in place of <paramref name="up"/> now (a brief one, or another that waits for an
+    /// answer and hasn't been seen yet: a second reminder sat unseen behind the first), or null: none waits, it isn't one to
     /// make way (a call never does), or it's in use or hasn't had its moment (looked at again when it has).</summary>
     Alert Waiting(Alert up, List<Alert> queue, double shownAt, bool inUse, Action again)
     {
-        if (!up.Sticky || up.Kind == "call" || queue.FirstOrDefault(q => !q.Sticky) is not { } brief) return null;
+        if (!up.Sticky || up.Kind == "call" || queue.FirstOrDefault(q => !q.Quiet) is not { } brief) return null;
         double wait = inUse ? 1.5 : StickyTurn - (Clock.Now - shownAt);
         if (wait <= 0.01) return brief;
         Ui.Cancel(ref wayTimer);
