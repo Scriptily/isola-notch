@@ -219,6 +219,10 @@ public static partial class Scenarios
             Eq(e1, j.ShownEta, "time left holds for a second too");
             j.Eta = -1;
             Eq(-1.0, j.ShownEta, "unknown again: not shown");
+            // downloaded, its parts being joined: no speed at once ("Finishing · 95% · 1.4 MB/s" went on for seconds)
+            j.Speed = 40_000_000; clock.Now += 1.1; True(j.ShownSpeed > 0, "still coming");
+            j.Stage = "Finishing"; j.Progress = 0.95; j.StopSpeed();
+            Eq("Finishing · 95%", Isola.Island.DashboardPage.Describe(j), "nothing coming any more: no speed");
         }
         finally { Ui.Clock = was; }
     }

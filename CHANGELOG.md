@@ -152,6 +152,7 @@ GitHub release notes.
   On the Shelf, Ctrl+A, Ctrl+C, Delete, Ctrl+Z and Escape work too.
 - The outline around selected Shelf items was cut thin along the top row and
   left column.
+- A download went on showing a speed for a few seconds after it had come in.
 - A finished or failed download was announced twice with its own tab open: in
   the list and in a notice under it. Now only the list shows it.
 - A reply an app wouldn't take vanished with its notification. Isola now says

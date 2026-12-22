@@ -20,6 +20,8 @@ public sealed class Steady
     public double Window = 4, Every = 1;
 
     public void Add(double v, double now) { lock (gate) { samples.Enqueue((now, v)); Trim(now); } }
+    /// <summary>What it was reading has stopped: 0 at once, not the last few seconds' average.</summary>
+    public void Stop() { lock (gate) { samples.Clear(); shown = 0; } }
     void Trim(double now) { while (samples.Count > 0 && now - samples.Peek().t > Window) samples.Dequeue(); }
 
     public double Value(double now)
@@ -57,6 +59,8 @@ public sealed class DownloadJob
     /// <summary>Seconds left, or -1 (<see cref="ShownEta"/> is what to show).</summary>
     public double Eta { get => eta; set { eta = value; if (value > 0) etaSteady.Add(value, Ui.Clock.Now); } }
     readonly Steady speedSteady = new(), etaSteady = new() { Window = 3 };
+    /// <summary>Nothing is coming in any more (its files are being joined, the connection went).</summary>
+    public void StopSpeed() { speed = 0; eta = -1; speedSteady.Stop(); }
     [JsonIgnore] public double ShownSpeed => speedSteady.Value(Ui.Clock.Now);
     [JsonIgnore] public double ShownEta => eta <= 0 ? -1 : etaSteady.Value(Ui.Clock.Now);
     /// <summary>A browser's download: how much has come so far (its whole size isn't known).</summary>
@@ -798,14 +802,14 @@ public sealed class Downloads
                     }
                     case "pp" when f.Length >= 4 && f[2] == "started":
                         job.Stage = f[3] switch { "Merger" => "Merging", "ExtractAudio" => "Converting to " + FormatName(job.Format), "EmbedThumbnail" => "Adding the cover", "Metadata" => "Adding details", _ => "Finishing" };
-                        job.Progress = Math.Max(job.Progress, Whole(0.95)); job.Speed = 0; job.Eta = -1;
+                        job.Progress = Math.Max(job.Progress, Whole(0.95)); job.StopSpeed();
                         break;
                 }
                 Changed0();
             }
             else if (line.StartsWith("ERROR:")) errors.Add(line);
             // the connection dropped and yt-dlp tries again: said, or it looks stuck
-            else if (line.Contains("Retrying", StringComparison.Ordinal)) { job.Stage = "Reconnecting"; job.Speed = 0; job.Eta = -1; Changed0(); }
+            else if (line.Contains("Retrying", StringComparison.Ordinal)) { job.Stage = "Reconnecting"; job.StopSpeed(); Changed0(); }
             else if (line.StartsWith("["))
             {
                 // a step before the download starts (later ones, "[download] Destination", "[Merger]", don't change it)
