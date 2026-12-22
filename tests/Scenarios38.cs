@@ -553,11 +553,12 @@ public static partial class Scenarios
             Eq("Quarterly totals", shelf.Latest?.Text, "pointing at what was kept");
             Eq("Quarterly totals", shelf.Items[0].Text, "first on the shelf");
             var kept = isl.Ux.Find("shelf:text" + shelf.Items[0].Path + "Quarterly totals".GetHashCode() + shelf.Items[0].Added.Ticks);
-            True(kept?.Tooltip?.StartsWith("Note · 16 characters\nAdded today at ") == true, "its hover says what it is and when it was added");
-            // and the island draws it: the pointer rests on the item, and after the warm-up the card is there
+            // its menu, from the button that comes with the pointer, says when it was added
             isl.MouseMove(kept.Box.CX, kept.Box.CY); Step(0.1);
             isl.MouseMove(kept.Box.CX + 1, kept.Box.CY); Step(0.6);
-            True(isl.Ux.TipFrame(clock.Now) is { } tip && tip.text == kept.Tooltip, "the details show on hover");
+            isl.Ux.Find(kept.Id + ":more").Click(); Step(0.3);
+            True(isl.MenuNoteForTest?.StartsWith("Added today at ") == true, "when it was added: " + isl.MenuNoteForTest);
+            isl.CloseMenu(); Step(0.3);
             if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots) { Step(0.3); off.SavePng(Path.Combine(shots, "shelf-hover.png")); }
 
             // the same text kept again: nothing doubled, and it points at the one already there

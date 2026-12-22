@@ -277,6 +277,37 @@ public static partial class Scenarios
         Eq(Mode.Hidden, isl.Mode, "open, it hides too");
     }
 
+    [Scenario("right-click hides the open island wherever it lands: a shelf tile, a copied line, a download, a launcher row, an open menu; never a menu of its own")]
+    public static void RightClickHidesAnywhere()
+    {
+        var (isl, host, clock, home, off, step, web) = FullIsland();
+        try
+        {
+            var d = isl.P.Dashboard; var shelf = isl.Svc.Shelf;
+            void At(string what, Box b)
+            {
+                isl.MouseMove(b.CX, b.CY); step(0.1);
+                isl.RightClick(b.CX, b.CY); step(0.05);
+                Eq(Mode.Hidden, isl.Mode, "on " + what); Eq(null, isl.MenuFor, "with no menu, on " + what);
+                isl.RightClick(500, 2); step(0.1);
+            }
+            foreach (var tab in new[] { "shelf", "clipboard", "downloads", "convert", "sound", "notes", "timer" })
+            {
+                isl.Expand(d.TabIndex(tab)); step(1);
+                // everything on it that takes a click
+                foreach (var id in isl.Ux.Zones.Where(z => z.Click != null && !z.Id.StartsWith("tab:") && !z.Id.StartsWith("act:")).Select(z => z.Id).Distinct().ToList())
+                {
+                    isl.Expand(d.TabIndex(tab)); step(0.2);
+                    if (isl.Ux.Find(id) is { } z) At(tab + " " + id, z.Box);
+                }
+            }
+            isl.Expand(d.TabIndex("shelf")); step(1);
+            var t = TileOf(isl, shelf.Items[0]); isl.MouseMove(t.CX, t.CY); step(0.4);
+            Tap(isl, "shelf:more", step); step(0.3); True(isl.MenuFor != null, "a menu open"); At("the menu", isl.MenuBox);
+        }
+        finally { off.Dispose(); web.Dispose(); try { Directory.Delete(home, true); } catch { } }
+    }
+
     [Scenario("hovering waits for the pointer to settle, never opens during a drag passing under it, and stays quiet after a click nearby")]
     public static void HoverStaysOutOfTheWay()
     {

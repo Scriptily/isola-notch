@@ -119,7 +119,7 @@ public sealed partial class DashboardPage
         if (mine)
         {
             c.Text(CountdownTimer.Describe(tm.Length) + " timer", new Box(x, body.Y + 6, w, 24), 18, Col.White.A(t), FontWeight.SemiBold);
-            c.Text(tm.Paused ? "Paused - resume when you're ready" : "Counts down in the island; rings when it's done", new Box(x, body.Y + 32, w, 18), 12, Col.White.A(0.55f * t), FontWeight.Medium);
+            c.Text(tm.Paused ? "Paused" : "Running", new Box(x, body.Y + 32, w, 18), 12, Col.White.A(0.55f * t), FontWeight.Medium);
             float by = p.Bottom - 40;
             ux.Pill("timer:go", new Box(x, by, 130, 36), tm.Paused ? "Resume" : "Pause", tm.PauseResume, TimerOrange, tm.Paused ? Glyph.Play : Glyph.Pause, true, 13);
             ux.Pill("timer:more", new Box(x + 140, by, 100, 36), "+1 min", tm.AddMinute, Col.White, Glyph.Add, false, 13);

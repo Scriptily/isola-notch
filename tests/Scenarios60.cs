@@ -272,7 +272,7 @@ public static partial class Scenarios
             // a copied picture with no file (a screenshot): saved, then in
             DashboardPage.ClipboardFiles = () => new List<string>();
             DashboardPage.ClipboardPng = () => File.ReadAllBytes(shot);
-            Tap(isl, "conv:more-paste", Step);
+            Tap(isl, "conv:more", Step); Pick(isl, "Paste files", Step);
             Eq(2, d.StagedForTest.Count, "the pasted picture joined it");
             True(d.StagedForTest[1].Contains("Pasted picture"), "saved as a picture file: " + d.StagedForTest[1]);
             Tap(isl, "conv:restart", Step);
@@ -375,16 +375,16 @@ public static partial class Scenarios
             isl.Svc.Shelf.AddLink("https://example.com/report", "Report");
             isl.Expand(d.TabIndex("shelf")); Step(0.8);
             Shot(off, "shelf-grid");
-            True(isl.Ux.Find("shelf:paste")?.Tooltip != null && isl.Ux.Find("shelf:capture") != null && isl.Ux.Find("shelf:clear") != null, "the header's buttons, each with words in its tooltip");
+            True(isl.Ux.Find("shelf:more")?.Tooltip != null && isl.Ux.Find("shelf:capture")?.Tooltip != null, "the header's two buttons, each with words in its tooltip");
             Eq("400 × 300", DashboardPage.TileLine(new ShelfItem { Kind = "image", Path = pic }), "a kept picture says its size");
             Eq("ZIP · 12 KB", DashboardPage.TileLine(isl.Svc.Shelf.Items.First(i => i.Path == zip)), "a file its type and size");
             Eq("5 words", DashboardPage.TileLine(isl.Svc.Shelf.Items.First(i => i.Kind == "text")), "a note its length");
             Eq("example.com", DashboardPage.TileLine(isl.Svc.Shelf.Items.First(i => i.Kind == "link")), "a link its site");
             var expect = new Dictionary<string, string[]>
             {
-                [pic] = new[] { ":x", ":conv", ":ocr" },
-                [txt] = new[] { ":x", ":conv", ":prompt" },
-                [zip] = new[] { ":x", ":conv" },
+                [pic] = new[] { "Convert or compress", "Copy the text in it", "Copy", "Show in folder", "Select", "Remove" },
+                [txt] = new[] { "Convert or compress", "Read in the teleprompter", "Copy", "Show in folder", "Select", "Remove" },
+                [zip] = new[] { "Convert or compress", "Copy", "Show in folder", "Select", "Remove" },
             };
             foreach (var it in isl.Svc.Shelf.Items.ToList())
             {
@@ -392,24 +392,20 @@ public static partial class Scenarios
                 var card = isl.Ux.Find(id);
                 True(card != null, "a tile for " + (it.Name ?? it.Kind));
                 isl.MouseMove(card.Box.X + 8, card.Box.Bottom - 8); Step(0.05); isl.MouseMove(card.Box.X + 9, card.Box.Bottom - 8); Step(0.4);
-                var acts = new[] { ":x", ":conv", ":prompt", ":ocr" }.Select(s => (s, z: isl.Ux.Find(id + s))).Where(a => a.z != null).ToList();
-                if (expect.TryGetValue(it.Path ?? "", out var want)) Eq(string.Join(",", want.OrderBy(x => x)), string.Join(",", acts.Select(a => a.s).OrderBy(x => x)), "its actions: " + it.Name);
-                foreach (var a in acts)
-                    foreach (var b in acts.Where(b => b.s != a.s))
-                    {
-                        var (ab, bb) = (a.z.Box, b.z.Box);
-                        bool overlap = ab.X < bb.Right - 4 && bb.X < ab.Right - 4 && ab.Y < bb.Bottom - 4 && bb.Y < ab.Bottom - 4;
-                        False(overlap, $"{a.s} and {b.s} don't sit on each other");
-                    }
-                foreach (var a in acts) Eq(id + a.s, isl.Ux.HitTest(a.z.Box.CX, a.z.Box.CY)?.Id, a.s + " takes its own click");
+                // one button on it, and the rest in its menu
+                Eq(id + ":more", string.Join(",", isl.Ux.Zones.Where(z => z.Id.StartsWith(id + ":")).Select(z => z.Id)), "one button");
                 if (it.Path == pic) Shot(off, "shelf-hover-picture");
+                Tap(isl, id + ":more", Step);
+                if (expect.TryGetValue(it.Path ?? "", out var want)) Eq(string.Join(",", want), string.Join(",", isl.MenuItems.Select(m => m.Label)), "its actions: " + it.Name);
+                if (it.Path == pic) Shot(off, "shelf-menu");
+                isl.KeyDown(0x1B, false, false); Step(0.3); Eq(null, isl.MenuFor, "Esc puts the menu away"); Eq(Isola.Island.Mode.Expanded, isl.Mode, "and only the menu");
             }
             // Convert from a tile: the Convert tab, with it
             var pi = isl.Svc.Shelf.Items.First(i => i.Path == pic);
             string pid = "shelf:" + pi.Kind + pi.Path + pi.Text.GetHashCode() + pi.Added.Ticks;
             var pc = isl.Ux.Find(pid);
             isl.MouseMove(pc.Box.X + 8, pc.Box.Bottom - 8); Step(0.05); isl.MouseMove(pc.Box.X + 9, pc.Box.Bottom - 8); Step(0.4);
-            Tap(isl, pid + ":conv", Step);
+            Tap(isl, pid + ":more", Step); Pick(isl, "Convert or compress", Step);
             Eq("convert", d.CurrentTabId, "Convert opens the Convert tab");
             Eq(pic, d.StagedForTest.SingleOrDefault(), "with the picture ready");
             Eq(5, isl.Svc.Shelf.Items.Count, "and it stays on the shelf");
@@ -427,7 +423,7 @@ public static partial class Scenarios
             isl.ShowDownloads(); Step(0.8);
             Eq("downloads", d.CurrentTabId, "the Downloads tab");
             True(isl.Ux.Find("link:field") != null, "its link bar");
-            True(isl.Ux.Find("dl:clear") == null, "nothing yet: no Clear");
+            True(isl.Ux.Find("dl:more") == null, "nothing yet: nothing to clear");
             Shot(off, "downloads-empty");
             var j = dl.Download("https://www.youtube.com/watch?v=aaaaaaaaaaa", audio: false);
             Until(() => started.Count == 1, "started");
@@ -449,7 +445,7 @@ public static partial class Scenarios
             isl.SetMode(Isola.Island.Mode.Rest, "test"); Step(0.5);
             isl.ShowDownloads(); Step(0.6);
             True(isl.Ux.Find("job:" + j.Id) != null, "closed and opened again: still listed (it's the history)");
-            Tap(isl, "dl:clear", Step);
+            Tap(isl, "dl:more", Step); Pick(isl, "Clear the list", Step);
             True(!dl.Jobs.Contains(j), "Clear forgets finished downloads");
             True(dl.Jobs.Contains(conv), "but not the conversions");
             isl.Drop(new Isola.Shell.DropPayload { Url = "https://www.youtube.com/watch?v=bbbbbbbbbbb" }); Step(0.3);
@@ -671,7 +667,7 @@ public static partial class Scenarios
         {
             var (isl, _, clock2) = NewIsland(new Config { Style = "notch" });
             var au = new AudioService();
-            for (int i = 0; i < 4; i++) au.Outputs.Add(new OutputDevice { Id = "out" + i, Name = "Speakers " + (i + 1), Default = i == 0, Volume = 0.5f });
+            for (int i = 0; i < 4; i++) au.Outputs.Add(new OutputDevice { Id = "out" + i, Name = "Speakers " + (i + 1), Default = i == 1, Volume = 0.5f });
             for (int i = 0; i < 6; i++) au.Apps.Add(new AppSession { Key = "app" + i, Name = "App " + (i + 1), Volume = 0.8f, Active = true });
             isl.Svc.Audio = au;
             using var off = new Offscreen(1000, 600);
@@ -1455,12 +1451,15 @@ public static partial class Scenarios
                 var px = off.Pixels(560);
                 if (theme == "ink" && seen == 1 && tab == "clipboard")
                 {
-                    // Clear all is a button, not a warning: grey like the rest
-                    var box = isl.Ux.Find("clip:clear").Box;
+                    // clearing it is a choice in a menu, not a warning: grey like the rest
+                    isl.Ux.Find("clip:more").Click();
+                    for (int k = 0; k < 30; k++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+                    px = off.Pixels(560);
+                    var box = isl.Ux.Find("menu:0").Box;
                     int red = 0;
                     for (int y = (int)box.Y; y < (int)box.Bottom; y++)
                         for (int x = (int)box.X; x < (int)box.Right; x++) { int o = (y * 1000 + x) * 4; if (px[o + 2] > px[o + 1] + 10) red++; }
-                    Eq(0, red, "Ink, Clipboard: Clear all is grey");
+                    Eq(0, red, "Ink, Clipboard: Clear the history is grey");
                 }
                 if (theme == "ink" && seen == 1 && tab == "home")
                 {

@@ -57,7 +57,7 @@ public static partial class Scenarios
     {
         var (isl, _, clock) = NewIsland(new Config { Style = "notch" });
         var au = new AudioService();
-        for (int i = 0; i < 4; i++) au.Outputs.Add(new OutputDevice { Id = "out" + i, Name = "Speakers " + (i + 1), Default = i == 0, Volume = 0.5f });
+        for (int i = 0; i < 4; i++) au.Outputs.Add(new OutputDevice { Id = "out" + i, Name = "Speakers " + (i + 1), Default = i == 1, Volume = 0.5f });   // (the one in use shows its slider)
         for (int i = 0; i < 6; i++) au.Apps.Add(new AppSession { Key = "app" + i, Name = "App " + (i + 1), Volume = 0.8f, Active = true });
         isl.Svc.Audio = au;
         using var off = new Offscreen(1000, 600);
@@ -149,15 +149,18 @@ public static partial class Scenarios
             void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
             Ux.Zone Z(string id) => isl.Ux.Find(id);
             Step(0.8);
-            True(Z("clip:c1:pin") != null && Z("clip:c4:pin") != null, "text and pictures can be pinned");
-            True(Z("clip:c5") != null && Z("clip:c5:pin") == null, "copied files can't (they couldn't be put back from here)");
+            // a row's buttons come with the pointer
+            Ux.Zone Over(string row, string button) { var b = Z(row).Box; isl.MouseMove(b.CX, b.Y + 20); Step(0.4); return Z(row + button); }
+            True(Z("clip:c1:pin") == null, "at rest a row is only what was copied, and when");
+            True(Over("clip:c1", ":pin") != null && Over("clip:c4", ":pin") != null, "text and pictures can be pinned");
+            True(Z("clip:c5") != null && Over("clip:c5", ":pin") == null, "copied files can't (they couldn't be put back from here)");
 
-            Z("clip:c1:pin").Click(); Step(0.5);
+            Over("clip:c1", ":pin").Click(); Step(0.5);
             var pin = isl.Svc.ClipPins.Items.Single();
             True(Z("clip:c1") == null, "pinned, it isn't in the history list as well");
             var pz = Z("clip:pin:" + pin.Id);
             True(pz != null && pz.Box.Y < Z("clip:c4").Box.Y, "it's at the top, above the history");
-            True(Z("clip:pin:" + pin.Id + ":del") == null && Z("clip:pin:" + pin.Id + ":pin") != null, "a pin's button unpins it; it has no delete of its own");
+            True(Over("clip:pin:" + pin.Id, ":del") == null && Z("clip:pin:" + pin.Id + ":pin") != null, "a pin's button unpins it; it has no delete of its own");
             False(File.ReadAllText(file).Contains("Northwind"), "the pins file is encrypted: no copied text in it");
             Eq(1, new ClipPins(file).Items.Count, "and read back after a restart");
             if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } shots) off.SavePng(Path.Combine(shots, "clip-pinned.png"));
@@ -165,18 +168,19 @@ public static partial class Scenarios
             pz.Click(); Step(0.1);
             Eq("Invoice 2041 for Northwind Traders", copiedText.LastOrDefault(), "a click on a pin copies it");
 
-            Z("clip:c4:pin").Click(); Step(0.3);
+            // and by its menu, as a finger held on it opens
+            Z("clip:c4").Hold(); Step(0.3); Pick(isl, "Pin to the top", Step);
             var picPin = isl.Svc.ClipPins.Items.First();
             Z("clip:pin:" + picPin.Id).Click(); Step(0.1);
             Eq((40, 20, true), copiedPics.LastOrDefault(), "a pinned picture goes back as a 40 x 20 bitmap, with its PNG");
-            Z("clip:pin:" + picPin.Id + ":pin").Click(); Step(0.3);
+            Step(1.3); Over("clip:pin:" + picPin.Id, ":pin").Click(); Step(0.3);
             Eq(1, isl.Svc.ClipPins.Items.Count, "unpinned");
             True(Z("clip:c4") != null, "and it's back in the history");
 
             cb.Clear(); Step(0.4);
             Eq(0, cb.Items.Count, "Clear all empties the history");
             True(Z("clip:pin:" + pin.Id) != null, "the pin stays, as Win+V's do");
-            True(Z("clip:clear") == null, "nothing left to clear");
+            True(Z("clip:more") == null, "nothing left to clear");
 
             // search
             cb.Showcase(Items()); Step(0.3);

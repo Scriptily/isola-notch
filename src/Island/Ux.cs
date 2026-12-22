@@ -22,7 +22,7 @@ public sealed class Ux
         public string Id; public Box Box; public float Radius;
         /// <summary>A finger pressing and holding it (what a right-click or Ctrl+click is to a mouse).</summary>
         public Action Hold;
-        public Action Click; public Action RightClick; public Action<float, float, bool> Drag;   // x, y, final
+        public Action Click; public Action<float, float, bool> Drag;   // x, y, final
         public Action<float, bool> Wheel;   // delta, horizontal
         public CursorKind Cursor = CursorKind.Hand;
         public bool Horizontal;   // also takes sideways scrolling (otherwise that falls through to tab swiping)
@@ -52,7 +52,7 @@ public sealed class Ux
     public void Inert(int from)
     {
         // the zones being drawn this frame (it changed last frame's, already replaced: the controls kept working)
-        for (int i = from; i < building.Count; i++) { var z = building[i]; z.Click = null; z.Drag = null; z.RightClick = null; z.Hold = null; z.Cursor = CursorKind.Arrow; z.Tooltip = null; }
+        for (int i = from; i < building.Count; i++) { var z = building[i]; z.Click = null; z.Drag = null; z.Hold = null; z.Cursor = CursorKind.Arrow; z.Tooltip = null; }
     }
     readonly Dictionary<string, Spring> springs = new();
     readonly HashSet<string> touched = new();
@@ -193,7 +193,7 @@ public sealed class Ux
         for (int i = live.Count - 1; i >= 0; i--)
         {
             var z = live[i];
-            if (z.Click == null && z.Drag == null && z.RightClick == null) continue;
+            if (z.Click == null && z.Drag == null) continue;
             if (z.Box.Contains(x, y)) return Small(z) ? Nearest(z, i, x, y) : z;
         }
         if (Slop <= 0) return null;
@@ -377,13 +377,6 @@ public sealed class Ux
         RecomputeHot();
         RequestFrame();
         return handled;
-    }
-
-    public bool RightUp(float x, float y)
-    {
-        var z = HitTest(x, y);
-        if (z?.RightClick == null) return false;
-        z.RightClick(); return true;
     }
 
     /// <summary>

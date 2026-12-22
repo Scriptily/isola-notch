@@ -100,8 +100,8 @@ public sealed partial class DashboardPage
             return;
         }
 
-        // the search field, and Clear all beside it (the pins stay, as Win+V's do)
-        var field = new Box(p.X, p.Y - 6, p.W - 92, 28);
+        // the search field, and what else there is to do beside it
+        var field = new Box(p.X, p.Y - 6, p.W - (cb.Items.Count > 0 ? 36 : 0), 28);
         float fh = ux.HoverT("clip:field");
         c.Fill(field, Col.White.A((clipFocused ? 0.13f : 0.07f + 0.04f * fh) * t), 14);
         if (clipFocused) c.Stroke(field, Paint.Accent(isl).A(0.6f * t), 14, 1.2f);
@@ -112,8 +112,8 @@ public sealed partial class DashboardPage
         if (clipBox.Text.Length > 0) ux.IconButton("clip:clearq", field.Right - 16, field.CY, 26, Glyph.Close, () => { clipBox.Set(""); isl.Host.RequestFrame(); }, null, 10);
         if (cb.Items.Count > 0)
         {
-            ux.Pill("clip:clear", new Box(p.Right - 80, field.CY - 11, 80, 22), "Clear all", cb.Clear, Col.Hex(0xff3b30), '\0', false, 11);
-            if (pinCount > 0 && ux.Find("clip:clear") is { } cz) cz.Tooltip = "Pinned items stay";
+            // clearing empties Windows' own history too, for good: a click further away than a button that sat beside the search
+            More(ux, "clip:more", p.Right - 13, field.CY, () => new List<MenuItem> { new("Clear the history", Glyph.Delete, cb.Clear, true) }, note: pinCount > 0 ? () => "What you pinned stays" : null);
         }
 
         var rows = ClipRows();
@@ -160,20 +160,37 @@ public sealed partial class DashboardPage
         else
         {
             string one = item.Text.Replace("\r", " ").Replace("\n", " ⏎ ").Replace("\t", " ");
-            c.Text(one, new Box(row.X + 36, row.Y, row.W - 180, row.H), 12.5f, Col.White.A(0.88f * t), FontWeight.Normal);
+            c.Text(one, new Box(row.X + 36, row.Y, row.W - 110, row.H), 12.5f, Col.White.A(0.88f * t), FontWeight.Normal);
         }
+        // how long ago at rest; with the pointer on it, its two buttons in the same place
         bool flash = copiedFlash == item.Id && isl.Clock.Now - copiedAt < 1.2;
+        float act = ux.TouchMode ? 0 : ux.Anim(id + ":act", h > 0.5f && !flash ? 1 : 0, SpringSpec.Snappy);
         // how long ago, like Recent and the shelf; the time itself on hover
-        ux.SwapText(id + ":ago", flash ? "Copied" : Ago(item.At, DateTime.Now), new Box(row.Right - 110 - ux.Apart(30), row.Y, 64, 40), 11, (flash ? Col.Hex(0x34c759) : Col.White).A((flash ? 0.9f : 0.5f) * t), FontWeight.SemiBold, HAlign.Right);
+        ux.SwapText(id + ":ago", flash ? "Copied" : Ago(item.At, DateTime.Now), new Box(row.Right - 76, row.Y, 64, 40), 11, (flash ? Col.Hex(0x34c759) : Col.White).A((flash ? 0.9f : 0.5f) * t * (1 - act)), FontWeight.SemiBold, HAlign.Right);
         if (flash) isl.Host.RequestFrame();
         var ci = item; var cp = pin;
-        ux.Add(id, new Box(row.X, row.Y, row.W - 40 - ux.Apart(30), row.H), () => CopyClip(ci, cp), 10).Tooltip = On(pin != null ? "Pinned" : "Copied", ci.At, DateTime.Now, isl.Cfg.Use24Hour);
+        ux.Add(id, row, () => CopyClip(ci, cp), 10);
+        if (ux.Find(id) is { } rz)
+        {
+            rz.Tooltip = On(pin != null ? "Pinned" : "Copied", ci.At, DateTime.Now, isl.Cfg.Use24Hour);
+            // a finger has no hover to bring the buttons: held on the row, the same in words
+            rz.Hold = () =>
+            {
+                var m = new List<MenuItem>();
+                if (pins != null && (cp != null || ClipPins.CanPin(ci))) m.Add(new(cp != null ? "Unpin" : "Pin to the top", cp != null ? Glyph.Unpin : Glyph.Pin, () => { if (cp != null) pins.Remove(cp); else pins.Toggle(ci); }));
+                if (cp == null) m.Add(new("Delete", Glyph.Delete, () => cb.Delete(ci), true));
+                isl.OpenMenuHere(id, m, On(cp != null ? "Pinned" : "Copied", ci.At, DateTime.Now, isl.Cfg.Use24Hour));
+            };
+        }
+        if (act < 0.3f) return;
+        c.Push(null, act);
         // pin (filled and lit when pinned) and remove: a pinned row's remove unpins it
         if (pins != null && (pin != null || ClipPins.CanPin(item)))
         {
             ux.IconButton(id + ":pin", row.Right - 20 - ux.Apart(30), row.Y + 20, 26, pin != null ? Glyph.Unpin : Glyph.Pin, () => { if (cp != null) pins.Remove(cp); else pins.Toggle(ci); isl.Host.RequestFrame(); }, pin != null ? Paint.Accent(isl) : null, 11);
             if (ux.Find(id + ":pin") is { } z) z.Tooltip = pin != null ? "Unpin" : "Pin to the top";
         }
-        if (pin == null) ux.IconButton(id + ":del", row.Right - 20, row.Y + 20, 26, Glyph.Delete, () => cb.Delete(ci), null, 11);
+        if (pin == null) ux.IconButton(id + ":del", row.Right - 20, row.Y + 20, 26, Glyph.Delete, () => cb.Delete(ci), null, 11, tooltip: "Delete");
+        c.Pop();
     }
 }

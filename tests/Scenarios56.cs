@@ -154,15 +154,14 @@ public static partial class Scenarios
             isl.Drop(new Isola.Shell.DropPayload { Text = "kept for later" });
             Eq(2, isl.Svc.Shelf.Items.Count, "closed: text goes to the shelf as always");
 
-            // the Shelf's kept text has a teleprompter button
+            // the Shelf's kept text offers the teleprompter in its menu
             isl.Expand(d.TabIndex("shelf")); Step(0.8);
             var item = isl.Svc.Shelf.Items.First(it => it.Kind == "text");
             string cid = "shelf:" + item.Kind + item.Path + item.Text.GetHashCode() + item.Added.Ticks;   // as the Shelf names its cards
             var card = isl.Ux.Find(cid);
             isl.MouseMove(card.Box.CX, card.Box.CY); Step(0.5);
-            var btn = isl.Ux.Find(cid + ":prompt");
-            True(btn != null, "hovering kept text shows the teleprompter button");
-            btn.Click(); Step(0.5);
+            Tap(isl, cid + ":more", Step);
+            Pick(isl, "Read in the teleprompter", Step); Step(0.5);
             True(d.Prompting, "it opens the teleprompter");
             Eq("kept for later", d.PromptText, "on that text");
         }

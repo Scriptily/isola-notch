@@ -55,7 +55,7 @@ public static partial class Scenarios
             Eq(page.Items[0].Title, Sel(), "typing on starts from the top");
 
             // one click
-            isl.Ux.Find("sr:1").RightClick(); Step(0.1); Eq(page.Items[1].Title, Sel(), "a right-click picks it"); Eq(0, opened.Count, "without opening it");
+            var r1 = isl.Ux.Find("sr:1").Box; isl.MouseMove(r1.X + 90, r1.CY); Step(0.4); Shot(off, "launcher-more"); Tap(isl, "sr:1:more", Step); Eq(page.Items[1].Title, Sel(), "its ... picks it"); Eq(0, opened.Count, "without opening it");
             int row = page.Items.ToList().FindIndex(2, x => x.File != null); True(row > 0, "a made-up app or file to click"); string other = page.Items[row].File?.Name;
             Tap(isl, "sr:" + row, Step);
             Eq(other, string.Join(",", opened), "one click opens another");

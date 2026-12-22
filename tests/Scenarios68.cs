@@ -83,9 +83,17 @@ public static partial class Scenarios
         finally { off.Dispose(); web.Dispose(); try { Directory.Delete(home, true); } catch { } }
     }
 
+    /// <summary>Chooses from the open menu, by its words, with a click where the row is drawn.</summary>
+    static void Pick(Island.Island isl, string label, Action<double> step)
+    {
+        int i = isl.MenuItems.ToList().FindIndex(m => m.Label == label);
+        True(i >= 0, $"the menu has \"{label}\": {string.Join(" | ", isl.MenuItems.Select(m => m.Label))}");
+        Tap(isl, "menu:" + i, step);
+    }
+
     static Box TileOf(Island.Island isl, ShelfItem i) => isl.Ux.Zones.First(z => z.Id.StartsWith("shelf:" + i.Kind + i.Path + i.Text.GetHashCode()) && z.Hold != null).Box;
 
-    [Scenario("the shelf under a finger: a tap opens, a press and hold picks an item and the line above says what can be done with it, taps then pick more; no tiny buttons to hit by mistake; what's removed can be put back")]
+    [Scenario("the shelf under a finger: a tap opens, a press and hold opens its menu, Select there and taps pick several, and the line above says what can be done with them; no tiny buttons to hit by mistake; what's removed can be put back")]
     public static void ShelfByFinger()
     {
         var (isl, host, clock, home, off, step, web) = FullIsland();
@@ -96,14 +104,17 @@ public static partial class Scenarios
             DashboardPage.CopyFiles = f => { copied = f.ToList(); return true; }; DashboardPage.CopyWords = w => said = w;
             var shelf = isl.Svc.Shelf; var d = isl.P.Dashboard;
             isl.Expand(d.TabIndex("shelf")); isl.Ux.TouchMode = true; step(1);
-            True(!isl.Ux.Zones.Any(z => z.Id.StartsWith("shelf:") && z.Id.EndsWith(":x")), "no remove buttons on the tiles");
+            True(!isl.Ux.Zones.Any(z => z.Id.StartsWith("shelf:") && z.Id.EndsWith(":more") && z.Id != "shelf:more"), "no buttons on the tiles");
             var note = shelf.Items.First(i => i.Kind == "text"); var pic = shelf.Items.First(i => i.Name == "Beach.png"); var mp4 = shelf.Items.First(i => i.Name == "Clip.mp4");
             var touch = new TouchInput(isl);
             void Press(Box b, double hold) { touch.Down(b.CX, b.CY, clock.Now); step(hold); touch.Up(b.CX, b.CY, clock.Now); step(0.3); }
             Press(TileOf(isl, pic), 0.6);
+            Eq("Convert or compress|Copy the text in it|Copy|Show in folder|Select|Remove", string.Join("|", isl.MenuItems.Select(m => m.Label)), "held: what a picture can do");
+            True(isl.Ux.Find("menu:0").Box.H >= 42, "rows a finger can hit"); Shot(off, "shelf-menu-touch");
+            Pick(isl, "Select", step);
             Eq("Beach.png", string.Join(",", d.ShelfPicked.Select(i => i.Name)), "held: picked, not opened");
             Shot(off, "shelf-picked-1");
-            foreach (var b in new[] { "conv", "ocr", "show", "copy", "remove", "done" }) True(isl.Ux.Find("shelf:sel:" + b) != null, "a picture can: " + b);
+            foreach (var b in new[] { "conv", "copy", "remove", "done" }) True(isl.Ux.Find("shelf:sel:" + b) != null, "what's picked can: " + b);
             Eq(0, TooClose(isl.Ux, "", 35.5f).Count, "nothing crowded");
             Press(TileOf(isl, mp4), 0.1);
             Eq(2, d.ShelfPicked.Count, "a tap picks another");
@@ -117,7 +128,7 @@ public static partial class Scenarios
             // held and pulled: a drag
             var at = TileOf(isl, pic);
             touch.Down(at.CX, at.CY, clock.Now); step(0.6); touch.Move(at.CX, at.CY + 40, clock.Now); step(0.1); touch.Up(at.CX, at.CY + 40, clock.Now); step(0.2);
-            Eq(pic.Path, host.DraggedFiles.LastOrDefault(), "held, then pulled down: it comes along");
+            Eq(pic.Path, host.DraggedFiles.LastOrDefault(), "held, then pulled down: it comes along"); Eq(null, isl.MenuFor, "and its menu is put away");
             // up or down without holding still scrolls
             isl.P.Dashboard.CancelPickForTest(); step(0.1);
             touch.Down(at.CX, at.CY, clock.Now); step(0.05); touch.Move(at.CX, at.CY - 60, clock.Now); step(0.6); touch.Up(at.CX, at.CY - 60, clock.Now); step(0.3);
@@ -125,7 +136,7 @@ public static partial class Scenarios
 
             // remove everything, and back
             int n = shelf.Items.Count; var order = string.Join("|", shelf.Items.Select(i => i.Name));
-            Press(isl.Ux.Find("shelf:clear").Box, 0.05);
+            Press(isl.Ux.Find("shelf:more").Box, 0.05); Pick(isl, "Clear the shelf", step);
             Eq(0, shelf.Items.Count, "all gone"); step(0.6); Shot(off, "shelf-undo-empty");
             Press(isl.Ux.Find("shelf:undo").Box, 0.05);
             Eq(order, string.Join("|", shelf.Items.Select(i => i.Name)), $"all {n} back, in their places");

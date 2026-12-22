@@ -25,11 +25,10 @@ GitHub release notes.
 - Select several things on the shelf with Ctrl+click or Shift+click, then drag
   them out together, convert, copy or remove them in one go. Remove and Clear
   can be undone for a few seconds.
-- Isola works by touch. Press and hold does what a right-click does, buttons
-  that sit close together move apart under a finger, tiles on the shelf are
-  selected by holding one, and Windows' touch keyboard comes up for text boxes.
-  Every capture mode has buttons to start and to close, so none needs a
-  keyboard.
+- Isola works by touch. Press and hold opens an item's menu, buttons that sit
+  close together move apart under a finger, and Windows' touch keyboard comes
+  up for text boxes. Every capture mode has buttons to start and to close, so
+  none needs a keyboard.
 - Pictures dragged from a web page and attachments dragged from an email now
   land on the shelf as files.
 - The eyes react. They smile when a download finishes or you unlock the PC,
@@ -41,6 +40,12 @@ GitHub release notes.
 
 ### Changed
 
+- The tabs are less crowded. A file on the shelf shows one ... button when you
+  point at it, and its menu has the rest: convert, copy, show in folder,
+  select, remove. Copied lines show Pin and Delete only under the pointer, a
+  click on a finished download opens it, and the Sound tab shows a volume
+  slider for the output in use. Right-click hides the island wherever it
+  lands, shelf files included.
 - Downloads, conversions and ZIPs no longer wait on each other. Three
   downloads run at once beside two video or audio conversions, two pictures
   and a ZIP, so a picture is done in a second even with long videos going.
@@ -72,11 +77,11 @@ GitHub release notes.
 - Settings -> Feedback attaches Isola's log by default. It's on each time you
   open the page, and stays off once you switch it off. Without the log, a
   report rarely says enough to find the problem.
-
+- The setup wizard shows Isola's name and tagline at the top.
 - Dragging something to the top of the screen brings a hidden island out to
   catch it. It closes again by itself after the drop, or if you drag away.
-- The launcher opens a result with one click; a right-click selects it and
-  shows its other actions. New apps and files turn up sooner, because the index
+- The launcher opens a result with one click. The ... on a row shows its other
+  actions. New apps and files turn up sooner, because the index
   refreshes in the background when you open the launcher.
 
 ### Fixed

@@ -497,9 +497,9 @@ public sealed class SearchPage : Page
             bool on = top + k == sel;
             float selT = ux.Anim("sr:sel" + k, on ? 1 : 0, SpringSpec.Snappy);
             int kk = top + k;
-            // a click opens it, as in the Start menu; a right-click (or a finger held on it) picks it, for its actions
+            // a click opens it, as in the Start menu; its "..." (or a finger held on it) picks it, for its actions
             var rz = ux.Add("sr:" + k, row, () => { sel = kk; actSel = -1; Pick(); Activate(); }, 12);
-            rz.RightClick = rz.Hold = () => { if (kk >= items.Count) return; sel = kk; actSel = -1; armed = null; Pick(); isl.Host.RequestFrame(); };
+            Action choose = rz.Hold = () => { if (kk >= items.Count) return; sel = kk; actSel = -1; armed = null; Pick(); isl.Host.RequestFrame(); };
             float h = ux.HoverT("sr:" + k);
             c.Fill(row, Col.Mix(Col.White.A(0.06f * h), accent.A(0.32f), selT).A(t), 12);
             if (it.Card != null) { DrawCard(c, it, row, on, t, i.Clock.Now); continue; }
@@ -522,10 +522,12 @@ public sealed class SearchPage : Page
             c.Text(armedNow ? $"Press Enter again to {it.Title.ToLowerInvariant()}" : it.Title, new Box(row.X + 44, row.Y + 3, row.W - 130, 20), it.Answer ? 15 : 13.5f,
                 (armedNow ? Col.Hex(0xff9f0a) : Col.White).A(t), FontWeight.SemiBold);
             c.Text(flash ? "Copied to clipboard" : it.Subtitle, new Box(row.X + 44, row.Y + 21, row.W - 60, 18), 11, (flash ? Col.Hex(0x34c759) : Col.White).A((flash ? 0.9f : 0.5f) * t), FontWeight.Normal);
+            // the pointer on another row: what else can be done with it, where its kind was
+            bool more = h > 0.3f && !on && !ux.TouchMode;
+            if (more) ux.IconButton("sr:" + k + ":more", row.Right - 21, row.CY, 26, Glyph.More, choose, null, 12, tooltip: "More actions");
             float tw = c.Measure(it.Tag, 10, FontWeight.SemiBold).w + 14;
             var tag = new Box(row.Right - tw - 10, row.Y + 5, tw, 17);
-            c.Fill(tag, Col.White.A(0.08f * t), 8.5f);
-            c.Text(it.Tag, tag, 10, Col.White.A(0.55f * t), FontWeight.SemiBold, HAlign.Center);
+            if (!more) { c.Fill(tag, Col.White.A(0.08f * t), 8.5f); c.Text(it.Tag, tag, 10, Col.White.A(0.55f * t), FontWeight.SemiBold, HAlign.Center); }
             if (flash) isl.Host.RequestFrame();
         }
         // apps and files still on their way: placeholder rows where they will land

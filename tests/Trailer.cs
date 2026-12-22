@@ -39,7 +39,7 @@ static partial class Trailer
         public bool Keyboard, ButtonDown;
         public bool MouseButtonDown => ButtonDown;
         public void RequestFrame() { }
-        public void SetHitArea(Box island, float radius) { Hit = island; HitRadius = radius; }
+        public void SetHitArea(Box island, float radius, Box extra = default) { Hit = island; HitRadius = radius; }
         public void SetShown(bool shown) { }
         public void TouchTyping(bool on) { }
         public void TakeKeyboard(bool on) => Keyboard = on;

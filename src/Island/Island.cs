@@ -29,7 +29,7 @@ public interface IIslandHost
     float WindowHeight { get; }
     void RequestFrame();
     /// <summary>Where the island takes input (DIPs, window coordinates). Empty = none.</summary>
-    void SetHitArea(Box island, float radius);
+    void SetHitArea(Box island, float radius, Box extra = default);   // extra: a menu that hangs past the island
     /// <summary>Show or hide the host windows entirely (Off saves all composition work).</summary>
     void SetShown(bool shown);
     /// <summary>Take or release keyboard focus for typing.</summary>
@@ -1878,13 +1878,13 @@ public sealed partial class Island : ITouchTarget
     }
 
     /// <summary>
-    /// Right-click: a control's own right-click first (a shelf item shows its file); otherwise it hides the
-    /// island, quicker than dragging it up, or brings a hidden one back.
+    /// Right-click hides the island, quicker than dragging it up, or brings a hidden one back. Wherever it lands: a
+    /// menu on some things and not on others made hiding it a matter of where the pointer was.
     /// </summary>
     public void RightClick(float x, float y)
     {
         MarkActive();
-        if (Ux.RightUp(x, y)) return;
+        CloseMenu();
         switch (Mode)
         {
             case Mode.Hidden: RevealSuppressed = false; Reveal("right-click"); break;
@@ -1899,6 +1899,7 @@ public sealed partial class Island : ITouchTarget
     public void Wheel(float x, float y, float delta, bool horizontal, bool touchpad = false)
     {
         MarkActive();
+        if (menuOpen) { CloseMenu(); return; }   // what it was about would scroll away from under it
         // a swipe that started on the tabs stays with them: switching tabs rebuilds the zones under the pointer,
         // and the fingers drift down onto the panel as they go
         if (Mode == Mode.Expanded && P.Dashboard.TabSwipeOn) { P.Dashboard.WheelTabs(this, delta, horizontal, touchpad); return; }
@@ -2023,6 +2024,7 @@ public sealed partial class Island : ITouchTarget
         MarkActive();
         // a reply being typed has the keys first (Enter sends it, Escape stops typing; the notice stays)
         if (ReplyFocused) { ReplyBox.Key(vk, ctrl, shift, Clock.Now); Host.RequestFrame(); return true; }
+        if (MenuKey(vk)) return true;
         if (page != null && page.OnKey(this, vk, ctrl, shift)) { Host.RequestFrame(); return true; }
         if (vk == 0x1B) { CloseToRest("escape"); return true; }
         if (Mode == Mode.Expanded)
@@ -2383,6 +2385,7 @@ public sealed partial class Island : ITouchTarget
         }
         DrawUnder(c, box, vis);
         DrawInline(c, box);
+        DrawMenu(c);
         DrawTooltip(c);
         Ux.EndFrame();
         UpdateHitArea(box, r);
@@ -2804,7 +2807,7 @@ public sealed partial class Island : ITouchTarget
         // the strip, when there is one)
         float bottom = underBox.W > 0 ? Math.Max(box.Bottom, underBox.Bottom) : box.Bottom;
         var hit = new Box(Math.Min(box.X, underBox.W > 0 ? underBox.X : box.X), 0, Math.Max(box.W, underBox.W), Math.Max(4, bottom));
-        Host.SetHitArea(hit, r);
+        Host.SetHitArea(hit, r, MenuBox);
     }
 
     // ---- shapes -------------------------------------------------------------

@@ -23,6 +23,7 @@
     <Compile Include="*.cs" />
     <!-- the theme previews, embedded under the same names as in the app -->
     <EmbeddedResource Include="..\assets\themes\*.jpg" LogicalName="themes.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\assets\wordmark-dark.png" LogicalName="wordmark.png" />
   </ItemGroup>
 
   <ItemGroup>

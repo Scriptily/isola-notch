@@ -221,7 +221,7 @@ public static partial class Scenarios
             float x = row.Box.X + 60, y = row.Box.CY;
             isl.MouseMove(x, y); Step(0.05); isl.MouseMove(x + 1, y); Step(0.4);
             Eq("job:" + job.Id, isl.Ux.Hot, "the row is what's under the pointer");
-            True(isl.Ux.Find("job:" + job.Id + ":x") != null, "its remove button shows");
+            True(isl.Ux.Find("job:" + job.Id + ":more") != null, "its menu's button shows");
             Eq(Isola.Island.CursorKind.Arrow, isl.Ux.HitTest(x, y).Cursor, "the row itself keeps the arrow: it isn't a button");
             var retry = isl.Ux.Find("job:" + job.Id + ":retry");
             Eq("job:" + job.Id + ":retry", isl.Ux.HitTest(retry.Box.CX, retry.Box.CY)?.Id, "Try again takes its own click");
@@ -235,21 +235,28 @@ public static partial class Scenarios
             started[1].Say("ISOLA|file|" + file); started[1].End(0);
             Until(() => ok.State == "done", "done");
             Step(0.5);
-            foreach (var b in new[] { "folder", "open" })
-            {
-                var z = isl.Ux.Find("job:" + ok.Id + ":" + b);
-                True(z != null, b + " is there");
-                Eq("job:" + ok.Id + ":" + b, isl.Ux.HitTest(z.Box.CX, z.Box.CY)?.Id, b + " takes its own click");
-            }
+            var z = isl.Ux.Find("job:" + ok.Id + ":folder");
+            True(z != null, "the folder button is there");
+            Eq("job:" + ok.Id + ":folder", isl.Ux.HitTest(z.Box.CX, z.Box.CY)?.Id, "and takes its own click");
+            // a click on the row opens it; the rest is in its menu, with when it finished
             var done = isl.Ux.Find("job:" + ok.Id);
-            True(done.Tooltip?.StartsWith("Downloaded today at ") == true, "its hover says when it finished: " + done.Tooltip);
-            True(isl.Ux.Find("job:" + job.Id).Tooltip?.StartsWith("Failed today at ") == true, "and a failed one, when it failed");
+            var opener = Isola.Services.Shell.Opener; string opened = null;
+            Isola.Services.Shell.Opener = (f, _, _, _, _) => { opened = f; return true; };
+            try { isl.MouseMove(done.Box.X + 60, done.Box.CY); Step(0.1); isl.MouseDown(done.Box.X + 60, done.Box.CY); isl.MouseUp(done.Box.X + 60, done.Box.CY); Until(() => opened != null, "opened"); }
+            finally { Isola.Services.Shell.Opener = opener; }
+            Eq(ok.Output, opened, "a click on the row opens the video");
+            isl.MouseMove(done.Box.X + 60, done.Box.CY); Step(0.4); Tap(isl, "job:" + ok.Id + ":more", Step); Step(0.3);
+            Eq("Open|Copy|Keep on the shelf|Convert or compress|Copy the link|Remove from the list", string.Join("|", isl.MenuItems.Select(m => m.Label)), "its menu");
+            isl.CloseMenu(); Step(0.3);
+            var bad = isl.Ux.Find("job:" + job.Id).Box; isl.MouseMove(bad.X + 60, bad.CY); Step(0.4); Tap(isl, "job:" + job.Id + ":more", Step); Step(0.3);
+            Eq("Copy the link|Remove from the list", string.Join("|", isl.MenuItems.Select(m => m.Label)), "a failed one's");
+            isl.CloseMenu(); Step(0.3);
             if (Environment.GetEnvironmentVariable("ISOLA_TEST_SHOTS") is { Length: > 0 } shots)
             {
                 isl.MouseMove(done.Box.X + 60, done.Box.CY); Step(0.05); isl.MouseMove(done.Box.X + 61, done.Box.CY); Step(0.8);
                 off.SavePng(Path.Combine(shots, "downloads-hover.png"));
             }
-            Eq(Isola.Island.CursorKind.Arrow, isl.Ux.HitTest(done.Box.X + 60, done.Box.CY).Cursor, "the finished row is only hovered, not a button");
+            Eq(Isola.Island.CursorKind.Hand, isl.Ux.HitTest(done.Box.X + 60, done.Box.CY).Cursor, "the finished row says it can be clicked");
         }
         finally { try { Directory.Delete(home, true); } catch { } }
     }

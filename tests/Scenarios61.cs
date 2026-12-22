@@ -354,7 +354,7 @@ public static partial class Scenarios
         Eq("aurora", rig.Cfg.Theme, "and Undo works from the results");
     }
 
-    [Scenario("every page of the setup wizard draws, with the download tools said as included and as a step of the install")]
+    [Scenario("every page of the setup wizard draws, under Isola's name and tagline, with the download tools said as included and as a step of the install")]
     public static void SetupPagesDraw()
     {
         Ui.Reset(); Ui.Clock = new FakeClock();
@@ -363,6 +363,11 @@ public static partial class Scenarios
             using var off = new Offscreen(706, 553);
             off.Draw(_ => SetupWizard.DrawForTest(off.Ctx, page));
             if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } d) off.SavePng(Path.Combine(d, $"setup-{page}.png"));
+            // "Isola" and its tagline are at the top of each, in the middle, clear of the title bar and of the page's dots
+            var px = off.Pixels(110); var (l, r, t, b) = (706, 0, 110, 0);
+            for (int y = 32; y < 98; y++) for (int x = 180; x < 526; x++) { int o = (y * 706 + x) * 4; if (px[o + 1] > 110) (l, r, t, b) = (Math.Min(l, x), Math.Max(r, x), Math.Min(t, y), Math.Max(b, y)); }
+            True(r - l > 150, $"page {page}: it's there ({l} to {r})"); Near(353, (l + r) / 2.0, 1.5, $"page {page}: centered");
+            True(t > 36 && b < 94, $"page {page}: above the dots ({t} to {b})");
         }
     }
 }

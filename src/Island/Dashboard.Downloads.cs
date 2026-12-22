@@ -112,13 +112,16 @@ public sealed partial class DashboardPage
         // the row itself is only for hovering (it lights up and shows its remove button); its buttons do things.
         // Added first, so the buttons, added after, sit above it: added last, it took their clicks (the folder
         // button opened the video). The island only hovers what answers a click, so it answers with nothing
-        var rz = ux.Add(id, row, () => { }, 12, CursorKind.Arrow);
-        // when it finished, in full, on hover (the row says how long ago)
+        // a finished one opens with a click; the rest answer with nothing
         var file = j.State == "done" ? FileFacts.Of(j.Output) : default;
+        var rz = ux.Add(id, row, file.Exists ? () => Services.Shell.Open(j.Output) : () => { }, 12, file.Exists ? CursorKind.Hand : CursorKind.Arrow);
         // a finished one's file can be dragged straight out, into a chat, a folder, an editor
         if (file.Exists) rz.Drag = (x, y, final) => { if (final) return; ux.CancelPress(); isl.Host.StartFileDrag(new[] { j.Output }); };
+        // everything else that can be done with it, with when it finished, in full, at the foot
+        string when = null;
         if (!j.Active && j.Finished is DateTime fin)
-            rz.Tooltip = On(j.State == "done" ? (j.IsConversion ? Finished(j.Format) : "Downloaded") : j.State == "failed" ? "Failed" : "Canceled", fin, DateTime.Now, isl.Cfg.Use24Hour);
+            when = On(j.State == "done" ? (j.IsConversion ? Finished(j.Format) : "Downloaded") : j.State == "failed" ? "Failed" : "Canceled", fin, DateTime.Now, isl.Cfg.Use24Hour);
+        if (!j.Active) rz.Hold = () => isl.OpenMenuHere(id, JobMenu(j, file), when);
         c.Fill(row, Col.White.A((0.06f + 0.03f * h) * t), 12);
         float cx = row.X + 22, cy = row.CY;
         char kindGlyph = j.Kind == "audio" ? Glyph.Music : j.Kind == "convert" ? Glyph.Convert : Glyph.Video;
@@ -151,16 +154,15 @@ public sealed partial class DashboardPage
         if (j.Active && j.Kind != "browser") { ux.IconButton(id + ":cancel", right - 13, cy, 26, Glyph.Close, () => isl.Svc.Downloads.Cancel(j), null, 10); right -= 32; }
         else if (file.Exists)
         {
-            ux.IconButton(id + ":folder", right - 13, cy, 26, Glyph.Folder, () => Services.Shell.RevealInExplorer(j.Output), null, 11);
-            ux.Pill(id + ":open", new Box(right - 30 - 64, cy - 13, 62, 26), "Open", () => Services.Shell.Open(j.Output), Col.White, '\0', false, 11.5f);
-            right -= ux.TouchMode ? 110 : 100;
+            ux.IconButton(id + ":folder", right - 13, cy, 26, Glyph.Folder, () => Services.Shell.RevealInExplorer(j.Output), null, 11, tooltip: "Show in folder");
+            right -= 32;
         }
         else if (j.State is "failed" or "cancelled")
         {
             ux.Pill(id + ":retry", new Box(right - 84, cy - 13, 84, 26), "Try again", () => { if (!isl.Svc.Downloads.Retry(j).Active) { ux.Kick(id + ":shake", 14); isl.Host.RequestFrame(); } }, Col.White, '\0', false, 11.5f);
             right -= 90;
         }
-        if (!j.Active && (h > 0.3f || ux.TouchMode)) { ux.IconButton(id + ":x", right - 11, cy, 22, Glyph.Delete, () => isl.Svc.Downloads.Remove(j), null, 10); right -= 26; }
+        if (!j.Active && !ux.TouchMode && (h > 0.3f || isl.MenuFor == id + ":more")) { More(ux, id + ":more", right - 13, cy, () => JobMenu(j, file), note: () => when); right -= 32; }
         var text = new Box(row.X + 42, row.Y, right - row.X - 46, row.H);
         c.Text(j.Label, new Box(text.X, row.Y + 5, text.W, 18), 12.5f, Col.White.A(0.92f * t), FontWeight.SemiBold);
         string desc = Describe(j) + (!j.Active && j.Finished is DateTime ago ? " · " + Ago(ago, DateTime.Now) : "");
@@ -229,12 +231,28 @@ public sealed partial class DashboardPage
         return going == 0 ? $"{waiting} waiting" : waiting == 0 ? $"{going} {word}" : $"{going} {word}, {waiting} waiting";
     }
 
-    /// <summary>A list's header buttons: Clear for what's finished and, with more than one going, Cancel all.</summary>
+    /// <summary>What can be done with a finished (or failed) one.</summary>
+    List<MenuItem> JobMenu(DownloadJob j, FileFacts.Fact file)
+    {
+        var m = new List<MenuItem>();
+        if (file.Exists)
+        {
+            m.Add(new("Open", Glyph.OpenFile, () => Services.Shell.Open(j.Output)));
+            m.Add(new("Copy", Glyph.Copy, () => CopyFiles(new[] { j.Output })));
+            if (isl.Cfg.Shelf && isl.Svc?.Shelf != null) m.Add(new("Keep on the shelf", Glyph.Pin, () => isl.Svc.Shelf.Add(new[] { j.Output })));
+            m.Add(new("Convert or compress", Glyph.Convert, () => isl.ShowConvert(new[] { j.Output })));
+        }
+        if (!j.IsConversion && Downloads.IsLink(j.Source)) m.Add(new("Copy the link", Glyph.Link, () => CopyWords(j.Source)));
+        m.Add(new("Remove from the list", Glyph.Delete, () => isl.Svc.Downloads.Remove(j), true));
+        return m;
+    }
+
+    /// <summary>A list's header: a menu to clear what's finished and, with more than one going, Cancel all.</summary>
     void ListButtons(Ux ux, Box rest, List<DownloadJob> jobs, string id, string kind, string key)
     {
         var dl = isl.Svc.Downloads;
         float x = rest.Right;
-        if (jobs.Any(j => !j.Active)) { ux.Pill(id + ":clear", new Box(x - 70, rest.Y - 4, 70, 22), "Clear", () => { dl.ClearHistory(kind); scroll[key] = 0; }, Col.White, '\0', false, 11); ux.Find(id + ":clear").Tooltip = "Clears the list. The files stay."; x -= 78; }
+        if (jobs.Any(j => !j.Active)) { More(ux, id + ":more", x - 13, rest.Y + 7, () => new List<MenuItem> { new("Clear the list", Glyph.Delete, () => { dl.ClearHistory(kind); scroll[key] = 0; }, true) }, note: () => "The files stay"); x -= 36; }
         if (jobs.Count(j => j.Active && j.Kind != "browser") > 1) ux.Pill(id + ":cancel-all", new Box(x - 80, rest.Y - 4, 80, 22), "Cancel all", () => dl.CancelAll(kind == "convert"), Col.White, '\0', false, 11);
     }
 

@@ -301,16 +301,20 @@ public sealed unsafe partial class Host : IIslandHost
     {
         if (lastRgn.Width <= 0 || !Win32.GetCursorPos(out var p)) return false;
         int x = p.X - Left, y = p.Y - Top;
-        return x >= lastRgn.Left - margin && x <= lastRgn.Right + margin && y >= lastRgn.Top - margin && y <= lastRgn.Bottom + margin;
+        bool In(RECT q) => q.Width > 0 && x >= q.Left - margin && x <= q.Right + margin && y >= q.Top - margin && y <= q.Bottom + margin;
+        return In(lastRgn) || In(lastExtra);
     }
+    RECT lastExtra;
 
-    public void SetHitArea(Box b, float radius)
+    public void SetHitArea(Box b, float radius, Box extra = default)
     {
         RECT r = b.W <= 0 ? default : new RECT((int)Math.Floor(b.X * Scale), (int)Math.Floor(b.Y * Scale), (int)Math.Ceiling(b.Right * Scale), (int)Math.Ceiling(b.Bottom * Scale));
         int rad = (int)(radius * 2 * Scale);
-        if (r.Equals(lastRgn) && lastRadius == rad) return;
-        lastRgn = r; lastRadius = rad;
+        RECT ex = extra.W <= 0 ? default : new RECT((int)Math.Floor(extra.X * Scale), (int)Math.Floor(extra.Y * Scale), (int)Math.Ceiling(extra.Right * Scale), (int)Math.Ceiling(extra.Bottom * Scale));
+        if (r.Equals(lastRgn) && lastRadius == rad && ex.Equals(lastExtra)) return;
+        lastRgn = r; lastRadius = rad; lastExtra = ex;
         nint rgn = r.Width <= 0 ? Win32.CreateRectRgn(0, 0, 0, 0) : Win32.CreateRoundRectRgn(r.Left, r.Top, r.Right + 1, r.Bottom + 1, rad, rad);
+        if (ex.Width > 0) { nint more = Win32.CreateRectRgn(ex.Left, ex.Top, ex.Right + 1, ex.Bottom + 1); Win32.CombineRgn(rgn, rgn, more, 2 /*RGN_OR*/); Win32.DeleteObject(more); }
         Win32.SetWindowRgn(Input, rgn, false);   // the system owns rgn now
     }
     int lastRadius;

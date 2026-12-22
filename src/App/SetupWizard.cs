@@ -404,17 +404,13 @@ public sealed unsafe partial class SetupWizard
         caption?.Draw(c, ux, W);
         // the page below the title bar (pointer positions are moved up to match, in Handle)
         c.Transform = System.Numerics.Matrix3x2.CreateTranslation(0, GlassCaption.H) * c.Transform;
-        // the island itself, as a small pill at the top: what is being installed
-        var pill = Box.Centered(W / 2, 34, 120, 30);
-        c.Fill(pill, Col.Black, 15);
-        using (var glow = c.Linear(new System.Numerics.Vector2(pill.X, 0), new System.Numerics.Vector2(pill.Right, 0), (0, Col.Hex(0x14d4c4).A(0.9f)), (0.5f, Col.Hex(0x2f6bff)), (1, Col.Hex(0x8b5cf6).A(0.9f))))
-            c.Fill(new Box(pill.X + 14, pill.Bottom - 2, pill.W - 28, 2), glow);
-        c.Circle(pill.CX - 9, pill.CY, 3.2f, Col.White); c.Circle(pill.CX + 9, pill.CY, 3.2f, Col.White);
+        // what is being installed: its name, with the tagline under it
+        if (Logo(c) is { } logo) c.Image(logo, c.OnPixels(Box.Centered(W / 2, 30, 52 * logo.Size.Width / logo.Size.Height, 52)), smooth: true);
         // where we are
         var order = Order; int at = Math.Max(0, Array.IndexOf(order, page));
         float dx = W / 2 - (order.Length - 1) * 9;
         for (int i = 0; i < order.Length; i++)
-            c.Circle(dx + i * 18, 70, i == at ? 3.5f : 2.5f, Col.White.A(i == at ? 0.9f : i < at ? 0.5f : 0.2f));
+            c.Circle(dx + i * 18, 73, i == at ? 3.5f : 2.5f, Col.White.A(i == at ? 0.9f : i < at ? 0.5f : 0.2f));
 
         var area = new Box(48, 92, W - 96, H - 92 - 76);
         // a step forward slides the new page in from the right, a step back from the left, so the motion says which way you went
@@ -437,6 +433,21 @@ public sealed unsafe partial class SetupWizard
     }
 
     int shownPage = -1; float slideFrom;
+
+    static Vortice.Direct2D1.ID2D1Bitmap1 logoBmp; static int logoGen = -1;
+    /// <summary>The name and tagline, from inside the exe, made once per graphics device.</summary>
+    static Vortice.Direct2D1.ID2D1Bitmap1 Logo(Canvas c)
+    {
+        if (logoGen == Gfx.Generation) return logoBmp;
+        logoGen = Gfx.Generation; logoBmp?.Dispose(); logoBmp = null;
+        try
+        {
+            using var s = typeof(SetupWizard).Assembly.GetManifestResourceStream("wordmark.png");
+            if (s != null) { var data = new byte[s.Length]; s.ReadExactly(data); logoBmp = Canvas.Decode(c.C, data); }
+        }
+        catch (Exception ex) { Log.W("wizard", "the logo didn't load: " + ex.Message); }
+        return logoBmp;
+    }
 
     /// <summary>1 when <paramref name="to"/> comes after <paramref name="from"/> in the flow (it slides in from the right), -1 before, 0 for the first page.</summary>
     internal static int SlideDir(int[] order, int from, int to)

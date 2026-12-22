@@ -45,7 +45,8 @@ public sealed class FakeHost : IIslandHost
     public int SettingsOpened, Menus;
     public List<string> DraggedFiles = new(), DraggedText = new();
     public void RequestFrame() => Frames++;
-    public void SetHitArea(Box island, float radius) { Hit = island; HitRadius = radius; }
+    public Box HitExtra;
+    public void SetHitArea(Box island, float radius, Box extra = default) { Hit = island; HitRadius = radius; HitExtra = extra; }
     public void SetShown(bool shown) => Shown = shown;
     public bool TouchKeys; public void TouchTyping(bool on) => TouchKeys = on;
     public void TakeKeyboard(bool on) { Keyboard = on; if (on) KeyboardTakes++; }

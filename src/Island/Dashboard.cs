@@ -886,10 +886,15 @@ public sealed partial class DashboardPage : Page
             c.Circle(row.X + 9, row.CY, 6.5f, (d.Default ? Paint.Accent(isl) : Col.White.A(0.15f)).A(t));
             if (d.Default) c.Circle(row.X + 9, row.CY, 2.6f, Col.White.A(t));
             c.Text(d.Name, new Box(row.X + 24, row.Y, 180, row.H), 12.5f, Col.White.A((d.Default ? 0.95f : 0.7f) * t), d.Default ? FontWeight.SemiBold : FontWeight.Medium);
+            // only the one you're listening to shows its volume; another's comes with the pointer
+            float on = ux.Anim("out:on:" + d.Id, d.Default || ux.PointerIn(row) || ux.Dragging == "outvol:" + d.Id ? 1 : 0, SpringSpec.Snappy);
+            y += 42;
+            if (on < 0.02f) continue;
+            c.Push(null, on);
             ux.Slider("outvol:" + d.Id, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), d.Muted ? 0 : d.Volume, (v, fin) => au.SetDeviceVolume(dd, v), Col.White.A(0.9f * t), 4, wheelStep: 0.02f);
             c.Text($"{Math.Round(d.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
             ux.IconButton("outmute:" + d.Id, row.Right - 20, row.CY, 30, d.Muted ? Glyph.Mute : Glyph.Volume3, () => au.ToggleDeviceMute(dd), d.Muted ? Col.Hex(0xff453a) : null, 13);
-            y += 42;
+            c.Pop();
         }
         y += 8;
         c.Text("APPS", new Box(p.X, y, 200, 16), 10.5f, Col.White.A(0.45f * t), FontWeight.Bold);
@@ -903,7 +908,6 @@ public sealed partial class DashboardPage : Page
             if (ic != null) c.Image(ic, c.OnPixels(Box.Centered(row.X + 12, row.CY, 22, 22)), (app.Muted ? 0.4f : 1) * t);
             else c.Icon(Glyph.App, row.X + 12, row.CY, 16, Col.White.A(0.6f * t));
             c.Text(app.Name, new Box(row.X + 32, row.Y, 175, row.H), 12.5f, Col.White.A((app.Active ? 0.92f : 0.6f) * t), FontWeight.Medium);
-            if (app.Active) c.Circle(row.X + 210, row.CY, 2.5f, Col.Hex(0x34c759).A(t));
             ux.Slider("appvol:" + app.Key, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), app.Muted ? 0 : app.Volume, (v, fin) => au.SetAppVolume(aa, v), (app.Muted ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 4, wheelStep: 0.02f);
             c.Text($"{Math.Round(app.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
             ux.IconButton("appmute:" + app.Key, row.Right - 20, row.CY, 30, app.Muted ? Glyph.Mute : Glyph.Volume2, () => au.ToggleAppMute(aa), app.Muted ? Col.Hex(0xff453a) : null, 13);
@@ -1721,6 +1725,7 @@ public sealed partial class DashboardPage : Page
     /// <summary>What a drag that starts on <paramref name="it"/> takes along: all that's picked, if it's one of them.</summary>
     void DragShelf(ShelfItem it)
     {
+        isl.CloseMenu();   // held for its menu, then pulled: it's coming along instead
         var all = shelfSel.Contains(it) ? isl.Svc.Shelf.Items.Where(shelfSel.Contains).ToList() : new List<ShelfItem> { it };
         var files = all.Where(i => i.Kind is "file" or "image" && i.Exists).Select(i => i.Path).ToList();
         if (files.Count > 0) isl.Host.StartFileDrag(files);
@@ -1764,13 +1769,12 @@ public sealed partial class DashboardPage : Page
                 x -= gap;
             }
             void Done() { shelfSel.Clear(); isl.Host.RequestFrame(); }
-            Act("done", "Done", Done);
-            Act("remove", "Remove", () => { shelf.Remove(picked); Done(); }, Col.Hex(0xff3b30));
-            var one = picked.Count == 1 ? picked[0] : null;
+            // the two that are wanted most in words; take off the shelf, and leave, as icons
+            void Icon(string id, char g, Action run, string tip) { c.Push(null, bar); ux.IconButton("shelf:sel:" + id, x - 13, p.Y + 9, 26, g, run, null, 11, tooltip: tip); c.Pop(); x -= ux.Apart(30); }
+            Icon("done", Glyph.Close, Done, "Done");
+            Icon("remove", Glyph.Delete, () => { shelf.Remove(picked); Done(); }, picked.Count > 1 ? "Remove them from the shelf" : "Remove it from the shelf");
+            x -= 4;
             Act("copy", "Copy", () => { string said = CopyShelf(picked); foreach (var i in picked) Flash(TileId(i), said); Done(); });
-            if (one != null && one.Kind is "file" or "image") Act("show", "Show in folder", () => { shelf.Secondary(one); Done(); });
-            if (one != null && one.Exists && IsPicture(one)) Act("ocr", "Copy text", () => { CopyText(one, TileId(one)); Done(); });
-            if (one != null && Readable(one)) Act("read", "Teleprompter", () => { Done(); StartPrompter(one.Kind == "text" ? one.Text : ReadScript(one.Path)); });
             var files = picked.Where(i => i.Kind is "file" or "image" && i.Exists).Select(i => i.Path).ToList();
             if (convertible && files.Count > 0) Act("conv", files.Count > 1 ? "Convert or ZIP" : "Convert", () => { Done(); isl.ShowConvert(files); });
             return;
@@ -1782,9 +1786,33 @@ public sealed partial class DashboardPage : Page
         }
         if (n == 0) return;
         float hx = p.Right - 12, step = ux.Apart(30);
-        ux.IconButton("shelf:clear", hx, p.Y + 6, 26, Glyph.Delete, shelf.Clear, null, 11, tooltip: "Remove everything");
+        More(ux, "shelf:more", hx, p.Y + 6, () => new List<MenuItem>
+        {
+            new("Paste onto the shelf", Glyph.Clipboard, PasteToShelf),
+            new("Select everything", '\uE762', () => { foreach (var i in shelf.Items) shelfSel.Add(i); }),
+            new("Clear the shelf", Glyph.Delete, shelf.Clear, true),
+        });
         ux.IconButton("shelf:capture", hx - step, p.Y + 6, 26, Recording ? Glyph.Stop : '\uE722', Capture, null, 11, tooltip: Recording ? "Stop recording" : "Capture the screen");
-        ux.IconButton("shelf:paste", hx - 2 * step, p.Y + 6, 26, Glyph.Clipboard, PasteToShelf, null, 11, tooltip: "Add what's on the clipboard");
+    }
+
+    /// <summary>The "..." button: what else can be done, in a menu.</summary>
+    void More(Ux ux, string id, float cx, float cy, Func<List<MenuItem>> items, Color4? accent = null, Func<string> note = null) =>
+        ux.IconButton(id, cx, cy, 26, Glyph.More, () => isl.OpenMenu(id, Box.Centered(cx, cy, 26, 26), items(), note?.Invoke()), accent ?? (isl.MenuFor == id ? Col.White : null), 12, tooltip: isl.MenuFor == id ? null : "More");
+
+    /// <summary>What can be done with something on the shelf besides opening it and dragging it out.</summary>
+    List<MenuItem> ShelfMenu(ShelfItem it, string id)
+    {
+        var shelf = isl.Svc.Shelf; var m = new List<MenuItem>();
+        bool file = it.Kind is "file" or "image" && it.Exists;
+        // anything kept as a file can be converted, made smaller, or at least zipped
+        if (file && isl.Cfg.Downloads && isl.Svc?.Downloads != null) m.Add(new("Convert or compress", Glyph.Convert, () => isl.ShowConvert(new[] { it.Path })));
+        if (file && IsPicture(it)) m.Add(new("Copy the text in it", '\uE8D2', () => CopyText(it, id)));
+        if (Readable(it)) m.Add(new("Read in the teleprompter", '\uE736', () => StartPrompter(it.Kind == "text" ? it.Text : ReadScript(it.Path))));
+        m.Add(new("Copy", Glyph.Copy, () => Flash(id, CopyShelf(new() { it }))));
+        if (it.Kind is "file" or "image") m.Add(new("Show in folder", Glyph.Folder, () => shelf.Secondary(it)));
+        if (shelf.Items.Count > 1) m.Add(new("Select", '\uE762', () => PickShelf(it)));
+        m.Add(new("Remove", Glyph.Delete, () => shelf.Remove(it), true));
+        return m;
     }
     static string Short(ShelfItem i) => i.Kind switch { "text" => "a note", "link" => "a link", "image" => "a picture", _ => i.Name.Length > 24 ? i.Name[..23] + "…" : i.Name };
     static string TileId(ShelfItem it) => "shelf:" + it.Kind + it.Path + it.Text.GetHashCode() + it.Added.Ticks;
@@ -2049,34 +2077,22 @@ public sealed partial class DashboardPage : Page
                 if (pick > 0.01f) { c.Circle(cx, cy, 9 * (0.8f + 0.2f * pick), Paint.Accent(isl).A(pick * t)); c.DrawnCheck(cx, cy, 10, pick, Col.InkOn(Paint.Accent(isl), t), 1.8f); }
             }
             var z = ux.Add(id, cb, () => PressShelf(ii, iid), 14);
-            z.Hold = () => PickShelf(ii);
-            z.Tooltip = Details(ii, DateTime.Now, isl.Cfg.Use24Hour);
-            z.RightClick = () => Flash(iid, shelf.Secondary(ii));
+            // everything else it can do is in its menu: the "..." on hover, or a finger held on it. While picking,
+            // holding picks too
+            string about = Details(ii, DateTime.Now, isl.Cfg.Use24Hour).Split('\n')[^1];
+            void Menu() { if (shelfSel.Count > 0) PickShelf(ii); else isl.OpenMenuHere(iid, ShelfMenu(ii, iid), about); }
+            z.Hold = Menu;
+            // the tile says what it is; its whole name only when it's cut short
+            if (it.Kind == "file" && c.Measure(it.Name, 11.5f, FontWeight.SemiBold).w > cb.W - 18) z.Tooltip = it.Name;
             z.Drag = (x, y, fin) =>
             {
                 if (fin || !ii.Exists) return;
                 ux.CancelPress();
                 DragShelf(ii);
             };
-            // (under a finger there's no hover, and small buttons all over a tile it means to open are in the way: a press
-            // and hold picks it, and the line above says what can be done with it)
-            if (h <= 0.4f || ux.TouchMode || shelfSel.Count > 0) continue;
-            // on hover: remove in the top corner, and what this one can do along the preview's foot, side by side, a
-            // whole hit area (36) apart so no button takes another's click
-            ux.IconButton(id + ":x", pv.Right - 13, pv.Y + 13, 24, Glyph.Close, () => shelf.Remove(ii), Col.Black, 9, tooltip: "Remove");
-            float ax = pv.X + 15;
-            void Act(string suffix, char g, Action run, string tip)
-            {
-                ux.IconButton(id + suffix, ax, pv.Bottom - 15, 26, g, run, Col.Black, 11, tooltip: tip);
-                ax += Ux.MinHit;
-            }
-            // anything kept as a file can be converted (or at least zipped) on the Convert tab
-            if (convertible && ii.Exists && ii.Kind is "file" or "image") Act(":conv", Glyph.Convert, () => isl.ShowConvert(new[] { ii.Path }), "Convert");
-            // text, or a text file, can be read out in the teleprompter
-            if (Readable(ii))
-                Act(":prompt", '', () => StartPrompter(ii.Kind == "text" ? ii.Text : ReadScript(ii.Path)), "Read in the teleprompter");
-            // a picture's text can be copied out of it
-            if (ii.Exists && IsPicture(ii)) Act(":ocr", '\uE8D2', () => CopyText(ii, iid), "Copy the text in it");
+            // (under a finger there's no hover, and a small button on a tile it means to open is in the way: it holds)
+            if (h <= 0.4f && isl.MenuFor != id + ":more" || ux.TouchMode || shelfSel.Count > 0) continue;
+            More(ux, id + ":more", pv.Right - 14, pv.Y + 14, () => ShelfMenu(ii, iid), Col.Black, () => about);
         }
         c.Unfade();
         ShelfDrop(c, ux, p, t, convertible);

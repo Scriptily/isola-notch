@@ -209,9 +209,13 @@ public sealed partial class DashboardPage
         float bx = p.Right - 12;
         ux.IconButton("conv:restart", bx, p.Y + 7, 26, Glyph.Close, () => { staged.Clear(); convChoice = null; isl.Host.RequestFrame(); }, null, 10, tooltip: "Start over");
         bx -= ux.Apart(30);
-        if (ShelfFiles().Count > 0) { ux.IconButton("conv:more-shelf", bx, p.Y + 7, 26, Glyph.Folder, () => { convShelf = true; convShelfSel.Clear(); scroll["convpick"] = 0; }, null, 11, tooltip: "Add from the Shelf"); bx -= ux.Apart(30); }
-        ux.IconButton("conv:more-paste", bx, p.Y + 7, 26, Glyph.Clipboard, PasteToConvert, null, 11, tooltip: "Paste files"); bx -= ux.Apart(30);
-        ux.IconButton("conv:more", bx, p.Y + 7, 26, Glyph.Add, ChooseToConvert, null, 11, tooltip: "Add files");
+        float ax = bx;
+        ux.IconButton("conv:more", ax, p.Y + 7, 26, Glyph.Add, () =>
+        {
+            var m = new List<MenuItem> { new("Choose files", Glyph.OpenFile, ChooseToConvert), new("Paste files", Glyph.Clipboard, PasteToConvert) };
+            if (ShelfFiles().Count > 0) m.Add(new("From the shelf", Glyph.Folder, () => { convShelf = true; convShelfSel.Clear(); scroll["convpick"] = 0; }));
+            isl.OpenMenu("conv:more", Box.Centered(ax, p.Y + 7, 26, 26), m);
+        }, isl.MenuFor == "conv:more" ? Col.White : null, 11, tooltip: isl.MenuFor == "conv:more" ? null : "Add files");
 
         // the files, a row each
         int rows = Math.Min(StagedRows, staged.Count);
