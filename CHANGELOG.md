@@ -135,6 +135,16 @@ GitHub release notes.
 - A reminder, or an AI agent asking for permission, could hide every
   notification behind it for up to ten minutes, a second reminder included. It
   now makes way for each one and comes back quietly afterwards.
+- A repeating reminder you didn't answer wasn't shown again until Isola
+  restarted, so one ignored day silenced a daily reminder. It now comes at its
+  next time regardless. Clicking a reminder away opens the Reminders tab, and it
+  no longer returns as "Missed" every time Isola starts.
+- The log, which can be attached to a report, held launcher searches in full,
+  opened file names, reminder text, meeting titles and text copied from the
+  screen. The privacy policy said searches weren't readable there. None of
+  these are written any more.
+- Clicking the "12 more notifications" summary only closed it. It now opens
+  Recent.
 - A timer you set a few minutes before a meeting was hidden behind the
   meeting's countdown. The timer now shows, with the meeting under it when you
   point at the island.

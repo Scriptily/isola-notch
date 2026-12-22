@@ -55,6 +55,30 @@ public static partial class Scenarios
         Eq(1, two.P.Search.Items.Count(x => x.Title == "Notepad"), "once, as the app");
     }
 
+    [Scenario("the log holds none of the person's words: a search, what it opened, a reminder, a meeting, a downloaded file, text copied off the screen, a script's message (it's attached to reports, and the privacy policy says so)")]
+    public static void LogKeepsWordsOut()
+    {
+        var launch = SearchPage.Launch; var sink = Log.Sink; var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        try
+        {
+            Log.Sink = l => { sink?.Invoke(l); lines.Enqueue(l); };
+            var (isl, clock, _, opened, type) = LauncherWorld();
+            isl.OpenSearch(); type("paint"); isl.KeyDown(0x0D, false, false);
+            Until(() => { clock.Advance(0.02, isl); return opened.Count > 0; }, "something opened");
+            isl.OpenSearch(); type("shelf zebra plan"); isl.Svc.Shelf = new Isola.Services.ShelfStore(Path.Combine(Path.GetTempPath(), "isola-tests-" + Guid.NewGuid().ToString("N"), "shelf.json")); clock.Advance(1, isl);
+            isl.KeyDown(0x0D, false, false); clock.Advance(0.5, isl);
+            isl.Alert(Alerts.Reminder(new Note { Text = "zebra visit", Due = clock.Wall }, clock.Wall, false, () => { }, () => { }));
+            isl.Alert(Alerts.Script(new ScriptNotice("zebra built", "all zebra tests pass", null, 5)));
+            foreach (var kind in new[] { "download", "meeting", "track", "copied", "info", "error" }) isl.Alert(new Alert { Key = kind + ":zebra", Kind = kind, Title = "zebra.mp4", Subtitle = "zebra", Detail = "zebra" });
+            isl.Alert(Alerts.Notification("9", "Messages", "Zebra", "zebra at noon?", null, 5));
+            clock.Advance(2, isl);
+        }
+        finally { Log.Sink = sink; SearchPage.Launch = launch; }
+        True(lines.Count > 10, "the log was listened to");
+        // (other tests may log at the same time: only these words are this one's)
+        foreach (var word in new[] { "zebra", "'paint'", "Paint Studio" }) Eq(null, lines.FirstOrDefault(l => l.Contains(word, StringComparison.OrdinalIgnoreCase)), $"\"{word}\" in the log");
+    }
+
     [Scenario("the launcher, typed fast: Enter right after the last letter opens the app meant, not a web search; the choice made with the arrows stays on its row as more results land, and starts at the top again when more is typed; one click opens, a right-click picks")]
     public static void LauncherKeepsUp()
     {

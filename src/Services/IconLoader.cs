@@ -37,7 +37,7 @@ public static class IconLoader
         foreach (var (path, size) in queue.GetConsumingEnumerable())
         {
             (byte[] px, int w, int h)? r = null;
-            try { r = Shell.Icon(path, size); } catch (Exception ex) { Log.D("icons", $"icon for {path}: {ex.Message}"); }
+            try { r = Shell.Icon(path, size); } catch (Exception ex) { Log.D("icons", $"icon for {Log.Private(path)}: {ex.Message}"); }
             Ui.Post(() => { pending.TryRemove(path + "|" + size, out _); Delivered?.Invoke(path, size, r); });
         }
     }

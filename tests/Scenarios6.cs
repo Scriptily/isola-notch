@@ -120,9 +120,9 @@ public static partial class Scenarios
             True(kinds.Contains(k), "includes a " + k + " popup: " + string.Join(",", kinds));
         True(list.All(a => !a.Sticky && a.Priority == 0 && a.Seconds <= 4), "every one passes on its own, in order");
         True(list.Select(a => a.Key).Distinct().Count() == list.Count, "distinct keys, so none replaces another");
-        foreach (var a in list) { a.Clicked?.Invoke(); foreach (var act in a.Actions) act.Run(); }
+        foreach (var a in list) { a.Opens?.Invoke(); foreach (var act in a.Actions) act.Run(); }
         True(dismissed.All(k => k.StartsWith("preview:")), "the call's Answer and the timer's Again only close the preview");
-        Eq(list.Count + list.Sum(a => a.Actions.Count), dismissed.Count, "every click and button was the dismiss");
+        Eq(list.Sum(a => a.Actions.Count), dismissed.Count, "every click and button was the dismiss");
     }
 
     [Scenario("shell icons become valid PNGs with straight alpha, for notification popups")]

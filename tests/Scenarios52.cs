@@ -499,6 +499,24 @@ public static partial class Scenarios
             rc2.Start(); Wait(1);
             True(called2.Any(n => n.Text == "water the plants"), "a reminder missed while closed is called at start");
             False(called2.Any(n => n.Text == "call Sam"), "a done one isn't");
+
+            // clicked away: still on the list, but not "Missed" again at every start
+            rc2.Seen(called2.First(n => n.Text == "water the plants"));
+            var rc3 = new ReminderClock(new NotesStore(Path.Combine(dir, "notes.json"))) { Wall = () => clock.Wall };
+            var called3 = new List<Note>(); rc3.Due += called3.Add; rc3.Start(); Wait(1);
+            False(called3.Any(n => n.Text == "water the plants"), "clicked away: not called again at the next start");
+
+            // a repeating one nobody answered is called again the next day; three days later, once, for that day
+            var own = new NotesStore(Path.Combine(dir, "daily.json"));
+            var pill = own.AddReminder(new ReminderAsk("water", clock.Wall.AddMinutes(10), "daily"));
+            var rc4 = new ReminderClock(own) { Wall = () => clock.Wall };
+            int times = 0; rc4.Due += _ => times++; rc4.Start();
+            var first = pill.Due.Value;
+            Wait(700); Eq(1, times, "called"); Eq(first, pill.Due, "still the one to answer");
+            clock.Wall = clock.Wall.AddDays(1); Wait(61); Eq(2, times, "left unanswered: called the next day too"); Eq(first.AddDays(1), pill.Due, "for that day");
+            Wait(300); Eq(2, times, "once");
+            clock.Wall = clock.Wall.AddDays(3); Wait(61); Eq(3, times, "three days asleep: one call, not three"); Eq(first.AddDays(4), pill.Due, "for the latest");
+            rc4.Seen(pill); clock.Wall = clock.Wall.AddDays(1); Wait(61); Eq(4, times, "clicked away today, called tomorrow");
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }

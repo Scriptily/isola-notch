@@ -395,6 +395,8 @@ public sealed class Note
     /// <summary>A reminder's time (null for a plain note), and how it repeats: "", daily, weekdays, weekly.</summary>
     public DateTime? Due { get; set; }
     public string Repeat { get; set; } = "";
+    /// <summary>Its notice was clicked away for this time: not called again when Isola starts.</summary>
+    public DateTime? Seen { get; set; }
 }
 
 public sealed class NotesStore
@@ -414,6 +416,7 @@ public sealed class NotesStore
     public void ClearDone() { Items.RemoveAll(n => n.Done); Save(); }
     public Note AddReminder(ReminderAsk r) { var n = new Note { Text = r.What, Due = r.Due, Repeat = r.Repeat }; Items.Insert(0, n); Save(); return n; }
     public void SetDue(Note n, DateTime due) { n.Due = due; Save(); }
+    public void MarkSeen(Note n) { n.Seen = n.Due; Save(); }
     public void MarkDone(Note n) { n.Done = true; Save(); }
     void Save()
     {

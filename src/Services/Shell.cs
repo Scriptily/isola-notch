@@ -125,7 +125,7 @@ public static unsafe partial class Shell
                 {
                     var ci = new CMINVOKECOMMANDINFO { cbSize = sizeof(CMINVOKECOMMANDINFO), hwnd = hwnd, lpVerb = v, nShow = 1, fMask = 0x400 /*CMIC_MASK_FLAG_NO_UI*/ };
                     int hr = m.InvokeCommand((nint)(&ci));
-                    Log.I("shell", $"verb '{verb}' on {path} -> 0x{hr:X8}");
+                    Log.I("shell", $"verb '{verb}' on {Log.Private(path)} -> 0x{hr:X8}");
                     return hr >= 0;
                 }
                 finally { Marshal.FreeHGlobal(v); }
@@ -152,7 +152,7 @@ public static unsafe partial class Shell
                 {
                     var ci = new CMINVOKECOMMANDINFO { cbSize = sizeof(CMINVOKECOMMANDINFO), hwnd = hwnd, lpVerb = cmd - 1, nShow = 1 };
                     int hr = m.InvokeCommand((nint)(&ci));
-                    Log.I("shell", $"context command {cmd} on {path} -> 0x{hr:X8}");
+                    Log.I("shell", $"context command {cmd} on {Log.Private(path)} -> 0x{hr:X8}");
                 }
             }
             finally { Win32.DestroyMenu(hm); }

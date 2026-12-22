@@ -1009,7 +1009,6 @@ public sealed partial class Island : ITouchTarget
     // or after waiting a minute, they fold into one "N more notifications".
     internal const int BacklogLimit = 4;
     internal const double BriskSeconds = 3, StaleAfter = 60;
-    public Action OpenNotificationCenter;
     /// <summary>Starts the capture tool: "screenshot", "text" or "color".</summary>
     public Action<string> StartCapture;
     /// <summary>Whether a screen recording is going (the shelf's capture button stops it then).</summary>
@@ -1218,9 +1217,12 @@ public sealed partial class Island : ITouchTarget
     {
         if (a == null) return;
         a.Created = Clock.Now;
-        // notifications and calls carry people's names and words: the log keeps only what kind and from which app
-        // an agent's notice names the agent and what it wants; the command itself (a token in it) and its words stay out
-        Log.I("alert", a.Kind is "notification" or "call" or "summary" ? $"{a.Kind} from {a.Subtitle}" : a.Kind == "agent" ? $"agent: {a.Title}" : $"{a.Kind}: {a.Title} | {a.Subtitle}");
+        // The log is attached to reports: a notice's words go in it only where they're Isola's own about the computer
+        // (the battery, a device, the timer). A reminder, a meeting, a downloaded file's name, text copied off the
+        // screen or a script's message are the person's: what kind it was, and no more. Notifications and calls say
+        // which app; an agent's names the agent and what it wants, never the command.
+        Log.I("alert", a.Kind is "notification" or "call" or "summary" ? $"{a.Kind} from {a.Subtitle}" : a.Kind == "agent" ? $"agent: {a.Title}"
+            : a.Kind is "battery" or "bluetooth" or "airpods" or "audio" or "display" or "timer" or "privacy" ? $"{a.Kind}: {a.Title} | {a.Subtitle}" : $"{a.Kind} ({a.Key.Split(':')[0]})");
         if (Hold(a)) return;
         // with the strip up, nothing covers it: a notification, a call, the timer, a device all come in the pill
         // under it, one line each, and the strip stays (a new song's popup isn't needed: its pill changes in place)
@@ -1336,13 +1338,15 @@ public sealed partial class Island : ITouchTarget
     internal static string AppName(string subtitle) =>
         subtitle != null && subtitle.EndsWith(" · Phone Link", StringComparison.Ordinal) ? subtitle[..^" · Phone Link".Length] : subtitle;
 
+    void OpenRecent() => Expand(P.Dashboard.TabIndex("recent"));
+
     Alert FocusSummary(List<Alert> rest)
     {
         static string From(Alert a) => a.Kind switch { "notification" => AppName(a.Subtitle), "call" => "Missed call", _ => a.Title };
         var sum = new Alert
         {
             Key = "focus:summary", Kind = "summary", Glyph = Glyph.Bell, Accent = Col.Hex(0x0a84ff), Seconds = 6, Created = Clock.Now,
-            Sound = Services.Sounds.Notice, Folded = rest.Count, Clicked = () => Expand(P.Dashboard.TabIndex("recent")),
+            Sound = Services.Sounds.Notice, Folded = rest.Count, Opens = OpenRecent,
         };
         sum.FoldedFrom.AddRange(rest.Select(From).Where(s => !string.IsNullOrEmpty(s)));
         var from = sum.FoldedFrom.Distinct().ToList();
@@ -1376,13 +1380,13 @@ public sealed partial class Island : ITouchTarget
             sum = new Alert { Key = "notif:summary", Kind = "summary", Glyph = Glyph.Bell, Accent = Col.Hex(0x0a84ff), Seconds = 4, Created = Clock.Now, Sound = Services.Sounds.Notification };
             alertQueue.Insert(Math.Min(at, alertQueue.Count), sum);
         }
-        sum.Clicked = OpenNotificationCenter;
+        sum.Opens = OpenRecent;
         sum.Folded += fold.Count;
         sum.FoldedFrom.AddRange(fold.Select(f => AppName(f.Subtitle)).Where(s => !string.IsNullOrEmpty(s)));
         var apps = sum.FoldedFrom.Distinct().ToList();
         sum.Title = sum.Folded == 1 ? "1 more notification" : $"{sum.Folded} more notifications";
         sum.Subtitle = apps.Count == 0 ? "" : string.Join(", ", apps.Take(3)) + (apps.Count > 3 ? $" +{apps.Count - 3}" : "");
-        sum.Detail = "In the notification center";
+        sum.Detail = "All of them are in Recent";
         Log.D("alert", $"folded {fold.Count} notification(s) into the summary ({sum.Folded} in all)");
     }
 

@@ -302,18 +302,34 @@ public sealed class ReminderClock
     void Arm()
     {
         Ui.Cancel(ref timer);
-        var next = Waiting.FirstOrDefault(n => !called.Contains(Key(n)));
+        DateTime? next = Waiting.Select(NextCall).Where(t => t != null).Min();
         if (next == null) return;
-        double secs = (next.Due.Value - Wall()).TotalSeconds;
+        double secs = (next.Value - Wall()).TotalSeconds;
         timer = Ui.After(Math.Clamp(secs, 0, 60), Check);
     }
+
+    bool Told(Note n) => called.Contains(Key(n)) || n.Seen == n.Due;
+    /// <summary>When it's to be called: when it's due, or once told, a repeating one's next time.</summary>
+    DateTime? NextCall(Note n) => !Told(n) ? n.Due : n.Repeat != "" ? Reminders.Next(n.Due.Value, n.Repeat, n.Due.Value) : null;
+
+    /// <summary>Its notice was clicked away: it stays on the list, but isn't called again for this time.</summary>
+    public void Seen(Note n) => notes.MarkSeen(n);
 
     /// <summary>Calls what's due now and sets the timer for the next.</summary>
     public void Check()
     {
         var now = Wall();
-        foreach (var n in Waiting.Where(n => n.Due <= now && !called.Contains(Key(n))).ToList())
+        foreach (var n in Waiting.Where(n => NextCall(n) <= now).ToList())
         {
+            // a repeating one left unanswered is called at its next time all the same, for the latest one that's passed
+            // (it was called once and then never again until Isola restarted)
+            if (n.Repeat != "")
+            {
+                var at = n.Due.Value;
+                while (Reminders.Next(at, n.Repeat, at) is var later && later <= now) at = later;
+                called.Add(Key(n));   // setting the time comes back here through Changed
+                if (at != n.Due) { called.Add(n.Created.Ticks + ":" + at.Ticks); notes.SetDue(n, at); }
+            }
             called.Add(Key(n));
             Log.I("remind", $"due ({(now - n.Due.Value).TotalMinutes:0} min late)");
             Due?.Invoke(n);

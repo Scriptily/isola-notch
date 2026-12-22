@@ -100,7 +100,7 @@ public static class Alerts
     {
         Key = "call:" + id, Kind = "call", Title = caller, Subtitle = "Incoming call · iPhone", Glyph = Glyph.Phone, Image = icon,
         // outranks the timer; gives up after 75 s even if the call's end is never seen
-        Accent = Col.Hex(0x34c759), Priority = 3, Sticky = true, MaxSeconds = 75, Seconds = 30, Clicked = open, Sound = Sounds.Call,
+        Accent = Col.Hex(0x34c759), Priority = 3, Sticky = true, MaxSeconds = 75, Seconds = 30, Sound = Sounds.Call,
         Actions =
         {
             new AlertAction { Label = "Decline", Glyph = Glyph.PhoneEnd, Tint = Col.Hex(0xff453a), Run = decline },
@@ -327,7 +327,7 @@ public static class Alerts
             Subtitle = whileClosed ? what + " ended while the island wasn't running" : what,
             // the alarm plays while the popup is on screen: a call interrupting it
             // silences it, and it rings again when the popup comes back
-            Clicked = stop, Ended = ended, Shown = shown, Suspended = ended,
+            Ended = ended, Shown = shown, Suspended = ended,
             Sound = whileClosed ? null : Sounds.Timer,
             Actions =
             {
@@ -338,7 +338,7 @@ public static class Alerts
     }
 
     /// <summary>A reminder that's due: it stays until it's dealt with, as Windows' reminders do.</summary>
-    public static Alert Reminder(Note n, DateTime now, bool h24, Action snooze, Action done)
+    public static Alert Reminder(Note n, DateTime now, bool h24, Action snooze, Action done, Action open = null)
     {
         var due = n.Due ?? now;
         bool late = (now - due).TotalMinutes >= 2;
@@ -349,7 +349,7 @@ public static class Alerts
             Title = n.Text,
             // missed on another day (the PC was off, Isola closed), the time alone would read as today's
             Subtitle = late ? due.Date == now.Date ? $"Missed at {at}" : due.Date == now.Date.AddDays(-1) ? $"Missed yesterday at {at}" : $"Missed {(due.Year == now.Year ? Dates.WithWeekday(due) : Dates.MonthDay(due, year: true))} at {at}" : n.Repeat switch { "daily" => "Every day", "weekdays" => "Every weekday", "weekly" => "Every " + due.ToString("dddd", System.Globalization.CultureInfo.InvariantCulture), _ => "Reminder" },
-            Sticky = true, MaxSeconds = 600, Seconds = 30, Sound = Sounds.Notice,
+            Sticky = true, MaxSeconds = 600, Seconds = 30, Sound = Sounds.Notice, Opens = open,
             Actions =
             {
                 new AlertAction { Label = "In 10 min", Glyph = Glyph.Timer, Tint = Col.White, Run = snooze },
@@ -366,7 +366,7 @@ public static class Alerts
         Key = "timer", Kind = "timer", Feel = Isola.Island.Feeling.Happy, Glyph = Glyph.Timer, Accent = BreakColor, Priority = 2, Seconds = 10,
         Title = round == 1 ? "1 focus session done" : $"{round} focus sessions done",
         Subtitle = $"Take {CountdownTimer.Describe(breakLength)}" + (CountdownTimer.LongBreakAfter(round) ? ", a longer break" : ""),
-        Clicked = null, Sound = Sounds.Notice,
+        Sound = Sounds.Notice,
         Actions =
         {
             new AlertAction { Label = "Skip break", Glyph = Glyph.Next, Tint = FocusColor, Run = skip },
@@ -380,7 +380,7 @@ public static class Alerts
         Key = "timer", Kind = "timer", Feel = Isola.Island.Feeling.Happy, Glyph = Glyph.Timer, Accent = FocusColor, Priority = 2, Seconds = 30,
         Title = "Break's over",
         Subtitle = $"Ready for session {round + 1}?",
-        Clicked = null, Sound = Sounds.Notice,
+        Sound = Sounds.Notice,
         Actions =
         {
             new AlertAction { Label = "Focus", Glyph = Glyph.Play, Tint = FocusColor, Primary = true, Run = next },
@@ -688,7 +688,7 @@ public static class Alerts
         {
             var a = list[i];
             a.Key = $"preview:{i}:{a.Key}"; a.Seconds = 3.5; a.Sticky = false; a.Priority = 0;
-            a.Clicked = () => dismiss(a.Key);
+            
             foreach (var act in a.Actions) act.Run = () => dismiss(a.Key);
             if (a.Reply != null) a.Reply.Send = _ => dismiss(a.Key);
         }

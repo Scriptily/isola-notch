@@ -128,7 +128,6 @@ public sealed class Alert
     public string ProgressStatus = "";
     /// <summary>Its picture is cut to a circle (a sender's avatar, as the app asked).</summary>
     public bool ImageRound;
-    public Action Clicked;
     /// <summary>A click on the notice does this as well as dismissing it (the Store's review page); most notices only go away.</summary>
     public Action Opens;
     /// <summary>Called once when the alert leaves, however it goes (timeout, dismissed, clicked): the timer's alarm stops here.</summary>

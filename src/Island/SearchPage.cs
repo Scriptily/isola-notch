@@ -219,7 +219,7 @@ public sealed class SearchPage : Page
             if (q != box.Text) return;          // a newer query is on its way
             waiting = false;
             files = r ?? new();
-            Log.D("search", $"'{q}' -> {files.Count} file result(s), {answers.Count} answer(s)");
+            Log.D("search", $"{Log.Private(q)} -> {files.Count} file result(s), {answers.Count} answer(s)");
             Rebuild();
             Landed();
         });
@@ -337,12 +337,12 @@ public sealed class SearchPage : Page
 
     void Open(SearchResult r, string verb, bool typed = true)
     {
-        Log.I("search", $"open {(verb ?? "")} {r.FullPath}");
+        Log.I("search", $"open {(verb ?? "")} {(r.IsApp ? "an app" : r.IsFolder ? "a folder" : "a file")}, {Log.Private(r.FullPath)}");
         isl.Svc?.Search?.Opened(typed ? box.Text : "", r);
         isl.CloseToRest("search open");
         Win32.AllowSetForegroundWindow(-1);   // let the launched app take the foreground from us
         // a Store app opens through shell:AppsFolder, with no working folder
-        if (!Launch(r.FullPath, verb, r.IsFolder || r.Folder.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ? null : r.Folder)) Log.W("search", "ShellExecute failed for " + r.FullPath);
+        if (!Launch(r.FullPath, verb, r.IsFolder || r.Folder.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ? null : r.Folder)) Log.W("search", "ShellExecute failed for " + Log.Private(r.FullPath));
     }
 
     /// <summary>Opens a file or app (path, verb, working folder); tests swap it so nothing is really started.</summary>
@@ -368,7 +368,7 @@ public sealed class SearchPage : Page
     {
         if (a == null) return;
         if (it.Confirm && (armed != it || isl.Clock.Now - armedAt > 4)) { armed = it; armedAt = isl.Clock.Now; isl.Host.RequestFrame(); return; }
-        Log.I("search", $"run '{it.Title}' ({it.Tag})");
+        Log.I("search", it.Tag == "Command" ? $"run '{it.Title}'" : $"run {it.Tag}");
         bool flashes = (it.Tag is "Calculator" or "Convert" or "Color" or "Time" || it.Card != null) && a == it.Run;
         bool staysOpen = flashes || (it.KeepsOpen && a == it.Run);
         Ui.Guard("launcher", a);

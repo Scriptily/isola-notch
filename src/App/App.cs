@@ -273,7 +273,8 @@ public sealed unsafe partial class App
             string key = "reminder:" + n.Created.Ticks;
             island.Alert(Alerts.Reminder(n, clock.Wall, cfg.Use24Hour,
                 snooze: () => { island.DismissAlert(key); svc.ReminderClock.Snooze(n); },
-                done: () => { island.DismissAlert(key); svc.ReminderClock.Done(n); }));
+                done: () => { island.DismissAlert(key); svc.ReminderClock.Done(n); },
+                open: () => { svc.ReminderClock.Seen(n); island.Expand(island.P.Dashboard.TabIndex("notes")); }));
         };
         svc.ReminderClock.Start();
         svc.Calendar = new CalendarService { Wall = () => clock.Wall };
@@ -485,7 +486,6 @@ public sealed unsafe partial class App
         svc.Notifications.Stirring += () => { if (cfg.Sounds && cfg.NotificationSound) Sounds.Expect(2); };
         ToastActions.WarmShortcuts();   // which apps take a notification's click through a handler on their shortcut
         svc.Notifications.Removed += n => NotificationLeft(island, tookOff, n);
-        island.OpenNotificationCenter = () => Services.Shell.Open("ms-actioncenter:");
         island.StartCapture = k => StartCapture(k switch
         {
             "text" => CaptureOverlay.Kind.Text, "color" => CaptureOverlay.Kind.Color, "video" or "record" => CaptureOverlay.Kind.Video,
