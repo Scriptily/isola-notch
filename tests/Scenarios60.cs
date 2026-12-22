@@ -1298,10 +1298,14 @@ public static partial class Scenarios
         // what remaking the wash costs
         using (var off = new Offscreen(400, 60))
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            int n = 40;
-            off.Draw(c => { for (int k = 0; k < n; k++) c.DitheredLinearX(new Isola.Render.Box(0, 0, 400, 60), (0, Col.Hex(0x101820)), (0.2f + k * 0.001f, Col.Hex(0x101820)), (0.5f, Col.Hex(0x0c1a10)), (0.8f, Col.Hex(0x1a1020)), (1, Col.Hex(0x1a1020))); });
-            double ms = sw.Elapsed.TotalMilliseconds / n;
+            // the quickest of a few goes: a busy machine (the suite in parallel, a build server) slows some, never all of what it costs
+            int n = 40; double ms = double.MaxValue;
+            for (int round = 0; round < 8 && ms >= 0.5; round++)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                off.Draw(c => { for (int k = 0; k < n; k++) c.DitheredLinearX(new Isola.Render.Box(0, 0, 400, 60), (0, Col.Hex(0x101820)), (0.2f + k * 0.001f, Col.Hex(0x101820)), (0.5f, Col.Hex(0x0c1a10)), (0.8f, Col.Hex(0x1a1020)), (1, Col.Hex(0x1a1020))); });
+                ms = Math.Min(ms, sw.Elapsed.TotalMilliseconds / n);
+            }
             Console.WriteLine($"    the Tinted wash: {ms:0.00} ms to remake, {ms * 30:0.0} ms a second at 30 frames a second");
             True(ms < 1, $"remaking it is cheap ({ms:0.00} ms)");
         }
