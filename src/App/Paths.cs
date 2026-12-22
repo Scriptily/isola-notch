@@ -19,7 +19,7 @@ public static class Paths
         {
             if (home != null) return home;
             string env = Environment.GetEnvironmentVariable("ISOLA_HOME");
-            if (!string.IsNullOrWhiteSpace(env)) return home = Directory.CreateDirectory(env).FullName;
+            if (!string.IsNullOrWhiteSpace(env)) return home = Usable(env);
             // Running from bin\<cfg>\... during development: keep data at the
             // project root, beside the config example, rather than in the build
             // output that a clean would delete.
@@ -31,9 +31,22 @@ public static class Paths
             // Installed: settings, notes, the shelf and logs live apart from the
             // program folder, so an update can replace the program freely and an
             // uninstall can choose to leave your data.
-            return home = Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Isola")).FullName;
+            return home = Usable(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Isola"));
         }
         set => home = value;
+    }
+
+    /// <summary>
+    /// The folder, made if it isn't there. One that can't be (its drive is gone, Windows refuses) is replaced by a
+    /// temporary one: Isola closed at once without a word, where running on fresh settings is still an island.
+    /// </summary>
+    internal static string Usable(string folder)
+    {
+        try { return Directory.CreateDirectory(folder).FullName; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "Isola", "data")).FullName;
+        }
     }
 
     /// <summary>

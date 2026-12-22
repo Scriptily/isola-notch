@@ -386,6 +386,20 @@ public static partial class Scenarios
         finally { LaterFile.RetryAfter = was; try { Directory.Delete(dir, true); } catch { } }
     }
 
+    [Scenario("a data folder that can't be made is replaced by a temporary one, not a crash at the start")]
+    public static void DataFolderThatCantBe()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-home-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(dir);
+        try
+        {
+            Eq(Path.Combine(dir, "a"), Paths.Usable(Path.Combine(dir, "a")), "one that can be made");
+            File.WriteAllText(Path.Combine(dir, "b"), "x");
+            string f = Paths.Usable(Path.Combine(dir, "b", "Isola"));
+            True(Directory.Exists(f) && f.StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase), f);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {
