@@ -262,7 +262,7 @@ public sealed unsafe partial class SetupWizard
             onlineNote = latestOnline == null ? "No releases found" : $"Newest on GitHub: v{Services.Updater.Short(latestOnline)}";
             if (CanUpdate && action == Action.Repair) action = Action.Update;
         }
-        catch (Exception ex) { onlineNote = "Couldn't reach GitHub: " + ex.Message; }
+        catch (Exception ex) { onlineNote = Services.NetError.InWords(ex, "GitHub"); }
         finally { onlineDone = true; Ui.Post(() => dirty = true); }
     }
 

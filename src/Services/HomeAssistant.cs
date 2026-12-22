@@ -137,7 +137,7 @@ public sealed class HomeAssistant
             return (true, "");
         }
         catch (OperationCanceledException) { return (false, $"{u.Host} isn't answering"); }
-        catch (Exception ex) { return (false, $"{u.Host}: {ex.Message}"); }
+        catch (Exception ex) { Log.D("ha", "probe: " + ex.Message); return (false, NetError.InWords(ex, u.Host)); }
     }
 
     HttpRequestMessage Req(HttpMethod m, string path, string body = null)
@@ -209,7 +209,7 @@ public sealed class HomeAssistant
             });
         }
         catch (TaskCanceledException) { Ui.Post(() => { Set(HaStatus.Unreachable, "Home Assistant timed out"); Changed?.Invoke(); }); }
-        catch (HttpRequestException ex) { Ui.Post(() => { Set(HaStatus.Unreachable, ex.Message); Changed?.Invoke(); }); }
+        catch (HttpRequestException ex) { Log.W("ha", "refresh failed: " + ex.Message); Ui.Post(() => { Set(HaStatus.Unreachable, NetError.InWords(ex, "Home Assistant")); Changed?.Invoke(); }); }
         catch (Exception ex) { Log.E("ha", "refresh failed", ex); Ui.Post(() => { Set(HaStatus.Error, ex.Message); Changed?.Invoke(); }); }
         finally { busy = false; }
     }

@@ -263,6 +263,24 @@ public static unsafe partial class Win32
     public const nint OwnButton = 0x49534F4C;
     [LibraryImport("user32.dll")] public static partial nint GetMessageExtraInfo();
     /// <summary>The left button down or up, where the pointer is.</summary>
+    /// <summary>A click at a point of the screen with the pointer back where it was, as one piece of input: nothing comes in between.</summary>
+    public static void ClickAt(POINT p)
+    {
+        GetCursorPos(out var was);
+        byte* i = stackalloc byte[160]; new Span<byte>(i, 160).Clear();
+        int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = Math.Max(1, GetSystemMetrics(78)), vh = Math.Max(1, GetSystemMetrics(79));
+        for (int k = 0; k < 4; k++)
+        {
+            byte* one = i + 40 * k;
+            var at = k < 3 ? p : was;
+            *(int*)(one + 8) = (int)(((long)(at.X - vx) * 65536 + 32768) / vw);
+            *(int*)(one + 12) = (int)(((long)(at.Y - vy) * 65536 + 32768) / vh);
+            *(uint*)(one + 20) = 0x8000 | 0x4000 | 0x0001 | (k == 1 ? 0x0002u : k == 2 ? 0x0004u : 0);   // absolute, over every screen, moved; pressed; let go
+            *(nint*)(one + 32) = OwnButton;
+        }
+        SendInput(4, i, 40);
+    }
+
     public static void LeftButton(bool down)
     {
         byte* i = stackalloc byte[40]; new Span<byte>(i, 40).Clear();   // INPUT: type 0 (a mouse), then MOUSEINPUT from byte 8

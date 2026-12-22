@@ -326,6 +326,21 @@ public static partial class Scenarios
         finally { Isola.Services.Shell.Opener = was; }
     }
 
+    [Scenario("what went wrong on the way to a service is said in plain words, and weather that failed is asked for again soon, not in five minutes")]
+    public static void OfflineInWords()
+    {
+        string Say(Exception e) => NetError.InWords(e, "GitHub");
+        Eq("Couldn't reach GitHub. Check your connection", Say(new HttpRequestException("No such host is known. (api.github.com:443)", new System.Net.Sockets.SocketException(11001))), "no name");
+        Eq("GitHub refused the connection. Is it running?", Say(new System.Net.Sockets.SocketException(10061)), "refused");
+        Eq("GitHub had a problem (503)", Say(new HttpRequestException("x", null, System.Net.HttpStatusCode.ServiceUnavailable)), "its own trouble");
+        Eq("GitHub took too long to answer", Say(new TaskCanceledException("x")), "too slow");
+        Eq("Couldn't reach GitHub. Check your connection", Say(new HttpRequestException("The SSL connection could not be established", new IOException("eof"))), "cut off");
+        Eq("GitHub sent something Isola couldn't read", Say(new System.Text.Json.JsonException("x")), "nonsense");
+        int fails = 0;
+        Eq("15 30 60 120 240 300 300", string.Join(" ", Enumerable.Range(0, 7).Select(_ => WeatherService.NextIn(false, true, ref fails))), "tries again");
+        Eq("1200 0", $"{WeatherService.NextIn(true, false, ref fails)} {fails}", "a reading: the usual pace, and counting from the start");
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {

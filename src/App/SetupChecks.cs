@@ -119,7 +119,7 @@ public static class SetupChecks
             File.Move(dest + ".part", dest, true);
             return (true, "Downloaded");
         }
-        catch (Exception ex) { return (false, ex.Message); }
+        catch (Exception ex) { return (false, ex is HttpRequestException or OperationCanceledException ? Services.NetError.InWords(ex, "Microsoft") : ex.Message); }
         finally { try { Directory.Delete(tmp, true); } catch { } }
     }
 }

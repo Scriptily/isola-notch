@@ -78,6 +78,18 @@ public sealed class WeatherService
     /// <summary>A refresh is in flight.</summary>
     public bool Busy => busy;
 
+    int fails;
+
+    /// <summary>
+    /// Seconds to the next look. No connection yet (just signed in, just woken): again soon, then less and less often. It
+    /// waited five minutes, long after the Wi-Fi was up.
+    /// </summary>
+    internal static double NextIn(bool got, bool failed, ref int fails)
+    {
+        if (!failed) { fails = 0; return got ? 20 * 60 : 5 * 60; }
+        return Math.Min(5 * 60, 15 << Math.Min(fails++, 5));
+    }
+
     public async Task RefreshAsync()
     {
         if (busy) return;
@@ -86,7 +98,7 @@ public sealed class WeatherService
         if (cfg == null || !cfg.Weather) { Ui.Cancel(ref timer); return; }
         busy = true;
         string asked = What(cfg);
-        WeatherNow w = null; string why = "";
+        WeatherNow w = null; string why = ""; bool failed = false;
         try
         {
             if (cfg.WeatherSource != "openmeteo" && ha != null && ha.Configured)
@@ -100,7 +112,7 @@ public sealed class WeatherService
                 if (w == null && why == "") why = "Set a city in Settings for weather";
             }
         }
-        catch (Exception ex) { why = ex.Message; Log.W("weather", "refresh failed: " + ex.Message); }
+        catch (Exception ex) { why = NetError.InWords(ex, "the weather service"); failed = true; Log.W("weather", "refresh failed: " + ex.Message); }
         finally { busy = false; }
         Ui.Post(() =>
         {
@@ -109,7 +121,7 @@ public sealed class WeatherService
             if (w != null) { ToUnits(w, Cfg()?.Fahrenheit == true); Now = w; Status = ""; Log.D("weather", $"{w.Temp:0}{w.Unit} {w.Condition} via {w.Source}"); }
             else { Status = why; Log.D("weather", "no weather: " + why); }
             Changed?.Invoke();
-            Schedule(w != null ? 20 * 60 : 5 * 60);
+            Schedule(NextIn(w != null, failed, ref fails));
         });
     }
 

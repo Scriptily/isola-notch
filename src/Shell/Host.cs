@@ -336,7 +336,9 @@ public sealed unsafe partial class Host : IIslandHost
             bool ok = Win32.SetForegroundWindow(Input);
             Win32.SetFocus(Input);
             if (!ok) ForceForeground();
-            Log.D("host", "keyboard taken" + (ok ? "" : " (forced)"));
+            ok = Win32.GetForegroundWindow() == Input;
+            Log.D("host", ok ? "keyboard taken" : "Windows kept the keyboard");
+            if (!ok) ClickForKeyboard(5);
         }
         else
         {
@@ -364,6 +366,24 @@ public sealed unsafe partial class Host : IIslandHost
         Win32.keybd_event(0x12, 0, 0, 0); Win32.keybd_event(0x12, 0, 2, 0);
         Win32.SetForegroundWindow(Input);
         Win32.SetFocus(Input);
+    }
+
+    /// <summary>
+    /// With one of Windows' own notifications holding the keyboard (one that waits for an answer, and no other window
+    /// open to take it), Windows refuses every program that asks for it: search opened, and nothing typed arrived. A
+    /// click always gets it, so the island clicks itself, where nothing covers it, and ignores the click.
+    /// </summary>
+    void ClickForKeyboard(int tries)
+    {
+        if (!keyboard || Win32.GetForegroundWindow() == Input || tries == 0) return;
+        // (hidden a moment ago, it has no shape yet; a button held is the user's own)
+        var p = new POINT(Left + (lastRgn.Left + lastRgn.Right) / 2, Top + lastRgn.Top + Math.Min(lastRgn.Height / 2, (int)(12 * Scale)));
+        if (shown && lastRgn.Width > 0 && Win32.GetAsyncKeyState(1) >= 0 && Win32.GetAsyncKeyState(2) >= 0 && Win32.WindowFromPoint(p) == Input)
+        {
+            Log.D("host", "clicking for the keyboard");
+            Win32.ClickAt(p);
+        }
+        Ui.After(0.08, () => ClickForKeyboard(tries - 1));
     }
 
     public void SetCursor(CursorKind k) => Win32.SetCursor(k switch { CursorKind.Hand => hand, CursorKind.IBeam => ibeam, _ => arrow });
@@ -464,7 +484,7 @@ public sealed unsafe partial class Host : IIslandHost
                 return keyboard ? null : Win32.MA_NOACTIVATE;
             case Win32.WM_SETCURSOR:
                 return null;
-            case Win32.WM_MOUSEMOVE when fingerDrag: return 0;
+            case Win32.WM_MOUSEMOVE when fingerDrag || Win32.GetMessageExtraInfo() == Win32.OwnButton: return 0;
             case Win32.WM_LBUTTONDOWN or Win32.WM_LBUTTONUP when Win32.GetMessageExtraInfo() == Win32.OwnButton:   // held for a finger: not a click
                 if (m == Win32.WM_LBUTTONDOWN && whenHeld is { } start) { whenHeld = null; Ui.Post(start); }
                 return 0;

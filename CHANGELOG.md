@@ -127,6 +127,8 @@ GitHub release notes.
   easier to hit, and a color is picked when your finger lifts, so you can aim.
 - In capture mode, clicking Undo twice quickly undid one step, and the second of
   two quick strokes could be lost.
+- When a Windows notification waiting for an answer had the keyboard, search
+  opened but nothing you typed reached it.
 - An app's first notification left the island after about a second, or never
   appeared if another was showing. Isola takes that first one off Windows'
   screen, since Windows shows it too, and closed its own copy with it. It now
@@ -307,6 +309,9 @@ GitHub release notes.
   processors with more than 100 threads get their bars.
 - Clicking a notification from an app Windows has no Start menu entry for put a
   "Windows cannot find" error box on the screen.
+- With no connection, the Weather tab showed Windows' own network error. It says
+  so in plain words now, and looks again within seconds instead of five minutes
+  later, so the weather is there soon after you sign in or wake the computer.
 - Settings: the note under Glow colors was cut off, and a switched-off
   Reminders tab said "Notes are off".
 
