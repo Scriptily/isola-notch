@@ -216,12 +216,15 @@ public static class Alerts
         Subtitle = job.More > 0 ? $"{job.Label} and {job.More} more" : job.ToShelf ? job.Label : Path.GetFileName(job.Output),
         Detail = string.Join(" · ", new[] { Services.Downloads.Saved(job), job.ToShelf ? "On your shelf" : null }.Where(x => x != null)),
         Glyph = Glyph.Download, Accent = Col.Hex(0x34c759), Seconds = 6, Sound = Services.Sounds.Notification,
+        Opens = open,   // as a screenshot's notice does
         Actions =
         {
             new AlertAction { Label = "Open", Glyph = Glyph.Play, Tint = Col.Hex(0x0a84ff), Primary = true, Run = open },
             new AlertAction { Label = "Show in folder", Glyph = Glyph.Folder, Run = reveal },
         },
     };
+
+    static string Names(List<DownloadJob> jobs) => string.Join(", ", jobs.Take(jobs.Count > 3 ? 2 : 3).Select(j => j.Label)) + (jobs.Count > 3 ? $" and {jobs.Count - 2} more" : "");
 
     /// <summary>Several started together are through: how many worked, and what to do about the rest. One notice, not one each.</summary>
     public static Alert BatchDone(IReadOnlyList<DownloadJob> jobs, Action reveal, Action retry)
@@ -237,8 +240,9 @@ public static class Alerts
             Key = "download:" + jobs[0].Batch, Kind = "download", Feel = done.Count > 0 ? Isola.Island.Feeling.Happy : Isola.Island.Feeling.Sad,
             Title = done.Count == 0 ? $"Couldn't {make} {Files(failed.Count)}" : $"{Files(done.Count)} {did}",
             Subtitle = done.Count == 0 ? failed[0].Error : failed.Count > 0 ? $"{failed.Count} couldn't be: {failed[0].Error}"
-                : saved ?? (done.Any(j => j.ToShelf) ? "On your shelf" : string.Join(", ", done.Take(3).Select(j => j.Label))),
+                : saved ?? (done.Any(j => j.ToShelf) ? "On your shelf" : Names(done)),
             Glyph = failed.Count > 0 ? Glyph.Warning : Glyph.Download, Accent = failed.Count > 0 ? Col.Hex(0xff9f0a) : Col.Hex(0x34c759), Seconds = failed.Count > 0 ? 8 : 6, Sound = Services.Sounds.Notification,
+            Opens = done.Count > 0 ? reveal : null,
         };
         if (failed.Count > 0) a.Actions.Add(new AlertAction { Label = failed.Count == 1 ? "Try it again" : "Try those again", Glyph = Glyph.Refresh, Tint = Col.Hex(0x0a84ff), Primary = true, Run = retry });
         if (done.Count > 0) a.Actions.Add(new AlertAction { Label = "Show in folder", Glyph = Glyph.Folder, Tint = Col.Hex(0x0a84ff), Primary = failed.Count == 0, Run = reveal });

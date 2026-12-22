@@ -34,6 +34,8 @@ public sealed partial class BluetoothService
     readonly Dictionary<string, BtDevice> devices = new();
     public bool? RadioOn { get; internal set; }
     public bool Available => radio != null || showcase;
+    /// <summary>Looked, and this PC has no Bluetooth adapter at all (one that's switched off still counts as there).</summary>
+    public bool Missing => Enumerated && !Available;
     bool showcase;
 
     /// <summary>Development only (recordings): made-up devices in place of the real ones, which are never read then.</summary>

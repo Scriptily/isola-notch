@@ -78,6 +78,9 @@ GitHub release notes.
 - Settings -> Feedback attaches Isola's log by default. It's on each time you
   open the page, and stays off once you switch it off. Without the log, a
   report rarely says enough to find the problem.
+- Clicking a "Downloaded" or "converted" notification opens the file, or its
+  folder when there are several. The Devices tab stays off the island on a PC
+  without Bluetooth.
 - The setup wizard shows Isola's name and tagline at the top.
 - Dragging something to the top of the screen brings a hidden island out to
   catch it. It closes again by itself after the drop, or if you drag away. The
@@ -124,8 +127,7 @@ GitHub release notes.
   half a second.
 - With Windows' clipboard history off, as Windows comes, the Clipboard tab
   showed loading placeholders until you copied something. It now says it's
-  empty. The Sound tab did the same on a PC with no speakers or headphones,
-  and Devices showed an empty "Paired" list on one without Bluetooth.
+  empty. The Sound tab did the same on a PC with no speakers or headphones.
 - A reminder, or an AI agent asking for permission, could hide every
   notification behind it for up to ten minutes. It now makes way for each one
   and comes back quietly afterwards.

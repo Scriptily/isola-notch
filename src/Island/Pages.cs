@@ -1443,7 +1443,9 @@ public sealed partial class AlertPage : Page
             right = bx + 22;
         }
         int dl = al.Kind == "call" ? 0 : DetailLines(al.Detail, al.ButtonRow ? 0 : al.Actions.Count);
-        float textH = 37 + (dl > 0 ? 16 * dl + 2 : 0);
+        // a title on its own sits in the middle, beside its icon
+        float subH = string.IsNullOrEmpty(al.Subtitle) ? 0 : 17;
+        float textH = 20 + subH + (dl > 0 ? 16 * dl + 2 : 0);
         float ty = a.CY - textH / 2;
         // Text runs to 16 DIP from the edge when nothing sits to its right, about
         // the icon's inset on the left; 22 plus the ellipsis' slack looked lopsided.
@@ -1459,7 +1461,7 @@ public sealed partial class AlertPage : Page
             // longer than three lines: it scrolls up through the rest, and the notice stays until it's been read; the
             // wheel over it takes it from there, up and down
             if (wheelOn != al) { wheelOn = al; wheelAt = null; }
-            var msg = new Box(tx, ty + 37, tw, 16 * dl + 2);
+            var msg = new Box(tx, ty + 20 + subH, tw, 16 * dl + 2);
             float? put = wheelAt is { } to ? ux.Anim("alert:wheel", to, SpringSpec.Snappy, 0.05) : null;
             var (over, off) = c.MarqueeV(al.Detail, msg, 12, Col.White.A(0.8f * t), FontWeight.Normal, isl.Clock.Now, loop: false, at: put);
             ScrolledForTest = off;

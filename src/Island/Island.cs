@@ -1172,8 +1172,8 @@ public sealed partial class Island : ITouchTarget
             right = bb.X - 8;
         }
         float tx = ib.Right + 12, tw = right - 4 - tx;
-        c.Marquee(al.Title, new Box(tx, b.Y + 9, tw, 20), 13.5f, Col.White, Vortice.DirectWrite.FontWeight.SemiBold, Clock.Now);
         string sub = string.IsNullOrEmpty(al.Detail) ? al.Subtitle : string.IsNullOrEmpty(al.Subtitle) ? App.Alerts.OneLine(al.Detail) : al.Subtitle + " · " + App.Alerts.OneLine(al.Detail);
+        c.Marquee(al.Title, new Box(tx, string.IsNullOrEmpty(sub) ? top.CY - 10 : b.Y + 9, tw, 20), 13.5f, Col.White, Vortice.DirectWrite.FontWeight.SemiBold, Clock.Now);
         c.Marquee(sub?.Replace('\n', ' ') ?? "", new Box(tx, b.Y + 30, tw, 18), 12, Col.White.A(0.6f), Vortice.DirectWrite.FontWeight.Medium, Clock.Now);
         // a click dismisses it (and opens what it's for, if anything)
         Ux.Add("inline:alert", b, () => { var open = al.Opens; EndInline("dismissed"); open?.Invoke(); }, 24);

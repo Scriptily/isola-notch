@@ -38,7 +38,7 @@ public static class IslandTabs
     /// show/hide choice comes on top of this: a tab that isn't ready stays off whatever you chose, so nobody opens a
     /// Home tab that says "not set up".
     /// </summary>
-    public static string Unready(string id, Config c, bool haConfigured, bool haUsable) => id switch
+    public static string Unready(string id, Config c, bool haConfigured, bool haUsable, bool noBluetooth = false) => id switch
     {
         "media" when !c.Media => "Now Playing is off in Live Activities",
         "home" when !c.HomeAssistant => "Home Assistant is off",
@@ -55,6 +55,7 @@ public static class IslandTabs
         "timer" when !c.Timer => "The timer is off below",
         "mirror" when !c.Mirror => "The mirror is off below",
         "mirror" when Isola.Services.CameraPrivacy.Blocked(Ui.Clock.Now) is { } why => why,
+        "devices" when noBluetooth => "This PC has no Bluetooth",
         "devices" when !c.BluetoothAlerts && !c.AirPods => "Bluetooth alerts and AirPods are off in Live Activities",
         _ => null,
     };

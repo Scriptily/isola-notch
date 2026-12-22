@@ -155,6 +155,29 @@ public static partial class Scenarios
         return head.Concat(table).Concat(body).ToArray();
     }
 
+    [Scenario("several downloads: the pill speaks for one that's coming down, not one still being looked up; a link is named without its https:// and %20s; the notice counts the ones it doesn't name, and a click on it shows the files")]
+    public static void DownloadsSpeakPlainly()
+    {
+        var clock = new FakeClock(); Ui.Clock = clock;
+        var (dl, started, home, cfg) = JobsWorld(clock);
+        try
+        {
+            Directory.CreateDirectory(cfg.DownloadFolder);
+            var a = dl.Download("https://www.example.com/watch?v=one", audio: false); var b = dl.Download("https://files.example.com/My%20clip.mp4", audio: false);
+            Eq("example.com/watch?v=one", a.Label, "a page"); Eq("My clip.mp4", b.Label, "a file");
+            Until(() => a.State == "running" && b.State == "running", "both going");
+            a.Progress = 0.4; b.Progress = 0;
+            Eq(a, dl.Current, "the one coming down");
+        }
+        finally { dl.CancelAll(false); try { Directory.Delete(home, true); } catch { } }
+        var four = Enumerable.Range(1, 4).Select(i => new DownloadJob { Title = "Clip " + i, State = "done", Batch = "b" }).ToList();
+        bool shown = false;
+        var n = Alerts.BatchDone(four, () => shown = true, () => { });
+        Eq("Clip 1, Clip 2 and 2 more", n.Subtitle, "all four counted");
+        Eq("Clip 1, Clip 2, Clip 3", Alerts.BatchDone(four.Take(3).ToList(), () => { }, () => { }).Subtitle, "three are named");
+        n.Opens(); True(shown, "a click shows them");
+    }
+
     [Scenario("a phone's photo keeps its colors: converted from its wider ones (Display P3) to the ones every app expects, not copied as they are and left dull; an ordinary picture's pixels don't change")]
     public static void PhotoColors()
     {

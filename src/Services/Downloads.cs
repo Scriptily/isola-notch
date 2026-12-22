@@ -87,7 +87,17 @@ public sealed class DownloadJob
     [JsonIgnore] internal int Drops;
 
     [JsonIgnore] public bool Active => State is "queued" or "starting" or "running";
-    [JsonIgnore] public string Label => Title.Length > 0 ? Title : Kind == "convert" ? Path.GetFileName(Source) : Source;
+    [JsonIgnore] public string Label => Title.Length > 0 ? Title : Kind == "convert" ? Path.GetFileName(Source) : LinkName(Source);
+    /// <summary>A link as a name, until the video's own is known: its file's name, or the address without its https://www.
+    /// and its %20s.</summary>
+    internal static string LinkName(string link)
+    {
+        if (!Uri.TryCreate(link, UriKind.Absolute, out var u)) return link;
+        string file = Uri.UnescapeDataString(u.Segments.Length > 0 ? u.Segments[^1] : "");
+        if (Path.GetExtension(file).Length is > 2 and < 6) return file;
+        string host = u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host;
+        return host + Uri.UnescapeDataString(u.PathAndQuery).TrimEnd('/');
+    }
     /// <summary>A conversion (or ZIP) rather than a download.</summary>
     [JsonIgnore] public bool IsConversion => Kind == "convert";
 }
@@ -204,7 +214,9 @@ public sealed class Downloads
     }
 
     public int ActiveCount { get { lock (gate) return Jobs.Count(j => j.Active); } }
-    public DownloadJob Current { get { lock (gate) return Jobs.FirstOrDefault(j => j.State == "running") ?? Jobs.FirstOrDefault(j => j.Active); } }
+    /// <summary>The one the island speaks for: one that's coming down before one still being looked up, which said
+    /// "Finding the video" while others were half done.</summary>
+    public DownloadJob Current { get { lock (gate) return Jobs.FirstOrDefault(j => j.State == "running" && j.Progress > 0.001) ?? Jobs.FirstOrDefault(j => j.State == "running") ?? Jobs.FirstOrDefault(j => j.Active); } }
     /// <summary>Something of Isola's own is being downloaded or converted right now (the PC shouldn't go to sleep on it).</summary>
     public bool Working { get { lock (gate) return Jobs.Any(j => j.State is "starting" or "running" && j.Kind != "browser"); } }
     /// <summary>Everything going at once, in bytes a second.</summary>

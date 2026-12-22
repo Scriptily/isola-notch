@@ -54,8 +54,30 @@ public static partial class Scenarios
     {
         False(StillLoading("clipboard", "empty-clipboard", (isl, _) => { isl.Svc.Clipboard = new ClipboardHistory(); isl.Svc.Clipboard.Refresh(); }), "Clipboard: still loading after 2 s with Windows' history off");
         False(StillLoading("sound", "empty-sound", (isl, _) => isl.Svc.Audio = new AudioService()), "Sound: still loading after 2 s with no output");
-        False(StillLoading("devices", "empty-devices", (isl, clock) => isl.Svc.Bluetooth = new BluetoothService(clock) { Enumerated = true }), "Devices: still loading");
+        // no adapter at all: no Devices tab, and no Bluetooth switch on Controls that does nothing
+        var (pc, _, pcClock) = NewIsland(new Config());
+        True(pc.P.Dashboard.TabIds.Contains("devices"), "Devices is there until Windows has answered");
+        pc.Svc.Bluetooth = new BluetoothService(pcClock) { Enumerated = true };
+        False(pc.P.Dashboard.TabIds.Contains("devices"), "no Bluetooth on this PC: no Devices tab");
         True(StillLoading("devices", "loading-devices", (isl, clock) => isl.Svc.Bluetooth = new BluetoothService(clock)), "Devices: still being listed, so rows in their shape");
+    }
+
+    [Scenario("a notice with nothing under its title has it in the middle, beside its icon (it sat at the top, over an empty line)")]
+    public static void LoneTitleIsCentered()
+    {
+        var (isl, _, clock) = NewIsland(new Config { Glow = false });
+        using var off = new Offscreen(1000, 300);
+        (float top, float bottom) Ink(string sub)
+        {
+            isl.Alert(new Alert { Key = "t" + sub, Kind = "info", Title = "HHHH", Subtitle = sub, Accent = Col.Hex(0x34c759), Seconds = 5 });
+            for (int i = 0; i < 60; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+            var z = isl.Shape; int y0 = -1, y1 = -1;
+            for (int y = (int)z.Y + 2; y < z.Bottom - 6; y++)
+                for (int x = (int)z.X + 66; x < z.X + 110; x++) { var p = off.Pixel(x, y); if (p.r > 130 && p.g > 130 && p.b > 130) { if (y0 < 0) y0 = y; y1 = y; } }
+            return (y0 - z.CY, y1 - z.CY);
+        }
+        var (a, b) = Ink("");
+        True(a < 0 && b > 0 && Math.Abs(a + b) <= 4, $"the title from {a} to {b} of the middle");
     }
 
     [Scenario("an app's first notification, taken off Windows' screen because the island has it, stays on the island for its full time (it closed there too, a second later); one you dismiss in Windows leaves at once")]

@@ -1913,7 +1913,7 @@ public sealed unsafe partial class SettingsWindow
         bool shown = !work.HiddenTabs.Contains(id);
         float on = ux.Anim("tabon:" + id, shown ? 1 : 0, SpringSpec.Snappy);
         bool haSet = HaConfigured(work);
-        string why = IslandTabs.Unready(id, work, haSet, haSet && svc.Ha?.Usable == true);
+        string why = IslandTabs.Unready(id, work, haSet, haSet && svc.Ha?.Usable == true, svc.Bluetooth?.Missing == true);
         Indexed("tab:" + id, tab.Label, "A tab on the island", b);
         var rb = GripSurface(b, lift, 0.55f + 0.45f * on);
         // the round check: the whole row up to the grip turns it on and off

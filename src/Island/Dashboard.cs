@@ -106,7 +106,7 @@ public sealed partial class DashboardPage : Page
         tabs = now;
         return tabs;
     }
-    bool Ready(string id) => IslandTabs.Unready(id, isl.Cfg, isl.Svc?.Ha?.Configured == true, isl.Svc?.Ha?.Usable == true) == null;
+    bool Ready(string id) => IslandTabs.Unready(id, isl.Cfg, isl.Svc?.Ha?.Configured == true, isl.Svc?.Ha?.Usable == true, isl.Svc?.Bluetooth?.Missing == true) == null;
 
     /// <summary>
     /// A tab's place, to open it: one you've hidden is shown for this visit (opened by name, as adding a note from
@@ -681,7 +681,7 @@ public sealed partial class DashboardPage : Page
                 else c.Icon(al.Glyph == '\0' ? Glyph.Bell : al.Glyph, ib.CX, ib.CY, 13, bink.A(t));
             }
             float tx = ib.Right + 11;
-            c.Text(al.Title, new Box(tx, row.Y + 7, tw, 19), 13, Col.White.A(0.92f * t), FontWeight.SemiBold);
+            c.Text(al.Title, new Box(tx, row.Y + (string.IsNullOrEmpty(al.Subtitle) && string.IsNullOrEmpty(al.Detail) ? 15.5f : 7), tw, 19), 13, Col.White.A(0.92f * t), FontWeight.SemiBold);
             c.Text(al.Subtitle ?? "", new Box(tx, row.Y + 26, tw, 16), 11, Col.White.A(0.45f * t), FontWeight.Medium);
             if (!string.IsNullOrEmpty(al.Detail))
             {
@@ -2256,8 +2256,7 @@ public sealed partial class DashboardPage : Page
         if (list.Count == 0 && bt.Enumerated)
         {
             var rest = new Box(p.X, y, p.W, p.Bottom - y);
-            if (bt.Available) Empty(c, rest, Glyph.Bluetooth, "Nothing paired yet", "Headphones, controllers and other Bluetooth devices show here once they're paired with this PC.", t);
-            else Empty(c, rest, Glyph.Bluetooth, "No Bluetooth on this PC", "Paired devices and their battery show here once it has a Bluetooth adapter.", t);
+            Empty(c, rest, Glyph.Bluetooth, "Nothing paired yet", "Headphones, controllers and other Bluetooth devices show here once they're paired with this PC.", t);
             return;
         }
         c.Text("PAIRED", new Box(p.X, y, 200, 16), 10.5f, Col.White.A(0.45f * t), FontWeight.Bold);

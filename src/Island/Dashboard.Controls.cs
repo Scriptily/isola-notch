@@ -14,7 +14,7 @@ public sealed partial class DashboardPage
 {
     double lastSwitchRead = -10;
 
-    bool ControlsBluetooth => !Tabs().Any(x => x.Id == "devices");
+    bool ControlsBluetooth => isl.Svc?.Bluetooth?.Missing != true && !Tabs().Any(x => x.Id == "devices");
     bool ControlsVolume => isl.Svc?.Audio != null && !Tabs().Any(x => x.Id == "sound");
     /// <summary>What the Controls tab holds now, top to bottom: the tiles, the power mode, then a row for each slider.</summary>
     float ControlsHeight() => isl.Svc?.Switches is not { } sw ? 190 : 72 + 14 + 20 + 32
