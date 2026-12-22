@@ -224,6 +224,18 @@ public static partial class Scenarios
         False(Isola.App.App.WindowsShows(cfg, new NotificationItem { AppId = "" }, true), "no app known");
     }
 
+    [Scenario("an app left to Windows comes back to the island once it has a handler (one installed while Isola ran was left there for good)")]
+    public static void BackFromWindowsOnceHandled()
+    {
+        var cfg = new Config { LiveNotificationApps = new() { "Some.Chat", "some.updater" } };
+        False(Isola.App.App.BackFromWindows(cfg, "some.chat", null), "no handler: Windows keeps it");
+        False(Isola.App.App.BackFromWindows(cfg, "some.chat", Guid.Empty), "nor an empty one");
+        False(Isola.App.App.BackFromWindows(cfg, "some.mail", Guid.NewGuid()), "never left to Windows");
+        True(Isola.App.App.BackFromWindows(cfg, "some.chat", Guid.NewGuid()), "it has one now");
+        Eq("some.updater", string.Join(",", cfg.LiveNotificationApps), "only that one leaves the list");
+        False(Isola.App.App.WindowsShows(cfg, new NotificationItem { AppId = "some.chat" }, true), "and the island shows it");
+    }
+
     [Scenario("a setting changed elsewhere while Settings is open stays (the style from the tray menu, an app pinned in the launcher): the next thing changed in Settings put it back")]
     public static void SettingsKeepsOthersChanges()
     {

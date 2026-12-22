@@ -473,7 +473,7 @@ public sealed unsafe partial class App
         // moved from the Store version to this one: its copy has no use here (still in use: its watcher is finishing; next time)
         if (!Packaging.IsPackaged && Directory.Exists(OutsidePackage.Dir)) try { Directory.Delete(OutsidePackage.Dir, true); } catch { }
         WindowsBanners.RestoreJournal(bannerStore, Paths.BannerJournal);
-        banners = new WindowsBanners(bannerStore, Paths.BannerJournal) { Exempt = a => WindowsBanners.DefaultExempt(a) || bannerExempt.Contains(a) };
+        banners = new WindowsBanners(bannerStore, Paths.BannerJournal) { Exempt = a => WindowsBanners.DefaultExempt(a) || bannerExempt.Contains(a) || mutedKeys.TryGetValue(a, out var m) && Muted(cfg, m) };
         foreach (var app in cfg.LiveNotificationApps) bannerExempt.Add(app);   // their banners stay Windows' (OnNotification)
         Ui.After(1.0, BannerTick);
         // the watcher runs always: it also brings the island back after a crash
@@ -517,6 +517,8 @@ public sealed unsafe partial class App
     WindowsBanners banners;
     bool ending;   // Windows is signing out or shutting down
     readonly HashSet<string> bannerExempt = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Apps muted on the island, by their banner key: Windows shows theirs for as long as they are.</summary>
+    readonly Dictionary<string, NotificationItem> mutedKeys = new(StringComparer.OrdinalIgnoreCase);
     bool bannerRescan, guardStarted;
     double bannerWantSince = -1, bannerScannedAt;
 
@@ -593,6 +595,11 @@ public sealed unsafe partial class App
 
     void OnNotification(NotificationItem n)
     {
+        if (BackFromWindows(cfg, n.AppId, ToastActions.Ready ? ToastActions.ActivatorFor(n.AppId) : null))
+        {
+            Log.I("toast", $"{n.App}: it can be handed its clicks now; its notifications come to the island again");
+            SaveConfig(); bannerExempt.Remove(n.AppId); bannerRescan = true;
+        }
         // an app whose notifications Windows shows (only it can act on them, below): this one too. A plain one from it
         // came up in both places, as its banners are on again
         if (!n.IsCall && WindowsShows(cfg, n, banners is { Active: true })) return;
@@ -606,10 +613,10 @@ public sealed unsafe partial class App
         }
         if (!cfg.Notifications) return;
         // a phone app can be muted by its own name, or all of them as "Phone Link"
-        if (cfg.NotificationMutedApps.Any(m => !string.IsNullOrWhiteSpace(m) && (n.App.Contains(m, StringComparison.OrdinalIgnoreCase) || n.Via.Contains(m, StringComparison.OrdinalIgnoreCase))))
+        if (Muted(cfg, n))
         {
-            // muted here, so Windows shows it: its banners come back from now on
-            foreach (var key in BannerKeys(n)) { bannerExempt.Add(key); banners?.Release(key); }
+            // muted here, so Windows shows it: its banners come back, until it's unmuted
+            foreach (var key in BannerKeys(n)) { mutedKeys[key] = n; banners?.Release(key); }
             return;
         }
         // An app whose notifications only it can act on, while it waits (Git's updater gives its Yes and No 15 s):
@@ -619,15 +626,21 @@ public sealed unsafe partial class App
         bool live = ToastActions.Ready && ToastActions.LiveOnly(n.Toast, n.AppId, n.Toast != null ? ToastActions.ActivatorFor(n.AppId) : null);
         if (live && !string.IsNullOrEmpty(n.AppId))
         {
-            if (!cfg.LiveNotificationApps.Contains(n.AppId, StringComparer.OrdinalIgnoreCase))
+            // kept for good, so it's checked against the shortcuts as they are now: one installed since they were read
+            // (Discord, set up while Isola runs) has a handler not known yet, and was left to Windows for ever
+            ToastActions.WarmShortcuts(force: true, () => Ui.Post(() =>
             {
-                cfg.LiveNotificationApps.Add(n.AppId); SaveConfig();
-                Log.I("toast", $"{n.App}: only the app itself can act on its notifications; its banners stay Windows' own");
-            }
-            bannerExempt.Add(n.AppId); banners?.Release(n.AppId);
+                if (!ToastActions.LiveOnly(n.Toast, n.AppId, ToastActions.ActivatorFor(n.AppId))) return;
+                if (!cfg.LiveNotificationApps.Contains(n.AppId, StringComparer.OrdinalIgnoreCase))
+                {
+                    cfg.LiveNotificationApps.Add(n.AppId); SaveConfig();
+                    Log.I("toast", $"{n.App}: only the app itself can act on its notifications; its banners stay Windows' own");
+                }
+                bannerExempt.Add(n.AppId); banners?.Release(n.AppId);
+            }));
         }
         // an app Windows hadn't seen before has a settings key only now
-        if (banners is { Active: true } && BannerKeys(n).Any(k => !bannerExempt.Contains(k))) bannerRescan = true;
+        if (banners is { Active: true } && BannerKeys(n).Any(k => !banners.Exempt(k))) bannerRescan = true;
         // Phone Link's own notification with no phone app behind it is a text (a relayed app has its name)
         var alert = PhoneLink.Is(n.AppId) && n.Bundle == null && n.Lines.Count >= 2
             ? Alerts.Text(n.Id.ToString(), n.Title, cfg.NotificationPreviews ? n.Body : "", cfg.AlertSeconds)
@@ -648,6 +661,14 @@ public sealed unsafe partial class App
             svc.Notifications.Remove(n.Id);
         }
     }
+
+    /// <summary>Muted in Settings, by its own name or by where it came through.</summary>
+    internal static bool Muted(Config cfg, NotificationItem n) => cfg.NotificationMutedApps.Any(m => !string.IsNullOrWhiteSpace(m) &&
+        (n.App.Contains(m, StringComparison.OrdinalIgnoreCase) || n.Via.Contains(m, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>An app left to Windows that has registered a handler since: it's taken off that list. True when it was on it.</summary>
+    internal static bool BackFromWindows(Config cfg, string aumid, Guid? activator) =>
+        activator is { } g && g != Guid.Empty && cfg.LiveNotificationApps.RemoveAll(a => a.Equals(aumid, StringComparison.OrdinalIgnoreCase)) > 0;
 
     /// <summary>Its app's banners are left to Windows while the others' are off, so Windows is showing this one.</summary>
     internal static bool WindowsShows(Config cfg, NotificationItem n, bool bannersOff) =>

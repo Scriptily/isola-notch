@@ -229,7 +229,8 @@ public static partial class ToastActions
     {
         if (string.IsNullOrEmpty(aumid)) return null;
         lock (activators)
-            if (activators.TryGetValue(aumid, out var known)) return known;
+            // "none" is asked again every few minutes: an app's update may add one
+            if (activators.TryGetValue(aumid, out var known) && (known != null || Ui.Clock.Now - shortcutsAt <= 300)) return known;
         Guid? found = null;
         foreach (var hive in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
         {
@@ -249,8 +250,8 @@ public static partial class ToastActions
         return found;
     }
 
-    /// <summary>Reads the Start menu's shortcuts for their apps' toast activators, in the background (once, or again when forced).</summary>
-    public static void WarmShortcuts(bool force = false)
+    /// <summary>Reads the Start menu's shortcuts for their apps' toast activators, in the background (once, or again when forced), then <paramref name="done"/> there.</summary>
+    public static void WarmShortcuts(bool force = false, Action done = null)
     {
         if ((!force && shortcuts != null) || Interlocked.Exchange(ref scanning, 1) == 1) return;
         OnComThread(() =>
@@ -270,6 +271,7 @@ public static partial class ToastActions
                 Log.D("toast", $"{map.Count} app(s) with a notification handler on their shortcut");
             }
             finally { Volatile.Write(ref scanning, 0); }
+            done?.Invoke();
         });
     }
 
