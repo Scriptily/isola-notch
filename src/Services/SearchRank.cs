@@ -1,3 +1,5 @@
+using Isola.App;
+
 namespace Isola.Services;
 
 public sealed class SearchResult
@@ -35,6 +37,7 @@ public static class SearchRank
     public static double NameMatch(string name, string q, bool loose)
     {
         if (string.IsNullOrEmpty(name) || string.IsNullOrWhiteSpace(q)) return 0;
+        name = Letters.Bare(name); q = Letters.Bare(q);   // "resume" finds "Résumé"
         string n = name.ToLowerInvariant(), s = q.Trim().ToLowerInvariant();
         if (n == s) return 100;
         if (n.StartsWith(s, StringComparison.Ordinal)) return 80 - Math.Min(8, (n.Length - s.Length) * 0.4);

@@ -120,12 +120,15 @@ public static partial class Scenarios
         {
             True(!sp.Connected, "not connected at first");
             string opened = null;
+            TcpClient silent = null;
             sp.OpenBrowser = url =>
             {
                 opened = url;
                 // the browser: Spotify sends it back to the redirect URI with a code and our state
                 var q = new Uri(url).Query.TrimStart('?').Split('&').Select(kv => kv.Split('=')).ToDictionary(kv => kv[0], kv => Uri.UnescapeDataString(kv[1]));
                 fake.ExpectedChallenge = q["code_challenge"];
+                // a connection opened ahead of time, as browsers do, with nothing said on it
+                silent = new TcpClient("127.0.0.1", SpotifyService.Port);
                 Task.Run(() =>
                 {
                     using var c = new TcpClient("127.0.0.1", SpotifyService.Port);

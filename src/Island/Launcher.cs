@@ -115,7 +115,7 @@ public static class Launcher
     public static double Match(string text, string q)
     {
         if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(q)) return 0;
-        string t = text.ToLowerInvariant(), s = q.ToLowerInvariant().Trim();
+        string t = Letters.Bare(text).ToLowerInvariant(), s = Letters.Bare(q).ToLowerInvariant().Trim();
         if (t == s) return 100;
         if (t.StartsWith(s)) return 80;
         var words = t.Split(new[] { ' ', '-', '_', '.', '/', '(', ')' }, StringSplitOptions.RemoveEmptyEntries);

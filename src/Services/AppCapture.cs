@@ -183,6 +183,7 @@ public sealed partial class AudioService
 {
     readonly Dictionary<uint, ProcessCapture> captures = new();
     readonly HashSet<uint> capturing = new();
+    readonly Dictionary<uint, long> refused = new();
     double capturesSwept;
 
     /// <summary>
@@ -225,14 +226,15 @@ public sealed partial class AudioService
 
     void StartCapture(uint pid)
     {
-        lock (captures) { if (!capturing.Add(pid)) return; }
+        long now = Environment.TickCount64;
+        lock (captures) { if (refused.TryGetValue(pid, out long at) && now - at < 60_000 || !capturing.Add(pid)) return; }
         Task.Run(() =>
         {
             var c = ProcessCapture.TryStart(pid, cw);
             lock (captures)
             {
                 if (c != null) { c.LastUsed = double.PositiveInfinity; captures[pid] = c; Log.D("audio", $"measuring the sound of pid {pid}"); }
-                else capturing.Remove(pid);   // tried and failed: the meters stand in (it's tried again after the next sweep)
+                else { capturing.Remove(pid); if (refused.Count > 50) refused.Clear(); refused[pid] = now; }   // the meters stand in; tried again in a minute, not every few frames
             }
         });
     }

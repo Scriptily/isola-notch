@@ -111,7 +111,7 @@ public static unsafe partial class FrameCounter
             {
                 ulong t = trace;
                 try { ProcessTrace(&t, 1, 0, 0); } catch { }
-                Running = false;
+                if (trace == t) Running = false;   // not when it was stopped and a new count has begun since
             }) { IsBackground = true, Name = "frame events" };
             reader.Start();
             Log.I("frames", "counting frames");

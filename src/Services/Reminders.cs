@@ -37,13 +37,7 @@ public static class Reminders
     static readonly Regex NextPeriod = new(@"\bnext\s+(week|month|year)\b", O);
 
     /// <summary>Whether a date in numbers is read day first (20/12) or month first (12/20): as Windows writes dates.</summary>
-    public static bool DayFirst = DayFirstIn(CultureInfo.CurrentCulture);
-    static bool DayFirstIn(CultureInfo c)
-    {
-        string f = c.DateTimeFormat.ShortDatePattern;
-        int d = f.IndexOf('d'), m = f.IndexOf('M');
-        return d >= 0 && m >= 0 && d < m;
-    }
+    public static bool DayFirst { get => Dates.DayFirst; set => Dates.DayFirst = value; }
     static int? MonthOf(string w)
     {
         w = w.ToLowerInvariant().TrimEnd('.');
@@ -152,7 +146,12 @@ public static class Reminders
                     if (fd.d <= DateTime.DaysInMonth(mo.Year, mo.Month) && mo.AddDays(fd.d - 1) >= now.Date) dated = mo.AddDays(fd.d - 1);
                 }
             }
-            else if (fd.d <= DateTime.DaysInMonth(y, fd.m)) dated = new DateTime(y, fd.m, fd.d);
+            else
+            {
+                // February 29 without a year: the next year that has one
+                while (fd.y <= 0 && fd.d > DateTime.DaysInMonth(y, fd.m)) y++;
+                if (fd.d <= DateTime.DaysInMonth(y, fd.m)) dated = new DateTime(y, fd.m, fd.d);
+            }
             s = Cut(fd.match);
         }
         else if (InDays.Match(s) is { Success: true } mdays)

@@ -234,8 +234,13 @@ public sealed partial class AgentChannel : IDisposable
         JsonNode hook = null;
         try
         {
-            string raw = (stdin ?? Console.In).ReadToEnd();
-            if (!string.IsNullOrWhiteSpace(raw) && raw.Length < MaxBytes - 64) hook = JsonNode.Parse(raw);
+            // UTF-8, as the agents write it, whatever the console's own code page
+            stdin ??= new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+            string raw = stdin.ReadToEnd();
+            if (!string.IsNullOrWhiteSpace(raw) && raw.Length < 32 * 1024 * 1024) hook = JsonNode.Parse(raw);
+            // the island shows a line or two: a pasted page or a whole file goes along cut short. Left whole, it was more
+            // than the island takes, and the prompt or the answer it was in never showed
+            Shorten(hook);
         }
         catch { }
         string ev = hook == null ? null : Str(hook, "hook_event_name");
@@ -248,6 +253,19 @@ public sealed partial class AgentChannel : IDisposable
         // Cursor reads a permission hook's empty or broken answer as a refusal: it always gets a plain go-ahead
         if (agent == "cursor") stdout.Write(ev == "beforeSubmitPrompt" ? "{\"continue\":true}" : "{}");
         return 0;
+    }
+
+    const int MaxString = 1000;
+    static void Shorten(JsonNode n)
+    {
+        if (n is JsonObject o)
+            foreach (var k in o.Select(p => p.Key).ToList())
+            {
+                if (o[k] is JsonValue v && v.TryGetValue(out string s) && s.Length > MaxString) o[k] = s[..(char.IsHighSurrogate(s[MaxString - 1]) ? MaxString - 1 : MaxString)];
+                else if (o[k] is JsonArray a && a.Count > 20) o[k] = new JsonArray();   // a transcript, a long list of edits
+                else Shorten(o[k]);
+            }
+        else if (n is JsonArray list) foreach (var x in list) Shorten(x);
     }
 
     /// <summary>A permission request's answer, as Claude Code and Codex read it.</summary>
@@ -458,8 +476,11 @@ public static partial class AgentSetup
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            // settings kept elsewhere and linked here (a dotfiles folder): the real file is written, the link stays
+            if (File.Exists(file)) file = File.ResolveLinkTarget(file, true)?.FullName ?? file;
             string tmp = file + ".isola-tmp";
-            File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            // letters as they are: the usual way writes ' & < and every accent as \u codes, all through someone's own settings
+            File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
             File.Move(tmp, file, true);
             return true;
         }

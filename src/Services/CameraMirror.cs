@@ -156,7 +156,7 @@ public sealed class CameraMirror
             mc = new MediaCapture();
             settings.SharingMode = MediaCaptureSharingMode.SharedReadOnly;
             shared = true;
-            await mc.InitializeAsync(settings);
+            try { await mc.InitializeAsync(settings); } catch { mc.Dispose(); throw; }
         }
         try
         {

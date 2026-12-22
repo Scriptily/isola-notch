@@ -65,19 +65,9 @@ public sealed partial class BluetoothService
     public async Task StartAsync()
     {
         startedAt = clock.Now;
-        try
-        {
-            var radios = await Radio.GetRadiosAsync().AsTask().ConfigureAwait(false);
-            radio = radios.FirstOrDefault(r => r.Kind == RadioKind.Bluetooth);
-            if (radio != null)
-            {
-                RadioOn = radio.State == RadioState.On;
-                radio.StateChanged += (r, _) => { bool on = r.State == RadioState.On; Ui.Post(() => { if (RadioOn == on) return; RadioOn = on; Log.I("bt", "radio " + (on ? "on" : "off")); RadioChanged?.Invoke(on); Changed?.Invoke(); }); };
-                Log.I("bt", $"radio {(RadioOn == true ? "on" : "off")}");
-            }
-            else Log.I("bt", "no Bluetooth radio found");
-        }
-        catch (Exception ex) { Log.W("bt", "radio query failed: " + ex.Message); }
+        RadioWatch.Changed += () => _ = FindRadio();
+        RadioWatch.Start();
+        await FindRadio().ConfigureAwait(false);
 
         try
         {
@@ -86,6 +76,27 @@ public sealed partial class BluetoothService
             watcher.Start(); leWatcher.Start();
         }
         catch (Exception ex) { Log.E("bt", "device watcher failed; no connect/disconnect alerts", ex); }
+    }
+
+    /// <summary>The PC's Bluetooth adapter as it is now (none, or another than before, once one was plugged in or out).</summary>
+    async Task FindRadio()
+    {
+        if (showcase) return;
+        try
+        {
+            var radios = await Radio.GetRadiosAsync().AsTask().ConfigureAwait(false);
+            var found = radios.FirstOrDefault(r => r.Kind == RadioKind.Bluetooth);
+            radio = found;
+            if (found != null)
+            {
+                RadioOn = found.State == RadioState.On;
+                found.StateChanged += (r, _) => { if (radio != found) return; bool on = r.State == RadioState.On; Ui.Post(() => { if (RadioOn == on) return; RadioOn = on; Log.I("bt", "radio " + (on ? "on" : "off")); RadioChanged?.Invoke(on); Changed?.Invoke(); }); };
+                Log.I("bt", $"radio {(RadioOn == true ? "on" : "off")}");
+            }
+            else { RadioOn = null; Log.I("bt", "no Bluetooth radio found"); }
+        }
+        catch (Exception ex) { Log.W("bt", "radio query failed: " + ex.Message); }
+        Ui.Post(() => Changed?.Invoke());
     }
 
     DeviceWatcher Make(string aqs)
@@ -102,7 +113,7 @@ public sealed partial class BluetoothService
             var id = u.Id; bool? conn = hc ? Bool(u.Properties, IsConnected) : null, pres = hp ? Bool(u.Properties, IsPresent) : null;
             Ui.Post(() => Raw(id, conn, pres));
         };
-        w.Removed += (_, u) => { var id = u.Id; Ui.Post(() => { records.Remove(id); if (devices.Remove(id)) Changed?.Invoke(); }); };
+        w.Removed += (_, u) => { var id = u.Id; Ui.Post(() => Gone(id)); };
         w.EnumerationCompleted += (_, _) => Ui.Post(() => Enumerated = true);
         w.EnumerationCompleted += (_, _) => Ui.Post(() => Log.I("bt", $"{devices.Count} paired device(s); connected: {string.Join(", ", devices.Values.Where(d => d.Connected).Select(d => d.Name))}"));
         return w;
@@ -151,6 +162,18 @@ public sealed partial class BluetoothService
     /// <summary>What the association-endpoint watcher's Added event delivers; the tests feed records through here.</summary>
     internal void TestAdd(string id, string name, bool connected, bool present, string container) => Added(id, name, connected, present, container);
 
+    /// <summary>A record is gone (the device was unpaired, or one of the ways it pairs was dropped).</summary>
+    internal void Gone(string id)
+    {
+        if (!records.Remove(id, out var r)) return;
+        if (!devices.TryGetValue(id, out var dev)) { dev = devices.Values.FirstOrDefault(d => r.container.Length > 0 && d.ContainerId == r.container); if (dev != null) Updated(dev.Id, Real(dev)); return; }
+        // the record it's listed under: another of its own takes over, or it's gone from the list
+        devices.Remove(id);
+        string next = r.container.Length == 0 ? null : records.FirstOrDefault(x => x.Value.container == r.container).Key;
+        if (next != null) { dev.Id = next; devices[next] = dev; Updated(next, Real(dev)); }
+        Changed?.Invoke();
+    }
+
     void Raw(string id, bool? conn, bool? pres)
     {
         if (!records.TryGetValue(id, out var r)) return;
@@ -183,10 +206,12 @@ public sealed partial class BluetoothService
         pending[id] = timer;
     }
 
-    static string Classify(string name)
+    internal static string Classify(string name)
     {
         string n = name.ToLowerInvariant();
-        if (n.Contains("airpods") || n.Contains("buds") || n.Contains("headphone") || n.Contains("wh-") || n.Contains("wf-") || n.Contains("beats")) return "headphones";
+        if (n.Contains("airpods") || n.Contains("buds") || n.Contains("earphone") || n.Contains("headset") || n.Contains("earbud") || n.Contains("headphone") || n.Contains("wh-") || n.Contains("wf-") || n.Contains("beats")) return "headphones";
+        if (n.Contains("speakerphone")) return "speaker";
+        if (n.Contains("microphone")) return "device";
         if (n.Contains("iphone") || n.Contains("phone") || n.Contains("galaxy s") || n.Contains("pixel")) return "phone";
         if (n.Contains("keyboard") || n.Contains("keys")) return "keyboard";
         if (n.Contains("mouse") || n.Contains("mx master") || n.Contains("trackpad")) return "mouse";
@@ -206,8 +231,10 @@ public sealed partial class BluetoothService
             var major = bt.ClassOfDevice.MajorClass;
             string k = major switch
             {
-                BluetoothMajorClass.AudioVideo => "headphones",
+                BluetoothMajorClass.AudioVideo => bt.ClassOfDevice.MinorClass is BluetoothMinorClass.AudioVideoLoudspeaker or BluetoothMinorClass.AudioVideoHifiAudioDevice
+                    or BluetoothMinorClass.AudioVideoPortableAudio or BluetoothMinorClass.AudioVideoCarAudio ? "speaker" : "headphones",
                 BluetoothMajorClass.Phone => "phone",
+                BluetoothMajorClass.Peripheral when bt.ClassOfDevice.MinorClass is BluetoothMinorClass.PeripheralGamepad or BluetoothMinorClass.PeripheralJoystick => "controller",
                 BluetoothMajorClass.Peripheral => bt.ClassOfDevice.MinorClass.ToString().Contains("Keyboard") ? "keyboard" : "mouse",
                 BluetoothMajorClass.Wearable => "watch",
                 _ => "device",

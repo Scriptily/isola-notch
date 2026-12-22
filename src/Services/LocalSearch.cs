@@ -244,8 +244,8 @@ public sealed class LocalIndex
     /// </summary>
     internal static List<SearchResult> Match(IEnumerable<SearchResult> apps, IEnumerable<SearchResult> files, string q, int max, Func<SearchResult, double> boost = null)
     {
-        var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        bool Hit(SearchResult r) { string n = r.Display; foreach (var w in words) if (n.IndexOf(w, StringComparison.OrdinalIgnoreCase) < 0) return false; return true; }
+        var words = Letters.Bare(q).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool Hit(SearchResult r) { string n = Letters.Bare(r.Display); foreach (var w in words) if (n.IndexOf(w, StringComparison.OrdinalIgnoreCase) < 0) return false; return true; }
         var hits = new List<SearchResult>();
         foreach (var r in apps) if (Hit(r) || SearchRank.NameMatch(r.Display, q, true) > 0) hits.Add(r);
         foreach (var r in files) if (Hit(r)) hits.Add(r);

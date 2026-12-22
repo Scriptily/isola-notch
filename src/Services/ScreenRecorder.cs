@@ -383,7 +383,7 @@ public sealed class ScreenRecorder
                 // refuses) can be gone in a fifth of a second, and its exit was raised to nobody, so the recording
                 // looked as if it were going while nothing was
                 int ended = 0;
-                void Gone() { if (Interlocked.Exchange(ref ended, 1) == 0) Ui.Post(() => Ended(p, err.ToString())); }
+                void Gone() { if (Interlocked.Exchange(ref ended, 1) == 0) { string said; lock (err) said = err.ToString(); Ui.Post(() => Ended(p, said)); } }
                 p.Exited += (_, _) => Gone();
                 p.EnableRaisingEvents = true;
                 if (p.HasExited) Gone();
@@ -520,6 +520,8 @@ public sealed class ScreenRecorder
         Task.Run(() =>
         {
             string why = null, src = parts[0], list = null;
+            try
+            {
             // each piece's sound joined to its picture before the pieces are joined
             foreach (var piece in parts)
                 if (syncOf.TryGetValue(piece, out var sync))
@@ -536,7 +538,12 @@ public sealed class ScreenRecorder
                 string joined = NewPiece();
                 File.WriteAllText(list, JoinList(parts));
                 if (Run(exe, JoinArgs(list, joined), 120_000) == 0 && File.Exists(joined) && new FileInfo(joined).Length >= 1024) src = joined;
-                else Log.W("record", "joining the pieces failed: keeping the first");
+                else
+                {
+                    // each kept beside the first, as it is: only the first was, and the rest of the recording was deleted
+                    int kept = KeepBeside(parts, output);
+                    Log.W("record", $"joining the pieces failed: the first is the recording, {kept} more kept beside it");
+                }
             }
             int r = Run(exe, gif ? GifArgs(src, output, q) : RemuxArgs(src, output), gif ? 600_000 : 120_000);
             if (r != 0 || !File.Exists(output) || new FileInfo(output).Length == 0)
@@ -549,8 +556,21 @@ public sealed class ScreenRecorder
             if (src != null) try { File.Delete(src); } catch { }
             foreach (var f in parts) try { File.Delete(f); } catch { }
             if (list != null) try { File.Delete(list); } catch { }
+            }
+            // whatever goes wrong here (a full disk), it's said: the island waited for a finish that never came
+            catch (Exception ex) { why = gif ? "The GIF couldn't be made" : "The recording couldn't be saved"; Log.E("record", "finishing the recording failed", ex); }
             Ui.Post(() => Finished?.Invoke(why == null ? output : null, why));
         });
+    }
+
+    /// <summary>The pieces after the first, moved next to the recording ("Recording ... .part2.mkv"); the ones moved leave the list. How many.</summary>
+    internal static int KeepBeside(List<string> parts, string output)
+    {
+        int kept = 0;
+        for (int i = parts.Count - 1; i > 0; i--)
+            try { File.Move(parts[i], Path.ChangeExtension(output, $".part{i + 1}.mkv")); parts.RemoveAt(i); kept++; }
+            catch (Exception ex) { Log.W("record", $"piece {i + 1} couldn't be kept: {ex.Message}"); }
+        return kept;
     }
 
     /// <summary>Where a stream of a recording ends (its last timestamp, seconds), read without decoding it; -1 if it has none.</summary>

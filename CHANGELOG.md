@@ -245,6 +245,30 @@ GitHub release notes.
 - A notification's lines stay on their own lines. An email's subject ran into
   its first sentence. Desktop apps with no Start menu entry show their own
   icon instead of a bell.
+- Calendar feeds: an event set in another time zone, or repeating on "the last
+  weekday of the month" or "Friday the 13th", could show at the wrong time or
+  on the wrong day. One entry Isola can't read no longer hides the rest, and a
+  calendar that didn't load is tried again after a minute.
+- Changing the PC's clock, time zone or date format left the calendar,
+  reminders and dates as they were until Isola restarted.
+- Search ignores accents, both ways: `resume` finds "Résumé 2026.docx". This
+  covers the launcher, the clipboard history and looking up lyrics.
+- Muting an app, or moving its volume, changed only one of its sounds when it
+  was playing several.
+- The Devices tab kept Bluetooth devices you had removed, and showed some
+  headsets and speakers with the wrong icon. Plugging in a Bluetooth or Wi-Fi
+  adapter while Isola runs is now noticed.
+- A paused recording whose pieces couldn't be joined kept only the first one.
+  The others are now saved beside it.
+- AI agents: a long command or file edit could fail to reach the island, and
+  letters outside English came out wrong. Connecting an agent keeps a settings
+  file that's a symbolic link as one.
+- Connecting Spotify could hang if the browser page was closed. Press the
+  button again to reopen the page.
+- The processor temperature was stuck at one number on PCs with a sensor that
+  never changes. Isola leaves that sensor out.
+- A Home Assistant address works as you'd type it, without `http://` or copied
+  from the browser with a page after it.
 - Settings: the note under Glow colors was cut off, and a switched-off
   Reminders tab said "Notes are off".
 

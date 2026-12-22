@@ -160,7 +160,7 @@ public sealed class DisplayWatcher
             Log.I("display", mon == null ? $"no laptop panel on the desktop ({why})" : $"laptop panel {mon.GdiName} at {mon.Bounds} dpi {mon.Dpi} ({why})");
             LaptopChanged?.Invoke();
         }
-        if (known == null) { known = paths.Where(p => !p.Internal).ToDictionary(Key); Log.I("display", "displays: " + string.Join(", ", paths.Select(Describe))); return; }
+        if (known == null) { known = Outside(paths); Log.I("display", "displays: " + string.Join(", ", paths.Select(Describe))); return; }
         Ui.Cancel(ref settleTimer);
         settleTimer = Ui.After(SettleSeconds, Settle);
     }
@@ -197,9 +197,18 @@ public sealed class DisplayWatcher
     static string Key(DisplayPath p) => string.IsNullOrEmpty(p.DevicePath) ? p.FriendlyName + "|" + p.GdiName : p.DevicePath;
     public static string Describe(DisplayPath p) => $"{(string.IsNullOrEmpty(p.FriendlyName) ? p.Connector + " display" : p.FriendlyName)} [{p.Connector}{(p.Width > 0 ? $" {p.Width}x{p.Height}" : "")}{(p.Hz > 0 ? $" @{p.Hz:0}Hz" : "")}]";
 
+    /// <summary>The screens that aren't built in, by <see cref="Key"/>. Two that mirror each other and give no name of their own
+    /// share one (it stopped Isola from starting).</summary>
+    static Dictionary<string, DisplayPath> Outside(IEnumerable<DisplayPath> paths)
+    {
+        var d = new Dictionary<string, DisplayPath>();
+        foreach (var p in paths) if (!p.Internal) d[Key(p)] = p;
+        return d;
+    }
+
     void Settle()
     {
-        var now = src.ActivePaths().Where(p => !p.Internal).ToDictionary(Key);
+        var now = Outside(src.ActivePaths());
         foreach (var (k, p) in now) if (!known.ContainsKey(k)) { Log.I("display", "connected: " + Describe(p)); DisplayChanged?.Invoke(p, true); }
         foreach (var (k, p) in known) if (!now.ContainsKey(k)) { Log.I("display", "disconnected: " + Describe(p)); DisplayChanged?.Invoke(p, false); }
         known = now;

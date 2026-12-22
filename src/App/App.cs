@@ -304,7 +304,7 @@ public sealed unsafe partial class App
         else if (cfg.Clipboard) svc.Clipboard.Start();
         svc.Clipboard.Changed += () => host.RequestFrame();
 
-        svc.Ha = new HomeAssistant(clock) { BaseUrl = () => cfg.HaBaseUrl, Token = () => cfg.HaToken, Wanted = () => cfg.HaEntities };
+        svc.Ha = new HomeAssistant(clock) { BaseUrl = () => HomeAssistant.CleanUrl(cfg.HaBaseUrl), Token = () => cfg.HaToken, Wanted = () => cfg.HaEntities };
         svc.Ha.Changed += () => { host.RequestFrame(); island.ActivityChanged(); };   // its tab can appear, its tiles change the height
 
         svc.Spotify = new SpotifyService(clock) { ClientId = () => cfg.SpotifyClientId, TokenFile = Paths.SpotifyToken };
@@ -519,6 +519,21 @@ public sealed unsafe partial class App
 
     // ---- Windows' own banners ------------------------------------------------
     WindowsBanners banners;
+    /// <summary>
+    /// The clock or the time zone was changed (a flight, "Set time zone automatically"). .NET reads the zone once and
+    /// keeps it: every time on the island, and every reminder and meeting, stayed in the old one until Isola restarted.
+    /// </summary>
+    void TimeChanged()
+    {
+        var was = TimeZoneInfo.Local;
+        TimeZoneInfo.ClearCachedData();
+        bool moved = !was.Equals(TimeZoneInfo.Local);
+        Log.I("app", moved ? "the time zone changed" : "the clock was set");
+        svc.ReminderClock?.Check();
+        if (svc.Calendar.On) { if (moved) _ = svc.Calendar.Refresh(); else svc.Calendar.Check(); }
+        island.ActivityChanged(); host.RequestFrame();
+    }
+
     bool ending;   // Windows is signing out or shutting down
     /// <summary>WM_ENDSESSION for this app alone (ENDSESSION_CLOSEAPP), not the whole sign-in.</summary>
     internal static bool OnlyIsola(nint lParam) => (lParam & 1) != 0;
@@ -1474,12 +1489,19 @@ public sealed unsafe partial class App
             case Win32.WM_DPICHANGED:
                 Ui.After(0.3, () => { displays.Refresh(m == Win32.WM_DPICHANGED ? "dpi change" : "display change"); RefreshTrayIcon(); });
                 break;
+            case Win32.WM_TIMECHANGE:
+                Ui.After(0.3, TimeChanged);
+                break;
             case Win32.WM_SETTINGCHANGE:
+                Dates.Forget();   // the region may be what changed
                 Ui.After(0.5, () => { displays.Refresh("setting change"); RefreshTrayIcon(); });
                 break;
             case Win32.WM_POWERBROADCAST:
                 if (w == (nint)Win32.PBT_APMPOWERSTATUSCHANGE || w == (nint)Win32.PBT_POWERSETTINGCHANGE) svc.Battery.Refresh();
-                else if (w == (nint)Win32.PBT_APMRESUMEAUTOMATIC) { Log.I("app", "resumed from sleep"); Ui.After(1.5, () => { displays.Refresh("resume"); svc.Battery.Refresh(); svc.ReminderClock?.Check(); host.RequestFrame(); }); }
+                else if (w == (nint)Win32.PBT_APMRESUMEAUTOMATIC) { Log.I("app", "resumed from sleep"); Ui.After(1.5, () => { displays.Refresh("resume"); svc.Battery.Refresh(); svc.ReminderClock?.Check(); host.RequestFrame(); });
+                    // by the time the network is back
+                    Ui.After(8, () => { if (svc.Calendar.On) _ = svc.Calendar.Refresh(); });
+                }
                 else if (w == (nint)Win32.PBT_APMSUSPEND) Log.I("app", "going to sleep");
                 break;
             case Win32.WM_INPUT:

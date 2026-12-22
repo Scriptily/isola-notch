@@ -96,15 +96,17 @@ public sealed class CallWatch
     }
 
     /// <summary>Muted or unmuted from here (the island's button, the shortcut): shown at once, not on the next look.</summary>
-    public void SetMutedNow(bool muted) { if (MicMuted != muted) { MicMuted = muted; Changed?.Invoke(); } }
+    public void SetMutedNow(bool muted) { mutes++; if (MicMuted != muted) { MicMuted = muted; Changed?.Invoke(); } }
+
+    int mutes;   // a look begun before the button was pressed would show the microphone as it was
 
     internal void Poll()
     {
         timer = Ui.After(1.0, Poll);
         if (!background) { var (r, m) = Read(); Apply(r, m); return; }
         if (reading) return;
-        reading = true;
-        Task.Run(() => { var (r, m) = Read(); Ui.Post(() => { reading = false; Apply(r, m); }); });
+        reading = true; int then = mutes;
+        Task.Run(() => { var (r, m) = Read(); Ui.Post(() => { reading = false; Apply(r, then == mutes ? m : null); }); });
     }
 
     (List<(uint, string)>, bool?) Read()

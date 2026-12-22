@@ -159,7 +159,8 @@ public sealed class SpotifyService
     {
         string id = (ClientId() ?? "").Trim();
         if (id.Length == 0) { Set("Paste your app's Client ID first"); return; }
-        if (Connecting) return;
+        // asked for again while waiting (the page was closed): the same page again, not nothing for three minutes
+        if (Connecting) { if (signInPage != null) OpenBrowser(signInPage); return; }
         Connecting = true; Set("Waiting for you to sign in in the browser…");
         TcpListener listener = null;
         try
@@ -167,7 +168,7 @@ public sealed class SpotifyService
             string verifier = Random(48), state = Random(16);
             listener = new TcpListener(IPAddress.Loopback, Port);
             listener.Start();
-            OpenBrowser($"{Accounts}/authorize?client_id={Uri.EscapeDataString(id)}&response_type=code&redirect_uri={Uri.EscapeDataString(RedirectUri)}" +
+            OpenBrowser(signInPage = $"{Accounts}/authorize?client_id={Uri.EscapeDataString(id)}&response_type=code&redirect_uri={Uri.EscapeDataString(RedirectUri)}" +
                         $"&code_challenge_method=S256&code_challenge={Challenge(verifier)}&scope={Uri.EscapeDataString(Scopes)}&state={state}");
             using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             var (code, gotState, error) = await AwaitCallback(listener, cts.Token).ConfigureAwait(false);
@@ -193,8 +194,9 @@ public sealed class SpotifyService
         catch (OperationCanceledException) { Set("Sign-in timed out; try again"); }
         catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse) { Set($"Port {Port} is busy; close whatever uses it and try again"); }
         catch (Exception ex) { Log.W("spotify", "sign-in failed: " + ex.Message); Set("Sign-in failed: " + ex.Message); }
-        finally { try { listener?.Stop(); } catch { } Connecting = false; Raise(); }
+        finally { try { listener?.Stop(); } catch { } Connecting = false; signInPage = null; Raise(); }
     }
+    string signInPage;
 
     static async Task<(string code, string state, string error)> AwaitCallback(TcpListener listener, CancellationToken ct)
     {
@@ -203,7 +205,15 @@ public sealed class SpotifyService
             using var client = await listener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
             using var s = client.GetStream();
             var buf = new byte[8192];
-            int n = await s.ReadAsync(buf, ct).ConfigureAwait(false);
+            // browsers open a connection ahead of time and may say nothing on it: the sign-in's reply came on the next
+            // one, never looked at while this one was waited for
+            int n;
+            using (var brief = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                brief.CancelAfter(TimeSpan.FromSeconds(1.5));
+                try { n = await s.ReadAsync(buf, brief.Token).ConfigureAwait(false); }
+                catch (Exception ex) when (!ct.IsCancellationRequested && ex is OperationCanceledException or IOException) { continue; }
+            }
             string line = Encoding.ASCII.GetString(buf, 0, n).Split("\r\n")[0];
             var r = ParseCallback(line);
             string html = r == null ? "" :

@@ -56,18 +56,33 @@ public partial class QuickSwitches
     public virtual async Task StartAsync()
     {
         if (showcase) return;
+        RadioWatch.Changed += () => _ = FindWifi();
+        RadioWatch.Start();
+        await FindWifi().ConfigureAwait(false);
+        await StartFocus().ConfigureAwait(false);
+    }
+
+    /// <summary>The PC's Wi-Fi adapter as it is now (one can be plugged in or out).</summary>
+    async Task FindWifi()
+    {
         try
         {
             var radios = await Radio.GetRadiosAsync().AsTask().ConfigureAwait(false);
-            wifi = radios.FirstOrDefault(r => r.Kind == RadioKind.WiFi);
-            if (wifi != null)
+            var found = radios.FirstOrDefault(r => r.Kind == RadioKind.WiFi);
+            wifi = found;
+            if (found == null) Ui.Post(() => { if (WifiOn == null) return; WifiOn = null; Changed?.Invoke(); });
+            else
             {
-                bool on = wifi.State == RadioState.On;
-                wifi.StateChanged += (r, _) => { bool now = r.State == RadioState.On; Ui.Post(() => { if (WifiOn == now) return; WifiOn = now; Log.I("switch", "wifi " + (now ? "on" : "off")); Changed?.Invoke(); }); };
+                bool on = found.State == RadioState.On;
+                found.StateChanged += (r, _) => { if (wifi != found) return; bool now = r.State == RadioState.On; Ui.Post(() => { if (WifiOn == now) return; WifiOn = now; Log.I("switch", "wifi " + (now ? "on" : "off")); Changed?.Invoke(); }); };
                 Ui.Post(() => { WifiOn = on; Changed?.Invoke(); });
             }
         }
         catch (Exception ex) { Log.W("switch", "wifi radio: " + ex.Message); }
+    }
+
+    async Task StartFocus()
+    {
         try
         {
             if (FocusApiExists(Environment.OSVersion.Version) && Windows.UI.Shell.FocusSessionManager.IsSupported)
@@ -265,7 +280,8 @@ public partial class QuickSwitches
                 try { if (!Native.WriteBrightness(w)) Log.W("switch", "brightness wasn't taken"); } catch (Exception ex) { Log.W("switch", "brightness failed: " + ex.Message); break; }
                 last = w;
             }
-            Ui.Post(() => brightnessBusy = false);
+            // moved again between the last look and here: that value still goes out (a drag could end on one never sent)
+            Ui.Post(() => { brightnessBusy = false; if (last >= 0 && wantBrightness != last) SetBrightness(wantBrightness); });
         });
     }
 

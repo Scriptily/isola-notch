@@ -32,13 +32,16 @@ public static partial class ICal
 
     static Comp Read(string text)
     {
-        // lines folded onto the next one (a space or tab first) are joined back
-        var lines = new List<string>();
+        // lines folded onto the next one (a space or tab first) are joined back, all of a line's parts at once: added on
+        // one at a time, a picture attached to an event (a megabyte in 75-letter lines) copied itself over and over
+        var lines = new List<string>(); var line = new StringBuilder(); bool any = false;
         foreach (var raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
         {
-            if (raw.Length > 0 && (raw[0] == ' ' || raw[0] == '\t') && lines.Count > 0) lines[^1] += raw[1..];
-            else lines.Add(raw);
+            if (raw.Length > 0 && (raw[0] == ' ' || raw[0] == '\t') && any) { line.Append(raw, 1, raw.Length - 1); continue; }
+            if (any) lines.Add(line.ToString());
+            line.Clear().Append(raw); any = true;
         }
+        if (any) lines.Add(line.ToString());
         var root = new Comp { Name = "ROOT" };
         var stack = new Stack<Comp>(); stack.Push(root);
         foreach (var l in lines)
@@ -207,6 +210,8 @@ public static partial class ICal
         var byday = r.TryGetValue("BYDAY", out var bd) ? bd.Split(',').Select(ByDay).Where(x => x != null).Select(x => x.Value).ToList() : new();
         var bymd = r.TryGetValue("BYMONTHDAY", out var bmd) ? bmd.Split(',').Select(x => int.TryParse(x, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int v) ? v : 0).Where(v => v != 0).ToList() : new();
         var bymonth = r.TryGetValue("BYMONTH", out var bm) ? bm.Split(',').Select(x => int.TryParse(x, out int v) ? v : 0).Where(v => v is >= 1 and <= 12).ToList() : new();
+        // which of a period's days ("MO,TU,WE,TH,FR" with -1 is the month's last weekday); without it, every one was taken
+        var setpos = r.TryGetValue("BYSETPOS", out var bsp) ? bsp.Split(',').Select(x => int.TryParse(x, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int v) ? v : 0).Where(v => v != 0).ToList() : new();
         var tod = start.TimeOfDay;
         int first = 0;
         if (count == null && skipBefore > start)
@@ -216,6 +221,7 @@ public static partial class ICal
             else if (freq == "WEEKLY") first = Math.Max(0, (int)(days / (7.0 * interval)) - 1);
         }
         int emitted = 0;
+        bool OnDay(DateTime d) => byday.Count == 0 || byday.Any(b => b.dow == d.DayOfWeek);
         var mondayOfStart = start.Date.AddDays(-(((int)start.DayOfWeek + 6) % 7));
         for (int period = first; period < first + 20000; period++)
         {
@@ -243,7 +249,7 @@ public static partial class ICal
                     var m = new DateTime(start.Year, start.Month, 1).AddMonths(period * interval);
                     periodStart = m;
                     if (bymonth.Count > 0 && !bymonth.Contains(m.Month)) break;
-                    if (bymd.Count > 0) foreach (var md in bymd) { if (MonthDay(m.Year, m.Month, md) is DateTime d) cands.Add(d + tod); }
+                    if (bymd.Count > 0) foreach (var md in bymd) { if (MonthDay(m.Year, m.Month, md) is DateTime d && OnDay(d)) cands.Add(d + tod); }
                     else if (byday.Count > 0)
                         foreach (var (ord, dow) in byday)
                         {
@@ -257,10 +263,13 @@ public static partial class ICal
                 {
                     int y = start.Year + period * interval;
                     periodStart = new DateTime(Math.Min(y, 9998), 1, 1);
-                    foreach (int mo in bymonth.Count > 0 ? bymonth : new List<int> { start.Month })
+                    if (y > 9998) yield break;
+                    bool everyWeekday = byday.Count > 0 && bymd.Count == 0 && byday.All(b => b.ord == 0);
+                    foreach (int mo in bymonth.Count > 0 ? bymonth : everyWeekday ? Enumerable.Range(1, 12).ToList() : new List<int> { start.Month })
                     {
-                        if (byday.Count > 0 && byday.Any(b => b.ord != 0)) { foreach (var (ord, dow) in byday) if (NthWeekday(y, mo, dow, ord) is DateTime d) cands.Add(d + tod); }
-                        else if (bymd.Count > 0) { foreach (var md in bymd) if (MonthDay(y, mo, md) is DateTime d) cands.Add(d + tod); }
+                        if (everyWeekday) { for (var d = new DateTime(y, mo, 1); d.Month == mo; d = d.AddDays(1)) if (OnDay(d)) cands.Add(d + tod); }
+                        else if (byday.Count > 0 && byday.Any(b => b.ord != 0)) { foreach (var (ord, dow) in byday) if (NthWeekday(y, mo, dow, ord) is DateTime d) cands.Add(d + tod); }
+                        else if (bymd.Count > 0) { foreach (var md in bymd) if (MonthDay(y, mo, md) is DateTime d && OnDay(d)) cands.Add(d + tod); }
                         else if (MonthDay(y, mo, start.Day) is DateTime d0) cands.Add(d0 + tod);
                     }
                     break;
@@ -268,8 +277,10 @@ public static partial class ICal
                 default: yield break;
             }
             if (periodStart > endWall) yield break;
-            cands.Sort();
-            foreach (var c in cands.Distinct())
+            cands = cands.Distinct().Order().ToList();
+            if (setpos.Count > 0)
+                cands = setpos.Select(p => p > 0 ? p - 1 : cands.Count + p).Where(i => i >= 0 && i < cands.Count).Distinct().Order().Select(i => cands[i]).ToList();
+            foreach (var c in cands)
             {
                 if (c < start) continue;
                 if (untilUtc != null && toUtc(c) > untilUtc) yield break;
@@ -324,28 +335,37 @@ public static partial class ICal
         foreach (var tz in cal.Kids.Where(k => k.Name == "VTIMEZONE"))
         {
             var z = new Zone();
+            try
+            {
             foreach (var part in tz.Kids.Where(k => k.Name is "STANDARD" or "DAYLIGHT"))
             {
                 if (ParseStamp(part.Get("DTSTART")) is not Stamp st) continue;
                 var rd = part.All("RDATE").SelectMany(p => p.Value.Split(',')).Select(v => ParseStamp(v, null)?.Wall).Where(x => x != null).Select(x => x.Value).ToList();
                 z.Parts.Add((Offset(part.Val("TZOFFSETFROM")), Offset(part.Val("TZOFFSETTO")), st.Wall, Rule(part.Val("RRULE")), rd));
             }
+            }
+            catch (FormatException) { continue; }   // an offset it can't read: the zone is looked up by its name instead
             if (tz.Val("TZID") is { } id && z.Parts.Count > 0) zones[id.Trim()] = z;
         }
 
+        // a time of day the clocks skipped over as summer time began is an hour later; asked for as it is, Windows' zones
+        // refuse it, and one meeting at 2:30 that night lost the whole calendar
+        static DateTime ToUtc(DateTime wall, TimeZoneInfo zone)
+        {
+            wall = DateTime.SpecifyKind(wall, DateTimeKind.Unspecified);
+            return TimeZoneInfo.ConvertTimeToUtc(zone.IsInvalidTime(wall) ? wall.AddHours(1) : wall, zone);
+        }
         // a stamp's moment (UTC); a date's or a floating time's is read as this computer's own
         DateTime Utc(Stamp s)
         {
             if (s.Utc) return DateTime.SpecifyKind(s.Wall, DateTimeKind.Utc);
-            if (s.Date || s.Zone == null) return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(s.Wall, DateTimeKind.Unspecified), view);
+            if (s.Date || s.Zone == null) return ToUtc(s.Wall, view);
             if (zones.TryGetValue(s.Zone, out var z)) return DateTime.SpecifyKind(z.ToUtc(s.Wall), DateTimeKind.Utc);
-            if (SystemZone(s.Zone) is { } tzi) return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(s.Wall, DateTimeKind.Unspecified), tzi);
-            return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(s.Wall, DateTimeKind.Unspecified), view);
+            if (SystemZone(s.Zone) is { } tzi) return ToUtc(s.Wall, tzi);
+            return ToUtc(s.Wall, view);
         }
         DateTime View(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), view);
 
-        var fromUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(from, DateTimeKind.Unspecified), view);
-        var toUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(to, DateTimeKind.Unspecified), view);
         var events = cal.Kids.Where(k => k.Name == "VEVENT").ToList();
 
         // moved or changed single times of a repeating one, by the time they replace
@@ -366,10 +386,10 @@ public static partial class ICal
                 Text(e.Val("LOCATION")), JoinLink(e)));
         }
 
-        foreach (var e in events)
+        void Event(Comp e)
         {
-            if (e.Get("RECURRENCE-ID") != null) { if (ParseStamp(e.Get("DTSTART")) is Stamp ms) Add(e, ms, Length(e, ms)); continue; }
-            if (ParseStamp(e.Get("DTSTART")) is not Stamp st) continue;
+            if (e.Get("RECURRENCE-ID") != null) { if (ParseStamp(e.Get("DTSTART")) is Stamp ms) Add(e, ms, Length(e, ms)); return; }
+            if (ParseStamp(e.Get("DTSTART")) is not Stamp st) return;
             var len = Length(e, st);
             string uid = e.Val("UID")?.Trim() ?? "";
             var rule = Rule(e.Val("RRULE"));
@@ -378,7 +398,7 @@ public static partial class ICal
                 Add(e, st, len);
                 foreach (var rd in e.All("RDATE").SelectMany(p => p.Value.Split(',').Select(v => ParseStamp(v, p.Param("TZID") ?? st.Zone))))
                     if (rd is Stamp rds) Add(e, rds with { Date = st.Date }, len);
-                continue;
+                return;
             }
             var skipped = new HashSet<DateTime>();
             foreach (var ex in e.All("EXDATE"))
@@ -398,6 +418,8 @@ public static partial class ICal
                 Add(e, occ, len);
             }
         }
+        // one it can't make sense of is left out, not the calendar with it
+        foreach (var e in events) try { Event(e); } catch (Exception ex) { Log.D("calendar", "an event left out: " + ex.GetType().Name); }
         return list.OrderBy(e => e.Start).ThenBy(e => e.Title, StringComparer.Ordinal).ToList();
     }
 
@@ -455,9 +477,13 @@ public static partial class ICal
 public sealed class CalendarService
 {
     public static readonly TimeSpan Every = TimeSpan.FromMinutes(10);
+    /// <summary>After a link that couldn't be read (signed in before the Wi-Fi was up): sooner than <see cref="Every"/>.</summary>
+    public static readonly TimeSpan RetryEvery = TimeSpan.FromMinutes(1);
     public Func<string, Task<string>> Fetch;
     public Func<DateTime> Wall = () => DateTime.Now;
-    public TimeZoneInfo Zone = TimeZoneInfo.Local;
+    TimeZoneInfo zone;
+    /// <summary>This computer's time zone, as it is now (it can change while Isola runs); tests set their own.</summary>
+    public TimeZoneInfo Zone { get => zone ?? TimeZoneInfo.Local; set => zone = value; }
     public List<string> Links = new();
     /// <summary>How long before a meeting to say so; 0: only when it starts.</summary>
     public int LeadMinutes = 5;
@@ -487,28 +513,38 @@ public sealed class CalendarService
 
     public static List<string> Split(string text) => (text ?? "").Split(new[] { ' ', ',', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries).Select(Normalize).Where(l => l != null).Distinct().ToList();
 
+    public bool On => running;
     public void Start() { running = true; _ = Refresh(); Arm(); }
-    public void Stop() { running = false; Ui.Cancel(ref timer); Ui.Cancel(ref refreshTimer); Events = Array.Empty<CalEvent>(); Status = ""; Changed?.Invoke(); }
+    public void Stop() { running = false; reading++; Loading = false; Ui.Cancel(ref timer); Ui.Cancel(ref refreshTimer); Events = Array.Empty<CalEvent>(); Status = ""; Changed?.Invoke(); }
 
     /// <summary>Reads every link again, and keeps what it had for one that fails this time.</summary>
     public async Task Refresh()
     {
+        int mine = ++reading;
         Ui.Cancel(ref refreshTimer);
         if (Links.Count == 0) { Events = Array.Empty<CalEvent>(); Status = "Add your calendar's iCal link"; Changed?.Invoke(); return; }
         Loading = true; Changed?.Invoke();
-        var now = Wall();
+        var now = Wall(); var zoneNow = Zone;
         var from = now.Date.AddDays(-1); var to = now.Date.AddDays(8);
         var all = new List<CalEvent>(); int failed = 0; string why = null;
         foreach (var link in Links.ToList())
         {
             try
             {
-                string text = await Fetch(link).ConfigureAwait(true);
+                string text = await Fetch(link).ConfigureAwait(false);
                 if (!text.Contains("BEGIN:VCALENDAR", StringComparison.OrdinalIgnoreCase)) { failed++; why = "isn't a calendar"; continue; }
-                all.AddRange(ICal.Parse(text, from, to, Zone));
+                all.AddRange(ICal.Parse(text, from, to, zoneNow));
             }
             catch (Exception e) { failed++; why = e is TaskCanceledException ? "didn't answer" : "couldn't be read"; Log.W("calendar", "a link failed: " + e.GetType().Name); }
         }
+        // read and worked out on whatever thread the answer came on (a big one takes a while), shown on the UI thread:
+        // all of it ran there, timers and notices too, which are the UI thread's alone
+        Ui.Run(() => { if (mine == reading) Show(all, failed, why, now); });
+    }
+    int reading;   // the newest look at the links; an older one's answer, or one from before it was turned off, is dropped
+
+    void Show(List<CalEvent> all, int failed, string why, DateTime now)
+    {
         Loading = false;
         if (failed == Links.Count && Events.Count > 0) Status = $"Couldn't update: the link {why}";
         else
@@ -519,7 +555,7 @@ public sealed class CalendarService
             Log.I("calendar", $"{Events.Count} events this week from {Links.Count - failed} calendar{(Links.Count - failed == 1 ? "" : "s")}");
         }
         Changed?.Invoke();
-        if (running) refreshTimer = Ui.After(Every.TotalSeconds, () => _ = Refresh());
+        if (running) refreshTimer = Ui.After((failed > 0 ? RetryEvery : Every).TotalSeconds, () => _ = Refresh());
         Check();
     }
 

@@ -314,7 +314,7 @@ public sealed class Config
             // A typo in a hand-edited file must not stop the island starting:
             // run on defaults and say so, and keep the broken file for the user.
             err = ex.Message;
-            c = new Config();
+            c = FirstStart();   // the defaults, the clock and temperature as Windows has them
             try { File.Copy(file, file + ".broken", true); } catch { }
         }
         c.LoadError = err;

@@ -81,6 +81,17 @@ public sealed class HomeAssistant
         }
         return true;
     }
+    /// <summary>
+    /// The address as it's used: typed without http:// it gets one (https:// when it isn't at home), and a page copied
+    /// from the browser (".../lovelace/0") is cut to Home Assistant's own address, which is all it answers on.
+    /// </summary>
+    public static string CleanUrl(string url)
+    {
+        url = (url ?? "").Trim();
+        if (url.Length == 0) return "";
+        if (!url.Contains("://")) url = (InsecureRemote("http://" + url) ? "https://" : "http://") + url;
+        return Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.Host.Length > 0 ? u.GetLeftPart(UriPartial.Authority) : url;
+    }
     /// <summary>When it was last reachable (never: negative infinity).</summary>
     public double LastOnlineAt { get; private set; } = double.NegativeInfinity;
 

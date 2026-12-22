@@ -2109,8 +2109,8 @@ public sealed unsafe partial class SettingsWindow
         string sub = sp.Connected
             ? (sp.AccountName.Length > 0 ? "Signed in as " + sp.AccountName : "Signed in") + (sp.ReauthBy is DateTime by ? $" · sign in again by {Dates.MonthDay(by, year: true)}" : "")
             : sp.Status;
-        Button(L, "spconnect", sp.Connected ? "Connected" : sp.Expired ? "Sign in again" : "Connect Spotify", sub, sp.Connected ? "Disconnect" : "Connect",
-            () => { if (sp.Connected) sp.Disconnect(); else { apply(work.Clone()); _ = sp.ConnectAsync(); } }, sp.Connecting,
+        Button(L, "spconnect", sp.Connected ? "Connected" : sp.Expired ? "Sign in again" : "Connect Spotify", sub, sp.Connecting ? "Open the page again" : sp.Connected ? "Disconnect" : "Connect",
+            () => { if (sp.Connecting) _ = sp.ConnectAsync(); else if (sp.Connected) sp.Disconnect(); else { apply(work.Clone()); _ = sp.ConnectAsync(); } },
             help: "Spotify asks everyone to sign in again six months after they connect. Two weeks before that, a Renew button shows up here, and it usually takes one click. Spotify also only lets these apps work while the account that owns them has Premium.");
         if (sp.Connected)
         {

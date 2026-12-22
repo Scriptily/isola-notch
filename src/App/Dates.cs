@@ -10,7 +10,11 @@ public static class Dates
 {
     static bool? dayFirst;
     /// <summary>The region writes the day before the month (read once from Windows; tests set it).</summary>
-    public static bool DayFirst { get => dayFirst ??= Region.DayFirst(); set => dayFirst = value; }
+    public static bool DayFirst { get => dayFirst ??= Region.DayFirst(); set { dayFirst = value; Dates.set = true; } }
+
+    /// <summary>Read it again next time (the region was changed in Windows).</summary>
+    internal static void Forget() { if (!set) dayFirst = null; }
+    static bool set;
 
     static readonly CultureInfo En = CultureInfo.InvariantCulture;
 

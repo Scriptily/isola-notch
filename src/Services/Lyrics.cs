@@ -363,16 +363,16 @@ public sealed partial class LyricsService
     /// <summary>A title or name as compared: lower case, "feat." and editions like "- Remastered 2011" taken off, punctuation ignored.</summary>
     internal static string Norm(string s)
     {
-        s = Edition().Replace(Featuring().Replace(s ?? "", ""), "");
+        s = Edition().Replace(Featuring().Replace(s ?? "", ""), "").Replace("&", " and ");
         var sb = new System.Text.StringBuilder();
-        foreach (var ch in s.Normalize(System.Text.NormalizationForm.FormD))
+        foreach (var ch in Letters.Bare(s))
         {
             var cat = CharUnicodeInfo.GetUnicodeCategory(ch);
             if (cat == UnicodeCategory.NonSpacingMark) continue;
             if (char.IsLetterOrDigit(ch)) sb.Append(char.ToLowerInvariant(ch));
             else if (sb.Length > 0 && sb[^1] != ' ') sb.Append(' ');
         }
-        return sb.ToString().Trim().Replace("&", "and");
+        return sb.ToString().Trim();
     }
 
     /// <summary>A result is this song: the same title, one of its artists, and its length within 1.5 seconds.</summary>

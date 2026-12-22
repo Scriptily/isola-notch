@@ -27,30 +27,8 @@ public sealed partial class DashboardPage
     internal static bool ClipMatches(string text, string query) =>
         query.Length == 0 || Fold(text).Contains(Fold(query), StringComparison.Ordinal);
 
-    /// <summary>
-    /// Text with its accents taken off and its case folded. Isola runs without culture data (invariant globalization),
-    /// where CompareOptions.IgnoreNonSpace quietly compares exactly and string.Normalize leaves "é" whole, so Windows
-    /// decomposes it and the marks are dropped by hand.
-    /// </summary>
-    internal static unsafe string Fold(string s)
-    {
-        if (string.IsNullOrEmpty(s)) return "";
-        string d = s;
-        fixed (char* sp = s)
-        {
-            int n = Native.Win32.NormalizeString(2 /*NormalizationD*/, sp, s.Length, null, 0);
-            if (n > 0)
-            {
-                var buf = new char[n];
-                fixed (char* dp = buf) n = Native.Win32.NormalizeString(2, sp, s.Length, dp, n);
-                if (n > 0) d = new string(buf, 0, n);
-            }
-        }
-        var sb = new System.Text.StringBuilder(d.Length);
-        foreach (char ch in d)
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark) sb.Append(char.ToUpperInvariant(ch));
-        return sb.ToString();
-    }
+    /// <summary>Text with its accents taken off and its case folded.</summary>
+    internal static string Fold(string s) => App.Letters.Bare(s).ToUpperInvariant();
 
     /// <summary>
     /// The rows, top to bottom: the pins that match, then the history that matches and isn't pinned (a pin is shown

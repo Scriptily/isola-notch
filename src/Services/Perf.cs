@@ -281,6 +281,29 @@ public sealed class GameWatch
 }
 
 /// <summary>
+/// The processor's temperature from the computer's thermal zones: the hottest of them. Many desktops report a zone that
+/// isn't measured at all, the same 28 degrees for ever, which read as an impossibly cool processor: a zone counts once
+/// its reading has moved.
+/// </summary>
+public sealed class ThermalZones
+{
+    readonly Dictionary<string, double> first = new();
+    readonly HashSet<string> moves = new();
+
+    public double Hottest(IEnumerable<(string zone, double celsius)> readings)
+    {
+        double hot = double.NaN;
+        foreach (var (z, c) in readings)
+        {
+            if (c is not (> 5 and < 125)) continue;
+            if (!first.TryAdd(z, c) && Math.Abs(first[z] - c) > 0.05) moves.Add(z);
+            if (moves.Contains(z) && !(hot >= c)) hot = c;
+        }
+        return hot;
+    }
+}
+
+/// <summary>
 /// The real counters: Windows' performance counters (no administrator needed) for the CPU, each process's use of
 /// each graphics card and the network, the memory from Windows directly, and the graphics card's temperature from
 /// its driver (the number Task Manager shows; not every driver gives one). The CPU's temperature isn't readable
@@ -290,6 +313,7 @@ public sealed unsafe partial class RealPerf : IPerfSource
 {
     nint query, cpu, gpu, down, up, zones, cores, perfPct, freq, decode, vram, diskIdle, diskRead, diskWrite;
     bool primed;
+    readonly ThermalZones heat = new();
     readonly Dictionary<string, (string name, double vram)> adapters;
     readonly PerfExtras.Apps apps = new();
     // what changes slowly is read now and then, not every second
@@ -389,17 +413,15 @@ public sealed unsafe partial class RealPerf : IPerfSource
             && PdhGetFormattedCounterValue(freq, PDH_FMT_DOUBLE, out _, out var fv) == 0 && fv.CStatus == 0 && fv.doubleValue > 0)
             s.CpuMhz = fv.doubleValue * pv.doubleValue / 100;
         // disks: "0 C: D:" (the total, "_Total", left out)
-        var idle = Array(diskIdle).Where(d => d.name != "_Total").ToDictionary(d => d.name, d => d.value);
-        var reads = Array(diskRead).Where(d => d.name != "_Total").ToDictionary(d => d.name, d => d.value);
-        var writes = Array(diskWrite).Where(d => d.name != "_Total").ToDictionary(d => d.name, d => d.value);
+        Dictionary<string, double> ByDisk(nint counter) { var by = new Dictionary<string, double>(); foreach (var (n, v) in Array(counter)) if (n != "_Total") by[n] = v; return by; }
+        Dictionary<string, double> idle = ByDisk(diskIdle), reads = ByDisk(diskRead), writes = ByDisk(diskWrite);
         foreach (var (name, i) in idle)
         {
             string letters = name.Contains(' ') ? name[(name.IndexOf(' ') + 1)..].Trim() : name;
             s.Disks.Add(new DiskUse(letters, Math.Clamp(1 - i / 100, 0, 1), reads.GetValueOrDefault(name), writes.GetValueOrDefault(name)));
         }
         if (s.Disks.Count > 0) s.Disk = s.Disks.Max(d => d.Busy);
-        var hot = Array(zones).Select(z => z.value / 10 - 273.15).Where(c => c is > 5 and < 125).DefaultIfEmpty(double.NaN).Max();
-        s.CpuTemp = hot;
+        s.CpuTemp = heat.Hottest(Array(zones).Select(z => (z.name, z.value / 10 - 273.15)));
         var downs = Array(down); var ups = Array(up);
         s.Down = downs.Sum(x => x.value);
         s.Up = ups.Sum(x => x.value);

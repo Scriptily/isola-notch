@@ -92,7 +92,8 @@ public sealed class OutputDevice { public string Id = "", Name = ""; public bool
 public sealed class AppSession
 {
     public string Key = "", Name = "", ExePath = ""; public uint Pid; public float Volume; public bool Muted; public bool Active;
-    internal ISimpleAudioVolume Vol;
+    /// <summary>Every stream of the app (a call and its ringtone, a game and its launcher): they move together.</summary>
+    internal readonly List<ISimpleAudioVolume> Vols = new();
 }
 
 public sealed partial class AudioService
@@ -175,14 +176,21 @@ public sealed partial class AudioService
                         // one row per app: several sessions (Chrome tabs) share the exe
                         string key = string.IsNullOrEmpty(exe) ? "pid:" + pid : exe.ToLowerInvariant();
                         vol.GetMasterVolume(out float v); vol.GetMute(out bool mu);
-                        if (apps.TryGetValue(key, out var existing)) { existing.Active |= state == 1; continue; }
-                        apps[key] = new AppSession { Key = key, Name = name, ExePath = exe, Pid = pid, Volume = v, Muted = mu, Active = state == 1, Vol = vol };
+                        Join(apps, new AppSession { Key = key, Name = name, ExePath = exe, Pid = pid, Volume = v, Muted = mu, Active = state == 1, Vols = { vol } });
                     }
                 }
             }
             Apps = apps.Values.OrderByDescending(a => a.Active).ThenBy(a => a.Name).ToList();
         }
         catch (Exception ex) { Log.W("audio", "mixer refresh failed: " + ex.Message); }
+    }
+
+    /// <summary>One row for an app's several streams, showing the volume of one that's playing.</summary>
+    internal static void Join(Dictionary<string, AppSession> apps, AppSession s)
+    {
+        if (!apps.TryGetValue(s.Key, out var have)) { apps[s.Key] = s; return; }
+        have.Vols.AddRange(s.Vols);
+        if (s.Active && !have.Active) { have.Active = true; have.Volume = s.Volume; have.Muted = s.Muted; }
     }
 
     (string, string) ProcName(uint pid)
@@ -213,17 +221,18 @@ public sealed partial class AudioService
     }
 
     public void SetDeviceVolume(OutputDevice d, float v) { try { d.Vol?.SetMasterVolumeLevelScalar(Math.Clamp(v, 0, 1), volCb.Ours); d.Volume = v; if (d.Default) Volume = v; } catch { } }
-    public void ToggleDeviceMute(OutputDevice d) { try { d.Vol?.SetMute(!d.Muted, volCb.Ours); d.Muted = !d.Muted; } catch { } }
-    public void SetAppVolume(AppSession a, float v) { try { a.Vol?.SetMasterVolume(Math.Clamp(v, 0, 1), Guid.Empty); a.Volume = v; } catch { } }
+    public void ToggleDeviceMute(OutputDevice d) { try { d.Vol?.SetMute(!d.Muted, volCb.Ours); d.Muted = !d.Muted; if (d.Default) Muted = d.Muted; } catch { } }
+    public void SetAppVolume(AppSession a, float v) 
+    {
+        v = Math.Clamp(v, 0, 1); a.Volume = v;
+        foreach (var s in a.Vols) try { s.SetMasterVolume(v, Guid.Empty); } catch { }   // one that has ended doesn't stop the rest
+    }
     public void ToggleAppMute(AppSession a)
     {
-        try
-        {
-            // mute every session of that app, as the Volume mixer does
-            a.Vol?.SetMute(!a.Muted, Guid.Empty); a.Muted = !a.Muted;
-            Log.I("audio", $"{a.Name} {(a.Muted ? "muted" : "unmuted")}");
-        }
-        catch { }
+        a.Muted = !a.Muted;
+        // every stream of that app, as the Volume mixer does: only its first was, so a call went on in a "muted" app
+        foreach (var s in a.Vols) try { s.SetMute(a.Muted, Guid.Empty); } catch { }
+        Log.I("audio", $"{a.Name} {(a.Muted ? "muted" : "unmuted")}");
     }
 
     public bool SetDefault(OutputDevice d)
