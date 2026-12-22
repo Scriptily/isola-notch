@@ -81,13 +81,22 @@ public static class Autostart
 
     /// <summary>
     /// Whether schtasks named this program. It writes in the console's old character set, so a folder like "Zoé" comes
-    /// back garbled: letters outside English are left out on both sides. Compared whole, the task looked wrong at every
-    /// start and was registered again, which is what Defender once took for malware.
+    /// back garbled, "Łukasz" as "Lukasz" and "東京" as "??": where the program's own path has such letters, anything
+    /// short will do. Compared whole, the task looked wrong at every start and was registered again, which is what
+    /// Defender once took for malware.
     /// </summary>
     internal static bool SamePath(string task, string exe)
     {
-        static string Plain(string s) => new(s.Where(c => c < 128 && c != '?').ToArray());
-        return task != null && string.Equals(Plain(task), Plain(exe), StringComparison.OrdinalIgnoreCase);
+        if (task == null || exe == null) return false;
+        var want = new System.Text.StringBuilder("^");
+        for (int i = 0, n; i < exe.Length; i = n)
+        {
+            for (n = i; n < exe.Length && exe[n] >= 128; n++) { }
+            if (n > i) want.Append(@"[^\\/]{0,").Append((n - i) * 4).Append('}');
+            else want.Append(System.Text.RegularExpressions.Regex.Escape(exe[n++].ToString()));
+        }
+        return System.Text.RegularExpressions.Regex.IsMatch(task, want.Append('$').ToString(),
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     }
 
     public static string RunCommand(string exe) => $"\"{exe}\" {Arg}";

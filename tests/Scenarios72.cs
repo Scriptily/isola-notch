@@ -314,6 +314,11 @@ public static partial class Scenarios
             Eq(0, registered, "said as " + said);
         }
         int other = 0;
+        // as schtasks printed them on Windows 11
+        const string far = @"C:\qa\Zoé Łukasz 東京\Isola.exe";
+        True(Isola.Shared.Autostart.SamePath(@"C:\qa\Zoé Lukasz ??\Isola.exe", far), "a letter without its stroke, and signs it can't write");
+        False(Isola.Shared.Autostart.SamePath(@"C:\qa\Zoé Lukasz ??\Old\Isola.exe", far), "not a folder deeper");
+        False(Isola.Shared.Autostart.SamePath(@"C:\qa\Zoé Marek ??\Isola.exe", far), "nor someone else's");
         Isola.Shared.Autostart.Ensure(exe, null, () => @"C:\Users\Zoé Müller\Desktop\Isola.exe", _ => { other++; return true; }, () => null, _ => { });
         Eq(1, other, "another program's place is");
     }
