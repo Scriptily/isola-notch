@@ -339,6 +339,10 @@ GitHub release notes.
 - With the mouse pointer left resting on the island, notifications after the
   first one waited behind it, unseen and silent, until you moved it. They now
   take their turn once the pointer has been still for 8 seconds.
+- Microsoft Store version: the notice that an update is ready was lost if a
+  fullscreen app covered the island when it came. It now waits until you're at
+  the PC and nothing is fullscreen. The monthly review notice waits the same
+  way, and two of them are at least 20 days apart.
 - Opening the Mirror tab, or recording the screen with your microphone, no
   longer brings up a notice that Isola is using them.
 

@@ -464,15 +464,23 @@ public sealed unsafe partial class App
                 _ = svc.StoreUpdates.CheckAsync().ContinueWith(t => Ui.Post(() =>
                 {
                     settings?.Invalidate();
-                    if (t.Result) island.Alert(Alerts.StoreUpdate(svc.StoreUpdates.AvailableVersion is { } v ? Updater.Short(v) : null, () => Services.Shell.Open(StoreUpdates.ProductPage)));
+                    if (t.Result) TellOfUpdate();
                 }));
+            }
+            // both notices wait for someone to be at the PC, and not in a call or recording the screen
+            bool There() => Win32.IdleMilliseconds() < 60_000 && svc.Calls?.Current == null && recorder is not ({ Recording: true } or { Starting: true }) && !CaptureOverlay.Active;
+            long tellTimer = 0;
+            void TellOfUpdate()
+            {
+                Ui.Cancel(ref tellTimer);
+                if (!svc.StoreUpdates.Tell(island, There(), () => Services.Shell.Open(StoreUpdates.ProductPage)) && svc.StoreUpdates.Untold) tellTimer = Ui.After(15, TellOfUpdate);
             }
             Ui.After(45, CheckStore);
             var review = new ReviewAsk(Paths.ReviewState);
             // a click opens the Store's rating form; it says whether a review was sent (see ReviewAsk)
             void OpenReview() => _ = ReviewAsk.StoreForm(host.Input).ContinueWith(t => Ui.Post(() =>
                 review.Clicked(t.Result, () => Services.Shell.Open(ReviewAsk.StoreReview))));
-            void AskForReview() { if (review.Done.Length > 0) return; Ui.After(60, AskForReview); review.Tick(island, clock.Wall, OpenReview); }
+            void AskForReview() { if (review.Done.Length > 0) return; Ui.After(60, AskForReview); review.Tick(island, clock.Wall, OpenReview, There()); }
             Ui.After(60, AskForReview);
         }
 

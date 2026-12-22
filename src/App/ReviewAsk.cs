@@ -11,7 +11,7 @@ namespace Isola.App;
 /// Once a review is sent it never asks again. The form says whether one was sent; nothing in Windows tells an
 /// app about reviews left some other way, so a click that had to fall back to Isola's Store page (the form
 /// couldn't open) counts as done too, rather than asking someone who may well have reviewed there every month.
-/// Closing the form without sending anything leaves next month's ask in place.
+/// Closing the form without sending anything, or having no internet for it, leaves next month's ask in place.
 /// </summary>
 public sealed class ReviewAsk
 {
@@ -23,12 +23,15 @@ public sealed class ReviewAsk
     /// <summary>No asking this soon after Isola first ran.</summary>
     public static readonly TimeSpan NewFor = TimeSpan.FromDays(3);
 
+    /// <summary>At least this long between two asks: a late moment in one month and an early one in the next were a day apart.</summary>
+    public static readonly TimeSpan Apart = TimeSpan.FromDays(20);
+
     /// <summary>What came of a click on the notice.</summary>
-    public enum Outcome { Reviewed, Declined, Unavailable }
+    public enum Outcome { Reviewed, Declined, Offline, Unavailable }
 
     readonly string file;
     readonly Random rng;
-    DateTime firstSeen, at;
+    DateTime firstSeen, at, askedAt;
     string askedMonth = "", done = "";
     bool loaded;
 
@@ -50,13 +53,15 @@ public sealed class ReviewAsk
     public bool Due(DateTime now)
     {
         Load();
-        if (firstSeen == default) { firstSeen = now; Save(); }
+        if (firstSeen == default || firstSeen > now) { firstSeen = now; Save(); }   // (later than now: the PC's clock was wrong then)
         if (done.Length > 0) return false;
         string month = Month(now);
         if (askedMonth == month) return false;
         if (at == default || Month(at) != month)
         {
             var from = now > firstSeen + NewFor ? now : firstSeen + NewFor;
+            var last = askedAt != default ? askedAt : askedMonth.Length > 0 ? at : default;   // (an older file has only its moment)
+            if (last != default && last <= now && last + Apart > from) from = last + Apart;
             var end = new DateTime(now.Year, now.Month, 1).AddMonths(1);
             // the first days run past the month's end: next month picks its own moment
             if (from >= end) return false;
@@ -67,14 +72,12 @@ public sealed class ReviewAsk
     }
 
     /// <summary>
-    /// Asks when it's due and the moment is quiet: the island resting or tucked away, not showing something
-    /// else, not holding notices while you're focused, not turned off. Otherwise it waits for one (checked
-    /// every minute). True when it asked.
+    /// Asks when it's due and the moment is <see cref="Quiet"/>. Otherwise it waits for one (checked every minute).
+    /// True when it asked.
     /// </summary>
-    public bool Tick(Isola.Island.Island isl, DateTime now, Action open)
+    public bool Tick(Isola.Island.Island isl, DateTime now, Action open, bool there = true)
     {
-        if (!Packaging.IsStore || isl == null) return false;
-        if (isl.Mode is not (Isola.Island.Mode.Rest or Isola.Island.Mode.Hidden) || isl.Focused || !isl.CanShowAlerts) return false;
+        if (!Packaging.IsStore || !Quiet(isl, there)) return false;
         if (!Due(now)) return false;
         Asked(now);
         Log.I("review", "asking for a review in the Store");
@@ -82,12 +85,21 @@ public sealed class ReviewAsk
         return true;
     }
 
+    /// <summary>
+    /// A moment for the Store's notices, which come once and have nothing urgent to say: someone is
+    /// <paramref name="there"/> (one shown to an empty chair was gone for the month), and the island is resting or
+    /// tucked away with no game or video fullscreen and nothing held while you're focused.
+    /// </summary>
+    internal static bool Quiet(Isola.Island.Island isl, bool there) =>
+        there && isl is { Focused: false, CanShowAlerts: true, AnyFullscreen: false, StripInGame: false } && isl.Mode is Isola.Island.Mode.Rest or Isola.Island.Mode.Hidden;
+
     /// <summary>Asked this month: not again until next month.</summary>
-    public void Asked(DateTime now) { askedMonth = Month(now); Save(); }
+    public void Asked(DateTime now) { askedMonth = Month(now); askedAt = now; Save(); }
 
     /// <summary>
     /// The notice was clicked and the form closed with <paramref name="o"/>. A review sent: never again. The form
-    /// unavailable: <paramref name="storePage"/> opens Isola's page instead, and that counts as done. Declined: next month.
+    /// unavailable: <paramref name="storePage"/> opens Isola's page instead, and that counts as done. No internet: the
+    /// page too (it says so itself), but no review can have come of it. That, or declined: next month.
     /// </summary>
     public void Clicked(Outcome o, Action storePage)
     {
@@ -96,6 +108,7 @@ public sealed class ReviewAsk
         {
             case Outcome.Reviewed: done = "reviewed"; Save(); Log.I("review", "a review was sent: not asking again"); break;
             case Outcome.Declined: Log.I("review", "the review form was closed without a review: asking again next month"); break;
+            case Outcome.Offline: storePage?.Invoke(); Log.I("review", "no internet for the review form: asking again next month"); break;
             default: storePage?.Invoke(); done = "opened"; Save(); Log.I("review", "the review form couldn't open: opened the Store page instead, not asking again"); break;
         }
     }
@@ -111,11 +124,12 @@ public sealed class ReviewAsk
             var ctx = Windows.Services.Store.StoreContext.GetDefault();
             WinRT.Interop.InitializeWithWindow.Initialize(ctx, owner);
             var r = await ctx.RequestRateAndReviewAppAsync();
-            Log.I("review", $"the review form closed: {r.Status}{(r.WasUpdated ? " (an earlier review updated)" : "")}");
+            Log.I("review", $"the review form closed: {r.Status}{(r.WasUpdated && r.Status == Windows.Services.Store.StoreRateAndReviewStatus.Succeeded ? " (an earlier review updated)" : "")}");
             return r.Status switch
             {
                 Windows.Services.Store.StoreRateAndReviewStatus.Succeeded => Outcome.Reviewed,
                 Windows.Services.Store.StoreRateAndReviewStatus.CanceledByUser => Outcome.Declined,
+                Windows.Services.Store.StoreRateAndReviewStatus.NetworkError => Outcome.Offline,
                 _ => Outcome.Unavailable,
             };
         }
@@ -132,6 +146,7 @@ public sealed class ReviewAsk
             var o = JsonNode.Parse(text);
             firstSeen = DateTime.TryParse((string)o?["firstSeen"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var f) ? f : default;
             at = DateTime.TryParse((string)o?["at"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var a) ? a : default;
+            askedAt = DateTime.TryParse((string)o?["askedAt"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var q) ? q : default;
             askedMonth = (string)o?["askedMonth"] ?? "";
             done = (string)o?["done"] ?? "";
         }
@@ -142,7 +157,7 @@ public sealed class ReviewAsk
     {
         try
         {
-            var o = new JsonObject { ["firstSeen"] = firstSeen.ToString("o"), ["at"] = at.ToString("o"), ["askedMonth"] = askedMonth, ["done"] = done };
+            var o = new JsonObject { ["firstSeen"] = firstSeen.ToString("o"), ["at"] = at.ToString("o"), ["askedMonth"] = askedMonth, ["askedAt"] = askedAt.ToString("o"), ["done"] = done };
             Isola.Shared.Vault.WriteText(file, o.ToJsonString());
         }
         catch (Exception ex) { Log.W("review", "couldn't save review.json: " + ex.Message); }

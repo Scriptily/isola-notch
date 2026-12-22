@@ -641,6 +641,66 @@ public static partial class Scenarios
         Eq("three", isl.CurrentAlert?.Title, "left: the next one");
     }
 
+    [Scenario("the Store's review ask: only with someone there, at least 20 days after the last one, and having no internet for it isn't a review")]
+    public static void ReviewAskIsSeen()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"isola-review-{Guid.NewGuid():N}"); Directory.CreateDirectory(dir);
+        try
+        {
+            Packaging.Override = true;
+            var (isl, host, clock) = NewIsland(new Config { HoldWhileFocused = false });
+            int n = 0; ReviewAsk Fresh(string name = null) => new(Path.Combine(dir, name ?? $"{n++}.json"), new Random(n));
+            var first = new DateTime(2026, 11, 1, 9, 0, 0);
+            var r = Fresh(); r.Due(first); var due = r.At.AddMinutes(1);
+            False(r.Tick(isl, due, () => { }, there: false), "nobody at the PC: it waits, and the month isn't used up");
+            isl.SetAnyFullscreen(true);
+            False(r.Tick(isl, due, () => { }), "a film or a game fullscreen, held notices or not: it waits");
+            isl.SetAnyFullscreen(false);
+            True(r.Tick(isl, due, () => { }), "someone's back: it asks");
+
+            // the last moment of November, then December's: never days apart, whatever the dice say
+            for (int i = 0; i < 40; i++)
+            {
+                var x = Fresh(); x.Due(first); var asked = new DateTime(2026, 11, 30, 22, 0, 0); x.Asked(asked);
+                x.Due(new DateTime(2026, 12, 1, 0, 1, 0));
+                True(x.At >= asked + ReviewAsk.Apart && x.At < new DateTime(2027, 1, 1), $"December's is at least 20 days on ({x.At:u})");
+            }
+            // asked while the PC's clock was years ahead: it still asks once that's put right
+            var ahead = Fresh(); ahead.Due(new DateTime(2031, 1, 1)); ahead.Asked(new DateTime(2031, 1, 20));
+            ahead.Due(first); ahead.Due(first.AddDays(4));
+            True(ahead.At < new DateTime(2026, 12, 1) && ahead.At > first, $"a wrong clock doesn't silence it for years ({ahead.At:u})");
+
+            var off = Fresh("off.json"); off.Due(first); off.Asked(due); bool page = false;
+            off.Clicked(ReviewAsk.Outcome.Offline, () => page = true);
+            True(page && off.Done == "", "no internet for the form: the Store opens, and it isn't taken for a review");
+            var next = Fresh("off.json"); next.Due(new DateTime(2026, 12, 1)); True(next.Due(next.At.AddSeconds(1)), "next month asks again");
+        }
+        finally { Packaging.Override = null; Directory.Delete(dir, true); }
+    }
+
+    [Scenario("the Store's update notice waits for a moment it can be seen in, instead of being dropped over a fullscreen game")]
+    public static void StoreUpdateNoticeWaits()
+    {
+        var (isl, host, clock) = NewIsland(new Config { HideInFullscreen = true, AlertsOverFullscreen = false });
+        var answer = (true, new Version(1, 21, 0));
+        var su = new StoreUpdates(new Version(1, 20, 0), () => Task.FromResult(answer));
+        string opened = null; bool Tell(bool there = true) => su.Tell(isl, there, () => opened = "store");
+        False(Tell(), "nothing asked yet: nothing to tell");
+        True(su.CheckAsync().Result && su.Untold, "found");
+        isl.SetFullscreen(true, "game"); isl.SetAnyFullscreen(true); clock.Advance(0.5, isl);
+        False(Tell(), "a fullscreen game: it waits");
+        isl.SetFullscreen(false, ""); isl.SetAnyFullscreen(false); clock.Advance(1, isl);
+        False(Tell(false), "nobody there: it waits");
+        True(Tell(), "then it shows"); clock.Advance(0.3, isl);
+        Eq("Isola 1.21 is ready", isl.CurrentAlert?.Title, "and says which version");
+        isl.MouseDown(450, 30); isl.MouseUp(450, 30);
+        Eq("store", opened, "a click opens Isola's Store page");
+        False(su.CheckAsync().Result || Tell(), "tomorrow's check, the same version: not again");
+        True(su.Available, "Settings still says so");
+        answer = (false, null); _ = su.CheckAsync().Result;
+        False(su.Available, "the update taken back: Settings doesn't promise it any more");
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {

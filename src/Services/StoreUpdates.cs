@@ -34,17 +34,39 @@ public sealed class StoreUpdates
     {
         try
         {
-            var (found, v) = await source().ConfigureAwait(false);
-            if (!found) { Log.D("update", "the Store has no update for Isola"); return false; }
+            var (found, v) = await Task.Run(source).ConfigureAwait(false);
+            if (!found) { Available = Untold = false; AvailableVersion = null; Log.D("update", "the Store has no update for Isola"); return false; }
             // the Store said there's an update; its version is only trusted when it's newer than this one
             if (v != null && v <= current) v = null;
             Available = true; AvailableVersion = v;
+            bool news = News(v);
+            if (news) Untold = true;
             Log.I("update", $"the Store has an update for Isola ({(v != null ? "v" + Updater.Short(v) : "version not given")}, running v{Updater.Short(current)})");
-            if (v != null) { if (announced != null && v <= announced) return false; announced = v; return true; }
-            if (announced != null || announcedUnknown) return false;
-            announcedUnknown = true; return true;
+            return news;
         }
         catch (Exception ex) { Log.D("update", "couldn't ask the Store about updates: " + ex.Message); return false; }
+    }
+
+    bool News(Version v)
+    {
+        if (v != null) { if (announced != null && v <= announced) return false; announced = v; return true; }
+        if (announced != null || announcedUnknown) return false;
+        announcedUnknown = true; return true;
+    }
+
+    /// <summary>Found, and its notice not shown yet.</summary>
+    public bool Untold { get; private set; }
+
+    /// <summary>
+    /// Shows the notice, if there's one to show and it's a moment for it (<see cref="ReviewAsk.Quiet"/>). It was shown
+    /// the second the Store answered: over a fullscreen game it was dropped, and never came again. True once shown.
+    /// </summary>
+    public bool Tell(Isola.Island.Island isl, bool there, Action open)
+    {
+        if (!Untold || !ReviewAsk.Quiet(isl, there)) return false;
+        Untold = false;
+        isl.Alert(Alerts.StoreUpdate(AvailableVersion is { } v ? Updater.Short(v) : null, open));
+        return true;
     }
 
     /// <summary>What the Store has for this package. Needs the package identity: off the Store install it throws (caught above).</summary>
