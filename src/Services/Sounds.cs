@@ -275,8 +275,9 @@ public static class Sounds
     }
 
     // ==== the synthesizer ===================================================================
-    // A port of tools/sound-lab/synth.mjs: the same voices, the same seeded
-    // noise, the same room, so what was chosen there is what plays here.
+    // Began as a port of tools/sound-lab/synth.mjs, where the sounds were chosen;
+    // same notes and timing. Since then the voices here are wider, the strings in
+    // tune and the room has its first reflections, which the lab's hasn't.
 
     sealed class Track
     {
@@ -299,6 +300,18 @@ public static class Sounds
         t.L[i] += v * Math.Cos(a); t.R[i] += v * Math.Sin(a);
     }
 
+    /// <summary>
+    /// Width: added on one side and taken from the other, so it's heard as space around the note on two speakers and
+    /// cancels out entirely on one. The sounds were nearly mono before (left and right 95 to 99% alike).
+    /// </summary>
+    static void Side(Track t, int i, double v)
+    {
+        if (i < 0 || i >= t.N) return;
+        t.L[i] += v; t.R[i] -= v;
+    }
+    /// <summary>The side voice's pitch, a few hundredths of a semitone off the note, as two strings of a piano are.</summary>
+    const double Off = 1.0026;
+
     // deterministic noise, so a sound renders the same every time (the lab's generator, bit for bit)
     sealed class Rng
     {
@@ -318,23 +331,29 @@ public static class Sounds
         var noise = new Rng((int)Math.Round(f * 7));
         for (int i = 0; i < n; i++)
         {
-            double tt = (double)i / Rate, v = 0;
+            double tt = (double)i / Rate, v = 0, side = 0;
             foreach (var (ratio, a, decayMul) in partials)
             {
                 if (f * ratio > Rate / 2.2) continue;
                 double env = Math.Exp(-tt * (2.2 + 3.2 * decayMul * bright) / dur * 1.2);
                 v += a * env * Math.Sin(Tau * f * ratio * tt);
+                side += a * env * Math.Sin(Tau * f * Off * ratio * tt + 1.1);
             }
             double attack = Math.Min(1, tt / 0.0015);
             double thump = Math.Exp(-tt / 0.004) * noise.Next() * 0.05 * bright;
             Put(t, s0 + i, amp * (attack * v + thump) * Release(i, n), pan);
+            Side(t, s0 + i, 0.2 * amp * attack * side * Release(i, n));
         }
     }
 
     /// <summary>A plucked string (Karplus-Strong): warm, with a natural decay.</summary>
     static void Pluck(Track t, double at, double f, double dur = 1.6, double amp = 0.7, double pan = 0, double damp = 0.996, double bright = 0.5, int seed = 3)
     {
-        int period = Math.Max(2, (int)Math.Round(Rate / f));
+        // The string's length in samples is rarely whole. Rounded to one, and with the half sample its damping adds,
+        // some notes were as much as half a semitone flat; an all-pass filter makes up the fraction.
+        double length = Rate / f - 0.5;
+        int period = Math.Max(2, (int)Math.Floor(length - 0.2));
+        double frac = length - period, tune = (1 - frac) / (1 + frac), apIn = 0, apOut = 0;
         var line = new double[period];
         var noise = new Rng(seed + (int)Math.Round(f));
         double last = 0;
@@ -344,10 +363,14 @@ public static class Sounds
         for (int i = 0; i < n; i++)
         {
             double cur = line[idx];
-            line[idx] = damp * 0.5 * (cur + prev);
+            double soft = damp * 0.5 * (cur + prev);
+            apOut = tune * soft + apIn - tune * apOut; apIn = soft;
+            line[idx] = apOut;
             prev = cur; idx = (idx + 1) % period;
             double fadeIn = Math.Min(1, i / (Rate * 0.0008));
             Put(t, s0 + i, amp * cur * fadeIn * Release(i, n), pan);
+            // the string's own body, heard a few milliseconds later from the sides
+            Side(t, s0 + i + Rate * 7 / 1000, 0.22 * amp * cur * fadeIn * Release(i, n));
         }
     }
 
@@ -361,6 +384,7 @@ public static class Sounds
             double idx = index * Math.Exp(-tt * indexDecay);
             double env = Math.Min(1, tt / attack) * Math.Exp(-tt * decay);
             Put(t, s0 + i, amp * env * Math.Sin(Tau * f * tt + idx * Math.Sin(Tau * f * ratio * tt)) * Release(i, n), pan);
+            Side(t, s0 + i, 0.24 * amp * env * Math.Sin(Tau * f * Off * tt + 1.1 + idx * Math.Sin(Tau * f * Off * ratio * tt)) * Release(i, n));
         }
     }
 
@@ -376,6 +400,7 @@ public static class Sounds
             ph += Tau * f / Rate;
             double env = Math.Min(1, tt / attack) * Math.Exp(-tt * decay) * Math.Min(1, (dur - tt) / 0.02);
             Put(t, s0 + i, amp * env * (Math.Sin(ph) + harmonic * Math.Sin(2 * ph)), pan);
+            Side(t, s0 + i, 0.2 * amp * env * (Math.Sin(ph * Off + 1.1) + harmonic * Math.Sin(2 * ph * Off + 1.1)));
         }
     }
 
@@ -388,10 +413,11 @@ public static class Sounds
         {
             double tt = (double)i / Rate;
             ph += Tau * f / Rate;
-            double v = 0;
-            for (int h = 1; h <= odd * 2 - 1; h += 2) if (f * h < Rate / 2.4) v += Math.Sin(h * ph) / (h * h * 0.8 + 0.2 * h);
+            double v = 0, side = 0;
+            for (int h = 1; h <= odd * 2 - 1; h += 2) if (f * h < Rate / 2.4) { double a = 1 / (h * h * 0.8 + 0.2 * h); v += a * Math.Sin(h * ph); side += a * Math.Sin(h * ph * Off + 1.1); }
             double env = Math.Min(1, Math.Min(tt / attack, (dur - tt) / release));
             Put(t, s0 + i, amp * Math.Max(0, env) * v, pan);
+            Side(t, s0 + i, 0.2 * amp * Math.Max(0, env) * side);
         }
     }
 
@@ -459,12 +485,36 @@ public static class Sounds
         return o;
     }
 
+    /// <summary>The first reflections off a small room's walls, softer and duller each time: what makes a space sound real, and near.</summary>
+    static double[] Early(double[] x, double[] ms)
+    {
+        var o = new double[x.Length];
+        double level = 0.5, sign = 1;
+        foreach (double at in ms)
+        {
+            int d = (int)Math.Round(at / 1000 * Rate);
+            double lp = 0, a = 1 - Math.Exp(-Tau * (9000 * level + 1500) / Rate);
+            for (int i = d; i < x.Length; i++) { lp += (x[i - d] - lp) * a; o[i] += sign * level * lp; }
+            level *= 0.74; sign = -sign;
+        }
+        return o;
+    }
+
     static void Room(Track t, double wet, double size = 0.78, double damp = 0.35)
     {
         var mono = new double[t.N];
         for (int i = 0; i < t.N; i++) mono[i] = (t.L[i] + t.R[i]) / 2;
-        var wl = Freeverb(mono, 0, size, damp); var wr = Freeverb(mono, 1, size, damp);
-        for (int i = 0; i < t.N; i++) { t.L[i] = t.L[i] * (1 - wet * 0.5) + wl[i] * wet * 3; t.R[i] = t.R[i] * (1 - wet * 0.5) + wr[i] * wet * 3; }
+        var el = Early(mono, new[] { 11.3, 17.9, 26.7, 38.1 }); var er = Early(mono, new[] { 13.7, 21.1, 30.3, 35.2 });
+        // the tail starts once the walls have answered: the note stays clear, and the space around it is heard as one
+        int later = Rate * 12 / 1000;
+        var fed = new double[t.N];
+        Array.Copy(mono, 0, fed, Math.Min(later, t.N), Math.Max(0, t.N - later));
+        var wl = Freeverb(fed, 0, size, damp); var wr = Freeverb(fed, 1, size, damp);
+        for (int i = 0; i < t.N; i++)
+        {
+            t.L[i] = t.L[i] * (1 - wet * 0.5) + el[i] * wet * 0.9 + wl[i] * wet * 3;
+            t.R[i] = t.R[i] * (1 - wet * 0.5) + er[i] * wet * 0.9 + wr[i] * wet * 3;
+        }
     }
 
     /// <summary>High-pass (no rumble or DC) then a gentle low-pass to soften any edge.</summary>

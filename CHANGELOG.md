@@ -61,6 +61,9 @@ GitHub release notes.
   Isola before, your own setting is kept. A message too long to fit scrolls at
   reading pace, stays until it has scrolled through (up to 20 seconds), and
   scrolls by hand with the wheel. With a short time set, it used to race past.
+- Isola's sounds are wider and sit in a more natural room, with the same notes
+  as before. A new sound fades out the one before it instead of cutting it off,
+  and quiet volumes keep their detail.
 - Uninstalling Isola from Windows' Settings -> Apps or Control Panel opens
   Isola's setup wizard on its Repair / Uninstall page, with Uninstall chosen,
   instead of a bare "Uninstall Isola?" box. Modify opens the same page with
@@ -199,6 +202,9 @@ GitHub release notes.
   you put your finger down. It now starts right there, the buttons and corners
   are easier to hit, and a color is picked when your finger lifts, so you can
   aim.
+- Pressing Next for a song playing in a browser (YouTube Music, Spotify's web
+  player) could leave the old song on the island for 20 seconds, because Isola
+  took the new one for an ad.
 - When a Windows notification waiting for an answer had the keyboard, the
   launcher opened but nothing you typed reached it.
 - The launcher ranks results by how well the name matches. Typing a word's
@@ -207,6 +213,10 @@ GitHub release notes.
   listed every "...Apps" shortcut). An app only jumps ahead of files when its
   name really matches: `word` put 1Password above files whose names start with
   "word".
+- On Bluetooth headphones, a sound's first moment could be lost if the
+  connection was slow to open. A ringtone now carries on in headphones that
+  connect while it rings.
+- The Harp ringtone was out of tune, some notes by half a semitone.
 - Search ignores accents, both ways: `resume` finds "Résumé 2026.docx". This
   covers the launcher, the clipboard history and looking up lyrics.
 - Ctrl+V with the Shelf or Convert tab open pasted into the window behind it.

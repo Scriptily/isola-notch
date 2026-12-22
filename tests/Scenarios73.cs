@@ -521,6 +521,38 @@ public static partial class Scenarios
         True(!ads.KeepGone("Edge", Shown("First Light", 60), true, 60.3), "its session closing after Next isn't an ad cutting in");
     }
 
+    [Scenario("every note of the Harp ringtone is in tune, and the island's tones are wide on two speakers without losing anything on one")]
+    public static void SoundsInTuneAndWide()
+    {
+        const int R = Sounds.Rate;
+        // how strong one frequency is in a stretch of sound
+        static double At(double[] x, int from, int n, double hz)
+        {
+            double re = 0, im = 0;
+            for (int i = 0; i < n; i++) { double w = 0.5 - 0.5 * Math.Cos(2 * Math.PI * i / n), a = 2 * Math.PI * hz * i / R; re += w * x[from + i] * Math.Cos(a); im += w * x[from + i] * Math.Sin(a); }
+            return re * re + im * im;
+        }
+        var (l, r) = Sounds.Decode(Sounds.Render(Sounds.Call, 1, "harp"));
+        var mono = l.Zip(r, (a, b) => (a + b) / 2).ToArray();
+        int[] notes = { 3, 7, 10, 14, 17, 19, 22, 26 };   // C5 E5 G5 B5 D6 E6 G6 B6, semitones from A4
+        for (int k = 0; k < notes.Length; k++)
+        {
+            double f = 440 * Math.Pow(2, notes[k] / 12.0), best = 0; int cents = 999;
+            for (int c = -60; c <= 60; c += 2) { double p = At(mono, (int)((k * 0.075 + 0.02) * R), R / 2, f * Math.Pow(2, c / 1200.0)); if (p > best) { best = p; cents = c; } }
+            True(Math.Abs(cents) <= 6, $"harp note {k + 1} ({f:0} Hz) is {cents} cents off");
+        }
+
+        foreach (var (kind, id) in new[] { (Sounds.Notification, "bloom"), (Sounds.Notification, "bubble"), (Sounds.Notification, "duo"), (Sounds.Call, "classic-warm"), (Sounds.Timer, "sweep-triple"), (Sounds.Connect, "bubble"), (Sounds.Low, "sink"), (Sounds.Notice, "drop") })
+        {
+            var (a, b) = Sounds.Decode(Sounds.Render(kind, 1, id));
+            double ab = 0, aa = 0, bb = 0, mm = 0;
+            for (int i = 0; i < a.Length; i++) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; double m = (a[i] + b[i]) / 2; mm += m * m; }
+            double alike = ab / Math.Sqrt(aa * bb), onOne = 10 * Math.Log10(mm / ((aa + bb) / 2));
+            True(alike < 0.92, $"{kind}/{id}: left and right are {alike:P0} alike");
+            True(onOne > -1.2, $"{kind}/{id}: on one speaker it loses {-onOne:0.0} dB");
+        }
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {
