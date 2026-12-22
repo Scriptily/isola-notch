@@ -188,8 +188,8 @@ public sealed partial class NotificationFeed
                     Shape(it, texts, bundle);
                 }
                 catch { }
-                it.Caller = CallerOf(it) ?? "";
                 it.Toast = ToastActions.Read(n.Id);
+                it.Caller = CallerOf(it) ?? "";
                 it.Avatar = ToastActions.LogoBytes(it.Toast, it.AppId);
                 it.IsCall = it.Caller.Length > 0;
                 // relayed phone apps all share Phone Link's id: their icons are keyed by app
@@ -254,6 +254,10 @@ public sealed partial class NotificationFeed
             string caller = lines.Where((l, j) => j != i && !string.IsNullOrWhiteSpace(l) && !CallLine.IsMatch(l.Trim())).FirstOrDefault()?.Trim();
             return string.IsNullOrEmpty(caller) ? "Unknown caller" : caller;
         }
+        // Windows in another language: the words are different, but a call's notification is still marked as one, and
+        // the caller still comes first
+        if (it.Toast?.Scenario.Equals("incomingCall", StringComparison.OrdinalIgnoreCase) == true)
+            return lines.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l))?.Trim() ?? "Unknown caller";
         return null;
     }
     static readonly System.Text.RegularExpressions.Regex CallLine = new(@"^(incoming (voice |video |audio )?call|calling(…|\.\.\.)?)$",

@@ -303,6 +303,7 @@ public sealed class Surface : IDisposable
     public nint FrameWaitHandle { get; private set; }
 
     IDXGIOutput output; nint outputFor; int outputGen;
+    long refreshed;       // when the last wait for a refresh returned
     bool pacedByScreen;   // this frame was timed to its screen's refresh: Present needn't wait for one as well
     /// <summary>
     /// Waits for the refresh of the screen this window is on, then returns true; false when that screen isn't one
@@ -329,6 +330,10 @@ public sealed class Surface : IDisposable
             }
             if (output == null) return false;
             output.WaitForVBlank();
+            // a screen that's asleep has no refresh, and the wait returns at once: without this, an animation ran as
+            // fast as the processor could
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(refreshed).TotalMilliseconds < 1) Thread.Sleep(8);
+            refreshed = System.Diagnostics.Stopwatch.GetTimestamp();
             pacedByScreen = true;
             return true;
         }

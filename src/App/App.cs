@@ -634,7 +634,7 @@ public sealed unsafe partial class App
             // Phone Link's own icon says nothing about who's calling (and only showed when its lookup worked,
             // the phone glyph otherwise): a call shows the caller's initials, as the iPhone does, unless a phone
             // app relayed it (a WhatsApp call keeps WhatsApp's icon)
-            island.Alert(Alerts.Call(n.Id.ToString(), n.Caller.Length > 0 ? n.Caller : n.Title, n.Bundle != null ? n.Icon : null, () => CallButton(false), () => CallButton(true), () => Services.Shell.Open("ms-phone:")));
+            island.Alert(Alerts.Call(n.Id.ToString(), n.Caller.Length > 0 ? n.Caller : n.Title, n.Bundle != null ? n.Icon : null, () => CallButton(n, false), () => CallButton(n, true), () => Services.Shell.Open("ms-phone:")));
             return;
         }
         if (!cfg.Notifications) return;
@@ -743,10 +743,12 @@ public sealed unsafe partial class App
     /// incoming-call notification through UI Automation; if that window cannot
     /// be found, Phone Link is brought forward instead.
     /// </summary>
-    void CallButton(bool answer)
+    static void CallButton(NotificationItem n, bool answer) => Task.Run(() =>   // looking through windows takes a moment
     {
-        if (!PhoneLink.PressCallButton(answer)) Services.Shell.Open("ms-phone:");
-    }
+        string label = PhoneLink.CallButton(n.Toast, answer);
+        if (label != null && PhoneLink.PressToast(n.Lines.Count > 0 ? n.Lines[0] : n.Title, label)) return;
+        if (!PhoneLink.PressCallButton(answer, label)) Services.Shell.Open("ms-phone:");
+    });
 
     // ======================================================================
     // displays and fullscreen

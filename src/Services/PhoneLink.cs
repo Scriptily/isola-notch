@@ -21,9 +21,25 @@ public static unsafe partial class PhoneLink
 
     static void** V(nint p) => *(void***)p;
 
-    public static bool PressCallButton(bool answer)
+    static readonly string[] AnswerWords = { "Accept", "Answer", "Pick up" }, DeclineWords = { "Decline", "Reject", "Hang up", "Dismiss" };
+
+    /// <summary>
+    /// What the call notification's own Answer or Decline button is called, whatever language Windows is in: by its
+    /// arguments (never translated), its color (green answers, red declines), or its English name. Null if it can't be told.
+    /// </summary>
+    internal static string CallButton(ToastInfo t, bool answer)
     {
-        string[] names = answer ? new[] { "Accept", "Answer", "Pick up" } : new[] { "Decline", "Reject", "Hang up", "Dismiss" };
+        if (t == null) return null;
+        var words = answer ? AnswerWords : DeclineWords;
+        bool Says(string s) => words.Any(w => s.Contains(w.Replace(" ", ""), StringComparison.OrdinalIgnoreCase) || s.Contains(w, StringComparison.OrdinalIgnoreCase));
+        return (t.Buttons.FirstOrDefault(b => Says(b.Arguments)) ?? t.Buttons.FirstOrDefault(b => b.Style.Equals(answer ? "Success" : "Critical", StringComparison.OrdinalIgnoreCase))
+            ?? t.Buttons.FirstOrDefault(b => Says(b.Label)))?.Label;
+    }
+
+    /// <param name="label">What the button is called, when the notification says (<see cref="CallButton"/>).</param>
+    public static bool PressCallButton(bool answer, string label = null)
+    {
+        string[] names = label != null ? new[] { label } : answer ? AnswerWords : DeclineWords;
         nint uia = 0;
         try
         {

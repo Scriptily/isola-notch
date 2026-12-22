@@ -139,8 +139,9 @@ public sealed class WebAnswers
         List<string> sug; WebAnswer ans;
         try { sug = await sugT.ConfigureAwait(false); } catch { sug = new(); }
         try { ans = await ansT.ConfigureAwait(false); } catch { ans = null; }
-        if (ct.IsCancellationRequested) return (sug, ans);
         var r = (sug, ans);
+        // nothing at all, or a question without its answer, may only be a dropped connection: asked again next time
+        if (ct.IsCancellationRequested || sug.Count == 0 && ans == null || intent != null && ans == null) return r;
         lock (cache)
         {
             string k = q.ToLowerInvariant();

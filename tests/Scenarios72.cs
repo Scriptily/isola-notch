@@ -218,4 +218,103 @@ public static partial class Scenarios
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    sealed class SlowWeather : HttpMessageHandler
+    {
+        public readonly List<string> Asked = new();
+        public readonly SemaphoreSlim Go = new(0);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            string u = r.RequestUri!.ToString();
+            lock (Asked) Asked.Add(u);
+            await Go.WaitAsync(ct);
+            bool warm = u.Contains("latitude=30");
+            return new(System.Net.HttpStatusCode.OK) { Content = new StringContent($$$"""{"utc_offset_seconds":0,"current":{"temperature_2m":{{{(warm ? 31 : 4)}}},"weather_code":0,"is_day":1}}""") };
+        }
+    }
+
+    [Scenario("the weather of a city elsewhere starts at that city's hour and day; choosing another city while it's asked for shows the new one")]
+    public static void WeatherElsewhere()
+    {
+        // 22:10 here on the 19th (UTC+0); already 07:10 on the 20th there
+        var utc = new DateTime(2026, 11, 19, 22, 10, 0, DateTimeKind.Utc);
+        var start = new DateTime(2026, 11, 20);
+        string times = string.Join(",", Enumerable.Range(0, 48).Select(h => $"\"{start.AddHours(h):yyyy-MM-ddTHH:mm}\""));
+        string nums = string.Join(",", Enumerable.Range(0, 48)), days = string.Join(",", Enumerable.Range(0, 7).Select(d => $"\"{start.AddDays(d):yyyy-MM-dd}\""));
+        var j = System.Text.Json.Nodes.JsonNode.Parse($$$"""
+            {"utc_offset_seconds":32400,"current":{"temperature_2m":7,"weather_code":0,"is_day":1},
+             "hourly":{"time":[{{{times}}}],"temperature_2m":[{{{nums}}}]},"daily":{"time":[{{{days}}}],"temperature_2m_max":[1,2,3,4,5,6,7]}}
+            """);
+        var w = WeatherService.ParseOpenMeteo(j, "Far away", false, false, new DateTime(2026, 11, 19, 22, 10, 0), utc);
+        Eq("7am", w.Hourly[0].Label, "its own hour");
+        Eq("Today", w.Daily[0].Label, "its own day");
+        Eq("Sat", w.Daily[1].Label, "tomorrow there");
+
+        var cfg = new Config { Weather = true, WeatherSource = "openmeteo", Latitude = 60, Longitude = 10, City = "" };
+        var web = new SlowWeather();
+        var ws = new WeatherService(new FakeClock(), null, web) { Cfg = () => cfg };
+        _ = ws.RefreshAsync();
+        Until(() => web.Asked.Count == 1, "the first city asked for");
+        cfg.Latitude = 30;
+        web.Go.Release(2);
+        Until(() => ws.Now != null, "an answer");
+        Eq(31.0, ws.Now.Temp, "the city chosen last, not the one asked for first");
+        Eq(2, web.Asked.Count, "asked again for it");
+    }
+
+    [Scenario("a phone call is one in any language Windows speaks: known by its mark, its buttons by their arguments or colors")]
+    public static void CallsInAnyLanguage()
+    {
+        NotificationItem From(string xml, params string[] lines)
+        {
+            var it = new NotificationItem { App = "Phone Link", AppId = PhoneLink.Package + "!App", Toast = ToastActions.Parse(xml) };
+            NotificationFeed.Shape(it, lines.ToList(), null);
+            return it;
+        }
+        string xml = "<toast scenario='incomingCall'><visual/><actions><action content='Ablehnen' arguments='action=declineCall&amp;id=1'/><action content='Annehmen' arguments='action=acceptCall&amp;id=1'/></actions></toast>";
+        var call = From(xml, "Sam", "Eingehender Anruf");
+        Eq("Sam", NotificationFeed.CallerOf(call), "a call, and who from");
+        Eq("Annehmen", PhoneLink.CallButton(call.Toast, true), "answers");
+        Eq("Ablehnen", PhoneLink.CallButton(call.Toast, false), "declines");
+        var colors = ToastActions.Parse("<toast scenario='incomingCall'><visual/><actions><action content='A' arguments='1' hint-buttonStyle='Critical'/><action content='B' arguments='2' hint-buttonStyle='Success'/></actions></toast>");
+        Eq("B", PhoneLink.CallButton(colors, true), "green answers");
+        Eq("A", PhoneLink.CallButton(colors, false), "red declines");
+        Eq(null, PhoneLink.CallButton(ToastActions.Parse("<toast><visual/><actions><action content='Ja' arguments='1'/></actions></toast>"), true), "not known: nothing is guessed");
+        Eq(null, NotificationFeed.CallerOf(From("<toast><visual/></toast>", "Sam", "Bis später")), "a message isn't a call");
+    }
+
+    sealed class QuietStream : MemoryStream
+    {
+        public override async Task<int> ReadAsync(byte[] b, int o, int n, CancellationToken ct) { await Task.Delay(-1, ct); return 0; }
+        public override async ValueTask<int> ReadAsync(Memory<byte> b, CancellationToken ct = default) { await Task.Delay(-1, ct); return 0; }
+    }
+
+    [Scenario("a download of the tools or of an update that goes quiet halfway gives up, instead of holding everything for good")]
+    public static void QuietDownloadGivesUp()
+    {
+        var was = DownloadTools.Quiet;
+        try
+        {
+            DownloadTools.Quiet = TimeSpan.FromMilliseconds(150);
+            var t = DownloadTools.Read(new QuietStream(), new byte[16]);
+            True(Task.WhenAny(t, Task.Delay(5000)).Result == t, "it ends");
+            True(t.Exception?.InnerException is IOException, "as a connection that failed");
+        }
+        finally { DownloadTools.Quiet = was; }
+    }
+
+    [Scenario("the sign-in task is known for its own even where schtasks garbles the folder's accents, so it isn't registered again at every start")]
+    public static void AutostartAccentedFolder()
+    {
+        const string exe = @"C:\Users\Zoé Müller\AppData\Local\Programs\Isola\Isola.exe";
+        foreach (var said in new[] { exe, exe.Replace("é", "\u201a").Replace("ü", "\u0081"), exe.Replace("é", "?").Replace("ü", "?"), exe.Replace("é", "\ufffd").Replace("ü", "\ufffd") })
+        {
+            int registered = 0;
+            Isola.Shared.Autostart.Ensure(exe, null, () => said, _ => { registered++; return true; }, () => null, _ => { });
+            Eq(0, registered, "said as " + said);
+        }
+        int other = 0;
+        Isola.Shared.Autostart.Ensure(exe, null, () => @"C:\Users\Zoé Müller\Desktop\Isola.exe", _ => { other++; return true; }, () => null, _ => { });
+        Eq(1, other, "another program's place is");
+    }
 }

@@ -168,7 +168,8 @@ public static unsafe partial class ScreenGrab
             Win32.EmptyClipboard();
             int stride = s.W * 4, size = sizeof(BITMAPINFOHEADER) + stride * s.H;
             nint dib = Win32.GlobalAlloc(Win32.GMEM_MOVEABLE, (nuint)size);
-            byte* p = (byte*)Win32.GlobalLock(dib);
+            byte* p = dib == 0 ? null : (byte*)Win32.GlobalLock(dib);
+            if (p == null) { Log.W("capture", "no memory for the clipboard's copy"); return false; }
             *(BITMAPINFOHEADER*)p = new BITMAPINFOHEADER { biSize = (uint)sizeof(BITMAPINFOHEADER), biWidth = s.W, biHeight = s.H, biPlanes = 1, biBitCount = 32, biSizeImage = (uint)(stride * s.H) };
             byte* rows = p + sizeof(BITMAPINFOHEADER);
             fixed (byte* src = s.Bgra)
@@ -178,9 +179,8 @@ public static unsafe partial class ScreenGrab
             if (png != null)
             {
                 nint m = Win32.GlobalAlloc(Win32.GMEM_MOVEABLE, (nuint)png.Length);
-                Marshal.Copy(png, 0, Win32.GlobalLock(m), png.Length);
-                Win32.GlobalUnlock(m);
-                Win32.SetClipboardData(Win32.RegisterClipboardFormatW("PNG"), m);
+                nint to = m == 0 ? 0 : Win32.GlobalLock(m);
+                if (to != 0) { Marshal.Copy(png, 0, to, png.Length); Win32.GlobalUnlock(m); Win32.SetClipboardData(Win32.RegisterClipboardFormatW("PNG"), m); }
             }
             return true;
         }

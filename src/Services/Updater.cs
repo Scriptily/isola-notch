@@ -161,7 +161,7 @@ public sealed class Updater
                 var buf = new byte[1 << 16];
                 long done = 0; double shown = 0; int n;
                 // copied by hand to show how far it's got (the island's ring, Settings' status)
-                while ((n = await src.ReadAsync(buf).ConfigureAwait(false)) > 0)
+                while ((n = await DownloadTools.Read(src, buf).ConfigureAwait(false)) > 0)
                 {
                     await fs.WriteAsync(buf.AsMemory(0, n)).ConfigureAwait(false);
                     done += n;

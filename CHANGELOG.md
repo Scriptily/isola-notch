@@ -269,6 +269,15 @@ GitHub release notes.
   never changes. Isola leaves that sensor out.
 - A Home Assistant address works as you'd type it, without `http://` or copied
   from the browser with a page after it.
+- Downloads in Firefox were taken for canceled ones when they finished, and
+  showed random letters in their name. Opera's didn't show at all.
+- Weather for a city in another time zone started at this PC's hour. It now
+  follows the city's own clock, and changing the city while it's loading shows
+  the new one.
+- Phone calls through Phone Link ring on the island in any language Windows is
+  set to, with working Answer and Decline buttons. Only English worked.
+- After a dropped connection, the launcher kept showing no answer for the same
+  question. A tool download or update that went quiet halfway never gave up.
 - Settings: the note under Glow colors was cut off, and a switched-off
   Reminders tab said "Notes are off".
 

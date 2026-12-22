@@ -4,8 +4,9 @@ using Isola.App;
 namespace Isola.Services;
 
 /// <summary>
-/// Downloads in a browser, seen from the Downloads folder: Chrome, Edge, Brave and Opera write "name.crdownload"
-/// (first "Unconfirmed 123456.crdownload" until the name is known), Firefox "name.part", and each renames or
+/// Downloads in a browser, seen from the Downloads folder: Chrome, Edge and Brave write "name.crdownload" (first
+/// "Unconfirmed 123456.crdownload" until the name is known), Opera "name.opdownload", Firefox "name.part" (or
+/// "name.xK3f9QzA.zip.part", with an empty "name.zip" holding its place), and each renames or
 /// replaces it with the file when it's done. Nothing is read from the browser itself, so the size so far and the
 /// speed are known but not the whole size. A partial file counts once it grows, so one a browser left behind long
 /// ago doesn't show; one that stops growing (paused, or stalled) leaves the pill until it grows again, and one that
@@ -36,15 +37,21 @@ public sealed partial class BrowserDownloads : IDisposable
     {
         string ext = Path.GetExtension(path);
         return ext.Equals(".crdownload", StringComparison.OrdinalIgnoreCase) || ext.Equals(".part", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".partial", StringComparison.OrdinalIgnoreCase);
+            || ext.Equals(".partial", StringComparison.OrdinalIgnoreCase) || ext.Equals(".opdownload", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The file it becomes, or null while the browser hasn't named it ("Unconfirmed 123456.crdownload").</summary>
     public static string FinalPath(string partial)
     {
         string final = partial[..^Path.GetExtension(partial).Length];
+        // Firefox puts eight random letters before the extension; the file's real name is already there, empty. Without
+        // that file it's a name that only looks like one ("report.20261222.pdf")
+        if (partial.EndsWith(".part", StringComparison.OrdinalIgnoreCase) && Salted.Match(final) is { Success: true } m && File.Exists(m.Groups[1].Value + m.Groups[2].Value))
+            final = m.Groups[1].Value + m.Groups[2].Value;
         return Path.GetFileName(final).StartsWith("Unconfirmed ", StringComparison.OrdinalIgnoreCase) ? null : final;
     }
+
+    static readonly System.Text.RegularExpressions.Regex Salted = new(@"^(.+)\.[A-Za-z0-9_-]{8}(\.[^.\\]+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     public void Start()
     {

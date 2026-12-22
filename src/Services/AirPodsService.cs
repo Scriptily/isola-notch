@@ -67,6 +67,8 @@ public sealed partial class AirPodsService
     void EnsureBle()
     {
         bool want = AirPodsConnected();
+        // Windows ends the watcher when Bluetooth goes off or the PC sleeps, and never starts it again
+        if (ble?.Status == BluetoothLEAdvertisementWatcherStatus.Aborted) { ble = null; Log.I("airpods", "BLE watcher was ended by Windows"); }
         if (want && ble == null)
         {
             try

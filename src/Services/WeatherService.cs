@@ -42,7 +42,7 @@ public sealed class WeatherService
 {
     readonly IClock clock;
     readonly HomeAssistant ha;
-    readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(8) };
+    readonly HttpClient http;
     public WeatherNow Now { get; internal set; }
     /// <summary>
     /// The reading to show, or null while Weather is off: turned off, the service stops refreshing but keeps its last
@@ -55,7 +55,13 @@ public sealed class WeatherService
     long timer;
     bool busy;
 
-    public WeatherService(IClock c, HomeAssistant h) { clock = c; ha = h; http.DefaultRequestHeaders.UserAgent.ParseAdd("Isola/1.0"); }
+    public WeatherService(IClock c, HomeAssistant h, HttpMessageHandler handler = null)
+    {
+        clock = c; ha = h;
+        http = handler == null ? new HttpClient() : new HttpClient(handler);
+        http.Timeout = TimeSpan.FromSeconds(8);
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Isola/1.0");
+    }
 
     public void Start() { Schedule(2); }
     void Schedule(double s) { Ui.Cancel(ref timer); timer = Ui.After(s, () => _ = RefreshAsync()); }
@@ -79,6 +85,7 @@ public sealed class WeatherService
         // turned off: nothing is asked of anyone, and no next refresh is set (Settings starts it again if it's turned on)
         if (cfg == null || !cfg.Weather) { Ui.Cancel(ref timer); return; }
         busy = true;
+        string asked = What(cfg);
         WeatherNow w = null; string why = "";
         try
         {
@@ -97,12 +104,16 @@ public sealed class WeatherService
         finally { busy = false; }
         Ui.Post(() =>
         {
+            // another city was chosen meanwhile: this answer is about the old one
+            if (Cfg() is { Weather: true } now && What(now) != asked) { _ = RefreshAsync(); return; }
             if (w != null) { ToUnits(w, Cfg()?.Fahrenheit == true); Now = w; Status = ""; Log.D("weather", $"{w.Temp:0}{w.Unit} {w.Condition} via {w.Source}"); }
             else { Status = why; Log.D("weather", "no weather: " + why); }
             Changed?.Invoke();
             Schedule(w != null ? 20 * 60 : 5 * 60);
         });
     }
+
+    static string What(Config c) => FormattableString.Invariant($"{c.WeatherSource}|{c.WeatherEntity}|{c.City}|{c.Latitude}|{c.Longitude}|{c.Fahrenheit}");
 
     /// <summary>
     /// The Fahrenheit setting changed: the reading on screen switches at once, and a fresh one is asked for (Open-Meteo
@@ -245,20 +256,23 @@ public sealed class WeatherService
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max,sunrise,sunset" +
             "&forecast_days=7&timezone=auto" + unit;
         var j = JsonNode.Parse(await http.GetStringAsync(url).ConfigureAwait(false));
-        return ParseOpenMeteo(j, place, cfg.Fahrenheit, cfg.Use24Hour, DateTime.Now);
+        return ParseOpenMeteo(j, place, cfg.Fahrenheit, cfg.Use24Hour, DateTime.Now, DateTime.UtcNow);
     }
 
     /// <summary>An Open-Meteo forecast: now, the next 12 hours (day or night by its own flag), the next 7 days.</summary>
-    internal static WeatherNow ParseOpenMeteo(JsonNode j, string place, bool fahrenheit, bool h24, DateTime now)
+    internal static WeatherNow ParseOpenMeteo(JsonNode j, string place, bool fahrenheit, bool h24, DateTime now, DateTime? utc = null)
     {
         var cur = j?["current"]; if (cur == null) return null;
+        var here = now;
+        // its hours and days are the city's own: "now" is what the clock says there, not on this PC
+        if (utc is DateTime u && Get(j, "utc_offset_seconds") is var ahead && !double.IsNaN(ahead)) now = u.AddSeconds(ahead);
         int code = (int)Get(cur, "weather_code");
         bool night = Get(cur, "is_day") == 0;
         var w = new WeatherNow
         {
             Source = "Open-Meteo", Location = place, Temp = Get(cur, "temperature_2m"), Humidity = Get(cur, "relative_humidity_2m"), Wind = Get(cur, "wind_speed_10m"),
             FeelsLike = Get(cur, "apparent_temperature"), Unit = fahrenheit ? "°F" : "°C", WindUnit = fahrenheit ? "mph" : "km/h", PrecipUnit = fahrenheit ? "in" : "mm",
-            Night = night, Condition = WmoText(code), Updated = now,
+            Night = night, Condition = WmoText(code), Updated = here,
         };
         w.Icon = Icon(WmoCondition(code), night);
         double At(JsonNode block, string k, int i) => block?[k] is JsonArray a && i < a.Count && a[i] is JsonValue v && v.TryGetValue(out double d) ? d : double.NaN;

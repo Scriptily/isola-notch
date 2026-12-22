@@ -81,7 +81,10 @@ public sealed class DownloadTools
     public string Status { get; private set; } = "";
     /// <summary>0..1 while fetching, else -1.</summary>
     public double Progress { get; private set; } = -1;
-    public bool Busy { get; private set; }
+    public bool Busy { get => Volatile.Read(ref taken) == 1; private set => Volatile.Write(ref taken, value ? 1 : 0); }
+    int taken;
+    /// <summary>One check at a time: two downloads started together both asked for the tools, and wrote the same file.</summary>
+    bool Take() => Interlocked.CompareExchange(ref taken, 1, 0) == 0;
     /// <summary>The tool downloading right now (the island shows its progress), else null.</summary>
     public string Fetching { get; private set; }
     /// <summary>Whether <see cref="Fetching"/> replaces an older copy (an update) rather than getting it the first time.</summary>
@@ -143,8 +146,7 @@ public sealed class DownloadTools
         // not it updates itself; new versions of the ones here follow that setting. Removed on purpose, they stay gone
         bool missing = userAsked || !Declined && !Metered(), updates = userAsked || AutoUpdate();
         if (!userAsked && (!Enabled() || !(missing && !Ready) && !updates)) { Next(); return Ready; }
-        if (Busy) { while (Busy && !ct.IsCancellationRequested) await Task.Delay(250, ct).ConfigureAwait(false); return Ready; }
-        Busy = true;
+        if (!Take()) { while (Busy && !ct.IsCancellationRequested) await Task.Delay(250, ct).ConfigureAwait(false); return Ready; }
         try
         {
             Directory.CreateDirectory(Dir);
@@ -194,9 +196,8 @@ public sealed class DownloadTools
     {
         var t = All.First(x => x.Id == id);
         if (Has(t)) return true;
-        while (Busy && !ct.IsCancellationRequested) await Task.Delay(250, ct).ConfigureAwait(false);
-        if (Has(t)) return true;
-        Busy = true;
+        while (!Take()) await Task.Delay(250, ct).ConfigureAwait(false);
+        if (Has(t)) { Busy = false; return true; }
         try
         {
             Directory.CreateDirectory(Dir);
@@ -224,7 +225,9 @@ public sealed class DownloadTools
         {
             var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{t.Repo}/releases/latest");
             req.Headers.Accept.ParseAdd("application/vnd.github+json");
-            using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
+            using var brief = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            brief.CancelAfter(TimeSpan.FromSeconds(30));
+            using var resp = await http.SendAsync(req, brief.Token).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode) { Log.W("tools", $"{t.Name}: GitHub answered {(int)resp.StatusCode}"); return null; }
             var r = JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
             string ver = (r?["tag_name"]?.ToString() ?? "").TrimStart('v');
@@ -238,9 +241,22 @@ public sealed class DownloadTools
             return (ver, url, digest[7..].ToLowerInvariant(), asset["size"]?.GetValue<long>() ?? 0);
         }
         catch (ToolsException) { throw; }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) { Log.W("tools", $"{t.Name}: {ex.Message}"); return null; }
     }
+
+    /// <summary>
+    /// The next piece of a download, or an error after a minute without one: HttpClient's own time limit ends once the
+    /// answer begins, so a connection that went quiet halfway held everything waiting for the tools for good.
+    /// </summary>
+    internal static async Task<int> Read(Stream s, byte[] buf, CancellationToken ct = default)
+    {
+        using var brief = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        brief.CancelAfter(Quiet);
+        try { return await s.ReadAsync(buf, brief.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new IOException("the connection went quiet"); }
+    }
+    internal static TimeSpan Quiet = TimeSpan.FromSeconds(60);
 
     async Task FetchAsync(Tool t, string ver, string url, string sha, long size, double from, double span, bool showProgress, CancellationToken ct)
     {
@@ -256,7 +272,7 @@ public sealed class DownloadTools
                 var buf = new byte[1 << 16];
                 long got = 0; double shown = -1;
                 int n;
-                while ((n = await src.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
+                while ((n = await Read(src, buf, ct).ConfigureAwait(false)) > 0)
                 {
                     await dst.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
                     got += n;

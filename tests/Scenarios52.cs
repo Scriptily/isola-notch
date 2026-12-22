@@ -749,6 +749,22 @@ public static partial class Scenarios
             File.WriteAllBytes(Path.Combine(folder, "photos.zip"), new byte[4096]);
             Tick(1);
             Eq(2, done.Count, "finished too");
+            // and as it writes them now: random letters before the extension, the real name's empty file beside it
+            File.WriteAllBytes(Path.Combine(folder, "trip.photos.zip"), Array.Empty<byte>());
+            Grow("trip.photos.xK3f9QzA.zip.part", 300);
+            Tick(1);
+            Eq("trip.photos.zip", dl.Current?.Title, "Firefox's random letters aren't part of the name");
+            File.Move(Path.Combine(folder, "trip.photos.xK3f9QzA.zip.part"), Path.Combine(folder, "trip.photos.zip"), true);
+            Tick(1);
+            Eq(3, done.Count, "finished, not taken for a canceled one");
+            Eq(Path.Combine(folder, "trip.photos.zip"), done[2].Output, "with its file to open");
+            // Opera's own ending
+            Grow("tool.msi.opdownload", 100);
+            Tick(1);
+            Eq("tool.msi", dl.Current?.Title, "Opera's");
+            File.Move(Path.Combine(folder, "tool.msi.opdownload"), Path.Combine(folder, "tool.msi"));
+            Tick(1);
+            Eq(4, done.Count, "and it finishes");
 
             // canceled: the partial file goes, no file comes
             Grow("movie.mkv.crdownload", 100);
@@ -757,7 +773,7 @@ public static partial class Scenarios
             File.Delete(Path.Combine(folder, "movie.mkv.crdownload"));
             Tick(1);
             Eq(0, dl.ActiveCount, "canceled: gone");
-            Eq(2, done.Count, "without a notice");
+            Eq(4, done.Count, "without a notice");
             False(dl.Jobs.Any(j => j.Title == "movie.mkv"), "or a place in the history");
 
             // stalled (paused): out of the pill after a while, back when it grows

@@ -73,10 +73,21 @@ public static class Autostart
     internal static bool Ensure(string exe, Action<string> log, Func<string> taskTarget, Func<string, bool> registerTask,
         Func<string> readRun, Action<string> writeRun)
     {
-        bool task = string.Equals(taskTarget(), exe, StringComparison.OrdinalIgnoreCase) || registerTask(exe);
+        bool task = SamePath(taskTarget(), exe) || registerTask(exe);
         string want = task ? null : RunCommand(exe);
         if (readRun() != want) writeRun(want);
         return task;
+    }
+
+    /// <summary>
+    /// Whether schtasks named this program. It writes in the console's old character set, so a folder like "Zoé" comes
+    /// back garbled: letters outside English are left out on both sides. Compared whole, the task looked wrong at every
+    /// start and was registered again, which is what Defender once took for malware.
+    /// </summary>
+    internal static bool SamePath(string task, string exe)
+    {
+        static string Plain(string s) => new(s.Where(c => c < 128 && c != '?').ToArray());
+        return task != null && string.Equals(Plain(task), Plain(exe), StringComparison.OrdinalIgnoreCase);
     }
 
     public static string RunCommand(string exe) => $"\"{exe}\" {Arg}";

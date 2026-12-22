@@ -102,6 +102,11 @@ public static partial class Scenarios
         var down = new FakeWeb { Fail = true };
         var (s, a) = new WebAnswers(down).LookUp("subsidized meaning", default).GetAwaiter().GetResult();
         True(s.Count == 0 && a == null, "down: nothing");
+        var back = new FakeWeb { Fail = true };
+        var again = new WebAnswers(back);
+        again.LookUp("subsidized meaning", default).GetAwaiter().GetResult();
+        back.Fail = false;
+        True(again.LookUp("subsidized meaning", default).GetAwaiter().GetResult().answer != null, "the connection back: asked again, not remembered as having no answer");
         var junk = new FakeWeb { Garbage = true };
         var (s2, a2) = new WebAnswers(junk).LookUp("who is alan turing", default).GetAwaiter().GetResult();
         True(s2.Count == 0 && a2 == null, "nonsense: nothing");
