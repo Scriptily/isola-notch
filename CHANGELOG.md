@@ -362,6 +362,14 @@ GitHub release notes.
   broadcast, in 10% steps, so nothing else needs installing.
 - The "Case open" card for AirPods, which only MagicPods' log could trigger.
 
+### VirusTotal
+
+1 of 70 security vendors flagged `IsolaSetup.exe` on 2026-12-22. [Full report](https://www.virustotal.com/gui/file/9acd8b629928e9c3e7fb9deb13bb071ca019247ec4cacaba96d8411f662c90f0)
+
+- Bkav: W32.Malware.26BC52B7
+
+The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
+
 ## [1.20] - 2026-12-20
 
 # **Isola 1.20 is a major update**
