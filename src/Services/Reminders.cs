@@ -109,6 +109,8 @@ public static class Reminders
             || InDays.IsMatch(text) || NextPeriod.IsMatch(text)
             || In.Match(text) is { Success: true } m && CountdownTimer.Parse(m.Groups[1].Value) is double;
     }
+    /// <summary>Does it say a time of day or a wait ("at 5", "17:30", "in 20 min")? Surer than a day alone.</summary>
+    public static bool Timed(string text) => Time.IsMatch(text ?? "") || In.Match(text ?? "") is { Success: true } m && CountdownTimer.Parse(m.Groups[1].Value) is double;
     static readonly Regex DaySaid = new(@"\b(?:today|tonight|tomorrow|tmrw|tmr)\b|\b(?:on|this|next)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b", O);
 
     /// <summary>

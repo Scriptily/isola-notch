@@ -52,7 +52,24 @@ public static class SearchRank
             if (typed.Length > 1 && Each(typed, words)) return 55;
         }
         if (s.Length >= 3 && n.Contains(s, StringComparison.Ordinal)) return 25;
-        return 0;
+        return loose && typed.Length == 1 && words.Any(w => Mistyped(w, s)) ? Typo : 0;
+    }
+
+    /// <summary>A name that matches but for one wrong letter: offered only when nothing matches as typed.</summary>
+    public const double Typo = 20;
+
+    /// <summary>
+    /// The start of a word with one letter wrong, missing, extra or swapped with the next ("notepda", "chorme",
+    /// "spotfy"). Five letters or more, the first one right: shorter words are too often another word.
+    /// </summary>
+    internal static bool Mistyped(string word, string typed)
+    {
+        if (typed.Length < 5 || word.Length < 4 || word[0] != typed[0]) return false;
+        int i = 0;
+        while (i < typed.Length && i < word.Length && typed[i] == word[i]) i++;
+        bool Rest(int t, int w) => word.AsSpan(Math.Min(w, word.Length)).StartsWith(typed.AsSpan(Math.Min(t, typed.Length)));
+        return Rest(i + 1, i) || Rest(i, i + 1) || Rest(i + 1, i + 1)
+            || i + 1 < typed.Length && i + 1 < word.Length && typed[i] == word[i + 1] && typed[i + 1] == word[i] && Rest(i + 2, i + 2);
     }
 
     /// <summary>A name's words: split at spaces and punctuation, and where a capital follows a small letter (PowerShell, VSCodium).</summary>

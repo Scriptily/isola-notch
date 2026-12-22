@@ -254,6 +254,8 @@ public sealed class LocalIndex
         for (int i = 0; i < hits.Count; i++) { hits[i] = hits[i].Copy(); hits[i].Score = SearchRank.Rank(hits[i], q); }
         // the letters somewhere inside a long name, and nothing better: not a result for one or two letters
         hits.RemoveAll(r => r.Match == 0 && q.Trim().Length < 3);
+        // a guess at a mistyped name, only when nothing has the letters as typed
+        if (hits.Any(r => r.Match != SearchRank.Typo)) hits.RemoveAll(r => r.Match == SearchRank.Typo);
         if (boost != null) foreach (var r in hits) r.Score += boost(r);
         return hits.OrderByDescending(r => r.Score).Take(max).ToList();
     }

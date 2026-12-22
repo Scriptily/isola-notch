@@ -81,6 +81,10 @@ GitHub release notes.
 - Clicking a "Downloaded" or "converted" notification opens the file, or its
   folder when there are several. The Devices tab stays off the island on a PC
   without Bluetooth.
+- The launcher offers a reminder for anything with a time in it, like
+  `call Sam at 5`, without `remind me` in front. It finds an app when one
+  letter is wrong (`notepda`), and its calculator reads `200-15%`, `3x4` and
+  `1,5+1`.
 - The setup wizard shows Isola's name and tagline at the top.
 - Dragging something to the top of the screen brings a hidden island out to
   catch it. It closes again by itself after the drop, or if you drag away. The

@@ -620,7 +620,8 @@ public sealed class SearchPage : Page
     /// <summary>"= 12*(3+4)" or plain "12*(3+4)" → "= 84". Public for tests.</summary>
     public static string Calc(string q)
     {
-        q = q.Trim().TrimStart('=').Trim();
+        q = q.Trim().TrimStart('=').TrimEnd('=').Trim().Replace('×', '*').Replace('÷', '/').Replace('−', '-');
+        q = System.Text.RegularExpressions.Regex.Replace(q, @"(?<=[\d)])(?<!\b0)\s*x\s*(?=[\d(.])", "*", System.Text.RegularExpressions.RegexOptions.IgnoreCase);   // 3x4
         // "15% of 80"
         var pm = System.Text.RegularExpressions.Regex.Match(q, @"^\s*([0-9.,]+)\s*%\s*of\s*(.+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (pm.Success && double.TryParse(pm.Groups[1].Value.Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out double pct))
@@ -635,16 +636,43 @@ public sealed class SearchPage : Page
         try
         {
             int p = 0;
-            double v = Expr(q.Replace(" ", "").Replace(",", ""), ref p);
-            if (p != q.Replace(" ", "").Replace(",", "").Length || double.IsNaN(v) || double.IsInfinity(v)) return null;
+            string s = Decimals(q.Replace(" ", ""));
+            double v = Expr(s, ref p);
+            if (p != s.Length || double.IsNaN(v) || double.IsInfinity(v)) return null;
             return "= " + (Math.Abs(v) >= 1e15 || (Math.Abs(v) < 1e-6 && v != 0) ? v.ToString("G10", CultureInfo.InvariantCulture) : Math.Round(v, 10).ToString("#,0.##########", CultureInfo.InvariantCulture));
         }
         catch { return null; }
     }
-    static double Expr(string s, ref int p) { double v = Term(s, ref p); while (p < s.Length && (s[p] == '+' || s[p] == '-')) { char o = s[p++]; double r = Term(s, ref p); v = o == '+' ? v + r : v - r; } return v; }
-    static double Term(string s, ref int p) { double v = Pow(s, ref p); while (p < s.Length && (s[p] == '*' || s[p] == '/' || s[p] == '%')) { char o = s[p++]; double r = Pow(s, ref p); v = o == '*' ? v * r : o == '/' ? v / r : v % r; } return v; }
-    static double Pow(string s, ref int p) { double v = Unary(s, ref p); if (p < s.Length && s[p] == '^') { p++; v = Math.Pow(v, Pow(s, ref p)); } return v; }
-    static double Unary(string s, ref int p) { if (p < s.Length && s[p] == '-') { p++; return -Unary(s, ref p); } if (p < s.Length && s[p] == '+') { p++; return Unary(s, ref p); } return Atom(s, ref p); }
+    // "1,250" is a thousand, "1,5" one and a half (as most of Europe writes it): the commas went, and 1,5+1 made 16
+    static string Decimals(string s)
+    {
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d,])", m => m.Value.Replace(",", ""));
+        return s.Replace(',', '.');
+    }
+    // + and - of a bare percent take it off what's before, as a calculator does: 200 - 15% is 170
+    static double Expr(string s, ref int p)
+    {
+        double v = Term(s, ref p, out _);
+        while (p < s.Length && (s[p] == '+' || s[p] == '-')) { char o = s[p++]; double r = Term(s, ref p, out bool pct); if (pct) r *= v; v = o == '+' ? v + r : v - r; }
+        return v;
+    }
+    static double Term(string s, ref int p, out bool pct)
+    {
+        double v = Percent(s, ref p, out pct);
+        while (p < s.Length && (s[p] == '*' || s[p] == '/' || s[p] == '%')) { char o = s[p++]; double r = Percent(s, ref p, out _); pct = false; v = o == '*' ? v * r : o == '/' ? v / r : v % r; }
+        return v;
+    }
+    // a % with nothing to divide by after it is a percent; with a number after it, a remainder (17 % 5)
+    static double Percent(string s, ref int p, out bool pct)
+    {
+        double v = Unary(s, ref p);
+        pct = p < s.Length && s[p] == '%' && (p + 1 == s.Length || "+-*/)".Contains(s[p + 1]));
+        if (pct) { p++; v /= 100; }
+        return v;
+    }
+    // the power before the sign: -2^2 is -4
+    static double Unary(string s, ref int p) { if (p < s.Length && s[p] == '-') { p++; return -Unary(s, ref p); } if (p < s.Length && s[p] == '+') { p++; return Unary(s, ref p); } return Pow(s, ref p); }
+    static double Pow(string s, ref int p) { double v = Atom(s, ref p); if (p < s.Length && s[p] == '^') { p++; v = Math.Pow(v, Unary(s, ref p)); } return v; }
     static double Atom(string s, ref int p)
     {
         if (p < s.Length && s[p] == '(') { p++; double v = Expr(s, ref p); if (p >= s.Length || s[p] != ')') throw new FormatException(); p++; return v; }

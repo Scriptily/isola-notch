@@ -124,7 +124,7 @@ public static class Launcher
         var qs = s.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (qs.Length > 1 && qs.All(w => words.Any(x => x.StartsWith(w)))) return 55;
         if (t.Contains(s)) return 40;
-        return s.Length >= 3 && Loose(t, s) ? 18 : 0;
+        return s.Length >= 3 && Loose(t, s) ? 18 : qs.Length == 1 && words.Any(w => SearchRank.Mistyped(w, s)) ? 12 : 0;
     }
 
     /// <summary>
@@ -273,6 +273,9 @@ public static class Launcher
         }
     }
 
+    // "time in london 5pm", "what's on at 8": asked, not to be reminded of
+    static readonly System.Text.RegularExpressions.Regex Question = new(@"^(?:timer?|t|countdown|alarm|weather|what|when|where|who|why|how|is|are|does|do|can|will|define|translate|note|todo|n|shelf|keep|g|google|yt|youtube|w|wiki|gh|maps|amazon|reddit|ddg|chatgpt|claude|download|audio|convert)\b|\bto\s+(?:utc|gmt|est|pst|cet|ist)\b|\?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     // ---- prefixes: note, web --------------------------------------------------
     static void Prefixes(string q, Island isl, List<LItem> list)
     {
@@ -287,10 +290,12 @@ public static class Launcher
             list.Add(it);
         }
         // "remind me to call Sam at 5", "remind stretch in 20 min"
-        if (head is "remind" or "reminder" && isl.Svc?.Notes != null && Reminders.Parse(s, isl.Clock.Wall) is { } rem)
+        // and without the word, when it says a time ("call Sam at 5"), as the Reminders tab reads it
+        bool asked = head is "remind" or "reminder";
+        if ((asked || sp > 0 && Reminders.Timed(s) && !Question.IsMatch(s)) && isl.Svc?.Notes != null && Reminders.Parse(s, isl.Clock.Wall) is { } rem)
         {
             string when = Reminders.When(rem.Due, rem.Repeat, isl.Clock.Wall, isl.Cfg.Use24Hour);
-            var it = new LItem { Title = $"Remind me: {rem.What}", Subtitle = when + " \u00b7 in Reminders", Tag = "Reminder", Icon = "\uEA8F", Score = 960, Answer = true };
+            var it = new LItem { Title = $"Remind me: {rem.What}", Subtitle = when + " \u00b7 in Reminders", Tag = "Reminder", Icon = "\uEA8F", Score = asked ? 960 : -100, Answer = asked };
             it.Run = () => { isl.Svc.Notes.AddReminder(rem); isl.Expand(isl.P.Dashboard.TabIndex("notes")); };
             it.Actions.Add(("Remind me", Render.Glyph.Bell, "Enter", it.Run));
             list.Add(it);

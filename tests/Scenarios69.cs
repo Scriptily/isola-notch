@@ -26,6 +26,29 @@ public static partial class Scenarios
         return (isl, clock, isl.Svc.Search, opened, Type);
     }
 
+    [Scenario("the launcher reads what people type: percents as a calculator does, 3x4, decimal commas; a reminder without the word; an app with one letter wrong, only when nothing matches as typed")]
+    public static void LauncherReadsPeople()
+    {
+        foreach (var (q, a) in new[] { ("12*7.5+3%", "= 92.7"), ("200-15%", "= 170"), ("50%*80", "= 40"), ("17%5", "= 2"), ("(100+20%)*2", "= 240"), ("3x4", "= 12"), ("6 × 7 =", "= 42"),
+            ("1,5+1", "= 2.5"), ("1,250+1", "= 1,251"), ("1,250,000/2", "= 625,000"), ("-2^2", "= -4"), ("2^-1", "= 0.5"), ("2^3^2", "= 512"), ("15% of 80", "= 12") })
+            Eq(a, SearchPage.Calc(q), q);
+        foreach (var q in new[] { "0x10", "5%", "--", "1920x1080p", "12/", "3x" }) if (q != "5%") Eq(null, SearchPage.Calc(q), q + " isn't math");
+
+        SearchResult App(string n) => new() { Name = n + ".lnk", Folder = @"C:\Menu", IsApp = true };
+        var apps = new[] { App("Notepad"), App("Google Chrome"), App("Spotify"), App("Word"), App("Steam") };
+        string Found(string q, params SearchResult[] files) => string.Join(",", LocalIndex.Match(apps, files, q, 10).Select(r => r.Display));
+        foreach (var (q, a) in new[] { ("notepda", "Notepad"), ("chorme", "Google Chrome"), ("spotfy", "Spotify"), ("spottify", "Spotify"), ("notrpad", "Notepad"), ("notep", "Notepad"), ("work", ""), ("stream", "Steam"), ("notebook", "") })
+            Eq(a, Found(q), q);
+        Eq("stream list.txt", Found("stream", new SearchResult { Name = "stream list.txt", Folder = @"C:\Docs" }), "a real match, and no guesses beside it");
+
+        var (isl, _, _, _, _) = LauncherWorld();
+        isl.Svc.Notes = new NotesStore(Path.Combine(Path.GetTempPath(), "isola-tests-" + Guid.NewGuid().ToString("N"), "notes.json"));
+        string Rem(string q) => Launcher.Answers(q, isl).FirstOrDefault(x => x.Tag == "Reminder")?.Title;
+        Eq("Remind me: call mom", Rem("call mom in 2 min"), "no word for it needed");
+        Eq("Remind me: stand up", Rem("stand up at 17:30"), "a time of day");
+        foreach (var q in new[] { "timer 5 min", "time in london at 5pm", "what's on at 8pm", "notes", "monday meeting", "5pm", "yt news at 9" }) Eq(null, Rem(q), q);
+    }
+
     [Scenario("the launcher, typed fast: Enter right after the last letter opens the app meant, not a web search; the choice made with the arrows stays on its row as more results land, and starts at the top again when more is typed; one click opens, a right-click picks")]
     public static void LauncherKeepsUp()
     {
