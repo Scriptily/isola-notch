@@ -122,6 +122,13 @@ public sealed class Alert
     /// <summary>How long its message takes to scroll through (known once it's drawn): it stays at least that long.</summary>
     public double ReadFor;
     public int Priority;               // 3 = call, 2 = timer (both interrupt anything), 1 = high, 0 = normal
+    /// <summary>
+    /// Ahead of the ordinary ones waiting: the answer to something just pressed ("Code copied" came up half a minute
+    /// later, behind the rest), or a one-time code someone is waiting to type.
+    /// </summary>
+    public bool Next;
+    /// <summary>With others waiting, a notice moves on after a few seconds; this one not before so many.</summary>
+    public double AtLeast;
     public List<AlertAction> Actions = new();
     /// <summary>
     /// Its Windows notification is gone (cleared from the notification center, or the call ended): its buttons and

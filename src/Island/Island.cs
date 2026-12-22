@@ -629,7 +629,7 @@ public sealed partial class Island : ITouchTarget
         if (underQueue.Count > 0)
         {
             // (the most urgent first; one that made way comes back once the brief ones are through)
-            var next = underQueue.OrderBy(q => q.Quiet).ThenByDescending(q => q.Priority).First();
+            var next = underQueue.OrderBy(q => q.Quiet).ThenByDescending(q => q.Priority).ThenByDescending(q => q.Next).First();
             underQueue.Remove(next);
             ShowUnderAlert(next);
             MakeWayUnder();
@@ -1107,7 +1107,7 @@ public sealed partial class Island : ITouchTarget
     }
 
     // a call stays until it's answered or gone, an alarm for its time; a notification only a moment (you're busy)
-    static double InlineSeconds(Alert a) => a.Sticky ? (a.MaxSeconds > 0 ? a.MaxSeconds : 3600) : a.Priority >= 2 ? a.Seconds : Math.Min(a.Seconds, 5);
+    static double InlineSeconds(Alert a) => a.Sticky ? (a.MaxSeconds > 0 ? a.MaxSeconds : 3600) : a.Priority >= 2 ? a.Seconds : Math.Min(a.Seconds, Math.Max(5, a.AtLeast));
 
     // it waits while the pointer is on it, as a notice does
     void ArmInline(double seconds)
@@ -1372,10 +1372,10 @@ public sealed partial class Island : ITouchTarget
         return sum;
     }
 
-    /// <summary>Highest priority first; equal priorities keep their order of arrival.</summary>
+    /// <summary>Highest priority first; equal priorities keep their order of arrival, those that go <see cref="Alert.Next"/> before the rest.</summary>
     void Enqueue(Alert a)
     {
-        int i = alertQueue.FindIndex(q => q.Priority < a.Priority);
+        int i = alertQueue.FindIndex(q => q.Priority < a.Priority || a.Next && !q.Next && q.Priority == a.Priority);
         if (i < 0) alertQueue.Add(a); else alertQueue.Insert(i, a);
     }
 
@@ -1383,7 +1383,7 @@ public sealed partial class Island : ITouchTarget
     void Fold()
     {
         // (Preview popups' samples, all queued at once, show one by one: never folded for waiting their turn)
-        var waiting = alertQueue.Where(q => q.Kind == "notification" && !q.Key.StartsWith("preview:")).ToList();
+        var waiting = alertQueue.Where(q => q.Kind == "notification" && !q.Next && !q.Key.StartsWith("preview:")).ToList();
         var stale = waiting.Where(q => Clock.Now - q.Created > StaleAfter).ToList();
         var fresh = waiting.Except(stale).ToList();
         var fold = stale.Concat(fresh.Take(Math.Max(0, fresh.Count - BacklogLimit))).ToList();
@@ -1411,7 +1411,7 @@ public sealed partial class Island : ITouchTarget
     {
         if (Mode != Mode.Alert || CurrentAlert == null || CurrentAlert.Sticky || CurrentAlert.Kind is not ("notification" or "summary")) return;
         if (!alertQueue.Any(q => q.Priority <= CurrentAlert.Priority)) return;
-        double left = transientEndsAt - Clock.Now, brisk = Math.Max(0.8, BriskSeconds - (Clock.Now - alertShownAt));
+        double left = transientEndsAt - Clock.Now, brisk = Math.Max(0.8, Math.Max(BriskSeconds, CurrentAlert.AtLeast) - (Clock.Now - alertShownAt));
         if (brisk < left) ArmTransient(brisk);
     }
 
@@ -1527,7 +1527,7 @@ public sealed partial class Island : ITouchTarget
         UpdateGlowColors();
         squish.Kick(-2.5);
         bool others = next.Kind is "notification" or "summary" && alertQueue.Any(q => q.Priority <= next.Priority);
-        ArmTransient(next.Sticky ? next.MaxSeconds : others ? Math.Min(next.Seconds, BriskSeconds) : Math.Max(next.Seconds, next.ReadFor));
+        ArmTransient(next.Sticky ? next.MaxSeconds : others ? Math.Min(next.Seconds, Math.Max(BriskSeconds, next.AtLeast)) : Math.Max(next.Seconds, next.ReadFor));
         if (next.Shown != null) Ui.Guard("alert shown", next.Shown);
         if (SoundOn != null && !next.Quiet) Ui.Guard("alert sound", () => SoundOn(next));
     }

@@ -230,6 +230,26 @@ public static partial class Scenarios
         finally { File.Delete(f); }
     }
 
+    [Scenario("notices: with others waiting, a one-time code comes first and stays long enough to read, and Code copied answers the press at once")]
+    public static void CodesAndAnswersGoFirst()
+    {
+        var (isl, _, clock) = NewIsland();
+        for (int i = 0; i < 4; i++) isl.Alert(Alerts.Notification("n" + i, "Chat", "Message " + i, "hello", null, 10));
+        Ui.Drain();
+        Eq("Message 0", isl.CurrentAlert?.Title, "the first shows");
+        string copied = null;
+        isl.Alert(Alerts.OfferCode(Alerts.Text("c", "Bank", "Your code is 482913", 10), "482913", true, code => { copied = code; isl.Alert(Alerts.Copied()); }));
+        clock.Advance(4, isl); Ui.Drain();
+        Eq("Bank", isl.CurrentAlert?.Title, "the code is next, ahead of what came before it");
+        clock.Advance(6, isl);
+        Eq("Bank", isl.CurrentAlert?.Title, "still there after six seconds, with others waiting");
+        isl.CurrentAlert.Actions[0].Run(); isl.EndTransient("action");
+        clock.Advance(0.6, isl); Ui.Drain();
+        Eq("482913/Code copied", $"{copied}/{isl.CurrentAlert?.Title}", "copied, and said at once");
+        clock.Advance(3, isl);
+        True(isl.CurrentAlert?.Title.StartsWith("Message") == true, "then the others go on");
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {

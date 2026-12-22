@@ -204,6 +204,7 @@ public static class Alerts
     {
         if (a == null || string.IsNullOrEmpty(code)) return a;
         a.Seconds = Math.Max(a.Seconds, CodeSeconds);
+        a.Next = true; a.AtLeast = 8;   // with a queue of others it was gone after three seconds, before it could be read
         if (!previews) a.Detail = "A one-time code is ready to copy";
         a.Actions.Add(new AlertAction { Label = "Copy code", Glyph = Glyph.Copy, Tint = Col.Hex(0x0a84ff), Primary = true, Run = () => copy(code) });
         return a;
@@ -285,14 +286,14 @@ public static class Alerts
     /// <summary>The app didn't take a reply typed on the island; it opens, and the words are on the clipboard.</summary>
     public static Alert ReplyNotSent(string app) => new()
     {
-        Key = "reply-failed", Kind = "error", Title = "Reply not sent", Subtitle = $"It's copied: paste it in {app}", Glyph = Glyph.Warning,
+        Key = "reply-failed", Next = true, Kind = "error", Title = "Reply not sent", Subtitle = $"It's copied: paste it in {app}", Glyph = Glyph.Warning,
         Accent = Col.Hex(0xff9f0a), Priority = 1, Seconds = 8, Sound = Sounds.Notice,
     };
 
     /// <summary>The moment after copying: a check, briefly.</summary>
     public static Alert Copied() => new()
     {
-        Key = "copied", Kind = "copied", Title = "Code copied", Subtitle = "Paste it where it's asked for",
+        Key = "copied", Next = true, Kind = "copied", Title = "Code copied", Subtitle = "Paste it where it's asked for",
         Glyph = Glyph.Check, Accent = Col.Hex(0x34c759), Seconds = 1.8,
     };
 
@@ -490,7 +491,7 @@ public static class Alerts
     {
         var a = new Alert
         {
-            Key = "capture", Kind = "info", Title = copied ? "Screenshot copied" : "Screenshot taken",
+            Key = "capture", Next = true, Kind = "info", Title = copied ? "Screenshot copied" : "Screenshot taken",
             Subtitle = $"{w} × {h}" + (file != null ? " · saved in Isola's folder" : ""), Image = thumb, Glyph = Glyph.Check,
             Accent = Col.Hex(0x34c759), Seconds = 4, Sound = Sounds.Notice,
             Opens = file != null ? () => Services.Shell.Open(file) : null,
@@ -507,7 +508,7 @@ public static class Alerts
         string size = bytes >= 1_000_000 ? $"{bytes / 1_000_000.0:0.#} MB" : $"{Math.Max(1, bytes / 1000)} KB";
         var a = new Alert
         {
-            Key = "capture", Kind = "info", Title = (gif ? "GIF" : "Recording") + (copied ? " copied" : " saved"),
+            Key = "capture", Next = true, Kind = "info", Title = (gif ? "GIF" : "Recording") + (copied ? " copied" : " saved"),
             Subtitle = size + " · saved in Isola's folder", Image = still, Glyph = Glyph.Video,
             Accent = Col.Hex(0x34c759), Seconds = 5, Sound = Sounds.Notice,
             Opens = () => Services.Shell.Open(file),
@@ -521,14 +522,14 @@ public static class Alerts
     public static Alert TextCopied(string text, string unavailable, Action keep)
     {
         if (text == null)
-            return new Alert { Key = "capture", Kind = "error", Title = "Can't read text here", Subtitle = unavailable ?? "Text recognition isn't available", Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 4, Sound = Sounds.Notice };
+            return new Alert { Key = "capture", Next = true, Kind = "error", Title = "Can't read text here", Subtitle = unavailable ?? "Text recognition isn't available", Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 4, Sound = Sounds.Notice };
         if (text.Length == 0)
-            return new Alert { Key = "capture", Kind = "info", Title = "No text found", Subtitle = "Try a larger area, or text with more contrast", Glyph = Glyph.Search, Accent = Col.Gray(0.6f), Seconds = 3, Sound = Sounds.Notice };
+            return new Alert { Key = "capture", Next = true, Kind = "info", Title = "No text found", Subtitle = "Try a larger area, or text with more contrast", Glyph = Glyph.Search, Accent = Col.Gray(0.6f), Seconds = 3, Sound = Sounds.Notice };
         var lines = text.Split('\n');
         string first = lines[0].Trim();
         var a = new Alert
         {
-            Key = "capture", Kind = "info", Title = "Text copied", Subtitle = Cap(first, 90),
+            Key = "capture", Next = true, Kind = "info", Title = "Text copied", Subtitle = Cap(first, 90),
             Detail = lines.Length > 1 ? $"{lines.Length} lines" : "", Glyph = Glyph.Copy, Accent = Col.Hex(0x34c759), Seconds = 4, Sound = Sounds.Notice,
         };
         if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Add, Run = keep });
@@ -541,7 +542,7 @@ public static class Alerts
     /// </summary>
     public static Alert ColorPicked(string hex, string rgb, Color4 color) => new()
     {
-        Key = "capture", Kind = "info", Title = $"{hex} copied", Subtitle = rgb, Glyph = Glyph.Drop, Accent = color, Seconds = 4, Sound = Sounds.Notice,
+        Key = "capture", Next = true, Kind = "info", Title = $"{hex} copied", Subtitle = rgb, Glyph = Glyph.Drop, Accent = color, Seconds = 4, Sound = Sounds.Notice,
     };
 
     /// <summary>The color a report's status is shown in, on the island and in Settings -> Feedback.</summary>

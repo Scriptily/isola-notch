@@ -118,6 +118,10 @@ GitHub release notes.
   pressed Enter was left out of the picture, so what it covered could be read.
   It's now always in, wherever it had got to. Enter while you're still drawing
   the area takes that area, not the window under the pointer.
+- With several notifications waiting, a one-time code could be gone after three
+  seconds, and "Code copied" came up long after you pressed the button. Codes now
+  go ahead of the rest and stay long enough to read, and what you press is
+  answered at once.
 - An app's first notification left the island after about a second, or never
   appeared if another was showing. Isola takes that first one off Windows'
   screen, since Windows shows it too, and closed its own copy with it. It now
