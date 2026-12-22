@@ -75,6 +75,7 @@ public static unsafe partial class AsYourself
             if (((delegate* unmanaged<nint, nint*, int>)Slot(folder, 7))(folder, &app) < 0) return false;
             if (!As(app, "A4C6892C-3BA9-11D2-9DEA-00C04FB16162", out shell)) return false;
 
+            AllowSetForegroundWindow(-1);   // the click was on this one: the setup it starts opens in front, not behind
             bFile = Marshal.StringToBSTR(file); bArgs = Marshal.StringToBSTR(args); bDir = Marshal.StringToBSTR(File.Exists(file) ? Path.GetDirectoryName(file) : "");
             Variant a = new() { Type = 8, Value = bArgs }, d = new() { Type = 8, Value = bDir }, verb = default, show = new() { Type = 3, Value = 1 };
             return ((delegate* unmanaged<nint, nint, Variant, Variant, Variant, Variant, int>)Slot(shell, 31))(shell, bFile, a, d, verb, show) == 0;
@@ -95,6 +96,7 @@ public static unsafe partial class AsYourself
     [LibraryImport("advapi32.dll")] private static partial int OpenProcessToken(nint process, uint access, out nint token);
     [LibraryImport("advapi32.dll")] private static partial int GetTokenInformation(nint token, int what, void* info, int size, out int needed);
     [LibraryImport("user32.dll")] private static partial nint GetShellWindow();
+    [LibraryImport("user32.dll")] private static partial int AllowSetForegroundWindow(int pid);
     [LibraryImport("user32.dll")] private static partial uint GetWindowThreadProcessId(nint h, out uint pid);
     [LibraryImport("ole32.dll")] private static partial int CoInitializeEx(nint reserved, uint kind);
     [LibraryImport("ole32.dll")] private static partial int CoCreateInstance(in Guid clsid, nint outer, int ctx, in Guid iid, out nint obj);
