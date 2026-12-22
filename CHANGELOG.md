@@ -312,6 +312,7 @@ GitHub release notes.
 - With no connection, the Weather tab showed Windows' own network error. It says
   so in plain words now, and looks again within seconds instead of five minutes
   later, so the weather is there soon after you sign in or wake the computer.
+- A clear night said "Sunny" beside the moon. It's "Clear" now.
 - Settings: the note under Glow colors was cut off, and a switched-off
   Reminders tab said "Notes are off".
 

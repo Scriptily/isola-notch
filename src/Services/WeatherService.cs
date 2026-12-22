@@ -203,7 +203,7 @@ public sealed class WeatherService
         catch { }
         var night = NightFrom(w.Sunrise, w.Sunset);
         w.Night = night(RealClock.WallNow);
-        w.Icon = Icon(e.State, w.Night);
+        w.Icon = Icon(e.State, w.Night); w.Condition = Pretty(e.State, w.Night);
         var daily = await ha.ForecastAsync(e.Id, "daily").ConfigureAwait(false);
         if (daily != null) w.Daily = FromHaForecast(daily, true, night, cfg.Use24Hour, RealClock.WallNow);
         if (w.Daily.Count > 0) { w.High = w.Daily[0].Temp; w.Low = w.Daily[0].Low; w.Precip = w.Daily[0].Precip; }
@@ -240,7 +240,7 @@ public sealed class WeatherService
             bool isNight = !daily && (h["is_daytime"] is JsonValue dv && dv.TryGetValue(out bool day) ? !day : night(dt));
             list.Add(new Forecast
             {
-                At = dt, Label = daily ? DayLabel(dt, now) : HourLabel(dt, h24), Condition = Pretty(cond), Night = isNight, Icon = Icon(cond, isNight),
+                At = dt, Label = daily ? DayLabel(dt, now) : HourLabel(dt, h24), Condition = Pretty(cond, isNight), Night = isNight, Icon = Icon(cond, isNight),
                 Temp = Get(h, "temperature"), Low = daily ? Get(h, "templow") : double.NaN, FeelsLike = Get(h, "apparent_temperature"),
                 Precip = Get(h, "precipitation_probability"), PrecipAmount = Get(h, "precipitation"), Humidity = Get(h, "humidity"),
                 Wind = Get(h, "wind_speed"), Uv = Get(h, "uv_index"),
@@ -284,7 +284,7 @@ public sealed class WeatherService
         {
             Source = "Open-Meteo", Location = place, Temp = Get(cur, "temperature_2m"), Humidity = Get(cur, "relative_humidity_2m"), Wind = Get(cur, "wind_speed_10m"),
             FeelsLike = Get(cur, "apparent_temperature"), Unit = fahrenheit ? "°F" : "°C", WindUnit = fahrenheit ? "mph" : "km/h", PrecipUnit = fahrenheit ? "in" : "mm",
-            Night = night, Condition = WmoText(code), Updated = here,
+            Night = night, Condition = WmoText(code, night), Updated = here,
         };
         w.Icon = Icon(WmoCondition(code), night);
         double At(JsonNode block, string k, int i) => block?[k] is JsonArray a && i < a.Count && a[i] is JsonValue v && v.TryGetValue(out double d) ? d : double.NaN;
@@ -298,7 +298,7 @@ public sealed class WeatherService
                 bool n = At(hourly, "is_day", i) == 0;
                 w.Hourly.Add(new Forecast
                 {
-                    At = dt, Label = HourLabel(dt, h24), Condition = WmoText(c), Night = n, Icon = Icon(WmoCondition(c), n),
+                    At = dt, Label = HourLabel(dt, h24), Condition = WmoText(c, n), Night = n, Icon = Icon(WmoCondition(c), n),
                     Temp = At(hourly, "temperature_2m", i), FeelsLike = At(hourly, "apparent_temperature", i), Precip = At(hourly, "precipitation_probability", i),
                     PrecipAmount = At(hourly, "precipitation", i), Humidity = At(hourly, "relative_humidity_2m", i), Wind = At(hourly, "wind_speed_10m", i), Uv = At(hourly, "uv_index", i),
                 });
@@ -322,9 +322,10 @@ public sealed class WeatherService
         return w;
     }
 
-    static string Pretty(string s) => s switch
+    /// <summary>A condition in words. A clear sky after dark isn't "Sunny", which sat next to the moon.</summary>
+    internal static string Pretty(string s, bool night = false) => s switch
     {
-        "partlycloudy" => "Partly cloudy", "clear-night" => "Clear", "sunny" => "Sunny", "cloudy" => "Cloudy", "rainy" => "Rain", "pouring" => "Heavy rain",
+        "partlycloudy" => "Partly cloudy", "clear-night" => "Clear", "sunny" => night ? "Clear" : "Sunny", "cloudy" => "Cloudy", "rainy" => "Rain", "pouring" => "Heavy rain",
         "lightning" => "Thunder", "lightning-rainy" => "Thunderstorms", "snowy" => "Snow", "snowy-rainy" => "Sleet", "fog" => "Fog", "hail" => "Hail",
         "windy" or "windy-variant" => "Windy", "exceptional" => "Severe", _ => string.IsNullOrEmpty(s) ? "" : char.ToUpper(s[0]) + s[1..],
     };
@@ -334,9 +335,8 @@ public sealed class WeatherService
         0 => "sunny", 1 or 2 => "partlycloudy", 3 => "cloudy", 45 or 48 => "fog", >= 51 and <= 67 => "rainy", >= 71 and <= 77 => "snowy",
         >= 80 and <= 82 => "pouring", 85 or 86 => "snowy", >= 95 => "lightning-rainy", _ => "cloudy",
     };
-    static string WmoText(int c) => Pretty(WmoCondition(c));
+    internal static string WmoText(int c, bool night = false) => Pretty(WmoCondition(c), night);
 
-    /// <summary>Color emoji for a Home Assistant / WMO condition.</summary>
     /// <summary>
     /// Which icon a condition gets (drawn by Paint.Weather from Fluent glyphs;
     /// the app shows no emojis): sun, moon, partly-day, partly-night, cloud,

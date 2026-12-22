@@ -341,6 +341,16 @@ public static partial class Scenarios
         Eq("1200 0", $"{WeatherService.NextIn(true, false, ref fails)} {fails}", "a reading: the usual pace, and counting from the start");
     }
 
+    [Scenario("a clear sky after dark is Clear, not Sunny beside a moon")]
+    public static void ClearAtNight()
+    {
+        Eq("Clear moon", $"{WeatherService.WmoText(0, true)} {WeatherService.Icon("sunny", true)}", "at night");
+        Eq("Sunny sun", $"{WeatherService.WmoText(0)} {WeatherService.Icon("sunny", false)}", "by day");
+        var f = WeatherService.FromHaForecast(System.Text.Json.Nodes.JsonNode.Parse("[{\"datetime\":\"2026-12-22T02:00:00\",\"condition\":\"sunny\",\"temperature\":5}]") as System.Text.Json.Nodes.JsonArray,
+            false, WeatherService.NightFrom(new DateTime(2026, 12, 22, 8, 0, 0), new DateTime(2026, 12, 22, 16, 0, 0)), true, new DateTime(2026, 12, 22, 1, 30, 0));
+        Eq("Clear", string.Join(",", f.Select(x => x.Condition)), "in the hours ahead too");
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {
