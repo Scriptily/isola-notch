@@ -343,7 +343,7 @@ public static partial class ToastActions
     /// <summary>Opens the app when its handler won't act; tests watch it.</summary>
     internal static Action<string> Launch = OpenApp;
 
-    static void OpenApp(string aumid) { if (!string.IsNullOrEmpty(aumid)) Services.Shell.Open(@"shell:AppsFolder\" + aumid); }
+    static void OpenApp(string aumid) => Services.Shell.OpenApp(aumid);
 
     // COM on a thread of its own: starting the app's handler can take seconds, never the UI's
     static void OnComThread(Action work)

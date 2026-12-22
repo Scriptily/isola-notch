@@ -309,6 +309,23 @@ public static partial class Scenarios
         Eq(0, took.Count, "and nothing captured");
     }
 
+    [Scenario("a click on the notification of an app Windows has no entry for opens nothing, not an error box; a listed one opens")]
+    public static void UnlistedAppOpensNothing()
+    {
+        var was = Isola.Services.Shell.Opener;
+        var opened = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        try
+        {
+            Isola.Services.Shell.Opener = (file, _, _, _, _) => { opened.Enqueue(file); return true; };
+            Isola.Services.Shell.OpenApp("isola.tests.nobody");
+            Isola.Services.Shell.OpenApp("Microsoft.Windows.Explorer");
+            Until(() => !opened.IsEmpty, "File Explorer opens");
+            Thread.Sleep(300);
+            Eq(@"shell:AppsFolder\Microsoft.Windows.Explorer", string.Join("|", opened), "and only it");
+        }
+        finally { Isola.Services.Shell.Opener = was; }
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {

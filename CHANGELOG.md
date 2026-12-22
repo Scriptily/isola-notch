@@ -305,6 +305,8 @@ GitHub release notes.
   ten hours or more show their whole time.
 - The System tab shows "Radeon" and "Iris Xe" without a stray (TM), and
   processors with more than 100 threads get their bars.
+- Clicking a notification from an app Windows has no Start menu entry for put a
+  "Windows cannot find" error box on the screen.
 - Settings: the note under Glow colors was cut off, and a switched-off
   Reminders tab said "Notes are off".
 

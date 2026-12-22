@@ -57,6 +57,23 @@ public static unsafe partial class Shell
         Away(() => { if (!Opener(file, args, verb, dir, show)) Log.W("shell", "Windows couldn't open " + file); });
     }
 
+    /// <summary>
+    /// Opens an app by its id, as the Start menu does. Some apps that send notifications aren't in that list (a script,
+    /// a tray program): asked for one of those, Windows put up an error box over whatever you were doing.
+    /// </summary>
+    public static void OpenApp(string aumid)
+    {
+        if (string.IsNullOrEmpty(aumid)) return;
+        Win32.AllowSetForegroundWindow(-1);
+        Away(() =>
+        {
+            string app = @"shell:AppsFolder\" + aumid;
+            if (Win32.SHParseDisplayName(app, 0, out nint pidl, 0, out _) != 0 || pidl == 0) { Log.I("shell", "that app isn't one Windows can open: " + aumid); return; }
+            Win32.CoTaskMemFree(pidl);
+            if (!Opener(app, null, null, null, Win32.SW_SHOWNORMAL)) Log.W("shell", "Windows couldn't open " + app);
+        });
+    }
+
     /// <summary>What really opens it; tests swap it.</summary>
     internal static Func<string, string, string, string, int, bool> Opener = (file, args, verb, dir, show) => Win32.ShellExecute(file, args, verb, dir, show);
 
