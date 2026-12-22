@@ -302,7 +302,8 @@ public static partial class Scenarios
         Eq("Windows 10 Home, build 19041", SystemInfo.ShortName("Windows 10 Home", "", "19041"), "no feature update name on early builds");
         Eq(null, SystemInfo.ShortName("", "", ""), "nothing to go on: the caller falls back");
         string row = SetupWizard.WindowsRowForTest;
-        True(row.StartsWith("Windows 1") && !row.Contains("NT"), "the wizard's row on this PC: " + row);
+        // GitHub's build machines run Windows Server
+        True(System.Text.RegularExpressions.Regex.IsMatch(row, @"^Windows (1[01]|Server 20\d\d) .*build \d{5}") && !row.Contains(" NT "), "the wizard's row on this PC: " + row);
     }
 }
 
