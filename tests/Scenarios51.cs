@@ -111,7 +111,7 @@ public static partial class Scenarios
         using var rig = new SettingsRig(new Hub());
         rig.W.GoTo("Appearance");
         rig.Frames(30);
-        foreach (var z in new[] { "ch:restl", "ch:restr", "seg:hover0", "seg:hover2", "t:statusrow" }) True(rig.Has(z), "there is " + z);
+        foreach (var z in new[] { "ch:restl", "ch:restr", "seg:hovershows0", "seg:hovershows2", "t:statusrow" }) True(rig.Has(z), "there is " + z);
         rig.Shot("settings-appearance");
         rig.W.UxForTest.Find("ch:restr").Click();
         rig.Frames(20);
@@ -121,7 +121,7 @@ public static partial class Scenarios
         rig.W.UxForTest.Find("choice:" + k).Click();
         rig.Frames(5);
         Eq("cpu", rig.Shown.RestRight, "picked, it reaches the island");
-        rig.W.UxForTest.Find("seg:hover2").Click();
+        rig.W.UxForTest.Find("seg:hovershows2").Click();
         rig.Frames(5);
         Eq("system", rig.Shown.HoverShows, "and the hover card's choice");
     }

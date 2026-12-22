@@ -181,9 +181,8 @@ public sealed unsafe partial class SetupWizard
         if (previewPage >= 0) pt = new POINT(0, 0);   // the main screen, wherever the pointer is
         nint mon = Win32.MonitorFromPoint(pt, 2);
         Win32.GetDpiForMonitor(mon, 0, out uint dpi, out _);
-        scale = Math.Max(1, dpi / 96f);
-        var mi = new MONITORINFOEXW(); mi.cbSize = (uint)sizeof(MONITORINFOEXW); Win32.GetMonitorInfo(mon, &mi);
-        var wa = mi.rcWork;
+        var wa = Win32.MonitorRect(mon, work: true);
+        scale = Fits(wa, Math.Max(1, dpi / 96f));
         int w = (int)(720 * scale), h = (int)(560 * scale);
         hwnd = Win32.CreateWindowExW(Win32.WS_EX_NOREDIRECTIONBITMAP | Win32.WS_EX_APPWINDOW, "Isola.Setup", StoreSide ? "Isola" : "Isola Setup",
             // a caption and a minimize box, but no system menu: with WS_SYSMENU Windows draws its own minimize,
@@ -209,6 +208,10 @@ public sealed unsafe partial class SetupWizard
         Log.I("wizard", StoreSide ? "asking whether to replace the GitHub install" : "setup wizard opened");
         return true;
     }
+
+    /// <summary>The wizard's scale on a screen with this much free: Windows' own, or as large as fits (a small laptop at
+    /// a high scale had its buttons under the taskbar, and the window can't be resized).</summary>
+    internal static float Fits(RECT free, float scale) => Math.Max(0.5f, Math.Min(scale, Math.Min(free.Width / 720f, free.Height / 560f)));
 
     /// <summary>Straight to the Repair / Uninstall page, with Uninstall chosen when that's what was clicked in Windows.</summary>
     internal void OpenForMaintenance(string mode)
@@ -505,16 +508,16 @@ public sealed unsafe partial class SetupWizard
     void Replace(Canvas c, Box a)
     {
         bool store = other == Other.Store;
-        Title(c, a, store ? "Isola Notch is installed from the Microsoft Store" : "Isola is also installed from GitHub",
+        Title(c, a, store ? "Isola is also installed from the Microsoft Store" : "Isola is also installed from GitHub",
             store ? "Only one copy can run at a time. Replace it with this version from GitHub?"
                   : "Only one copy can run at a time. Replace it with this Microsoft Store version?");
         float y = a.Y + 80;
         var info = new Box(a.X, y, a.W, 62);
         c.Fill(info, Col.White.A(0.055f), 8);
-        c.Icon(store ? Glyph.Bell : Glyph.Refresh, info.X + 24, info.CY, 15, Col.White.A(0.6f));
-        c.Text(store ? "This version can hide Windows' own popups" : "The Store keeps this version up to date",
+        c.Icon(Glyph.Refresh, info.X + 24, info.CY, 15, Col.White.A(0.6f));
+        c.Text(store ? "This version updates itself from GitHub" : "The Store keeps this version up to date",
             new Box(info.X + 50, info.Y + 11, info.W - 70, 20), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
-        c.Text(store ? "It updates itself from GitHub. The Store version is removed." : "It can't hide Windows' own popups. The GitHub version is removed.",
+        c.Text(store ? "The Store version is removed" : "The GitHub version is removed",
             new Box(info.X + 50, info.Y + 32, info.W - 70, 18), 11.5f, Col.White.A(0.5f), FontWeight.Normal);
         y += 68;
         var row = new Box(a.X, y, a.W, 62);

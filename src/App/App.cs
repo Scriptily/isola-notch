@@ -942,6 +942,11 @@ public sealed unsafe partial class App
         if (hotkeysPaused == on) return;
         hotkeysPaused = on;
         if (!on) { ReloadHotkeys(); return; }
+        LetGoOfHotkeys();
+    }
+
+    void LetGoOfHotkeys()
+    {
         foreach (int id in new[] { HK_SEARCH, HK_TOGGLE, HK_MUTE, HK_STRIP, HK_CAPTURE, HK_RECORD, HK_TEXT, HK_COLOR }) Win32.UnregisterHotKey(host.Input, id);
         hotkeysOn = false;
     }
@@ -973,8 +978,10 @@ public sealed unsafe partial class App
 
     public void ReloadHotkeys()
     {
-        Win32.UnregisterHotKey(host.Input, HK_SEARCH); Win32.UnregisterHotKey(host.Input, HK_TOGGLE);
-        hotkeysOn = false; UpdateHotkeys();
+        // all of them before any is claimed: keys moved from one shortcut to another (Reset to defaults) were still held
+        // by the old one, and Settings said another app had them
+        LetGoOfHotkeys(); keysTaken.Clear();
+        UpdateHotkeys();
         RegisterGameKeys();
     }
 

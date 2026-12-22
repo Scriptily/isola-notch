@@ -79,6 +79,26 @@ public static partial class Scenarios
         True(pressed == null, "which opens the notification itself (the conversation)");
     }
 
+    [Scenario("notices still waiting their turn as a fullscreen app comes up show once it's over (they waited for the next one to come), and so do those behind one the island was hidden on")]
+    public static void WaitingNoticesComeBack()
+    {
+        var (isl, _, clock) = NewIsland(new Config { AlertsOverFullscreen = false });
+        Alert N(string key) => Alerts.Notification(key, "Example Chat", "Sam", key, null, 5);
+        isl.Alert(N("a")); isl.Alert(N("b")); isl.Alert(N("c"));
+        clock.Advance(1, isl);
+        isl.SetFullscreen(true, "a game");
+        clock.Advance(20, isl);
+        Eq(Mode.Off, isl.Mode, "nothing comes over the game");
+        isl.SetFullscreen(false, "a game");
+        clock.Advance(1, isl);
+        Eq(Mode.Alert, isl.Mode, "the next one shows"); Eq("notif:b", isl.CurrentAlert.Key, "in its turn");
+        isl.Toggle();   // hidden by its key while one shows
+        clock.Advance(7, isl);
+        Eq("notif:c", isl.CurrentAlert?.Key, "the last one still comes");
+        clock.Advance(20, isl);
+        Eq(0, isl.QueuedAlerts.Count, "none left behind");
+    }
+
     [Scenario("typing a reply on a notice: it takes the keys, waits past its time, Escape stops typing without closing it, Enter sends and closes")]
     public static void ReplyOnNotice()
     {
@@ -104,6 +124,22 @@ public static partial class Scenarios
         clock.Advance(0.5, isl);
         True(isl.Mode != Mode.Alert, "and the notice goes");
         True(!isl.ReplyFocused, "the keyboard goes back");
+
+        var first = Alerts.Notification("5", "Example Chat", "Sam", "Are we still on?", null, 4);
+        first.Reply = new ReplySpec { Send = _ => got = "the old one" };
+        isl.Alert(first); clock.Advance(0.6, isl);
+        isl.FocusReply(first);
+        foreach (var ch in "almost") isl.CharIn(ch);
+        // the next message of the same chat updates the notice
+        var next = Alerts.Notification("5", "Example Chat", "Sam", "Hello?", null, 4);
+        next.Reply = new ReplySpec { Send = text => got = text };
+        isl.Alert(next); clock.Advance(6, isl);
+        Eq(Mode.Alert, isl.Mode, "still waiting for the reply");
+        Eq("almost", isl.ReplyText(next), "what was typed stays");
+        foreach (var ch in " there") isl.CharIn(ch);
+        isl.KeyDown(0x0D, false, false);
+        Eq("almost there", got, "and goes to the new one");
+        clock.Advance(1, isl);
 
         var plain = Alerts.Notification("4", "Example Chat", "Sam", "Are we still on?", null, 4);
         isl.Alert(plain); clock.Advance(0.6, isl);

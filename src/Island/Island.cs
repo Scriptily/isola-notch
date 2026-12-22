@@ -244,6 +244,9 @@ public sealed partial class Island : ITouchTarget
         Mode = m;
         if (m == Mode.Off) { Host.SetHitArea(default, 0); }
         else Host.SetShown(true);
+        // a fullscreen app came up with notices still waiting their turn: they show once it's over, not only when
+        // another one comes
+        if (old == Mode.Off && alertQueue.Count > 0) Ui.Post(() => { if (CanShowAlerts) PumpAlerts(); });
         // opening the island brings them back, as its banner; hovering doesn't (released then, they popped up over
         // the hover view, and the click that followed to open it landed on the popup and dismissed it unseen)
         if (m == Mode.Expanded || m == Mode.Peek) MarkActive();
@@ -1070,6 +1073,15 @@ public sealed partial class Island : ITouchTarget
         ReplyFocused = false; replyFor = null; ReplyBox.Set("");
         if (had) ReleaseKeyboard();
     }
+
+    /// <summary>The app updated the notice while a reply was being typed on it (the next message of the same chat):
+    /// what's typed goes on in the new one. It was cleared, and the keys went into a box no longer there.</summary>
+    void ReplyMoves(Alert from, Alert to)
+    {
+        if (from == null || !ReferenceEquals(replyFor, from)) return;
+        if (to.Reply != null) replyFor = to; else ReplyGone(from);
+    }
+
     /// <summary>The room the notice row takes at the bottom of the open island.</summary>
     public const float InlineH = 72;
     /// <summary>The room the notice takes at the bottom of the open island: its row, and its own buttons' rows under it.</summary>
@@ -1223,9 +1235,10 @@ public sealed partial class Island : ITouchTarget
         Remember(a);
         alertQueue.RemoveAll(q => q.Key == a.Key && a.Key != "");
         if (InlineAlert != null && InlineAlert.Key == a.Key && a.Key != "" && Mode == Mode.Expanded)
-        { InlineAlert = a; ArmInline(InlineSeconds(a)); Host.RequestFrame(); return; }
+        { ReplyMoves(InlineAlert, a); InlineAlert = a; ArmInline(InlineSeconds(a)); Host.RequestFrame(); return; }
         if (CurrentAlert != null && CurrentAlert.Key == a.Key && a.Key != "" && Mode == Mode.Alert)
         {
+            ReplyMoves(CurrentAlert, a);
             CurrentAlert = a; PaletteForAlert(a); UpdateGlowColors(); Ux.Kick("alertbump", 1); squish.Kick(-1.5); alertShownAt = Clock.Now; ArmTransient(a.Sticky ? a.MaxSeconds : a.Seconds); Retarget(); return;
         }
         Enqueue(a);
@@ -1594,6 +1607,7 @@ public sealed partial class Island : ITouchTarget
             CurrentAlert = null;
             if (stale != null && SoundOff != null) Ui.Guard("alert sound", () => SoundOff(stale));
             if (stale?.Ended != null) Ui.Guard("alert ended", stale.Ended);
+            if (alertQueue.Count > 0 && CanShowAlerts) Ui.Post(PumpAlerts);   // what waited behind it still gets its turn
             return;
         }
         Ui.Cancel(ref transientTimer);

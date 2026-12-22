@@ -111,6 +111,17 @@ GitHub release notes.
   appeared if another was showing. Isola takes that first one off Windows'
   screen, since Windows shows it too, and closed its own copy with it. It now
   stays for its full time.
+- Notifications from an app installed while Isola was running were left to
+  Windows until the next restart. Isola now looks again when a new app shows
+  one. Apps you unmute come back to the island alone, not to Windows as well.
+- A reply you were typing was lost when the same chat sent another message. It
+  now stays, and goes to the newer message.
+- Notifications still waiting when a game or video went fullscreen didn't show
+  until another one arrived. They now come out when you leave it.
+- Settings and the setup wizard could open larger than the screen, with their
+  buttons under the taskbar, on a small laptop at 125% or 150% scale.
+- Something typed in a Settings box was lost if you closed the window within
+  half a second.
 - With Windows' clipboard history off, as Windows comes, the Clipboard tab
   showed loading placeholders until you copied something. It now says it's
   empty. The Sound tab did the same on a PC with no speakers or headphones,
@@ -132,6 +143,9 @@ GitHub release notes.
 - Signing out or shutting down during a screen recording lost the recording,
   and could leave Windows' notifications off. Isola now saves the recording
   and turns them back on first.
+- Turning Now Playing off and on again listened to every player twice. Moving a
+  shortcut from one action to another could say another app was using it. The
+  weather settings mentioned Home Assistant on a PC that doesn't use it.
 - On Windows 10, setup crashed whenever it showed one of its own message boxes. Uninstall in Control Panel or Settings -> Apps did nothing at all, and Windows then said Isola "might not have uninstalled correctly". Setup asked Windows for its warning icon with a value Windows 10 can't read. Uninstall now opens the setup wizard, and the message boxes show where they're still used.
 - Cancelling the setup wizard that Windows' Uninstall opened no longer makes Windows ask whether Isola "uninstalled correctly".
 - On Windows 10, every start logged a warning about Windows' Focus, which only Windows 11 has. Isola no longer asks for it there.

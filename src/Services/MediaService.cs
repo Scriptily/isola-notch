@@ -233,8 +233,14 @@ public sealed partial class MediaService : IMediaSourceEx
         AppSpectrum = m => audio?.CapturedBands(m.SessionId, m.AppName);
     }
 
+    /// <summary>Whether it's watching already: turned off and on in Settings, a second watch joined the first, and every
+    /// event was handled twice from then on.</summary>
+    internal bool Begin() => Interlocked.Exchange(ref started, 1) == 0;
+    int started;
+
     public async Task StartAsync()
     {
+        if (!Begin()) { Ui.Post(Resync); return; }
         try
         {
             mgr = await GSM.RequestAsync().AsTask().ConfigureAwait(false);
@@ -244,7 +250,7 @@ public sealed partial class MediaService : IMediaSourceEx
             Ui.Post(() => { audio?.RefreshAppMeters(clock.Now); WatchHeard(); });
             Log.I("media", "media session manager ready");
         }
-        catch (Exception ex) { Log.E("media", "media sessions unavailable; Now Playing disabled", ex); }
+        catch (Exception ex) { Volatile.Write(ref started, 0); Log.E("media", "media sessions unavailable; Now Playing disabled", ex); }
     }
 
     void Resync()

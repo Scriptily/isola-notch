@@ -236,6 +236,44 @@ public static partial class Scenarios
         False(Isola.App.App.WindowsShows(cfg, new NotificationItem { AppId = "some.chat" }, true), "and the island shows it");
     }
 
+    [Scenario("Settings and the setup wizard open inside the screen's free area at any size and scale: on a 1080p laptop at 150% Settings was as tall as the screen, its bottom behind the taskbar")]
+    public static void WindowsFitTheScreen()
+    {
+        foreach (var (sw, sh, scale) in new[] { (1920, 1080, 1f), (1920, 1080, 1.5f), (1366, 768, 1f), (1366, 768, 1.25f), (1280, 800, 1.5f), (3840, 2160, 2.5f), (1024, 768, 1f), (1920, 1080, 2.25f) })
+        {
+            string on = $"{sw} x {sh} at {scale * 100:0}%";
+            var free = new Isola.Native.RECT(-sw, 0, 0, sh - (int)(48 * scale));   // a screen to the left of the main one, the taskbar under it
+            var at = SettingsWindow.Place(free, scale);
+            True(at.Left >= free.Left && at.Top >= free.Top && at.Right <= free.Right && at.Bottom <= free.Bottom, $"{on}: Settings at {at.Left},{at.Top} {at.Width} x {at.Height}");
+            var (w, h) = SettingsWindow.Smallest(free, scale);
+            True(w <= free.Width && h <= free.Height, $"{on}: its smallest size fits too");
+            float k = SetupWizard.Fits(free, scale);
+            True(720 * k <= free.Width + 0.5f && 560 * k <= free.Height + 0.5f, $"{on}: the wizard at {k * 100:0}%");
+        }
+        var roomy = SettingsWindow.Place(new(0, 0, 1920, 1032), 1);
+        Eq((920, 720), (roomy.Width, roomy.Height), "its usual size where there's room");
+        Eq(1.25f, SetupWizard.Fits(new(0, 0, 1920, 1032), 1.25f), "and Windows' own scale");
+    }
+
+    [Scenario("typed in a Settings box and closed right away, it's saved: the window closing threw away what was typed in its last half second")]
+    public static void TypedThenClosed()
+    {
+        var cfg = new Config();
+        using var rig = new SettingsRig(new Hub(), cfg);
+        rig.W.GoTo("Widgets"); rig.W.EditCity(); rig.Frames(30);
+        Eq("city", rig.W.FocusForTest, "the cursor is in the city's box");
+        rig.W.TypeForTest("Oslo");
+        rig.W.CloseForTest();
+        Eq("Oslo", rig.Cfg.City, "saved as it closed");
+    }
+
+    [Scenario("Now Playing turned off and on again keeps one watch on Windows' media, not two")]
+    public static void MediaStartsOnce()
+    {
+        var m = new MediaService(new FakeClock(), null);
+        True(m.Begin(), "the first start"); False(m.Begin(), "turned on again: already watching");
+    }
+
     [Scenario("a setting changed elsewhere while Settings is open stays (the style from the tray menu, an app pinned in the launcher): the next thing changed in Settings put it back")]
     public static void SettingsKeepsOthersChanges()
     {

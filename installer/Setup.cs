@@ -148,7 +148,7 @@ public static unsafe partial class Setup
         // install never touches the Store version
         if (!silent && Isola.Shared.Switchover.StoreInstalled())
         {
-            if (!Dialog("Isola setup", "Replace Isola Notch from the Microsoft Store?",
+            if (!Dialog("Isola setup", "Replace Isola from the Microsoft Store?",
                     "Only one copy can run at a time. The Store version is removed, and its settings, notes and shelf carry over.",
                     Icon.Question, true, "Replace", "Cancel")) return 2;
             var (ok, detail) = Isola.Shared.Switchover.ReplaceStore(true, Data, Isola.Shared.Switchover.StoreData, () => Isola.Shared.Switchover.RemoveStorePackage(Log), Log);
@@ -158,7 +158,7 @@ public static unsafe partial class Setup
         if (!silent)
         {
             string body = have == null
-                ? "Installs for your account only - no administrator rights needed.\n\nIt starts with Windows, sits at the top of your laptop screen, and keeps itself up to date once you add a GitHub token in its settings."
+                ? "Installs for your account only, no administrator rights needed.\n\nIt starts when you sign in, sits at the top of your screen, and keeps itself up to date from GitHub."
                 : $"Version {have} is installed. Your settings, notes and shelf are kept.";
             if (!Dialog("Isola setup", have == null ? $"Install Isola {Version}?" : $"Update Isola to {Version}?", body, Icon.Info, true)) return 2;
         }

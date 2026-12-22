@@ -170,6 +170,22 @@ public sealed unsafe partial class SettingsWindow
     /// <summary>The ids of the settings the search found, best first.</summary>
     internal List<string> HitsForTest => lastHits.Select(h => ((SettingEntry)h.Tag).Id).ToList();
 
+    /// <summary>
+    /// Where the window opens: 920 x 720 in the middle of the screen's free area, or all of that when it's smaller
+    /// (its page scrolls). Sized for the whole screen, on a 1080p laptop at 150% it was as tall as the screen and its
+    /// bottom was behind the taskbar; at 1366 x 768 and 125%, its title bar was off the top.
+    /// </summary>
+    internal static RECT Place(RECT free, float scale)
+    {
+        int w = Math.Min((int)(920 * scale), free.Width), h = Math.Min((int)(720 * scale), free.Height);
+        int x = free.Left + (free.Width - w) / 2, y = free.Top + (free.Height - h) / 2;
+        return new RECT(x, y, x + w, y + h);
+    }
+
+    /// <summary>The smallest it can be made: never more than the screen has room for.</summary>
+    internal static (int w, int h) Smallest(RECT free, float scale) =>
+        (Math.Min((int)(760 * scale), free.Width > 0 ? free.Width : int.MaxValue), Math.Min((int)(520 * scale), free.Height > 0 ? free.Height : int.MaxValue));
+
     void Create(Monitor m)
     {
         nint inst = Win32.GetModuleHandleW(null);
@@ -184,9 +200,9 @@ public sealed unsafe partial class SettingsWindow
         }
         var mon = m?.Bounds ?? new RECT(0, 0, 1920, 1080);
         scale = (m?.Dpi ?? 96) / 96f;
-        int w = (int)(920 * scale), h = (int)(720 * scale);
+        var at = Place(m == null ? mon : Win32.MonitorRect(m.Handle, work: true) is { Width: > 0 } wa ? wa : mon, scale);
         hwnd = Win32.CreateWindowExW(Win32.WS_EX_NOREDIRECTIONBITMAP | Win32.WS_EX_APPWINDOW, "Isola.Settings", "Isola Settings",
-            Win32.WS_OVERLAPPEDWINDOW, mon.Left + (mon.Width - w) / 2, mon.Top + (mon.Height - h) / 2, w, h, 0, 0, inst, 0);
+            Win32.WS_OVERLAPPEDWINDOW, at.Left, at.Top, at.Width, at.Height, 0, 0, inst, 0);
         byHwnd[hwnd] = this;
         // Windows 11's acrylic: the blurred, tinted desktop shows through
         // (DWMSBT_TRANSIENTWINDOW), with the dark title bar to match.
@@ -390,7 +406,8 @@ public sealed unsafe partial class SettingsWindow
                 { var c = getCfg(); Sounds.Keep(Sounds.All.Select(k => (k, App.ToneFor(c, k)))); }   // only the chosen sounds stay built
                 return 0;
             case Win32.WM_GETMINMAXINFO:
-                ((POINT*)l)[3] = new POINT((int)(760 * scale), (int)(520 * scale));
+                var (minW, minH) = Smallest(Win32.MonitorRect(Win32.MonitorFromWindow(hwnd, 2), work: true), scale);
+                ((POINT*)l)[3] = new POINT(minW, minH);
                 return 0;
         }
         return null;
@@ -463,7 +480,9 @@ public sealed unsafe partial class SettingsWindow
     /// between), and the setting is applied and saved once, when the drag ends.</summary>
     void Preview() { previewPending = true; dirty = true; }
 
-    void FlushSave() { Ui.Cancel(ref saveTimer); }
+    /// <summary>What was typed a moment ago is saved now: closing the window within the half second it waits threw it away.</summary>
+    void FlushSave() { if (saveTimer == 0) return; Ui.Cancel(ref saveTimer); Changed(); }
+    internal void CloseForTest() => FlushSave();
 
     /// <summary>A key pressed in the window; false when it isn't Settings' to take.</summary>
     bool KeyDown(int vk, bool ctrl, bool shift)
@@ -560,7 +579,7 @@ public sealed unsafe partial class SettingsWindow
         // Quit, at the foot of the sidebar: Isola stops for now, and starts again
         // from Start, or with Windows if it's set to. Red only on approach.
         var qb = new Box(14, H - 84, 194, 34);
-        ux.Add("quit", qb, () => app.Quit("Settings -> Quit Isola"), 8).Tooltip = "Stops Isola until you open it again or Windows next starts it";
+        ux.Add("quit", qb, () => { FlushSave(); app.Quit("Settings -> Quit Isola"); }, 8).Tooltip = "Stops Isola until you open it again or Windows next starts it";
         float qh = ux.HoverT("quit");
         if (qh > 0.01f) c.Fill(qb, Col.Hex(0xff453a, 0.14f * qh), 8);
         var qcol = Col.Mix(Col.White.A(0.7f), Col.Hex(0xff6961), qh);
@@ -1187,7 +1206,7 @@ public sealed unsafe partial class SettingsWindow
         tb.Placeholder = placeholder;
         tb.Submit = () => { set(tb.Text.Trim()); focusField = null; Changed(); };
         tb.Escape = () => { tb.Set(value); focusField = null; };
-        tb.Changed = () => { if (focusField == id) { set(tb.Text.Trim()); Ui.Cancel(ref saveTimer); saveTimer = Ui.After(0.6, Changed); } };
+        tb.Changed = () => { if (focusField == id) { set(tb.Text.Trim()); Ui.Cancel(ref saveTimer); saveTimer = Ui.After(0.6, () => { saveTimer = 0; Changed(); }); } };
         var fb = new Box(b.Right - width - 20, b.CY - 16, width, 32);
         bool focused = focusField == id;
         canvas.Fill(fb, Col.Black.A(focused ? 0.45f : 0.3f), 7);
@@ -1384,7 +1403,7 @@ public sealed unsafe partial class SettingsWindow
         var slots = Isola.Island.IdlePage.SlotKinds.Select((k, i) => (Isola.Island.IdlePage.SlotLabels[i], k, true, (string)null)).ToArray();
         Choice(L, "restl", "On its left", work.IdleFace == "clock" ? "Auto shows the date" : "Auto leaves it empty", slots, work.RestLeft, v => work.RestLeft = v);
         Choice(L, "restr", "On its right", work.IdleFace == "clock" ? "Auto shows the weather, or the battery when it's low or charging" : "Auto shows the battery when it's low or charging", slots, work.RestRight, v => work.RestRight = v);
-        Seg(L, "hover", "Hover with nothing playing", "Auto adds a line when the computer is struggling", new[] { "Auto", "Clock", "System" }, new[] { "auto", "clock", "system" }, work.HoverShows, v => work.HoverShows = v);
+        Seg(L, "hovershows", "Hover with nothing playing", "Auto adds a line when the computer is struggling", new[] { "Auto", "Clock", "System" }, new[] { "auto", "clock", "system" }, work.HoverShows, v => work.HoverShows = v);
         Toggle(L, "24h", "24-hour clock", "The idle clock, the strip and times across the island", work.Use24Hour, v => work.Use24Hour = v);
         Toggle(L, "statusrow", "Time and battery at the top", "Along the top of the open island and the song's hover card", work.StatusRow, v => work.StatusRow = v);
         Slider(L, "scale", "Size", "Scales the whole island on top of Windows' display scaling", work.Scale, 0.8, 1.4, v => $"{v * 100:0}%", v => work.Scale = v, 0.05);
@@ -1655,11 +1674,14 @@ public sealed unsafe partial class SettingsWindow
         TabsList(L);
         L.Header("Weather");
         Toggle(L, "wx", "Weather", null, work.Weather, v => work.Weather = v);
-        using (When("wxsrc", work.Weather))
-            Seg(L, "wxsrc", "Source", "Auto uses your Home Assistant weather when it's reachable", new[] { "Auto", "Home Assistant", "Open-Meteo" }, new[] { "auto", "homeassistant", "openmeteo" }, work.WeatherSource, v => work.WeatherSource = v);
+        // without Home Assistant there's one source: its rows wait, saying so, and the city's says plainly what it's for
+        // (unless Home Assistant is the one chosen: that has to stay changeable)
+        bool haWx = HaConfigured(work) || work.WeatherSource == "homeassistant";
+        using (When("wxsrc", work.Weather && haWx))
+            Seg(L, "wxsrc", "Source", haWx ? "Auto uses your Home Assistant weather when it's reachable" : "Home Assistant isn't set up, so it's Open-Meteo", new[] { "Auto", "Home Assistant", "Open-Meteo" }, new[] { "auto", "homeassistant", "openmeteo" }, work.WeatherSource, v => work.WeatherSource = v);
         using (When("city", work.Weather && work.WeatherSource != "homeassistant"))
-            Text(L, "city", "City (Open-Meteo)", "Used when Home Assistant isn't reachable", work.City, v => work.City = v, "e.g. New York");
-        using (When("wxent", work.Weather && work.WeatherSource != "openmeteo"))
+            Text(L, "city", "City", haWx && work.WeatherSource == "auto" ? "Used when Home Assistant isn't reachable" : "The forecast is from Open-Meteo", work.City, v => work.City = v, "e.g. New York");
+        using (When("wxent", work.Weather && haWx && work.WeatherSource != "openmeteo"))
             Text(L, "wxent", "Weather entity (Home Assistant)", "Leave empty for the first weather.* entity", work.WeatherEntity, v => work.WeatherEntity = v, "weather.home");
         using (When("f", work.Weather))
             Toggle(L, "f", "Fahrenheit", null, work.Fahrenheit, v => work.Fahrenheit = v);
@@ -1683,7 +1705,7 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Tools");
         Toggle(L, "notes", "Reminders", "To-dos, and a reminder when one has a time: \"call Sam at 5\"", work.Notes, v => work.Notes = v);
         Toggle(L, "shelf", "File shelf", "Drop files on the island to park them", work.Shelf, v => work.Shelf = v);
-        Toggle(L, "clip", "Clipboard history", "Kept in memory only, never written to disk", work.Clipboard, v => work.Clipboard = v);
+        Toggle(L, "clip", "Clipboard history", "In memory only, gone when Isola closes. Ones you pin are saved, encrypted", work.Clipboard, v => work.Clipboard = v);
         Toggle(L, "timer", "Timer", "A countdown of any length; also \"timer 10m\" in search. Its sound is under Sounds", work.Timer, v => work.Timer = v);
         // greyed out while Windows keeps apps from the camera: a switch that can't work isn't offered
         string camBlocked = CameraPrivacy.Blocked(Ui.Clock.Now);
@@ -1710,7 +1732,7 @@ public sealed unsafe partial class SettingsWindow
             using (When("forget", work.Search && (mem.Count > 0 || forgotAt > 0)))
                 Button(L, "forget", "What search has learned",
                     mem.Count > 0 ? $"{mem.Count} {(mem.Count == 1 ? "app or file" : "apps and files")} you've opened" : "Nothing yet",
-                    mem.Count > 0 ? "Forget" : "Forgotten", () =>
+                    mem.Count > 0 || forgotAt == 0 ? "Forget" : "Forgotten", () =>
                     {
                         if (mem.Count == 0) return;
                         Ask("Forget what search has learned?", "The launcher goes back to ranking by name alone, and starts learning again from what you open next. This can't be undone.",
@@ -2536,7 +2558,7 @@ public sealed unsafe partial class SettingsWindow
         Toggle(L, "dlon", "Downloads and conversion", "Save a video or its audio from a link; convert, compress or zip files", work.Downloads, v => work.Downloads = v);
         if (!work.Downloads)
         {
-            L.Note("Off: the Downloads and Convert tabs and their commands are gone, and the tools aren't updated. They stay installed until you remove them below.");
+            L.Note("Off: the Downloads and Convert tabs and their commands are gone, and the tools aren't updated. " + (tools?.Ready == true ? "They stay installed until you remove them below." : ""));
             if (tools != null) RemoveTools(L, tools, "");
             return;
         }
@@ -2544,7 +2566,7 @@ public sealed unsafe partial class SettingsWindow
         // where and how downloads are saved only matter with downloads on
         using (When("dlopts", work.Downloads))
         {
-            Seg(L, "dlto", "Save to", work.DownloadTo == "folder" ? work.DownloadFolder : work.DownloadTo == "shelf" ? "Kept on the shelf, in Isola's own folder" : "Your Downloads folder",
+            Seg(L, "dlto", "Save to", work.DownloadTo == "folder" ? "The folder below" : work.DownloadTo == "shelf" ? "Kept on the shelf, in Isola's own folder" : "Your Downloads folder",
                 new[] { "Downloads", "Shelf", "A folder" }, new[] { "downloads", "shelf", "folder" }, work.DownloadTo, v =>
                 {
                     if (v == "folder")
