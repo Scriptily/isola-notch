@@ -54,12 +54,38 @@ public sealed partial class DropTarget : IDropTarget
         // the shelf keeps a reference or a copy; it never moves the source
         effect = !accept ? 0 : (effect & DROPEFFECT_COPY) != 0 ? DROPEFFECT_COPY : DROPEFFECT_LINK;
         if (accept) Enter?.Invoke(Has(dataObj, (ushort)Win32.CF_HDROP) || Has(dataObj, CF_DESCRIPTOR) && Handed(dataObj).Count > 0);
+        Ghost(3, dataObj, pt, effect);
         return 0;
     }
-    public int DragOver(uint keys, POINTL pt, ref uint effect) { effect = !accept ? 0 : (effect & DROPEFFECT_COPY) != 0 ? DROPEFFECT_COPY : DROPEFFECT_LINK; if (accept) Over?.Invoke(); return 0; }
-    public int DragLeave() { if (accept) Leave?.Invoke(); accept = false; return 0; }
+
+    // ---- the picture of what's dragged ----
+    // Windows draws it under the pointer only over windows that ask for it: over the island, the file someone was
+    // holding vanished until it was let go
+    /// <summary>The window the picture is drawn over.</summary>
+    public nint Window;
+    nint ghost; bool noGhost;
+    /// <summary>Tells Windows' drag picture where the drag is: 3 came in, 4 left, 5 moved, 6 let go (IDropTargetHelper's own places).</summary>
+    unsafe void Ghost(int what, nint data = 0, POINTL pt = default, uint effect = 0)
+    {
+        if (ghost == 0)
+        {
+            if (noGhost || what != 3) return;
+            if (Win32.CoCreateInstance(new Guid("4657278A-411B-11D2-839A-00C04FD918D0"), 0, 1, new Guid("4657278B-411B-11D2-839A-00C04FD918D0"), out ghost) < 0 || ghost == 0) { noGhost = true; ghost = 0; return; }
+        }
+        var v = *(void***)ghost;
+        switch (what)
+        {
+            case 3: ((delegate* unmanaged[Stdcall]<nint, nint, nint, POINTL*, uint, int>)v[3])(ghost, Window, data, &pt, effect); break;
+            case 4: ((delegate* unmanaged[Stdcall]<nint, int>)v[4])(ghost); break;
+            case 5: ((delegate* unmanaged[Stdcall]<nint, POINTL*, uint, int>)v[5])(ghost, &pt, effect); break;
+            case 6: ((delegate* unmanaged[Stdcall]<nint, nint, POINTL*, uint, int>)v[6])(ghost, data, &pt, effect); break;
+        }
+    }
+    public int DragOver(uint keys, POINTL pt, ref uint effect) { effect = !accept ? 0 : (effect & DROPEFFECT_COPY) != 0 ? DROPEFFECT_COPY : DROPEFFECT_LINK; if (accept) Over?.Invoke(); Ghost(5, 0, pt, effect); return 0; }
+    public int DragLeave() { Ghost(4); if (accept) Leave?.Invoke(); accept = false; return 0; }
     public int Drop(nint dataObj, uint keys, POINTL pt, ref uint effect)
     {
+        Ghost(6, dataObj, pt, effect);
         var p = new DropPayload { Files = Files(dataObj) };
         if (p.Files.Count == 0) p.Files = Unpack(dataObj, Isola.Services.ShelfStore.DropFolder);
         if (p.Files.Count == 0)
@@ -255,6 +281,8 @@ public sealed partial class DropSource : IDropSource
 public static unsafe class DragOut
 {
     static readonly StrategyBasedComWrappers cw = new();
+    /// <summary>The island's window, for the picture of what's dragged.</summary>
+    internal static nint Window;
 
     /// <summary>Drag a stored text snippet or link out into any app.</summary>
     public static void Text(string text)
@@ -275,7 +303,7 @@ public static unsafe class DragOut
             var src2 = new DropSource();
             nint unk = cw.GetOrCreateComInterfaceForObject(src2, CreateComInterfaceFlags.None);
             Marshal.QueryInterface(unk, typeof(IDropSource).GUID, out nint ds);
-            try { int hr = Win32.DoDragDrop(data, ds, 1, out uint eff); Log.I("shelf", $"drag out text -> 0x{hr:X8}"); }
+            try { int hr = Win32.SHDoDragDrop(Window, data, ds, 1, out uint eff); Log.I("shelf", $"drag out text -> 0x{hr:X8}"); }
             finally { Marshal.Release(ds); Marshal.Release(unk); Marshal.Release(data); }
         }
         catch (Exception ex) { Log.W("shelf", "drag out text failed: " + ex.Message); }
@@ -294,7 +322,7 @@ public static unsafe class DragOut
             Marshal.QueryInterface(unk, typeof(IDropSource).GUID, out nint ds);
             try
             {
-                int hr = Win32.DoDragDrop(data, ds, 1 | 4, out uint eff);
+                int hr = Win32.SHDoDragDrop(Window, data, ds, 1 | 4, out uint eff);
                 Log.I("shelf", $"drag out {paths.Count} item(s) -> 0x{hr:X8} effect {eff}");
             }
             finally { Marshal.Release(ds); Marshal.Release(unk); Marshal.Release(data); }

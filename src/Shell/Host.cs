@@ -81,6 +81,7 @@ public sealed unsafe partial class Host : IIslandHost
         nint unk = cw.GetOrCreateComInterfaceForObject(drop, CreateComInterfaceFlags.None);
         Marshal.QueryInterface(unk, typeof(IDropTarget).GUID, out dropPtr);
         Marshal.Release(unk);
+        drop.Window = DragOut.Window = Input;
         int hr = Win32.RegisterDragDrop(Input, dropPtr);
         if (hr < 0) Log.W("host", $"RegisterDragDrop failed 0x{hr:X8}: the shelf won't take drops");
         Log.I("host", $"windows created: visual 0x{Visual:X} input 0x{Input:X}");

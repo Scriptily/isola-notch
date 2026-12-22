@@ -79,7 +79,9 @@ GitHub release notes.
   report rarely says enough to find the problem.
 - The setup wizard shows Isola's name and tagline at the top.
 - Dragging something to the top of the screen brings a hidden island out to
-  catch it. It closes again by itself after the drop, or if you drag away.
+  catch it. It closes again by itself after the drop, or if you drag away. The
+  picture of what you're dragging stays under the pointer, going in and coming
+  out.
 - The launcher opens a result with one click. The ... on a row shows its other
   actions. New apps and files turn up sooner, because the index
   refreshes in the background when you open the launcher.

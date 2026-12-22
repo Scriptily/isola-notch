@@ -379,6 +379,9 @@ public static unsafe partial class Win32
     [LibraryImport("ole32.dll")] public static partial int RegisterDragDrop(nint hwnd, nint dropTarget);
     [LibraryImport("ole32.dll")] public static partial int RevokeDragDrop(nint hwnd);
     [LibraryImport("ole32.dll")] public static partial int DoDragDrop(nint dataObj, nint dropSource, uint okEffects, out uint effect);
+    /// <summary>The same with Windows' own picture of what's dragged under the pointer.</summary>
+    [LibraryImport("shell32.dll")] public static partial int SHDoDragDrop(nint hwnd, nint dataObj, nint dropSource, uint okEffects, out uint effect);
+    [LibraryImport("ole32.dll")] public static partial int CoCreateInstance(in Guid clsid, nint outer, uint ctx, in Guid iid, out nint obj);
     [LibraryImport("ole32.dll")] public static partial void ReleaseStgMedium(void* medium);
     [LibraryImport("ole32.dll")] public static partial void CoTaskMemFree(nint p);
 
