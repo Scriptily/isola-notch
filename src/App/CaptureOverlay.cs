@@ -190,6 +190,7 @@ public sealed unsafe partial class CaptureOverlay
     {
         if (closed || ending) return;
         ending = true; ended = r;
+        if (hwnd != 0) Shell.TouchKeyboard.Want(hwnd, false);
         Log.I("capture", r == null ? $"{kind} cancelled" : r.Shot != null ? $"{kind}: {r.Shot.W}x{r.Shot.H} at ({r.Shot.X},{r.Shot.Y}), {marks.Marks.Count} drawing(s)"
             : Records(r.Kind) ? $"{kind}: {r.Area.Width}x{r.Area.Height} at ({r.Area.Left},{r.Area.Top})" : $"color #{r.Color.r:X2}{r.Color.g:X2}{r.Color.b:X2}");
         // Closed on a press (a right-click, a double-click, a color clicked, Esc or Enter), the window would be gone
@@ -234,6 +235,7 @@ public sealed unsafe partial class CaptureOverlay
     {
         // the mouse buttons (left and right swapped or not, middle, the two side ones), and the key that ended it
         foreach (int vk in new[] { 0x01, 0x02, 0x04, 0x05, 0x06 }) if (IsDown(vk)) return true;
+        if (contact != 0) return true;   // or the finger or pen
         return endKey != 0 && IsDown(endKey);
     }
 
@@ -593,7 +595,7 @@ public sealed unsafe partial class CaptureOverlay
                 c.Line(cx, 0, cx, full.H, Col.White.A(0.22f));
             }
             Hint(c, full, cx, cy, barsBottom);
-            if (!onBar && marks.Drawing == null && marks.Typing == null) Loupe(c, full, cx, cy);
+            if (!onBar && marks.Drawing == null && marks.Typing == null && !(byFinger && contact == 0)) Loupe(c, full, cx, cy);
         }
         catch (Exception ex) { Log.E("capture", "draw failed", ex); }
     }
@@ -1017,7 +1019,7 @@ public sealed unsafe partial class CaptureOverlay
             if (marks.Typing != null) { if (marks.At(v) == marks.Typing) return; marks.CommitText(); }
             // what's drawn comes before drawing more, as in ShareX: a handle of the selected drawing resizes it, a
             // drawing picks it up to move (and selects it)
-            int h = marks.HandleAt(v, 7 * k);
+            int h = marks.HandleAt(v, (byFinger ? 18 : 7) * k);
             if (h >= 0) { marks.Grab(marks.Selected, h, v); return; }
             if (marks.At(v) is { } hit) { marks.Grab(hit, -1, v); if (Annotations.Hides(hit.Kind)) Reblur(); return; }
             marks.Selected = null;
@@ -1045,9 +1047,13 @@ public sealed unsafe partial class CaptureOverlay
 
     internal void DoubleClicked(POINT p)
     {
-        if (kind == Kind.Color || ButtonAt(p) != null || NeedNow != null) return;
+        // two quick clicks on a button are two clicks (Undo pressed fast undid every other one)
+        if (ButtonAt(p) != null) { LeftDown(p); return; }
+        if (kind == Kind.Color || NeedNow != null) return;
         // a text on the picture: typed into again, not the area taken
         if (kind == Kind.Screenshot && marks.At(V(p)) is { Kind: Tool.Text } t) { marks.EditText(t); return; }
+        // drawing, with no area here to take: the second of two quick strokes is a stroke (it was lost)
+        if (Drawing && ed.EdgesAt(p) < 0) { LeftDown(p); return; }
         marks.CommitText();
         ed.DoubleClick(p);
     }
@@ -1153,7 +1159,92 @@ public sealed unsafe partial class CaptureOverlay
     {
         float x = p.X - mon.Left, y = p.Y - mon.Top;
         foreach (var b in buttons) if (x >= b.box.X && x < b.box.Right && y >= b.box.Y && y < b.box.Bottom) return b.id;
-        return null;
+        if (!byFinger) return null;
+        // a fingertip is wider than they are: the nearest one it lands beside
+        string near = null; float best = 10 * k;
+        foreach (var b in buttons)
+        {
+            float d = Vector2.Distance(new Vector2(x, y), new Vector2(Math.Clamp(x, b.box.X, b.box.Right), Math.Clamp(y, b.box.Y, b.box.Bottom)));
+            if (d < best) { best = d; near = b.id; }
+        }
+        return near;
+    }
+
+    // ---- a finger or a pen -------------------------------------------------------------------------------------
+    // Handled here, not as Windows' stand-in mouse: that one only starts once the finger has moved, so an area or a
+    // stroke began well past where it was put down.
+
+    internal enum Touch { Down, Move, Up, Lost }
+    uint contact;          // the finger or pen that's down (the first; others are ignored)
+    bool byFinger;         // what's used now is a finger: wider targets
+    bool aiming, wandered;
+    POINT contactFrom, tapAt, mouseAt = new(int.MinValue, 0);
+    double tapTime = -10;
+
+    void Hand(bool finger)
+    {
+        if (byFinger == finger) return;
+        byFinger = finger;
+        ed.Grip = (int)((finger ? 18 : 7) * k); ed.Slop = (int)((finger ? 10 : 4) * k);
+    }
+
+    bool TouchMessage(uint m, nint w)
+    {
+        uint id = (uint)(w & 0xFFFF);
+        if (m == 0x24C /*WM_POINTERCAPTURECHANGED*/)
+        {
+            if (id != contact || contact == 0) return false;
+            Contact(Touch.Lost, id, ed.Cursor, false, false, 0);
+            return true;
+        }
+        if (!Win32.GetPointerInfo(id, out var pi) || pi.pointerType == Win32.PT_MOUSE) return false;
+        bool pen = pi.pointerType == 3 /*PT_PEN*/, barrel = (pi.pointerFlags & 0x20 /*SECONDBUTTON*/) != 0;
+        Contact(m == Win32.WM_POINTERDOWN ? Touch.Down : m == Win32.WM_POINTERUP ? Touch.Up : Touch.Move, id, pi.ptPixelLocation, pen, barrel, Environment.TickCount64 / 1000.0);
+        return true;
+    }
+
+    /// <summary>A finger or pen put down, moved or lifted (screen pixels, seconds); apart from the messages so a test can drive it.</summary>
+    internal void Contact(Touch what, uint id, POINT p, bool pen, bool barrel, double now)
+    {
+        if (closed) return;
+        if (what is Touch.Up or Touch.Lost && id != contact) return;
+        if (ending) { if (what is Touch.Up or Touch.Lost) { contact = 0; ReleaseTick(); } return; }
+        switch (what)
+        {
+            case Touch.Down:
+                if (contact != 0) return;
+                contact = id; contactFrom = p; wandered = false; aiming = false; endKey = 0;
+                Hand(!pen);
+                if (barrel) { RightDown(p); break; }
+                // a color is under the fingertip: it's aimed with the magnifier, and taken when the finger lifts
+                if (kind == Kind.Color && !pen && ButtonAt(p) == null) { aiming = true; Moved(p, false); break; }
+                float near = (pen || Drawing ? 8 : 24) * k;
+                bool second = now - tapTime < Win32.GetDoubleClickTime() / 1000.0 && Vector2.Distance(V(p), V(tapAt)) < near;
+                tapTime = -10;
+                if (second) DoubleClicked(p); else LeftDown(p);
+                break;
+            case Touch.Move:
+                if (contact == 0 && pen) { Hand(false); Moved(p, Held(0x10)); break; }   // a pen over the screen points like a mouse
+                if (id != contact) return;
+                if (Vector2.Distance(V(p), V(contactFrom)) > ed.Slop) wandered = true;
+                Moved(p, Held(0x10));
+                break;
+            case Touch.Up:
+                contact = 0;
+                if (hwnd != 0) Win32.ReleaseCapture();
+                if (aiming) { aiming = false; LeftDown(p); break; }
+                if (!wandered) { tapTime = now; tapAt = p; }
+                LeftUp(p);
+                hoverButton = null;
+                if (hwnd != 0) Shell.TouchKeyboard.Want(hwnd, marks.Typing != null);
+                break;
+            case Touch.Lost:
+                contact = 0; aiming = false;
+                if (hwnd != 0) Win32.ReleaseCapture();
+                LetGo();
+                break;
+        }
+        if (!closed && !ending) Settle();
     }
 
     nint? Handle(uint m, nint w)
@@ -1162,6 +1253,7 @@ public sealed unsafe partial class CaptureOverlay
         if (ending)
         {
             if (m == Win32.WM_TIMER && (nuint)w == ReleaseTimer) { ReleaseTick(); return 0; }
+            if (m is >= 0x245 and <= 0x24C && TouchMessage(m, w)) return 0;
             // the release (and anything else) that would have gone to the app below
             if (m is >= Win32.WM_MOUSEMOVE and <= 0x20E || m is >= 0x100 and <= 0x109) { if (m is Win32.WM_LBUTTONUP or 0x205 or 0x208 or 0x20C or 0x101 or 0x105) ReleaseTick(); return 0; }
             if (m == Win32.WM_SETCURSOR) { Win32.SetCursor(Win32.LoadCursorW(0, Win32.IDC_ARROW)); return 1; }
@@ -1172,6 +1264,11 @@ public sealed unsafe partial class CaptureOverlay
             // a finger or pen held still is about to draw or drag: not Windows' press and hold, which ends as a
             // right-click and closed capture mode
             case 0x02CC /*WM_TABLET_QUERYSYSTEMGESTURESTATUS*/: return 0x00000001 /*no press and hold*/ | 0x00010000 /*no flicks*/;
+            case Win32.WM_POINTERDOWN:
+            case Win32.WM_POINTERUPDATE:
+            case Win32.WM_POINTERUP:
+            case 0x24C /*WM_POINTERCAPTURECHANGED*/:
+                return TouchMessage(m, w) ? 0 : null;
             case Win32.WM_SETCURSOR:
             {
                 int id = CursorId();
@@ -1181,13 +1278,18 @@ public sealed unsafe partial class CaptureOverlay
             case Win32.WM_MOUSEMOVE:
             {
                 var p = Pointer();
-                if (p.X == ed.Cursor.X && p.Y == ed.Cursor.Y) return 0;
+                // (Windows also says so when nothing moved, a window having changed under the pointer: after a finger,
+                // that put the pointer back where the mouse was last left)
+                if (contact != 0 || p.X == ed.Cursor.X && p.Y == ed.Cursor.Y || p.X == mouseAt.X && p.Y == mouseAt.Y) return 0;
+                mouseAt = p;
+                Hand(false);
                 Moved(p, Held(0x10));
                 Settle();
                 return 0;
             }
             case Win32.WM_LBUTTONDOWN:
                 endKey = 0;
+                Hand(false);
                 LeftDown(Pointer());
                 if (!closed && !ending) Settle();
                 return 0;
@@ -1260,7 +1362,7 @@ public sealed unsafe partial class CaptureOverlay
                 // another app took the foreground (Alt+Tab, a notification clicked): the frozen screen is stale now
                 // at once: the press that took it away belongs to that app, and an invisible window waiting for its
                 // release would swallow what the user does there next
-                if (w == 0) { endKey = 0; IsDown = _ => false; Finish(null); }
+                if (w == 0) { endKey = 0; contact = 0; IsDown = _ => false; Finish(null); }
                 return 0;
         }
         return null;

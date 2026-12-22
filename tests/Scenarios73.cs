@@ -250,6 +250,65 @@ public static partial class Scenarios
         True(isl.CurrentAlert?.Title.StartsWith("Message") == true, "then the others go on");
     }
 
+    [Scenario("capture with a finger: the area and the stroke start where it's put down, a double tap takes the area, a tap beside a button presses it, and a color is picked when it lifts")]
+    public static void CaptureByFinger()
+    {
+        POINT P(int x, int y) => new(x, y);
+        var (o, took, _) = StripedCapture();
+        double t = 10;
+        void Put(int x, int y, bool pen = false) => o.Contact(CaptureOverlay.Touch.Down, 5, P(x, y), pen, false, t += 1);
+        void Go(int x, int y) => o.Contact(CaptureOverlay.Touch.Move, 5, P(x, y), false, false, t += 0.05);
+        void Lift(int x, int y) => o.Contact(CaptureOverlay.Touch.Up, 5, P(x, y), false, false, t += 0.05);
+        Put(200, 200); Go(230, 225); Go(500, 400);
+        o.Contact(CaptureOverlay.Touch.Down, 6, P(700, 100), false, false, t); o.Contact(CaptureOverlay.Touch.Up, 6, P(700, 100), false, false, t);
+        Lift(500, 400);
+        var r = o.Editor.Region;
+        True(r is { } a && a.Left == 200 && a.Top == 200 && a.Right >= 500, $"from where it was put down, a second finger ignored ({r?.Left},{r?.Top} {r?.Right},{r?.Bottom})");
+        // the corner, from a fingertip away
+        Put(512, 411); Go(560, 440); Lift(560, 440);
+        True(o.Editor.Region is { } b && b.Left == 200 && b.Right is > 540 and < 565, $"its corner is easy to catch ({o.Editor.Region?.Right})");
+        // a stroke, whole
+        o.Marks.Current = Tool.Pen;
+        Put(300, 300, true); Go(306, 303); Go(360, 340); Lift(360, 340);
+        Near(300, o.Marks.Marks[^1].Points[0].X, 1, "the stroke starts where the pen touched");
+        o.UndoRedo(false);
+        o.Marks.Current = Tool.Region; o.Marks.Selected = null;
+        // two taps
+        o.Contact(CaptureOverlay.Touch.Down, 5, P(300, 300), false, false, 50); o.Contact(CaptureOverlay.Touch.Up, 5, P(300, 300), false, false, 50.05);
+        o.Contact(CaptureOverlay.Touch.Down, 5, P(310, 306), false, false, 50.2);
+        Eq(0, took.Count, "still under the finger: nothing's handed over yet");
+        o.Contact(CaptureOverlay.Touch.Up, 5, P(310, 306), false, false, 50.25); Ui.Drain();
+        Eq(1, took.Count, "a double tap takes the area, once it lifts");
+        // a color: aimed, then taken
+        (o, took, _) = StripedCapture();
+        o.SetMode(CaptureOverlay.Kind.Color);
+        Put(300, 300); Eq(0, took.Count, "a color isn't taken from under the fingertip");
+        Go(301, 300); Lift(301, 300); Ui.Drain();
+        Eq((byte)0, took.Single().Color.r, "it's the one it lifted on");
+        // beside a button
+        (o, took, _) = StripedCapture();
+        using (var off = new Offscreen(800, 600)) { off.Ctx.BeginDraw(); o.Render(off.Ctx); off.Ctx.EndDraw(); }
+        var x = o.ButtonRect("close").Value;
+        Put(x.Right + 5, x.Top + 4); Lift(x.Right + 5, x.Top + 4); Ui.Drain();
+        True(took.Count == 1 && took[0] == null, "a tap beside Cancel cancels");
+    }
+
+    [Scenario("capture: Undo clicked twice fast undoes twice, and the second of two quick strokes isn't lost")]
+    public static void QuickClicksCount()
+    {
+        var (o, took, _) = StripedCapture();
+        o.Marks.Current = Tool.Pen;
+        for (int i = 0; i < 3; i++) { o.LeftDown(new POINT(100 + i * 100, 300)); o.Moved(new POINT(140 + i * 100, 340), false); o.LeftUp(new POINT(140 + i * 100, 340)); }
+        o.DoubleClicked(new POINT(420, 420)); o.Moved(new POINT(470, 450), false); o.LeftUp(new POINT(470, 450));
+        Eq(4, o.Marks.Marks.Count, "a stroke that came as a double-click");
+        using (var off = new Offscreen(800, 600)) { off.Ctx.BeginDraw(); o.Render(off.Ctx); off.Ctx.EndDraw(); }
+        var u = o.ButtonRect("undo").Value;
+        var p = new POINT((u.Left + u.Right) / 2, (u.Top + u.Bottom) / 2);
+        o.LeftDown(p); o.LeftUp(p); o.DoubleClicked(p); o.LeftUp(p);
+        Eq(2, o.Marks.Marks.Count, "two quick clicks: two undone");
+        Eq(0, took.Count, "and nothing captured");
+    }
+
     [Scenario("teleprompter: choosing from the shelf counts a script file's words once, and again when the file changes")]
     public static void ScriptWordsCountedOnce()
     {

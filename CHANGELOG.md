@@ -122,6 +122,11 @@ GitHub release notes.
   seconds, and "Code copied" came up long after you pressed the button. Codes now
   go ahead of the rest and stay long enough to read, and what you press is
   answered at once.
+- Capture mode by touch or pen: an area or a stroke began a little past where you
+  put your finger down. It now starts right there, the buttons and corners are
+  easier to hit, and a color is picked when your finger lifts, so you can aim.
+- In capture mode, clicking Undo twice quickly undid one step, and the second of
+  two quick strokes could be lost.
 - An app's first notification left the island after about a second, or never
   appeared if another was showing. Isola takes that first one off Windows'
   screen, since Windows shows it too, and closed its own copy with it. It now
