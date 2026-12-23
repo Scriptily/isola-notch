@@ -286,6 +286,11 @@ public sealed unsafe partial class Host : IIslandHost
 
     public void SetShown(bool on)
     {
+        off.Want(on);
+        Show(off.Visible);
+    }
+    void Show(bool on)
+    {
         if (on == shown) return;
         if (on && Monitor == null) return;
         shown = on;
@@ -296,6 +301,28 @@ public sealed unsafe partial class Host : IIslandHost
         RequestFrame();
     }
     public bool Shown => shown;
+
+    /// <summary>
+    /// A game has this screen to itself (see <see cref="ExclusiveScreen"/>): both windows are hidden at once, whatever the
+    /// island would show, and none of what puts them back on top runs. Off, they're as the island wants them.
+    /// </summary>
+    public void KeepOff(bool on)
+    {
+        if (off.Kept == on) return;
+        off.Keep(on);
+        Show(off.Visible);
+        Log.I("host", on ? "a game has the screen to itself: Isola's windows are off it" : "the screen is shared again");
+    }
+    OffScreen off;
+    /// <summary>What the island asks for, and whether a game keeps it from showing.</summary>
+    internal struct OffScreen
+    {
+        bool wanted;
+        public bool Kept { get; private set; }
+        public void Want(bool on) => wanted = on;
+        public void Keep(bool on) => Kept = on;
+        public readonly bool Visible => wanted && !Kept;
+    }
     public void BackOnTop() { if (Win32.GetForegroundWindow() is var fg && fg != 0) Reassert(fg); }
 
     /// <summary>Whether the pointer is over the island's input area (in screen pixels, with a small margin).</summary>

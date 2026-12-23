@@ -59,6 +59,11 @@ notes.
 - Microsoft Store version: opening the Captures folder, the data folder or the
   log, and dragging or pasting files Isola keeps itself (recordings, pictures
   on the shelf) into another app, didn't find the file. Same reason again.
+- Games in exclusive fullscreen, like Rainbow Six Siege, froze and dropped to the
+  desktop over and over, because the performance strip kept trying to show on top
+  of them. Nothing can show over a game in that mode, so Isola now hides
+  completely until you leave it. Calls and alarms still sound, and come up
+  afterward. To see the strip, set the game to borderless.
 - A long notification under the performance strip left after 8 seconds, halfway
   through its message. It now goes past once at a reading pace and stays until
   it's done, for up to 20 seconds, and short ones stay for the time you set in

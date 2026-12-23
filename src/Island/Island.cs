@@ -493,12 +493,12 @@ public sealed partial class Island : ITouchTarget
             else if (Mode != Mode.Off && !StripOn) { wasHiddenBeforeOff = Mode == Mode.Hidden; SetMode(Mode.Off, "fullscreen"); }
             KeepForLater();
         }
-        else if (Mode == Mode.Off && LaptopPresent) SetMode(wasHiddenBeforeOff ? Mode.Hidden : Mode.Rest, "fullscreen ended");
+        else if (Mode == Mode.Off && !Blocked) SetMode(wasHiddenBeforeOff ? Mode.Hidden : Mode.Rest, "fullscreen ended");
     }
     bool wasHiddenBeforeOff;
 
     /// <summary>A notice up as something comes fullscreen that stays up over it: what can't wait, or all of them with the setting to show there.</summary>
-    bool StaysOver(Alert a) => a.Priority >= 2 || CanShowAlerts && !WaitsForFocus(a);
+    bool StaysOver(Alert a) => !Exclusive && a.Priority >= 2 || CanShowAlerts && !WaitsForFocus(a);
 
     /// <summary>
     /// The notice showing makes room for what's fullscreen: it waits for the time it had left (or with what's held while
@@ -533,10 +533,37 @@ public sealed partial class Island : ITouchTarget
         LaptopPresent = on;
         Log.I("island", on ? "laptop screen is back" : "laptop screen is off or not part of the desktop - island off");
         if (!on) SetMode(Mode.Off, "no laptop screen");
-        else if (!Fullscreen || !Cfg.HideInFullscreen) { if (!helloDone && Cfg.HelloOnLaunch) Start(); else SetMode(Mode.Rest, "laptop screen back"); }
+        else if (!Blocked) { if (!helloDone && Cfg.HelloOnLaunch) Start(); else SetMode(Mode.Rest, "laptop screen back"); }
     }
 
-    public bool Blocked => (Fullscreen && Cfg.HideInFullscreen) || !LaptopPresent;
+    public bool Blocked => (Fullscreen && Cfg.HideInFullscreen) || !LaptopPresent || Exclusive;
+
+    /// <summary>A game has the island's screen to itself: nothing shows, a call or an alarm neither (it would throw the
+    /// player out of the game); those are heard, and come up after it.</summary>
+    public bool Exclusive { get; private set; }
+
+    public void SetExclusive(bool on)
+    {
+        if (Exclusive == on) return;
+        if (on)
+        {
+            if (Mode != Mode.Off) wasHiddenBeforeOff = Mode is Mode.Alert or Mode.Hud ? hiddenBeforeTransient : Mode == Mode.Hidden || stripFromHidden;
+            Exclusive = true;
+            Log.I("island", "a game has the screen to itself - nothing over it");
+            if (StripOn) SetStrip(false, false, "");
+            if (Mode == Mode.Alert && CurrentAlert != null) StepAside("a game has the screen to itself");
+            else if (Mode != Mode.Off) SetMode(Mode.Off, "a game has the screen to itself");
+            KeepForLater();
+            return;
+        }
+        Exclusive = false;
+        Log.I("island", "the screen is shared again");
+        // a call from long ago has rung out: it's in Recent
+        alertQueue.RemoveAll(q => q.Kind == "call" && Clock.Now - q.Created > q.MaxSeconds);
+        if (Mode == Mode.Off && !Blocked) SetMode(wasHiddenBeforeOff ? Mode.Hidden : Mode.Rest, "the screen is shared again");
+    }
+    /// <summary>How long an alarm sounds with nothing to see and no way to stop it.</summary>
+    internal const double HeardFor = 8;
 
     // ---- the game strip ----
     /// <summary>
@@ -583,6 +610,7 @@ public sealed partial class Island : ITouchTarget
     {
         // started with a game in front: the hello plays out, glow and all, and the strip comes after it (its glow went
         // out mid-bloom and the strip cut in)
+        if (Exclusive && on) return;   // it can't show there
         if (Mode == Mode.Hello && on) { pendingStrip = (on, inGame, game); return; }
         pendingStrip = null;
         if (StripOn == on && StripInGame == inGame && StripGame == (game ?? "")) return;
@@ -893,9 +921,9 @@ public sealed partial class Island : ITouchTarget
     public bool Traveling => traveling;
 
     /// <summary>Where the island rests while something keeps it aside: the strip, if it's up, else nothing.</summary>
-    Mode AsideMode => StripOn && LaptopPresent ? Mode.Rest : Mode.Off;
+    Mode AsideMode => StripOn && LaptopPresent && !Exclusive ? Mode.Rest : Mode.Off;
     /// <summary>Whether a notification would actually appear (mirrors the check in Alert).</summary>
-    public bool CanShowAlerts => !Blocked || (Cfg.AlertsOverFullscreen && Fullscreen && LaptopPresent) || (StackUnder && LaptopPresent);
+    public bool CanShowAlerts => !Exclusive && (!Blocked || (Cfg.AlertsOverFullscreen && Fullscreen && LaptopPresent) || (StackUnder && LaptopPresent));
 
     /// <summary>Hotkey: show if hidden, hide if shown.</summary>
     public void Toggle()
@@ -1360,6 +1388,12 @@ public sealed partial class Island : ITouchTarget
         alertQueue.RemoveAll(q => q.Key == a.Key && a.Key != "");   // (first: "Making the GIF" came back after its GIF was ready)
         if (!CanShowAlerts && a.Priority < 2) { Log.D("alert", "suppressed (island off)"); return; }
         Remember(a);
+        if (Exclusive)
+        {
+            Enqueue(a); Play(a);
+            Ui.After(HeardFor, () => { if (alertQueue.Contains(a) && SoundOff != null) Ui.Guard("alert sound", () => SoundOff(a)); });
+            return;
+        }
         // the open tab's own list shows it, with the same words and buttons: the sound, and no second copy under it
         if (a.ListedOn != null && Mode == Mode.Expanded && a.ListedOn == P.Dashboard.CurrentTabId)
         {
@@ -1584,7 +1618,7 @@ public sealed partial class Island : ITouchTarget
         if (alertQueue.Count == 0) return;
         // stepped aside for a fullscreen app: they wait until it's over. The strip hidden with its key took its notice
         // out from under it and showed it in full over the game. (A call or an alarm still shows.)
-        if (!CanShowAlerts && alertQueue.All(q => q.Priority < 2)) return;
+        if (Exclusive || !CanShowAlerts && alertQueue.All(q => q.Priority < 2)) return;
         // one that made way comes back after what came meanwhile, whatever its rank
         var next = alertQueue.FirstOrDefault(q => !q.Quiet);
         if (next == null)
@@ -1826,7 +1860,7 @@ public sealed partial class Island : ITouchTarget
     public void OpenSearch()
     {
         if (!Cfg.Search) return;
-        if (Blocked && !Fullscreen) return;
+        if (Blocked && !Fullscreen || Exclusive) return;
         MarkActive();
         if (Mode == Mode.Search) { CloseToRest("search toggled"); return; }
         if (Blocked) Host.SetShown(true);

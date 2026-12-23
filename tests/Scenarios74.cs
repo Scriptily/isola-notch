@@ -695,4 +695,56 @@ public static partial class Scenarios
             False(double.IsNaN(restAt), "at rest after it");
         }
     }
+
+    [Scenario("a game with the screen to itself (exclusive fullscreen) is told from one that shares it: remembered, so it's known the moment it's tabbed back into; a new fullscreen game is watched a few seconds before the strip may show; set to borderless, it's believed")]
+    public static void ExclusiveGames()
+    {
+        int windows = 5; var x = new Isola.Shell.ExclusiveScreen { State = () => windows }; double t = 100;
+        var yes = Isola.Shell.ExclusiveScreen.Answer.Yes; var no = Isola.Shell.ExclusiveScreen.Answer.No; var unsure = Isola.Shell.ExclusiveScreen.Answer.Unsure;
+        Isola.Shell.ExclusiveScreen.Answer Look(string who, bool full = true) => x.Look(who, full, t += 0.1);
+
+        Eq(no, Look("chat.exe", false), "a window"); Eq(unsure, Look("siege.exe"), "fullscreen, not known yet"); windows = 2; Eq(unsure, Look("siege.exe"), "still loading");
+        windows = 3; Eq(yes, Look("siege.exe"), "it has the screen"); t += 600; Eq(yes, Look("siege.exe"), "and keeps it");
+        windows = 5; Eq(no, Look("chat.exe", false), "tabbed out"); t += 60;
+        Eq(yes, Look("siege.exe", false), "back in, not even fullscreen yet: known at once"); windows = 2; Eq(yes, Look("siege.exe"), "nor its own again yet"); t += 0.5; windows = 3; Eq(yes, Look("siege.exe"), "it has it");
+        windows = 2; Eq(yes, Look("siege.exe"), "a blink of a mode change"); t += 3; Eq(unsure, Look("siege.exe"), "set to borderless in its settings"); t += 4; Eq(no, Look("siege.exe"), "it shares the screen now");
+
+        Eq(unsure, Look("other.exe"), "a new borderless game"); for (int i = 0; i < 25; i++) Eq(unsure, Look("other.exe"), "watched for a while"); t += 1; Eq(no, Look("other.exe"), "shares it");
+        Look("chat.exe", false); Eq(no, Look("other.exe"), "known when it's tabbed back into: no wait"); windows = 3; Eq(yes, Look("other.exe"), "set to exclusive: noticed right away");
+        Eq(no, Look(null), "Isola's own window, or an OpenGL game");
+    }
+
+    [Scenario("a game with the screen to itself: nothing of the island comes over it, whatever arrives or is asked for, a call and an alarm included (heard for a moment, and up after it); what was up steps aside; then all is as it was")]
+    public static void NothingOverAnExclusiveGame()
+    {
+        foreach (var hide in new[] { true, false })   // also with "stay over fullscreen apps"
+        foreach (var n in NoticeKinds)
+        {
+            string what = $"{n.kind}{(n.sticky ? " that waits for an answer" : "")}, {(hide ? "stepping aside" : "staying")}";
+            var (isl, host, clock) = NewIsland(new Config { HideInFullscreen = hide, AlertsOverFullscreen = true, AutoHideMinutes = 0 });
+            isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+            var ringing = new List<string>(); int chimes = 0; isl.SoundOn = a => { chimes++; ringing.Add(a.Key); }; isl.SoundOff = a => ringing.Remove(a.Key);
+            Alert A(string key) => new() { Key = key, Kind = n.kind, Priority = n.prio, Sticky = n.sticky, Seconds = n.secs, MaxSeconds = n.max, Title = "Sam", Subtitle = "Chat" };
+            void Nothing(string when) { for (int i = 0; i < 6; i++) { clock.Advance(0.1, isl); Eq(Mode.Off, isl.Mode, $"{what}, {when}: nothing over the game"); } }
+
+            isl.Alert(A("up")); clock.Advance(0.5, isl); isl.SetStrip(true, true, "Some Game"); isl.SetExclusive(true); isl.SetFullscreen(true, "a game"); Nothing("one up as it starts");
+            False(isl.StripOn, what + ": no strip"); isl.SetStrip(true, true, "Some Game"); False(isl.StripOn, what + ": nor asked for again"); Nothing("the strip asked for");
+            chimes = 0; isl.Alert(A("in")); Nothing("one that comes"); if (n.prio >= 2) True(chimes > 0, what + ": heard");
+            clock.Advance(9, isl); Eq(0, ringing.Count, what + ": but not on and on, with no way to stop it");
+            isl.Hud(HudKind.Volume, 0.5f); isl.OpenSearch(); isl.Toggle(); isl.Reveal("asked"); isl.ActivityChanged(); isl.SetFullscreen(false, "a blink"); Nothing("the volume, the launcher, the island's key");
+            isl.SetWindowsFocus(true); isl.Alert(new Alert { Key = "held", Kind = "notification", Title = "Alex", Subtitle = "Chat", Seconds = 5 }); isl.SetWindowsFocus(false); clock.Advance(1.4, isl); Nothing("held ones let go"); Nothing("and a moment later");
+
+            isl.SetExclusive(false); clock.Advance(0.5, isl);
+            if (n.prio >= 2 || n.sticky) Eq(Mode.Alert, isl.Mode, what + ": up after it"); else True(isl.Mode is Mode.Alert or Mode.Rest, what + ": back");
+            clock.Advance(3000, isl); Eq(Mode.Rest, isl.Mode, what + ": as it was"); Eq(0, isl.QueuedAlerts.Count, what + ": none left behind");
+        }
+    }
+
+    [Scenario("Isola's windows stay hidden for as long as a game has the screen to itself, whatever the island asks meanwhile, and come back as it wants them then")]
+    public static void HostKeepsOff()
+    {
+        var h = new Isola.Shell.Host.OffScreen();
+        h.Want(true); True(h.Visible, "shown"); h.Keep(true); False(h.Visible, "off the game at once"); h.Want(true); False(h.Visible, "asked to show: not over it");
+        h.Keep(false); True(h.Visible, "back"); h.Keep(true); h.Want(false); h.Keep(false); False(h.Visible, "wanted hidden meanwhile: hidden"); h.Want(true); True(h.Visible, "and shown as usual");
+    }
 }

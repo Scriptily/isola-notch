@@ -1546,7 +1546,7 @@ public sealed unsafe partial class SettingsWindow
     void GamesSection(Layout L)
     {
         L.Header("Performance strip");
-        Toggle(L, "strip", "Performance strip in games", "FPS, CPU, GPU, memory and network in a slim strip while a game is in front. Videos and browsers don't count, and other fullscreen apps still step the island aside",
+        Toggle(L, "strip", "Performance strip in games", "FPS, CPU, GPU, memory and network in a slim strip while a game is in front. A game set to exclusive fullscreen leaves no room for it: pick borderless in the game's settings",
             work.GameStrip, v => work.GameStrip = v);
         using (When("stripitems", work.GameStrip))
             Chips(L, "stripitems", "In the strip", "With none picked, it shows the time", "frames per second, CPU and GPU use and temperature, graphics memory, memory, disk, network speed, battery",

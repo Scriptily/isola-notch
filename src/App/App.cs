@@ -833,6 +833,7 @@ public sealed unsafe partial class App
         }
         if (ev == Win32.EVENT_SYSTEM_FOREGROUND)
         {
+            LookForExclusive();   // before anything goes on top of it
             // something else came forward: only if it went above the island (a topmost window over it), step back in
             // front of it; otherwise the island's windows are left exactly as they are
             if (cfg.KeepOnTop && hwnd != host.Input) host.Reassert(hwnd);
@@ -884,6 +885,7 @@ public sealed unsafe partial class App
             string what = on ? $"{Win32.ClassName(fs)} '{Trim(Win32.WindowText(fs))}' (pid {Pid(fs)})" : why;
             island.RequestFullscreen(on, what);
         }
+        LookForExclusive();
         LookForGame();
         // a game switching to borderless or fullscreen re-creates or re-places its window, often in the topmost band,
         // without coming forward (no event for it): over the island's screen, the strip goes back above it
@@ -916,6 +918,36 @@ public sealed unsafe partial class App
         });
     }
     readonly OverFullscreen overFullscreen = new();
+
+    readonly ExclusiveScreen exclusive = new();
+    ExclusiveScreen.Answer alone; long aloneTimer;
+    /// <summary>
+    /// Whether the game in front has its screen to itself, and Isola off it if so. While anything of the island is over a
+    /// fullscreen window it's asked ten times a second: a game can take the screen at any moment, with no event for it.
+    /// </summary>
+    void LookForExclusive()
+    {
+        if (displays == null) return;
+        nint fg = Win32.GetForegroundWindow();
+        if (fg == 0 && alone == ExclusiveScreen.Answer.Yes)
+        {
+            // between two windows, or as the screen changes mode: not the moment to come back over the game
+            Ui.Cancel(ref aloneTimer); aloneTimer = Ui.After(0.1, () => { aloneTimer = 0; LookForExclusive(); });
+            return;
+        }
+        // (OpenGL games never have it: the driver puts their frames on the screen another way, see OverFullscreen)
+        bool could = fg != 0 && !fullscreen.Ours.Contains(fg) && !OverFullscreen.Knows(Win32.ClassName(fg));
+        bool full = could && fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
+        uint pid = could ? Pid(fg) : 0;
+
+        alone = exclusive.Look(could ? Win32.ProcessPath(pid) ?? $"pid {pid}" : null, full, clock.Now);
+        bool here = alone == ExclusiveScreen.Answer.Yes && SameScreen(MonitorOf(fg), host.Monitor ?? displays.Laptop);
+        host.KeepOff(here);
+        island.SetExclusive(here);
+        Ui.Cancel(ref aloneTimer);
+        if (full && (host.Shown || alone == ExclusiveScreen.Answer.Unsure))
+            aloneTimer = Ui.After(0.1, () => { aloneTimer = 0; var before = alone; LookForExclusive(); if (alone != before) LookForGame(); });
+    }
     /// <summary>
     /// Whether the window in front is an OpenGL game the strip is for, taking its screen (see <see cref="OverFullscreen"/>).
     /// Called as its window moves or comes forward, not only when the game is next looked at: it has to be before the
@@ -1139,7 +1171,7 @@ public sealed unsafe partial class App
         var gameScreen = game != 0 ? MonitorOf(fg) : null;
         bool here = game != 0 && SameScreen(gameScreen, displays.Laptop);
         bool inGame = game != 0 && (here || cfg.StripFollowsGame);
-        bool on = StripWanted(stripByKey, stripKeyGame, game, inGame, cfg.GameStrip);
+        bool on = StripWanted(stripByKey, stripKeyGame, game, inGame, cfg.GameStrip) && (game == 0 || alone == ExclusiveScreen.Answer.No);
         // following the game: the island slides off its screen and down onto the game's, as the strip; going back,
         // it slides off there and down on its own screen (it jumped, showing the notch for a moment on the way)
         var home = displays.Laptop;
@@ -1159,7 +1191,7 @@ public sealed unsafe partial class App
         // frames: for the game in front, and for a program being judged (its frame rate tells a game in a window)
         // counted for as long as a game runs. Windows' frame events only for a game that's kept from the plain numbers:
         // turning them on hitches the game for a frame (so not with every look away and back either)
-        bool count = cfg.GameStrip && (games.Known.Count > 0 || (games.Watching && pid != 0));
+        bool count = cfg.GameStrip && alone != ExclusiveScreen.Answer.Yes && (games.Known.Count > 0 || (games.Watching && pid != 0));
         uint countFor = game != 0 ? game : games.Known.FirstOrDefault() is var k && k != 0 ? k : pid;
         if (count)
         {
