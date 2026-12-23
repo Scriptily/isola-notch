@@ -329,8 +329,9 @@ off.
   button to undo it. Settings -> Notifications -> Hide Windows' own popups
   turns it off too.
 * "Start with Windows" adds a sign-in task for your account.
-* Allowing "Count frames per second" (Settings -> Games) adds your account to
-  Windows' Performance Log Users group, after an administrator's OK.
+* Frames a second need no permission in most games. If Windows hides a game's
+  frames, Settings -> Games offers "Count frames in every game", which adds your
+  account to Windows' Performance Log Users group, after an administrator's OK.
   Uninstalling leaves the group as it is.
 * Connecting an AI coding agent adds Isola's hooks to that agent's settings,
   and disconnecting takes them out.

@@ -29,6 +29,11 @@ notes.
 
 ### Changed
 
+- The performance strip counts frames a second on its own. There's no
+  administrator prompt and no signing out first, and it works in DirectX 9, 11
+  and 12, OpenGL and Vulkan games. If Windows hides a game's frames, because it
+  runs as an administrator for example, Settings -> Games offers the old
+  permission for it.
 - Isola's sounds are close and dry again. In 1.21 they were wider, with some
   room around them, and on headphones that sounded like an echo in a big hall.
   The notes are the same.
@@ -45,11 +50,11 @@ notes.
 - Microsoft Store version: opening the Captures folder, the data folder or the
   log, and dragging or pasting files Isola keeps itself (recordings, pictures
   on the shelf) into another app, didn't find the file. Same reason again.
-- The FPS counter's "Allow" button did nothing for Windows accounts with a
+- The FPS permission's "Allow" button did nothing for Windows accounts with a
   space in their name ("Sam Example"): only the first word reached Windows.
-- After Windows' prompt for the FPS counter, its row went on saying "Allow"
-  until the pointer moved, then went away. It says it's allowed at once, and
-  that counting starts once you sign out and back in.
+- After Windows' prompt for the FPS permission, its row went on saying "Allow"
+  until the pointer moved, then went away. It now says so at once, and tells you
+  to sign out and back in.
 - Microsoft Store version: `Isola.exe notify` and `Isola.exe agent-event`
   didn't work from scripts, because Windows doesn't let other programs start a
   Store app by its path. `Isola.exe` is now a command that works anywhere.

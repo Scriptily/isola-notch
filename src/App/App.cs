@@ -1060,7 +1060,7 @@ public sealed unsafe partial class App
     uint fpsFor;
     /// <summary>Each running game's window, as last seen in front (to know whether it's on the island's screen).</summary>
     readonly Dictionary<uint, nint> gameWindows = new();
-    uint framesTriedFor;
+    uint framesTriedFor, framesFor; double framesAt; bool countingFrames;
     /// <summary>The strip's key: true shows it anywhere, false hides it for this game; null follows the setting.</summary>
     bool? stripByKey;
     uint stripKeyGame;
@@ -1093,11 +1093,11 @@ public sealed unsafe partial class App
         }
         if (path == null) pid = 0;
         bool fs = pid != 0 && fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
-        double fps = pid != 0 && FrameCounter.Running ? FrameCounter.Rate(pid) : double.NaN;
+        double fps = pid != 0 && countingFrames ? FrameCounter.Rate(pid) : double.NaN;
         games.Look(pid, path, fs, svc.Perf.Now?.GpuByPid, fps, p => Win32.ProcessPath(p) != null, clock.Now, pid != 0 ? Win32.WindowText(fg) : null);
         uint game = games.Front;
         if (game != 0) gameWindows[game] = fg;
-        // the FPS column is per game: shown once this game's frames have been counted (an OpenGL game's never are)
+        // the FPS column is per game: shown once this game's frames have been counted
         if (game != 0 && game != fpsFor) { fpsFor = game; svc.Perf.SeenFps = false; }
         foreach (var gone in gameWindows.Keys.Where(p => !games.Known.Contains(p)).ToList()) gameWindows.Remove(gone);
         var islandScreen = host.Monitor ?? displays.Laptop;
@@ -1124,16 +1124,23 @@ public sealed unsafe partial class App
         }
         else if (!island.Traveling) Apply();
         // frames: for the game in front, and for a program being judged (its frame rate tells a game in a window)
-        // counted for as long as a game runs: started and stopped with every look away and back, turning Windows'
-        // frame events on inside the game each time, it hitched the game for a frame when you clicked back into it
+        // counted for as long as a game runs. Windows' frame events only for a game that's kept from the plain numbers:
+        // turning them on hitches the game for a frame (so not with every look away and back either)
         bool count = cfg.GameStrip && (games.Known.Count > 0 || (games.Watching && pid != 0));
         uint countFor = game != 0 ? game : games.Known.FirstOrDefault() is var k && k != 0 ? k : pid;
-        if (count) { if (!FrameCounter.Running && framesTriedFor != countFor) { framesTriedFor = countFor; FrameCounter.Start(); } }
-        else { framesTriedFor = 0; if (FrameCounter.Running) FrameCounter.Stop(); }
+        if (count)
+        {
+            if (!countingFrames || countFor != framesFor || !double.IsNaN(fps) || game == 0) { framesFor = countFor; framesAt = clock.Now; }
+            bool refused = FrameCounter.Stats.Refused(countFor);
+            if (refused && game != 0 && !FrameCounter.GameHidden) { FrameCounter.GameHidden = true; Log.I("frames", "Windows keeps this game's frame count to itself (it runs as administrator, or is guarded)"); }
+            if (!FrameCounter.Running && framesTriedFor != countFor && FrameCounter.NeedsEvents(refused, clock.Now - framesAt)) { framesTriedFor = countFor; FrameCounter.Start(); }
+        }
+        else { framesTriedFor = 0; if (FrameCounter.Running) FrameCounter.Stop(); if (countingFrames) FrameCounter.Stats.Clear(); }
+        countingFrames = count;
         settings?.SetGameRunning(games.Known.Count > 0);
         // out of screen captures while a game runs (not switched with every look away and back)
         UpdateCaptureExclusion();
-        svc.Perf.Counting = FrameCounter.Running && game != 0;
+        svc.Perf.Counting = count && game != 0;
         bool sample = cfg.GameStrip && (on || games.Watching || games.Known.Count > 0) || on;
         // said every time rather than only when nothing samples: the System tab or the hour's history running the
         // counters kept the strip from ever asking, and closing the tab then stopped them under a game

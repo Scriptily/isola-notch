@@ -34,9 +34,10 @@ public static partial class Scenarios
             Frame();
         }
         /// <summary>Back and forth over it, twice a second, this far either side.</summary>
-        public void Stroke(double t, double reach = 26) { for (double d = 0; d < t; d += 1 / 60.0) At(reach * Math.Sin(d * Math.PI * 4), 3); }
+        double phase;
+        public void Stroke(double t, double reach = 26) { for (double d = 0; d < t; d += 1 / 60.0) At(reach * Math.Sin((phase += 1 / 60.0) * Math.PI * 4), 3); }
         public void Circle(double turns, double rx = 110, double ry = 110) { for (double a = 0; a < Math.PI * 2 * turns; a += 0.2) At(rx * Math.Cos(a), ry * Math.Sin(a)); }
-        public void Away() { Host.Pointer = (450, 900, true); if (Isl.Hovering) Isl.MouseLeave(); Frame(); }
+        public void Away() { phase = 0; Host.Pointer = (450, 900, true); if (Isl.Hovering) Isl.MouseLeave(); Frame(); }
         public void Shot(string n) => Scenarios.Shot(Off, "face-" + n);
         public void Dispose() => Off.Dispose();
     }
@@ -49,7 +50,13 @@ public static partial class Scenarios
         for (int x = -140; x <= 140; x += 6) r.At(x, 0);
         False(r.Face.Now == Feeling.Petted, "one pass isn't petting");
         r.Away(); r.Wait(3);
-        r.Stroke(1.2); Eq(Feeling.Petted, r.Face.Now, "stroked"); r.Shot("petted");
+        // what a pointer does by accident: there and back twice in a hurry, small fidgeting, up and down across it, in and out
+        void Never(string what, double secs, Func<double, (double x, double y)> at) { for (double d = 0; d < secs; d += 1 / 60.0) { var (x, y) = at(d); r.At(x, y); False(r.Face.Now is Feeling.Petted or Feeling.Tickled, what); } r.Away(); r.Wait(3); }
+        Never("there and back twice", 0.6, d => (50 * Math.Sin(d * Math.PI * 2 / 0.3), 2));
+        Never("fidgeting", 3, d => (9 * Math.Sin(d * Math.PI * 6), 2));
+        Never("up and down across it", 2.5, d => (16 * Math.Sin(d * Math.PI * 4), 14 * Math.Sin(d * Math.PI * 4)));
+        Never("past its edge and back, again and again", 3, d => (95 + 60 * Math.Sin(d * Math.PI * 4), 0));
+        r.Stroke(0.8); False(r.Face.Now == Feeling.Petted, "not at once"); r.Stroke(0.9); Eq(Feeling.Petted, r.Face.Now, "stroked for a second and a bit"); r.Shot("petted");
         Eq(0, r.Face.Hearts, "no hearts yet");
         r.Stroke(2.5); True(r.Face.Hearts > 0, "kept up: hearts"); r.Shot("hearts");
         Eq(Mode.Rest, r.Isl.Mode, "the hover card didn't open over it");
@@ -256,5 +263,27 @@ public static partial class Scenarios
             var (isl, _, clock) = NewIsland(); isl.OpenSearch(); isl.P.Search.Type(q); clock.Advance(0.5, isl);
             Eq("Island settings", isl.P.Search.Items.FirstOrDefault()?.Title, $"first for \"{q}\"");
         }
+    }
+
+    [Scenario("a game's frames are counted from numbers any program can read: nothing to allow; one frame in two counters is one; paused is 0; a game Windows hides falls back to the events")]
+    public static void FramesWithoutPermission()
+    {
+        double now = 100; uint[] at = { 0, 0, 5000, 0 }; bool open = true; int reads = 0;
+        var st = new FrameStats { Now = () => now, Read = _ => { reads++; return open ? (uint[])at.Clone() : null; } };
+        True(double.IsNaN(st.Rate(7)), "one look: nothing to tell yet");
+        double frames = 0;
+        void Play(double secs, double fps) { for (double t = 0; t < secs - 1e-6; t += 0.25) { now += 0.25; frames += fps * 0.25; at[0] = (uint)frames; at[1] = (uint)frames; st.Rate(7); } }
+        Play(3, 144); Near(144, st.Rate(7), 1.01, "144, though each frame is in two counters");
+        Play(1.25, 60); Near(60, st.Rate(7), 1.01, "down to 60 within a second or so");
+        Play(1.5, 0); Eq(0.0, st.Rate(7), "paused: 0, not unknown");
+        at[0] = uint.MaxValue - 9; at[1] = 0; Play(0, 0); now += 0.25; st.Rate(7); now += 2; st.Rate(7); at[0] = 50; now += 1; Near(60, st.Rate(7), 0.01, "a counter that runs over goes on");
+        int before = reads; st.Rate(7); st.Rate(7); Eq(before, reads, "asked twice in a moment: read once");
+        at = new uint[] { 9, 9 }; now += 1; True(double.IsNaN(st.Rate(7)), "a graphics chip gone: it starts over");
+        at = new uint[] { 0, 0 }; True(double.IsNaN(st.Rate(8)), "one that hasn't drawn"); now += 1; True(double.IsNaN(st.Rate(8)), "is unknown, so no FPS column");
+        False(st.Refused(7), "readable"); open = false; now += 1; True(double.IsNaN(st.Rate(7)) && st.Refused(7), "kept to itself: said so");
+        False(FrameCounter.NeedsEvents(false, 0.5), "counted: Windows' events stay off, and with them the permission");
+        True(FrameCounter.NeedsEvents(true, 0) && FrameCounter.NeedsEvents(false, 8), "hidden, or silent for a while: the events");
+        // the real thing on whatever this is: no graphics chip, or one, it answers and never throws
+        var real = new FrameStats(); uint me = (uint)Environment.ProcessId; real.Rate(me); Thread.Sleep(450); _ = real.Rate(me); real.Clear();
     }
 }

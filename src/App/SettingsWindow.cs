@@ -1571,10 +1571,11 @@ public sealed unsafe partial class SettingsWindow
         using (When("stripanim", work.GameStrip))
             Toggle(L, "stripanim", "Smooth transitions over games", "Off, the island changes in a single frame and long titles hold still while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",
                 work.AnimateOverGames, v => work.AnimateOverGames = v);
-        // the frame counter's permission is asked for once; once it's given there's nothing to set, so no row
-        if (!FrameCounter.AllowedNow || FrameCounter.FromNextSignIn)
+        // frames are counted without asking for anything; only a game Windows keeps to itself needs its permission, so the
+        // row waits until one has run, and goes once it's given
+        if (FrameCounter.GameHidden && (!FrameCounter.AllowedNow || FrameCounter.FromNextSignIn))
             using (When("fps", work.GameStrip && !FrameCounter.AllowedNow))
-                Button(L, "fps", "Count frames per second", !FrameCounter.AllowedNow ? "Windows asks once for an administrator's OK, as the Game Bar's counter does. It applies from your next sign-in" : "Allowed. Sign out and back in to start counting",
+                Button(L, "fps", "Count frames in every game", !FrameCounter.AllowedNow ? "A game you played runs as an administrator or is guarded, so Windows hides its frames. Allowing it asks once, and applies from your next sign-in" : "Allowed. Sign out and back in to start counting",
                     !FrameCounter.AllowedNow ? "Allow" : "Allowed", () => { if (!FrameCounter.AllowedNow) FrameCounter.AllowAsync().ContinueWith(_ => Ui.Post(() => dirty = true)); });
         using (When("hkstrip", work.GameStrip))
             KeyRow(L, "hkstrip", "Show or hide the strip", "Works in fullscreen games too", work.StripHotkey, v => work.StripHotkey = v);

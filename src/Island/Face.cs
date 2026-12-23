@@ -94,15 +94,19 @@ public sealed class Face
     internal float Giddy => Math.Min(1, MathF.Abs(turned) / (DizzyTurns * 2 * MathF.PI));
 
     // the pointer going back and forth over it
-    /// <summary>A stroke is this long, and this many there and back are petting; it goes on until none has come for this long.</summary>
-    internal const float StrokeLength = 18; internal const int StrokesToPet = 2; internal const double StrokeGap = 0.9;
+    /// <summary>
+    /// A stroke is this long and goes sideways; this many in a row, over at least this long and without leaving it, are
+    /// petting. Two short ones used to do, and the pointer going past and back on its way somewhere set it off. Once
+    /// it's being petted any stroke keeps it going, until none has come for a while.
+    /// </summary>
+    internal const float StrokeLength = 24; internal const int StrokesToPet = 5; internal const double PetAfter = 1.0, StrokeGap = 0.7;
     /// <summary>Petted this long, hearts begin to rise.</summary>
     internal const double HeartsAfter = 1.4;
-    int strokes, strokeDir; float strokeRun; double strokeAt = -10, petSince = double.NaN, pettedAt = -10, heartAt = -10;
+    int strokes, strokeDir; float strokeRun, strokeRise; double strokesFrom, strokeAt = -10, petSince = double.NaN, pettedAt = -10, heartAt = -10;
     readonly List<(double born, int side, float size)> hearts = new();
     internal int Hearts => hearts.Count;
     /// <summary>Strokes this many within this long tickle; petted this long, it's in love.</summary>
-    internal const int TickleStrokes = 5; internal const double TickleWithin = 0.8, AdoreAfter = 4;
+    internal const int TickleStrokes = 6; internal const double TickleWithin = 0.9, AdoreAfter = 4;
     readonly Queue<double> quick = new(); double tickledAt = -10;
 
     // something carried past it (a button held, the pointer moving): a file on its way somewhere
@@ -192,7 +196,7 @@ public sealed class Face
         else if (MathF.Abs(dx - heldX) + MathF.Abs(dy - heldY) > 14) carrying = true;
 
         Circled(now, s, dist, plays);
-        bool petted = Petted(now, s, moveX, plays);
+        bool petted = Petted(now, s, moveX, moveY, plays);
 
         // looking about: mostly to where you're working (the pointer), sometimes just around
         if (double.IsNaN(nextGlance)) nextGlance = now + 5 + rng.NextDouble() * 8;
@@ -242,8 +246,8 @@ public sealed class Face
         var pose = PoseOf(Now);
         if (Now == Feeling.Wink && winkLeft) pose = pose with { SizeL = pose.SizeR, SizeR = pose.SizeL, SmileL = pose.SmileR, SmileR = 0 };
         if (Now == Feeling.Tired && late && !s.Worn && !heavy) pose = pose with { Lid = 0.24f };   // up late, not yet nodding off
-        // a first stroke is noticed, before it's petting
-        if (Now == Feeling.Calm && plays && s.Over && strokes > 0) pose = pose with { Lid = 0.3f };
+        // a hand that stays is noticed, before it's petting
+        if (Now == Feeling.Calm && plays && s.Over && strokes > 2) pose = pose with { Lid = 0.3f };
         if (Now is Feeling.Calm or Feeling.Curious or Feeling.Tired && plays && s.Near && !Asleep)
         {
             // a finger in the eye: that one shuts. Between the two: they cross to look at it.
@@ -284,32 +288,36 @@ public sealed class Face
         angle = a;
     }
 
+    bool Enough(double now) => strokes >= StrokesToPet && now - strokesFrom >= PetAfter;
+
     /// <summary>
     /// The pointer going back and forth over it, like a hand. Going round has a back and forth in it too, so a pointer
     /// well into a turn isn't petting.
     /// </summary>
-    bool Petted(double now, Senses s, float moved, bool plays)
+    bool Petted(double now, Senses s, float moved, float rose, bool plays)
     {
         if (!plays || s.Pressed || Now == Feeling.Dizzy || MathF.Abs(turned) > 1.4f * MathF.PI) strokes = 0;
+        else if (!s.Over && double.IsNaN(petSince)) { strokes = 0; strokeDir = 0; strokeRun = strokeRise = 0; }   // it only passed over
         else if (s.Over && MathF.Abs(moved) > 0.4f)
         {
             int dir = MathF.Sign(moved);
             if (dir != strokeDir)
             {
-                if (strokeRun >= StrokeLength)
+                bool full = strokeRun >= StrokeLength && strokeRise < strokeRun * 0.6f;   // along it, not up and down across it
+                if (full)
                 {
                     quick.Enqueue(now);
                     while (now - quick.Peek() > TickleWithin) quick.Dequeue();
                     if (quick.Count >= TickleStrokes) tickledAt = now;
                 }
-                if (strokeRun >= StrokeLength) { strokes++; strokeAt = now; if (strokes >= StrokesToPet) Stroked(); }
-                strokeDir = dir; strokeRun = 0;
+                if (full) { if (strokes++ == 0) strokesFrom = now; strokeAt = now; if (Enough(now)) Stroked(); }
+                strokeDir = dir; strokeRun = strokeRise = 0;
             }
-            strokeRun += MathF.Abs(moved);
+            strokeRun += MathF.Abs(moved); strokeRise += MathF.Abs(rose);
             if (strokes > 0 && strokeRun >= StrokeLength) strokeAt = now;   // a long one, still going
         }
         if (now - strokeAt > StrokeGap) strokes = 0;
-        bool petted = strokes >= StrokesToPet && !Asleep;
+        bool petted = strokes > 0 && (Enough(now) || !double.IsNaN(petSince)) && !Asleep;
         if (petted)
         {
             if (double.IsNaN(petSince)) { petSince = now; dizzied.Clear(); then = null; until = now; }   // all is forgiven

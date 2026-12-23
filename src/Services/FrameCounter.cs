@@ -4,6 +4,9 @@ using Isola.App;
 namespace Isola.Services;
 
 /// <summary>
+/// The strip's frames a second. <see cref="Stats"/> gives them with nothing to allow; what follows is for the few games
+/// Windows keeps from it (one running as administrator, or guarded by its anti-cheat).
+///
 /// Counts each program's frames from the events Windows records as it shows them (DXGI's and Direct3D 9's
 /// "present" events, the ones PresentMon and the Xbox Game Bar count). Nothing is injected into the game and
 /// nothing hooks it: anti-cheat sees no difference. Games that don't draw through DirectX (OpenGL, like Minecraft on
@@ -13,7 +16,7 @@ namespace Isola.Services;
 /// Reading those events needs the account to be in Windows' "Performance Log Users" group (or Isola to run as
 /// administrator, which it doesn't). <see cref="AllowAsync"/> adds it once, after one administrator prompt, the same
 /// permission the Game Bar's counter asks for; it applies from the next sign-in. Without it, the strip simply
-/// has no FPS column.
+/// has no FPS column in those games.
 /// </summary>
 public static unsafe partial class FrameCounter
 {
@@ -134,8 +137,25 @@ public static unsafe partial class FrameCounter
         Log.D("frames", "stopped counting frames");
     }
 
-    /// <summary>The program's frames a second over the last second it drew (NaN when not counting).</summary>
-    public static double Rate(uint pid) => Running ? Tally.Rate(pid, System.Diagnostics.Stopwatch.GetTimestamp(), System.Diagnostics.Stopwatch.Frequency) : double.NaN;
+    /// <summary>The kernel's own numbers, open to any program: what's used unless a game is kept from them.</summary>
+    public static readonly FrameStats Stats = new();
+    /// <summary>A game was kept from <see cref="Stats"/> since Isola started: only then does Settings offer the permission.</summary>
+    public static bool GameHidden;
+
+    /// <summary>The program's frames a second (NaN when they can't be told).</summary>
+    public static double Rate(uint pid)
+    {
+        double open = Stats.Rate(pid);
+        if (open > 0 || !Running) return open;
+        double events = FromEvents(pid);
+        return double.IsNaN(events) ? open : events;
+    }
+
+    /// <summary>Whether Windows' frame events are needed: the game is kept from the numbers, or none has shown for a while.</summary>
+    internal static bool NeedsEvents(bool refused, double sinceCounted) => refused || sinceCounted > 6;
+
+    /// <summary>From the events: over the last second it drew (NaN when not counting).</summary>
+    internal static double FromEvents(uint pid) => Running ? Tally.Rate(pid, System.Diagnostics.Stopwatch.GetTimestamp(), System.Diagnostics.Stopwatch.Frequency) : double.NaN;
 
     static void StopSession()
     {

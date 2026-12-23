@@ -130,6 +130,23 @@ public static class Program
             Services.FrameCounter.Stop();
             return 0;
         }
+        // the open count beside Windows' events (which need the permission), for one program: they should agree
+        if (args.Length >= 2 && args[0] == "--frames-compare")
+        {
+            uint pid = uint.Parse(args[1]); int secs = args.Length > 2 ? int.Parse(args[2]) : 20;
+            Services.FrameCounter.Session = "Isola Frames Compare";
+            bool events = Services.FrameCounter.Start(); var both = new List<(double open, double ev)>();
+            for (int i = 0; i < secs * 4; i++)
+            {
+                Thread.Sleep(250);
+                both.Add((Services.FrameCounter.Stats.Rate(pid), Services.FrameCounter.FromEvents(pid)));
+                if (i % 4 == 3) Console.WriteLine($"{(i + 1) / 4,3}s  open {both[^1].open,6:0.0}   events {both[^1].ev,6:0}");
+            }
+            if (events) Services.FrameCounter.Stop();
+            var after = both.Skip(12).ToList();
+            Console.WriteLine($"on average: open {after.Average(b => b.open):0.0}, events {after.Average(b => b.ev):0.0}; refused {Services.FrameCounter.Stats.Refused(pid)}");
+            return 0;
+        }
         // which graphics-kernel events mark frames: counts per program and event over a few seconds
         if (args.Length >= 1 && args[0] == "--frames-kernel-probe")
         {

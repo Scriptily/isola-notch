@@ -845,6 +845,8 @@ public static partial class Scenarios
             bool member = false; int prompts = 0;
             using var answered = new ManualResetEventSlim();
             FrameCounter.Look = () => member; FrameCounter.InSignIn = () => false; FrameCounter.ForgetSignIn();
+            False(Row(), "nothing to allow: no game was kept from the plain count");
+            FrameCounter.GameHidden = true; True(Row(), "one was: the row offers it");
             _ = FrameCounter.AllowedNow;   // Settings has just drawn the row, "Allow"
             FrameCounter.Ask = () => { prompts++; answered.Wait(5000); Task.Delay(150).ContinueWith(_ => member = true); return true; };
             var said = FrameCounter.AllowAsync();
@@ -855,7 +857,7 @@ public static partial class Scenarios
             Eq(1, prompts, "one prompt");
             True(FrameCounter.AllowedNow, "the row says so now, not when the last look has aged");
             True(FrameCounter.FromNextSignIn, "and that it takes signing out, before any game has run");
-            bool Row() { using var rig = new SettingsRig(new Hub(), new Config { GameStrip = true }); rig.W.TypeSearchForTest("frames per second"); rig.Frames(3); if (FrameCounter.FromNextSignIn) rig.Shot("fps-row"); return rig.W.HitsForTest.Contains("fps"); }
+            bool Row() { using var rig = new SettingsRig(new Hub(), new Config { GameStrip = true }); rig.W.TypeSearchForTest("count frames"); rig.Frames(3); if (FrameCounter.FromNextSignIn) rig.Shot("fps-row"); return rig.W.HitsForTest.Contains("fps"); }
             True(Row(), "so the row stays, to say it");
             FrameCounter.InSignIn = () => true; FrameCounter.ForgetSignIn(); False(FrameCounter.FromNextSignIn, "signed in again: nothing left to say"); False(Row(), "and no row");
             member = false; FrameCounter.Ask = () => false;
@@ -863,7 +865,7 @@ public static partial class Scenarios
             True(no.Wait(1000) && !no.Result, "refused: said at once");
             False(FrameCounter.AllowedNow, "still to be allowed");
         }
-        finally { FrameCounter.Ask = ask; FrameCounter.Look = look; FrameCounter.InSignIn = signIn; FrameCounter.ForgetSignIn(); }
+        finally { FrameCounter.Ask = ask; FrameCounter.Look = look; FrameCounter.InSignIn = signIn; FrameCounter.ForgetSignIn(); FrameCounter.GameHidden = false; }
     }
     [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     static extern nint CommandLineToArgvW(string line, out int count);
