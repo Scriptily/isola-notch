@@ -1337,7 +1337,9 @@ public sealed partial class Island : ITouchTarget
         c.Marquee(al.Title, new Box(tx, string.IsNullOrEmpty(sub) ? top.CY - 10 : b.Y + 9, tw, 20), 13.5f, Col.White, Vortice.DirectWrite.FontWeight.SemiBold, Clock.Now);
         c.Marquee(sub?.Replace('\n', ' ') ?? "", new Box(tx, b.Y + 30, tw, 18), 12, Col.White.A(0.6f), Vortice.DirectWrite.FontWeight.Medium, Clock.Now);
         // a click dismisses it (and opens what it's for, if anything)
-        Ux.Add("inline:alert", b, () => { var open = al.Opens; EndInline("dismissed"); open?.Invoke(); }, 24);
+        Ux.Add("inline:alert", b, () => { var open = ClickOpens(al); EndInline("dismissed"); open?.Invoke(); }, 24).Backing = true;
+        if (rows != null || replyH > 0) Ux.Strip("inline:strip", new Box(b.X, top.Bottom - 8 + progressH, b.W, b.Bottom - top.Bottom + 8 - progressH));
+        else if (acts.Count > 0) Ux.Strip("inline:strip", new Box(acts[0].box.X - 6, b.Y, b.Right - acts[0].box.X + 6, b.H));
         float under = top.Bottom - 4;
         if (progressH > 0) { AlertPage.DrawProgress(c, al, new Box(b.X + 11, under, b.W - 22, AlertPage.ProgressH), 1); under += progressH; }
         if (replyH > 0) { AlertPage.DrawReply(this, c, Ux, al, new Box(b.X + 11, under, b.W - 22, 32), 1, "inline:reply"); under += replyH; }
@@ -2112,15 +2114,44 @@ public sealed partial class Island : ITouchTarget
         // into a box no longer looked at); a button that goes on typing (the reminder chip's x) puts it back
         if (Mode == Mode.Expanded && P.Dashboard.AnyFieldFocused && Ux.HitTest(x, y) is not { Cursor: CursorKind.IBeam }) P.Dashboard.BlurFields();
         LendKeys();   // before the click acts: a window it opens comes up in front
+        pressedBackground = false;
+        pressedNotice = NoticeUp;
+        // the second half of a double click, after the first pressed a notice's button or put the notice away: it's for
+        // nobody, not for the next notice that came up in its place
+        if (Clock.Now - noticeClickedAt < DoubleClick && (Mode != Mode.Expanded || (Ux.HitTest(x, y)?.Id ?? "").StartsWith("inline:"))) { noticeClickedAt = double.NegativeInfinity; return; }
         if (Ux.Down(x, y)) return;
         squish.Kick(-1.2);
         pressedBackground = true;
     }
     bool pressedBackground;
+    Alert pressedNotice;
+    Alert NoticeUp => Mode == Mode.Alert ? CurrentAlert : Mode == Mode.Expanded ? InlineAlert : null;
+    double noticeClickedAt = double.NegativeInfinity;
+    const double DoubleClick = 0.35;
+    static bool SameNotice(Alert a, Alert b) => ReferenceEquals(a, b) || a != null && b != null && a.Key != "" && a.Key == b.Key;
+
+    /// <summary>Whether a press here can turn into a drag of the island: on its own body, or between a notice's buttons.</summary>
+    public bool DragsFrom(float x, float y) => Ux.HitTest(x, y) is not { } z || Mode == Mode.Alert && z.Backing;
+
+    /// <summary>
+    /// What a click on a notice opens, besides putting it away: nothing for a notification (or a summary of them) when
+    /// Settings says a click only dismisses. A notice that's there to open something (a screenshot just saved, an
+    /// update) still opens it.
+    /// </summary>
+    Action ClickOpens(Alert a) => a?.Kind is "notification" or "summary" && Cfg.NotificationClick == "dismiss" ? null : a?.Opens;
 
     public void MouseUp(float x, float y)
     {
         string tab = Mode == Mode.Expanded ? P.Dashboard.CurrentTabId : null;
+        // a notice came, went or was replaced by another between the press and the release: the click was meant for what
+        // was there, and never works the new one's buttons or opens it
+        var was = pressedNotice; pressedNotice = null;
+        if (!SameNotice(was, NoticeUp) && (Mode != Mode.Expanded || Ux.Pressed?.StartsWith("inline:") == true)) { Ux.CancelPress(); pressedBackground = false; Host.RequestFrame(); return; }
+        try { Release(x, y, tab); }
+        finally { if (was != null && !SameNotice(was, NoticeUp)) noticeClickedAt = Clock.Now; }
+    }
+    void Release(float x, float y, string tab)
+    {
         if (Ux.Up(x, y)) { pressedBackground = false; if (tab != null && tab != P.Dashboard.CurrentTabId) LendKeys(); return; }
         if (!pressedBackground) return;
         pressedBackground = false;
@@ -2129,9 +2160,8 @@ public sealed partial class Island : ITouchTarget
             case Mode.Rest: case Mode.Peek: case Mode.Hidden: Expand(); break;
             case Mode.Hud: Expand(); break;
             case Mode.Alert:
-                // a click dismisses it (it used to open the app, or the island); its own buttons still act,
-                // and one that exists to open something (the review notice) opens it
-                var opens = CurrentAlert?.Opens;
+                // a click puts it away and opens what it's about; its own buttons still act
+                var opens = ClickOpens(CurrentAlert);
                 EndTransient("dismissed");
                 opens?.Invoke();
                 break;

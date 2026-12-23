@@ -15,6 +15,8 @@ public sealed class ToastButton
     public string InputId = "";
     /// <summary>Success (green) or Critical (red), as the app styled it (hint-buttonStyle); empty for plain.</summary>
     public string Style = "";
+    /// <summary>The app changes the notification after this button instead of ending it (afterActivationBehavior="pendingUpdate").</summary>
+    public bool Stays;
 }
 
 /// <summary>A box to type in, or a list to pick from, on a Windows notification (a reply, a snooze time).</summary>
@@ -128,7 +130,8 @@ public static partial class ToastActions
                 if (act == "system" && label.Length == 0) label = "Dismiss";
                 if (label.Length == 0) continue;
                 info.Buttons.Add(new ToastButton { Label = label, Arguments = args, Activation = act,
-                    InputId = (string)a.Attribute("hint-inputId") ?? "", Style = (string)a.Attribute("hint-buttonStyle") ?? "" });
+                    InputId = (string)a.Attribute("hint-inputId") ?? "", Style = (string)a.Attribute("hint-buttonStyle") ?? "",
+                    Stays = ((string)a.Attribute("afterActivationBehavior") ?? "").Equals("pendingUpdate", StringComparison.OrdinalIgnoreCase) });
             }
             return info;
         }
@@ -333,7 +336,8 @@ public static partial class ToastActions
 
     /// <summary>
     /// Does what a click would: the whole notification when <paramref name="button"/> is null, else that button.
-    /// <paramref name="dismiss"/> takes it off Windows' list (for Windows' own Dismiss button);
+    /// <paramref name="dismiss"/> takes it off Windows' list, as a click on Windows' own popup does (it stayed in the
+    /// notification center, opened or not), unless its app keeps it up to change it;
     /// <paramref name="whenLive"/> runs when only the app itself could have taken it (opens the notification
     /// center, where the real one still is); <paramref name="refused"/> when the app's handler didn't start or
     /// wouldn't have it (off the UI thread), before the app itself is opened instead. Returns how it went, for the log.
@@ -351,14 +355,16 @@ public static partial class ToastActions
         Log.I("toast", $"{(button == null ? "notification" : "button")} clicked: {route}");
         // what it opens may come to the front (a click on the island is what asked for it)
         Win32.AllowSetForegroundWindow(-1);
+        var done = button?.Stays == true ? null : dismiss;
         switch (route)
         {
-            case ToastRoute.Protocol: Services.Shell.Open(args); break;
+            case ToastRoute.Protocol: Services.Shell.Open(args); done?.Invoke(); break;
             case ToastRoute.System: if (args == "dismiss" || args.Length == 0) dismiss?.Invoke(); break;
-            case ToastRoute.Activator: OnComThread(() => { if (CallActivator(activator!.Value, aumid, args, inputs)) return; refused?.Invoke(); Launch(aumid); }); break;
-            case ToastRoute.Packaged: OnComThread(() => { if (!StartPackaged(aumid, args)) OpenApp(aumid); }); break;
+            // (a reply that wasn't taken leaves it there, to be answered again)
+            case ToastRoute.Activator: OnComThread(() => { if (CallActivator(activator!.Value, aumid, args, inputs)) { done?.Invoke(); return; } if (refused == null) done?.Invoke(); refused?.Invoke(); Launch(aumid); }); break;
+            case ToastRoute.Packaged: OnComThread(() => { if (!StartPackaged(aumid, args)) OpenApp(aumid); done?.Invoke(); }); break;
             case ToastRoute.Live: whenLive?.Invoke(); break;
-            case ToastRoute.OpenApp: OpenApp(aumid); break;
+            case ToastRoute.OpenApp: OpenApp(aumid); done?.Invoke(); break;
         }
         return route;
     }

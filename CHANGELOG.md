@@ -32,6 +32,10 @@ notes.
   long as it's fullscreen. That adds 5 to 10 ms of input delay on a
   120 Hz screen, as a borderless window does. The game's frame rate stays the same.
   Settings -> Games -> Show over fullscreen Minecraft turns it off.
+- You choose what clicking a notification does. By default it opens what it's
+  about, as clicking Windows' own popup does; Settings -> Notifications ->
+  Clicking a notification can make a click only dismiss it.
+- Clicking a notification in Recent opens it, as in Windows' own list.
 
 ### Changed
 
@@ -66,6 +70,14 @@ notes.
 - With a borderless game still showing on one screen and you working on another,
   the island stayed away and Windows' own popups came up in its place. It's back
   as soon as you leave the game.
+- A press between or just beside a notification's buttons went through to the
+  notification, which opened its app or closed. It does nothing now, and a
+  finger that just misses a button presses that button.
+- A quick double click or tap on a notification could also click the next one
+  that came up in its place, and so could letting go of a press after the
+  notification had changed.
+- A notification you clicked on the island stayed in Windows' notification
+  center. It's now removed, as when you click Windows' own popup.
 - A key that registers twice for one press hid the performance strip again the
   moment it came down, and could unmute the microphone just as you muted it. A
   shortcut now acts once per press.

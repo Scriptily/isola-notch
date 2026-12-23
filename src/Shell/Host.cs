@@ -548,7 +548,7 @@ public sealed unsafe partial class Host : IIslandHost
                 mouseDown = new POINT(Win32.LoWord(l), Win32.HiWord(l));
                 var (dsx, dsy) = ScreenDip();
                 drag.Down(dsx, dsy, Ui.Clock.Now);
-                mouseDownBg = isl != null && isl.Ux.HitTest(x, y) == null;
+                mouseDownBg = isl != null && isl.DragsFrom(x, y);
                 swallowUp = false;
                 isl?.MouseDown(x, y);
                 return 0;

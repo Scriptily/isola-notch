@@ -665,9 +665,11 @@ public sealed partial class DashboardPage : Page
             y += heights[i];
             if (row.Bottom < list.Y || row.Y > list.Bottom) continue;
             string rid = "recent:row:" + i;
-            // hover only (a long message scrolls in it, and its full time shows): the island only hovers what answers
-            // a click, so it answers with nothing; it never lit up, and its long messages never scrolled
-            ux.Add(rid, row, () => { }, 12, CursorKind.Arrow).Tooltip = On("Shown", at, DateTime.Now, isl.Cfg.Use24Hour);
+            // a notification opens what it's about, as it does in Windows' own list. The rest answer with nothing, but
+            // still hover (a long message scrolls in it, and its full time shows)
+            var opens = al.Kind == "notification" ? al.Opens : null;
+            var rz = ux.Add(rid, row, () => { if (opens != null) Ui.Guard("recent opens", opens); }, 12, opens != null ? CursorKind.Hand : CursorKind.Arrow);
+            rz.Backing = true; rz.Tooltip = On("Shown", at, DateTime.Now, isl.Cfg.Use24Hour);
             float hv = ux.HoverT(rid);
             bool hov = hv > 0.5f;
             c.Fill(row, Col.White.A((0.05f + 0.03f * hv) * t), 12);   // a step lighter on hover, as the shelf's and Downloads' rows
@@ -695,6 +697,7 @@ public sealed partial class DashboardPage : Page
             c.Text(Ago(at, DateTime.Now), new Box(row.Right - 66, row.Y + 8, 56, 18), 11, Col.White.A(0.45f * t), FontWeight.SemiBold, HAlign.Right);
             // a notification's reply box and buttons come along, as on its notice: still usable after it has gone
             float uy = row.Y + RecentRowH(c, al, tw) - 6;
+            if (RecentUnder(al, uw) > 0) ux.Strip("recent:strip:" + i, new Box(row.X, uy - 4, row.W, row.Bottom - uy + 4));
             if (al.Reply != null && !al.Gone)
             {
                 AlertPage.DrawReply(isl, c, ux, al, new Box(tx, uy, uw, 30), t, "recent:reply:" + i);

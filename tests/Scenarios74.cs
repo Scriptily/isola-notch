@@ -842,4 +842,114 @@ public static partial class Scenarios
         }
         finally { Isola.Render.SeaGlass.Effects = was; }
     }
+
+    [Scenario("clicking a notification opens it, or only puts it away when Settings says so: as the island's notice, in the open island and for a summary; a notice that's there to open something still does")]
+    public static void ClickingANotification()
+    {
+        foreach (var way in new[] { "open", "dismiss" })
+        {
+            var cfg = new Config { AutoHideMinutes = 0, NotificationClick = way }; cfg.Normalize();
+            var (isl, _, clock) = NewIsland(cfg);
+            using var off = new Offscreen(900, 500); int opened = 0, expected = way == "open" ? 1 : 0;
+            void Step(double t) { for (double d = 0; d < t; d += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); } }
+            void Click(float x, float y) { isl.MouseDown(x, y); isl.MouseUp(x, y); Step(0.6); }
+            Alert Note(string id) { var a = Alerts.Notification(id, "Chat", "Sam", "Lunch at one?", null, 8); a.Opens = () => opened++; return a; }
+            isl.Alert(Note("1")); Step(0.8); Eq(Mode.Alert, isl.Mode, "shown"); Click(450, 30);
+            Eq(expected, opened, way + ": the notice"); Eq(null, isl.CurrentAlert, way + ": gone at once either way"); True(isl.Mode is Mode.Rest or Mode.Peek, way + ": and the island stays (not tucked away)");
+            opened = 0; var sum = Note("2"); sum.Kind = "summary"; isl.Alert(sum); Step(0.8); Click(450, 30); Eq(expected, opened, way + ": a summary of them");
+            opened = 0; var shot = Note("3"); shot.Kind = "capture"; isl.Alert(shot); Step(0.8); Click(450, 30); Eq(1, opened, way + ": a saved screenshot still opens");
+            opened = 0; isl.Expand(); Step(1); isl.Alert(Note("4")); Step(1); True(isl.InlineAlert != null, "in the open island");
+            isl.Ux.Find("inline:alert").Click(); Step(0.6); Eq(expected, opened, way + ": there too"); Eq(null, isl.InlineAlert, way + ": gone"); Eq(Mode.Expanded, isl.Mode, "with the island still open");
+        }
+        var odd = new Config { NotificationClick = "bogus" }; odd.Normalize(); Eq("open", odd.NotificationClick, "a value it doesn't know: as Windows does"); Eq("open", new Config().NotificationClick, "and that's the default");
+    }
+
+    /// <summary>An island drawing itself, and what its notices' clicks did ("open", "b0", "b1").</summary>
+    sealed class NoticeBench : IDisposable
+    {
+        public readonly Island.Island Isl; readonly FakeClock clock; readonly Offscreen off = new(900, 640); public string Did = "";
+        readonly TouchInput finger;
+        public NoticeBench() { var cfg = new Config { AutoHideMinutes = 0 }; cfg.Normalize(); (Isl, _, clock) = NewIsland(cfg); finger = new TouchInput(Isl); }
+        public void Step(double t) { for (double d = 0; d < t; d += 1 / 30.0) { clock.Advance(1 / 30.0, Isl); off.Draw(c => Isl.Render(c)); } }
+        public Alert Note(string id, int buttons = 2, bool row = true)
+        {
+            var a = Alerts.Notification(id, "Chat", "Sam", "Lunch at one?", null, 30); a.Opens = () => Did += "open"; a.ButtonRow = row && buttons > 0;
+            for (int i = 0; i < buttons; i++) { string d = id + "b" + i; a.Actions.Add(new AlertAction { Label = "Yes", Glyph = Glyph.Bell, Run = () => Did += d }); }
+            return a;
+        }
+        public void Mouse(float x, float y) { Isl.Ux.TouchMode = false; Isl.MouseMove(x, y); Isl.MouseDown(x, y); Isl.MouseUp(x, y); }
+        public void Tap(float x, float y) { finger.Down(x, y, clock.Now); finger.Up(x, y, clock.Now); }
+        public Box At(string id) => Isl.Ux.Find(id).Box;
+        public string Take() { var d = Did; Did = ""; return d; }
+        public void Dispose() => off.Dispose();
+    }
+
+    [Scenario("a press between or just beside a notice's buttons never goes through to the notice, by mouse or finger: a finger's goes to the button it just missed")]
+    public static void ButtonsKeepTheirPresses()
+    {
+        foreach (bool open in new[] { false, true })
+            foreach (bool row in new[] { true, false })
+            {
+                using var b = new NoticeBench(); string at = (open ? "in the open island" : "as a notice") + (row ? ", in a row" : ", at the side"), ids = (open ? "inline:" : "alert:") + (row ? "row" : "act");
+                void Show(string id) { if (open && b.Isl.Mode != Mode.Expanded) { b.Isl.Expand(); b.Step(1); } b.Isl.Alert(b.Note(id, 2, row)); b.Step(1); True(b.Isl.Ux.Find(ids + "1") != null, at + ": its buttons are there"); }
+                bool Up() => (open ? b.Isl.InlineAlert : b.Isl.CurrentAlert) != null;
+                Show("1"); var one = b.At(ids + "0"); var two = b.At(ids + "1"); float gap = (one.Right + two.X) / 2; True(two.X - one.Right >= 6, at + ": a gap between them");
+                b.Mouse(gap, one.CY); b.Step(0.5); Eq("", b.Take(), at + ": the mouse between them"); True(Up(), at + ": and it stays up");
+                b.Mouse(one.CX, one.Bottom + 3); b.Step(0.5); Eq("", b.Take(), at + ": just under one"); True(Up(), at + ": still up");
+                // pressed on a button, let go beside it: neither
+                b.Isl.MouseDown(one.CX, one.CY); b.Isl.MouseMove(gap, one.CY); b.Isl.MouseUp(gap, one.CY); b.Step(0.5); Eq("", b.Take(), at + ": let go off it"); True(Up(), at + ": still up");
+                b.Tap(one.Right + 2, one.CY); b.Step(0.6); Eq("1b0", b.Take(), at + ": a finger just past the first presses it"); True(!Up(), at + ": done");
+                Show("2"); two = b.At(ids + "1"); b.Tap(two.CX, two.Bottom + 5); b.Step(0.6); Eq("2b1", b.Take(), at + ": a finger just under the second");
+                Show("3"); var text = open ? b.At("inline:alert") : b.At(ids + "0"); float tx = open ? text.X + 24 : 300, ty = open ? text.Y + 14 : row ? text.Y - 40 : text.CY;
+                b.Mouse(tx, ty); b.Step(0.6); Eq("open", b.Take(), at + ": the notice itself still opens");
+            }
+    }
+
+    [Scenario("a click is only for the notice it began on: not the one that came up under it, nor the second half of a double click")]
+    public static void ClicksStayWithTheirNotice()
+    {
+        using var b = new NoticeBench();
+        b.Isl.Alert(b.Note("1")); b.Step(1); var btn = b.At("alert:row0");
+        b.Isl.MouseMove(btn.CX, btn.CY); b.Isl.MouseDown(btn.CX, btn.CY); b.Isl.EndTransient("timeout"); b.Isl.Alert(b.Note("2")); b.Step(1); Eq("notif:2", b.Isl.CurrentAlert?.Key, "another came up under the press");
+        b.Isl.MouseUp(btn.CX, btn.CY); b.Step(0.5); Eq("", b.Take(), "letting go doesn't press the new one's button"); True(b.Isl.CurrentAlert != null, "nor closes it");
+        b.Mouse(btn.CX, btn.CY); Eq("2b0", b.Take(), "a click of its own does"); b.Step(1);
+        // the same with a press on the notice itself, and with one on the resting island as a notice comes up under it
+        b.Isl.Alert(b.Note("5")); b.Step(1); b.Isl.MouseDown(450, 30); b.Isl.EndTransient("timeout"); b.Isl.Alert(b.Note("6")); b.Step(1); b.Isl.MouseUp(450, 30); b.Step(0.5);
+        Eq("", b.Take(), "a press on one never opens the next"); Eq("notif:6", b.Isl.CurrentAlert?.Key, "which stays"); b.Isl.EndTransient("timeout"); b.Step(1);
+        b.Isl.MouseDown(450, 10); b.Isl.Alert(b.Note("7")); b.Step(1); b.Isl.MouseUp(450, 10); b.Step(0.5); Eq("", b.Take(), "nor does a press from before it came"); Eq("notif:7", b.Isl.CurrentAlert?.Key, "it stays too");
+        btn = b.At("alert:row0"); b.Mouse(btn.CX, btn.CY); Eq("7b0", b.Take(), "and answers its own click");
+        b.Isl.Alert(b.Note("3")); b.Step(0.15); Eq("notif:3", b.Isl.CurrentAlert?.Key, "the next is up at once");
+        b.Mouse(450, 30); b.Step(0.6); Eq("", b.Take(), "a double click's second half isn't for it"); Eq("notif:3", b.Isl.CurrentAlert?.Key, "it stays");
+        b.Mouse(450, 30); b.Step(0.6); Eq("open", b.Take(), "a click a moment later is");
+        // the same notice brought up to date under the press is still that notice
+        b.Isl.Alert(b.Note("4")); b.Step(1); btn = b.At("alert:row0"); b.Isl.MouseDown(btn.CX, btn.CY); b.Isl.Alert(b.Note("4")); b.Step(0.2); b.Isl.MouseUp(btn.CX, btn.CY); Eq("4b0", b.Take(), "updated in place, its button still answers");
+    }
+
+    [Scenario("a notification in Recent opens what it's about, as in Windows' list; its buttons' gaps don't")]
+    public static void RecentOpens()
+    {
+        using var b = new NoticeBench(); b.Isl.Alert(b.Note("1")); b.Step(0.5); b.Isl.EndTransient("timeout"); b.Step(0.6);
+        b.Isl.Expand(b.Isl.P.Dashboard.TabIndex("recent")); b.Step(1.2);
+        var row = b.At("recent:row:0"); var one = b.At("recent:btn:00"); var two = b.At("recent:btn:01");
+        b.Mouse(row.X + 80, row.Y + 14); Eq("open", b.Take(), "a click on it");
+        b.Mouse((one.Right + two.X) / 2, one.CY); Eq("", b.Take(), "between its buttons"); b.Tap(one.CX, one.Bottom + 4); Eq("1b0", b.Take(), "a finger just under one");
+    }
+
+    [Scenario("a clicked notification leaves Windows' list, as clicking Windows' own popup does; one its app goes on changing, or a reply it didn't take, stays")]
+    public static void ClickedLeavesWindows()
+    {
+        var launch = ToastActions.Launch; var opener = Services.Shell.Opener; string app = "isola.test." + Guid.NewGuid().ToString("N");
+        try
+        {
+            string link = null; int gone = 0; bool opened = false; Services.Shell.Opener = (f, _, _, _, _) => { link = f; return true; }; ToastActions.Launch = _ => opened = true;
+            var t = ToastActions.Parse("<toast launch='ms-phone:phonenotifications?notificationId=a|7&amp;packagename=app.example&amp;toastId=x' activationType='protocol'><visual/><actions><action content='Later' activationType='protocol' arguments='isola-test:later'/><action content='Next' activationType='protocol' arguments='isola-test:next' afterActivationBehavior='pendingUpdate'/></actions></toast>");
+            Eq(ToastRoute.Protocol, ToastActions.Run(t, null, app, () => gone++, null), "a phone app's, through Phone Link"); Until(() => link != null, "opened");
+            Eq("ms-phone:phonenotifications?notificationId=a|7&packagename=app.example&toastId=x", link, "with Phone Link's own link, whole"); Eq(1, gone, "and off Windows' list");
+            ToastActions.Run(t, t.Buttons[0], app, () => gone++, null); Eq(2, gone, "a button too"); ToastActions.Run(t, t.Buttons[1], app, () => gone++, null); Eq(2, gone, "not one the app answers by changing it");
+            ToastActions.ActivatorForTest(app, Guid.NewGuid()); var r = new ToastInfo { Launch = "x" };   // a handler registered nowhere: it can't start
+            ToastActions.Run(r, null, app, () => gone++, null); Until(() => opened, "its app opened instead"); Eq(3, gone, "a click its handler didn't take: the app opened, so it's done with");
+            opened = false; ToastActions.Run(r, new ToastButton { Label = "Send", Arguments = "s" }, app, () => gone++, null, refused: () => { }); Until(() => opened, "again"); Eq(3, gone, "a reply it didn't take stays, to be answered again");
+        }
+        finally { ToastActions.Launch = launch; Services.Shell.Opener = opener; }
+    }
 }

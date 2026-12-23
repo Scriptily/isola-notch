@@ -123,6 +123,7 @@
   "RecordSound": true,
   "CaptureSounds": true,
   "AlertSeconds": 10,
+  "NotificationClick": "open",
   "Weather": true,
   "WeatherSource": "auto",
   "WeatherEntity": "",

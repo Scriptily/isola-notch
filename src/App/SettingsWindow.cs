@@ -1507,6 +1507,9 @@ public sealed unsafe partial class SettingsWindow
             Toggle(L, "winbanners", "Hide Windows' own popups and chime", "Changes each app's Windows notification setting while the island shows them, and puts it back when it stops", work.HideWindowsBanners, v => work.HideWindowsBanners = v);
         using (When("alertsec", work.Notifications))
             Slider(L, "alertsec", "Keep notifications on screen for", "A long one stays until it has scrolled through, up to 20 s", work.AlertSeconds, 2, 15, v => $"{v:0} s", v => work.AlertSeconds = (int)v, 1);
+        using (When("notifclick", work.Notifications))
+            Seg(L, "notifclick", "Clicking a notification", work.NotificationClick == "dismiss" ? "Just closes it. It stays in Recent, and its buttons still work" : "Does what clicking Windows' own popup does, usually opening the app",
+                new[] { "Open it", "Dismiss it" }, new[] { "open", "dismiss" }, work.NotificationClick, v => work.NotificationClick = v, "click, tap, press, dismiss, close, open the app");
         using (When("muted", work.Notifications))
             Text(L, "muted", "Don't show these apps", "Comma separated, e.g. Discord, Teams", string.Join(", ", work.NotificationMutedApps), v => work.NotificationMutedApps = v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(), "App names");
         L.End();

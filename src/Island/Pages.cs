@@ -1488,12 +1488,14 @@ public sealed partial class AlertPage : Page
         }
         float y = a.Bottom - 6;   // under the text: the progress bar, the reply's box, then the buttons
         if (al.Progress >= 0) { DrawProgress(c, al, new Box(full.X + 13, y, full.W - 27, ProgressH), t); y += ProgressH; }
+        if (al.ButtonRow || al.Reply != null) ux.Strip("alert:strip", new Box(full.X, y - 4, full.W, full.Bottom - y + 4));
         if (al.Reply != null) { DrawReply(isl, c, ux, al, new Box(full.X + 13, y, full.W - 27, 32), t, "alert:reply"); y += RowH; }
         if (al.ButtonRow) DrawButtonRows(c, ux, al, rows, new Box(full.X + 13, y, full.W - 27, RowH * (rows.Count - 1) + 32), t,
             act => { Ui.Guard("alert action", act.Run); isl.EndTransient("action"); }, "alert:row");
         else if (al.Actions.Count > 0)
         {
-            float bx = right - 22;
+            float bx = right - 22, first = bx - 54 * (al.Actions.Count - 1) - 22;
+            ux.Strip("alert:strip", new Box(first - 6, a.CY - 28, full.Right - first + 6, 56));
             for (int i = al.Actions.Count - 1; i >= 0; i--)
             {
                 var act = al.Actions[i];

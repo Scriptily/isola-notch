@@ -27,6 +27,11 @@ public sealed class Ux
         public CursorKind Cursor = CursorKind.Hand;
         public bool Horizontal;   // also takes sideways scrolling (otherwise that falls through to tab swiping)
         public string Tooltip;
+        /// <summary>
+        /// A surface other controls sit on (a notice, the strip its buttons are in). A finger that lands on it just
+        /// beside one of them meant that one.
+        /// </summary>
+        public bool Backing;
         /// <summary>How far one wheel notch (120) scrolls this zone, in DIPs: a finger scrolls it at the same rate.</summary>
         public float ScrollPx = 50;
         /// <summary>Scrolls by steps whatever the delta (search results): a finger sends a notch every ScrollPx.</summary>
@@ -194,20 +199,33 @@ public sealed class Ux
         {
             var z = live[i];
             if (z.Click == null && z.Drag == null) continue;
-            if (z.Box.Contains(x, y)) return Small(z) ? Nearest(z, i, x, y) : z;
+            if (!z.Box.Contains(x, y)) continue;
+            return Small(z) ? Nearest(z, i, x, y) : z.Backing ? Beside(x, y, i + 1) ?? z : z;
         }
+        return Beside(x, y, 0);
+    }
+
+    /// <summary>Under a finger, the control nearest the point within <see cref="Slop"/>, of those from <paramref name="from"/> up.</summary>
+    Zone Beside(float x, float y, int from)
+    {
         if (Slop <= 0) return null;
         Zone best = null; float bestD = Slop;
-        for (int i = live.Count - 1; i >= 0; i--)
+        for (int i = live.Count - 1; i >= from; i--)
         {
             var z = live[i];
-            if (z.Click == null && z.Drag == null) continue;
+            if (z.Click == null && z.Drag == null || z.Backing) continue;
             float dx = Math.Max(0, Math.Max(z.Box.X - x, x - z.Box.Right)), dy = Math.Max(0, Math.Max(z.Box.Y - y, y - z.Box.Bottom));
             float d = MathF.Sqrt(dx * dx + dy * dy);
             if (d <= bestD) { best = z; bestD = d; }
         }
         return best;
     }
+
+    /// <summary>
+    /// The strip a notice's buttons sit in, between and around them: a press there missed a button, so it does nothing.
+    /// It went through to the notice, which opened its app or closed. Added before the buttons, so it lies under them.
+    /// </summary>
+    public void Strip(string id, Box b) => Add(id, b, () => { }, 0, CursorKind.Arrow).Backing = true;
 
     static bool Small(Zone z) => z.Box.W <= 48 && z.Box.H <= 48;
     /// <summary>

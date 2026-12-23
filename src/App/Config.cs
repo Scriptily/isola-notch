@@ -190,6 +190,7 @@ public sealed class Config
     /// <summary>Capture's sounds: a shutter for a screenshot, a tone as a recording starts and stops, a tap when text is copied, a droplet for a color.</summary>
     public bool CaptureSounds { get; set; } = true;
     public int AlertSeconds { get; set; } = 10;
+    public string NotificationClick { get; set; } = "open";     // "open" (what Windows' banner does) or "dismiss": a click on a notification
 
     // ---- widgets ----------------------------------------------------------
     public bool Weather { get; set; } = true;
@@ -390,6 +391,7 @@ public sealed class Config
         RevealZoneWidth = Math.Clamp(RevealZoneWidth, 80, 2000);
         RevealZoneHeight = Math.Clamp(RevealZoneHeight, 2, 40);
         AlertSeconds = Math.Clamp(AlertSeconds, 2, 30);
+        NotificationClick = NotificationClick == "dismiss" ? "dismiss" : "open";
         LowBatteryPercent = Math.Clamp(LowBatteryPercent, 5, 50);
         ClipboardHistory = Math.Clamp(ClipboardHistory, 0, 100);
         SearchResults = Math.Clamp(SearchResults, 3, 12);

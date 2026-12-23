@@ -64,10 +64,11 @@ browser video don't take over the island.
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/popups-dark.webp"><img src="assets/readme/popups-light.webp" alt="A message, an incoming call from a phone, then AirPods connecting with each bud's battery"></picture></p>
 
 Notifications show with their app's icon, their buttons and a reply box where
-the app has one. Clicking one does what clicking Windows' banner would.
-Texts and calls from your phone come through Phone Link. Codes get a Copy
-button. Bluetooth devices show their battery as they connect, AirPods per bud
-and case.
+the app has one. Clicking one does what clicking Windows' banner would, or
+only closes it if you'd rather (Settings -> Notifications -> Clicking a
+notification). Texts and calls from your phone come through Phone Link. Codes
+get a Copy button. Bluetooth devices show their battery as they connect, AirPods
+per bud and case.
 
 Calls in Discord, Teams, Zoom or a browser meeting show the app and how long
 you've been on, with a microphone button. `Ctrl+Alt+M` mutes you in every app
@@ -120,7 +121,8 @@ Click the island and scroll sideways through its tabs:
 * **Mirror**: your camera, to check yourself before a call. The camera is on
   only while the tab is open
 * **Devices**: Bluetooth and AirPods battery
-* **Recent**: every notice the island showed since Isola started
+* **Recent**: every notice the island showed since Isola started. Click a
+  notification to open it
 
 Reorder or hide tabs under Settings -> Widgets. A tab shows up once it's set
 up.
