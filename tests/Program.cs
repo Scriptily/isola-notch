@@ -54,6 +54,31 @@ public static class Program
             }
             return 0;
         }
+        // which graphics adapter the sampler takes for the busiest, once a second: what each engine counter says
+        if (args.Length == 2 && args[0] == "--gpu-watch")
+        {
+            using var perf = new Services.RealPerf();
+            Console.WriteLine("adapters: " + string.Join(", ", perf.AdaptersForTest));
+            for (int i = 0; i < int.Parse(args[1]); i++)
+            {
+                var s = perf.Read(); Thread.Sleep(1000);
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss} gpu {s.Gpu * 100:0}% {s.GpuTemp:0.0}C | " + string.Join("  ", perf.LastUsed.Select(u => $"{u.Key[^6..]} {u.Value * 100:0}%")));
+            }
+            return 0;
+        }
+        // the same read again after a very short time: what the counters say then
+        if (args.Length == 1 && args[0] == "--gpu-quick")
+        {
+            using var perf = new Services.RealPerf(); perf.Read(); Thread.Sleep(1000); perf.Read();
+            foreach (int gap in new[] { 0, 0, 1, 2, 5, 10, 20, 50, 100, 200, 400 })
+                for (int k = 0; k < 3; k++)
+                {
+                    Thread.Sleep(700); perf.Read(); if (gap > 0) Thread.Sleep(gap);
+                    var s = perf.Read();
+                    Console.WriteLine($"after {gap} ms: gpu {s.Gpu * 100:0}% {s.GpuTemp:0.0}C cpu {s.Cpu * 100:0}% down {s.Down / 1024:0} | " + string.Join("  ", perf.LastUsed.Select(u => $"{u.Key[^6..]} {u.Value * 100:0}%")));
+                }
+            return 0;
+        }
         // the frame counter on this computer: allowed?, and what starting it gives (5: not allowed yet)
         if (args.Length == 1 && args[0] == "--frames-probe")
         {

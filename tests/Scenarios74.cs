@@ -286,4 +286,52 @@ public static partial class Scenarios
         // the real thing on whatever this is: no graphics chip, or one, it answers and never throws
         var real = new FrameStats(); uint me = (uint)Environment.ProcessId; real.Rate(me); Thread.Sleep(450); _ = real.Rate(me); real.Clear();
     }
+
+    [Scenario("a long notification under the strip goes past once at a reading pace and stays until it has; its words go with its pill, not before; the next one waiting moves it along")]
+    public static void LongNoticeUnderStrip()
+    {
+        foreach (float o in new[] { 20f, 300, 900, Canvas.LongestLine })
+        {
+            double read = Canvas.LineSeconds(o);
+            True(read <= Canvas.LongestRead + 0.01, $"{o}: {read:0.0} s at the most");
+            Near(o, Canvas.LineOffset(o, read - 1.2), 0.5, $"{o}: at its end before it goes"); Near(o, Canvas.LineOffset(o, 90), 0.01, "and stays there");
+        }
+        using var off = new EyesRig(new Config { Style = "notch", AlertSeconds = 10, StripItems = new() { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram" } });
+        var isl = off.Isl; isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+        isl.SetStrip(true, true, "Some Game"); off.Wait(1);
+        string body = string.Join(" ", Enumerable.Repeat("the train on platform four leaves twelve minutes late", 4)) + " so take the bus";
+        // bright pixels in the row under the strip, over its words
+        int Lit() { var u = isl.UnderBoxForTest; int n = 0; if (u.W < 1) return 0; var px = off.Off.Pixels(200); for (int y = (int)(u.Y * 2) + 8; y < Math.Min(199, u.Bottom * 2 - 8); y++) for (int x = (int)(u.X * 2) + 90; x < u.Right * 2 - 30; x++) if (px[(y * 1800 + x) * 4] > 24) n++; return n; }
+        double Stays(Alert a, double most = 30) { if (isl.UnderAlert != a) isl.Alert(a); double t0 = off.Clock.Now; while (off.Clock.Now - t0 < most && isl.UnderAlert == a) off.Wait(0.1); return off.Clock.Now - t0; }
+        Near(10, Stays(Alerts.Notification("s", "Example Chat", "Sam", "Hi", null, 10)), 0.3, "a short one: the time in Settings");
+        off.Wait(2);
+        var longOne = Alerts.Notification("l", "Example Chat", "Sam", body, null, 5);
+        isl.Alert(longOne); off.Wait(4); Shot(off.Off, "under-long-mid");
+        double left = Stays(longOne);
+        True(longOne.ReadFor > 11 && left + 4 > 12 && left < 20, $"a long one stays until it has gone past ({longOne.ReadFor:0.0} s to read, set to 5)");
+        off.Wait(0.03); Shot(off.Off, "under-long-leaving"); True(Lit() > 40, "its words are still there as the pill goes");
+        off.Wait(2);
+        var first = Alerts.Notification("a", "Example Chat", "Sam", body, null, 10);
+        isl.Alert(first); off.Wait(1); isl.Alert(Alerts.Notification("b", "Example Chat", "Alex", "Lunch?", null, 10));
+        double held = off.Clock.Now - 1; while (off.Clock.Now - held < 20 && isl.UnderAlert == first) off.Wait(0.1); held = off.Clock.Now - held;
+        Near(Isola.Island.Island.UnderBrisk, held, 0.4, "another one waiting: on to it"); Eq("Alex", isl.UnderAlert?.Title, "the next"); off.Wait(0.12); Shot(off.Off, "under-long-swap");
+        string cut = CompactPage.Fitting(off.Off.Canvas, "Sam", string.Join(" ", Enumerable.Repeat(body, 8)), 2400);
+        True(cut.EndsWith("\u2026") && cut.Length > 200 && cut.Length < 900, $"far too long: cut at what can be read ({cut.Length} letters)");
+    }
+    sealed class StripPerf : IPerfSource
+    {
+        public PerfSample Read() => new() { Cpu = 0.35, Gpu = 1, Ram = 0.6, CpuTemp = 71, GpuTemp = 88, Fps = 140, Down = 9e4, Up = 2e4 };
+        public void Dispose() { }
+    }
+
+    [Scenario("the strip's graphics card is the busiest real one, never Windows' software renderer; a temperature that skips a reading keeps its last for ten seconds")]
+    public static void GpuTempSteady()
+    {
+        var used = new Dictionary<string, double> { ["0x0_0xA"] = 0.31, ["0x0_0xB"] = 0, ["0x0_0xC"] = 1.0 };
+        Eq("0x0_0xA", RealPerf.Busiest(used, new[] { "0x0_0xa", "0x0_0xb" }).Key, "the software renderer at 100% isn't it");
+        Eq("0x0_0xC", RealPerf.Busiest(used, Array.Empty<string>()).Key, "with no other, it is");
+        using var p = new RealPerf();
+        Eq(71.0, p.Steady("g", 71, 1000), "as read"); Eq(71.0, p.Steady("g", double.NaN, 4000), "skipped: the last"); Eq(73.0, p.Steady("g", 73, 5000), "and on");
+        True(double.IsNaN(p.Steady("g", double.NaN, 16000)), "gone for more than ten seconds: unknown"); True(double.IsNaN(p.Steady("h", double.NaN, 16000)), "never read: unknown");
+    }
 }

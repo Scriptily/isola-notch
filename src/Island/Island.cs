@@ -573,7 +573,7 @@ public sealed partial class Island : ITouchTarget
     void EnqueueUnder(Alert a)
     {
         underQueue.RemoveAll(q => q.Key == a.Key && a.Key != "");
-        if (UnderAlert != null && UnderAlert.Key == a.Key && a.Key != "") { UnderAlert = a; ArmUnder(a); ActivityChanged(); return; }
+        if (UnderAlert != null && UnderAlert.Key == a.Key && a.Key != "") { UnderAlert = a; underShownAt = Clock.Now; ArmUnder(a); ActivityChanged(); return; }
         if (UnderAlert == null) { ShowUnderAlert(a); return; }
         if (a.Priority > UnderAlert.Priority)
         {
@@ -583,6 +583,8 @@ public sealed partial class Island : ITouchTarget
             return;
         }
         underQueue.Add(a);
+        // another one waits: the one showing moves on sooner (it's in Recent)
+        if (!UnderAlert.Sticky && underAlertEnds - Clock.Now > UnderSeconds(UnderAlert) - (Clock.Now - underShownAt)) ArmUnder(UnderAlert);
         MakeWayUnder();
     }
 
@@ -610,10 +612,23 @@ public sealed partial class Island : ITouchTarget
     void ArmUnder(Alert a)
     {
         Ui.Cancel(ref underAlertTimer);
-        // a call stays until it's answered or ends (or gives up); anything else for its usual few seconds
-        double secs = a.Sticky ? a.MaxSeconds : Math.Max(3, Math.Min(a.Seconds, 8));
+        // a call stays until it's answered or ends (or gives up)
+        double secs = a.Sticky ? a.MaxSeconds : Math.Max(0.8, UnderSeconds(a) - (Clock.Now - underShownAt));
         underAlertEnds = Clock.Now + secs;
         if (secs > 0) underAlertTimer = Ui.After(secs, () => EndUnderAlert("timeout"));
+    }
+
+    /// <summary>With others waiting, one under the strip moves on after this long.</summary>
+    internal const double UnderBrisk = 5;
+
+    /// <summary>
+    /// How long one stays under the strip in all: a notification for the time in Settings, and until its message has gone
+    /// past (it was cut off at eight seconds, with a long one halfway through); a device or a download for a few seconds.
+    /// </summary>
+    double UnderSeconds(Alert a)
+    {
+        double secs = Math.Max(3, a.Kind == "notification" ? a.Seconds : Math.Min(a.Seconds, 8));
+        return underQueue.Any(q => !q.Quiet && q.Priority <= a.Priority) ? Math.Min(secs, Math.Max(UnderBrisk, a.AtLeast)) : Math.Max(secs, a.ReadFor);
     }
 
     void EndUnderAlert(string why)
@@ -1603,6 +1618,7 @@ public sealed partial class Island : ITouchTarget
     {
         if (a.ReadFor == seconds) return;
         a.ReadFor = seconds;
+        if (a == UnderAlert && !a.Sticky && UnderSeconds(a) - (Clock.Now - underShownAt) > underAlertEnds - Clock.Now) ArmUnder(a);
         if (a != CurrentAlert || Mode != Mode.Alert || a.Sticky || alertQueue.Any(q => q.Priority <= a.Priority)) return;
         double left = alertShownAt + seconds - Clock.Now;
         if (left > transientEndsAt - Clock.Now) ArmTransient(left);

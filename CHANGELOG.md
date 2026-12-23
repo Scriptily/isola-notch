@@ -50,6 +50,15 @@ notes.
 - Microsoft Store version: opening the Captures folder, the data folder or the
   log, and dragging or pasting files Isola keeps itself (recordings, pictures
   on the shelf) into another app, didn't find the file. Same reason again.
+- A long notification under the performance strip left after 8 seconds, halfway
+  through its message. It now goes past once at a reading pace and stays until
+  it's done, for up to 20 seconds, and short ones stay for the time you set in
+  Settings.
+- A notification or volume notice under the strip lost its text in one frame
+  while the empty pill faded after it. They leave together.
+- The strip's GPU temperature could turn into a dash and back. It keeps the last
+  reading when the sensor skips one, and Windows' software renderer is never
+  taken for your graphics card.
 - The FPS permission's "Allow" button did nothing for Windows accounts with a
   space in their name ("Sam Example"): only the first word reached Windows.
 - After Windows' prompt for the FPS permission, its row went on saying "Allow"

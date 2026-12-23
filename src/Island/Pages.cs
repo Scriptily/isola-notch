@@ -607,16 +607,33 @@ public sealed class CompactPage : Page
             MediaRow(isl, c, ux, a.Offset(0, 6 * (1 - sw)), t, m, now, !isl.StripInGame, signs: true, wave: !isl.StripInGame);
             if (sw < 0.985f) c.Pop();
         }
-        else if (under == "alert") AlertLine(isl, c, ux, a, t, now);
+        else if (under == "alert")
+        {
+            // the last one is still drawn as its pill goes (its words went in a frame, and an empty pill faded after them);
+            // one after another, the old rises out as the new rises in
+            if (isl.UnderAlert is { } al && al != alertRow)
+            {
+                bool follows = alertRow != null && now - alertRowAt < 0.3 && al.Key != alertRow.Key;
+                alertRowOld = follows ? alertRow : null; if (follows) ux.Forget("under:alertswap");
+                alertRow = al;
+            }
+            if (alertRow == null) return;
+            alertRowAt = now;
+            float sw = alertRowOld == null ? 1 : ux.AnimFrom("under:alertswap", 0, 1, SpringSpec.Content);
+            if (sw >= 0.985f) { alertRowOld = null; AlertLine(isl, c, alertRow, a, t, now); return; }
+            c.Push(null, (1 - sw) * t); AlertLine(isl, c, alertRowOld, a.Offset(0, -6 * sw), 1, now); c.Pop();
+            c.Push(null, sw); AlertLine(isl, c, alertRow, a.Offset(0, 6 * (1 - sw)), t, now); c.Pop();
+        }
         else if (under == "hud") HudLine(isl, c, a, t);
         else Activity(isl, c, under, a, t, now);
     }
 
+    Alert alertRow, alertRowOld; double alertRowAt = double.NegativeInfinity;
+    (HudKind, float, string)? hudRow;
+
     /// <summary>A notification over a game, in one line: its picture, who or what it's from, and its message.</summary>
-    static void AlertLine(Island isl, Canvas c, Ux ux, Box a, float t, double now)
+    static void AlertLine(Island isl, Canvas c, Alert al, Box a, float t, double now)
     {
-        var al = isl.UnderAlert;
-        if (al == null) return;
         // just the line: nothing on the island takes a click while the strip is up (a call is answered on the phone,
         // or once the strip has gone)
         float right = a.Right - 8;
@@ -630,14 +647,31 @@ public sealed class CompactPage : Page
             c.Icon(al.Glyph == '\0' ? Glyph.Bell : al.Glyph, ib.CX, ib.CY, 11, Col.InkOn(badge).A(t));
         }
         string text = string.IsNullOrEmpty(al.Detail) ? al.Subtitle : App.Alerts.OneLine(al.Detail);
-        c.Marquee(al.Title, new Box(a.X + 38, a.Y, right - 8 - (a.X + 38), a.H), 12.5f, Col.White.A(0.92f * t), FontWeight.SemiBold, now,
-            tail: string.IsNullOrEmpty(text) ? null : "  " + text, tailColor: Col.White.A(0.55f * t));
+        var line = new Box(a.X + 38, a.Y, right - 8 - (a.X + 38), a.H);
+        text = Fitting(c, al.Title, text, line.W + Canvas.LongestLine);
+        float over = c.Marquee(al.Title, line, 12.5f, Col.White.A(0.92f * t), FontWeight.SemiBold, now,
+            tail: string.IsNullOrEmpty(text) ? null : "  " + text, tailColor: Col.White.A(0.55f * t), once: !al.Sticky);
+        if (over > 0 && !al.Sticky) isl.Reading(al, Canvas.LineSeconds(over) + 0.3);   // (the pill opens first)
+    }
+
+    /// <summary>The message, cut at a word with an ellipsis if there's more of it than can go past while it shows.</summary>
+    internal static string Fitting(Canvas c, string title, string text, float width)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        float room = width - c.Measure(title, 12.5f, FontWeight.SemiBold).w, has = c.Measure("  " + text, 12.5f, FontWeight.SemiBold, 100_000).w;
+        if (has <= room) return text;
+        int n = Math.Clamp((int)(text.Length * Math.Max(0, room - 24) / has), 0, text.Length - 1);
+        int word = text.LastIndexOf(' ', Math.Max(0, n));
+        if (word > n * 0.8) n = word;
+        if (n > 0 && char.IsHighSurrogate(text[n - 1])) n--;
+        return text[..n].TrimEnd() + "\u2026";
     }
 
     /// <summary>The volume, Caps Lock or microphone, in one line under the strip.</summary>
-    static void HudLine(Island isl, Canvas c, Box a, float t)
+    void HudLine(Island isl, Canvas c, Box a, float t)
     {
-        if (isl.UnderHud is not { } hud) return;
+        if (isl.UnderHud != null) hudRow = isl.UnderHud;
+        if (hudRow is not { } hud) return;   // (the last one, as its pill goes)
         var (k, v, label) = hud;
         string text; char g; var col = Col.White;
         switch (k)

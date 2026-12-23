@@ -806,9 +806,11 @@ public sealed class Canvas
     /// clears as the text reaches that end. A right-to-left title starts from its right end and slides the other way.
     /// </summary>
     /// <param name="tail">more text after it in another color (the pill's " - artist" in grey), sliding as one line</param>
-    public void Marquee(string text, Box b, float size, Color4 color, FontWeight weight, double now, VAlign va = VAlign.Middle, string tail = null, Color4 tailColor = default)
+    /// <param name="once">a message to read, not a title: it goes along once at a reading pace and stays at its end</param>
+    /// <returns>how much longer than its box the line is, when it slides (0: it fits, or is held still)</returns>
+    public float Marquee(string text, Box b, float size, Color4 color, FontWeight weight, double now, VAlign va = VAlign.Middle, string tail = null, Color4 tailColor = default, bool once = false)
     {
-        if (string.IsNullOrEmpty(text)) return;
+        if (string.IsNullOrEmpty(text)) return 0;
         bool rtl = IsRtl(text);
         if (rtl && !string.IsNullOrEmpty(tail)) tail = RtlTail(tail);
         float headW = Measure(text, size, weight).w, tailW = string.IsNullOrEmpty(tail) ? 0 : Measure(tail, size, weight).w;
@@ -819,11 +821,11 @@ public sealed class Canvas
             {
                 Text(tail, new Box(b.X, b.Y, tailW + 6, b.H), size, tailColor, weight, HAlign.Left, va);
                 Text(text, new Box(b.X + tailW, b.Y, b.W - tailW, b.H), size, color, weight, HAlign.Left, va);
-                return;
+                return 0;
             }
             Text(text, b, size, color, weight, HAlign.Left, va);
             if (tailW > 0) Text(tail, new Box(b.X + headW, b.Y, b.W - headW, b.H), size, tailColor, weight, HAlign.Left, va);
-            return;
+            return 0;
         }
         // held still (over a game, transitions off): cut off with an ellipsis, never sliding, since each step of a
         // slide is a frame drawn over the game. Right to left, its start (the right end) shows, the cut edge faded.
@@ -834,24 +836,31 @@ public sealed class Canvas
             Text(text, new Box(b.X + h0, b.Y, headW + 6, b.H), size, color, weight, HAlign.Left, va);
             if (tailW > 0) Text(tail, new Box(b.X + t0, b.Y, tailW + 6, b.H), size, tailColor, weight, HAlign.Left, va);
             Unfade();
-            return;
+            return 0;
         }
         if (StillText)
         {
             Text(text, new Box(b.X, b.Y, Math.Min(headW + 1, b.W), b.H), size, color, weight, HAlign.Left, va);
             if (tailW > 0 && headW + 24 < b.W) Text(tail, new Box(b.X + headW, b.Y, b.W - headW, b.H), size, tailColor, weight, HAlign.Left, va);
-            return;
+            return 0;
         }
         // keyed by its width too: while the island grows or shrinks around it, the box changes every frame, and
         // sliding by a share of a changing distance jumped back and forth. A new width starts again from rest.
         // and by its size: the Now Playing card switches its title between two sizes as it grows
         string key = text + "|" + tail + "|" + MathF.Round(b.W) + "|" + size + "|" + (int)weight;
-        if (!marqueeStart.TryGetValue(key, out double start))
+        double start;
+        if (once)
+        {
+            // the same message a second time starts over
+            if (!marqueeV.TryGetValue(key = "h|" + key, out var m) || now - m.seen > 0.7 || now < m.seen) { if (marqueeV.Count > 64) marqueeV.Clear(); m.start = now; }
+            marqueeV[key] = (start = m.start, now);
+        }
+        else if (!marqueeStart.TryGetValue(key, out start))
         {
             if (marqueeStart.Count > 64) marqueeStart.Clear();
             marqueeStart[key] = start = now;
         }
-        float over = tw - b.W, off = MarqueeOffset(over, now - start);
+        float over = tw - b.W, off = once ? LineOffset(over, now - start) : MarqueeOffset(over, now - start);
         marqueeFrame = Frame;
         bool gliding = off > 0.01f && off < over - 0.01f;
         if (gliding) glideFrame = Frame;
@@ -863,7 +872,24 @@ public sealed class Canvas
         Text(text, new Box(b.X + hx, b.Y, headW + 6, b.H), size, color, weight, HAlign.Left, va, moving: gliding);
         if (tailW > 0) Text(tail, new Box(b.X + tx, b.Y, tailW + 6, b.H), size, tailColor, weight, HAlign.Left, va, moving: gliding);
         Unfade();
+        return over;
     }
+
+    /// <summary>
+    /// A message on one line goes past at the pace it's read, DIPs a second (about ten letters), or up to twice that if
+    /// it gets a long one through within <see cref="LongestRead"/>. A title's slow slide took a minute and a half.
+    /// </summary>
+    public const float LineSpeed = 65, LineFastest = 120;
+    const double LineHold = 1.8;
+    static double LinePace(float over) => Math.Clamp(over / (LongestRead - LineHold - ReadEnd - ReadRamp), LineSpeed, LineFastest);
+    /// <summary>How much of a line can be read past its box in <see cref="LongestRead"/>; what's longer is cut off with an ellipsis.</summary>
+    public const float LongestLine = (float)((LongestRead - LineHold - ReadEnd - ReadRamp) * LineFastest);
+
+    /// <summary>How long a message on one line, <paramref name="over"/> DIPs too long, takes to read: the pause, the way, and a moment at the end.</summary>
+    public static double LineSeconds(float over) => over <= 0 ? 0 : LineHold + over / LinePace(over) + ReadRamp + ReadEnd;
+
+    /// <summary>How far it has gone <paramref name="t"/> seconds in: a pause, then steadily to its end, where it stays.</summary>
+    public static float LineOffset(float over, double t) => over <= 0 ? 0 : Along(over, t - LineHold, LinePace(over));
 
     /// <summary>How fast a long message scrolls up, DIPs a second: a line about every 1.8 s, the pace of reading along.</summary>
     public const float MarqueeVSpeed = 9;
@@ -888,16 +914,21 @@ public sealed class Canvas
     public static float MarqueeVOffset(float over, double t, bool loop = false)
     {
         if (over <= 0) return 0;
-        double v = PaceOf(over), ramp = Math.Min(ReadRamp, over / v), glide = over / v + ramp;
-        // steady, with its speed easing up at the start and down at the end
-        double Way(double x) => x <= 0 ? 0 : x >= glide ? over
-            : x < ramp ? v * x * x / (2 * ramp) : x > glide - ramp ? over - v * (glide - x) * (glide - x) / (2 * ramp) : v * (x - ramp / 2);
-        if (!loop) return (float)Way(t - ReadHold);
+        double v = PaceOf(over), glide = over / v + Math.Min(ReadRamp, over / v);
+        if (!loop) return Along(over, t - ReadHold, v);
         const double back = 0.6;
         t %= ReadHold + glide + ReadEnd + back;
-        if (t < ReadHold + glide + ReadEnd) return (float)Way(t - ReadHold);
+        if (t < ReadHold + glide + ReadEnd) return Along(over, t - ReadHold, v);
         double q = (t - ReadHold - glide - ReadEnd) / back;
         return (float)(over * (1 - q * q * (3 - 2 * q)));
+    }
+
+    /// <summary>Steady along <paramref name="over"/> at <paramref name="v"/>, its speed easing up at the start and down at the end.</summary>
+    static float Along(float over, double x, double v)
+    {
+        double ramp = Math.Min(ReadRamp, over / v), glide = over / v + ramp;
+        return (float)(x <= 0 ? 0 : x >= glide ? over
+            : x < ramp ? v * x * x / (2 * ramp) : x > glide - ramp ? over - v * (glide - x) * (glide - x) / (2 * ramp) : v * (x - ramp / 2));
     }
 
     /// <summary>

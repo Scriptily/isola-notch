@@ -314,7 +314,28 @@ public sealed unsafe partial class RealPerf : IPerfSource
     nint query, cpu, gpu, down, up, zones, cores, perfPct, freq, decode, vram, diskIdle, diskRead, diskWrite;
     bool primed;
     readonly ThermalZones heat = new();
-    readonly Dictionary<string, (string name, double vram)> adapters;
+    Dictionary<string, (string name, double vram)> adapters; long adaptersAt = Environment.TickCount64, collectedAt;
+    readonly Dictionary<string, (double temp, long at)> felt = new();
+
+    /// <summary>
+    /// The card at work: the busiest of the real ones. Windows counts its software renderer as one more, which has no
+    /// temperature: taken for the busiest, the strip showed its use with a dash beside it. (With no other, it's the one.)
+    /// </summary>
+    internal static KeyValuePair<string, double> Busiest(Dictionary<string, double> used, ICollection<string> real)
+    {
+        var known = used.Where(u => real.Contains(u.Key, StringComparer.OrdinalIgnoreCase)).ToList();
+        return (known.Count > 0 ? known : used.ToList()).MaxBy(u => u.Value);
+    }
+
+    /// <summary>A temperature as read, or the last one of that sensor for a few seconds when it skips a reading: the number flickered to a dash and back.</summary>
+    internal double Steady(string sensor, double read, long at)
+    {
+        if (!double.IsNaN(read)) { felt[sensor] = (read, at); return read; }
+        if (!felt.TryGetValue(sensor, out var last)) return read;
+        if (at - last.at <= 10_000) return last.temp;
+        felt.Remove(sensor); Log.D("perf", $"no temperature from {(sensor == "cpu" ? "the processor" : adapters.TryGetValue(sensor, out var a) ? a.name : "a graphics card")} for ten seconds");
+        return read;
+    }
     readonly PerfExtras.Apps apps = new();
     // what changes slowly is read now and then, not every second
     long slowAt, wearAt;
@@ -344,6 +365,10 @@ public sealed unsafe partial class RealPerf : IPerfSource
         PdhAddEnglishCounterW(query, @"\PhysicalDisk(*)\Disk Write Bytes/sec", 0, out diskWrite);
     }
 
+    /// <summary>What each adapter was last seen doing, by its LUID (the test runner's --gpu-watch).</summary>
+    internal Dictionary<string, double> LastUsed = new();
+    internal IEnumerable<string> AdaptersForTest => adapters.Select(a => $"{a.Key} {a.Value.name}");
+
     public PerfSample Read()
     {
         var s = new PerfSample();
@@ -367,7 +392,10 @@ public sealed unsafe partial class RealPerf : IPerfSource
         s.Drives = drives; s.WifiBars = wifi;
         if (WantApps) { var (c, m) = apps.Read(8); s.TopCpu = c; s.TopMemory = m; }
         if (query == 0) return s;
-        PdhCollectQueryData(query);
+        // asked again within a moment (the strip coming on as the System tab opens): the last numbers stand. Over so short a
+        // stretch the counters say anything at all, 5% or 53% for a card that's at 30%
+        long at = Environment.TickCount64;
+        if (!primed || at - collectedAt >= 250) { collectedAt = at; PdhCollectQueryData(query); }
         // rates need two collections: the first only primes them
         if (!primed) { primed = true; return s; }
         if (cpu != 0 && PdhGetFormattedCounterValue(cpu, PDH_FMT_DOUBLE, out _, out var cv) == 0 && cv.CStatus == 0) s.Cpu = Math.Clamp(cv.doubleValue / 100, 0, 1);
@@ -379,6 +407,7 @@ public sealed unsafe partial class RealPerf : IPerfSource
             if (luid.Length > 0) used[luid] = used.GetValueOrDefault(luid) + v / 100;
             if (uint.TryParse(Between(name, "pid_", "_luid"), out uint pid)) s.GpuByPid[pid] = s.GpuByPid.GetValueOrDefault(pid) + v / 100;
         }
+        LastUsed = used;
         var decoding = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, v) in Array(decode))
         {
@@ -394,9 +423,11 @@ public sealed unsafe partial class RealPerf : IPerfSource
         }
         if (used.Count > 0)
         {
-            var busiest = used.MaxBy(a => a.Value);
+            // (a card that came with a dock, or whose driver restarted, isn't in the list yet)
+            if (!used.Keys.Any(adapters.ContainsKey) && at - adaptersAt > 30_000) { adaptersAt = at; adapters = PerfExtras.Adapters(); }
+            var busiest = Busiest(used, adapters.Keys);
             s.Gpu = Math.Clamp(busiest.Value, 0, 1);
-            s.GpuTemp = Temperature(busiest.Key);
+            s.GpuTemp = Steady(busiest.Key, Temperature(busiest.Key), at);
         }
         // every card Windows knows (one with no counters yet still shows, idle), the busiest first
         foreach (var luid in used.Keys.Union(adapters.Keys, StringComparer.OrdinalIgnoreCase).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -404,7 +435,7 @@ public sealed unsafe partial class RealPerf : IPerfSource
             if (!adapters.TryGetValue(luid, out var a)) continue;   // the counters' software adapters
             double u = Math.Clamp(used.GetValueOrDefault(luid), 0, 1);
             s.Gpus.Add(new GpuUse(luid, a.name, u, Math.Clamp(decoding.GetValueOrDefault(luid), 0, 1), memory.TryGetValue(luid, out var m) ? m : double.NaN, a.vram,
-                used.Count > 0 && luid.Equals(used.MaxBy(x => x.Value).Key, StringComparison.OrdinalIgnoreCase) ? s.GpuTemp : double.NaN));
+                used.Count > 0 && luid.Equals(Busiest(used, adapters.Keys).Key, StringComparison.OrdinalIgnoreCase) ? s.GpuTemp : double.NaN));
         }
         s.Gpus = s.Gpus.OrderByDescending(g => g.Use).ToList();
         // each logical processor ("0,3"), not the totals ("_Total", "0,_Total")
@@ -421,7 +452,7 @@ public sealed unsafe partial class RealPerf : IPerfSource
             s.Disks.Add(new DiskUse(letters, Math.Clamp(1 - i / 100, 0, 1), reads.GetValueOrDefault(name), writes.GetValueOrDefault(name)));
         }
         if (s.Disks.Count > 0) s.Disk = s.Disks.Max(d => d.Busy);
-        s.CpuTemp = heat.Hottest(Array(zones).Select(z => (z.name, z.value / 10 - 273.15)));
+        s.CpuTemp = Steady("cpu", heat.Hottest(Array(zones).Select(z => (z.name, z.value / 10 - 273.15))), at);
         var downs = Array(down); var ups = Array(up);
         s.Down = downs.Sum(x => x.value);
         s.Up = ups.Sum(x => x.value);
