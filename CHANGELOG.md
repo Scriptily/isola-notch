@@ -26,7 +26,6 @@ notes.
   sweat on a performance alert, shake their head at full volume, wink after a
   screenshot, widen when you carry a file past them, and yawn when you're back
   after hours away. Left alone, they sometimes watch a firefly go by.
-
 - The performance strip shows over Minecraft Java in fullscreen (F11), and over
   other OpenGL games made the same way. Those games draw straight to the screen,
   past every other window, so Isola makes the game's window one pixel taller for as
@@ -67,8 +66,6 @@ notes.
 - With a borderless game still showing on one screen and you working on another,
   the island stayed away and Windows' own popups came up in its place. It's back
   as soon as you leave the game.
-- Opening the island over a game in a window, by starting Isola again or from
-  the tray, showed its buttons but sent every click to the game behind it.
 - A key that registers twice for one press hid the performance strip again the
   moment it came down, and could unmute the microphone just as you muted it. A
   shortcut now acts once per press.
@@ -95,6 +92,8 @@ notes.
   fullscreen game, and a call's time started over each time you did.
 - After tabbing out of a fullscreen game and back with the strip hidden, showing
   it again made it pop in with no slide: it was sliding in behind the game.
+- Opening the island over a game in a window, by starting Isola again or from
+  the tray, showed its buttons but sent every click to the game behind it.
 - Under the performance strip, a right-to-left message scrolled left to right
   when its sender's name was in English letters. It now starts at the right, with
   its punctuation on the correct side.
