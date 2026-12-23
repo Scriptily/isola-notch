@@ -69,6 +69,15 @@ notes.
   that was under it in full, over the game, even with notifications set to stay
   away from fullscreen apps. It now waits until you show the strip again or
   leave the game.
+- A call ringing, a timer or a reminder on the island vanished when a fullscreen
+  video started, or a fullscreen game with the strip hidden. They now stay up, as
+  they do when they come in over one. A notification that was up steps aside and
+  comes back if you leave within a minute.
+- With "Hold notifications until you're done" on, a notification still on the
+  island when you started a game or a fullscreen video was lost, or stayed under
+  the strip. It now waits with the rest, in the same summary.
+- An app's own reminder was gone for good once you hid the strip over a
+  fullscreen game, and a call's time started over each time you did.
 - After tabbing out of a fullscreen game and back with the strip hidden, showing
   it again made it pop in with no slide: it was sliding in behind the game.
 - Under the performance strip, a right-to-left message scrolled left to right

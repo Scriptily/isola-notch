@@ -173,5 +173,7 @@ public sealed class Alert
     public bool Heard;
     /// <summary>When it first came up (NaN: it hasn't); moving to another place, it goes on from there.</summary>
     public double FirstShown = double.NaN;
+    /// <summary>How long it shows when nothing cuts it short (0: nothing has).</summary>
+    public double FullSeconds;
     public bool Message;               // a text from the phone (Phone Link's messages): the sender's initials when there's no picture
 }

@@ -485,10 +485,47 @@ public sealed partial class Island : ITouchTarget
         Fullscreen = on;
         Log.I("island", on ? $"fullscreen on the laptop ({what}) - stepping aside" : $"fullscreen ended ({what})");
         if (!Cfg.HideInFullscreen) return;
-        if (on) { if (Mode != Mode.Off && !StripOn) { wasHiddenBeforeOff = Mode == Mode.Hidden; SetMode(Mode.Off, "fullscreen"); } }
+        if (on)
+        {
+            // a call ringing or an alarm stays, as one that comes in over the game does: it went without a word
+            if (Mode == Mode.Alert && CurrentAlert != null && StaysOver(CurrentAlert)) wasHiddenBeforeOff = hiddenBeforeTransient;
+            else if (Mode == Mode.Alert && CurrentAlert != null) { wasHiddenBeforeOff = hiddenBeforeTransient; StepAside("fullscreen"); }
+            else if (Mode != Mode.Off && !StripOn) { wasHiddenBeforeOff = Mode == Mode.Hidden; SetMode(Mode.Off, "fullscreen"); }
+            KeepForLater();
+        }
         else if (Mode == Mode.Off && LaptopPresent) SetMode(wasHiddenBeforeOff ? Mode.Hidden : Mode.Rest, "fullscreen ended");
     }
     bool wasHiddenBeforeOff;
+
+    /// <summary>A notice up as something comes fullscreen that stays up over it: what can't wait, or all of them with the setting to show there.</summary>
+    bool StaysOver(Alert a) => a.Priority >= 2 || CanShowAlerts && !WaitsForFocus(a);
+
+    /// <summary>
+    /// The notice showing makes room for what's fullscreen: it waits for the time it had left (or with what's held while
+    /// you're focused), instead of staying over the game or being gone for good.
+    /// </summary>
+    void StepAside(string why)
+    {
+        var cur = CurrentAlert;
+        SetMode(AsideMode, why);   // (its sound stops there)
+        Ui.Cancel(ref transientTimer); CurrentAlert = null;
+        if (cur.Kind != "track" && Moves(cur, transientEndsAt)) { if (!KeepForLater(cur)) Enqueue(cur); }
+        else if (cur.Ended != null) Ui.Guard("alert ended", cur.Ended);
+        UpdateGlowColors();
+    }
+
+    /// <summary>"Hold notifications until you're done" is on and this one waits (a call already ringing in front of you doesn't).</summary>
+    bool WaitsForFocus(Alert a) => BusyFocused && a.Kind != "call" && Holdable(a);
+    bool KeepForLater(Alert a)
+    {
+        if (!WaitsForFocus(a)) return false;
+        held.RemoveAll(h => h.Key == a.Key && a.Key != "");
+        held.Add(a);
+        Log.D("alert", $"up as you started: held while focused ({held.Count} waiting)");
+        return true;
+    }
+    /// <summary>Those still waiting their turn as you start: in the one summary too, not in a second one of their own.</summary>
+    void KeepForLater() { foreach (var q in alertQueue.ToList()) if (KeepForLater(q)) alertQueue.Remove(q); }
 
     public void SetLaptopPresent(bool on)
     {
@@ -564,7 +601,7 @@ public sealed partial class Island : ITouchTarget
             Ui.Cancel(ref transientTimer); CurrentAlert = null;
             if (hiddenBeforeTransient) stripFromHidden = true;
             SetMode(Mode.Rest, "game strip: the notice moves under it");
-            if (cur != null && cur.Kind != "track") { if (Moves(cur, transientEndsAt) || cur.Sticky) EnqueueUnder(cur); }
+            if (cur != null && cur.Kind != "track" && (Moves(cur, transientEndsAt) || cur.Sticky) && !KeepForLater(cur)) EnqueueUnder(cur);
             QueueGoesUnder();
         }
         else if (on && Mode is Mode.Off or Mode.Hidden && LaptopPresent)
@@ -579,17 +616,16 @@ public sealed partial class Island : ITouchTarget
         {
             stripFromHidden = false;
             UnderHud = null; Ui.Cancel(ref underHudTimer);
-            // a notification still showing under the strip carries on as the usual notice for the rest of its time
-            if (UnderAlert is { Sticky: false } still && Moves(still, underAlertEnds)) Enqueue(still);
-            // and those behind it still get their turn (they were dropped, and never seen)
-            foreach (var q in underQueue.Where(q => !q.Sticky)) Enqueue(q);
-            // what has to stay (a call, a timer's alarm) comes up as usual once the strip has gone
-            var keep = new List<Alert>();
-            if (UnderAlert is { Sticky: true } ua) keep.Add(ua);
-            keep.AddRange(underQueue.Where(q => q.Sticky));
+            // the notice under the strip carries on as the usual one for the rest of its time (a call's clock started over
+            // each time, and an app's reminder was dropped for good over a fullscreen game)
+            var was = UnderAlert; double ends = underAlertEnds;
+            var behind = underQueue.ToList();
             Ui.Cancel(ref underAlertTimer); UnderAlert = null; underQueue.Clear();
-            foreach (var k in keep) Alert(k);
-            PumpAlerts();   // the notification carried over shows now
+            if (was != null && SoundOff != null) Ui.Guard("alert sound", () => SoundOff(was));
+            if (was != null) { if (Moves(was, ends) || was.Sticky) Enqueue(was); else if (was.Ended != null) Ui.Guard("alert ended", was.Ended); }
+            // and those behind it still get their turn (they were dropped, and never seen)
+            foreach (var q in behind) Enqueue(q);
+            PumpAlerts();   // the notice carried over shows now
         }
         ActivityChanged();
     }
@@ -599,7 +635,7 @@ public sealed partial class Island : ITouchTarget
     {
         DropSeen();
         var all = alertQueue.ToList(); alertQueue.Clear();
-        foreach (var q in all) if (q.Kind != "track") EnqueueUnder(q);
+        foreach (var q in all) if (q.Kind != "track" && !KeepForLater(q)) EnqueueUnder(q);
     }
 
     /// <summary>
@@ -612,6 +648,7 @@ public sealed partial class Island : ITouchTarget
         double left = endsAt - Clock.Now;
         a.ReadFor = 0;   // measured again where it goes
         if (a.Sticky) { if (a.MaxSeconds > 0) a.MaxSeconds = Math.Max(1, left); return left > 1; }
+        if (a.FullSeconds == 0) a.FullSeconds = a.Seconds;
         a.Seconds = left;
         return left > 1;
     }
@@ -1318,6 +1355,7 @@ public sealed partial class Island : ITouchTarget
             EnqueueUnder(a);
             return;
         }
+        alertQueue.RemoveAll(q => q.Key == a.Key && a.Key != "");   // (first: "Making the GIF" came back after its GIF was ready)
         if (!CanShowAlerts && a.Priority < 2) { Log.D("alert", "suppressed (island off)"); return; }
         Remember(a);
         // the open tab's own list shows it, with the same words and buttons: the sound, and no second copy under it
@@ -1354,7 +1392,7 @@ public sealed partial class Island : ITouchTarget
     public IReadOnlyList<Alert> HeldAlerts => held;
 
     // focused until both are over: the media stopped and nothing fullscreen (a paused video left fullscreen still holds)
-    bool BusyFocused => Cfg.HoldWhileFocused && (Svc?.Media?.Current is { Playing: true } || AnyFullscreen || StripInGame);
+    bool BusyFocused => Cfg.HoldWhileFocused && (Svc?.Media?.Current is { Playing: true } || AnyFullscreen || Fullscreen || StripInGame);
     /// <summary>Holding notices: Windows' Focus is on, or (with the setting) media plays or something is fullscreen.</summary>
     public bool Focused => WindowsFocus || BusyFocused || Prompting;
     /// <summary>The teleprompter is up: notices wait until it's closed, as they do for Windows' Focus.</summary>
@@ -1413,6 +1451,8 @@ public sealed partial class Island : ITouchTarget
         heldOver.Clear();
         Log.I("alert", $"focus over ({why}): {rest.Count} waited, {live.Count} still live");
         foreach (var a in live) { a.Created = Clock.Now; Enqueue(a); }
+        // cut short as you started, a while ago: its whole turn again (after a quick look away, what was left of it)
+        foreach (var a in rest) if (a.FullSeconds > 0 && Clock.Now - a.Created > StaleAfter) a.Seconds = a.FullSeconds;
         if (rest.Count == 1 && !missed(rest[0])) { rest[0].Created = Clock.Now; Enqueue(rest[0]); }
         else if (rest.Count > 0)
         {
@@ -1464,15 +1504,16 @@ public sealed partial class Island : ITouchTarget
         if (i < 0) alertQueue.Add(a); else alertQueue.Insert(i, a);
     }
 
-    /// <summary>Notifications already seen, then held back for a good while (the strip hidden over a game): not news anymore.</summary>
-    void DropSeen() => alertQueue.RemoveAll(q => q.Kind == "notification" && !double.IsNaN(q.FirstShown) && Clock.Now - q.Created > StaleAfter);
+    /// <summary>Notices already seen, then held back for a good while (the strip hidden over a game): not news anymore.
+    /// One that waits for an answer still does.</summary>
+    void DropSeen() => alertQueue.RemoveAll(q => q.Priority < 2 && !q.Sticky && !double.IsNaN(q.FirstShown) && Clock.Now - q.Created > StaleAfter);
 
     /// <summary>Folds stale notifications, and all but the newest few, into one summary.</summary>
     void Fold()
     {
         DropSeen();
         // (Preview popups' samples, all queued at once, show one by one: never folded for waiting their turn)
-        var waiting = alertQueue.Where(q => q.Kind == "notification" && !q.Next && !q.Key.StartsWith("preview:")).ToList();
+        var waiting = alertQueue.Where(q => q.Kind == "notification" && !q.Sticky && !q.Next && !q.Key.StartsWith("preview:")).ToList();
         var stale = waiting.Where(q => Clock.Now - q.Created > StaleAfter).ToList();
         var fresh = waiting.Except(stale).ToList();
         var fold = stale.Concat(fresh.Take(Math.Max(0, fresh.Count - BacklogLimit))).ToList();

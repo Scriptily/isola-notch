@@ -558,4 +558,81 @@ public static partial class Scenarios
         clock.Advance(1, isl); isl.SetStrip(true, true, "Some Game"); Eq(was + 1, host.Raised, "and only as it comes on");
         isl.SetStrip(false, false, ""); clock.Advance(1, isl); isl.SetStrip(true, false, ""); Eq(was + 1, host.Raised, "no game: nothing to move above");
     }
+
+    /// <summary>The kinds of notice, as their makers set them: what can wait, and what can't (a call, an alarm, a reminder).</summary>
+    static readonly (string kind, int prio, bool sticky, double secs, double max, bool waits)[] NoticeKinds =
+    {
+        ("notification", 0, false, 10, 0, true), ("bluetooth", 0, false, 4, 0, true), ("download", 0, false, 6, 0, true), ("meeting", 1, false, 20, 0, true), ("notification", 0, true, 10, 600, true),
+        ("battery", 2, false, 6, 0, false), ("call", 3, true, 30, 75, false), ("timer", 2, false, 60, 0, false), ("reminder", 2, true, 30, 600, false), ("agent", 2, true, 30, 500, false),
+    };
+
+    [Scenario("every kind of notice up outside a fullscreen game, then in, the strip hidden and shown and hidden, and out again: what can wait stays off the game and comes back, calls and alarms stay up, none is lost and no clock starts over; with the strip hidden already, the same")]
+    public static void EveryNoticeInAndOutOfAGame()
+    {
+        foreach (var stacked in new[] { true, false })
+        foreach (var n in NoticeKinds)
+        {
+            string what = $"{n.kind}{(n.sticky ? " that waits for an answer" : "")}, {(stacked ? "under the strip" : "over it")}";
+            var (isl, host, clock) = NewIsland(new Config { HideInFullscreen = true, StripStacked = stacked });
+            isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+            int chimes = 0; isl.SoundOn = _ => chimes++;
+            Alert A() => new() { Key = "k", Kind = n.kind, Priority = n.prio, Sticky = n.sticky, Seconds = n.secs, MaxSeconds = n.max, Title = "Sam", Subtitle = "Chat" };
+            void Inside(string when)
+            {
+                clock.Advance(0.4, isl);
+                if (isl.StripOn && stacked) Eq(n.kind, isl.UnderAlert?.Kind, $"{what}, {when}: under the strip");
+                else if (n.waits) Eq(isl.StripOn ? Mode.Rest : Mode.Off, isl.Mode, $"{what}, {when}: off the game");
+                else Eq(Mode.Alert, isl.Mode, $"{what}, {when}: can't wait, still up");
+            }
+            void Strip(bool on) => isl.SetStrip(on, on, on ? "Some Game" : "");
+
+            isl.Alert(A()); clock.Advance(0.5, isl); Eq(Mode.Alert, isl.Mode, what + ": up outside");
+            Strip(true); isl.SetFullscreen(true, "a game"); Inside("in the game");
+            Strip(false); Inside("the strip hidden"); Strip(true); Inside("shown again"); Strip(false); Inside("hidden again");
+            isl.SetFullscreen(false, "left"); clock.Advance(0.3, isl); Eq(Mode.Alert, isl.Mode, what + ": back outside, not lost");
+            if (n.kind is not ("call" or "timer")) Eq(1, chimes, what + ": chimed once");
+            double left = 0; while (isl.Mode == Mode.Alert && left < 700) { clock.Advance(0.1, isl); left += 0.1; }
+            double whole = n.sticky ? n.max : n.secs;
+            // (under the strip an alarm is brief: a game's own clicks can't stop it there)
+            True(left < whole - 0.5, $"{what}: the time it had left ({left} of {whole})");
+            if (n.sticky) True(left > whole - 8, $"{what}: all of what it had left ({left} of {whole})");
+
+            // the strip hidden already
+            isl.Alert(A()); clock.Advance(0.5, isl); isl.SetFullscreen(true, "a game"); Inside("strip hidden already"); isl.SetFullscreen(false, "left"); clock.Advance(0.3, isl);
+            Eq(Mode.Alert, isl.Mode, what + ": strip hidden already, not lost");
+            isl.SetFullscreen(true, "a game"); clock.Advance(300, isl); isl.SetFullscreen(false, "left"); clock.Advance(0.5, isl);
+            if (n.waits) Eq(n.sticky, isl.Mode == Mode.Alert, what + ": much later, only what waits for an answer");
+        }
+    }
+
+    [Scenario("notifications held until you're done: one up as a fullscreen video or a game starts waits too, with those that come meanwhile, in one summary after; a call ringing isn't held, and quick looks in and out don't keep one up for good")]
+    public static void NoticeUpAsYouStartIsHeld()
+    {
+        foreach (var game in new[] { false, true })
+        foreach (var more in new[] { 0, 2 })
+        {
+            string what = (game ? "a game" : "a video") + $", {more} more";
+            var (isl, host, clock) = NewIsland(new Config { HideInFullscreen = true, HoldWhileFocused = true, AutoHideMinutes = 0 });
+            isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+            Alert Note(string key) => new() { Key = key, Kind = "notification", Title = key, Subtitle = "Chat", Seconds = 10 };
+            void In() { if (game) isl.SetStrip(true, true, "Some Game"); isl.SetFullscreen(true, what); isl.SetAnyFullscreen(true); clock.Advance(0.5, isl); }
+            void Out() { isl.SetFullscreen(false, "done"); if (game) isl.SetStrip(false, false, ""); isl.SetAnyFullscreen(false); clock.Advance(2.2, isl); }
+
+            isl.Alert(Note("first")); isl.Alert(Note("second")); clock.Advance(1, isl); In();
+            Eq(game ? Mode.Rest : Mode.Off, isl.Mode, what + ": nothing over it"); Eq(null, isl.UnderAlert, what + ": nor under the strip"); Eq(2, isl.HeldAlerts.Count, what + ": both held, the one waiting its turn too");
+            for (int i = 0; i < more; i++) isl.Alert(Note("m" + i));
+            clock.Advance(600, isl); Out();
+            Eq($"{2 + more} while you were focused", isl.CurrentAlert?.Title, what + ": one summary of them all"); clock.Advance(20, isl); Eq(Mode.Rest, isl.Mode, what + ": and nothing after it");
+
+            isl.Alert(Note("alone")); clock.Advance(2, isl); In(); clock.Advance(600, isl); Out(); Eq("alone", isl.CurrentAlert?.Title, what + ": alone, it comes as itself");
+            clock.Advance(7, isl); Eq("alone", isl.CurrentAlert?.Title, what + ": for its whole turn"); clock.Advance(4, isl); Eq(null, isl.CurrentAlert, what + ": then goes");
+
+            isl.Alert(Note("quick")); int looks = 0;
+            for (; looks < 20 && (looks == 0 || isl.CurrentAlert != null); looks++) { clock.Advance(1, isl); In(); Out(); }
+            True(looks < 9, $"{what}: in and out quickly, only the time it had left ({looks} times)"); clock.Advance(15, isl);
+
+            isl.Alert(new Alert { Key = "c", Kind = "call", Priority = 3, Sticky = true, MaxSeconds = 75, Title = "Sam", Subtitle = "Phone" }); clock.Advance(1, isl); In();
+            Eq("call", (game ? isl.UnderAlert : isl.CurrentAlert)?.Kind, what + ": a call already ringing goes on"); Eq(0, isl.HeldAlerts.Count, what + ": not held");
+        }
+    }
 }

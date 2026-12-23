@@ -93,9 +93,9 @@ public static partial class Scenarios
         clock.Advance(1, isl);
         Eq(Mode.Alert, isl.Mode, "the next one shows"); Eq("notif:b", isl.CurrentAlert.Key, "in its turn");
         isl.Toggle();   // hidden by its key while one shows
-        clock.Advance(7, isl);
-        Eq("notif:c", isl.CurrentAlert?.Key, "the last one still comes");
-        clock.Advance(20, isl);
+        var came = new List<string>();
+        for (int i = 0; i < 100; i++) { clock.Advance(0.25, isl); if (isl.Mode == Mode.Alert && isl.CurrentAlert?.Key is { } k && !came.Contains(k)) came.Add(k); }
+        Eq("notif:c, notif:a", string.Join(", ", came), "the last one still comes, then the one the game cut short");
         Eq(0, isl.QueuedAlerts.Count, "none left behind");
     }
 
