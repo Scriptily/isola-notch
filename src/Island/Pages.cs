@@ -532,7 +532,10 @@ public sealed partial class IdlePage : Page
         bool near = Near(isl, out float dx, out float dy);
         var b = isl.Svc?.Battery;
         bool worn = b is { Present: true, Percent: >= 0, OnAc: false } && b.Percent <= b.LowThreshold();
-        var (look, pose) = Face.Step(now, on, near, dx, dy, cursorMovedAt, isl.Clock.Wall.Hour, isl.Cfg.EyesFollowCursor, worn, isl.Cfg.ReduceMotion);
+        var s = isl.Shape;
+        bool over = on && Math.Abs(dx) < s.W / 2 && Math.Abs(dy) < s.H / 2 + 3;
+        Face.Stroked = isl.GiveALittle;
+        var (look, pose) = Face.Step(now, new Face.Senses(on, near, over, over && isl.PressedOnIt, dx, dy, cursorMovedAt, isl.Clock.Wall.Hour, isl.Cfg.EyesFollowCursor, worn, isl.Cfg.ReduceMotion || isl.GameOnScreen));
         Face.Draw(isl, c, ux, a.CX, a.CY + 0.5f, t, look, pose);
     }
 }

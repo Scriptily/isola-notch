@@ -225,6 +225,10 @@ or press `Ctrl+Alt+I` to hide it. It steps aside for fullscreen videos and
 games, and Settings -> Notifications -> Privacy keeps it out of screen shares
 and recordings.
 
+The resting eyes are good company. They watch the pointer, smile when you
+stroke them, get dizzy when you circle them, and react to what happens on
+your PC. Or show a clock there, or nothing.
+
 On a touchscreen, tap to open it, swipe to change tabs, and pull it down to
 search. Press and hold an item for its menu, or hold and pull to drag it out.
 Capture mode works with a finger or a pen too.

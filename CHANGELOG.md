@@ -3,12 +3,24 @@
 Version numbers are MAJOR.MINOR, with a third number only for fixes. The major
 number changes only for big overhauls. The minor number goes up for new
 features or substantial changes (by more than one when a release brings many).
-A release that only fixes and adjusts things adds a patch number, counting its
-changes, so 1.4 with two fixes is 1.4.2. Releases that used to end in .0 (1.4.0,
-1.11.0) were renamed without it. Each release's section below is also its
-GitHub release notes.
+A release that only fixes and adjusts things adds one to the patch number, so
+the first after 1.21 is 1.21.1, then 1.21.2. Three older releases counted their
+changes there instead and were renumbered: 1.8.2 is now 1.8.1, 1.9.4 is 1.9.1
+and 1.12.11 is 1.12.1. Releases that used to end in .0 (1.4.0, 1.11.0) were
+renamed without it. Each release's section below is also its GitHub release
+notes.
 
 ## [Unreleased]
+
+### Added
+
+- You can play with the eyes. Stroke them with the pointer and they lean in,
+  smile and blush, with hearts if you keep going. Circle them until they're
+  dizzy and they shake it off. Do that three times and they get cross and look
+  away, until you pet them. They squeeze shut while you press on them, jump
+  when the pointer rushes at them, yawn before they doze off, and sometimes
+  wink when you come back. The hover card waits until the petting is over.
+  Settings -> Appearance -> Eyes react to the pointer turns it off.
 
 ### Fixed
 
@@ -770,7 +782,7 @@ settings, notes and shelf carry over as they are.
 
 No security vendor flagged `IsolaSetup.exe`: 0 of 69 on 2026-12-20. [Full report](https://www.virustotal.com/gui/file/afdf239be08e9fec5bdc37d9f985eae9a2fc4e89e33d9a325ee3f5774e33dd08)
 
-## [1.12.11] - 2026-12-12
+## [1.12.1] - 2026-12-12
 
 ### Changed
 
@@ -1337,7 +1349,7 @@ No security vendor flagged `IsolaSetup.exe`: 0 of 62 on 2026-12-08. [Full report
 
 The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
 
-## [1.9.4] - 2026-12-01
+## [1.9.1] - 2026-12-01
 
 ### Added
 
@@ -1503,7 +1515,7 @@ The setup isn't code-signed yet, and a new unsigned program often trips a few en
 
 The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
 
-## [1.8.2] - 2026-11-21
+## [1.8.1] - 2026-11-21
 
 ### Fixed
 

@@ -1398,7 +1398,7 @@ public sealed unsafe partial class SettingsWindow
         ThemeCarousel(L);
         Seg(L, "face", "When idle, show", null, new[] { "Eyes", "Clock", "Nothing" }, new[] { "eyes", "clock", "none" }, work.IdleFace, v => work.IdleFace = v);
         using (When("eyes", work.IdleFace == "eyes"))
-            Toggle(L, "eyes", "Eyes follow the pointer", (work.IdleFace == "eyes" ? "They watch the pointer when it's near" : "When idle shows the eyes"), work.EyesFollowCursor, v => work.EyesFollowCursor = v);
+            Toggle(L, "eyes", "Eyes react to the pointer", (work.IdleFace == "eyes" ? "They watch it, like being petted, and get dizzy when it circles them" : "When idle shows the eyes"), work.EyesFollowCursor, v => work.EyesFollowCursor = v);
         // either side of it: Auto keeps the date and the weather beside the clock, and brings the battery when it matters
         var slots = Isola.Island.IdlePage.SlotKinds.Select((k, i) => (Isola.Island.IdlePage.SlotLabels[i], k, true, (string)null)).ToArray();
         Choice(L, "restl", "On its left", work.IdleFace == "clock" ? "Auto shows the date" : "Auto leaves it empty", slots, work.RestLeft, v => work.RestLeft = v);
@@ -2768,7 +2768,7 @@ public sealed unsafe partial class SettingsWindow
 
     static string Running => Updater.Short(typeof(App).Assembly.GetName().Version ?? new Version(1, 0, 0));
 
-    /// <summary>"Version 1.8.2", the number a link to what's new (the release notes, in a popup on this page).</summary>
+    /// <summary>"Version 1.8.1", the number a link to what's new (the release notes, in a popup on this page).</summary>
     void VersionLine(float x, float y)
     {
         const string lead = "Version ";

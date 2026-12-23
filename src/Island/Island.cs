@@ -1832,8 +1832,18 @@ public sealed partial class Island : ITouchTarget
     void ArmPeek()
     {
         Ui.Cancel(ref hoverTimer);
-        hoverTimer = Ui.After(Cfg.HoverDelayMs / 1000.0, () => { if (Hovering && Mode == Mode.Rest && !Busy() && !StripInGame && !PeekHeld()) SetMode(Mode.Peek, "hover"); });
+        hoverTimer = Ui.After(Cfg.HoverDelayMs / 1000.0, () =>
+        {
+            if (!Hovering || Mode != Mode.Rest || Busy() || StripInGame || PeekHeld()) return;
+            if (page == P.Idle && P.Idle.Face.Playing(Clock.Now)) { ArmPeek(); return; }   // petted a moment ago: the card waits for the smile to pass
+            SetMode(Mode.Peek, "hover");
+        });
     }
+
+    /// <summary>The mouse button is down on the island itself.</summary>
+    internal bool PressedOnIt => pressedBackground;
+    /// <summary>The resting island gives a little under a stroke.</summary>
+    internal void GiveALittle() { if (Mode == Mode.Rest && !Cfg.ReduceMotion) { squish.Kick(-0.7); Host.RequestFrame(); } }
 
     /// <summary>Where a click closed a notice; the peek waits until the pointer has moved this far from it.</summary>
     (float x, float y)? peekHold;
