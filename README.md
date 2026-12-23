@@ -171,7 +171,8 @@ In a game, the island becomes a slim strip: frames a second, processor,
 graphics, memory and the time, each over a graph of its last minute.
 Temperatures, network, disk and battery can join them. Your song and any
 notification hang under it. Nothing is injected into the game, so anti-cheat
-isn't touched. It shows over fullscreen games too, Minecraft's F11 included.
+isn't touched. It shows over fullscreen games too. Minecraft's F11 needs a setting
+turned on, since it adds a little input delay.
 `Ctrl+Alt+F` shows or hides it.
 
 ### Downloads and conversion

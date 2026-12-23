@@ -439,6 +439,7 @@ public static partial class Scenarios
     [Scenario("fullscreen Minecraft: its window goes a pixel taller as it takes the screen, before a frame gets past the desktop, and back when the strip goes; quick F11s each count; left alone while something else is in front, once the game has moved it, against a game that undoes it, and where it doesn't help")]
     public static void StripOverFullscreenGame()
     {
+        True(!new Config().StripOverFullscreen, "it adds input delay: off until the player turns it on");
         var scr = new RECT { Right = 2880, Bottom = 1800 }; var window = new RECT { Left = 300, Top = 200, Right = 1300, Bottom = 900 };
         var win = window; var moves = new List<int>(); bool stubborn = false, deaf = false; double now = 0;
         var o = new OverFullscreen { Rect = _ => win, Place = (_, r) => { moves.Add(r.Bottom); if (!stubborn) win = r; } };

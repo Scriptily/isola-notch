@@ -107,7 +107,7 @@
   ],
   "AnimateOverGames": true,
   "StripStacked": true,
-  "StripOverFullscreen": true,
+  "StripOverFullscreen": false,
   "StripFollowsGame": false,
   "StripHotkey": "Ctrl\u002BAlt\u002BF",
   "AppCalls": true,
