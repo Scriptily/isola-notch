@@ -169,5 +169,9 @@ public sealed class Alert
     public bool Sticky;                // stays until dismissed or resolved (calls)
     /// <summary>Back after making way for a brief notice: it's been heard once, so it comes back without its sound.</summary>
     public bool Quiet;
+    /// <summary>Its sound has played: moving to another place (under the strip as you click into a game, and back) doesn't play it again.</summary>
+    public bool Heard;
+    /// <summary>When it first came up (NaN: it hasn't); moving to another place, it goes on from there.</summary>
+    public double FirstShown = double.NaN;
     public bool Message;               // a text from the phone (Phone Link's messages): the sender's initials when there's no picture
 }

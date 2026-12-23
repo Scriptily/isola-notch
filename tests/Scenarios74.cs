@@ -334,4 +334,40 @@ public static partial class Scenarios
         Eq(71.0, p.Steady("g", 71, 1000), "as read"); Eq(71.0, p.Steady("g", double.NaN, 4000), "skipped: the last"); Eq(73.0, p.Steady("g", 73, 5000), "and on");
         True(double.IsNaN(p.Steady("g", double.NaN, 16000)), "gone for more than ten seconds: unknown"); True(double.IsNaN(p.Steady("h", double.NaN, 16000)), "never read: unknown");
     }
+
+    [Scenario("going in and out of a game with a notification up: it chimes once, keeps its clock as it moves, and those waiting behind it still come; a call goes on ringing")]
+    public static void NoticeKeepsItsClock()
+    {
+        (Island.Island isl, FakeClock clock, List<string> chimes) New()
+        {
+            var (i, _, c) = NewIsland(new Config()); i.Svc.Perf = new PerfService(new StripPerf()); var heard = new List<string>();
+            i.SoundOn = a => heard.Add(a.Title); c.Advance(0.5, i); return (i, c, heard);
+        }
+        bool Up(Island.Island i, Alert a) => i.CurrentAlert == a && i.Mode == Mode.Alert || i.UnderAlert == a;
+        var (isl, clock, chimes) = New();
+        var n = Alerts.Notification("a", "Example Chat", "Sam", "Hi", null, 10);
+        isl.Alert(n); double t0 = clock.Now; bool strip = false;
+        while (Up(isl, n) && clock.Now - t0 < 60) { clock.Advance(1.5, isl); strip = !strip; isl.SetStrip(strip, strip, strip ? "Some Game" : ""); clock.Advance(0.1, isl); }
+        Eq(1, chimes.Count, "one chime, however often you go in and out"); Near(10, clock.Now - t0, 2, "gone when its ten seconds are up");
+
+        // a long one, whose message takes longer than that to read: twenty seconds in all at the most
+        using (var r = new EyesRig(new Config { Style = "notch" }))
+        {
+            r.Isl.Svc.Perf = new PerfService(new StripPerf()); r.Isl.Svc.Perf.Apply(new StripPerf().Read());
+            var l = Alerts.Notification("l", "Example Chat", "Sam", string.Join(" ", Enumerable.Repeat("the train on platform four leaves twelve minutes late", 6)), null, 10);
+            r.Isl.Alert(l); t0 = r.Clock.Now; strip = false;
+            while (Up(r.Isl, l) && r.Clock.Now - t0 < 60) { strip = !strip; r.Isl.SetStrip(strip, strip, strip ? "Some Game" : ""); r.Wait(2); }
+            True(r.Clock.Now - t0 is > 8 and < 22.5, $"a long one too ({r.Clock.Now - t0:0.0} s)");
+        }
+
+        // two waiting behind it under the strip, and out of the game
+        (isl, clock, chimes) = New(); isl.SetStrip(true, true, "Some Game");
+        foreach (var who in new[] { "Sam", "Alex", "Robin" }) isl.Alert(Alerts.Notification(who, "Example Chat", who, "Hi", null, 10));
+        clock.Advance(1, isl); isl.SetStrip(false, false, ""); clock.Advance(20, isl);
+        Eq("Alex Robin Sam", string.Join(" ", chimes.OrderBy(x => x)), "each comes, and chimes, once");
+
+        (isl, clock, chimes) = New(); isl.Alert(Alerts.Call("c", "Sam", null, () => { }, () => { }, null)); clock.Advance(1, isl);
+        isl.SetStrip(true, true, "Some Game"); clock.Advance(0.5, isl); Eq(2, chimes.Count, "a call rings on under the strip");
+        clock.Advance(80, isl); True(isl.UnderAlert == null, "and gives up when it would have");
+    }
 }

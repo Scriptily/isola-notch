@@ -527,7 +527,7 @@ public sealed partial class Island : ITouchTarget
             Ui.Cancel(ref transientTimer); CurrentAlert = null;
             if (hiddenBeforeTransient) stripFromHidden = true;
             SetMode(Mode.Rest, "game strip: the notice moves under it");
-            if (cur != null && cur.Kind != "track") EnqueueUnder(cur);
+            if (cur != null && cur.Kind != "track") { if (Moves(cur, transientEndsAt) || cur.Sticky) EnqueueUnder(cur); }
             foreach (var q in alertQueue.ToList()) if (q.Kind != "track") EnqueueUnder(q);
             alertQueue.Clear();
         }
@@ -539,11 +539,9 @@ public sealed partial class Island : ITouchTarget
             stripFromHidden = false;
             UnderHud = null; Ui.Cancel(ref underHudTimer);
             // a notification still showing under the strip carries on as the usual notice for the rest of its time
-            if (UnderAlert is { Sticky: false } still && underAlertEnds - Clock.Now > 1)
-            {
-                still.Seconds = underAlertEnds - Clock.Now;
-                Enqueue(still);
-            }
+            if (UnderAlert is { Sticky: false } still && Moves(still, underAlertEnds)) Enqueue(still);
+            // and those behind it still get their turn (they were dropped, and never seen)
+            foreach (var q in underQueue.Where(q => !q.Sticky)) Enqueue(q);
             // what has to stay (a call, a timer's alarm) comes up as usual once the strip has gone
             var keep = new List<Alert>();
             if (UnderAlert is { Sticky: true } ua) keep.Add(ua);
@@ -553,6 +551,29 @@ public sealed partial class Island : ITouchTarget
             PumpAlerts();   // the notification carried over shows now
         }
         ActivityChanged();
+    }
+
+    /// <summary>
+    /// A notice changes places (under the strip as you click into a game, back on the island as you leave it) with only
+    /// the time it had left; false when that's as good as none. It started over each time, sound and all, so going in and
+    /// out of the game kept it up, chiming, for good.
+    /// </summary>
+    bool Moves(Alert a, double endsAt)
+    {
+        double left = endsAt - Clock.Now;
+        a.ReadFor = 0;   // measured again where it goes
+        if (a.Sticky) { if (a.MaxSeconds > 0) a.MaxSeconds = Math.Max(1, left); return left > 1; }
+        a.Seconds = left;
+        return left > 1;
+    }
+
+    /// <summary>A notice's sound, once; what rings until it's answered (a call, a timer) goes on ringing where it moves to.</summary>
+    void Play(Alert a)
+    {
+        if (double.IsNaN(a.FirstShown)) a.FirstShown = Clock.Now;
+        if (SoundOn == null || a.Quiet || a.Heard && a.Kind is not ("call" or "timer")) return;
+        a.Heard = true;
+        Ui.Guard("alert sound", () => SoundOn(a));
     }
 
     /// <summary>Recordings: shows the strip as its key would (the app owns when it shows).</summary>
@@ -603,7 +624,7 @@ public sealed partial class Island : ITouchTarget
         underShownAt = Clock.Now;
         Log.D("alert", $"{a.Kind} in one line under the strip");
         if (a.Shown != null) Ui.Guard("alert shown", a.Shown);
-        if (SoundOn != null && !a.Quiet) Ui.Guard("alert sound", () => SoundOn(a));
+        Play(a);
         ArmUnder(a);
         ActivityChanged();
     }
@@ -627,7 +648,7 @@ public sealed partial class Island : ITouchTarget
     /// </summary>
     double UnderSeconds(Alert a)
     {
-        double secs = Math.Max(3, a.Kind == "notification" ? a.Seconds : Math.Min(a.Seconds, 8));
+        double secs = Math.Max(a.FirstShown < underShownAt ? 1 : 3, a.Kind == "notification" ? a.Seconds : Math.Min(a.Seconds, 8));
         return underQueue.Any(q => !q.Quiet && q.Priority <= a.Priority) ? Math.Min(secs, Math.Max(UnderBrisk, a.AtLeast)) : Math.Max(secs, a.ReadFor);
     }
 
@@ -1114,7 +1135,7 @@ public sealed partial class Island : ITouchTarget
         PaletteForAlert(a);
         Ux.Forget("inline:in");
         Log.D("alert", $"{a.Kind} at the bottom of the open island");
-        if (SoundOn != null && !a.Quiet) Ui.Guard("alert sound", () => SoundOn(a));
+        Play(a);
         if (a.Shown != null) Ui.Guard("alert shown", a.Shown);
         ArmInline(InlineSeconds(a));
         Retarget();
@@ -1254,7 +1275,7 @@ public sealed partial class Island : ITouchTarget
         if (a.ListedOn != null && Mode == Mode.Expanded && a.ListedOn == P.Dashboard.CurrentTabId)
         {
             alertQueue.RemoveAll(q => q.Key == a.Key && a.Key != "");
-            if (SoundOn != null && !a.Quiet) Ui.Guard("alert sound", () => SoundOn(a));
+            Play(a);
             return;
         }
         alertQueue.RemoveAll(q => q.Key == a.Key && a.Key != "");
@@ -1544,7 +1565,7 @@ public sealed partial class Island : ITouchTarget
         bool others = next.Kind is "notification" or "summary" && alertQueue.Any(q => q.Priority <= next.Priority);
         ArmTransient(next.Sticky ? next.MaxSeconds : others ? Math.Min(next.Seconds, Math.Max(BriskSeconds, next.AtLeast)) : Math.Max(next.Seconds, next.ReadFor));
         if (next.Shown != null) Ui.Guard("alert shown", next.Shown);
-        if (SoundOn != null && !next.Quiet) Ui.Guard("alert sound", () => SoundOn(next));
+        Play(next);
     }
 
     // ---- making way ---------------------------------------------------------
@@ -1617,12 +1638,17 @@ public sealed partial class Island : ITouchTarget
     internal void Reading(Alert a, double seconds)
     {
         if (a.ReadFor == seconds) return;
+        // one that moved here halfway doesn't stay longer for it than it may in all
+        if (!double.IsNaN(a.FirstShown) && Shown(a) is var here && a.FirstShown < here) seconds = Math.Min(seconds, a.FirstShown + Canvas.LongestRead - here);
+        if (a.ReadFor == seconds) return;
         a.ReadFor = seconds;
         if (a == UnderAlert && !a.Sticky && UnderSeconds(a) - (Clock.Now - underShownAt) > underAlertEnds - Clock.Now) ArmUnder(a);
         if (a != CurrentAlert || Mode != Mode.Alert || a.Sticky || alertQueue.Any(q => q.Priority <= a.Priority)) return;
         double left = alertShownAt + seconds - Clock.Now;
         if (left > transientEndsAt - Clock.Now) ArmTransient(left);
     }
+
+    double Shown(Alert a) => a == UnderAlert ? underShownAt : a == CurrentAlert ? alertShownAt : double.NegativeInfinity;
 
     // Hovering a notice keeps it up while it's read. But a pointer left lying on the island isn't reading: with the
     // laptop put aside, every notification after the first waited behind it, unseen and without its sound, for as

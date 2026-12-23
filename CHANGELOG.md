@@ -54,6 +54,10 @@ notes.
   through its message. It now goes past once at a reading pace and stays until
   it's done, for up to 20 seconds, and short ones stay for the time you set in
   Settings.
+- Clicking in and out of a game with a notification up played its sound and
+  started its time over on every click, so it could stay up for good. It chimes
+  once and keeps its clock. Notifications waiting behind it are no longer
+  dropped when you leave the game.
 - A notification or volume notice under the strip lost its text in one frame
   while the empty pill faded after it. They leave together.
 - The strip's GPU temperature could turn into a dash and back. It keeps the last
