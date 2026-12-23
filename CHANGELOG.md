@@ -8,6 +8,23 @@ changes, so 1.4 with two fixes is 1.4.2. Releases that used to end in .0 (1.4.0,
 1.11.0) were renamed without it. Each release's section below is also its
 GitHub release notes.
 
+## [Unreleased]
+
+### Fixed
+
+- Microsoft Store version: every video and audio download failed with "yt-dlp
+  stopped (code -1)". Windows keeps a Store app's data folder in a private
+  place that only the app itself sees at its usual path, and Isola gave that
+  path to yt-dlp, which couldn't open its own file there. Isola now gives
+  other programs the real path.
+- Microsoft Store version: recordings were kept as .mkv files instead of MP4,
+  and GIFs couldn't be made, for the same reason.
+- Microsoft Store version: opening the Captures folder, the data folder or the
+  log, and dragging or pasting files Isola keeps itself (recordings, pictures
+  on the shelf) into another app, didn't find the file. Same reason again.
+- When yt-dlp can't start, the island says so, and the log has yt-dlp's own
+  words.
+
 ## [1.21] - 2026-12-22
 
 ### Added

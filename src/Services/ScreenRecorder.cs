@@ -273,11 +273,15 @@ public sealed class ScreenRecorder
     /// <summary>For tests: as if these encoders had been tried and worked.</summary>
     internal static void AssumeEncoders(List<string> enc) { lock (probeLock) { working = enc; probing = null; } }
 
+    /// <summary>How FFmpeg is started, with the paths it can open (see OutsidePackage.Outside).</summary>
+    internal static ProcessStartInfo Info(string exe, string args) => new(OutsidePackage.Outside(exe), OutsidePackage.OutsideIn(args))
+        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+
     static int Run(string exe, string args, int ms, string stdinOrNull = null)
     {
         try
         {
-            using var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true });
+            using var p = Process.Start(Info(exe, args));
             if (p == null) return -1;
             p.ErrorDataReceived += (_, _) => { }; p.OutputDataReceived += (_, _) => { };
             p.BeginErrorReadLine(); p.BeginOutputReadLine();
@@ -367,10 +371,8 @@ public sealed class ScreenRecorder
                     if (tap != null) { first = temp + ".first.txt"; pieceSync[temp] = new Sync(tap, tap.Path, first, plan.Source); }
                 }
                 if (pieces.Count == 0) withSound = tap != null;
-                var psi = new ProcessStartInfo(ffmpeg(), RecordArgs(plan, monitor, monitorRect, Area, pointer, temp, Look, FrameRate, left, first))
-                {
-                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true,
-                };
+                var psi = Info(ffmpeg(), RecordArgs(plan, monitor, monitorRect, Area, pointer, temp, Look, FrameRate, left, first));
+                psi.RedirectStandardInput = true; psi.RedirectStandardOutput = false;
                 Log.First("record", $"starting {plan.Source} with {plan.Encoder}");
                 var p = Process.Start(psi);
                 if (p == null) { planAt++; continue; }
@@ -641,7 +643,7 @@ public sealed class ScreenRecorder
     {
         try
         {
-            using var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true });
+            using var p = Process.Start(Info(exe, args));
             if (p == null) return (-1, "");
             var err = new System.Text.StringBuilder();
             p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (err) err.AppendLine(e.Data); };

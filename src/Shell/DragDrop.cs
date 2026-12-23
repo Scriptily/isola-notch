@@ -340,7 +340,7 @@ public static unsafe class DragOut
         try
         {
             foreach (var p in paths)
-                if (Win32.SHParseDisplayName(p, 0, out nint pidl, 0, out _) == 0 && pidl != 0) full.Add(pidl);
+                if (Win32.SHParseDisplayName(Services.OutsidePackage.Outside(p), 0, out nint pidl, 0, out _) == 0 && pidl != 0) full.Add(pidl);
             if (full.Count == 0) return 0;
             fixed (nint* items = full.ToArray())
                 if (Win32.SHCreateShellItemArrayFromIDLists((uint)full.Count, items, out array) != 0 || array == 0) return 0;

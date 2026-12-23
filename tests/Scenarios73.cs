@@ -736,4 +736,92 @@ public static partial class Scenarios
         }
         Eq(3f, DashboardPage.CoreBars(250, 16).gap, "an everyday processor's as before");
     }
+
+    /// <summary>A data folder as the Store version has it: Isola sees it at one path, it's really at another.</summary>
+    static void Redirected(Action<string, string> test)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "isola-real-" + Guid.NewGuid().ToString("N"));
+        string seen = Path.Combine(root, "Local", "Isola"), real = Path.Combine(root, "Package", "Isola");
+        Directory.CreateDirectory(Path.Combine(seen, "tools")); Directory.CreateDirectory(Path.Combine(real, "tools"));
+        var (was, folders) = (OutsidePackage.Real, OutsidePackage.Redirected);
+        try
+        {
+            OutsidePackage.Redirected = new[] { Path.Combine(root, "Local") + @"\" };
+            OutsidePackage.Real = p => p.StartsWith(seen, StringComparison.OrdinalIgnoreCase) ? real + p[seen.Length..] : p;
+            test(seen, real);
+        }
+        finally { (OutsidePackage.Real, OutsidePackage.Redirected) = (was, folders); try { Directory.Delete(root, true); } catch { } }
+    }
+
+    [Scenario("the Store version: yt-dlp and FFmpeg are started, and given their files, by the paths they can really open")]
+    public static void ToolsGetRealPaths() => Redirected((seen, real) =>
+    {
+        string exe = Path.Combine(seen, "tools", "yt-dlp.exe"); File.WriteAllText(exe, "");
+        var psi = RealProcess.Info(exe, new[] { "--ffmpeg-location", Path.Combine(seen, "tools", "ffmpeg.exe"), "quickjs:" + exe, "-P", Path.Combine(seen, "download-temp", "ab12"), "-o", "%(title)s.%(ext)s", @"C:\Users\Public\clip.mp4", "https://example.com/watch?v=1" });
+        Eq(Path.Combine(real, "tools", "yt-dlp.exe"), psi.FileName, "the tool itself: yt-dlp opens its own exe to unpack, and every download failed there");
+        Eq(Path.Combine(real, "tools"), psi.WorkingDirectory, "and the folder it runs in");
+        Eq(Path.Combine(real, "tools", "ffmpeg.exe"), psi.ArgumentList[1], "a file that isn't there yet goes by the folder it will be in");
+        Eq("quickjs:" + Path.Combine(real, "tools", "yt-dlp.exe"), psi.ArgumentList[2], "a path after a name");
+        Eq(Path.Combine(real, "download-temp", "ab12"), psi.ArgumentList[4], "folders still to be made");
+        Eq("%(title)s.%(ext)s", psi.ArgumentList[6], "anything else as it was");
+        Eq(@"C:\Users\Public\clip.mp4", psi.ArgumentList[7], "a file elsewhere too");
+        Eq("https://example.com/watch?v=1", psi.ArgumentList[8], "and the link");
+
+        string mp4 = Path.Combine(seen, "Captures", "Recording 1.mp4");
+        var rec = ScreenRecorder.Info(Path.Combine(seen, "tools", "ffmpeg.exe"), ScreenRecorder.RemuxArgs(@"C:\Temp\piece.mkv", mp4));
+        Eq(Path.Combine(real, "tools", "ffmpeg.exe"), rec.FileName, "the recorder's FFmpeg");
+        True(rec.Arguments.Contains("\"" + Path.Combine(real, "Captures", "Recording 1.mp4") + "\"") && rec.Arguments.Contains("\"C:\\Temp\\piece.mkv\""), "it saves the recording where it is: " + rec.Arguments);
+    });
+
+    [Scenario("the Store version: files opened, copied and dragged out go by the paths other programs can open, and one dragged back isn't added twice")]
+    public static void OtherProgramsGetRealPaths() => Redirected((seen, real) =>
+    {
+        string log = Path.Combine(seen, "isola.log"), shot = Path.Combine(seen, "tools", "shot.png"), shotReal = Path.Combine(real, "tools", "shot.png");
+        foreach (var f in new[] { log, shot, shotReal }) File.WriteAllText(f, "x");
+        var opener = Isola.Services.Shell.Opener; string opened = null; using var asked = new ManualResetEventSlim();
+        Isola.Services.Shell.Opener = (f, _, _, _, _) => { opened = f; asked.Set(); return true; };
+        try { Isola.Services.Shell.Open(log); True(asked.Wait(5000), "asked"); Eq(Path.Combine(real, "isola.log"), opened, "Notepad said it couldn't find the log"); }
+        finally { Isola.Services.Shell.Opener = opener; }
+
+        Eq(shotReal + "\0C:\\Users\\Public\\a.txt\0\0", Win32.FileList(new[] { shot, @"C:\Users\Public\a.txt" }), "copied files");
+        nint data = DragOut.DataFor(new[] { shot });
+        True(data != 0, "a drag's files");
+        try { Eq(shotReal, string.Join("|", DropTarget.Files(data)), "what the drop gets"); } finally { System.Runtime.InteropServices.Marshal.Release(data); }
+
+        var shelf = new ShelfStore(Path.Combine(seen, "shelf.json"));
+        var passing = Isola.Services.ShelfStore.Passing; Isola.Services.ShelfStore.Passing = _ => false;
+        try { shelf.Add(new[] { shot }); shelf.Add(new[] { shotReal }); Eq(1, shelf.Items.Count, "dragged out and dropped back: the same file"); }
+        finally { Isola.Services.ShelfStore.Passing = passing; }
+    });
+
+    [Scenario("outside the Store's package every path stays as it is")]
+    public static void PathsUnchangedOutsideThePackage()
+    {
+        string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Isola", "isola.log");
+        Eq(f, OutsidePackage.Outside(f), "a path"); Eq($"-i \"{f}\"", OutsidePackage.OutsideIn($"-i \"{f}\""), "a command line");
+        True(OutsidePackage.Outside(null) == null, "nothing"); Eq("", OutsidePackage.OutsideIn(""), "no arguments");
+    }
+
+    [Scenario("downloads: yt-dlp that can't start says so, and its own words reach the log")]
+    public static void ToolThatCantStartSaysWhy()
+    {
+        string said = "[PYI-3236:ERROR] Could not load PyInstaller's embedded PKG archive from the executable (C:\\x\\yt-dlp.exe)";
+        True(Downloads.IsStartError(said), "its starter's error, which looks like a status line");
+        False(Downloads.IsStartError("[youtube] abc: Downloading webpage"), "a real status line");
+        Eq("yt-dlp couldn't start. Isola's log says why.", Downloads.Explain(said), "said plainly");
+    }
+
+    [Scenario("downloads: a long title still fits under Windows' path limit in the Store version's deeper folder")]
+    public static void LongTitlesFit()
+    {
+        const string rest = ".f137.mp4.part-Frag1000.part";
+        Eq("150B", Downloads.TitleRoom(@"C:\Users\Someone\AppData\Local\Programs\Isola\data\download-temp\9cd43bffa9b1"[..60]), "room to spare: as before");
+        foreach (string user in new[] { "Me", "Someone", "twenty-letters-long!" })
+        {
+            string work = $@"C:\Users\{user}\AppData\Local\Packages\Scriptily.IsolaNotch_wvq12cd32gztr\LocalCache\Local\Isola\download-temp\9cd43bffa9b1";
+            string room = Downloads.TitleRoom(work);
+            int n = int.Parse(room.TrimEnd('s', 'B')), whole = work.Length + 5 + n + rest.Length;
+            True(room.EndsWith('s') && n >= 60 && whole < 260, $"{user}: {room} of the title, {whole} characters in all");
+        }
+    }
 }

@@ -451,6 +451,9 @@ public static unsafe partial class Win32
     {
         for (int i = 0; ; i++) { if (OpenClipboard(0)) return true; if (i == 8) return false; Thread.Sleep(5); }
     }
+    /// <summary>The files as CF_HDROP lists them, by paths the program they're pasted into can open.</summary>
+    internal static string FileList(IReadOnlyList<string> files) => string.Join('\0', files.Select(Services.OutsidePackage.Outside)) + "\0\0";
+
     /// <summary>
     /// Copies files the way Explorer does (CF_HDROP), so they paste into a chat, an email or a folder. True if copied.
     /// </summary>
@@ -459,7 +462,7 @@ public static unsafe partial class Win32
         if (files.Count == 0) return false;
         // DROPFILES (20 bytes: offset to the list, a point, two flags with "wide" set), then each path and a
         // final empty one, in UTF-16
-        string list = string.Join('\0', files) + "\0\0";
+        string list = FileList(files);
         nuint bytes = (nuint)(20 + list.Length * 2);
         if (!ClipboardOpen()) return false;
         try

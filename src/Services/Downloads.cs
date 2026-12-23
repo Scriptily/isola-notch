@@ -691,7 +691,7 @@ public sealed class Downloads
             // a video titled like one already there counted as downloaded, and the old file was opened as the new one.
             // A post with several videos gives them all one title: a folder each
             "-P", work,
-            "-o", "%(playlist_index|0)s/%(title).150B.%(ext)s",
+            "-o", "%(playlist_index|0)s/%(title)." + TitleRoom(OutsidePackage.Outside(work)) + ".%(ext)s",
             // a playlist picked up again skips the videos it already has
             "--download-archive", Path.Combine(work, Done),
             // YouTube and others send a video in pieces: four at a time
@@ -732,6 +732,16 @@ public sealed class Downloads
         var a = new List<string> { "-f", "bv*+ba/b", "-S", string.Join(",", sort), "--merge-output-format", container, "--embed-metadata" };
         if (cfg.DownloadSubtitles) a.AddRange(new[] { "--embed-subs", "--sub-langs", "en.*,-live_chat" });
         return a;
+    }
+
+    /// <summary>
+    /// How much of the title the file is named by: 150 bytes, or as many characters as fit under Windows' 260-character
+    /// limit for a path. yt-dlp can't write past it, and the Store version's folder is some 125 characters deep.
+    /// </summary>
+    internal static string TitleRoom(string work)
+    {
+        int room = 259 - work.Length - @"\100\".Length - ".f137.mp4.part-Frag1000.part".Length;
+        return room >= 150 ? "150B" : Math.Max(room, 30) + "s";
     }
 
     /// <summary>What yt-dlp is asked for the sound alone: the format, its bitrate (the lossless ones have none), the cover.</summary>
@@ -810,6 +820,7 @@ public sealed class Downloads
             else if (line.StartsWith("ERROR:")) errors.Add(line);
             // the connection dropped and yt-dlp tries again: said, or it looks stuck
             else if (line.Contains("Retrying", StringComparison.Ordinal)) { job.Stage = "Reconnecting"; job.StopSpeed(); Changed0(); }
+            else if (IsStartError(line)) { Log.W("downloads", line); last = line; }
             else if (line.StartsWith("["))
             {
                 // a step before the download starts (later ones, "[download] Destination", "[Merger]", don't change it)
@@ -886,9 +897,16 @@ public sealed class Downloads
     internal static bool IsConnection(string err) => !err.Contains("HTTP Error", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(err,
         @"getaddrinfo|Failed to resolve|timed out|urlopen error|Connection (?:aborted|reset|refused)|RemoteDisconnected|IncompleteRead|unreachable|WinError 100\d\d|Errno 1100\d|giving up after|Did not get any data blocks", RegexOptions.IgnoreCase);
 
+    /// <summary>
+    /// What yt-dlp's own starter says when it can't unpack or run itself. It begins like a status line, so it was
+    /// thrown away, and all the island and the log said was "yt-dlp stopped (code -1)".
+    /// </summary>
+    internal static bool IsStartError(string line) => line.StartsWith("[PYI-", StringComparison.Ordinal) && line.Contains("ERROR]", StringComparison.Ordinal);
+
     /// <summary>yt-dlp's errors, as a person would say them.</summary>
     public static string Explain(string err)
     {
+        if (IsStartError(err)) return "yt-dlp couldn't start. Isola's log says why.";
         string e = Regex.Replace(err, @"^ERROR:\s*(\[[^\]]+\]\s*)?([\w-]+:\s*)?", "").Trim();
         // the site answered, so it isn't the connection: say what it said
         if (e.Contains("HTTP Error 404", StringComparison.OrdinalIgnoreCase)) return "There's nothing at that link (the page wasn't found).";
@@ -1162,12 +1180,20 @@ sealed class RealProcess : IJobProcess
     public Task<int> Exit { get; }
     RealProcess(Process p, Task<int> exit) { this.p = p; Exit = exit; }
 
-    public static IJobProcess Start(string exe, IReadOnlyList<string> args)
+    /// <summary>How a tool is started, with the paths it can open (see OutsidePackage.Outside).</summary>
+    internal static ProcessStartInfo Info(string exe, IReadOnlyList<string> args)
     {
+        exe = OutsidePackage.Outside(exe);
         var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, WorkingDirectory = Path.GetDirectoryName(exe)! };
-        foreach (var a in args) psi.ArgumentList.Add(a);
+        foreach (var a in args) psi.ArgumentList.Add(OutsidePackage.OutsideIn(a));
         // yt-dlp speaks UTF-8 when asked, so titles in any language come through whole
         psi.Environment["PYTHONIOENCODING"] = "utf-8"; psi.Environment["PYTHONUTF8"] = "1";
+        return psi;
+    }
+
+    public static IJobProcess Start(string exe, IReadOnlyList<string> args)
+    {
+        var psi = Info(exe, args);
         var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
         RealProcess rp = null;
         proc.OutputDataReceived += (_, e) => { if (e.Data != null) rp?.Line?.Invoke(e.Data); };

@@ -54,7 +54,7 @@ public static unsafe partial class Shell
     public static void Open(string file, string args = null, string verb = null, string dir = null, int show = Win32.SW_SHOWNORMAL)
     {
         Win32.AllowSetForegroundWindow(-1);   // let what opens come to the front; only while the key or click is still ours
-        Away(() => { if (!Opener(file, args, verb, dir, show)) Log.W("shell", "Windows couldn't open " + file); });
+        Away(() => { if (!Opener(OutsidePackage.Outside(file), args, verb, OutsidePackage.Outside(dir), show)) Log.W("shell", "Windows couldn't open " + file); });
     }
 
     /// <summary>
@@ -98,6 +98,7 @@ public static unsafe partial class Shell
 
     static void Reveal(string path)
     {
+        path = OutsidePackage.Outside(path);
         if (Win32.SHParseDisplayName(path, 0, out nint pidl, 0, out _) == 0 && pidl != 0)
         {
             try { Win32.SHOpenFolderAndSelectItems(pidl, 0, null, 0); } finally { Win32.CoTaskMemFree(pidl); }
@@ -115,7 +116,7 @@ public static unsafe partial class Shell
 
     static IContextMenu Menu(string path)
     {
-        var item = Item<IShellItem>(path);
+        var item = Item<IShellItem>(OutsidePackage.Outside(path));   // what it runs (Open with, Share) is another program
         if (item == null) return null;
         if (item.BindToHandler(0, BHID_SFUIObject, typeof(IContextMenu).GUID, out nint p) != 0 || p == 0) return null;
         var m = (IContextMenu)cw.GetOrCreateObjectForComInstance(p, CreateObjectFlags.None);

@@ -495,7 +495,7 @@ public sealed class ShelfStore
         {
             if (string.IsNullOrWhiteSpace(given)) continue;
             string p = KeepSafe(given);
-            var had = Items.FirstOrDefault(i => i.Kind == "file" && string.Equals(i.Path, p, StringComparison.OrdinalIgnoreCase));
+            var had = Items.FirstOrDefault(i => i.Kind == "file" && string.Equals(OutsidePackage.Outside(i.Path), OutsidePackage.Outside(p), StringComparison.OrdinalIgnoreCase));   // dragged out and back: by its real path
             if (had != null) { Latest = had; continue; }
             Items.Insert(0, Latest = new ShelfItem { Kind = "file", Path = p }); n++;
         }

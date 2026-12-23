@@ -83,6 +83,37 @@ public static unsafe partial class OutsidePackage
     }
 
     /// <summary>
+    /// The path to give another program (Explorer, yt-dlp, FFmpeg, whatever pastes or takes a dropped file) for a file
+    /// Isola knows as <paramref name="path"/>. In the Store version Isola's data folder is really in the package's own
+    /// storage, and only Isola sees it at the usual path: yt-dlp couldn't open its own exe there, so every download
+    /// failed, FFmpeg couldn't save a recording, and Explorer and Notepad found no such folder or log. Asked per file,
+    /// not once for the folder: a PC that had the GitHub version has a real folder there too, and Isola sees the two
+    /// as one. A file that's still to be made goes by the folder it will be in.
+    /// </summary>
+    public static string Outside(string path)
+    {
+        if (Real == null || string.IsNullOrEmpty(path) || !Redirected.Any(r => path.StartsWith(r, StringComparison.OrdinalIgnoreCase))) return path;
+        string at = Path.TrimEndingDirectorySeparator(path), rest = "";
+        while (at != null && !Path.Exists(at)) { rest = Path.Combine(Path.GetFileName(at), rest); at = Path.GetDirectoryName(at); }
+        return at == null ? path : rest.Length == 0 ? Real(at) : Path.Combine(Real(at), rest);
+    }
+
+    /// <summary>The same for a program's arguments: one that is a path or ends in one ("quickjs:C:\..."), or the paths in quotes in a whole command line.</summary>
+    public static string OutsideIn(string args)
+    {
+        if (Real == null || string.IsNullOrEmpty(args)) return args;
+        if (args.Contains('"')) return System.Text.RegularExpressions.Regex.Replace(args, "\"([^\"]+)\"", m => "\"" + Outside(m.Groups[1].Value) + "\"");
+        int i = Redirected.Select(r => args.IndexOf(r, StringComparison.OrdinalIgnoreCase)).Where(n => n >= 0).DefaultIfEmpty(-1).Min();
+        return i < 0 ? args : args[..i] + Outside(args[i..]);
+    }
+
+    /// <summary>What finds the real path; null outside the package, where every path is real. Tests set their own.</summary>
+    internal static Func<string, string> Real = Packaging.IsPackaged ? RealPath : null;
+    /// <summary>The folders Windows redirects for a package.</summary>
+    internal static string[] Redirected = new[] { Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.ApplicationData }
+        .Select(Environment.GetFolderPath).Where(f => f.Length > 0).Select(f => f + "\\").ToArray();
+
+    /// <summary>
     /// Where a file or folder really is. Inside the package, a folder Isola makes under AppData lives in the package's
     /// own storage while Isola sees it at the usual path; the helper, outside the package, needs the real one.
     /// </summary>

@@ -2662,7 +2662,7 @@ public sealed unsafe partial class SettingsWindow
         VersionLine(b.X + 20, b.Y + 12);
         AuthorLine(b.X + 20, b.Y + 34);
         canvas.Text($"GPU: {Gfx.AdapterName}  ·  Memory: {MemoryLine()}", new Box(b.X + 20, b.Y + 58, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
-        canvas.Text($"Data folder: {Paths.Home}", new Box(b.X + 20, b.Y + 78, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
+        canvas.Text($"Data folder: {Services.OutsidePackage.Outside(Paths.Home)}", new Box(b.X + 20, b.Y + 78, b.W - 36, 18), 11.5f, Col.White.A(0.55f));
         Unlisted(() => Button(L, "sponsor", "Support Isola", "It's free and open source. A one-time or monthly sponsorship on GitHub keeps it going", "Sponsor", () => Services.Shell.Open(SponsorPage)));
         L.Header("Updates");
         if (Packaging.IsStore && svc.StoreUpdates?.Available == true)
@@ -2678,7 +2678,7 @@ public sealed unsafe partial class SettingsWindow
                 svc.Updates?.Busy == true || svc.Tools?.Busy == true || Spinning(checkAt));
         }
         L.Header("Logs");
-        Unlisted(() => Button(L, "log", "Log file", Paths.LogFile, "Open log", () => { Log.Flush(); Services.Shell.Open(Paths.LogFile); }));
+        Unlisted(() => Button(L, "log", "Log file", Services.OutsidePackage.Outside(Paths.LogFile), "Open log", () => { Log.Flush(); Services.Shell.Open(Paths.LogFile); }));
         Unlisted(() => Button(L, "folder", "Data folder", "Settings, notes, shelf and logs", "Open folder", () => Services.Shell.Open(Paths.Home)));
         L.Header("Reset");
         ResetRow(L);
