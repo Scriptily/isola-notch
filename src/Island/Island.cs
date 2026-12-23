@@ -506,6 +506,27 @@ public sealed partial class Island : ITouchTarget
     /// </summary>
     public bool GameOnScreen { get; set; }
 
+    /// <summary>
+    /// A game is the window in front on the island's screen: Sea glass is let go (see <see cref="GlassWanted"/>). It
+    /// comes back a moment after you leave the game, though the game still shows: tabbing in and out quickly would make
+    /// and drop Windows' backdrop each time.
+    /// </summary>
+    public bool GameInFront
+    {
+        get => gameInFront;
+        set
+        {
+            if (gameInFront == value) return;
+            gameInFront = value;
+            Ui.Cancel(ref glassBack);
+            if (value) noGlass = true;
+            else glassBack = Ui.After(GlassBackAfter, () => { glassBack = 0; noGlass = false; Host.RequestFrame(); });
+            Host.RequestFrame();
+        }
+    }
+    bool gameInFront, noGlass; long glassBack;
+    internal const double GlassBackAfter = 0.6;
+
     /// <summary>The performance strip is up (a game in front, or turned on with its key).</summary>
     public bool StripOn { get; private set; }
     (bool on, bool inGame, string game)? pendingStrip;
@@ -2423,7 +2444,7 @@ public sealed partial class Island : ITouchTarget
     /// <summary>How much of the body's black lets the glass through: enough tint left that white text stays readable over a bright window.</summary>
     internal const float GlassTint = 0.55f;
     /// <summary>
-    /// Sea glass shows: the theme, Windows drawing its blur, and not over a game. Over a game the island is plain
+    /// Sea glass shows: the theme, Windows drawing its blur, and no game in front. In a game the island is plain
     /// black and Windows' backdrop is let go altogether (<see cref="GlassWanted"/>): a window asking Windows to blur
     /// what's behind it makes Windows compose the game under it, which costs frames and can flicker a G-Sync screen.
     /// </summary>
@@ -2432,7 +2453,7 @@ public sealed partial class Island : ITouchTarget
     /// Whether the glass should exist at all. The hello, started over a game, plays out as it began: the game is known two
     /// seconds in, and it went black halfway. (Its window target is kept while the island is out of sight.)
     /// </summary>
-    public bool GlassWanted => Cfg.Theme == "glass" && (Mode == Mode.Hello || !StripInGame && !GameOnScreen) && Isola.Render.SeaGlass.Effects();
+    public bool GlassWanted => Cfg.Theme == "glass" && (Mode == Mode.Hello || !StripInGame && !noGlass) && Isola.Render.SeaGlass.Effects();
     bool glassUnavailable;
     /// <summary>Windows couldn't give the glass: the pill goes back to solid black, not a tint over the bare desktop.</summary>
     public void GlassUnavailable() { if (glassUnavailable) return; glassUnavailable = true; Host.RequestFrame(); }

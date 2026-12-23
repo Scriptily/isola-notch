@@ -1263,7 +1263,7 @@ public sealed unsafe partial class SettingsWindow
     /// <summary>What the chosen look does, under the Theme row.</summary>
     static string ThemeLine(string theme, string noGlass) => theme switch
     {
-        "glass" => noGlass != null ? noGlass + ". Until then the island is solid" : "Frosted, with what's behind it showing through. Solid over games",
+        "glass" => noGlass != null ? noGlass + ". Until then the island is solid" : "Frosted, with what's behind it showing through. Solid while you play a game",
         "halo" => "A thin line of light around the island's edge",
         "tinted" => "The island takes on the glow's colors",
         "graphite" => "A raised dark grey island with a fine colored edge",

@@ -408,7 +408,7 @@ public static partial class Scenarios
             using var off = new Offscreen(900, 200); float A() => isl.Glass?.A ?? 0; void F() { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
             for (int i = 0; i < 50; i++) F();
             Eq(Mode.Hello, isl.Mode, "saying hello"); Near(1, A(), 0.02, "in glass");
-            isl.GameOnScreen = true; isl.SetStrip(true, true, "Some Game");
+            isl.GameOnScreen = isl.GameInFront = true; isl.SetStrip(true, true, "Some Game");
             float last = A(), step = 0; int inHello = 0, fading = 0;
             for (int i = 0; i < 600; i++)
             {

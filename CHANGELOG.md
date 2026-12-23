@@ -68,6 +68,8 @@ notes.
 - Under the performance strip, a right-to-left message scrolled left to right
   when its sender's name was in English letters. It now starts at the right, with
   its punctuation on the correct side.
+- After you left a game, the Sea glass island stayed solid black for as long as
+  the game's window showed. The glass now comes back a moment after you click out.
 - Started while a game was running, the Sea glass island turned solid black
   halfway through its hello. The hello keeps its glass, and the glass now fades
   to solid as a game comes up.

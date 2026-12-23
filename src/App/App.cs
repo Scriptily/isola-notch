@@ -1132,6 +1132,7 @@ public sealed unsafe partial class App
         foreach (var gone in gameWindows.Keys.Where(p => !games.Known.Contains(p)).ToList()) gameWindows.Remove(gone);
         var islandScreen = host.Monitor ?? displays.Laptop;
         island.GameOnScreen = gameWindows.Values.Any(h => Win32.IsWindow(h) && Win32.IsWindowVisible(h) && !Win32.IsIconic(h) && SameScreen(MonitorOf(h), islandScreen));
+        island.GameInFront = game != 0 && SameScreen(MonitorOf(fg), islandScreen);
         // the key's choice lasts for the game it was pressed in, until it closes (pressed outside a game, until it's
         // pressed again); it showed the strip everywhere after the game had closed
         if (stripKeyGame != 0 && !games.Known.Contains(stripKeyGame)) { stripByKey = null; stripKeyGame = 0; }
@@ -2302,7 +2303,7 @@ public sealed unsafe partial class App
         }
         else if (glass != null)
         {
-            // another theme, Windows' effects off, or a game on screen: Windows' backdrop let go altogether, not
+            // another theme, Windows' effects off, or a game in front: Windows' backdrop let go altogether, not
             // just hidden (asking for it makes Windows compose what's under the window, a game included)
             if (!island.GlassWanted) { glass.Dispose(); glass = null; Log.I("glass", "off"); }
             else glass.Place(0, 0, 0, 0, 0, 0);

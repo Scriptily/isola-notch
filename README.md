@@ -89,7 +89,7 @@ pick. **Sea glass** is frosted, with what's behind it showing through.
 glow's colors, **Graphite** is a raised dark grey, and **Ink** is black and
 white throughout, with only warnings left in red. The island's accents, like
 the song's controls and the tiles that are on, take the glow's colors too.
-Sea glass turns solid over games.
+Sea glass turns solid while you play a game.
 
 ### Tabs
 
