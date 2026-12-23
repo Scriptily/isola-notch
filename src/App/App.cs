@@ -822,6 +822,7 @@ public sealed unsafe partial class App
     {
         if (ev == Win32.EVENT_OBJECT_LOCATIONCHANGE)
         {
+            if (hwnd == Win32.GetForegroundWindow()) LookOverFullscreen(hwnd);
             // the window in front moved or changed size: maximizing Photos put it above the island (2026-12-08),
             // with no foreground change to look again after. A drag sends this every frame, so it starts a run of
             // checks at most every tenth of a second; the last run carries on past the end of the drag
@@ -847,7 +848,10 @@ public sealed unsafe partial class App
             // too early for it and the two-second one too late (the island was gone for up to two seconds), so it's
             // looked at again over the next second
             RecheckSinking(Ui.After, () => burst, b => burst = b, () => host.Resurface());
+            // listened to first, then looked at: a game tabbed back into fullscreen takes the screen as this comes, and a
+            // move between the two would be missed
             WatchMoves(hwnd);
+            LookOverFullscreen(hwnd);
             UpdateHotkeys();
             UpdateRawInput();
             CheckLayout();
@@ -908,16 +912,25 @@ public sealed unsafe partial class App
             coverTimer = 0;
             if (!Win32.IsWindow(fs) || !island.StripOn) return;
             host.Reassert(fs);
-            // looked at here as well, so the strip shows a moment after F11 and not at the next reading
-            if (overFor.pid != 0 && !overFullscreen.Holding && countingFrames) { FrameCounter.Rate(overFor.pid); LookOverFullscreen(); }
             WatchCover(fs);
         });
     }
     readonly OverFullscreen overFullscreen = new();
-    (nint window, uint pid) overFor;
-    void LookOverFullscreen() => overFullscreen.Look(overFor.window,
-        overFor.window != 0 ? Win32.MonitorRect(Win32.MonitorFromWindow(overFor.window, Win32.MONITOR_DEFAULTTONEAREST)) : default,
-        () => FrameCounter.Stats.Direct(overFor.pid), clock.Now);
+    /// <summary>
+    /// Whether the window in front is an OpenGL game the strip is for, taking its screen (see <see cref="OverFullscreen"/>).
+    /// Called as its window moves or comes forward, not only when the game is next looked at: it has to be before the
+    /// game's next frame.
+    /// </summary>
+    void LookOverFullscreen(nint front)
+    {
+        nint held = overFullscreen.Held;
+        if (held != 0 && front != held && Win32.IsWindow(held) && cfg.GameStrip && cfg.StripOverFullscreen) { overFullscreen.Away(); return; }
+        uint pid = Pid(front);
+        var mon = Win32.MonitorFromWindow(front, Win32.MONITOR_DEFAULTTONEAREST);
+        bool strip = cfg.StripOverFullscreen && games.Known.Contains(pid) && OverFullscreen.Knows(Win32.ClassName(front)) && displays != null
+            && StripWanted(stripByKey, stripKeyGame, pid, cfg.StripFollowsGame || SameScreen(MonitorOf(front), displays.Laptop), cfg.GameStrip);
+        overFullscreen.Look(strip ? front : 0, strip ? Win32.MonitorRect(mon) : default, () => FrameCounter.Stats.Direct(pid), clock.Now);
+    }
     long coverTimer;
 
     int burst;
@@ -1131,8 +1144,7 @@ public sealed unsafe partial class App
         }
         else if (!island.Traveling) Apply();
         // an OpenGL game in fullscreen draws past everything on the desktop, the strip included (see OverFullscreen)
-        overFor = on && inGame && fs && cfg.StripOverFullscreen && OverFullscreen.Knows(Win32.ClassName(fg)) ? (fg, game) : default;
-        LookOverFullscreen();
+        LookOverFullscreen(fg);
         // frames: for the game in front, and for a program being judged (its frame rate tells a game in a window)
         // counted for as long as a game runs. Windows' frame events only for a game that's kept from the plain numbers:
         // turning them on hitches the game for a frame (so not with every look away and back either)

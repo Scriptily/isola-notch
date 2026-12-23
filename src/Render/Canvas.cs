@@ -795,10 +795,17 @@ public sealed class Canvas
     public static string RtlTail(string tail)
     {
         if (string.IsNullOrEmpty(tail)) return tail;
+        // the separator only: a message that opens with a picture or a quote keeps it at its start
         int i = 0;
-        while (i < tail.Length && !char.IsLetterOrDigit(tail[i])) i++;
-        return tail[i..] + tail[..i];
+        while (i < tail.Length && (char.IsWhiteSpace(tail[i]) || tail[i] is '-' or '\u2013' or '\u2014' or '\u00b7' or '\u2022' or '|')) i++;
+        return Embedded(tail[i..]) + tail[..i];
     }
+
+    /// <summary>
+    /// Right-to-left text marked as such (Unicode's embedding marks, which draw nothing), so its punctuation, pictures and
+    /// any English in it fall where they do in a right-to-left sentence: a question mark ended up at its start.
+    /// </summary>
+    static string Embedded(string s) => IsRtl(s) ? "\u202b" + s + "\u202c" : s;
 
     /// <summary>
     /// Text that fits is drawn as usual. Text that doesn't slides slowly back and forth inside its box so all of
@@ -807,11 +814,14 @@ public sealed class Canvas
     /// </summary>
     /// <param name="tail">more text after it in another color (the pill's " - artist" in grey), sliding as one line</param>
     /// <param name="once">a message to read, not a title: it goes along once at a reading pace and stays at its end</param>
+    /// <param name="fromRight">which way the line reads, when that isn't the title's own: a message goes on from the name of who
+    /// sent it, and it's the message's direction that counts</param>
     /// <returns>how much longer than its box the line is, when it slides (0: it fits, or is held still)</returns>
-    public float Marquee(string text, Box b, float size, Color4 color, FontWeight weight, double now, VAlign va = VAlign.Middle, string tail = null, Color4 tailColor = default, bool once = false)
+    public float Marquee(string text, Box b, float size, Color4 color, FontWeight weight, double now, VAlign va = VAlign.Middle, string tail = null, Color4 tailColor = default, bool once = false, bool? fromRight = null)
     {
         if (string.IsNullOrEmpty(text)) return 0;
-        bool rtl = IsRtl(text);
+        bool rtl = fromRight ?? IsRtl(text);
+        text = Embedded(text);
         if (rtl && !string.IsNullOrEmpty(tail)) tail = RtlTail(tail);
         float headW = Measure(text, size, weight).w, tailW = string.IsNullOrEmpty(tail) ? 0 : Measure(tail, size, weight).w;
         float tw = headW + tailW;

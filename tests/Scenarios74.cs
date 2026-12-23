@@ -436,18 +436,66 @@ public static partial class Scenarios
         Near(120, st.Rate(7), 0.5, "each frame in both counters: once"); False(st.Direct(7), "and the desktop has them");
     }
 
-    [Scenario("fullscreen Minecraft: its window goes a pixel taller while the strip is over it and back after; not for a game the desktop already has, not over and over against a game that undoes it, never moved once the game has moved it")]
+    [Scenario("fullscreen Minecraft: its window goes a pixel taller as it takes the screen, before a frame gets past the desktop, and back when the strip goes; quick F11s each count; left alone while something else is in front, once the game has moved it, against a game that undoes it, and where it doesn't help")]
     public static void StripOverFullscreenGame()
     {
-        var scr = new RECT { Right = 2880, Bottom = 1800 }; var win = scr; var moves = new List<int>(); bool direct = true, stubborn = false, deaf = false; double now = 0;
-        var o = new OverFullscreen { Rect = _ => win, Place = (_, r) => { moves.Add(r.Bottom); if (!stubborn) win = r; if (!deaf) direct = r.Bottom == 1800; } };
-        void Look(nint game = 5, double secs = 0.1) { for (double t = 0; t < secs - 1e-6; t += 0.1) { now += 0.1; o.Look(game, game == 0 ? default : scr, () => direct, now); } }
+        var scr = new RECT { Right = 2880, Bottom = 1800 }; var window = new RECT { Left = 300, Top = 200, Right = 1300, Bottom = 900 };
+        var win = window; var moves = new List<int>(); bool stubborn = false, deaf = false; double now = 0;
+        var o = new OverFullscreen { Rect = _ => win, Place = (_, r) => { moves.Add(r.Bottom); if (!stubborn) win = r; } };
+        void Look(nint game = 5, double secs = 0.1) { for (double t = 0; t < secs - 1e-6; t += 0.1) { now += 0.1; o.Look(game, game == 0 ? default : scr, () => deaf || win.Bottom == 1800, now); } }
+        string Moves() { var m = string.Join(" ", moves); moves.Clear(); return m; }
         True(OverFullscreen.Knows("GLFW30") && OverFullscreen.Knows("LWJGL") && !OverFullscreen.Knows("WINDOWSCLIENT") && !OverFullscreen.Knows("UnrealWindow"), "OpenGL's windows only");
-        Look(secs: 5); Eq("1801", string.Join(" ", moves), "a pixel taller, once"); True(o.Holding, "held");
-        Look(0); Eq("1801 1800", string.Join(" ", moves), "the strip gone: as it was"); Eq(1800, win.Bottom, "to the pixel");
-        moves.Clear(); Look(); win = new RECT { Left = 300, Top = 200, Right = 1300, Bottom = 900 }; Look(0); Eq("1801", string.Join(" ", moves), "out of fullscreen by itself: its window is left where the game put it"); 
-        moves.Clear(); win = scr; direct = false; Look(secs: 3); Eq(0, moves.Count, "one the desktop already has: untouched");
-        direct = true; stubborn = true; deaf = true; Look(secs: 30); Eq(3, moves.Count, "one that undoes it: three goes, then left alone");
-        Look(0); moves.Clear(); stubborn = false; Look(secs: 30); Eq("1801 1800", string.Join(" ", moves), "one it doesn't help: put back, and not tried again");
+        Look(); Eq("", Moves(), "in a window: untouched");
+        win = scr; Look(); Eq("1801", Moves(), "at the first look, not once its frames have gone past"); Look(secs: 5); Eq("", Moves(), "and once");
+        for (int i = 0; i < 6; i++) { win = window; Look(); win = scr; Look(); Eq("1801", Moves(), $"F11 out and in within a moment, time {i + 1}"); }
+        o.Away(); Eq("", Moves(), "something else in front: left as it is");
+        Look(0); Eq("1800", Moves(), "the strip hidden: as it was"); Eq(1800, win.Bottom, "to the pixel");
+        Look(); win = window; moves.Clear(); Look(0); Eq("", Moves(), "out of fullscreen by itself: left where the game put it");
+        win = scr; stubborn = true; Look(secs: 30); Eq("1801 1801 1801", Moves(), "one that undoes it: three goes, then left alone");
+        Look(0); Moves(); stubborn = false; deaf = true; Look(secs: 30); Eq("1801 1800", Moves(), "one it doesn't help: put back");
+        o.Away(); Look(0); Look(secs: 5); Eq("", Moves(), "and not tried on it again");
+    }
+
+    [Scenario("under the strip, a right-to-left message from someone whose name is in English opens on its first words at the right and slides right, its punctuation where it belongs; an English one from a right-to-left name still slides left")]
+    public static void RtlMessageUnderStrip()
+    {
+        string hi = "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd ";   // "hello world"
+        string rtl = string.Concat(Enumerable.Repeat(hi, 14)), ltr = string.Concat(Enumerable.Repeat("hello world ", 14));
+        using var r = new EyesRig(new Config { Style = "notch", AlertSeconds = 10, StripItems = new() { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram" } });
+        var isl = r.Isl; isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read()); isl.SetStrip(true, true, "Some Game"); r.Wait(1);
+        // where the bright sender's name is, as a share of the line: it starts where the reading does, and leaves the other way
+        float Name() { var u = isl.UnderBoxForTest; var px = r.Off.Pixels(200); double sum = 0, at = 0; for (int x = (int)((u.X + 40) * 2); x < (u.Right - 14) * 2; x++) for (int y = (int)(u.Y * 2) + 10; y < u.Bottom * 2 - 10; y++) if (px[(y * 1800 + x) * 4] > 190) { sum++; at += x; } return sum == 0 ? -1 : (float)((at / sum / 2 - u.X) / u.W); }
+        void Goes(string title, string body, bool right)
+        {
+            var al = Alerts.Notification(title, "Example Chat", title, body, null, 6); isl.Alert(al); r.Wait(0.9); float at = Name(); Shot(r.Off, $"under-{(right ? "rtl" : "ltr")}-start");
+            True(right ? at > 0.7f : at is > 0 and < 0.4f, $"{(right ? "right" : "left")} to start ({at:0.00})");
+            r.Wait(3); Shot(r.Off, $"under-{(right ? "rtl" : "ltr")}-mid"); True(Name() < 0, "gone past, on its side"); while (isl.UnderAlert == al) r.Wait(0.2); r.Wait(1);
+        }
+        Goes("Sam", rtl, true); Goes("\u05e9\u05dc\u05d5\u05dd", ltr, false);
+        Eq("\u202b\u05e9\u05dc\u05d5\u05dd?\u202c  ", Canvas.RtlTail("  \u05e9\u05dc\u05d5\u05dd?"), "marked as right to left, the gap facing the name");
+        Eq("\"Live\" - ", Canvas.RtlTail(" - \"Live\""), "only the separator moves");
+    }
+
+    [Scenario("a paused song comes back after a notification: the song first, then its pause sign eases in over it, under the strip and in the pill; with transitions off it's all there in one frame")]
+    public static void PauseSignEasesBackIn()
+    {
+        foreach (bool strip in new[] { true, false })
+            foreach (bool smooth in new[] { true, false })
+            {
+                if (!strip && !smooth) continue;
+                using var r = new EyesRig(new Config { Style = "notch", AlertSeconds = 5, AnimateOverGames = smooth }); var isl = r.Isl; string where = strip ? "under the strip" : "in the pill";
+                isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+                isl.Svc.Media = new FakeMedia(r.Clock) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Duration = 200 } };
+                isl.ActivityChanged(); if (strip) isl.SetStrip(true, true, "Some Game"); r.Wait(3);
+                float Sign() => isl.Ux.AnimValue("sign:pause") is var v && float.IsNaN(v) ? 0 : v;
+                Near(1, Sign(), 0.01, $"{where}: paused");
+                isl.Alert(Alerts.Notification("a", "Example Chat", "Sam", "Hello there", null, 5)); r.Wait(2);
+                bool Up() => strip ? isl.UnderAlert != null : isl.Mode == Mode.Alert;
+                True(Up(), "a notification"); while (Up()) r.Wait(1 / 60.0);
+                if (!smooth) { r.Wait(1 / 30.0); Near(1, Sign(), 0.01, "transitions off: there at once"); continue; }
+                float last = Sign(), step = 0; int rising = 0; True(last < 0.05f, $"{where}: not there as the song comes back ({last:0.00})");
+                for (int i = 0; i < 90; i++) { r.Wait(1 / 60.0); float s = Sign(); step = Math.Max(step, s - last); if (s is > 0.03f and < 0.97f) rising++; last = s; }
+                Near(1, last, 0.02, $"{where}: back"); True(step < 0.25f && rising >= 8, $"{where}: eased in ({rising} frames, {step:0.00} at the most in one)");
+            }
     }
 }

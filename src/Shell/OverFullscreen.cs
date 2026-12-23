@@ -10,6 +10,9 @@ namespace Isola.Shell;
 /// desktop as in a window: the same frames a second, with the strip over them. Nothing goes into the game; its window is
 /// resized, as dragging its edge would, and put back when the strip goes.
 ///
+/// It's done the moment the window takes the screen, before the game's next frame: left until its frames were seen going
+/// past the desktop, the screen went black twice, once as the driver took it over and once as it gave it back.
+///
 /// DirectX games never need it: Windows itself brings them back to the desktop when something shows over them.
 /// </summary>
 public sealed class OverFullscreen
@@ -20,11 +23,11 @@ public sealed class OverFullscreen
     internal Action<nint, RECT> Place = (w, r) =>
         Win32.SetWindowPos(w, 0, r.Left, r.Top, r.Width, r.Height, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER | 0x4000 /*SWP_ASYNCWINDOWPOS*/);
 
-    nint held; RECT screen; double at; int tries;
+    nint held, useless; RECT screen; double at; int tries;
     const int Tries = 3;
     const double Settle = 1.5;
-    /// <summary>A game's window is a pixel taller now, for the strip.</summary>
-    public bool Holding => held != 0;
+    /// <summary>The game's window that's a pixel taller now, for the strip (0: none).</summary>
+    public nint Held => held;
 
     /// <summary>The windows OpenGL games are made with: GLFW's (Minecraft since 1.13) and LWJGL's own (before it).</summary>
     internal static bool Knows(string cls) => cls is "GLFW30" or "LWJGL";
@@ -33,24 +36,33 @@ public sealed class OverFullscreen
     static RECT Taller(RECT r) { r.Bottom++; return r; }
 
     /// <param name="game">the game's window, fullscreen on <paramref name="on"/> with the strip over it; 0 when there's none</param>
-    /// <param name="direct">whether its frames go straight to the screen now</param>
+    /// <param name="direct">whether its frames still go straight to the screen, past the desktop</param>
     public void Look(nint game, RECT on, Func<bool> direct, double now)
     {
         if (held != 0 && (game != held || !Same(on, screen))) Release();
         if (game == 0) { tries = 0; return; }
+        var r = Rect(game);
+        // not fullscreen: the game took its window out itself, and going in again starts over
+        if (!Same(r, on) && !Same(r, Taller(on))) { held = 0; tries = 0; return; }
         if (held != 0)
         {
             if (now - at < Settle) return;
-            // the game put its window back itself, or it made no difference: left alone after a few goes
-            if (Same(Rect(held), screen)) held = 0;
-            else if (direct()) { Release(); tries = Tries; Log.I("perf", "the game still draws past the desktop; its window is as it was"); }
-            return;
+            if (!Same(r, on))
+            {
+                if (direct()) { Release(); useless = game; Log.I("perf", "the game still draws past the desktop; its window is as it was"); }
+                return;
+            }
+            held = 0;   // it put its window back itself: a few goes, then it's left alone
         }
-        if (tries >= Tries || !Same(Rect(game), on) || !direct()) return;
+        if (tries >= Tries || game == useless || !Same(r, on)) return;
         tries++; held = game; screen = on; at = now;
         Place(game, Taller(on));
-        Log.I("perf", "the game draws past the desktop: its window made a pixel taller, so the strip shows");
+        Log.I("perf", "a fullscreen game that would cover the strip: its window made a pixel taller");
     }
+
+    /// <summary>Something else is in front: the window stays as it is (put back and made taller again, the screen would go
+    /// black each time), and coming back to it counts afresh.</summary>
+    public void Away() => tries = 0;
 
     /// <summary>The window as the game had it, unless the game has moved it since (out of fullscreen, minimized).</summary>
     public void Release()

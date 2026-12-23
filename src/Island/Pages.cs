@@ -650,7 +650,9 @@ public sealed class CompactPage : Page
         var line = new Box(a.X + 38, a.Y, right - 8 - (a.X + 38), a.H);
         text = Fitting(c, al.Title, text, line.W + Canvas.LongestLine);
         float over = c.Marquee(al.Title, line, 12.5f, Col.White.A(0.92f * t), FontWeight.SemiBold, now,
-            tail: string.IsNullOrEmpty(text) ? null : "  " + text, tailColor: Col.White.A(0.55f * t), once: !al.Sticky);
+            tail: string.IsNullOrEmpty(text) ? null : "  " + text, tailColor: Col.White.A(0.55f * t), once: !al.Sticky,
+            // a message reads its own way, whatever letters its sender's name is in
+            fromRight: string.IsNullOrEmpty(text) ? null : Canvas.IsRtl(text));
         if (over > 0 && !al.Sticky) isl.Reading(al, Canvas.LineSeconds(over) + 0.3);   // (the pill opens first)
     }
 
@@ -1127,7 +1129,12 @@ public sealed class CompactPage : Page
     void PlaybackSign(Island isl, Canvas c, Ux ux, Box a, MediaInfo m, float t, double now)
     {
         var (pause, play, end) = Signs(m, now, isl.PlaySignAt);
-        float PauseSign = ux.Anim("sign:pause", pause, SpringSpec.Smooth), EndSign = ux.Anim("sign:end", end, SpringSpec.Smooth), PlaySign = play;
+        // the row coming back (after a notification, say): the song first, then its sign eases in over it, as when it's
+        // paused. The sign came in whole with the row and looked slapped on. With transitions off, all in one frame
+        bool eases = !c.StillText;
+        if (eases && t < 0.75f && float.IsNaN(ux.AnimValue("sign:pause"))) return;
+        float From(string key, float to) => eases ? ux.AnimFrom(key, 0, to, SpringSpec.Smooth) : ux.Anim(key, to, SpringSpec.Smooth);
+        float PauseSign = From("sign:pause", pause), EndSign = From("sign:end", end), PlaySign = play;
         float dim = Math.Max(Math.Max(PauseSign, EndSign), PlaySign * 0.75f);
         if (dim < 0.01f) return;
         // the pill dims, all of it (its shape clips the dimming: a rounded box of its own left the edges and the

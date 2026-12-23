@@ -64,11 +64,16 @@ notes.
   started its time over on every click, so it could stay up for good. It chimes
   once and keeps its clock. Notifications waiting behind it are no longer
   dropped when you leave the game.
+- Under the performance strip, a right-to-left message scrolled left to right
+  when its sender's name was in English letters. It now starts at the right, with
+  its punctuation on the correct side.
 - Started while a game was running, the Sea glass island turned solid black
   halfway through its hello. The hello keeps its glass, and the glass now fades
   to solid as a game comes up.
 - Waking a tucked-away island after a game showed the performance strip for a
   moment before the song.
+- When a notification went away over a paused song, the pause sign was on the
+  song from the first frame. The song comes back first and the sign eases in.
 - A notification or volume notice under the strip lost its text in one frame
   while the empty pill faded after it. They leave together.
 - The strip's GPU temperature could turn into a dash and back. It keeps the last
