@@ -47,7 +47,7 @@ public static partial class Scenarios
             True(isl.Glass is { Notch: false }, "back to the pill: the pill's shape again");
 
             // over a game: plain black, and the glass let go, not just hidden
-            isl.GameOnScreen = true; Step(0.2);
+            isl.GameOnScreen = true; Step(0.6);
             Eq(null, isl.Glass, "no glass over a game");
             Eq(false, isl.GlassWanted, "Windows' backdrop let go over a game");
             True(A(off, (int)isl.Shape.CX, (int)(isl.Shape.Bottom - 40)) > 0.98f, "the body solid over a game");
@@ -55,7 +55,7 @@ public static partial class Scenarios
             True(isl.GlassWanted, "wanted again once the game is gone");
 
             // Windows' transparency effects off, or the energy saver: no blur to show, so no tint either
-            effects = false; Step(0.2);
+            effects = false; Step(0.6);
             Eq(null, isl.Glass, "no glass without Windows' effects");
             Eq(false, isl.GlassWanted, "and none kept");
             True(A(off, (int)isl.Shape.CX, (int)(isl.Shape.Bottom - 40)) > 0.98f, "the body solid again");

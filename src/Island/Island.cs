@@ -86,6 +86,8 @@ public sealed partial class Island : ITouchTarget
 
     // geometry springs (DIPs)
     readonly Spring W, H, R, Y, styleT, presence, indicator, glowAmt, squish, lean, pull, reactive;
+    /// <summary>The glass comes and goes in a breath: as a game came up, a frosted island was solid black in one frame.</summary>
+    readonly Spring glassAmt = new(0, new SpringSpec(0.2, 1), 0.004); bool glassSet;
     public float CX => Host.WindowWidth / 2;
     public const float PillGap = 8;   // floats clear of the bezel, like the PROLED island
 
@@ -326,6 +328,7 @@ public sealed partial class Island : ITouchTarget
         return new SpringSpec(spec.Response, Math.Max(spec.Damping, -lf / Math.Sqrt(Math.PI * Math.PI + lf * lf)));
     }
 
+    bool wasShown;
     public void Retarget()
     {
         // Hidden/Off keep whatever was showing, so it slides away with the body
@@ -361,9 +364,18 @@ public sealed partial class Island : ITouchTarget
             // shrinking uses the calmer collapse spring, as in Apple's footage
             spec = (w * h < W.Target * H.Target) ? SpringSpec.Collapse : SpringSpec.Expand;
             if (Cfg.ReduceMotion) spec = SpringSpec.Reduced;
+            // coming down from out of sight: already the shape of what it shows, not of what it showed as it left (after a
+            // game, it came down as wide as the strip with the song's pill under it, then shrank to the song's own)
+            if (!wasShown && Y.Value < -1 && Math.Max(Shape.Bottom, underK > 0.01f ? underNow.Bottom : 0) <= 1)
+            {
+                W.Snap(w); H.Snap(h); R.Snap(r);
+                Ux.Forget("under:on"); Ux.Forget("under:w"); underShown = underFrom = null; underK = 0; underNow = underBox = default;
+                prevPage = null; xfade.Snap(1);
+            }
             shrinkW = w < W.Value; shrinkH = h < H.Value;
             W.To(w, spec); H.To(h, HeightSpec(spec, h - H.Value)); R.To(r, spec);
         }
+        wasShown = shown;
         float hiddenY = -(float)(H.Target + PillGap + 14 + (UnderKind != null ? 40 : 0));
         if (traveling) shown = false;   // sliding off this screen, to come down on another
         Y.To(shown ? 0 : hiddenY, shown ? (Cfg.ReduceMotion ? SpringSpec.Reduced : new SpringSpec(0.5, 0.74)) : new SpringSpec(0.42, 1.0));
@@ -2249,6 +2261,7 @@ public sealed partial class Island : ITouchTarget
         if ((StripInGame || GameOnScreen) && !Cfg.AnimateOverGames)
         {
             foreach (var sp in new[] { W, H, R, Y, styleT, presence, indicator, glowAmt, squish, lean, pull, reactive, xfade, prevFade }) sp.Snap(sp.Target);
+            glassSet = false;
             Ux.SnapAll();
             incomingAt = 0;
         }
@@ -2259,6 +2272,8 @@ public sealed partial class Island : ITouchTarget
         S(W, "W"); S(H, "H"); S(R, "R"); S(Y, "Y");
         S(styleT, "style"); S(presence, "presence"); S(indicator, "indicator"); S(glowAmt, "glow");
         S(squish, "squish"); S(lean, "lean"); S(pull, "pull");
+        glassAmt.To(GlassOn ? 1 : 0); if (!glassSet) { glassSet = true; glassAmt.Snap(glassAmt.Target); }
+        S(glassAmt, "glass");
         reactive.To(ReactiveShowing() ? 1 : 0); S(reactive, "reactive");
         if (Clock.Now >= incomingAt) S(xfade, "xfade"); else { m = true; stepWhy ??= "incoming"; }
         S(prevFade, "prevFade");
@@ -2413,8 +2428,11 @@ public sealed partial class Island : ITouchTarget
     /// what's behind it makes Windows compose the game under it, which costs frames and can flicker a G-Sync screen.
     /// </summary>
     internal bool GlassOn => GlassWanted && !glassUnavailable;
-    /// <summary>Whether the glass should exist at all (its window target kept, even while the island is out of sight).</summary>
-    public bool GlassWanted => Cfg.Theme == "glass" && !StripInGame && !GameOnScreen && Isola.Render.SeaGlass.Effects();
+    /// <summary>
+    /// Whether the glass should exist at all. The hello, started over a game, plays out as it began: the game is known two
+    /// seconds in, and it went black halfway. (Its window target is kept while the island is out of sight.)
+    /// </summary>
+    public bool GlassWanted => Cfg.Theme == "glass" && (Mode == Mode.Hello || !StripInGame && !GameOnScreen) && Isola.Render.SeaGlass.Effects();
     bool glassUnavailable;
     /// <summary>Windows couldn't give the glass: the pill goes back to solid black, not a tint over the bare desktop.</summary>
     public void GlassUnavailable() { if (glassUnavailable) return; glassUnavailable = true; Host.RequestFrame(); }
@@ -2427,7 +2445,7 @@ public sealed partial class Island : ITouchTarget
         float r = Math.Min(Radius, box.H / 2);
         float vis = (float)Math.Clamp(presence.Value, 0, 1);
         // in the pill's shape or the notch's (its ears too), whichever the island is closer to while it changes
-        float glass = GlassOn ? 1 : 0;
+        float glass = glassUnavailable ? 0 : (float)Math.Clamp(glassAmt.Value, 0, 1);
         Glass = glass > 0.001f && box.Bottom > 0.5f && vis > 0.002f ? (box, r, glass * vis, notch > 0.5f) : null;
 
         // The hidden-state indicator: a small neutral pill left behind at the top

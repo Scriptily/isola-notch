@@ -370,4 +370,52 @@ public static partial class Scenarios
         isl.SetStrip(true, true, "Some Game"); clock.Advance(0.5, isl); Eq(2, chimes.Count, "a call rings on under the strip");
         clock.Advance(80, isl); True(isl.UnderAlert == null, "and gives up when it would have");
     }
+
+    [Scenario("tucked away with a song on, into a game and out again: the island that wakes is the song's pill from its first frame, not the strip with the song under it; into the game it comes down as the strip")]
+    public static void WakesInItsOwnShape()
+    {
+        foreach (var style in new[] { "notch", "pill" })
+        {
+            using var r = new EyesRig(new Config { Style = style }); var isl = r.Isl;
+            isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+            isl.Svc.Media = new FakeMedia(r.Clock) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song", Playing = true, Duration = 200 } };
+            isl.ActivityChanged(); r.Wait(1); float song = isl.Shape.W;
+            isl.SetMode(Mode.Hidden, "tucked away"); r.Wait(1);
+            isl.SetStrip(true, true, "Some Game");
+            for (int i = 0; i < 40; i++) { r.Wait(1 / 60.0); True(isl.Shape.W > song + 60, $"{style}: comes down as the strip, frame {i} ({isl.Shape.W:0}, the song's is {song:0})"); }
+            r.Wait(2); Eq("media", isl.UnderKind, "the song under it");
+            isl.SetStrip(false, false, ""); r.Wait(1.5); Eq(Mode.Hidden, isl.Mode, "tucked away again");
+            isl.Reveal("hover");
+            for (int i = 0; i < 40; i++)
+            {
+                r.Wait(1 / 60.0); if (i == 9) Shot(r.Off, "wake-" + style);
+                True(isl.Shape.W < song + 30, $"{style}: wakes as the song's pill, frame {i} ({isl.Shape.W:0}, wanted {song:0})");
+                True(isl.UnderBoxForTest.W < 1, $"{style}: and nothing under it, frame {i}");
+            }
+        }
+    }
+
+    [Scenario("Isola started over a game: the hello keeps its glass to the end though the game is found halfway, and the glass fades to solid, never in one frame; then Windows' backdrop is let go")]
+    public static void HelloKeepsItsGlass()
+    {
+        var was = Isola.Render.SeaGlass.Effects; Isola.Render.SeaGlass.Effects = () => true;
+        try
+        {
+            var (isl, host, clock) = NewIsland(new Config { Theme = "glass", AnimateOverGames = true }, hello: true);
+            isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+            using var off = new Offscreen(900, 200); float A() => isl.Glass?.A ?? 0; void F() { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+            for (int i = 0; i < 50; i++) F();
+            Eq(Mode.Hello, isl.Mode, "saying hello"); Near(1, A(), 0.02, "in glass");
+            isl.GameOnScreen = true; isl.SetStrip(true, true, "Some Game");
+            float last = A(), step = 0; int inHello = 0, fading = 0;
+            for (int i = 0; i < 600; i++)
+            {
+                F(); step = Math.Max(step, last - A()); last = A();
+                if (isl.Mode == Mode.Hello) { inHello++; Near(1, last, 0.02, "the hello stays glass to its end"); } else if (last > 0) fading++;
+            }
+            True(inHello > 20, "found while it said hello"); True(isl.StripOn && fading is > 6 and < 40, $"then fades to solid ({fading} frames)"); True(step < 0.25f, $"never in one frame ({step:0.00})");
+            Eq(0f, last, "solid over the game"); False(isl.GlassWanted, "and Windows' backdrop let go");
+        }
+        finally { Isola.Render.SeaGlass.Effects = was; }
+    }
 }
