@@ -296,6 +296,7 @@ public sealed unsafe partial class Host : IIslandHost
         RequestFrame();
     }
     public bool Shown => shown;
+    public void BackOnTop() { if (Win32.GetForegroundWindow() is var fg && fg != 0) Reassert(fg); }
 
     /// <summary>Whether the pointer is over the island's input area (in screen pixels, with a small margin).</summary>
     public bool PointerOverIsland(int margin = 8)

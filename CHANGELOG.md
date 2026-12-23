@@ -65,6 +65,12 @@ notes.
   started its time over on every click, so it could stay up for good. It chimes
   once and keeps its clock. Notifications waiting behind it are no longer
   dropped when you leave the game.
+- Hiding the performance strip over a fullscreen game showed the notification
+  that was under it in full, over the game, even with notifications set to stay
+  away from fullscreen apps. It now waits until you show the strip again or
+  leave the game.
+- After tabbing out of a fullscreen game and back with the strip hidden, showing
+  it again made it pop in with no slide: it was sliding in behind the game.
 - Under the performance strip, a right-to-left message scrolled left to right
   when its sender's name was in English letters. It now starts at the right, with
   its punctuation on the correct side.

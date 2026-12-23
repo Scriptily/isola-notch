@@ -32,6 +32,8 @@ public interface IIslandHost
     void SetHitArea(Box island, float radius, Box extra = default);   // extra: a menu that hangs past the island
     /// <summary>Show or hide the host windows entirely (Off saves all composition work).</summary>
     void SetShown(bool shown);
+    /// <summary>Back above the window in front, if it's over the island (a fullscreen game that came forward while there was no strip).</summary>
+    void BackOnTop();
     /// <summary>Take or release keyboard focus for typing.</summary>
     void TakeKeyboard(bool on);
     /// <summary>A text box was tapped with a finger (or is done with): Windows' touch keyboard, where it's wanted.</summary>
@@ -549,7 +551,9 @@ public sealed partial class Island : ITouchTarget
         if (StripOn == on && StripInGame == inGame && StripGame == (game ?? "")) return;
         bool enteringGame = on && inGame && !StripInGame;
         StripOn = on; StripInGame = on && inGame; StripGame = game ?? "";
-        if (enteringGame) { glowAmt.Snap(0); reactive.Snap(0); }
+        // the game may have come forward over the island while the strip was off: it slid in behind the game, and
+        // popped up in place when the next check put it back on top
+        if (enteringGame) { glowAmt.Snap(0); reactive.Snap(0); Host.BackOnTop(); }
         Log.I("island", on ? $"performance strip on{(inGame ? $" for {StripGame}" : "")}" : "performance strip off");
         if (on && StackUnder && Mode is Mode.Alert or Mode.Hud)
         {
@@ -561,10 +565,14 @@ public sealed partial class Island : ITouchTarget
             if (hiddenBeforeTransient) stripFromHidden = true;
             SetMode(Mode.Rest, "game strip: the notice moves under it");
             if (cur != null && cur.Kind != "track") { if (Moves(cur, transientEndsAt) || cur.Sticky) EnqueueUnder(cur); }
-            foreach (var q in alertQueue.ToList()) if (q.Kind != "track") EnqueueUnder(q);
-            alertQueue.Clear();
+            QueueGoesUnder();
         }
-        else if (on && Mode is Mode.Off or Mode.Hidden && LaptopPresent) { stripFromHidden = Mode == Mode.Hidden; SetMode(Mode.Rest, "game strip"); }
+        else if (on && Mode is Mode.Off or Mode.Hidden && LaptopPresent)
+        {
+            stripFromHidden = Mode == Mode.Hidden;
+            if (StackUnder) QueueGoesUnder();   // what waited while the strip was hidden
+            SetMode(Mode.Rest, "game strip");
+        }
         else if (!on && Blocked && Mode != Mode.Off && Mode is not (Mode.Alert or Mode.Hud)) SetMode(Mode.Off, "game strip off");
         else if (!on && stripFromHidden && Mode == Mode.Rest) SetMode(Mode.Hidden, "game strip off: hidden again");
         if (!on)
@@ -584,6 +592,14 @@ public sealed partial class Island : ITouchTarget
             PumpAlerts();   // the notification carried over shows now
         }
         ActivityChanged();
+    }
+
+    /// <summary>Notices waiting for the island take their turn under the strip instead.</summary>
+    void QueueGoesUnder()
+    {
+        DropSeen();
+        var all = alertQueue.ToList(); alertQueue.Clear();
+        foreach (var q in all) if (q.Kind != "track") EnqueueUnder(q);
     }
 
     /// <summary>
@@ -1448,9 +1464,13 @@ public sealed partial class Island : ITouchTarget
         if (i < 0) alertQueue.Add(a); else alertQueue.Insert(i, a);
     }
 
+    /// <summary>Notifications already seen, then held back for a good while (the strip hidden over a game): not news anymore.</summary>
+    void DropSeen() => alertQueue.RemoveAll(q => q.Kind == "notification" && !double.IsNaN(q.FirstShown) && Clock.Now - q.Created > StaleAfter);
+
     /// <summary>Folds stale notifications, and all but the newest few, into one summary.</summary>
     void Fold()
     {
+        DropSeen();
         // (Preview popups' samples, all queued at once, show one by one: never folded for waiting their turn)
         var waiting = alertQueue.Where(q => q.Kind == "notification" && !q.Next && !q.Key.StartsWith("preview:")).ToList();
         var stale = waiting.Where(q => Clock.Now - q.Created > StaleAfter).ToList();
@@ -1519,6 +1539,9 @@ public sealed partial class Island : ITouchTarget
     {
         Fold();
         if (alertQueue.Count == 0) return;
+        // stepped aside for a fullscreen app: they wait until it's over. The strip hidden with its key took its notice
+        // out from under it and showed it in full over the game. (A call or an alarm still shows.)
+        if (!CanShowAlerts && alertQueue.All(q => q.Priority < 2)) return;
         // one that made way comes back after what came meanwhile, whatever its rank
         var next = alertQueue.FirstOrDefault(q => !q.Quiet);
         if (next == null)

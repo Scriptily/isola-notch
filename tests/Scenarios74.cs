@@ -516,4 +516,46 @@ public static partial class Scenarios
                 Near(1, last, 0.02, $"{where}: back"); True(step < 0.25f && rising >= 8, $"{where}: eased in ({rising} frames, {step:0.00} at the most in one)");
             }
     }
+
+    [Scenario("the strip hidden over a fullscreen game with a notification under it: the notification waits instead of opening in full over the game, comes back under the strip or after the game with the time it had left, and isn't brought up again long after; set to show over fullscreen apps, it does")]
+    public static void HiddenStripKeepsNoticeAway()
+    {
+        foreach (var over in new[] { false, true })
+        {
+            var (isl, host, clock) = NewIsland(new Config { HideInFullscreen = true, AlertsOverFullscreen = over, AlertSeconds = 10 });
+            isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+            int chimes = 0; isl.SoundOn = _ => chimes++;
+            void Note(string key) => isl.Alert(new Alert { Key = key, Kind = "notification", Title = "Sam", Subtitle = "Chat", Detail = "See you at noon", Seconds = 10, Created = clock.Now });
+            isl.SetStrip(true, true, "Some Game"); isl.SetFullscreen(true, "a game"); clock.Advance(1, isl);
+            Note("n1"); clock.Advance(2, isl); Eq("n1", isl.UnderAlert?.Key, "under the strip"); Eq(1, chimes, "chimed");
+
+            isl.SetStrip(false, false, ""); clock.Advance(1, isl);
+            if (over) { Eq(Mode.Alert, isl.Mode, "the setting says over fullscreen apps: shown"); continue; }
+            Eq(Mode.Off, isl.Mode, "hidden: nothing over the game"); Eq(null, isl.CurrentAlert, "no notice in full");
+            isl.SetStrip(true, true, "Some Game"); clock.Advance(1, isl);
+            Eq("n1", isl.UnderAlert?.Key, "the strip back: under it again"); Eq(1, chimes, "without chiming again");
+            clock.Advance(9, isl); Eq(null, isl.UnderAlert, "for the time it had left, not all over");
+
+            Note("n2"); clock.Advance(2, isl); isl.SetStrip(false, false, ""); clock.Advance(1, isl); Eq(Mode.Off, isl.Mode, "hidden again");
+            isl.SetFullscreen(false, "left"); clock.Advance(0.5, isl); Eq("n2", isl.CurrentAlert?.Key, "out of the game soon: the rest of it"); clock.Advance(12, isl);
+
+            isl.SetStrip(true, true, "Some Game"); isl.SetFullscreen(true, "a game"); Note("n3"); clock.Advance(2, isl); isl.SetStrip(false, false, "");
+            clock.Advance(300, isl); isl.SetFullscreen(false, "left"); clock.Advance(1, isl);
+            Eq(null, isl.CurrentAlert, "out of the game much later: seen already, not brought up again"); Eq(3, chimes, "no more chimes");
+
+            isl.SetStrip(true, true, "Some Game"); isl.SetFullscreen(true, "a game"); Note("n4"); clock.Advance(2, isl); isl.SetStrip(false, false, "");
+            clock.Advance(300, isl); isl.SetStrip(true, true, "Some Game"); clock.Advance(1, isl); Eq(null, isl.UnderAlert, "nor under the strip");
+        }
+    }
+
+    [Scenario("the strip coming on over a game goes back above it before its first frame: a game that came forward while the strip was hidden covered the slide, and the strip popped up in place")]
+    public static void StripSlidesInAboveTheGame()
+    {
+        var (isl, host, clock) = NewIsland(new Config { HideInFullscreen = true });
+        isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+        isl.SetFullscreen(true, "a game"); clock.Advance(0.3, isl); int was = host.Raised;
+        isl.SetStrip(true, true, "Some Game"); Eq(was + 1, host.Raised, "above the game at once"); True(isl.Shape.Bottom < 5, "before any of it shows");
+        clock.Advance(1, isl); isl.SetStrip(true, true, "Some Game"); Eq(was + 1, host.Raised, "and only as it comes on");
+        isl.SetStrip(false, false, ""); clock.Advance(1, isl); isl.SetStrip(true, false, ""); Eq(was + 1, host.Raised, "no game: nothing to move above");
+    }
 }

@@ -41,6 +41,7 @@ static partial class Trailer
         public void RequestFrame() { }
         public void SetHitArea(Box island, float radius, Box extra = default) { Hit = island; HitRadius = radius; }
         public void SetShown(bool shown) { }
+        public void BackOnTop() { }
         public void TouchTyping(bool on) { }
         public void TakeKeyboard(bool on) => Keyboard = on;
         public void SetCursor(CursorKind k) => Cursor = k;

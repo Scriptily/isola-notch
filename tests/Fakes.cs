@@ -48,6 +48,7 @@ public sealed class FakeHost : IIslandHost
     public Box HitExtra;
     public void SetHitArea(Box island, float radius, Box extra = default) { Hit = island; HitRadius = radius; HitExtra = extra; }
     public void SetShown(bool shown) => Shown = shown;
+    public int Raised; public void BackOnTop() => Raised++;
     public bool TouchKeys; public void TouchTyping(bool on) => TouchKeys = on;
     public void TakeKeyboard(bool on) { Keyboard = on; if (on) KeyboardTakes++; }
     public void SetCursor(CursorKind k) { }

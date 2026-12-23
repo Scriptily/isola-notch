@@ -1185,7 +1185,8 @@ public sealed unsafe partial class App
     void ToggleStrip()
     {
         stripByKey = !island.StripOn; stripKeyGame = games.Front;
-        LookForGame();
+        // over a fullscreen game: with the look at whether it goes back above the strip started at once
+        if (island.Fullscreen) EvaluateFullscreen("strip key"); else LookForGame();
     }
 
     /// <summary>
