@@ -439,7 +439,7 @@ public static partial class Scenarios
     [Scenario("fullscreen Minecraft: its window goes a pixel taller as it takes the screen, before a frame gets past the desktop, and back when the strip goes; quick F11s each count; left alone while something else is in front, once the game has moved it, against a game that undoes it, and where it doesn't help")]
     public static void StripOverFullscreenGame()
     {
-        True(!new Config().StripOverFullscreen, "it adds input delay: off until the player turns it on");
+        True(new Config().StripOverFullscreen, "on from the start: a strip gone on F11 looks broken");
         var scr = new RECT { Right = 2880, Bottom = 1800 }; var window = new RECT { Left = 300, Top = 200, Right = 1300, Bottom = 900 };
         var win = window; var moves = new List<int>(); bool stubborn = false, deaf = false; double now = 0;
         var o = new OverFullscreen { Rect = _ => win, Place = (_, r) => { moves.Add(r.Bottom); if (!stubborn) win = r; } };
@@ -460,6 +460,18 @@ public static partial class Scenarios
         win = scr; stubborn = true; Look(secs: 30); Eq("1801 1801 1801", Moves(), "one that undoes it: three goes, then left alone");
         Look(0); Moves(); stubborn = false; deaf = true; Look(secs: 30); Eq("1801 1800", Moves(), "one it doesn't help: put back");
         o.Away(); Look(0); Look(secs: 5); Eq("", Moves(), "and not tried on it again");
+
+        // the strip's key, in fullscreen: the window stays as it is, hidden or shown
+        foreach (bool setting in new[] { true, false })
+        {
+            win = window; moves.Clear(); stubborn = deaf = false; o = new OverFullscreen { Rect = _ => win, Place = (_, r) => { moves.Add(r.Bottom); win = r; } }; bool? key = null; bool here = true;
+            void Frame(double secs) { for (double t = 0; t < secs; t += 0.1) { now += 0.1; bool on = App.App.StaysOver(o.Holds(5, scr), here, setting, App.App.StripWanted(key, 7, 7, here, setting)); o.Look(on ? 5 : 0, on ? scr : default, () => win.Bottom == 1800, now); } }
+            Frame(1); win = scr; Frame(3); Eq(setting ? "1801" : "", Moves(), $"into fullscreen, the strip {(setting ? "on" : "off")} in Settings");
+            key = true; Frame(3); Eq(setting ? "" : "1801", Moves(), "shown by its key");
+            for (int i = 0; i < 4; i++) { key = false; Frame(0.5); Eq("", Moves(), "hidden by its key: no change to the window, so no black flash"); key = true; Frame(2); Eq("", Moves(), "and shown again"); }
+            key = false; Frame(1); win = window; Frame(1); Eq("", Moves(), "out of fullscreen"); win = scr; Frame(3); Eq(setting ? "1801" : "", Moves(), "in again with the strip hidden: ready for the key only where the strip is on");
+            key = null; here = false; win = window; Frame(1); moves.Clear(); win = scr; Frame(3); Eq("", Moves(), "on a screen the strip isn't on: untouched");
+        }
     }
 
     [Scenario("under the strip, a right-to-left message from someone whose name is in English opens on its first words at the right and slides right, its punctuation where it belongs; an English one from a right-to-left name still slides left")]

@@ -8,7 +8,7 @@ namespace Isola.Shell;
 /// put straight on it by the graphics driver, past Windows' desktop, and nothing any other window draws is there to see,
 /// always on top or not. One pixel taller, the last row off the screen's edge, and the driver hands its frames to the
 /// desktop as in a window: the same frames a second, with the strip over them. Nothing goes into the game; its window is
-/// resized, as dragging its edge would, and put back when the strip goes.
+/// resized, as dragging its edge would, and stays so until the game leaves fullscreen or the setting is turned off.
 ///
 /// It's done the moment the window takes the screen, before the game's next frame: left until its frames were seen going
 /// past the desktop, the screen went black twice, once as the driver took it over and once as it gave it back.
@@ -28,6 +28,8 @@ public sealed class OverFullscreen
     const double Settle = 1.5;
     /// <summary>The game's window that's a pixel taller now, for the strip (0: none).</summary>
     public nint Held => held;
+    /// <summary>Whether <paramref name="game"/> is that window, still on the same screen.</summary>
+    public bool Holds(nint game, RECT on) => held != 0 && held == game && Same(on, screen);
 
     /// <summary>The windows OpenGL games are made with: GLFW's (Minecraft since 1.13) and LWJGL's own (before it).</summary>
     internal static bool Knows(string cls) => cls is "GLFW30" or "LWJGL";

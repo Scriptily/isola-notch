@@ -927,10 +927,20 @@ public sealed unsafe partial class App
         if (held != 0 && front != held && Win32.IsWindow(held) && cfg.GameStrip && cfg.StripOverFullscreen) { overFullscreen.Away(); return; }
         uint pid = Pid(front);
         var mon = Win32.MonitorFromWindow(front, Win32.MONITOR_DEFAULTTONEAREST);
-        bool strip = cfg.StripOverFullscreen && games.Known.Contains(pid) && OverFullscreen.Knows(Win32.ClassName(front)) && displays != null
-            && StripWanted(stripByKey, stripKeyGame, pid, cfg.StripFollowsGame || SameScreen(MonitorOf(front), displays.Laptop), cfg.GameStrip);
-        overFullscreen.Look(strip ? front : 0, strip ? Win32.MonitorRect(mon) : default, () => FrameCounter.Stats.Direct(pid), clock.Now);
+        bool strip = false; var on = Win32.MonitorRect(mon);
+        if (cfg.StripOverFullscreen && games.Known.Contains(pid) && OverFullscreen.Knows(Win32.ClassName(front)) && displays != null)
+        {
+            bool here = cfg.StripFollowsGame || SameScreen(MonitorOf(front), displays.Laptop);
+            strip = StaysOver(overFullscreen.Holds(front, on), here, cfg.GameStrip, StripWanted(stripByKey, stripKeyGame, pid, here, cfg.GameStrip));
+        }
+        overFullscreen.Look(strip ? front : 0, strip ? on : default, () => FrameCounter.Stats.Direct(pid), clock.Now);
     }
+    /// <summary>
+    /// Whether a fullscreen game's window is (or stays) a pixel taller. Not only while the strip shows: its key hides and
+    /// shows it mid-game, and the window changing with it turned the screen black each time. So it's ready from the start
+    /// where the strip is on, and once done it stays until the game leaves fullscreen.
+    /// </summary>
+    internal static bool StaysOver(bool held, bool here, bool setting, bool wanted) => held || setting && here || wanted;
     long coverTimer;
 
     int burst;
