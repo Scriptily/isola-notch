@@ -100,6 +100,9 @@ notes.
   nothing until you pressed Send, and some errors counted as feedback you'd sent,
   so you had to wait a day to try again. The page now says so when it opens, and
   what you write is kept, even if you restart Isola, until it's sent.
+- The download tools couldn't be installed in the minutes after one of them
+  published a new version, before its Windows file was up. Isola now uses the
+  version before it.
 - After a power cut at the wrong moment, some apps' Windows banners stayed off
   for good.
 - With a borderless game still showing on one screen and you working on another,

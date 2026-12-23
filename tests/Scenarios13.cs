@@ -15,6 +15,7 @@ public static partial class Scenarios
     {
         public readonly Dictionary<string, (string tag, string asset, byte[] bytes, string digest, string url)> Latest = new();
         public readonly List<string> Asked = new();
+        public readonly Dictionary<string, string> Uploading = new();   // a newer release just published, its files not there yet: repo, tag
         public bool Offline;
         public int DelayMs;   // a download takes a moment, as a real one does
         public void Put(string repo, string tag, string asset, byte[] bytes, string digest = null, string url = null) =>
@@ -26,10 +27,15 @@ public static partial class Scenarios
             if (Offline) throw new HttpRequestException("offline");
             foreach (var (repo, v) in Latest)
             {
-                if (u == $"https://api.github.com/repos/{repo}/releases/latest")
+                bool list = u == $"https://api.github.com/repos/{repo}/releases?per_page=10";
+                if (list || u == $"https://api.github.com/repos/{repo}/releases/latest")
                 {
+                    string bare = Uploading.TryGetValue(repo, out var newer) ? $"{{\"tag_name\":\"{newer}\",\"prerelease\":false,\"draft\":false,\"assets\":[]}}" : null;
+                    if (bare != null && !list) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(bare) });
                     string digest = v.digest == "" ? "" : $"\"digest\":\"{v.digest}\",";
                     string json = $"{{\"tag_name\":\"{v.tag}\",\"assets\":[{{\"name\":\"other.zip\",\"browser_download_url\":\"https://github.com/{repo}/releases/download/{v.tag}/other.zip\",\"size\":1}},{{\"name\":\"{v.asset}\",{digest}\"size\":{v.bytes.Length},\"browser_download_url\":\"{v.url}\"}}]}}";
+                    // a test release with the file sits in between: never the one to use
+                    if (list) json = "[" + (bare != null ? bare + "," : "") + json.Replace($"\"{v.tag}\"", "\"v99-beta\"").Replace("{\"tag_name\"", "{\"prerelease\":true,\"tag_name\"") + "," + json + "]";
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
                 }
                 if (u == v.url)
@@ -160,6 +166,28 @@ public static partial class Scenarios
             Eq("2026.10.26", tools.VersionOf("yt-dlp"), "and its version");
             gh.Offline = true;
             True(Wait(tools.CheckAsync(true)), "offline: still ready with what it has");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Scenario("download tools: a release whose Windows file isn't up yet doesn't leave anyone without tools: the one before it is used, and the new one once it's there")]
+    public static void ToolsReleaseStillUploading()
+    {
+        var (_, _, clock) = NewIsland();
+        var (gh, dir) = ToolsWorld();
+        try
+        {
+            foreach (var t in DownloadTools.All) gh.Uploading[t.Repo] = "v99.0.0";
+            var tools = new DownloadTools(dir, clock, gh);
+            True(Wait(tools.CheckAsync(true)), $"a first install gets them all ({tools.Status})");
+            Eq("0.18.0", tools.VersionOf("quickjs"), "the newest with a Windows file, not a test release");
+            Eq("yt-dlp v1", File.ReadAllText(Path.Combine(dir, "yt-dlp.exe")), "checked and in place");
+            gh.Asked.Clear();
+            True(Wait(tools.CheckAsync(true)), "asked again");
+            True(gh.Asked.All(u => u.StartsWith("https://api.github.com/")), "it isn't downloaded again");
+            gh.Uploading.Clear(); gh.Put("quickjs-ng/quickjs", "v99.0.0", "qjs-windows-x86_64.exe", Encoding.UTF8.GetBytes("qjs 99"));
+            Wait(tools.CheckAsync(false));
+            Eq("99.0.0", tools.VersionOf("quickjs"), "uploaded: updated");
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }

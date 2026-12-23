@@ -218,20 +218,37 @@ public sealed class DownloadTools
 
     sealed class ToolsException(string m) : Exception(m);
 
+    /// <summary>GitHub's answer about a project's releases ("latest", or "" for the list, newest first); null if it can't be had.</summary>
+    async Task<JsonNode> AskAsync(Tool t, string which, CancellationToken ct)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{t.Repo}/releases{(which.Length > 0 ? "/" + which : "?per_page=10")}");
+        req.Headers.Accept.ParseAdd("application/vnd.github+json");
+        using var brief = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        brief.CancelAfter(TimeSpan.FromSeconds(30));
+        using var resp = await http.SendAsync(req, brief.Token).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode) { Log.W("tools", $"{t.Name}: GitHub answered {(int)resp.StatusCode}"); return null; }
+        return JsonNode.Parse(await resp.Content.ReadAsStringAsync(brief.Token).ConfigureAwait(false));
+    }
+
     /// <summary>The newest release's version and its asset: (version, download URL, sha256, size), or null if GitHub can't be reached.</summary>
     async Task<(string, string, string, long)?> LatestAsync(Tool t, CancellationToken ct)
     {
         try
         {
-            var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{t.Repo}/releases/latest");
-            req.Headers.Accept.ParseAdd("application/vnd.github+json");
-            using var brief = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            brief.CancelAfter(TimeSpan.FromSeconds(30));
-            using var resp = await http.SendAsync(req, brief.Token).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode) { Log.W("tools", $"{t.Name}: GitHub answered {(int)resp.StatusCode}"); return null; }
-            var r = JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+            JsonNode AssetOf(JsonNode release) => (release?["assets"] as JsonArray)?.FirstOrDefault(a => t.IsAsset(a?["name"]?.ToString() ?? ""));
+            var r = await AskAsync(t, "latest", ct).ConfigureAwait(false);
+            if (r == null) return null;
+            var asset = AssetOf(r);
+            // A release is out some minutes before its files finish uploading, and one can come without a Windows
+            // file at all: the newest before it that has one is as good, and waiting would leave a new user with no
+            // tools (the error stopped the rest of them too)
+            if (asset == null && await AskAsync(t, "", ct).ConfigureAwait(false) is JsonArray before)
+            {
+                Log.I("tools", $"{t.Name} {r["tag_name"]} has no Windows download yet: using the one before it");
+                r = before.FirstOrDefault(x => x?["prerelease"]?.ToString() != "true" && x?["draft"]?.ToString() != "true" && AssetOf(x) != null);
+                asset = AssetOf(r);
+            }
             string ver = (r?["tag_name"]?.ToString() ?? "").TrimStart('v');
-            var asset = (r?["assets"] as JsonArray)?.FirstOrDefault(a => t.IsAsset(a?["name"]?.ToString() ?? ""));
             if (ver.Length == 0 || asset == null) throw new ToolsException($"{t.Name}'s newest release has no Windows download.");
             string url = asset["browser_download_url"]?.ToString() ?? "";
             // only from the project's own releases on GitHub
