@@ -59,6 +59,8 @@ notes.
   Behavior -> Show the island on. They're numbered now.
 - With mirrored screens of different refresh rates, the island goes by the
   slower one, so it doesn't take the difference for dropped frames.
+- Searching "isola settings" in the launcher opened a web search instead of
+  Isola's settings.
 - A long search ran on under the hint beside it.
 - When yt-dlp can't start, the island says so, and the log has yt-dlp's own
   words.

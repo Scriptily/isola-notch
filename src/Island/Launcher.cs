@@ -465,7 +465,7 @@ public static class Launcher
         new("Stopwatch", "Count up, with laps", "\uE916", new[] { "stopwatch", "lap" }, i => () => { if (i.Svc?.Stopwatch is { Running: false } sw) sw.Start(); i.Expand(i.P.Dashboard.TabIndex("timer")); }),
         new("Downloads", "Save videos and songs from a link, with what you've downloaded", "\uE896", new[] { "downloads", "download history" }, i => () => i.ShowDownloads()),
         new("Convert files", "Change a file's format, make it smaller, or zip files", "\uE8AB", new[] { "convert files", "file converter", "converter", "compress files", "zip files" }, i => () => i.ShowConvert()),
-        new("Island settings", "Isola", "\uE713", new[] { "settings", "preferences", "island settings" }, i => () => i.OpenSettings()),
+        new("Island settings", "Isola", "\uE713", new[] { "settings", "preferences", "island settings", "isola settings", "isola preferences" }, i => () => i.OpenSettings()),
         new("Hide the island", "Isola", "\uED1A", new[] { "hide island", "hide" }, i => () => i.SetMode(Mode.Hidden, "command")),
         new("Switch island style", "Pill ⇄ Notch", "\uE8AB", new[] { "style", "notch", "pill" }, i => () => { i.Cfg.Style = i.Cfg.Style == "pill" ? "notch" : "pill"; i.ApplyConfig(i.Cfg); i.SettingsChanged?.Invoke(); }),
         new("Clear clipboard history", "Windows clipboard history", "\uE894", new[] { "clear clipboard" }, i => () => i.Svc?.Clipboard?.Clear()),

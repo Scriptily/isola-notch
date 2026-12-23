@@ -130,7 +130,7 @@ public static partial class Scenarios
             var bad = Run(heic, "jpg");
             Eq("failed", bad.State, "not a picture Windows can open");
             True(bad.Error.Contains("HEIF Image Extensions"), "and it says what would help: " + bad.Error);
-            True(!Directory.EnumerateFileSystemEntries(dl.TempDir).Any(), "nothing left in the work folder");
+            Until(() => !Directory.EnumerateFileSystemEntries(dl.TempDir).Any(), "nothing left in the work folder");   // cleared just after it reads failed
 
             // how much smaller, said only when it's worth saying
             var j2 = new DownloadJob { Kind = "convert", State = "done", Output = small.Output, SourceBytes = new FileInfo(small.Output).Length * 4 };

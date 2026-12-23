@@ -247,4 +247,14 @@ public static partial class Scenarios
         Eq("Desk 27 (2)=path-b | Desk 27 (1)=path-a", Said(b, a), "listed the other way round: the same numbers");
         Eq("Desk 27=path-b", Said(b), "one alone: no number");
     }
+
+    [Scenario("the launcher finds Isola's own settings by its name")]
+    public static void IsolaSettingsByName()
+    {
+        foreach (var q in new[] { "settings", "isola", "isola settings", "isola set" })
+        {
+            var (isl, _, clock) = NewIsland(); isl.OpenSearch(); isl.P.Search.Type(q); clock.Advance(0.5, isl);
+            Eq("Island settings", isl.P.Search.Items.FirstOrDefault()?.Title, $"first for \"{q}\"");
+        }
+    }
 }
