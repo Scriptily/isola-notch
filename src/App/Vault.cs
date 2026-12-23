@@ -87,6 +87,7 @@ public static partial class Vault
             int skip = b.Length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF ? 3 : 0;
             return Encoding.UTF8.GetString(b, skip, b.Length - skip);
         }
+        if (b.Length == Magic.Length) return "";   // an empty text: Windows has nothing to encrypt
         var dec = Unprotect(b[Magic.Length..], Entropy);
         return dec == null ? null : Encoding.UTF8.GetString(dec);
     }
@@ -94,17 +95,53 @@ public static partial class Vault
     /// <summary>
     /// A file's text, sealed or plain; null if there's no file. One that can't be opened (sealed for another user or
     /// computer, or damaged) is moved aside as <c>.unreadable</c> and reads as missing, so Isola starts fresh
-    /// instead of failing, and the old file is kept.
+    /// instead of failing, and the old file is kept. So is one a power cut left empty or full of zeros. Where the file
+    /// before it was kept (<see cref="Kept"/>), that one is used instead of starting fresh.
     /// </summary>
     public static string ReadText(string path)
     {
         if (!File.Exists(path)) return null;
-        var text = Open(ReadBytes(path));
-        if (text != null) return text;
-        Warn($"{Path.GetFileName(path)} can't be opened on this account or computer: set aside, starting fresh");
+        var text = Whole(path);
+        if (text != null)
+        {
+            // it reads, so it's the one to fall back on from here (and what was deleted from it since is gone from both)
+            if (File.Exists(path + Kept)) Keep(path);
+            return text;
+        }
         try { File.Move(path, path + ".unreadable", true); } catch { }
-        return null;
+        try { if (File.Exists(path + Kept)) text = Whole(path + Kept); } catch { }
+        if (text == null) { Warn($"{Path.GetFileName(path)} can't be opened on this account or computer: set aside, starting fresh"); return null; }
+        Warn($"{Path.GetFileName(path)} was damaged: set aside, and the one saved before it is used");
+        try { WriteText(path, text); } catch (Exception ex) { Warn($"{Path.GetFileName(path)}: {ex.Message}"); }
+        return text;
     }
+
+    /// <summary>A file's text; null when it can't be opened, or has nothing but zeros in it.</summary>
+    static string Whole(string path)
+    {
+        var b = ReadBytes(path);
+        return b.AsSpan().IndexOfAnyExcept((byte)0) < 0 ? null : Open(b);
+    }
+
+    /// <summary>The file as it was before its last save: its name and this.</summary>
+    public const string Kept = ".bak";
+
+    /// <summary>
+    /// The file as it is now also under its <see cref="Kept"/> name: a second name for the same contents, so it costs
+    /// nothing, and a save (a new file taking the first name) leaves it as it was. Never a plain one.
+    /// </summary>
+    static void Keep(string path)
+    {
+        try
+        {
+            if (!IsSealed(path)) return;
+            File.Delete(path + Kept);
+            if (!CreateHardLinkW(path + Kept, path, 0)) File.Copy(path, path + Kept, true);   // a drive without second names
+        }
+        catch { }
+    }
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)] [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CreateHardLinkW(string name, string existing, nint security);
 
     /// <summary>
     /// The file's bytes, tried again for a second while something else has it (an antivirus or a backup reading it as
@@ -134,8 +171,9 @@ public static partial class Vault
     /// contents later, so a PC switched off in between came back with a file of the right size full of zeros.
     /// A disk that takes longer than <see cref="Patience"/> ms isn't waited for (settings are saved from the island's
     /// own thread); the file is then no worse off than any other Windows still has to write.
+    /// With <paramref name="keep"/>, the one it replaces stays as <see cref="Kept"/>, to go back to.
     /// </summary>
-    public static void WriteText(string path, string text)
+    public static void WriteText(string path, string text, bool keep = false, int patience = Patience)
     {
         string tmp = path + ".tmp";
         var b = Seal(text);
@@ -143,10 +181,9 @@ public static partial class Vault
         {
             try { f.Write(b); f.Flush(); }
             catch { try { File.Delete(tmp); } catch { } throw; }   // a full disk: half a file only takes more of it
-            var handle = f.SafeFileHandle;
-            var flush = Task.Run(() => { try { ToDisk(handle); return true; } catch { return false; } });
-            if (!flush.Wait(Patience)) Warn($"{Path.GetFileName(path)}: the disk was slow; saved without waiting for it");
+            if (!SafeFile.Push(f.SafeFileHandle, patience)) Warn($"{Path.GetFileName(path)}: the disk was slow; saved without waiting for it");
         }
+        if (keep && File.Exists(path)) Keep(path);
         for (int tries = 0; ; tries++)
             try { File.Move(tmp, path, true); return; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && tries < 4) { Thread.Sleep(25); }   // being read by something

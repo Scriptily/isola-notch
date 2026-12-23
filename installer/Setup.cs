@@ -180,6 +180,7 @@ public static unsafe partial class Setup
         using (var zip = typeof(Setup).Assembly.GetManifestResourceStream("payload.zip") ?? throw new InvalidOperationException("payload missing from setup"))
             ZipFile.ExtractToDirectory(zip, fresh, true);
         File.Copy(Environment.ProcessPath!, Path.Combine(fresh, "IsolaSetup.exe"), true);
+        Isola.Shared.SafeFile.FolderToDisk(fresh);   // before the old one goes: a power cut just after left an Isola that couldn't start
         if (Directory.Exists(Dir)) Retry(() => Directory.Move(Dir, old), "move the old version aside");
         try { Retry(() => Directory.Move(fresh, Dir), "move the new version in"); }
         catch { if (Directory.Exists(old) && !Directory.Exists(Dir)) Directory.Move(old, Dir); throw; }

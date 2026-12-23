@@ -41,7 +41,8 @@ anywhere:
 - The computer's sound, only while you record a video with "Record the
   computer's sound" on (Settings -> Capture): every app's but Isola's own,
   written to a temporary file on your PC, joined into the recording and then
-  deleted. Nothing is sent anywhere
+  deleted (after a crash or a power cut, at Isola's next start). Nothing is sent
+  anywhere
 - Search results from your apps and folders, from Isola's own index on your PC
 - Which apps are using a camera or recording from a microphone (as Windows
   reports it, the same as its own in-use indicators), to name them as they
@@ -79,7 +80,11 @@ settings, notes, the shelf's list, clipboard pins, the Spotify sign-in, the
 timer and stopwatch, the download history, what the launcher has learned from
 what you open, and its smaller state files) is encrypted with Windows' data protection
 for your account, so a copy can't be read on another account or PC, and a file
-changed outside Isola is set aside rather than trusted. The Home Assistant
+changed outside Isola is set aside rather than trusted. Beside the settings,
+notes and other lists is the version saved just before (`.bak`), encrypted the
+same way, in case a power cut damages the newest; something you delete is gone
+from it too after Isola's next start. A note you haven't finished typing is kept
+the same way until you add or clear it. The Home Assistant
 token and the Spotify sign-in are encrypted once more on their own inside it.
 Your screenshots, recordings and the files you put on the shelf stay ordinary
 files, so other apps can open them. The log stays readable, so it can be

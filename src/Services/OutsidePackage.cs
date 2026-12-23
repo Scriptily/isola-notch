@@ -45,8 +45,8 @@ public static unsafe partial class OutsidePackage
             if (File.Exists(copy) && File.Exists(stamp) && File.ReadAllText(stamp).Trim() == want) return copy;
             Directory.CreateDirectory(Dir);
             try { File.Delete(stamp); } catch { }
-            File.Copy(self, copy, true);
-            File.WriteAllText(stamp, want);
+            Isola.Shared.SafeFile.Copy(self, copy, true);
+            Isola.Shared.SafeFile.Write(stamp, System.Text.Encoding.UTF8.GetBytes(want), true);
             Log.I("banners", "helper copy made outside the package");
             return copy;
         }

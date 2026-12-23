@@ -478,10 +478,8 @@ public static partial class AgentSetup
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             // settings kept elsewhere and linked here (a dotfiles folder): the real file is written, the link stays
             if (File.Exists(file)) file = File.ResolveLinkTarget(file, true)?.FullName ?? file;
-            string tmp = file + ".isola-tmp";
             // letters as they are: the usual way writes ' & < and every accent as \u codes, all through someone's own settings
-            File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
-            File.Move(tmp, file, true);
+            Isola.Shared.SafeFile.Write(file, System.Text.Encoding.UTF8.GetBytes(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })), overwrite: true);
             return true;
         }
         catch (Exception ex) { Log.W("agents", "couldn't save an agent's settings: " + ex.Message); return false; }

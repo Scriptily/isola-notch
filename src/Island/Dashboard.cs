@@ -53,6 +53,21 @@ public sealed partial class DashboardPage : Page
     internal bool NoteTimesForTest => noteTimes;
     double noteBadAt = -10;
     internal string NoteTextForTest => noteBox.Text;
+    internal void TypeNoteForTest(string s) => noteBox.Set(s);
+    // what's typed and not added yet, kept a second behind the typing: it's there again after a crash or a restart
+    string draftFile, draftSaved = ""; long draftTimer;
+    public void KeepDraft(string file)
+    {
+        try { draftSaved = LaterFile.Read(file) ?? ""; } catch { }
+        if (draftSaved.Length > 0) noteBox.Set(draftSaved);
+        draftFile = file;
+    }
+    public void SaveDraft()
+    {
+        Ui.Cancel(ref draftTimer);
+        if (draftFile == null || noteBox.Text == draftSaved) return;
+        LaterFile.Write(draftFile, draftSaved = noteBox.Text);
+    }
     internal bool NoteHintForTest => isl.Clock.Now - noteBadAt < 3;
     bool noteFocused;
     readonly TextBox timerBox = new() { Placeholder = "Any length: 7m, 1:30, 1h 20m", MaxLength = 24 };
@@ -79,6 +94,7 @@ public sealed partial class DashboardPage : Page
             noteBox.Set(""); sentFrom = noteBox; isl.Ux.Kick("notes:added", 1); noteBadAt = -10;
             noteWhen = null; noteAsNote = false; noteTimes = false;
         };
+        noteBox.Changed = () => { if (draftFile == null) return; if (noteBox.Text.Length == 0) SaveDraft(); else if (draftTimer == 0) draftTimer = Ui.After(1, SaveDraft); };
         noteBox.Escape = () => { noteFocused = false; isl.ReleaseKeyboard(); };
         timerBox.Submit = () => StartTyped();
         timerBox.Escape = () => { timerFocused = false; isl.ReleaseKeyboard(); };

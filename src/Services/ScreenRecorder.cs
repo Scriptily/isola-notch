@@ -148,7 +148,7 @@ public sealed class ScreenRecorder
                 : $",hwdownload,format=bgra,fps={fps}\"")
             : $"-f gdigrab -framerate {fps} -draw_mouse {(pointer ? 1 : 0)} -offset_x {area.Left} -offset_y {area.Top} -video_size {area.Width}x{area.Height} -i desktop" +
               (first != null ? $" -filter_complex \"[0:v]split[a][t];{first};[a]null[v]\" -map \"[v]\"" : "");
-        return $"-hide_banner -loglevel error -y {input} -t {seconds} {EncoderArgs(p.Encoder, area.Width, area.Height, q, fps)} \"{file}\"";
+        return $"-hide_banner -loglevel error -y {input} -t {seconds} {EncoderArgs(p.Encoder, area.Width, area.Height, q, fps)} -cluster_time_limit 1000 \"{file}\"";   // a second at a time to the file, not five: what a power cut costs
     }
 
     /// <summary>
@@ -161,7 +161,7 @@ public sealed class ScreenRecorder
     {
         if (string.IsNullOrEmpty(file) || file.IndexOfAny(new[] { '\'', '"', '[', ']', ';', ',', '%' }) >= 0) return null;
         string path = file.Replace('\\', '/').Replace(":", "\\:");
-        return $"[t]trim=end_frame=30,settb=AVTB,setpts=RTCTIME-PTS,metadata=mode=add:key=isola:value=1,metadata=mode=print:file='{path}',nullsink";
+        return $"[t]trim=end_frame=30,settb=AVTB,setpts=RTCTIME-PTS,metadata=mode=add:key=isola:value=1,metadata=mode=print:file='{path}':direct=1,nullsink";
     }
 
     /// <summary>The first-frame notes of pieces that won't be lined up after all, deleted.</summary>
@@ -169,6 +169,87 @@ public sealed class ScreenRecorder
     {
         foreach (var sync in pieceSync.Values) sync.Delete();
         pieceSync.Clear();
+    }
+
+    // ---- a recording that Isola, or the PC, didn't live to finish ------------------------------------------
+
+    /// <summary>
+    /// Where notes on the recording being made are kept (null: nowhere): its pieces, its sound, what it was to become.
+    /// The pieces are in the temporary folder until the recording is finished; when Isola crashed or the PC lost power,
+    /// they stayed there and nobody ever knew. The next start finishes what it finds noted (<see cref="FinishLeft"/>).
+    /// </summary>
+    public string NotesFolder;
+    string noted;
+    Task noting = Task.CompletedTask;
+
+    void Note()
+    {
+        if (NotesFolder == null) return;
+        noted ??= Path.Combine(NotesFolder, Guid.NewGuid().ToString("N") + ".json");
+        var all = pieces.Contains(temp) || temp == null ? pieces.ToList() : pieces.Append(temp).ToList();
+        var list = new System.Text.Json.Nodes.JsonArray();
+        foreach (var p in all)
+        {
+            var o = new System.Text.Json.Nodes.JsonObject { ["file"] = p };
+            if (pieceSync.TryGetValue(p, out var s)) { o["wav"] = s.Wav; o["first"] = s.First; o["source"] = (int)s.Source; o["at"] = s.StartedAt; }
+            list.Add((System.Text.Json.Nodes.JsonNode)o);
+        }
+        string text = new System.Text.Json.Nodes.JsonObject { ["output"] = Output, ["gif"] = Kind == Format.Gif, ["sound"] = withSound, ["look"] = (int)Look, ["pieces"] = list }.ToJsonString();
+        string file = noted;
+        noting = noting.ContinueWith(_ => { try { Directory.CreateDirectory(Path.GetDirectoryName(file)!); Isola.Shared.Vault.WriteText(file, text); } catch (Exception ex) { Log.W("record", "couldn't note the recording: " + ex.Message); } }, TaskScheduler.Default);
+    }
+
+    /// <summary>The recording is finished or thrown away: its notes go.</summary>
+    static void Forget(string file) { if (file != null) try { File.Delete(file); } catch { } }
+
+    /// <summary>Every few seconds, what's been recorded so far goes to the disk itself.</summary>
+    void KeepSafe(Process p, string piece, string wav)
+    {
+        Ui.After(SafeEvery, () =>
+        {
+            if (p != proc) return;
+            Task.Run(() => { Isola.Shared.SafeFile.ToDisk(piece); if (wav != null) Isola.Shared.SafeFile.ToDisk(wav); }).ContinueWith(_ => Ui.Post(() => { if (p == proc) KeepSafe(p, piece, wav); }));
+        });
+    }
+    const double SafeEvery = 4;
+
+    /// <summary>The notes of recordings an earlier run left unfinished.</summary>
+    public static List<string> Left(string folder)
+    {
+        try { return Directory.Exists(folder) ? Directory.GetFiles(folder, "*.json").OrderBy(File.GetLastWriteTimeUtc).ToList() : new(); }
+        catch { return new(); }
+    }
+
+    /// <summary>
+    /// Finishes a recording from an earlier run's notes, as Stop would have: the file, or null when nothing of it was
+    /// left. Its pieces and notes stay when it can't be made just now (a full disk), for the next start; after three
+    /// tries the pieces are left where they are and the notes go.
+    /// </summary>
+    public static string FinishLeft(string notes, string exe)
+    {
+        try
+        {
+            if (Isola.Shared.Vault.ReadText(notes) is not { } text || System.Text.Json.Nodes.JsonNode.Parse(text) is not System.Text.Json.Nodes.JsonObject o) { Forget(notes); return null; }
+            var parts = new List<string>(); var syncs = new Dictionary<string, Sync>();
+            foreach (var n in o["pieces"]?.AsArray() ?? new())
+            {
+                string f = n["file"]?.ToString() ?? "", wav = n["wav"]?.ToString();
+                Sync s = wav == null ? null : new Sync(null, wav, n["first"]?.ToString(), (Source)(int)n["source"], (double)n["at"]);
+                if (File.Exists(f) && new FileInfo(f).Length >= 1024) { parts.Add(f); if (s != null) { AudioTap.Mend(wav); syncs[f] = s; } }
+                else { s?.Delete(); try { File.Delete(f); } catch { } }
+            }
+            if (parts.Count == 0) { Forget(notes); return null; }
+            int tries = (int?)o["tries"] ?? 0;
+            if (tries >= 3) { Log.W("record", $"an unfinished recording couldn't be finished in three tries: left in {Path.GetDirectoryName(parts[0])}"); Forget(notes); return null; }
+            o["tries"] = tries + 1; Isola.Shared.Vault.WriteText(notes, o.ToJsonString());
+            Log.I("record", $"finishing a recording Isola didn't get to finish ({parts.Count} piece(s))");
+            string output = o["output"]!.ToString();
+            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+            var (file, _) = Make(exe, parts, syncs, output, (bool)o["gif"], (bool)o["sound"], (Quality)(int)o["look"]);
+            if (file != null) Forget(notes);
+            return file;
+        }
+        catch (Exception ex) { Log.W("record", "finishing an earlier recording failed: " + ex.Message); return null; }
     }
 
     /// <summary>The first frame's moment from the file <see cref="FirstFrameFilter"/> wrote, or 0.</summary>
@@ -212,8 +293,14 @@ public sealed class ScreenRecorder
     public static string NameFor(string folder, Format f, DateTime when)
     {
         string stem = Path.Combine(folder, $"Recording {when:yyyy-MM-dd HH-mm-ss}"), ext = f == Format.Gif ? ".gif" : ".mp4";
-        string p = stem + ext;
-        for (int n = 2; File.Exists(p); n++) p = $"{stem} ({n}){ext}";
+        return Free(stem + ext);
+    }
+
+    /// <summary>The path, or one numbered beside it when it's taken.</summary>
+    static string Free(string path)
+    {
+        string p = path, ext = Path.GetExtension(path);
+        for (int n = 2; File.Exists(p); n++) p = $"{path[..^ext.Length]} ({n}){ext}";
         return p;
     }
 
@@ -317,6 +404,7 @@ public sealed class ScreenRecorder
             pieces.Clear();
             ForgetSync();
             before = TimeSpan.Zero;
+            noted = null;
             Output = NameFor(folder, f, DateTime.Now);
             temp = NewPiece();
             return Launch();
@@ -368,9 +456,10 @@ public sealed class ScreenRecorder
                 if (Sound && Kind == Format.Video)
                 {
                     tap = AudioTap.Start(LeaveOut, temp + ".wav");
-                    if (tap != null) { first = temp + ".first.txt"; pieceSync[temp] = new Sync(tap, tap.Path, first, plan.Source); }
+                    if (tap != null) { first = temp + ".first.txt"; pieceSync[temp] = new Sync(tap, tap.Path, first, plan.Source, tap.StartedAt); }
                 }
                 if (pieces.Count == 0) withSound = tap != null;
+                Note();
                 var psi = Info(ffmpeg(), RecordArgs(plan, monitor, monitorRect, Area, pointer, temp, Look, FrameRate, left, first));
                 psi.RedirectStandardInput = true; psi.RedirectStandardOutput = false;
                 Log.First("record", $"starting {plan.Source} with {plan.Encoder}");
@@ -378,6 +467,7 @@ public sealed class ScreenRecorder
                 if (p == null) { planAt++; continue; }
                 proc = p;
                 Started = DateTime.Now;
+                KeepSafe(p, temp, tap?.Path);
                 var err = new System.Text.StringBuilder();
                 p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (err) if (err.Length < 4000) err.AppendLine(e.Data); };
                 p.BeginErrorReadLine();
@@ -396,6 +486,7 @@ public sealed class ScreenRecorder
             catch (Exception ex) { Log.W("record", $"{plan.Source}/{plan.Encoder} couldn't start: {ex.Message}"); planAt++; }
         }
         tap?.Dispose(); tap = null;
+        if (pieces.Count == 0) { string f = noted; noting = noting.ContinueWith(_ => Forget(f), TaskScheduler.Default); }
         Log.W("record", "no way of recording worked");
         return false;
     }
@@ -418,7 +509,8 @@ public sealed class ScreenRecorder
     /// <summary>
     /// Isola is quitting mid-recording: FFmpeg is asked to finish and waited for briefly (stopped outright if it
     /// doesn't), and what was recorded is kept, as the Matroska file it was written as, in the recording's folder.
-    /// FFmpeg is never left running on its own.
+    /// FFmpeg is never left running on its own. The next start makes the MP4 or GIF of it, with its sound, which there's
+    /// no time for here (<see cref="FinishLeft"/>); without notes to do that from, the sound is let go.
     /// </summary>
     public void StopForExit()
     {
@@ -438,13 +530,18 @@ public sealed class ScreenRecorder
             for (int i = 0; i < pieces.Count; i++)
             {
                 string keep = Path.ChangeExtension(Output, pieces.Count > 1 ? $".part{i + 1}.mkv" : ".mkv");
-                File.Move(pieces[i], keep);
+                Isola.Shared.SafeFile.Move(pieces[i], keep);
+                if (pieceSync.Remove(pieces[i], out var sync)) pieceSync[keep] = sync;
+                pieces[i] = keep;
                 Log.I("record", $"Isola quit mid-recording: kept {Path.GetFileName(keep)}");
             }
-            pieces.Clear();
-            ForgetSync();
         }
         catch (Exception ex) { Log.W("record", "keeping the recording on quit failed: " + ex.Message); }
+        temp = null;
+        Note();
+        try { noting.Wait(2000); } catch { }
+        pieces.Clear();
+        if (noted == null) ForgetSync(); else pieceSync.Clear();
     }
 
     void Ended(Process p, string err)
@@ -498,12 +595,15 @@ public sealed class ScreenRecorder
         Paused = false;
         var parts = pieces.ToList(); pieces.Clear();
         var syncOf = new Dictionary<string, Sync>(pieceSync); pieceSync.Clear();
-        string output = Output, exe = ffmpeg();
+        string output = Output, exe = ffmpeg(), notes = noted;
+        noted = null;
         bool gif = Kind == Format.Gif;
         bool sound = withSound && !gif;
         var q = Look;
+        void Done() => noting = noting.ContinueWith(_ => Forget(notes), TaskScheduler.Default);
         if (cancel)
         {
+            Done();
             foreach (var f in parts) try { File.Delete(f); } catch { }
             foreach (var sync in syncOf.Values) sync.Delete();
             Log.I("record", "cancelled");
@@ -512,6 +612,7 @@ public sealed class ScreenRecorder
         }
         if (parts.Count == 0)
         {
+            Done();
             foreach (var sync in syncOf.Values) sync.Delete();
             Finished?.Invoke(null, "The recording couldn't be saved");
             return;
@@ -521,9 +622,24 @@ public sealed class ScreenRecorder
         // the MP4 or GIF is made off the UI thread: a long GIF takes a few seconds
         Task.Run(() =>
         {
-            string why = null, src = parts[0], list = null;
-            try
-            {
+            var (made, why) = Make(exe, parts, syncOf, output, gif, sound, q);
+            // not made (a full disk): what was recorded is still there, and the next start tries again
+            if (made != null) Done();
+            Ui.Post(() => Finished?.Invoke(made, why));
+        });
+    }
+
+    /// <summary>
+    /// The recording from its pieces: each one's sound joined to it, the pieces joined, then the MP4 or GIF. It's made
+    /// in the temporary folder and put in place whole, and the pieces go only after that, so whatever happens on the
+    /// way there's either the finished recording or everything it's made from. The file, or why there's none.
+    /// </summary>
+    static (string file, string why) Make(string exe, List<string> parts, Dictionary<string, Sync> syncOf, string output, bool gif, bool sound, Quality q)
+    {
+        string src = parts[0], list = null, joined = null;
+        string made = Path.Combine(Path.GetTempPath(), $"isola-made-{Guid.NewGuid():N}{(gif ? ".gif" : ".mp4")}");
+        try
+        {
             // each piece's sound joined to its picture before the pieces are joined
             foreach (var piece in parts)
                 if (syncOf.TryGetValue(piece, out var sync))
@@ -537,7 +653,7 @@ public sealed class ScreenRecorder
             {
                 // the pieces joined into one, in order; if they won't join, the first is kept rather than nothing
                 list = Path.Combine(Path.GetTempPath(), $"isola-pieces-{Guid.NewGuid():N}.txt");
-                string joined = NewPiece();
+                joined = NewPiece();
                 File.WriteAllText(list, JoinList(parts));
                 if (Run(exe, JoinArgs(list, joined), 120_000) == 0 && File.Exists(joined) && new FileInfo(joined).Length >= 1024) src = joined;
                 else
@@ -547,22 +663,25 @@ public sealed class ScreenRecorder
                     Log.W("record", $"joining the pieces failed: the first is the recording, {kept} more kept beside it");
                 }
             }
-            int r = Run(exe, gif ? GifArgs(src, output, q) : RemuxArgs(src, output), gif ? 600_000 : 120_000);
-            if (r != 0 || !File.Exists(output) || new FileInfo(output).Length == 0)
+            int r = Run(exe, gif ? GifArgs(src, made, q) : RemuxArgs(src, made), gif ? 600_000 : 120_000);
+            if (r == 0 && File.Exists(made) && new FileInfo(made).Length > 0)
             {
-                why = gif ? "The GIF couldn't be made" : "The recording couldn't be saved";
-                Log.W("record", $"making the {(gif ? "GIF" : "MP4")} failed ({r})");
-                // the recording itself is kept rather than lost
-                if (!gif) try { File.Move(src, Path.ChangeExtension(output, ".mkv")); parts.Remove(src); src = null; output = Path.ChangeExtension(output, ".mkv"); why = null; } catch { }
+                output = Free(output);
+                Isola.Shared.SafeFile.Move(made, output);
             }
-            if (src != null) try { File.Delete(src); } catch { }
+            else
+            {
+                Log.W("record", $"making the {(gif ? "GIF" : "MP4")} failed ({r}): the recording is kept as it is");
+                // the recording itself is kept rather than lost, a GIF's too
+                output = Free(Path.ChangeExtension(output, ".mkv"));
+                Isola.Shared.SafeFile.Move(src, output);
+            }
             foreach (var f in parts) try { File.Delete(f); } catch { }
-            if (list != null) try { File.Delete(list); } catch { }
-            }
-            // whatever goes wrong here (a full disk), it's said: the island waited for a finish that never came
-            catch (Exception ex) { why = gif ? "The GIF couldn't be made" : "The recording couldn't be saved"; Log.E("record", "finishing the recording failed", ex); }
-            Ui.Post(() => Finished?.Invoke(why == null ? output : null, why));
-        });
+            return (output, null);
+        }
+        // whatever goes wrong here (a full disk), it's said: the island waited for a finish that never came
+        catch (Exception ex) { Log.E("record", "finishing the recording failed", ex); return (null, gif ? "The GIF couldn't be made" : "The recording couldn't be saved"); }
+        finally { foreach (var f in new[] { made, list, joined }) if (f != null) try { File.Delete(f); } catch { } }
     }
 
     /// <summary>The pieces after the first, moved next to the recording ("Recording ... .part2.mkv"); the ones moved leave the list. How many.</summary>
@@ -570,7 +689,7 @@ public sealed class ScreenRecorder
     {
         int kept = 0;
         for (int i = parts.Count - 1; i > 0; i--)
-            try { File.Move(parts[i], Path.ChangeExtension(output, $".part{i + 1}.mkv")); parts.RemoveAt(i); kept++; }
+            try { Isola.Shared.SafeFile.Move(parts[i], Free(Path.ChangeExtension(output, $".part{i + 1}.mkv"))); parts.RemoveAt(i); kept++; }
             catch (Exception ex) { Log.W("record", $"piece {i + 1} couldn't be kept: {ex.Message}"); }
         return kept;
     }
@@ -622,21 +741,21 @@ public sealed class ScreenRecorder
     /// </summary>
     static void JoinSound(string exe, string piece, Sync sync, Quality q)
     {
-        sync.Tap.Dispose();
-        double at = SoundAt(sync.Tap.StartedAt, FirstFrameAt(sync.First), sync.Source);
-        Log.D("record", $"first frame stamped {(FirstFrameAt(sync.First) - sync.Tap.StartedAt) * 1000:+0;-0} ms after the sound began: the sound starts {at * 1000:+0;-0} ms into the picture");
+        sync.Tap?.Dispose();
+        double at = SoundAt(sync.StartedAt, FirstFrameAt(sync.First), sync.Source);
+        Log.D("record", $"first frame stamped {(FirstFrameAt(sync.First) - sync.StartedAt) * 1000:+0;-0} ms after the sound began: the sound starts {at * 1000:+0;-0} ms into the picture");
         string joined = NewPiece();
         if (File.Exists(sync.Wav) && Run(exe, JoinSoundArgs(piece, sync.Wav, joined, at, EndOf(exe, piece, 'v'), q), 120_000) == 0
             && File.Exists(joined) && new FileInfo(joined).Length >= 1024)
-            try { File.Move(joined, piece, true); return; } catch { }
+            try { Isola.Shared.SafeFile.ToDisk(joined); File.Move(joined, piece, true); return; } catch { }
         try { File.Delete(joined); } catch { }
         Log.W("record", "joining the sound failed: kept without it");
     }
 
-    /// <summary>A piece's sound: its tap, its file, and where its first frames' moments were written.</summary>
-    sealed record Sync(AudioTap Tap, string Wav, string First, Source Source)
+    /// <summary>A piece's sound: its tap (none when an earlier run recorded it), its file, when it began, and where its first frames' moments were written.</summary>
+    sealed record Sync(AudioTap Tap, string Wav, string First, Source Source, double StartedAt)
     {
-        public void Delete() { Tap.Dispose(); try { File.Delete(Wav); } catch { } try { File.Delete(First); } catch { } }
+        public void Delete() { Tap?.Dispose(); try { File.Delete(Wav); } catch { } try { File.Delete(First); } catch { } }
     }
 
     static (int code, string err) RunErr(string exe, string args, int ms)

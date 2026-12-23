@@ -71,6 +71,20 @@ public sealed unsafe partial class AudioTap : IDisposable
         sink.Write(h);
     }
 
+    /// <summary>Fills in the sizes of a file that was never finished (its header still says it's empty).</summary>
+    internal static void Mend(string wav)
+    {
+        try
+        {
+            using var f = new FileStream(wav, FileMode.Open, FileAccess.Write, FileShare.Read);
+            if (f.Length < 44) return;
+            uint data = (uint)Math.Min(uint.MaxValue - 36, (f.Length - 44) / Frame * Frame);
+            f.Position = 4; f.Write(BitConverter.GetBytes(data + 36));
+            f.Position = 40; f.Write(BitConverter.GetBytes(data));
+        }
+        catch (Exception ex) { Log.D("record", "the sound file couldn't be mended: " + ex.Message); }
+    }
+
     [StructLayout(LayoutKind.Sequential)] struct LoopbackParams { public uint ActivationType, TargetProcessId, ProcessLoopbackMode; }
     [StructLayout(LayoutKind.Explicit, Size = 24)] struct BlobVariant { [FieldOffset(0)] public ushort vt; [FieldOffset(8)] public uint cbSize; [FieldOffset(16)] public nint pBlobData; }
     [StructLayout(LayoutKind.Sequential)] struct WaveFormat { public ushort Tag, Channels; public uint Rate, BytesPerSec; public ushort BlockAlign, Bits, Extra; }
@@ -88,7 +102,7 @@ public sealed unsafe partial class AudioTap : IDisposable
     public static AudioTap Start(uint leaveOut, string file)
     {
         FileStream fs;
-        try { fs = new FileStream(file, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, 1 << 16); }
+        try { fs = new FileStream(file, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite, 1 << 16); }   // shared: it goes to the disk itself as it grows (ScreenRecorder.KeepSafe)
         catch (Exception ex) { Log.W("record", $"the sound file couldn't be made ({ex.Message}); recording without sound"); return null; }
         var tap = Start(leaveOut, fs, file);
         if (tap == null) { fs.Dispose(); try { File.Delete(file); } catch { } }

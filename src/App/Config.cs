@@ -420,7 +420,7 @@ public sealed class Config
         disk.HaToken = Secret.Protect(HaToken);
         // the whole file sealed for this Windows user (the Home Assistant address, the entities, everything), written
         // through a temporary file so a crash mid-save never leaves half a config
-        Isola.Shared.Vault.WriteText(file, JsonSerializer.Serialize(disk, ConfigJson.Default.Config));
+        Isola.Shared.Vault.WriteText(file, JsonSerializer.Serialize(disk, ConfigJson.Default.Config), keep: true);
     }
 }
 

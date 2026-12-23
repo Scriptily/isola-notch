@@ -84,6 +84,12 @@ public sealed class DownloadJob
     public int More { get; set; }
     /// <summary>Started together with others (many files converted at once): they're announced once, when the last is through.</summary>
     public string Batch { get; set; } = "";
+    /// <summary>
+    /// When the PC it's downloading on was started (minutes), while what has come down may not all be on the disk; 0 once it is.
+    /// </summary>
+    public long Boot { get; set; }
+    /// <summary>The PC went down on it: its parts can have the right size and nothing in them, so it starts over.</summary>
+    [JsonIgnore] public bool Damaged;
     /// <summary>How many times Isola closed before it finished: it's picked up again, but not for ever.</summary>
     public int Restarts { get; set; }
     /// <summary>The connection went: it goes on by itself when there's one again.</summary>
@@ -167,6 +173,7 @@ public sealed class Downloads
         Describe = DescribeAsync;
         try { if (LaterFile.Read(file) is { } text) Jobs = JsonSerializer.Deserialize(text, DownloadsJson.Default.ListDownloadJob) ?? new(); }
         catch (Exception ex) { Log.W("downloads", "history unreadable: " + ex.Message); }
+        foreach (var j in Jobs) if (j.Boot != 0 && Math.Abs(j.Boot - BootTime()) > 2) { j.Damaged = true; j.Boot = 0; }
         // a browser's downloads are the browser's: seen again if they're still going
         Jobs.RemoveAll(j => j.Kind == "browser" && j.Active);
         // anything that was going when Isola last closed (an update, a restart, a power cut) is picked up again once
@@ -180,6 +187,7 @@ public sealed class Downloads
         tools.InUse = () => { lock (gate) return Jobs.Any(j => j.State is "running" && j.Kind != "browser" && Lane(j) is "download" or "media"); };
     }
     internal const int MaxRestarts = 3;
+    internal static Func<long> BootTime = () => (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - Environment.TickCount64) / 60000;
 
     /// <summary>Isola is up: what it was doing when it last closed goes on, and work folders nothing needs any more go.</summary>
     public void Resume()
@@ -208,6 +216,10 @@ public sealed class Downloads
         List<Work> all;
         lock (gate) { if (closing) return; closing = true; all = running.Values.ToList(); }
         foreach (var w in all) { try { w.Stop.Cancel(); w.Process?.Kill(); } catch { } }
+        // what came down is worth going on from only once it's on the disk itself; not in time, it starts over
+        List<DownloadJob> part;
+        lock (gate) part = Jobs.Where(j => j.Boot != 0).ToList();
+        if (part.Count > 0 && Task.Run(() => part.All(j => Isola.Shared.SafeFile.FolderToDisk(WorkOf(j)))) is var t && t.Wait(2000) && t.Result) foreach (var j in part) j.Boot = 0;
         Save();
     }
 
@@ -522,9 +534,10 @@ public sealed class Downloads
             }
             stop.ThrowIfCancellationRequested();
             string work = WorkOf(job);
+            if (job.Damaged) { Log.I("downloads", "the PC went down on this one: starting it over"); Clear(work); job.Damaged = false; }
             Directory.CreateDirectory(work);
-            lock (gate) { stop.ThrowIfCancellationRequested(); job.State = "running"; }
-            Changed0();
+            lock (gate) { stop.ThrowIfCancellationRequested(); job.State = "running"; if (lane == "download") job.Boot = BootTime(); }
+            Save();
             string output = lane == "download" ? await DownloadAsync(job, w, work).ConfigureAwait(false)
                 : lane == "media" ? await ConvertAsync(job, w, work).ConfigureAwait(false) : await Task.Run(() => Here(job, work, stop), stop).ConfigureAwait(false);
             long size = new FileInfo(output).Length;
@@ -557,7 +570,9 @@ public sealed class Downloads
         }
         // nothing of a finished or canceled conversion is worth keeping; a download's parts are, to go on from
         if (job.State == "done" || job.IsConversion && job.State is "cancelled" or "failed") Clear(WorkOf(job));
-        lock (gate) running.Remove(job.Id);
+        // its parts are for going on from later: on the disk first
+        else if (!closing && job.Boot != 0) Isola.Shared.SafeFile.FolderToDisk(WorkOf(job));
+        lock (gate) { running.Remove(job.Id); if (!closing) job.Boot = 0; }
         Save();
         if (settled) Settled(job);
         Pump();
@@ -635,7 +650,7 @@ public sealed class Downloads
             {
                 Directory.CreateDirectory(dest);
                 to = Unique(dest, stem, ext);
-                File.Move(from, to);
+                Isola.Shared.SafeFile.Move(from, to, Path.Combine(dest, job.Id + Isola.Shared.SafeFile.Part));
                 return to;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && !IsFull(ex))

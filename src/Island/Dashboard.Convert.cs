@@ -103,7 +103,7 @@ public sealed partial class DashboardPage
                 string dir = Path.Combine(Path.GetTempPath(), "Isola", "pasted");
                 Directory.CreateDirectory(dir);
                 string f = Path.Combine(dir, $"Pasted picture {DateTime.Now:yyyy-MM-dd HHmmss}.png");
-                File.WriteAllBytes(f, png);
+                WholeFile.Write(f, png);
                 isl.ShowConvert(new[] { f });
                 return;
             }

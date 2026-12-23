@@ -69,7 +69,7 @@ public static unsafe partial class Switchover
                 if (Skipped(Path.GetFileName(rel))) continue;
                 string dst = Path.Combine(into, rel);
                 Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-                File.Copy(src, dst, true);
+                SafeFile.Copy(src, dst, true);   // on the disk before the package, and the originals with it, is removed
             }
             log("settings copied from the Store version");
             return true;

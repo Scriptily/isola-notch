@@ -293,6 +293,7 @@ public sealed class DownloadTools
                     ?? throw new ToolsException($"{t.Name}'s download didn't contain {Path.GetFileName(t.ZipEntry)}.");
                 entry.ExtractToFile(next, true);
             }
+            Isola.Shared.SafeFile.ToDisk(next);
             File.Move(next, exe, true);
             installed[t.Id] = new Installed { Version = ver, Sha256 = sha, At = DateTime.Now };
             Save();
@@ -303,7 +304,7 @@ public sealed class DownloadTools
 
     void Save()
     {
-        try { var tmp = StateFile + ".tmp"; File.WriteAllText(tmp, JsonSerializer.Serialize(installed, ToolsJson.Default.DictionaryStringInstalled)); File.Move(tmp, StateFile, true); }
+        try { Isola.Shared.SafeFile.Write(StateFile, System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(installed, ToolsJson.Default.DictionaryStringInstalled)), overwrite: true); }
         catch (Exception ex) { Log.W("tools", "couldn't save versions: " + ex.Message); }
     }
 

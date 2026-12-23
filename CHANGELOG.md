@@ -36,6 +36,10 @@ notes.
   about, as clicking Windows' own popup does; Settings -> Notifications ->
   Clicking a notification can make a click only dismiss it.
 - Clicking a notification in Recent opens it, as in Windows' own list.
+- A recording cut off by a crash, a power cut or closing Isola is finished the
+  next time Isola starts, with its sound. It lost everything before, or came out
+  without sound.
+- A note you were typing is still there after a crash or a restart.
 
 ### Changed
 
@@ -67,6 +71,15 @@ notes.
   of them. Nothing can show over a game in that mode, so Isola now hides
   completely until you leave it. Calls and alarms still sound, and come up
   afterward. To see the strip, set the game to borderless.
+- A power cut or a hard shutdown can't damage what Isola saves. Screenshots,
+  recordings, downloads, converted files and pictures on the shelf get their name
+  only once they're completely on the disk; until now one finished a moment
+  before could come back blank. Settings, notes, clipboard pins and the shelf's
+  list also go back to the version saved just before if the newest is damaged.
+- A download the PC shut off on starts over, since its last part may be blank,
+  and could end up as a video that broke in the middle.
+- After a power cut at the wrong moment, some apps' Windows banners stayed off
+  for good.
 - With a borderless game still showing on one screen and you working on another,
   the island stayed away and Windows' own popups came up in its place. It's back
   as soon as you leave the game.

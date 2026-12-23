@@ -269,6 +269,7 @@ public sealed unsafe partial class App
         Ui.After(60, PollBattery);
 
         svc.Notes = new NotesStore(Paths.Notes);
+        if (!Showcasing) island.P.Dashboard.KeepDraft(Paths.NoteDraft);
         svc.Shelf = new ShelfStore(Paths.Shelf) { Failed = why => island.Alert(Alerts.NotKept(why)) };
         svc.Shelf.Changed += () => host.RequestFrame();
         svc.Notes.Changed += () => host.RequestFrame();
@@ -291,7 +292,8 @@ public sealed unsafe partial class App
         svc.Mirror.Changed += () => host.RequestFrame();
         svc.Clipboard = new ClipboardHistory { Max = cfg.ClipboardHistory };
         svc.ClipPins = new ClipPins(Paths.ClipPins);
-        Ui.After(30, () => Task.Run(() => ShelfStore.SweepTemp()));
+        Ui.After(30, () => Task.Run(() => { ShelfStore.SweepTemp(); Isola.Shared.SafeFile.Sweep(Path.Combine(Paths.Home, "shelf")); Isola.Shared.SafeFile.Sweep(Paths.Captures); }));
+        if (!Showcasing) { var left = ScreenRecorder.Left(Paths.RecordingNotes); if (left.Count > 0) Ui.After(6, () => FinishRecordings(left)); }
         svc.ClipPins.Changed += () => host.RequestFrame();
         // recordings (development only): a made-up clipboard history from a file; Windows' own is never read then
         if (Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_CLIPBOARD") is { Length: > 0 } clipFile && File.Exists(clipFile))
@@ -1360,9 +1362,29 @@ public sealed unsafe partial class App
         }));
     }
 
+    /// <summary>Recordings an earlier run was in the middle of (a crash, a power cut, Isola closed) made into what they were to be.</summary>
+    void FinishRecordings(List<string> left) => Task.Run(() =>
+    {
+        foreach (var notes in left)
+        {
+            string file = ScreenRecorder.FinishLeft(notes, svc.Tools.PathOf("ffmpeg"));
+            if (file == null) continue;
+            long size = 0; try { size = new FileInfo(file).Length; } catch { }
+            Log.I("record", $"recovered {Path.GetFileName(file)} ({size / 1024} KB)");
+            var still = new ScreenRecorder(() => svc.Tools.PathOf("ffmpeg")).Still(file);
+            Ui.Post(() =>
+            {
+                // nothing was asked for just now: the clipboard is left as it is
+                var a = Alerts.Recorded(file, size, false, still, () => { svc.Shelf?.Add(new[] { file }); island.ShowKept(); });
+                a.Key = "recovered:" + file; a.Title = file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF recovered" : "Recording recovered"; a.Seconds = 10;
+                island.Alert(a);
+            });
+        }
+    });
+
     ScreenRecorder NewRecorder()
     {
-        var rec = new ScreenRecorder(() => svc.Tools.PathOf("ffmpeg"));
+        var rec = new ScreenRecorder(() => svc.Tools.PathOf("ffmpeg")) { NotesFolder = Paths.RecordingNotes };
         rec.Finished += (file, why) =>
         {
             controls?.Close(); controls = null;
@@ -1665,7 +1687,9 @@ public sealed unsafe partial class App
                     banners?.Restore("signing out");
                     ducker?.RestoreAll("signing out");
                     recorder?.StopForExit();
+                    banners?.Settled.Wait(1500);
                     svc?.Downloads?.Close();
+                    island?.P?.Dashboard?.SaveDraft();
                     LaterFile.Flush();
                     Log.Flush();
                     // only Isola is to close, for its own package to be updated or removed: gone at once. It stayed until
@@ -2462,11 +2486,13 @@ public sealed unsafe partial class App
         recorder?.StopForExit();
         svc.Downloads?.Close();
         svc.Shelf?.Close();
+        island.P.Dashboard.SaveDraft();
         LaterFile.Flush();
         FrameCounter.Stop();
         overFullscreen.Release();
         ducker?.RestoreAll("quitting");
         banners?.Restore("quitting");
+        banners?.Settled.Wait(1500);
         foreach (var h in hooks) Win32.UnhookWinEvent(h);
         if (moveHook != 0) { Win32.UnhookWinEvent(moveHook); moveHook = 0; }
         var abd = new APPBARDATA { cbSize = (uint)sizeof(APPBARDATA), hWnd = host.Input };

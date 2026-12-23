@@ -17,6 +17,12 @@ public interface IBannerStore
     void DeleteSound(string app);
     /// <summary>Makes the changes so far real; false if they couldn't be (nothing is assumed done then).</summary>
     bool Commit() => true;
+    /// <summary>
+    /// Done once what was committed is on the disk itself, true if it is. Windows writes the registry there when it gets
+    /// round to it: a PC that lost power just after the banners were put back had them off again, with nothing left to
+    /// say they weren't the user's own choice.
+    /// </summary>
+    Task<bool> Settle() => Task.FromResult(true);
 }
 
 /// <summary>
@@ -69,12 +75,20 @@ public sealed class HelperBanners : IBannerStore
             }
             catch { failed++; }
         }
+        // here, not in the Store version itself: its own registry isn't quite Windows'
+        try { store.Settle().Wait(5000); } catch { }
         return failed;
     }
 }
 
-public sealed class RegistryBanners : IBannerStore
+public sealed partial class RegistryBanners : IBannerStore
 {
+    [System.Runtime.InteropServices.LibraryImport("advapi32.dll")] private static partial int RegFlushKey(Microsoft.Win32.SafeHandles.SafeRegistryHandle key);
+    public Task<bool> Settle() => Task.Run(() =>
+    {
+        try { using var k = Registry.CurrentUser.OpenSubKey(Root); return k == null || RegFlushKey(k.Handle) == 0; }
+        catch { return false; }
+    });
     /// <summary>Windows' per-app notification settings; tests point it at a key of their own (ISOLA_BANNER_ROOT).</summary>
     static string Root => Environment.GetEnvironmentVariable("ISOLA_BANNER_ROOT") is { Length: > 0 } r ? r : @"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
     public IReadOnlyList<string> Apps()
@@ -242,8 +256,16 @@ public sealed class WindowsBanners
         // couldn't be written: the journal stays, for the watcher or the next start
         if (!store.Commit()) { Log.W("banners", "couldn't put Windows' banners back now; the journal keeps them"); taken.Clear(); return; }
         taken.Clear();
-        try { File.Delete(journal); } catch { }
+        // the journal goes once Windows has it all on the disk, and only if nothing's been put in it since
+        int at = ++written;
+        void Drop(Task<bool> t) { lock (saving) if (t.IsCompletedSuccessfully && t.Result && written == at) try { File.Delete(journal); } catch { } }
+        var settle = store.Settle();
+        if (settle.IsCompleted) { Drop(settle); Settled = Task.CompletedTask; }
+        else Settled = settle.ContinueWith(Drop, TaskScheduler.Default);
     }
+    int written; readonly object saving = new();
+    /// <summary>The last <see cref="Restore"/> is on the disk (Isola is closing: worth a moment's wait; the next start has the journal otherwise).</summary>
+    public Task Settled { get; private set; } = Task.CompletedTask;
 
     static void Put(IBannerStore store, string app, Taken e)
     {
@@ -260,7 +282,11 @@ public sealed class WindowsBanners
     {
         // one app per line, "app<TAB>hadBanner<TAB>banner<TAB>hadSound<TAB>sound":
         // nothing a reflection-free build can't read (a sound path has no tabs)
-        Isola.Shared.Vault.WriteLines(journal, taken.Select(kv => $"{kv.Key}\t{(kv.Value.HadBanner ? 1 : 0)}\t{kv.Value.Banner}\t{(kv.Value.HadSound ? 1 : 0)}\t{kv.Value.Sound}"));
+        lock (saving)
+        {
+            written++;
+            Isola.Shared.Vault.WriteLines(journal, taken.Select(kv => $"{kv.Key}\t{(kv.Value.HadBanner ? 1 : 0)}\t{kv.Value.Banner}\t{(kv.Value.HadSound ? 1 : 0)}\t{kv.Value.Sound}"));
+        }
     }
 
     /// <summary>Restores whatever a journal holds (a previous run that never got to). Returns how many apps.</summary>
@@ -278,7 +304,7 @@ public sealed class WindowsBanners
                 Put(store, p[0], new Taken(p[1] == "1", v, p.Length >= 5 && p[3] == "1", p.Length >= 5 ? p[4] : "")); n++;
             }
             if (!store.Commit()) { Log.W("banners", "couldn't restore the journal now; kept for next time"); return 0; }
-            File.Delete(path);
+            if (store.Settle() is var settle && settle.Wait(5000) && settle.Result) File.Delete(path);
         }
         catch (Exception ex) { Log.W("banners", "journal restore failed: " + ex.Message); }
         if (n > 0) Log.I("banners", $"Windows banners back for {n} app(s) left over from a previous run");

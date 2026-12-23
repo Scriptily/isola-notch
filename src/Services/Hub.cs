@@ -525,7 +525,7 @@ public sealed class ShelfStore
             string dir = System.IO.Path.Combine(imageDir, "files");
             Directory.CreateDirectory(dir);
             string f = Downloads.Unique(dir, $"Text {DateTime.Now:yyyy-MM-dd HHmmss}", ".txt");
-            try { File.WriteAllText(f, text); } catch { try { File.Delete(f); } catch { } throw; }
+            WholeFile.Write(f, System.Text.Encoding.UTF8.GetBytes(text));
             Items.Insert(0, Latest = new ShelfItem { Kind = "file", Path = f });
             Log.I("shelf", $"kept {text.Length} chars of text as a file");
             Save();
@@ -574,7 +574,12 @@ public sealed class ShelfStore
             string dir = System.IO.Path.Combine(imageDir, "files");
             Directory.CreateDirectory(dir);
             string to = Downloads.Unique(dir, System.IO.Path.GetFileNameWithoutExtension(path), System.IO.Path.GetExtension(path));
-            if (path.StartsWith(DropFolder, StringComparison.OrdinalIgnoreCase)) File.Move(path, to); else File.Copy(path, to);
+            // the shelf's is the only copy that lasts: on the disk itself before it has its name (this is the island's
+            // thread, so a slow disk isn't waited for)
+            string part = to + Isola.Shared.SafeFile.Part;
+            if (path.StartsWith(DropFolder, StringComparison.OrdinalIgnoreCase)) File.Move(path, part, true); else File.Copy(path, part, true);
+            Isola.Shared.SafeFile.ToDisk(part, Isola.Shared.Vault.Patience);
+            File.Move(part, to);
             return to;
         }
         catch (Exception ex) { Log.W("shelf", "couldn't keep a copy of a temporary file: " + ex.Message); return path; }

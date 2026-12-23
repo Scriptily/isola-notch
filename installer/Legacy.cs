@@ -77,8 +77,8 @@ static class Legacy
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
-                if (Path.GetFileName(dst) == "isola.config.json") File.WriteAllText(dst, CleanConfig(File.ReadAllText(src)));
-                else File.Copy(src, dst);
+                if (Path.GetFileName(dst) == "isola.config.json") Isola.Shared.SafeFile.Write(dst, System.Text.Encoding.UTF8.GetBytes(CleanConfig(File.ReadAllText(src))));
+                else Isola.Shared.SafeFile.Copy(src, dst);   // on the disk before the old folder goes
             }
             catch (Exception ex) { log($"couldn't move {rel}: {ex.Message}"); return; }   // keep the old folder if anything didn't make it
         }

@@ -20,6 +20,7 @@ public static class LaterFile
     static Timer again;
     /// <summary>Milliseconds until saves that failed are tried again (tests don't wait).</summary>
     internal static int RetryAfter = 15000;
+    const int Patience = 20000;
 
     public static void Write(string path, string text)
     {
@@ -42,7 +43,7 @@ public static class LaterFile
                 waiting.Remove(path);
                 writing[path] = text;
             }
-            try { Vault.WriteText(path, text); }
+            try { Vault.WriteText(path, text, keep: true, Patience); }   // not the island's thread: a slow disk is waited for
             catch (Exception ex)
             {
                 Log.W("save", $"{Path.GetFileName(path)}: {ex.Message}");
@@ -96,14 +97,10 @@ public static class LaterFile
     }
 }
 
-/// <summary>A new file, all of it or none: a disk that filled up left an empty picture in the folder.</summary>
+/// <summary>A new file, all of it or none: a disk that filled up left an empty picture in the folder, and a power cut one full of zeros.</summary>
 public static class WholeFile
 {
-    public static void Write(string path, byte[] bytes)
-    {
-        try { File.WriteAllBytes(path, bytes); }
-        catch { try { File.Delete(path); } catch { } throw; }
-    }
+    public static void Write(string path, byte[] bytes) => SafeFile.Write(path, bytes);
 
     /// <summary>Why a file couldn't be written, for the person looking.</summary>
     public static string InWords(Exception ex) =>

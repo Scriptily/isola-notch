@@ -69,6 +69,10 @@ public static class Paths
     public static string Shelf => Path.Combine(Home, "shelf.json");
     /// <summary>Screenshots and screen recordings taken with Isola's capture tool.</summary>
     public static string Captures => Path.Combine(Home, "Captures");
+    /// <summary>Notes on recordings being made, so one Isola didn't get to finish is finished at the next start.</summary>
+    public static string RecordingNotes => Path.Combine(Home, "recording");
+    /// <summary>A note typed and not added yet.</summary>
+    public static string NoteDraft => Path.Combine(Home, "note-draft.txt");
     public static string SpotifyToken => Path.Combine(Home, "spotify.json");
     public static string TimerFile => Path.Combine(Home, "timer.json");
     public static string StopwatchFile => Path.Combine(Home, "stopwatch.json");

@@ -115,8 +115,7 @@ public static class SetupChecks
             var ttf = Directory.EnumerateFiles(tmp, "*.ttf", SearchOption.AllDirectories).FirstOrDefault(f => Path.GetFileName(f).Contains("Fluent", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(f).Equals("SegoeIcons.ttf", StringComparison.OrdinalIgnoreCase));
             if (ttf == null) return (false, "the download had no font in it");
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            File.Copy(ttf, dest + ".part", true);
-            File.Move(dest + ".part", dest, true);
+            Isola.Shared.SafeFile.Copy(ttf, dest, true);
             return (true, "Downloaded");
         }
         catch (Exception ex) { return (false, ex is HttpRequestException or OperationCanceledException ? Services.NetError.InWords(ex, "Microsoft") : ex.Message); }
