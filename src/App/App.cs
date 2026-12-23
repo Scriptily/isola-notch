@@ -891,7 +891,8 @@ public sealed unsafe partial class App
         LookForGame();
         // a game switching to borderless or fullscreen re-creates or re-places its window, often in the topmost band,
         // without coming forward (no event for it): over the island's screen, the strip goes back above it
-        if (on && KeepStripOver(cfg, island.StripOn)) host.Reassert(fs);
+        // (not while it's still unknown whether the game is taking the screen for itself)
+        if (on && KeepStripOver(cfg, island.StripOn) && alone == ExclusiveScreen.Answer.No) host.Reassert(fs);
         WatchCover(on ? fs : 0);
         // a game or a video fullscreen on any screen counts as being focused (notices can wait for it)
         // (a recording looks at its own screen only: a video fullscreen on another screen held its notices)
@@ -922,7 +923,7 @@ public sealed unsafe partial class App
         {
             coverTimer = 0;
             if (!Win32.IsWindow(fs) || !island.StripOn) return;
-            host.Reassert(fs);
+            if (alone == ExclusiveScreen.Answer.No) host.Reassert(fs);
             WatchCover(fs);
         });
     }
@@ -1189,7 +1190,7 @@ public sealed unsafe partial class App
         var gameScreen = game != 0 ? MonitorOf(fg) : null;
         bool here = game != 0 && SameScreen(gameScreen, displays.Laptop);
         bool inGame = game != 0 && (here || cfg.StripFollowsGame);
-        bool on = StripWanted(stripByKey, stripKeyGame, game, inGame, cfg.GameStrip) && (game == 0 || alone == ExclusiveScreen.Answer.No);
+        bool on = StripWanted(stripByKey, stripKeyGame, game, inGame, cfg.GameStrip) && (game == 0 || exclusive.Room(alone, island.StripInGame));
         // following the game: the island slides off its screen and down onto the game's, as the strip; going back,
         // it slides off there and down on its own screen (it jumped, showing the notch for a moment on the way)
         var home = displays.Laptop;

@@ -714,6 +714,7 @@ public static partial class Scenarios
         Look("chat.exe", false); for (int i = 0; i < 4; i++) Look("third.exe"); Eq(no, Look("third.exe"), "its turns in front add up: it doesn't start over with each");
         Look("chat.exe", false); Eq(no, Look("other.exe"), "known when it's tabbed back into: no wait"); windows = 3; Eq(yes, Look("other.exe"), "set to exclusive: noticed right away");
         Eq(no, Look(null), "Isola's own window, or an OpenGL game");
+        True(x.Room(no, false), "room for the strip"); False(x.Room(unsure, false), "not until it's known"); True(x.Room(unsure, true), "but one that's up stays as the game goes borderless"); False(x.Room(yes, true), "and goes when the game takes the screen");
     }
 
     [Scenario("a game with the screen to itself: nothing of the island comes over it, whatever arrives or is asked for, a call and an alarm included (heard for a moment, and up after it); what was up steps aside; then all is as it was")]

@@ -37,6 +37,13 @@ public sealed class ExclusiveScreen
     /// keep it may take to get it back, or go without it before it's believed to have changed.</summary>
     internal const double Sure = 2, Settle = 2;
 
+    /// <summary>
+    /// Whether the strip may be over the game. One already there as the game goes from a window to borderless stays while
+    /// that's found out (it went for two seconds, and the notice under it came up in full meanwhile); if the game does take
+    /// the screen, it's gone that instant.
+    /// </summary>
+    public bool Room(Answer a, bool there) => a == Answer.No || a == Answer.Unsure && there;
+
     /// <param name="who">the program in front (null when it's none that could: Isola itself, an OpenGL game)</param>
     /// <param name="full">its window covers its screen</param>
     public Answer Look(string who, bool full, double now)
