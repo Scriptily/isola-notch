@@ -626,6 +626,9 @@ public sealed partial class Island : ITouchTarget
         // the game may have come forward over the island while the strip was off: it slid in behind the game, and
         // popped up in place when the next check put it back on top
         if (enteringGame) { glowAmt.Snap(0); reactive.Snap(0); Host.BackOnTop(); }
+        // out of sight until now (a fullscreen game): nothing to fade from. The glass faded out over the game as the
+        // strip slid in, so Windows' blur was asked for again, over the game, for a fifth of a second.
+        if (enteringGame && presence.Value < 0.05) glassAmt.Snap(0);
         Log.I("island", on ? $"performance strip on{(inGame ? $" for {StripGame}" : "")}" : "performance strip off");
         if (on && StackUnder && Mode is Mode.Alert or Mode.Hud)
         {

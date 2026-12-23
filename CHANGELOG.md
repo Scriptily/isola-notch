@@ -102,6 +102,8 @@ notes.
 - Started while a game was running, the Sea glass island turned solid black
   halfway through its hello. The hello keeps its glass, and the glass now fades
   to solid as a game comes up.
+- With Sea glass, the performance strip slid in over a fullscreen game with the
+  glass still fading out, which can flicker a G-Sync screen. It comes in solid.
 - Waking a tucked-away island after a game showed the performance strip for a
   moment before the song.
 - As you left a game with a song on, a thin black line showed past both sides of

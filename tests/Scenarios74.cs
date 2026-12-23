@@ -824,4 +824,22 @@ public static partial class Scenarios
         isl.SecondLaunch(); Step(0.6); Eq(Mode.Expanded, isl.Mode, "opened"); Takes(true, "it's there to be clicked"); True(host.Hit.Bottom > 100, "all of it");
         Step(20); Eq(Mode.Rest, isl.Mode, "closed again"); Takes(false, "the game's again");
     }
+
+    [Scenario("with Sea glass, the strip comes in solid over a fullscreen game: the blur was asked for again over the game while it slid in")]
+    public static void StripComesInSolidOverAGame()
+    {
+        var was = Isola.Render.SeaGlass.Effects; Isola.Render.SeaGlass.Effects = () => true;
+        try
+        {
+            var (isl, _, clock) = NewIsland(new Config { AutoHideMinutes = 0, Theme = "glass" });
+            using var off = new Offscreen(900, 200); float most = 0;
+            void Step(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); most = Math.Max(most, isl.Glass?.A ?? 0); } }
+            isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+            Step(2); True(most > 0.9f, "glass on the desktop");
+            isl.SetFullscreen(true, "test"); Step(2); Eq(Mode.Off, isl.Mode, "a fullscreen game: out of sight");
+            most = 0; isl.GameInFront = true; isl.SetStrip(true, true, "Some Game"); Step(2);
+            Eq(Mode.Rest, isl.Mode, "the strip is up"); True(most < 0.01f, $"solid from its first frame ({most:0.00})");
+        }
+        finally { Isola.Render.SeaGlass.Effects = was; }
+    }
 }
