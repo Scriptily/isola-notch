@@ -67,6 +67,8 @@ notes.
 - With a borderless game still showing on one screen and you working on another,
   the island stayed away and Windows' own popups came up in its place. It's back
   as soon as you leave the game.
+- Opening the island over a game in a window, by starting Isola again or from
+  the tray, showed its buttons but sent every click to the game behind it.
 - A key that registers twice for one press hid the performance strip again the
   moment it came down, and could unmute the microphone just as you muted it. A
   shortcut now acts once per press.

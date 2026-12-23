@@ -2204,7 +2204,7 @@ public sealed unsafe partial class App
             bool moving = host.Shown && (req || cont || anim);
             // over a game, at most two frames a second unless the island is changing (a transition): every frame drawn
             // over a G-Sync game can make it flicker, and something asked for a frame on every pass
-            if (moving && island.StripInGame && !island.Transitioning && now - lastGameFrame < 0.5) moving = false;
+            if (moving && island.ClicksPassThrough && !island.Transitioning && now - lastGameFrame < 0.5) moving = false;
             double amb = island.AmbientInterval;
             bool ambientDue = host.Shown && amb > 0 && now >= nextAmbient;
             if (moving || ambientDue)
@@ -2368,8 +2368,8 @@ public sealed unsafe partial class App
 
     void Frame()
     {
-        // over a game the island takes no input at all: every click is the game's
-        host.SetPassThrough(island.StripInGame);
+        // over a game the strip takes no input at all: every click is the game's
+        host.SetPassThrough(island.ClicksPassThrough);
         double now = clock.Now;
         double dt = Math.Clamp(now - lastFrame, 0, 0.1);
         lastFrame = now;

@@ -602,6 +602,9 @@ public sealed partial class Island : ITouchTarget
     (bool on, bool inGame, string game)? pendingStrip;
     /// <summary>The strip is over a game: nothing but the strip shows, and it takes no input (the game gets every click).</summary>
     public bool StripInGame { get; private set; }
+    /// <summary>Clicks go through to the game: the strip only shows. Opened anyway (Isola launched again, the tray), the
+    /// island is there to be used: its buttons were on screen, and each click on them landed in the game.</summary>
+    public bool ClicksPassThrough => StripInGame && Mode is not (Mode.Expanded or Mode.Search);
     bool stripFromHidden;
     /// <summary>The game the strip is for ("" when it was turned on by hand).</summary>
     public string StripGame { get; private set; } = "";

@@ -809,4 +809,15 @@ public static partial class Scenarios
         True(p.Real(3, 1040), "another shortcut"); True(p.Real(4, 1500), "pressed again"); True(p.Real(4, 1750), "and quickly again");
         True(p.Real(4, int.MaxValue - 5), "much later"); False(p.Real(4, unchecked(int.MaxValue + 30)), "as Windows' clock wraps around"); True(p.Real(4, unchecked(int.MaxValue + 400)), "and after it");
     }
+
+    [Scenario("the island opened over a game takes its own clicks, where they went through it to the game; the strip and what's under it still leave every click to the game")]
+    public static void OpenedOverAGameTakesClicks()
+    {
+        var (isl, host, clock) = NewIsland(new Config { AutoHideMinutes = 0 });
+        isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+        False(isl.ClicksPassThrough, "no game"); isl.SetStrip(true, true, "Some Game"); clock.Advance(1, isl); True(isl.ClicksPassThrough, "the strip: the game's clicks");
+        isl.Alert(new Alert { Key = "n", Kind = "notification", Title = "Sam", Subtitle = "Chat", Seconds = 5 }); clock.Advance(1, isl); True(isl.ClicksPassThrough, "a notice under it too");
+        isl.SecondLaunch(); clock.Advance(0.5, isl); Eq(Mode.Expanded, isl.Mode, "opened"); False(isl.ClicksPassThrough, "it's there to be clicked");
+        clock.Advance(20, isl); Eq(Mode.Rest, isl.Mode, "closed again"); True(isl.ClicksPassThrough, "the game's again");
+    }
 }

@@ -1581,7 +1581,7 @@ public sealed unsafe partial class SettingsWindow
                 Button(L, "fps", "Count frames in every game", !FrameCounter.AllowedNow ? "A game you played runs as an administrator or is guarded, so Windows hides its frames. Allowing it asks once, and applies from your next sign-in" : "Allowed. Sign out and back in to start counting",
                     !FrameCounter.AllowedNow ? "Allow" : "Allowed", () => { if (!FrameCounter.AllowedNow) FrameCounter.AllowAsync().ContinueWith(_ => Ui.Post(() => dirty = true)); });
         using (When("hkstrip", work.GameStrip))
-            KeyRow(L, "hkstrip", "Show or hide the strip", "Works in fullscreen games too", work.StripHotkey, v => work.StripHotkey = v);
+            KeyRow(L, "hkstrip", "Show or hide the strip", "Works while you play too", work.StripHotkey, v => work.StripHotkey = v);
         L.End();
     }
 
