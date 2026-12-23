@@ -7,9 +7,9 @@ namespace Isola.Services;
 
 /// <summary>
 /// The island's own sounds, synthesized here rather than shipped as files:
-/// struck bars, plucked strings, FM bells, glides and soft clicks, through a
-/// stereo room (a Freeverb), each one fading to silence rather than stopping,
-/// and all matched in loudness. The same synthesizer as tools/sound-lab, where
+/// struck bars, plucked strings, FM bells, glides and soft clicks, close and
+/// dry, each one fading to silence rather than stopping, and all matched in
+/// loudness. The same synthesizer as tools/sound-lab, where
 /// they were chosen by ear. While the island shows notifications, Windows' own
 /// chime is off (see WindowsBanners), so these are what you hear.
 ///
@@ -276,8 +276,9 @@ public static class Sounds
 
     // ==== the synthesizer ===================================================================
     // Began as a port of tools/sound-lab/synth.mjs, where the sounds were chosen;
-    // same notes and timing. Since then the voices here are wider, the strings in
-    // tune and the room has its first reflections, which the lab's hasn't.
+    // same notes and timing, the strings since put in tune. No reverb and no
+    // widening, on purpose: 1.21 had both, and on headphones, where nothing of the
+    // real room masks them, every chime echoed as if played in a hall.
 
     sealed class Track
     {
@@ -288,6 +289,9 @@ public static class Sounds
     static Track New(double sec) => new((int)Math.Ceiling(sec * Rate));
     const double Tau = Math.PI * 2;
 
+    /// <summary>How much of a voice's written place between left and right is kept: a hint of it, or headphones pull a chime apart.</summary>
+    const double Spread = 0.35;
+
     static double Hz(int n) => 440 * Math.Pow(2, n / 12.0);
     // note names: semitones from A4
     const int B4 = 2, Cs5 = 4, E5 = 7, Fs5 = 9, Gs5 = 11, A5 = 12, B5 = 14, C6 = 15, Cs6 = 16, D6 = 17, Ds6 = 18, E6 = 19, Fs6 = 21, Gs6 = 23, A6 = 24, B6 = 26, E7 = 31, E4 = -5, G6 = 22;
@@ -296,21 +300,9 @@ public static class Sounds
     static void Put(Track t, int i, double v, double pan)
     {
         if (i < 0 || i >= t.N) return;
-        double a = (pan + 1) * Math.PI / 4;
+        double a = (pan * Spread + 1) * Math.PI / 4;
         t.L[i] += v * Math.Cos(a); t.R[i] += v * Math.Sin(a);
     }
-
-    /// <summary>
-    /// Width: added on one side and taken from the other, so it's heard as space around the note on two speakers and
-    /// cancels out entirely on one. The sounds were nearly mono before (left and right 95 to 99% alike).
-    /// </summary>
-    static void Side(Track t, int i, double v)
-    {
-        if (i < 0 || i >= t.N) return;
-        t.L[i] += v; t.R[i] -= v;
-    }
-    /// <summary>The side voice's pitch, a few hundredths of a semitone off the note, as two strings of a piano are.</summary>
-    const double Off = 1.0026;
 
     // deterministic noise, so a sound renders the same every time (the lab's generator, bit for bit)
     sealed class Rng
@@ -320,8 +312,8 @@ public static class Sounds
         public double Next() { s = unchecked(s * 1664525u + 1013904223u); return s / 4294967296.0 * 2 - 1; }
     }
 
-    // how a voice ends: the last 20 ms fade out, so no note stops dead at the end of its length
-    static double Release(int i, int n) { int r = (int)Math.Round(0.02 * Rate); return i > n - r ? Math.Pow(Math.Max(0, (double)(n - i) / r), 2) : 1; }
+    // how a voice ends: the last 60 ms fade out, so no note stops dead at the end of its length
+    static double Release(int i, int n) { int r = Math.Min(n / 3, (int)Math.Round(0.06 * Rate)); return i > n - r ? Math.Pow(Math.Max(0, (double)(n - i) / r), 2) : 1; }
 
     /// <summary>A struck bar: a soft thump and decaying partials, higher ones dying first.</summary>
     static void Mallet(Track t, double at, double f, double dur = 1.2, double amp = 0.8, double pan = 0, double bright = 1)
@@ -331,18 +323,16 @@ public static class Sounds
         var noise = new Rng((int)Math.Round(f * 7));
         for (int i = 0; i < n; i++)
         {
-            double tt = (double)i / Rate, v = 0, side = 0;
+            double tt = (double)i / Rate, v = 0;
             foreach (var (ratio, a, decayMul) in partials)
             {
                 if (f * ratio > Rate / 2.2) continue;
                 double env = Math.Exp(-tt * (2.2 + 3.2 * decayMul * bright) / dur * 1.2);
                 v += a * env * Math.Sin(Tau * f * ratio * tt);
-                side += a * env * Math.Sin(Tau * f * Off * ratio * tt + 1.1);
             }
             double attack = Math.Min(1, tt / 0.0015);
             double thump = Math.Exp(-tt / 0.004) * noise.Next() * 0.05 * bright;
             Put(t, s0 + i, amp * (attack * v + thump) * Release(i, n), pan);
-            Side(t, s0 + i, 0.2 * amp * attack * side * Release(i, n));
         }
     }
 
@@ -369,8 +359,6 @@ public static class Sounds
             prev = cur; idx = (idx + 1) % period;
             double fadeIn = Math.Min(1, i / (Rate * 0.0008));
             Put(t, s0 + i, amp * cur * fadeIn * Release(i, n), pan);
-            // the string's own body, heard a few milliseconds later from the sides
-            Side(t, s0 + i + Rate * 7 / 1000, 0.22 * amp * cur * fadeIn * Release(i, n));
         }
     }
 
@@ -384,23 +372,23 @@ public static class Sounds
             double idx = index * Math.Exp(-tt * indexDecay);
             double env = Math.Min(1, tt / attack) * Math.Exp(-tt * decay);
             Put(t, s0 + i, amp * env * Math.Sin(Tau * f * tt + idx * Math.Sin(Tau * f * ratio * tt)) * Release(i, n), pan);
-            Side(t, s0 + i, 0.24 * amp * env * Math.Sin(Tau * f * Off * tt + 1.1 + idx * Math.Sin(Tau * f * Off * ratio * tt)) * Release(i, n));
         }
     }
 
     /// <summary>A sine gliding from one pitch to another, shaped like a droplet or a sweep.</summary>
     static void Glide(Track t, double at, double f0, double f1, double dur = 0.4, double amp = 0.8, double pan = 0, double curve = 1.6, double decay = 7, double attack = 0.004, double harmonic = 0.12)
     {
-        int s0 = (int)Math.Round(at * Rate), n = (int)Math.Round(dur * Rate);
+        // arrived, it rings out on its last pitch: ended there, a glide still loud was cut short (a reverb used to hide it)
+        const double Ring = 0.16;
+        int s0 = (int)Math.Round(at * Rate), n = (int)Math.Round((dur + Ring) * Rate);
         double ph = 0;
         for (int i = 0; i < n; i++)
         {
             double tt = (double)i / Rate, k = Math.Min(1, tt / dur * curve);
             double f = f0 * Math.Pow(f1 / f0, 1 - (1 - k) * (1 - k));
             ph += Tau * f / Rate;
-            double env = Math.Min(1, tt / attack) * Math.Exp(-tt * decay) * Math.Min(1, (dur - tt) / 0.02);
+            double env = Math.Min(1, tt / attack) * Math.Exp(-tt * decay) * Math.Pow(Math.Min(1, (dur + Ring - tt) / Ring), 2);
             Put(t, s0 + i, amp * env * (Math.Sin(ph) + harmonic * Math.Sin(2 * ph)), pan);
-            Side(t, s0 + i, 0.2 * amp * env * (Math.Sin(ph * Off + 1.1) + harmonic * Math.Sin(2 * ph * Off + 1.1)));
         }
     }
 
@@ -413,11 +401,10 @@ public static class Sounds
         {
             double tt = (double)i / Rate;
             ph += Tau * f / Rate;
-            double v = 0, side = 0;
-            for (int h = 1; h <= odd * 2 - 1; h += 2) if (f * h < Rate / 2.4) { double a = 1 / (h * h * 0.8 + 0.2 * h); v += a * Math.Sin(h * ph); side += a * Math.Sin(h * ph * Off + 1.1); }
+            double v = 0;
+            for (int h = 1; h <= odd * 2 - 1; h += 2) if (f * h < Rate / 2.4) v += Math.Sin(h * ph) / (h * h * 0.8 + 0.2 * h);
             double env = Math.Min(1, Math.Min(tt / attack, (dur - tt) / release));
             Put(t, s0 + i, amp * Math.Max(0, env) * v, pan);
-            Side(t, s0 + i, 0.2 * amp * Math.Max(0, env) * side);
         }
     }
 
@@ -452,71 +439,6 @@ public static class Sounds
         }
     }
 
-    // ---- the room: Freeverb (8 combs, 4 all-passes a side, the right side's delays longer for width)
-    static double[] Freeverb(double[] input, int side, double size, double damp)
-    {
-        int[] combs = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 }, alls = { 556, 441, 341, 225 };
-        double scale = Rate / 44100.0;
-        const int spread = 23;
-        var cb = combs.Select(l => new double[(int)Math.Round((l + side * spread) * scale)]).ToArray();
-        var ab = alls.Select(l => new double[(int)Math.Round((l + side * spread) * scale)]).ToArray();
-        var ci = new int[cb.Length]; var cs = new double[cb.Length]; var ai = new int[ab.Length];
-        var o = new double[input.Length];
-        for (int n = 0; n < input.Length; n++)
-        {
-            double x = input[n] * 0.015, y = 0;
-            for (int k = 0; k < cb.Length; k++)
-            {
-                double outv = cb[k][ci[k]];
-                cs[k] = outv * (1 - damp) + cs[k] * damp;
-                cb[k][ci[k]] = x + cs[k] * size;
-                ci[k] = (ci[k] + 1) % cb[k].Length;
-                y += outv;
-            }
-            for (int k = 0; k < ab.Length; k++)
-            {
-                double b = ab[k][ai[k]];
-                ab[k][ai[k]] = y + b * 0.5;
-                ai[k] = (ai[k] + 1) % ab[k].Length;
-                y = b - y;
-            }
-            o[n] = y;
-        }
-        return o;
-    }
-
-    /// <summary>The first reflections off a small room's walls, softer and duller each time: what makes a space sound real, and near.</summary>
-    static double[] Early(double[] x, double[] ms)
-    {
-        var o = new double[x.Length];
-        double level = 0.5, sign = 1;
-        foreach (double at in ms)
-        {
-            int d = (int)Math.Round(at / 1000 * Rate);
-            double lp = 0, a = 1 - Math.Exp(-Tau * (9000 * level + 1500) / Rate);
-            for (int i = d; i < x.Length; i++) { lp += (x[i - d] - lp) * a; o[i] += sign * level * lp; }
-            level *= 0.74; sign = -sign;
-        }
-        return o;
-    }
-
-    static void Room(Track t, double wet, double size = 0.78, double damp = 0.35)
-    {
-        var mono = new double[t.N];
-        for (int i = 0; i < t.N; i++) mono[i] = (t.L[i] + t.R[i]) / 2;
-        var el = Early(mono, new[] { 11.3, 17.9, 26.7, 38.1 }); var er = Early(mono, new[] { 13.7, 21.1, 30.3, 35.2 });
-        // the tail starts once the walls have answered: the note stays clear, and the space around it is heard as one
-        int later = Rate * 12 / 1000;
-        var fed = new double[t.N];
-        Array.Copy(mono, 0, fed, Math.Min(later, t.N), Math.Max(0, t.N - later));
-        var wl = Freeverb(fed, 0, size, damp); var wr = Freeverb(fed, 1, size, damp);
-        for (int i = 0; i < t.N; i++)
-        {
-            t.L[i] = t.L[i] * (1 - wet * 0.5) + el[i] * wet * 0.9 + wl[i] * wet * 3;
-            t.R[i] = t.R[i] * (1 - wet * 0.5) + er[i] * wet * 0.9 + wr[i] * wet * 3;
-        }
-    }
-
     /// <summary>High-pass (no rumble or DC) then a gentle low-pass to soften any edge.</summary>
     static void Polish(Track t, double hp = 60, double lpf = 14000)
     {
@@ -540,12 +462,12 @@ public static class Sounds
         return o;
     }
 
-    /// <summary>A one-shot: drawn, put in the room, finished.</summary>
-    static Track Shot(double sec, Action<Track, double> draw, double wet)
+    /// <summary>A one-shot: drawn and finished.</summary>
+    static Track Shot(double sec, Action<Track, double> draw)
     {
         var t = New(sec + 2.5);
         draw(t, 0);   // from the first sample: no silence of its own before the sound
-        Room(t, wet); Polish(t);
+        Polish(t);
         return Trim(t);
     }
 
@@ -553,7 +475,7 @@ public static class Sounds
     [ThreadStatic] static bool ringsOut;
 
     /// <summary>A seamless loop: three repeats rendered, the middle kept, so its start carries the tail of the one before.</summary>
-    static Track Loop(double period, Action<Track, double> draw, double wet)
+    static Track Loop(double period, Action<Track, double> draw)
     {
         if (ringsOut)
         {
@@ -561,12 +483,12 @@ public static class Sounds
             int rounds = (int)Math.Ceiling(3.2 / period);
             var once = New(period * rounds + 3);
             for (int k = 0; k < rounds; k++) draw(once, k * period);
-            Room(once, wet); Polish(once);
+            Polish(once);
             return Trim(once);
         }
         var t = New(period * 3 + 3);
         for (int k = 0; k < 3; k++) draw(t, k * period);
-        Room(t, wet); Polish(t);
+        Polish(t);
         int s = (int)Math.Round(period * Rate);
         var o = new Track(s);
         Array.Copy(t.L, s, o.L, 0, s); Array.Copy(t.R, s, o.R, 0, s);
@@ -677,155 +599,155 @@ public static class Sounds
             Glide(t, a, 380, 240, dur: 0.06, amp: 0.6, decay: 55, attack: 0.0012, harmonic: 0.15, curve: 2.5, pan: -0.05);
             Glide(t, a + 0.075, 1950, 1250, dur: 0.045, amp: 0.45, decay: 80, attack: 0.0008, harmonic: 0, curve: 3, pan: 0.05);
             Glide(t, a + 0.075, 330, 210, dur: 0.07, amp: 0.55, decay: 50, attack: 0.0012, harmonic: 0.15, curve: 2.5, pan: 0.05);
-        }, 0.05),
+        }),
         // recording: two notes up as it starts, the same two down as it stops
         (Capture, RecordStart) => Shot(0.5, (t, a) =>
         {
             Mallet(t, a, Hz(E5), dur: 0.35, amp: 0.7, bright: 0.6, pan: -0.1);
             Mallet(t, a + 0.085, Hz(B5), dur: 0.4, amp: 0.75, bright: 0.6, pan: 0.1);
-        }, 0.1),
+        }),
         (Capture, RecordStop) => Shot(0.5, (t, a) =>
         {
             Mallet(t, a, Hz(B5), dur: 0.35, amp: 0.7, bright: 0.6, pan: 0.1);
             Mallet(t, a + 0.085, Hz(E5), dur: 0.45, amp: 0.75, bright: 0.6, pan: -0.1);
-        }, 0.1),
+        }),
         // text copied: a light double tap, like two keys
         (Capture, TextCopied) => Shot(0.2, (t, a) =>
         {
             Click(t, a, amp: 0.7, pitch: 2200, body: 760, len: 0.008, seed: 21);
             Click(t, a + 0.065, amp: 0.55, pitch: 2600, body: 900, len: 0.008, seed: 23);
-        }, 0.06),
+        }),
         // a color picked: a droplet, the pick lifted off the screen
         (Capture, ColorPicked) => Shot(0.3, (t, a) =>
         {
             Glide(t, a, Hz(A5), Hz(E6 + 2), dur: 0.16, amp: 0.85, decay: 16, curve: 2.2, harmonic: 0.06);
-        }, 0.1),
+        }),
 
         // ---- notifications
         (Notification, "bubble") => Shot(0.6, (t, a) =>
         {
             Glide(t, a, Hz(E5), Hz(E6 + 0), dur: 0.32, amp: 0.85, decay: 8, curve: 1.8, harmonic: 0.08);
             Glide(t, a + 0.012, Hz(B5), Hz(B6), dur: 0.18, amp: 0.18, decay: 14, pan: 0.2);
-        }, 0.14),
+        }),
         (Notification, "bubble-pair") => Shot(0.7, (t, a) =>
         {
             Glide(t, a, Hz(Cs5), Hz(Cs6), dur: 0.22, amp: 0.8, decay: 11, curve: 2);
             Glide(t, a + 0.13, Hz(Gs5), Hz(Gs5 + 12), dur: 0.24, amp: 0.75, decay: 10, curve: 2, pan: 0.15);
-        }, 0.16),
+        }),
         (Notification, "pop") => Shot(0.8, (t, a) =>
         {
             Mallet(t, a, Hz(A6), dur: 0.7, amp: 0.9, bright: 0.7);
             Click(t, a, amp: 0.15, pitch: 5000, body: 1800, len: 0.006);
-        }, 0.12),
+        }),
         (Notification, "duo") => Shot(1.0, (t, a) =>
         {
             Mallet(t, a, Hz(B5), dur: 0.9, amp: 0.7, pan: -0.15);
             Mallet(t, a + 0.1, Hz(E6), dur: 1.0, amp: 0.75, pan: 0.15);
-        }, 0.18),
+        }),
         // a soft chord that swells in; held longer than the lab's first try, which ended too soon
-        (Notification, "bloom") => Shot(2.2, (t, a) =>
+        (Notification, "bloom") => Shot(2.6, (t, a) =>
         {
             int[] notes = { E5, Gs5, B5, Ds6 };
-            for (int i = 0; i < notes.Length; i++) Fm(t, a + i * 0.025, Hz(notes[i]), dur: 2.0, amp: 0.3, ratio: 1, index: 0.6, indexDecay: 2, decay: 1.8, attack: 0.05, pan: -0.3 + i * 0.2);
+            for (int i = 0; i < notes.Length; i++) Fm(t, a + i * 0.025, Hz(notes[i]), dur: 2.5, amp: 0.3, ratio: 1, index: 0.6, indexDecay: 2, decay: 2.4, attack: 0.05, pan: -0.3 + i * 0.2);
             Air(t, a, dur: 0.5, amp: 0.05, cutoff: 5000);
-        }, 0.25),
+        }),
 
         // ---- ringtones (looped)
         (Call, "classic") => Loop(3.0, (t, a) =>
         {
             for (int b = 0; b < 2; b++) for (int i = 0; i < 12; i++)
                 Tone(t, a + b * 0.55 + i * 0.038, i % 2 == 1 ? Hz(Cs6) : Hz(E6), dur: 0.034, amp: 0.4, attack: 0.003, release: 0.008, odd: 3);
-        }, 0.12),
+        }),
         (Call, "classic-warm") => Loop(3.0, (t, a) =>
         {
             for (int b = 0; b < 2; b++) for (int i = 0; i < 12; i++)
                 Tone(t, a + b * 0.55 + i * 0.04, i % 2 == 1 ? Hz(Gs5) : Hz(B5), dur: 0.036, amp: 0.45, attack: 0.004, release: 0.01, odd: 2);
-        }, 0.14),
+        }),
         (Call, "marimba") => Loop(2.8, (t, a) =>
         {
             int[] notes = { E5, B5, Gs5, E6, B5, Gs5, Fs5, Cs6, A5, Fs6 };
             double[] at = { 0, 0.13, 0.26, 0.39, 0.52, 0.65, 1.1, 1.23, 1.36, 1.49 };
             for (int i = 0; i < notes.Length; i++) Mallet(t, a + at[i], Hz(notes[i]), dur: 0.7, amp: 0.7, pan: (i % 3 - 1) * 0.25);
-        }, 0.15),
+        }),
         (Call, "harp") => Loop(3.0, (t, a) =>
         {
             int[] notes = { C5, E5, G5, B5, D6, E6, G6, B6 };
             for (int i = 0; i < notes.Length; i++) Pluck(t, a + i * 0.075, Hz(notes[i]), dur: 1.6, amp: 0.55, bright: 0.55, damp: 0.998, pan: -0.4 + i * 0.11, seed: i + 5);
-        }, 0.25),
+        }),
         (Call, "digital") => Loop(2.6, (t, a) =>
         {
             int[] notes = { B5, Ds6, Fs6 };
             for (int r = 0; r < 2; r++) for (int i = 0; i < 3; i++) Fm(t, a + r * 0.5 + i * 0.075, Hz(notes[i]), dur: 0.25, amp: 0.55, ratio: 2, index: 1.2, indexDecay: 8, decay: 12);
-        }, 0.12),
+        }),
         (Call, "pulse") => Loop(2.4, (t, a) =>
         {
             for (int r = 0; r < 2; r++) for (int i = 0; i < 3; i++) Tone(t, a + r * 0.9 + i * 0.22, Hz(B5 + i * 2), dur: 0.16, amp: 0.45, attack: 0.02, release: 0.06, odd: 2);
-        }, 0.16),
+        }),
 
         // ---- timer alarms (looped)
         (Timer, "sweep") => Loop(1.6, (t, a) =>
         {
             for (int i = 0; i < 2; i++) Glide(t, a + i * 0.55, Hz(E5), Hz(B6), dur: 0.5, amp: 0.8, decay: 3, curve: 1.2, harmonic: 0.1);
-        }, 0.18),
+        }),
         (Timer, "sweep-triple") => Loop(1.7, (t, a) =>
         {
             for (int i = 0; i < 3; i++) Glide(t, a + i * 0.32, Hz(Gs5), Hz(E7), dur: 0.3, amp: 0.75, decay: 5, curve: 1.3);
-        }, 0.15),
+        }),
         (Timer, "steps") => Loop(1.8, (t, a) =>
         {
             int[] notes = { E6, Gs6, B6, E7 };
             for (int i = 0; i < notes.Length; i++) Mallet(t, a + i * 0.12, Hz(notes[i]), dur: 0.8, amp: 0.7, pan: -0.3 + i * 0.2);
-        }, 0.18),
+        }),
         (Timer, "beacon") => Loop(2.0, (t, a) =>
         {
             for (int i = 0; i < 2; i++) Fm(t, a + i * 0.45, Hz(A6), dur: 0.42, amp: 0.55, ratio: 1, index: 0.4, decay: 6, attack: 0.03);
-        }, 0.2),
+        }),
         (Timer, "clock") => Loop(1.5, (t, a) =>
         {
             for (int i = 0; i < 4; i++) Tone(t, a + i * 0.15, Hz(A6), dur: 0.085, amp: 0.45, attack: 0.004, release: 0.02, odd: 3);
-        }, 0.1),
+        }),
         (Timer, "marimba") => Loop(1.7, (t, a) =>
         {
             int[] notes = { E6, B5, E6, B5, Gs5, B5 };
             for (int i = 0; i < notes.Length; i++) Mallet(t, a + i * 0.12, Hz(notes[i]), dur: 0.6, amp: 0.7, pan: i % 2 == 1 ? 0.2 : -0.2);
-        }, 0.15),
+        }),
 
         // ---- a device connects (rising) or disconnects (the same, falling)
-        (Notice, "drop") => Shot(0.5, (t, a) => Glide(t, a, Hz(B5), Hz(E5), dur: 0.18, amp: 0.7, decay: 14, curve: 1.4, harmonic: 0.04), 0.12),
-        (Notice, "tap") => Shot(0.35, (t, a) => Click(t, a, amp: 0.55, pitch: 1600, body: Hz(A5), len: 0.016), 0.08),
-        (Notice, "glass") => Shot(0.7, (t, a) => Mallet(t, a, Hz(E6), dur: 0.6, amp: 0.5, bright: 0.4), 0.15),
-        (Notice, "soft") => Shot(0.7, (t, a) => { Mallet(t, a, Hz(C6), dur: 0.5, amp: 0.45, bright: 0.3); Mallet(t, a + 0.08, Hz(G6), dur: 0.5, amp: 0.35, bright: 0.3); }, 0.15),
-        (Connect, "click") => Shot(0.35, (t, a) => { Click(t, a, amp: 0.6, pitch: 3000, body: Hz(E6), len: 0.01); Click(t, a + 0.085, amp: 0.7, pitch: 3800, body: Hz(B6), len: 0.01, seed: 9); }, 0.08),
-        (Disconnect, "click") => Shot(0.35, (t, a) => { Click(t, a, amp: 0.7, pitch: 3800, body: Hz(B6), len: 0.01, seed: 9); Click(t, a + 0.085, amp: 0.6, pitch: 3000, body: Hz(E6), len: 0.01); }, 0.08),
-        (Connect, "click-soft") => Shot(0.35, (t, a) => { Click(t, a, amp: 0.5, pitch: 1800, body: Hz(E5), len: 0.014); Click(t, a + 0.09, amp: 0.55, pitch: 2200, body: Hz(B5), len: 0.014, seed: 9); }, 0.08),
-        (Disconnect, "click-soft") => Shot(0.35, (t, a) => { Click(t, a, amp: 0.55, pitch: 2200, body: Hz(B5), len: 0.014, seed: 9); Click(t, a + 0.09, amp: 0.5, pitch: 1800, body: Hz(E5), len: 0.014); }, 0.08),
-        (Connect, "rise") => Shot(0.8, (t, a) => { Mallet(t, a, Hz(E5), dur: 0.6, amp: 0.75); Mallet(t, a + 0.09, Hz(B5), dur: 0.7, amp: 0.8, pan: 0.15); }, 0.15),
-        (Disconnect, "rise") => Shot(0.8, (t, a) => { Mallet(t, a, Hz(B5), dur: 0.6, amp: 0.8, pan: 0.15); Mallet(t, a + 0.09, Hz(E5), dur: 0.7, amp: 0.75); }, 0.15),
-        (Connect, "bubble") => Shot(0.5, (t, a) => Glide(t, a, Hz(B4), Hz(B5), dur: 0.25, amp: 0.85, decay: 10, curve: 2), 0.12),
-        (Disconnect, "bubble") => Shot(0.5, (t, a) => Glide(t, a, Hz(B5), Hz(B4), dur: 0.28, amp: 0.85, decay: 10, curve: 2), 0.12),
+        (Notice, "drop") => Shot(0.5, (t, a) => Glide(t, a, Hz(B5), Hz(E5), dur: 0.18, amp: 0.7, decay: 14, curve: 1.4, harmonic: 0.04)),
+        (Notice, "tap") => Shot(0.35, (t, a) => Click(t, a, amp: 0.55, pitch: 1600, body: Hz(A5), len: 0.016)),
+        (Notice, "glass") => Shot(0.7, (t, a) => Mallet(t, a, Hz(E6), dur: 0.6, amp: 0.5, bright: 0.4)),
+        (Notice, "soft") => Shot(0.7, (t, a) => { Mallet(t, a, Hz(C6), dur: 0.5, amp: 0.45, bright: 0.3); Mallet(t, a + 0.08, Hz(G6), dur: 0.5, amp: 0.35, bright: 0.3); }),
+        (Connect, "click") => Shot(0.35, (t, a) => { Click(t, a, amp: 0.6, pitch: 3000, body: Hz(E6), len: 0.01); Click(t, a + 0.085, amp: 0.7, pitch: 3800, body: Hz(B6), len: 0.01, seed: 9); }),
+        (Disconnect, "click") => Shot(0.35, (t, a) => { Click(t, a, amp: 0.7, pitch: 3800, body: Hz(B6), len: 0.01, seed: 9); Click(t, a + 0.085, amp: 0.6, pitch: 3000, body: Hz(E6), len: 0.01); }),
+        (Connect, "click-soft") => Shot(0.35, (t, a) => { Click(t, a, amp: 0.5, pitch: 1800, body: Hz(E5), len: 0.014); Click(t, a + 0.09, amp: 0.55, pitch: 2200, body: Hz(B5), len: 0.014, seed: 9); }),
+        (Disconnect, "click-soft") => Shot(0.35, (t, a) => { Click(t, a, amp: 0.55, pitch: 2200, body: Hz(B5), len: 0.014, seed: 9); Click(t, a + 0.09, amp: 0.5, pitch: 1800, body: Hz(E5), len: 0.014); }),
+        (Connect, "rise") => Shot(0.8, (t, a) => { Mallet(t, a, Hz(E5), dur: 0.6, amp: 0.75); Mallet(t, a + 0.09, Hz(B5), dur: 0.7, amp: 0.8, pan: 0.15); }),
+        (Disconnect, "rise") => Shot(0.8, (t, a) => { Mallet(t, a, Hz(B5), dur: 0.6, amp: 0.8, pan: 0.15); Mallet(t, a + 0.09, Hz(E5), dur: 0.7, amp: 0.75); }),
+        (Connect, "bubble") => Shot(0.5, (t, a) => Glide(t, a, Hz(B4), Hz(B5), dur: 0.25, amp: 0.85, decay: 10, curve: 2)),
+        (Disconnect, "bubble") => Shot(0.5, (t, a) => Glide(t, a, Hz(B5), Hz(B4), dur: 0.28, amp: 0.85, decay: 10, curve: 2)),
 
         // ---- the charger
         (Charge, "click") => Shot(0.4, (t, a) =>
         {
             int[] notes = { E6, B6, E7 };
             for (int i = 0; i < 3; i++) Click(t, a + i * 0.035, amp: 0.55 - i * 0.08, pitch: 3200 + i * 600, body: Hz(notes[i]), len: 0.009, seed: i + 3);
-        }, 0.1),
-        (Charge, "spark") => Shot(0.5, (t, a) => { Glide(t, a, Hz(E5), Hz(E7), dur: 0.16, amp: 0.7, decay: 9, curve: 1.4); Click(t, a, amp: 0.2, pitch: 6000, body: 2500, len: 0.005); }, 0.14),
+        }),
+        (Charge, "spark") => Shot(0.5, (t, a) => { Glide(t, a, Hz(E5), Hz(E7), dur: 0.16, amp: 0.7, decay: 9, curve: 1.4); Click(t, a, amp: 0.2, pitch: 6000, body: 2500, len: 0.005); }),
         (Charge, "chord") => Shot(0.9, (t, a) =>
         {
             int[] notes = { E5, B5, E6 };
             for (int i = 0; i < 3; i++) Mallet(t, a + i * 0.018, Hz(notes[i]), dur: 0.7, amp: 0.6 - i * 0.1, pan: -0.2 + i * 0.2);
-        }, 0.16),
-        (Charge, "energy") => Shot(0.8, (t, a) => { Air(t, a, dur: 0.25, amp: 0.12, cutoff: 6000); Glide(t, a + 0.08, Hz(B4), Hz(B5), dur: 0.4, amp: 0.6, decay: 4, attack: 0.03, curve: 1.2); }, 0.18),
+        }),
+        (Charge, "energy") => Shot(0.8, (t, a) => { Air(t, a, dur: 0.25, amp: 0.12, cutoff: 6000); Glide(t, a + 0.08, Hz(B4), Hz(B5), dur: 0.4, amp: 0.6, decay: 4, attack: 0.03, curve: 1.2); }),
 
         // ---- low battery
-        (Low, "click") => Shot(0.5, (t, a) => { Click(t, a, amp: 0.6, pitch: 2800, body: Hz(E6), len: 0.012); Click(t, a + 0.18, amp: 0.6, pitch: 2000, body: Hz(B5), len: 0.012, seed: 4); }, 0.1),
-        (Low, "fall") => Shot(1.0, (t, a) => { Mallet(t, a, Hz(E5), dur: 0.7, amp: 0.8); Mallet(t, a + 0.18, Hz(B4), dur: 0.8, amp: 0.8, pan: -0.15); }, 0.16),
-        (Low, "sink") => Shot(0.8, (t, a) => Glide(t, a, Hz(E5), Hz(E4), dur: 0.5, amp: 0.75, decay: 4, curve: 1, attack: 0.01), 0.15),
+        (Low, "click") => Shot(0.5, (t, a) => { Click(t, a, amp: 0.6, pitch: 2800, body: Hz(E6), len: 0.012); Click(t, a + 0.18, amp: 0.6, pitch: 2000, body: Hz(B5), len: 0.012, seed: 4); }),
+        (Low, "fall") => Shot(1.0, (t, a) => { Mallet(t, a, Hz(E5), dur: 0.7, amp: 0.8); Mallet(t, a + 0.18, Hz(B4), dur: 0.8, amp: 0.8, pan: -0.15); }),
+        (Low, "sink") => Shot(0.8, (t, a) => Glide(t, a, Hz(E5), Hz(E4), dur: 0.5, amp: 0.75, decay: 4, curve: 1, attack: 0.01)),
         (Low, "tap") => Shot(0.6, (t, a) =>
         {
             for (int i = 0; i < 2; i++) { Click(t, a + i * 0.16, amp: 0.6, pitch: 1500, body: Hz(E4), len: 0.02, seed: i + 8); Mallet(t, a + i * 0.16, Hz(E5), dur: 0.3, amp: 0.3); }
-        }, 0.1),
+        }),
         _ => throw new ArgumentException($"no such sound: {kind}/{v}"),
     };
 

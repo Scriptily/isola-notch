@@ -535,7 +535,7 @@ public sealed partial class IdlePage : Page
         var s = isl.Shape;
         bool over = on && Math.Abs(dx) < s.W / 2 && Math.Abs(dy) < s.H / 2 + 3;
         Face.Stroked = isl.GiveALittle;
-        var (look, pose) = Face.Step(now, new Face.Senses(on, near, over, over && isl.PressedOnIt, dx, dy, cursorMovedAt, isl.Clock.Wall.Hour, isl.Cfg.EyesFollowCursor, worn, isl.Cfg.ReduceMotion || isl.GameOnScreen));
+        var (look, pose) = Face.Step(now, new Face.Senses(on, near, over, over && isl.PressedOnIt, near && !isl.PressedOnIt && isl.Host.MouseButtonDown, dx, dy, cursorMovedAt, isl.Clock.Wall.Hour, isl.Cfg.EyesFollowCursor, worn, isl.Cfg.ReduceMotion || isl.GameOnScreen));
         Face.Draw(isl, c, ux, a.CX, a.CY + 0.5f, t, look, pose);
     }
 }

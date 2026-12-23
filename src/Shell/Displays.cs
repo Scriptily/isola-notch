@@ -3,7 +3,8 @@ using Isola.Native;
 
 namespace Isola.Shell;
 
-/// <summary>One active display path, as Windows' DisplayConfig reports it.</summary>
+/// <summary>One active display path, as Windows' DisplayConfig reports it. Screens that mirror each other are a path each with
+/// one GdiName, on one graphics chip or two (tried on Windows 10 both ways).</summary>
 public sealed record DisplayPath(string GdiName, string FriendlyName, string DevicePath, uint Technology, int Width, int Height, double Hz)
 {
     public bool Internal => Technology is Win32.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL or Win32.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED
@@ -143,7 +144,8 @@ public sealed class DisplayWatcher
             hzAt = now;
             try { Paths = src.ActivePaths(); } catch { }
         }
-        return Paths.FirstOrDefault(p => p.GdiName == gdiName)?.Hz ?? 0;
+        // screens that mirror each other: the slowest, or its every frame would count as a missed refresh
+        return Paths.Where(p => p.GdiName == gdiName && p.Hz > 0).Select(p => p.Hz).DefaultIfEmpty(0).Min();
     }
 
     public void Refresh(string why)
@@ -204,6 +206,19 @@ public sealed class DisplayWatcher
         var d = new Dictionary<string, DisplayPath>();
         foreach (var p in paths) if (!p.Internal) d[Key(p)] = p;
         return d;
+    }
+
+    /// <summary>The screens that aren't built in, by the name shown for each and its device path. Two of the same model are numbered,
+    /// by device path so each keeps its number whatever order Windows lists them in.</summary>
+    public static List<(string label, string value)> Named(IEnumerable<DisplayPath> paths)
+    {
+        static string Name(DisplayPath p) => string.IsNullOrEmpty(p.FriendlyName) ? p.Connector : p.FriendlyName;
+        var outside = paths.Where(p => !p.Internal && !string.IsNullOrEmpty(p.DevicePath)).DistinctBy(p => p.DevicePath).ToList();
+        return outside.Select(p =>
+        {
+            var same = outside.Where(q => Name(q) == Name(p)).Select(q => q.DevicePath).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToList();
+            return (same.Count > 1 ? $"{Name(p)} ({same.IndexOf(p.DevicePath) + 1})" : Name(p), p.DevicePath);
+        }).ToList();
     }
 
     void Settle()

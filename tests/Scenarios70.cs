@@ -31,7 +31,7 @@ public static partial class Scenarios
             After(3); face.React(f, clock.Now); Eq(f, After(0.55), n); S(n); After(3); Eq(Feeling.Calm, face.Now, n + " passes");
         }
         // a finished download's notice goes: the eyes come back glad; a failed one: sorry
-        foreach (var (a, want) in new[] { (Alerts.DownloadDone(new DownloadJob { Output = @"C:\x\a.mp4" }, null, null), Feeling.Happy), (Alerts.DownloadFailed(new DownloadJob { Error = "No connection" }, null), Feeling.Sad) })
+        foreach (var (a, want) in new[] { (Alerts.DownloadDone(new DownloadJob { Output = @"C:\x\a.mp4" }, null, null), Feeling.Happy), (Alerts.DownloadFailed(new DownloadJob { Error = "No connection" }, null), Feeling.Crying) })
         {
             isl.Alert(a); After(0.5); isl.EndTransient("test"); Eq(want, After(0.5), a.Title); After(3);
         }

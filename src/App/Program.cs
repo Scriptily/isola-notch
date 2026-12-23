@@ -37,6 +37,8 @@ public static class Program
             for (string l; (l = Console.In.ReadLine()) != null;) lines.Add(l);
             return Services.HelperBanners.Apply(new Services.RegistryBanners(), lines) == 0 ? 0 : 2;
         }
+        // the same helper: Windows between dark and light
+        if (args.Contains(Island.Launcher.FlipVerb)) { Island.Launcher.FlipTheme(); return 0; }
         // run elevated by Settings' "Allow" for the FPS counter: the account joins Performance Log Users, nothing else
         int fi = Array.IndexOf(args, "--allow-frame-counting");
         if (fi >= 0 && fi + 1 < args.Length) return Services.FrameCounter.AddToGroup(args[fi + 1]);

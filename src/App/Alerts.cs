@@ -32,7 +32,7 @@ public static class Alerts
         {
             Key = "bt:" + id, Kind = "bluetooth", Title = name, Subtitle = connected ? "Connected" : "Disconnected",
             Glyph = glyph, Accent = connected ? Col.Hex(0x0a84ff) : Col.Gray(0.45f), Seconds = connected ? 3.5 : 2.5,
-            Sound = connected ? Sounds.Connect : Sounds.Disconnect,
+            Feel = connected ? Isola.Island.Feeling.Happy : null, Sound = connected ? Sounds.Connect : Sounds.Disconnect,
         };
         if (connected && pods != null) AddPods(a, pods);
         else if (connected && battery >= 0) a.Batteries.Add(("", battery, false));
@@ -240,7 +240,7 @@ public static class Alerts
         string saved = conv && small && before > 0 && after < before * 0.9 ? $"{(1 - (double)after / before) * 100:0}% smaller in all" : null;
         var a = new Alert
         {
-            Key = "download:" + jobs[0].Batch, Kind = "download", ListedOn = conv ? "convert" : "downloads", Feel = done.Count > 0 ? Isola.Island.Feeling.Happy : Isola.Island.Feeling.Sad,
+            Key = "download:" + jobs[0].Batch, Kind = "download", ListedOn = conv ? "convert" : "downloads", Feel = done.Count > 0 ? Isola.Island.Feeling.Happy : Isola.Island.Feeling.Crying,
             Title = done.Count == 0 ? $"Couldn't {make} {Files(failed.Count)}" : $"{Files(done.Count)} {did}",
             Subtitle = done.Count == 0 ? failed[0].Error : failed.Count > 0 ? $"{failed.Count} couldn't be: {failed[0].Error}"
                 : saved ?? (done.Any(j => j.ToShelf) ? "On your shelf" : Names(done)),
@@ -255,7 +255,7 @@ public static class Alerts
     /// <summary>It didn't work: why, in words, and a way to try again.</summary>
     public static Alert DownloadFailed(DownloadJob job, Action retry) => new()
     {
-        Key = "download:" + job.Id, Kind = "download", ListedOn = job.IsConversion ? "convert" : "downloads", Feel = Isola.Island.Feeling.Sad, Title = !job.IsConversion ? "Couldn't download it" : job.Format == "small" ? "Couldn't compress it" : job.Format == "zip" ? "Couldn't make the ZIP" : "Couldn't convert it",
+        Key = "download:" + job.Id, Kind = "download", ListedOn = job.IsConversion ? "convert" : "downloads", Feel = Isola.Island.Feeling.Crying, Title = !job.IsConversion ? "Couldn't download it" : job.Format == "small" ? "Couldn't compress it" : job.Format == "zip" ? "Couldn't make the ZIP" : "Couldn't convert it",
         Subtitle = job.Error, Detail = job.Label,
         Glyph = Glyph.Warning, Accent = Col.Hex(0xff9f0a), Seconds = 8,
         Actions = { new AlertAction { Label = "Try again", Glyph = Glyph.Refresh, Tint = Col.Hex(0x0a84ff), Primary = true, Run = retry } },
@@ -286,7 +286,7 @@ public static class Alerts
     /// <summary>The app didn't take a reply typed on the island; it opens, and the words are on the clipboard.</summary>
     public static Alert ReplyNotSent(string app) => new()
     {
-        Key = "reply-failed", Next = true, Kind = "error", Title = "Reply not sent", Subtitle = $"It's copied: paste it in {app}", Glyph = Glyph.Warning,
+        Key = "reply-failed", Next = true, Kind = "error", Feel = Isola.Island.Feeling.Sad, Title = "Reply not sent", Subtitle = $"It's copied: paste it in {app}", Glyph = Glyph.Warning,
         Accent = Col.Hex(0xff9f0a), Priority = 1, Seconds = 8, Sound = Sounds.Notice,
     };
 
@@ -373,7 +373,7 @@ public static class Alerts
     /// <summary>A focus session ended and its break has started.</summary>
     public static Alert FocusDone(int round, double breakLength, Action skip, Action stop) => new()
     {
-        Key = "timer", Kind = "timer", Feel = Isola.Island.Feeling.Happy, Glyph = Glyph.Timer, Accent = BreakColor, Priority = 2, Seconds = 10,
+        Key = "timer", Kind = "timer", Feel = Isola.Island.Feeling.Starry, Glyph = Glyph.Timer, Accent = BreakColor, Priority = 2, Seconds = 10,
         Title = round == 1 ? "1 focus session done" : $"{round} focus sessions done",
         Subtitle = $"Take {CountdownTimer.Describe(breakLength)}" + (CountdownTimer.LongBreakAfter(round) ? ", a longer break" : ""),
         Sound = Sounds.Notice,
@@ -387,7 +387,7 @@ public static class Alerts
     /// <summary>A focus session ended while Isola wasn't running: its break waits to be started, it may have been taken already.</summary>
     public static Alert FocusMissed(int round, Action rest, Action stop) => new()
     {
-        Key = "timer", Kind = "timer", Feel = Isola.Island.Feeling.Happy, Glyph = Glyph.Timer, Accent = BreakColor, Priority = 2, Seconds = 12,
+        Key = "timer", Kind = "timer", Feel = Isola.Island.Feeling.Starry, Glyph = Glyph.Timer, Accent = BreakColor, Priority = 2, Seconds = 12,
         Title = round == 1 ? "1 focus session done" : $"{round} focus sessions done",
         Subtitle = "It ended while the island wasn't running",
         Actions =
@@ -498,7 +498,7 @@ public static class Alerts
     {
         var a = new Alert
         {
-            Key = "capture", Next = true, Kind = "info", Title = copied ? "Screenshot copied" : "Screenshot taken",
+            Key = "capture", Next = true, Kind = "info", Feel = Isola.Island.Feeling.Wink, Title = copied ? "Screenshot copied" : "Screenshot taken",
             Subtitle = unsaved != null ? "Not saved: " + unsaved : $"{w} × {h}" + (file != null ? " · saved in Isola's folder" : ""), Image = thumb, Glyph = Glyph.Check,
             Accent = Col.Hex(0x34c759), Seconds = unsaved != null ? 7 : 4, Sound = Sounds.Notice,
             Opens = file != null ? () => Services.Shell.Open(file) : null,
@@ -655,7 +655,7 @@ public static class Alerts
     /// <summary>An agent finished its turn: what it said last, under the project's name.</summary>
     public static Alert AgentDone(AgentEvent e) => new()
     {
-        Key = "agent-done:" + e.Agent + e.Session, Kind = "agent", Glyph = Glyph.Check, Accent = AgentHues[2],
+        Key = "agent-done:" + e.Agent + e.Session, Kind = "agent", Feel = Isola.Island.Feeling.Starry, Glyph = Glyph.Check, Accent = AgentHues[2],
         Title = e.Agent + " finished", Subtitle = string.IsNullOrEmpty(e.Project) ? e.Message ?? "" : e.Project,
         Detail = string.IsNullOrEmpty(e.Project) ? "" : e.Message ?? "",
         Seconds = 8, Sound = Sounds.Notice,
@@ -673,13 +673,13 @@ public static class Alerts
     /// <summary>The computer struggling for a minute (Settings, off by default), in the System tab's words; opens the tab.</summary>
     public static Alert PerfAlert((string text, string kind) said, Action open) => new()
     {
-        Key = "perf-alert", Kind = "info", Title = said.text, Subtitle = "Click to see what's using it",
+        Key = "perf-alert", Kind = "info", Feel = Isola.Island.Feeling.Hot, Title = said.text, Subtitle = "Click to see what's using it",
         Glyph = '\uE9D9', Accent = Isola.Island.DashboardPage.KindColor(said.kind), Seconds = 6, Sound = Sounds.Notice, Opens = open,
     };
 
     public static Alert Updated(string version) => new()
     {
-        Key = "updated", Kind = "info", Title = $"Updated to v{version}", Subtitle = "Isola", Glyph = Glyph.Check, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3.5,
+        Key = "updated", Kind = "info", Feel = Isola.Island.Feeling.Starry, Title = $"Updated to v{version}", Subtitle = "Isola", Glyph = Glyph.Check, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3.5,
     };
 
     /// <summary>

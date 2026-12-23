@@ -525,17 +525,33 @@ public static class Launcher
         new("Island logs", "Isola: open the log", "\uE7C3", new[] { "island log", "logs folder" }, i => () => Services.Shell.Open(Paths.LogFile)),
     };
 
-    // Windows' theme: both the apps' and the system's, as Settings switches them
-    static void ToggleTheme()
+    // Windows' theme: both the apps' and the system's, as Settings switches them. The Store version's writes there land
+    // in a copy only Isola sees (on Windows 10; the switch did nothing), so its helper outside the package does it.
+    internal static void ToggleTheme()
     {
-        using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        int light = k.GetValue("AppsUseLightTheme") is int v ? v : 1;
-        k.SetValue("AppsUseLightTheme", light == 1 ? 0 : 1, Microsoft.Win32.RegistryValueKind.DWord);
-        k.SetValue("SystemUsesLightTheme", light == 1 ? 0 : 1, Microsoft.Win32.RegistryValueKind.DWord);
+        if (!ThemeNeedsHelper) { FlipTheme(); return; }
+        Task.Run(() => { if (!RunHelper(FlipVerb)) Log.W("search", "the helper couldn't switch the theme"); });
+    }
+    internal const string FlipVerb = "--flip-theme";
+    /// <summary>Seams for tests: whether this is the Store version, and what runs its helper.</summary>
+    internal static bool ThemeNeedsHelper = Packaging.IsPackaged;
+    internal static Func<string, bool> RunHelper = verb => Services.OutsidePackage.Run(verb, Array.Empty<string>());
+    /// <summary>Dark to light or back, here and now.</summary>
+    internal static void FlipTheme()
+    {
+        FlipValues(ThemeKey);
         // tell open windows the setting changed, as Settings does
         nint str = Marshal.StringToHGlobalUni("ImmersiveColorSet");
         try { Win32.SendMessageTimeoutW(0xFFFF /*HWND_BROADCAST*/, 0x001A /*WM_SETTINGCHANGE*/, 0, str, 0x0002, 200, out _); }
         finally { Marshal.FreeHGlobal(str); }
+    }
+    const string ThemeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+    internal static void FlipValues(string key)
+    {
+        using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key);
+        int light = k.GetValue("AppsUseLightTheme") is int v ? v : 1;
+        k.SetValue("AppsUseLightTheme", light == 1 ? 0 : 1, Microsoft.Win32.RegistryValueKind.DWord);
+        k.SetValue("SystemUsesLightTheme", light == 1 ? 0 : 1, Microsoft.Win32.RegistryValueKind.DWord);
     }
 
     // ---- generators: answers to copy ----------------------------------------

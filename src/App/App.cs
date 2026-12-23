@@ -2071,9 +2071,7 @@ public sealed unsafe partial class App
     public List<(string label, string value)> DisplayChoices()
     {
         var l = new List<(string, string)> { ("Built-in", "laptop"), ("Primary", "primary") };
-        foreach (var p in displays?.Paths ?? Array.Empty<DisplayPath>())
-            if (!p.Internal && !string.IsNullOrEmpty(p.DevicePath))
-                l.Add((string.IsNullOrEmpty(p.FriendlyName) ? p.Connector : p.FriendlyName, p.DevicePath));
+        l.AddRange(DisplayWatcher.Named(displays?.Paths ?? Array.Empty<DisplayPath>()));
         return l;
     }
 

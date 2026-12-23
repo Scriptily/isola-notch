@@ -438,6 +438,9 @@ public sealed class SearchPage : Page
         }
     }
 
+    /// <summary>Where the typed text's room ends, and whether it leaves room for the hint beside it (tests).</summary>
+    internal float FieldRight; internal bool HintFits;
+
     public override void Draw(Island i, Canvas c, Ux ux, Box a, float t)
     {
         isl = i;
@@ -447,22 +450,27 @@ public sealed class SearchPage : Page
         var accent = Paint.Accent(i);
         var bar = new Box(a.X + 18, a.Y + 10, a.W - 36, 42);
         c.Icon(Glyph.Search, bar.X + 14, bar.CY, 17, Col.White.A(0.85f * t));
-        box.Draw(c, new Box(bar.X + 36, bar.Y, bar.W - 110, bar.H), 17, true, i.Clock.Now, accent);
+        int queued = i.QueuedAlerts.Count(q => q.Priority < 2);
+        string wq = queued == 1 ? "1 notification waiting" : $"{queued} notifications waiting";
+        float ww = queued > 0 ? c.Measure(wq, 10.5f, FontWeight.SemiBold).w : 0;
+        // what's typed stops before the note about waiting notifications, and the hint makes way for a long search (it
+        // ran on under both)
+        FieldRight = bar.Right - (queued > 0 ? ww + 34 : 74);
+        box.Draw(c, new Box(bar.X + 36, bar.Y, FieldRight - bar.X - 36, bar.H), 17, true, i.Clock.Now, accent);
+        HintFits = bar.X + 36 + c.Measure(box.Text, 17).w < bar.Right - 146;
+        float hint = ux.Anim("search:hint", HintFits ? 1 : 0, SpringSpec.Content) * t;
         ux.Add("search:field", bar, () => i.TakeKeyboard(), 12, CursorKind.IBeam);
         var s = i.Svc?.Search;
         string note = s?.Note;
         // notices that came in while typing wait for the search to close: the bar says so
-        int queued = i.QueuedAlerts.Count(q => q.Priority < 2);
         if (queued > 0)
         {
-            string wq = queued == 1 ? "1 notification waiting" : $"{queued} notifications waiting";
-            float ww = c.Measure(wq, 10.5f, FontWeight.SemiBold).w;
             c.Text(wq, new Box(bar.Right - 8 - ww, bar.Y, ww + 2, bar.H), 10.5f, Col.White.A(0.5f * t), FontWeight.SemiBold);
             c.Icon(Glyph.Bell, bar.Right - 8 - ww - 11, bar.CY, 11, Col.White.A(0.5f * t));
         }
         else if (box.Text.Trim().Length == 0 && i.Cfg.PinnedApps.Count > 0)
             c.Text(i.Cfg.PinnedApps.Count == 1 ? "Ctrl+1 opens it" : $"Ctrl+1\u2013{i.Cfg.PinnedApps.Count} open them", new Box(bar.Right - 160, bar.Y, 152, bar.H), 10.5f, Col.White.A(0.3f * t), FontWeight.SemiBold, HAlign.Right);
-        else if (!waiting) c.Text("↑↓ select · Tab actions", new Box(bar.Right - 130, bar.Y, 122, bar.H), 10.5f, Col.White.A(0.3f * t), FontWeight.SemiBold, HAlign.Right);
+        else if (!waiting) c.Text("↑↓ select · Tab actions", new Box(bar.Right - 130, bar.Y, 122, bar.H), 10.5f, Col.White.A(0.3f * hint), FontWeight.SemiBold, HAlign.Right);
 
         if (box.Text.Trim().Length == 0) { Pinned(c, ux, a, t); return; }
         float y = a.Y + 62;

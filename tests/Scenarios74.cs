@@ -2,6 +2,8 @@ using Isola.App;
 using Isola.Island;
 using Isola.Render;
 using Isola.Services;
+using DisplayPath = Isola.Shell.DisplayPath;
+using DisplayWatcher = Isola.Shell.DisplayWatcher;
 
 namespace Isola.Tests;
 
@@ -11,7 +13,7 @@ public static partial class Scenarios
     /// <summary>The resting island, drawn as the app draws it, and a pointer to touch it with.</summary>
     sealed class EyesRig : IDisposable
     {
-        public readonly Offscreen Off = new(900, 200, 3);
+        public readonly Offscreen Off = new(900, 200, 2);
         public readonly Island.Island Isl; public readonly FakeHost Host; public readonly FakeClock Clock;
         public Face Face => Isl.P.Idle.Face;
         public EyesRig(Config cfg = null)
@@ -108,5 +110,141 @@ public static partial class Scenarios
         {
             using var e = new EyesRig(); e.Face.React(f, e.Clock.Now); e.Wait(0.28); e.Shot("is-" + f.ToString().ToLowerInvariant());
         }
+    }
+
+    [Scenario("more of the eyes under a pointer: quick strokes tickle, long petting makes hearts of them, one poked shuts, between them they cross, stared at they turn shy, and something carried past widens them")]
+    public static void EyesMoreTouches()
+    {
+        using (var r = new EyesRig())
+        {
+            for (double d = 0; d < 1.4; d += 1 / 60.0) r.At(16 * Math.Sin(d * Math.PI * 10), 3);
+            Eq(Feeling.Tickled, r.Face.Now, "stroked fast: it tickles"); r.Shot("tickled");
+            r.Stroke(1.2); Eq(Feeling.Petted, r.Face.Now, "slower: petted"); r.Stroke(3.5); Eq(Feeling.Adoring, r.Face.Now, "and kept up: in love"); r.Shot("adoring");
+        }
+        using (var r = new EyesRig(new Config { Style = "pill", HoverToExpand = false }))
+        {
+            r.At(-13, 0); r.Wait(0.3); Near(0.1, r.Face.Wearing.OpenL, 0.01, "poked in one eye"); Eq(1f, r.Face.Wearing.OpenR, "the other is open"); r.Shot("poked");
+            r.At(0, 0); r.Wait(0.3); True(r.Face.Wearing.Cross > 0.9f && r.Face.Wearing.OpenL == 1, "between them: cross-eyed"); r.Shot("crossed");
+            r.At(60, 30); r.Wait(0.3); Eq(0f, r.Face.Wearing.Cross, "away: straight again");
+            r.Wait(2); Eq(Feeling.Curious, r.Face.Now, "stared at"); r.Wait(5.5); Eq(Feeling.Shy, r.Face.Now, "for long: shy"); r.Wait(0.4); r.Shot("shy");
+            r.Wait(3); Eq(Feeling.Curious, r.Face.Now, "over it"); r.Wait(12); Eq(Feeling.Curious, r.Face.Now, "once a stare");
+            r.Host.ButtonDown = true; for (int x = 200; x > 60; x -= 4) r.At(x, 60);
+            Eq(Feeling.Eager, r.Face.Now, "something carried past"); r.Shot("eager");
+            r.Host.ButtonDown = false; r.At(62, 60); r.Wait(0.2); False(r.Face.Now == Feeling.Eager, "let go");
+        }
+    }
+
+    [Scenario("the eyes answer what happens on the PC: stars, tears, sweat, a head shaken at full volume, a yawn after hours away; and they watch a firefly, unless you come near")]
+    public static void EyesAnswerThePc()
+    {
+        foreach (var (a, want) in new[]
+        {
+            (Alerts.FocusDone(2, 300, () => { }, () => { }), Feeling.Starry), (Alerts.DownloadFailed(new DownloadJob { Error = "No connection" }, null), Feeling.Crying),
+            (Alerts.PerfAlert(("The processor is busy", "cpu"), () => { }), Feeling.Hot), (Alerts.Screenshot(800, 600, true, null, null, null), Feeling.Wink),
+        })
+        {
+            using var r = new EyesRig(); r.Isl.Alert(a); r.Wait(0.5); r.Isl.EndTransient("test"); r.Wait(0.45); Eq(want, r.Face.Now, a.Title); r.Wait(0.2); r.Shot("pc-" + want.ToString().ToLowerInvariant());
+        }
+        using (var r = new EyesRig(new Config { Style = "pill", AutoHideMinutes = 0 }))
+        {
+            r.Isl.Hud(HudKind.Volume, 0.6f); r.Wait(2.3); Eq(Feeling.Calm, r.Face.Now, "volume changed: nothing to it");
+            r.Isl.Hud(HudKind.Volume, 1f); r.Wait(2.2); Eq(Feeling.Shake, r.Face.Now, "all the way up: too loud");
+            r.Wait(1); r.Isl.Welcome(); r.Wait(0.1); Eq(Feeling.Happy, r.Face.Now, "unlocked after a moment");
+            r.Clock.Advance(4 * 3600, r.Isl); r.Isl.Welcome(); r.Wait(0.2); Eq(Feeling.Yawn, r.Face.Now, "after hours: a yawn"); r.Wait(1.3); Eq(Feeling.Happy, r.Face.Now, "then glad");
+            r.Wait(3); r.Clock.Advance(4 * 3600, r.Isl); r.Wait(0.2); Eq(Feeling.Yawn, r.Face.Now, "out of sight for hours, then seen: a yawn too");
+            r.Wait(3); r.Face.Daydream(r.Clock.Now); r.Wait(1.4); True(r.Face.Watching(r.Clock.Now), "a firefly"); r.Shot("firefly");
+            r.At(120, 40); r.Wait(0.1); False(r.Face.Watching(r.Clock.Now), "you're more interesting");
+        }
+        // over a game, or with reduced motion, nothing drips or twinkles: each feeling is one still picture
+        using (var r = new EyesRig(new Config { Style = "pill", ReduceMotion = true }))
+        {
+            r.Face.React(Feeling.Crying, r.Clock.Now); r.Wait(0.5); True(r.Face.Next(r.Clock.Now) > r.Clock.Now + 0.05, "reduced motion: a still tear, no frames for it");
+        }
+    }
+
+    [Scenario("the island's sounds are close and dry: hardly anything out to the sides, and no room ringing after the note")]
+    public static void SoundsAreDry()
+    {
+        foreach (var kind in Sounds.All.Append(Sounds.Capture)) foreach (var (id, _) in Sounds.Choices(kind))
+        {
+            var (l, r) = Sounds.Decode(Sounds.Render(kind, 1f, id));
+            double mid = 0, side = 0; for (int i = 0; i < l.Length; i++) { mid += Math.Pow(l[i] + r[i], 2); side += Math.Pow(l[i] - r[i], 2); }
+            True(10 * Math.Log10((side + 1e-9) / mid) < -20, $"{kind}/{id}: from in front, not from all around ({10 * Math.Log10((side + 1e-9) / mid):0} dB)");
+        }
+        // Bubble is a third of a second of glide: with the room it went on for over a second
+        var (b, _) = Sounds.Decode(Sounds.Render(Sounds.Notification, 1f, "bubble"));
+        True(b.Length / (double)Sounds.Rate < 0.5, $"Bubble ends when it ends ({b.Length / (double)Sounds.Rate:0.00} s)");
+    }
+
+    [Scenario("Dark / light mode: the Store version leaves it to its helper outside the package, whose writes Windows sees")]
+    public static void ThemeThroughHelper()
+    {
+        const string key = @"Software\Isola.Tests\Theme";
+        var (needs, run) = (Launcher.ThemeNeedsHelper, Launcher.RunHelper);
+        try
+        {
+            using var asked = new ManualResetEventSlim(); string verb = null;
+            Launcher.ThemeNeedsHelper = true; Launcher.RunHelper = v => { verb = v; asked.Set(); return true; };
+            Launcher.ToggleTheme();
+            True(asked.Wait(3000), "the helper is asked"); Eq(Launcher.FlipVerb, verb, "to flip it");
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key);
+            k.SetValue("AppsUseLightTheme", 1); k.SetValue("SystemUsesLightTheme", 1);
+            Launcher.FlipValues(key); Eq("0 0", $"{k.GetValue("AppsUseLightTheme")} {k.GetValue("SystemUsesLightTheme")}", "both dark");
+            Launcher.FlipValues(key); Eq("1 1", $"{k.GetValue("AppsUseLightTheme")} {k.GetValue("SystemUsesLightTheme")}", "and back");
+        }
+        finally { Launcher.ThemeNeedsHelper = needs; Launcher.RunHelper = run; Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\Isola.Tests", false); }
+    }
+
+    [Scenario("a long search doesn't run on under the hint beside it, or under the note about waiting notifications")]
+    public static void SearchTextKeepsClear()
+    {
+        using var off = new Offscreen(900, 400);
+        var (isl, host, clock) = NewIsland(new Config { Style = "pill" });
+        void Wait(double t) { for (double d = 0; d < t; d += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+        isl.OpenSearch(); Wait(0.6);
+        isl.P.Search.Type("notes"); Wait(0.5); True(isl.P.Search.HintFits, "a short search: the hint shows"); Shot(off, "search-short");
+        isl.P.Search.Type("https://example.com/a/very/long/address/of/a/video/that/goes/on.webm"); Wait(0.5);
+        False(isl.P.Search.HintFits, "a long one: the hint makes way"); Shot(off, "search-long");
+        float before = isl.P.Search.FieldRight;
+        isl.Alert(Note(1)); isl.Alert(Note(2)); Wait(0.5);
+        True(isl.P.Search.FieldRight < before - 60, $"notifications waiting: the text ends before the note ({before:0} -> {isl.P.Search.FieldRight:0})"); Shot(off, "search-queued");
+    }
+
+    [Scenario("mirrored screens: the island is on the picture they share whichever was picked; no notice for switching between Extend and Duplicate; paced by the slower one")]
+    public static void MirroredScreens()
+    {
+        const uint Edp = Isola.Native.Win32.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED, Hdmi = Isola.Native.Win32.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI;
+        // as Windows reports a mirror, on one graphics chip or two: a path each, one name, one monitor
+        const string One = @"\\.\DISPLAY1";
+        DisplayPath panel = new(One, "Built-in panel", "laptop-path", Edp, 1920, 1080, 144), tv = new(One, "Living Room TV", "tv-path", Hdmi, 1920, 1080, 60);
+        var full = new Isola.Native.RECT(0, 0, 1920, 1080);
+        foreach (var pick in new[] { "laptop", "primary", "laptop-path", "tv-path" })
+        {
+            var (_, _, clock) = NewIsland();
+            var d = new FakeDisplays(); d.Laptop(); d.Tv();
+            var w = new DisplayWatcher(d) { ShowOn = () => pick }; var said = new List<string>(); w.DisplayChanged += (p, on) => said.Add((on ? "+" : "-") + p.FriendlyName);
+            w.Refresh("startup");
+            d.Paths.Clear(); d.Mons.Clear();   // Duplicate
+            d.Paths.Add(panel); d.Paths.Add(tv); d.Mons.Add(new Shell.Monitor(9, One, full, 120, true));
+            w.Refresh("display change"); clock.Advance(4);
+            Eq((nint)9, w.Laptop?.Handle ?? 0, $"{pick}: on the shared picture");
+            Eq(60.0, w.RateOf(One, clock.Now), "the slower screen's rate");
+            d.Paths.Clear(); d.Mons.Clear(); d.Laptop(); d.Tv();   // Extend again
+            w.Refresh("display change"); clock.Advance(4);
+            Eq((nint)(pick == "tv-path" ? 2 : 1), w.Laptop?.Handle ?? 0, $"{pick}: extended, back on its own screen");
+            Eq("", string.Join(",", said), "nothing was plugged in or out");
+        }
+    }
+
+    [Scenario("two screens of the same model are told apart in Settings, each keeping its number")]
+    public static void SameScreensNumbered()
+    {
+        const uint Dp = Isola.Native.Win32.DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EXTERNAL;
+        DisplayPath P(string name, string path) => new(@"\\.\DISPLAY2", name, path, Dp, 1920, 1080, 60);
+        var (a, b, tv, bare) = (P("Desk 27", "path-a"), P("Desk 27", "path-b"), P("Living Room TV", "path-tv"), P("", "path-bare"));
+        string Said(params DisplayPath[] p) => string.Join(" | ", DisplayWatcher.Named(p).Select(x => x.label + "=" + x.value));
+        Eq("Desk 27 (1)=path-a | Living Room TV=path-tv | Desk 27 (2)=path-b | DisplayPort=path-bare", Said(a, tv, b, bare), "numbered, the others plain");
+        Eq("Desk 27 (2)=path-b | Desk 27 (1)=path-a", Said(b, a), "listed the other way round: the same numbers");
+        Eq("Desk 27=path-b", Said(b), "one alone: no number");
     }
 }

@@ -521,8 +521,8 @@ public static partial class Scenarios
         True(!ads.KeepGone("Edge", Shown("First Light", 60), true, 60.3), "its session closing after Next isn't an ad cutting in");
     }
 
-    [Scenario("every note of the Harp ringtone is in tune, and the island's tones are wide on two speakers without losing anything on one")]
-    public static void SoundsInTuneAndWide()
+    [Scenario("every note of the Harp ringtone is in tune, and the island's tones lose nothing on one speaker")]
+    public static void SoundsInTuneOnOneSpeaker()
     {
         const int R = Sounds.Rate;
         // how strong one frequency is in a stretch of sound
@@ -545,10 +545,9 @@ public static partial class Scenarios
         foreach (var (kind, id) in new[] { (Sounds.Notification, "bloom"), (Sounds.Notification, "bubble"), (Sounds.Notification, "duo"), (Sounds.Call, "classic-warm"), (Sounds.Timer, "sweep-triple"), (Sounds.Connect, "bubble"), (Sounds.Low, "sink"), (Sounds.Notice, "drop") })
         {
             var (a, b) = Sounds.Decode(Sounds.Render(kind, 1, id));
-            double ab = 0, aa = 0, bb = 0, mm = 0;
-            for (int i = 0; i < a.Length; i++) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; double m = (a[i] + b[i]) / 2; mm += m * m; }
-            double alike = ab / Math.Sqrt(aa * bb), onOne = 10 * Math.Log10(mm / ((aa + bb) / 2));
-            True(alike < 0.92, $"{kind}/{id}: left and right are {alike:P0} alike");
+            double aa = 0, bb = 0, mm = 0;
+            for (int i = 0; i < a.Length; i++) { aa += a[i] * a[i]; bb += b[i] * b[i]; double m = (a[i] + b[i]) / 2; mm += m * m; }
+            double onOne = 10 * Math.Log10(mm / ((aa + bb) / 2));
             True(onOne > -1.2, $"{kind}/{id}: on one speaker it loses {-onOne:0.0} dB");
         }
     }

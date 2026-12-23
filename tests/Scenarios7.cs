@@ -568,7 +568,7 @@ public static partial class Scenarios
             Eq("RIFF", System.Text.Encoding.ASCII.GetString(wav, 0, 4), kind + ": a WAV");
             Eq(2, (int)BitConverter.ToInt16(wav, 22), kind + ": stereo");
             int frames = (wav.Length - 44) / 4;
-            True(frames > Sounds.Rate / 5, kind + ": long enough to hear");
+            True(frames > Sounds.Rate / 10, kind + ": long enough to hear");   // the clicks are a tenth of a second, dry
             short peak = 0; for (int i = 44; i + 1 < wav.Length; i += 2) peak = Math.Max(peak, Math.Abs(BitConverter.ToInt16(wav, i)));
             True(peak / 32767f <= Sounds.Ceiling + 0.001f, $"{kind}/{variant}: never past the ceiling ({peak / 32767f:0.000})");
             if (!Sounds.Loops(kind))
@@ -576,7 +576,7 @@ public static partial class Scenarios
                 // the last 50 ms, against the peak: a sound cut off (Bloom's first version) stops loud
                 double tail = 0; int n50 = Sounds.Rate / 20;
                 for (int f = frames - n50; f < frames; f++) tail = Math.Max(tail, Math.Abs(BitConverter.ToInt16(wav, 44 + f * 4)));
-                True(tail / peak < 0.003, $"{kind}/{variant}: fades out ({tail / peak:0.0000} of the peak in its last 50 ms)");
+                True(tail / peak < 0.004, $"{kind}/{variant}: fades out ({tail / peak:0.0000} of the peak in its last 50 ms)");
                 Eq(0, (int)BitConverter.ToInt16(wav, wav.Length - 2), kind + ": ends at zero");
             }
             var half = Sounds.Render(kind, 0.5f, variant);

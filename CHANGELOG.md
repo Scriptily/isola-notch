@@ -15,12 +15,23 @@ notes.
 ### Added
 
 - You can play with the eyes. Stroke them with the pointer and they lean in,
-  smile and blush, with hearts if you keep going. Circle them until they're
-  dizzy and they shake it off. Do that three times and they get cross and look
-  away, until you pet them. They squeeze shut while you press on them, jump
-  when the pointer rushes at them, yawn before they doze off, and sometimes
-  wink when you come back. The hover card waits until the petting is over.
-  Settings -> Appearance -> Eyes react to the pointer turns it off.
+  smile and blush. Keep going and they turn into hearts; go faster and it
+  tickles. Circle them until they're dizzy and they shake it off. Do that three
+  times and they get cross and look away, until you pet them. Point at one and
+  it shuts, point between them and they go cross-eyed, stare at them and they
+  turn shy. The hover card waits until the petting is over. Settings ->
+  Appearance -> Eyes react to the pointer turns it off.
+- The eyes also react to more of what happens. They turn into stars when a
+  focus session or an AI task finishes, shed a tear when a download fails,
+  sweat on a performance alert, shake their head at full volume, wink after a
+  screenshot, widen when you carry a file past them, and yawn when you're back
+  after hours away. Left alone, they sometimes watch a firefly go by.
+
+### Changed
+
+- Isola's sounds are close and dry again. In 1.21 they were wider, with some
+  room around them, and on headphones that sounded like an echo in a big hall.
+  The notes are the same.
 
 ### Fixed
 
@@ -42,6 +53,13 @@ notes.
 - Microsoft Store version: `Isola.exe notify` and `Isola.exe agent-event`
   didn't work from scripts, because Windows doesn't let other programs start a
   Store app by its path. `Isola.exe` is now a command that works anywhere.
+- Microsoft Store version on Windows 10: the launcher's Dark / light mode did
+  nothing.
+- Two screens of the same model had the same name in the list under Settings ->
+  Behavior -> Show the island on. They're numbered now.
+- With mirrored screens of different refresh rates, the island goes by the
+  slower one, so it doesn't take the difference for dropped frames.
+- A long search ran on under the hint beside it.
 - When yt-dlp can't start, the island says so, and the log has yt-dlp's own
   words.
 

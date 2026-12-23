@@ -187,7 +187,7 @@ public sealed partial class Island : ITouchTarget
     public void Welcome()
     {
         if (Mode != Mode.Rest) return;
-        P.Idle.Face.React(Feeling.Happy, Clock.Now);
+        P.Idle.Face.Greet(Clock.Now);
         Host.RequestFrame();
     }
 
@@ -1644,6 +1644,8 @@ public sealed partial class Island : ITouchTarget
         Ui.Cancel(ref transientTimer);
         var leaving = CurrentAlert;
         CurrentAlert = null;
+        // turned all the way up: the eyes shake their head at it
+        if (leaving == null && Mode == Mode.Hud && CurrentHud is (HudKind.Volume, >= 0.995f, _)) P.Idle.Face.React(Feeling.Shake, Clock.Now + 0.25);
         // the eyes come back with how it went: glad a download is done, sorry it failed
         if (leaving?.Feel is { } feel) P.Idle.Face.React(feel, Clock.Now + 0.25);
         if (leaving != null && SoundOff != null) Ui.Guard("alert sound", () => SoundOff(leaving));

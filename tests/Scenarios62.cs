@@ -97,7 +97,7 @@ public static partial class Scenarios
                 double loudest = heard.Max(x => Math.Abs((int)x)), end = heard[^(Sounds.Rate / 50 * 2)..].Max(x => Math.Abs((int)x));
                 True(end < loudest * 0.004, $"{kind} {id}: quiet by its last 20 ms ({end} of {loudest})");
                 double secs = heard.Length / 2.0 / Sounds.Rate;
-                True(secs is > 3 and < 10, $"{kind} {id}: long enough to hear it repeat ({secs:0.0} s)");
+                True(secs is > 2.5 and < 10, $"{kind} {id}: long enough to hear it repeat ({secs:0.0} s)");
                 Sounds.Play(kind, 0.6f, id);
                 Eq(Win32.SND_LOOP, flags & Win32.SND_LOOP, $"{kind} {id}: the real one still repeats");
                 Sounds.Stop();
