@@ -3061,8 +3061,8 @@ public sealed partial class Island : ITouchTarget
     void UpdateHitArea(Box box, float r)
     {
         if (Mode == Mode.Off) { Host.SetHitArea(default, 0); return; }
-        // over a game nothing on the island takes a click, not even a call's line: every click is the game's
-        if (StripInGame) { Host.SetHitArea(default, 0); return; }
+        // over a game nothing on the strip takes a click, not even a call's line: every click is the game's
+        if (ClicksPassThrough) { Host.SetHitArea(default, 0); return; }
         if (Mode == Mode.Hidden)
         {
             if (box.Bottom > 10) { Host.SetHitArea(default, 0); return; }   // still sliding away: not a target

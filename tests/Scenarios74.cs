@@ -814,10 +814,14 @@ public static partial class Scenarios
     public static void OpenedOverAGameTakesClicks()
     {
         var (isl, host, clock) = NewIsland(new Config { AutoHideMinutes = 0 });
+        using var off = new Offscreen(900, 400);
+        void Step(double t) { for (double d = 0; d < t; d += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); } }
+        // both have to agree: the window lets clicks through or not, and the part of it that takes them
+        void Takes(bool on, string why) { Eq(!on, isl.ClicksPassThrough, why); Eq(on, host.Hit.W > 0, why + ": the part that takes clicks"); }
         isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
-        False(isl.ClicksPassThrough, "no game"); isl.SetStrip(true, true, "Some Game"); clock.Advance(1, isl); True(isl.ClicksPassThrough, "the strip: the game's clicks");
-        isl.Alert(new Alert { Key = "n", Kind = "notification", Title = "Sam", Subtitle = "Chat", Seconds = 5 }); clock.Advance(1, isl); True(isl.ClicksPassThrough, "a notice under it too");
-        isl.SecondLaunch(); clock.Advance(0.5, isl); Eq(Mode.Expanded, isl.Mode, "opened"); False(isl.ClicksPassThrough, "it's there to be clicked");
-        clock.Advance(20, isl); Eq(Mode.Rest, isl.Mode, "closed again"); True(isl.ClicksPassThrough, "the game's again");
+        Step(0.5); Takes(true, "no game"); isl.SetStrip(true, true, "Some Game"); Step(1); Takes(false, "the strip: the game's clicks");
+        isl.Alert(new Alert { Key = "n", Kind = "notification", Title = "Sam", Subtitle = "Chat", Seconds = 5 }); Step(1); Takes(false, "a notice under it too");
+        isl.SecondLaunch(); Step(0.6); Eq(Mode.Expanded, isl.Mode, "opened"); Takes(true, "it's there to be clicked"); True(host.Hit.Bottom > 100, "all of it");
+        Step(20); Eq(Mode.Rest, isl.Mode, "closed again"); Takes(false, "the game's again");
     }
 }
