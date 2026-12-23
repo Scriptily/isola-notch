@@ -45,7 +45,7 @@ public static class CaptureFiles
         try { to = ScreenRecorder.Free(to); SafeFile.Move(from, to); return to; }
         catch (Exception ex) when (spare != null && File.Exists(from) && !Same(Path.GetDirectoryName(to), spare))
         {
-            Log.W("capture", "couldn't save it in its folder, in Isola's own instead: " + ex.Message);
+            Log.W("capture", "couldn't save it in its folder, in Isola's own instead: " + WholeFile.InWords(ex));   // not the exception's words: they have the folder's path in them
             Directory.CreateDirectory(spare);
             to = ScreenRecorder.Free(Path.Combine(spare, Path.GetFileName(to)));
             SafeFile.Move(from, to);
@@ -65,7 +65,7 @@ public static class CaptureFiles
     public static string SavedIn(string file, string wanted)
     {
         string dir = Path.GetDirectoryName(Path.GetFullPath(file));
-        return wanted == null || Same(dir, wanted) ? "saved in " + Short(dir) : $"kept in Isola's folder; can't save in {Path.GetFileName(Path.TrimEndingDirectorySeparator(wanted)) switch { "" => wanted, var last => last }}";
+        return wanted == null || Same(dir, wanted) ? "saved in " + Short(dir) : $"kept in Isola's folder; can't save in {Short(wanted)}";
     }
 
     internal static bool Same(string a, string b) => string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
@@ -107,7 +107,7 @@ public static class CaptureFiles
                     }
                     moved[f.Name] = dst;
                 }
-                catch (Exception ex) { Log.W("capture", "one couldn't be moved to its folder yet: " + ex.Message); }
+                catch (Exception ex) { Log.W("capture", "one couldn't be moved to its folder yet: " + WholeFile.InWords(ex)); }
             }
             if (!Directory.EnumerateFileSystemEntries(from).Any()) Directory.Delete(from);
             if (moved.Count > 0) Log.I("capture", $"moved {moved.Count} capture(s) from Isola's own folder");

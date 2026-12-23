@@ -1544,7 +1544,7 @@ public sealed unsafe partial class App
             WholeFile.Write(f, png);
             return f;
         }
-        catch (Exception ex) { Log.W("capture", "couldn't save the screenshot: " + ex.Message); unsaved = WholeFile.InWords(ex); return spare == null || spare == folder ? null : SaveScreenshot(png, out unsaved, spare, when); }
+        catch (Exception ex) { Log.W("capture", "couldn't save the screenshot: " + WholeFile.InWords(ex)); unsaved = WholeFile.InWords(ex); return spare == null || spare == folder ? null : SaveScreenshot(png, out unsaved, spare, when); }
     }
 
     void ToggleMic()

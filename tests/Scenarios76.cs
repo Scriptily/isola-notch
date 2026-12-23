@@ -46,7 +46,7 @@ public static partial class Scenarios
 
             Eq("800 × 600 · saved in Pictures\\Isola", Alerts.Screenshot(800, 600, true, @"C:\Users\someone\Pictures\Isola\a.png", null, null, null, @"C:\Users\someone\Pictures\Isola").Subtitle, "the notice says where");
             Eq("3 MB · saved in D:\\Clips", Alerts.Recorded(@"D:\Clips\a.mp4", 3_000_000, true, null, null, @"D:\Clips").Subtitle, "whichever it is");
-            Eq("3 MB · kept in Isola's folder; can't save in Clips", Alerts.Recorded(Path.Combine(spare, "a.mp4"), 3_000_000, true, null, null, @"D:\Clips").Subtitle, "and when it couldn't be");
+            Eq("3 MB · kept in Isola's folder; can't save in D:\\Clips", Alerts.Recorded(Path.Combine(spare, "a.mp4"), 3_000_000, true, null, null, @"D:\Clips").Subtitle, "and when it couldn't be");
         }
         finally { Directory.Delete(dir, true); }
     }
