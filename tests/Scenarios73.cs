@@ -824,4 +824,44 @@ public static partial class Scenarios
             True(room.EndsWith('s') && n >= 60 && whole < 260, $"{user}: {room} of the title, {whole} characters in all");
         }
     }
+
+    [Scenario("the FPS counter's permission reaches an account with a space in its name")]
+    public static void FramePermissionForNamesWithSpaces()
+    {
+        foreach (string account in new[] { @"PC\Sam", @"PC\Sam Example", @"AzureAD\Sam Q. Example" })
+        {
+            nint list = CommandLineToArgvW("Isola.exe " + FrameCounter.AllowArgs(account), out int n);
+            var args = Enumerable.Range(0, n).Select(i => System.Runtime.InteropServices.Marshal.PtrToStringUni(System.Runtime.InteropServices.Marshal.ReadIntPtr(list, i * IntPtr.Size))).ToList();
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(list);
+            Eq(account, args[args.IndexOf("--allow-frame-counting") + 1], "the account Windows is asked to add");
+        }
+    }
+
+    [Scenario("allowing the FPS counter: Windows' prompt doesn't hold up the island, and Settings knows the answer at once")]
+    public static void FramePermissionShowsAtOnce()
+    {
+        var (ask, look) = (FrameCounter.Ask, FrameCounter.Look);
+        try
+        {
+            bool member = false; int prompts = 0;
+            using var answered = new ManualResetEventSlim();
+            FrameCounter.Look = () => member;
+            _ = FrameCounter.AllowedNow;   // Settings has just drawn the row, "Allow"
+            FrameCounter.Ask = () => { prompts++; answered.Wait(5000); Task.Delay(150).ContinueWith(_ => member = true); return true; };
+            var said = FrameCounter.AllowAsync();
+            False(said.IsCompleted, "the prompt is up and Isola goes on");
+            FrameCounter.AllowAsync();   // a second click while it's up
+            answered.Set();
+            True(said.Wait(5000) && said.Result, "given");
+            Eq(1, prompts, "one prompt");
+            True(FrameCounter.AllowedNow, "the row says so now, not when the last look has aged");
+            member = false; FrameCounter.Ask = () => false;
+            var no = FrameCounter.AllowAsync();
+            True(no.Wait(1000) && !no.Result, "refused: said at once");
+            False(FrameCounter.AllowedNow, "still to be allowed");
+        }
+        finally { FrameCounter.Ask = ask; FrameCounter.Look = look; }
+    }
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern nint CommandLineToArgvW(string line, out int count);
 }

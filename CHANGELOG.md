@@ -22,6 +22,14 @@ GitHub release notes.
 - Microsoft Store version: opening the Captures folder, the data folder or the
   log, and dragging or pasting files Isola keeps itself (recordings, pictures
   on the shelf) into another app, didn't find the file. Same reason again.
+- The FPS counter's "Allow" button did nothing for Windows accounts with a
+  space in their name ("Sam Example"): only the first word reached Windows.
+- After Windows' prompt for the FPS counter, its row went on saying "Allow"
+  until the mouse moved, and the island stood still while the prompt was up.
+  The row now says "Allowed" right away, and the island keeps going.
+- Microsoft Store version: `Isola.exe notify` and `Isola.exe agent-event`
+  didn't work from scripts, because Windows doesn't let other programs start a
+  Store app by its path. `Isola.exe` is now a command that works anywhere.
 - When yt-dlp can't start, the island says so, and the log has yt-dlp's own
   words.
 

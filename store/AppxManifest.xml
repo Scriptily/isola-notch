@@ -16,6 +16,8 @@
     the app still calls itself Isola everywhere else.
   - The startup task replaces the sign-in task and Run entry of the GitHub
     install; Isola turns it on when "Start with Windows" is on.
+  - The execution alias lets scripts run "Isola.exe notify ..." by name: a
+    package's exe can't be started by its path from another program.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -56,6 +58,11 @@
         <desktop:Extension Category="windows.startupTask" Executable="Isola.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="IsolaStartup" Enabled="false" DisplayName="Isola" />
         </desktop:Extension>
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="Isola.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="Isola.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
       </Extensions>
     </Application>
   </Applications>

@@ -11,7 +11,7 @@ namespace Isola.Services;
 /// window, a flip, a frame handed to the desktop), which every program's frames pass through.
 ///
 /// Reading those events needs the account to be in Windows' "Performance Log Users" group (or Isola to run as
-/// administrator, which it doesn't). <see cref="Allow"/> adds it once, after one administrator prompt, the same
+/// administrator, which it doesn't). <see cref="AllowAsync"/> adds it once, after one administrator prompt, the same
 /// permission the Game Bar's counter asks for; it applies from the next sign-in. Without it, the strip simply
 /// has no FPS column.
 /// </summary>
@@ -242,15 +242,39 @@ public static unsafe partial class FrameCounter
         get
         {
             double now = Environment.TickCount64 / 1000.0;
-            if (now - allowedAt > 3) { allowedCache = Allowed(); allowedAt = now; }
+            if (now - allowedAt > 3) { allowedCache = Look(); allowedAt = now; }
             return allowedCache;
         }
     }
 
-    /// <summary>Asks once (Windows' administrator prompt) to add this account to Performance Log Users.</summary>
-    public static bool Allow() => Native.Win32.ShellExecute(Environment.ProcessPath, "--allow-frame-counting " + Environment.UserDomainName + "\\" + Environment.UserName, "runas");
+    /// <summary>What asks, and what looks whether it's given; the tests have their own.</summary>
+    internal static Func<bool> Ask = () => Native.Win32.ShellExecute(Environment.ProcessPath, AllowArgs(Environment.UserDomainName + "\\" + Environment.UserName), "runas");
+    internal static Func<bool> Look = Allowed;
+    static Task<bool> asking;
 
-    /// <summary>Run elevated by <see cref="Allow"/>: adds the account to the group. 0 when done (or it was already in).</summary>
+    /// <summary>
+    /// Asks once (Windows' administrator prompt) to add this account to Performance Log Users, away from the caller's
+    /// thread: the prompt holds up whoever asks until it's answered, and the whole island stood still meanwhile. Done
+    /// once the account is in (or the prompt was refused), so Settings can say so at once; its row went on saying
+    /// "Allow" until the pointer next moved.
+    /// </summary>
+    public static Task<bool> AllowAsync()
+    {
+        if (asking is { IsCompleted: false }) return asking;
+        return asking = Task.Run(() =>
+        {
+            bool given = false;
+            if (Ask()) for (int i = 0; i < 50 && !(given = Look()); i++) Thread.Sleep(100);
+            allowedCache = given; allowedAt = Environment.TickCount64 / 1000.0;
+            Log.I("frames", given ? "allowed to count frames from the next sign-in" : "not allowed to count frames");
+            return given;
+        });
+    }
+
+    /// <summary>The account goes in quotes: many have a space ("Sam Example"), and unquoted only the first word arrived.</summary>
+    internal static string AllowArgs(string account) => "--allow-frame-counting " + Shared.AsYourself.Quoted(account);
+
+    /// <summary>Run elevated by <see cref="AllowAsync"/>: adds the account to the group. 0 when done (or it was already in).</summary>
     public static int AddToGroup(string account)
     {
         string group = GroupName();

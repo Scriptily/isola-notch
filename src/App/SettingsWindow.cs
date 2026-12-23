@@ -1575,7 +1575,7 @@ public sealed unsafe partial class SettingsWindow
         if (!FrameCounter.AllowedNow || FrameCounter.Denied)
             using (When("fps", work.GameStrip && !FrameCounter.AllowedNow))
                 Button(L, "fps", "Count frames per second", !FrameCounter.AllowedNow ? "Windows asks once for an administrator's OK, as the Game Bar's counter does. It applies from your next sign-in" : "Allowed. Sign out and back in to start counting",
-                    !FrameCounter.AllowedNow ? "Allow" : "Allowed", () => { if (!FrameCounter.AllowedNow) FrameCounter.Allow(); });
+                    !FrameCounter.AllowedNow ? "Allow" : "Allowed", () => { if (!FrameCounter.AllowedNow) FrameCounter.AllowAsync().ContinueWith(_ => Ui.Post(() => dirty = true)); });
         using (When("hkstrip", work.GameStrip))
             KeyRow(L, "hkstrip", "Show or hide the strip", "Works in fullscreen games too", work.StripHotkey, v => work.StripHotkey = v);
         L.End();
