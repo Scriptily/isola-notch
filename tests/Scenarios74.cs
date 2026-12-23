@@ -707,7 +707,7 @@ public static partial class Scenarios
         windows = 3; Eq(yes, Look("siege.exe"), "it has the screen"); t += 600; Eq(yes, Look("siege.exe"), "and keeps it");
         windows = 5; Eq(no, Look("chat.exe", false), "tabbed out"); t += 60;
         Eq(yes, Look("siege.exe", false), "back in, not even fullscreen yet: known at once"); windows = 2; Eq(yes, Look("siege.exe"), "nor its own again yet"); t += 0.5; windows = 3; Eq(yes, Look("siege.exe"), "it has it");
-        windows = 2; Eq(yes, Look("siege.exe"), "a blink of a mode change"); t += 3; Eq(unsure, Look("siege.exe"), "set to borderless in its settings"); t += 4; Eq(no, Look("siege.exe"), "it shares the screen now");
+        windows = 2; Eq(yes, Look("siege.exe"), "a blink of a mode change"); t += 2.2; Eq(unsure, Look("siege.exe"), "set to borderless in its settings: watched again, however long it was on before"); t += 1; Eq(no, Look("siege.exe"), "it shares the screen now");
 
         Eq(unsure, Look("other.exe"), "a new borderless game"); for (int i = 0; i < 25; i++) Eq(unsure, Look("other.exe"), "watched for a while"); t += 1; Eq(no, Look("other.exe"), "shares it");
         Look("chat.exe", false); Eq(no, Look("other.exe"), "known when it's tabbed back into: no wait"); windows = 3; Eq(yes, Look("other.exe"), "set to exclusive: noticed right away");
@@ -746,5 +746,55 @@ public static partial class Scenarios
         var h = new Isola.Shell.Host.OffScreen();
         h.Want(true); True(h.Visible, "shown"); h.Keep(true); False(h.Visible, "off the game at once"); h.Want(true); False(h.Visible, "asked to show: not over it");
         h.Keep(false); True(h.Visible, "back"); h.Keep(true); h.Want(false); h.Keep(false); False(h.Visible, "wanted hidden meanwhile: hidden"); h.Want(true); True(h.Visible, "and shown as usual");
+    }
+
+    [Scenario("out of a game that had the screen to itself: the island isn't there from the first moment (it finished sliding away over the game, or its strip was just there); it slides in, the strip too")]
+    public static void SlidesInAfterAnExclusiveGame()
+    {
+        foreach (bool strip in new[] { false, true })
+        {
+            var (isl, host, clock) = NewIsland(new Config { HideInFullscreen = true, AutoHideMinutes = 0 });
+            isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+            isl.SetStrip(strip, strip, strip ? "Some Game" : ""); clock.Advance(1.5, isl); float full = isl.Shape.Bottom; True(full > 20, "up");
+            isl.SetExclusive(true); isl.SetFullscreen(true, "a game");   // (no frames from here: its windows are hidden)
+            Near(isl.Presence, 0, 0.001, "gone at once, not frozen on its way"); True(isl.Shape.Bottom < 5, "off the screen"); False(host.Shown, "and not asked to show");
+            isl.SetExclusive(false);
+            if (strip) isl.SetStrip(true, true, "Some Game"); else isl.SetFullscreen(false, "left");
+            True(host.Shown, "back"); True(isl.Shape.Bottom < 5, "from above the edge");
+            float last = isl.Shape.Bottom; int moving = 0;
+            for (int f = 0; f < 60; f++) { clock.Advance(1 / 60.0, isl); if (isl.Shape.Bottom > last + 0.2) moving++; last = isl.Shape.Bottom; }
+            True(moving > 5, $"slides in over several frames ({moving})"); True(last > 20, "and is there");
+        }
+        // as you Alt+Tab, the game's last picture is still up: not yet
+        bool L(nint front, bool showing, double since) => Isola.Shell.ExclusiveScreen.Leaving(true, front, 5, showing, since);
+        True(L(9, true, 0.2), "another window in front, the game not out of the way yet"); False(L(9, false, 0.3), "minimized: now"); False(L(9, true, 1.1), "one that never minimizes: after a second");
+        True(L(0, true, 4), "the screen changing mode, nothing in front"); False(L(5, true, 0), "the game itself"); False(Isola.Shell.ExclusiveScreen.Leaving(false, 9, 5, true, 0.1), "it shared the screen");
+    }
+
+    [Scenario("a borderless game still showing on the island's screen while you work on another: it's been left, so the island is back (Windows' popups came up instead of it); not while Alt+Tab is up, for the game's own windows, or for a video")]
+    public static void GameLeftOnItsScreen()
+    {
+        Isola.Shell.WinInfo W(nint h, uint pid, RECT r) => FakeWindows.Win(h, r, caption: false) with { Pid = pid };
+        var src = new FakeWindows();
+        src.Stack.AddRange(new[] { W(20, 200, Tv), W(10, 100, Lap), W(11, 100, Lap) });
+        var f = new Isola.Shell.FullscreenDetector(src); f.Ours.Add(77);
+        f.Front(10, "R6Game"); False(f.Left(10, true), "in the game");
+        f.Front(30, "ForegroundStaging"); f.Front(31, "XamlExplorerHostIslandWindow"); f.Front(0, ""); f.Front(77, "Isola"); False(f.Left(10, true), "Alt+Tab up, nothing in front, or Isola's own window: not left yet");
+        f.Front(11, "GameDialog"); False(f.Left(10, true), "a window of the game's own");
+        f.Front(20, "Chrome_WidgetWin_1"); True(f.Left(10, true), "Chrome on the other screen"); False(f.Left(10, false), "a video is still being watched"); False(f.Left(0, true), "nothing fullscreen");
+        f.Front(77, "Isola"); True(f.Left(10, true), "a click on the island changes nothing");
+        f.Front(10, "R6Game"); False(f.Left(10, true), "back in it");
+    }
+
+    [Scenario("leaving a borderless game for another screen: the strip becomes the island where it is, and notifications show on it")]
+    public static void StripBecomesIslandOnLeaving()
+    {
+        var (isl, host, clock) = NewIsland(new Config { HideInFullscreen = true, AutoHideMinutes = 0 });
+        isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+        isl.SetStrip(true, true, "Some Game"); isl.RequestFullscreen(true, "a game"); clock.Advance(1.5, isl); True(isl.Fullscreen, "in the game");
+        isl.RequestFullscreen(false, "the game was left"); isl.SetStrip(false, false, "");
+        for (int f = 0; f < 60; f++) { clock.Advance(1 / 60.0, isl); Eq(Mode.Rest, isl.Mode, "there all along"); True(isl.Shape.Bottom > 15, "never slides away"); }
+        True(isl.CanShowAlerts, "Windows' popups aren't needed"); isl.Alert(new Alert { Key = "n", Kind = "notification", Title = "Sam", Subtitle = "Chat", Seconds = 5 });
+        clock.Advance(0.3, isl); Eq(Mode.Alert, isl.Mode, "a notification shows");
     }
 }

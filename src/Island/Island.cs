@@ -171,7 +171,7 @@ public sealed partial class Island : ITouchTarget
         haWatch = Ui.After(1.0, WatchHa);
         Ui.After(5, () => P.Dashboard.Warm());
         Log.I("island", $"start: style={Cfg.Style} hello={Cfg.HelloOnLaunch} fullscreen={Fullscreen} laptop={LaptopPresent}");
-        if (Fullscreen || !LaptopPresent) { SetMode(Mode.Off, "start blocked"); return; }
+        if (Fullscreen || !LaptopPresent || Exclusive) { SetMode(Mode.Off, "start blocked"); return; }
         if (Cfg.HelloOnLaunch && !helloDone)
         {
             helloDone = true;
@@ -554,6 +554,10 @@ public sealed partial class Island : ITouchTarget
             if (Mode == Mode.Alert && CurrentAlert != null) StepAside("a game has the screen to itself");
             else if (Mode != Mode.Off) SetMode(Mode.Off, "a game has the screen to itself");
             KeepForLater();
+            // its windows are gone already, so there's no sliding away to watch: left where it was, it finished that over
+            // the game as you came out of it, or was simply there instead of sliding in
+            Arrive();
+            Host.SetShown(false);
             return;
         }
         Exclusive = false;
@@ -2374,18 +2378,21 @@ public sealed partial class Island : ITouchTarget
     // frame
     // ====================================================================
 
+    /// <summary>Everything that's moving is where it was going, at once.</summary>
+    void Arrive()
+    {
+        foreach (var sp in new[] { W, H, R, Y, styleT, presence, indicator, glowAmt, squish, lean, pull, reactive, xfade, prevFade }) sp.Snap(sp.Target);
+        glassSet = false;
+        Ux.SnapAll();
+        incomingAt = 0;
+    }
+
     /// <summary>Advance animations. Returns true while anything still moves.</summary>
     public bool Step(double dt)
     {
         // over a game with transitions off, every change lands in one frame: each frame drawn over a G-Sync game
         // can flicker it
-        if ((StripInGame || GameOnScreen) && !Cfg.AnimateOverGames)
-        {
-            foreach (var sp in new[] { W, H, R, Y, styleT, presence, indicator, glowAmt, squish, lean, pull, reactive, xfade, prevFade }) sp.Snap(sp.Target);
-            glassSet = false;
-            Ux.SnapAll();
-            incomingAt = 0;
-        }
+        if ((StripInGame || GameOnScreen) && !Cfg.AnimateOverGames) Arrive();
         if (Cfg.GlowDrift && !Cfg.ReduceMotion && !StripInGame && !GameOnScreen) driftT += dt * Cfg.GlowDriftSpeed;
         bool m = false;
         stepWhy = null;

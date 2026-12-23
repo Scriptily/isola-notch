@@ -877,7 +877,9 @@ public sealed unsafe partial class App
         // the island's screen: its own, or the game's while the strip follows a game there
         var lap = host.Monitor ?? displays?.Laptop;
         if (lap == null) return;
-        nint fs = fullscreen.FullscreenOn(lap.Bounds);
+        nint front = Win32.GetForegroundWindow();
+        fullscreen.Front(front, Win32.ClassName(front));
+        nint fs = Playing(lap.Bounds);
         bool on = fs != 0;
         // told every time (it waits a moment before stepping aside, and one that ends meanwhile must call that off)
         if (on != island.Fullscreen || !on)
@@ -893,10 +895,17 @@ public sealed unsafe partial class App
         WatchCover(on ? fs : 0);
         // a game or a video fullscreen on any screen counts as being focused (notices can wait for it)
         // (a recording looks at its own screen only: a video fullscreen on another screen held its notices)
-        island.SetAnyFullscreen(on || (!Showcasing && displays.Monitors.Any(m => fullscreen.FullscreenOn(m.Bounds) != 0)));
+        island.SetAnyFullscreen(on || (!Showcasing && displays.Monitors.Any(m => Playing(m.Bounds) != 0)));
         // a slow safety net for transitions no event announces (F11 in some apps)
         Ui.Cancel(ref fsPoll);
         fsPoll = Ui.After(on ? 1.5 : 2.5, () => EvaluateFullscreen("poll"));
+    }
+
+    /// <summary>What's fullscreen on a screen, unless it's a game you've left for another program.</summary>
+    nint Playing(RECT screen)
+    {
+        nint w = fullscreen.FullscreenOn(screen);
+        return fullscreen.Left(w, gameWindows.ContainsValue(w)) ? 0 : w;
     }
 
     /// <summary>
@@ -920,7 +929,7 @@ public sealed unsafe partial class App
     readonly OverFullscreen overFullscreen = new();
 
     readonly ExclusiveScreen exclusive = new();
-    ExclusiveScreen.Answer alone; long aloneTimer;
+    ExclusiveScreen.Answer alone; long aloneTimer; nint aloneGame; double aloneLeft;
     /// <summary>
     /// Whether the game in front has its screen to itself, and Isola off it if so. While anything of the island is over a
     /// fullscreen window it's asked ten times a second: a game can take the screen at any moment, with no event for it.
@@ -929,10 +938,11 @@ public sealed unsafe partial class App
     {
         if (displays == null) return;
         nint fg = Win32.GetForegroundWindow();
-        if (fg == 0 && alone == ExclusiveScreen.Answer.Yes)
+        if (fg == aloneGame) aloneLeft = clock.Now;
+        if (ExclusiveScreen.Leaving(alone == ExclusiveScreen.Answer.Yes, fg, aloneGame, Win32.IsWindowVisible(aloneGame) && !Win32.IsIconic(aloneGame), clock.Now - aloneLeft))
         {
-            // between two windows, or as the screen changes mode: not the moment to come back over the game
-            Ui.Cancel(ref aloneTimer); aloneTimer = Ui.After(0.1, () => { aloneTimer = 0; LookForExclusive(); });
+            // on its way out, between two windows, or as the screen changes mode: not the moment to come back over the game
+            Ui.Cancel(ref aloneTimer); aloneTimer = Ui.After(0.1, () => { aloneTimer = 0; LookForExclusive(); if (alone != ExclusiveScreen.Answer.Yes) EvaluateFullscreen("the game let go of the screen"); });
             return;
         }
         // (OpenGL games never have it: the driver puts their frames on the screen another way, see OverFullscreen)
@@ -942,8 +952,12 @@ public sealed unsafe partial class App
 
         alone = exclusive.Look(could ? Win32.ProcessPath(pid) ?? $"pid {pid}" : null, full, clock.Now);
         bool here = alone == ExclusiveScreen.Answer.Yes && SameScreen(MonitorOf(fg), host.Monitor ?? displays.Laptop);
+        if (alone == ExclusiveScreen.Answer.Yes) { aloneGame = fg; aloneLeft = clock.Now; }
+        bool wasShown = host.Shown;
         host.KeepOff(here);
         island.SetExclusive(here);
+        // the picture its windows come back with is an empty one, not the island as it was
+        if (here && wasShown) Frame();
         Ui.Cancel(ref aloneTimer);
         if (full && (host.Shown || alone == ExclusiveScreen.Answer.Unsure))
             aloneTimer = Ui.After(0.1, () => { aloneTimer = 0; var before = alone; LookForExclusive(); if (alone != before) LookForGame(); });
@@ -1147,6 +1161,9 @@ public sealed unsafe partial class App
     {
         if (svc.Perf == null || displays == null) return;
         nint fg = Win32.GetForegroundWindow();
+        string front = Win32.ClassName(fg);
+        if (island.StripInGame && FullscreenDetector.Switching(front)) return;   // Alt+Tab: until a window is picked
+        fullscreen.Front(fg, front);
         uint pid = 0; string path = null;
         if (cfg.GameStrip && fg != 0 && !fullscreen.Ours.Contains(fg))
         {
@@ -1178,6 +1195,9 @@ public sealed unsafe partial class App
         var wantScreen = on && inGame && !here && gameScreen != null ? gameScreen : home;
         // the strip comes on (or goes) once the island has arrived on the other screen: switched before the slide,
         // it showed on the laptop for a moment as the island left for the TV
+        // (left for another program, its screen is the island's again first: the strip becomes the island in place, where
+        // it went away and slid back in)
+        if (game == 0 && island.Fullscreen && (host.Monitor ?? displays.Laptop) is { } at && Playing(at.Bounds) == 0) island.RequestFullscreen(false, "the game was left");
         void Apply() => island.SetStrip(on, on && inGame, inGame ? games.Name : "");
         if (wantScreen != null && !SameScreen(host.Monitor, wantScreen) && !island.Traveling)
         {

@@ -72,6 +72,20 @@ public sealed class FullscreenDetector
 
     public FullscreenDetector(IWindowSource s) { src = s; }
 
+    /// <summary>The Alt+Tab list and Task View: in front only while you pick a window, so nothing is decided by them.</summary>
+    public static bool Switching(string cls) => cls is "ForegroundStaging" or "XamlExplorerHostIslandWindow" or "MultitaskingViewFrame" or "TaskSwitcherWnd";
+
+    nint lastFront;
+    /// <summary>The window in front now; one that's only there in passing (Alt+Tab, Isola's own, none) leaves the last one standing.</summary>
+    public void Front(nint hwnd, string cls) { if (hwnd != 0 && !Ours.Contains(hwnd) && !Switching(cls)) lastFront = hwnd; }
+
+    /// <summary>
+    /// A fullscreen game still showing on its screen, with another program in front (Chrome on the TV): you've left it, so
+    /// it's no reason for the island to step aside. It stayed away then, and Windows' own popups came up instead. A video
+    /// is still being watched, and is.
+    /// </summary>
+    public bool Left(nint window, bool game) => window != 0 && game && lastFront != 0 && lastFront != window && src.Describe(lastFront).Pid != src.Describe(window).Pid;
+
     bool Candidate(in WinInfo w)
     {
         if (!w.Visible || w.Minimized || w.Cloaked) return false;

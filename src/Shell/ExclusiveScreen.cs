@@ -20,6 +20,14 @@ public sealed class ExclusiveScreen
     internal Func<int> State = () => Win32.SHQueryUserNotificationState(out int s) >= 0 ? s : 0;
     const int Direct3D = 3;
 
+    /// <summary>
+    /// The game had the screen and another window comes forward: its last picture stays up until it's out of the way (it
+    /// minimizes a moment later), so it isn't time to come back yet. The island showed for a split second over it, left
+    /// for the game still covering the screen, and came again. One that never goes away is given a second.
+    /// </summary>
+    internal static bool Leaving(bool had, nint front, nint game, bool showing, double since) =>
+        had && front != game && (front == 0 || showing && since < 1);
+
     readonly HashSet<string> known = new(StringComparer.OrdinalIgnoreCase), shares = new(StringComparer.OrdinalIgnoreCase);
     string front; double since, seen, fullSince = double.NaN;
     /// <summary>How long a new fullscreen game is watched before it's taken to share its screen; and how long one known to
@@ -32,7 +40,7 @@ public sealed class ExclusiveScreen
     {
         if (who != front) { front = who; since = now; seen = double.NegativeInfinity; fullSince = double.NaN; }
         if (who == null) return Answer.No;
-        if (full && State() == Direct3D) { known.Add(who); shares.Remove(who); seen = now; return Answer.Yes; }
+        if (full && State() == Direct3D) { known.Add(who); shares.Remove(who); seen = fullSince = now; return Answer.Yes; }
         if (known.Contains(who))
         {
             if (now - Math.Max(since, seen) < Settle) return Answer.Yes;
