@@ -44,6 +44,8 @@ notes.
 - Isola's sounds are close and dry again. In 1.21 they were wider, with some
   room around them, and on headphones that sounded like an echo in a big hall.
   The notes are the same.
+- The eyes in the hello follow the word as it's written, look at you and wink.
+  They used to blink and then close right after.
 
 ### Fixed
 
@@ -90,6 +92,8 @@ notes.
   to solid as a game comes up.
 - Waking a tucked-away island after a game showed the performance strip for a
   moment before the song.
+- As you left a game with a song on, a thin black line showed past both sides of
+  the island for a moment.
 - When a notification went away over a paused song, the pause sign was on the
   song from the first frame. The song comes back first and the sign eases in.
 - A notification or volume notice under the strip lost its text in one frame

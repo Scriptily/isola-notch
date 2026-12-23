@@ -786,7 +786,7 @@ public sealed partial class Island : ITouchTarget
     /// in the notch style or the pill alike. It grows in from 97% as it fades in, and goes the same way.
     /// </summary>
     // the pill under the strip this frame: where, how far in (k), how far the crossfade between two contents (x)
-    Box underNow; float underK, underX, underR; bool underNotch;
+    Box underNow; float underK, underX, underR; bool underNotch, underHangs;
 
     void LayoutUnder(Box box, float vis)
     {
@@ -800,8 +800,10 @@ public sealed partial class Island : ITouchTarget
         var (tw, h, r) = CompactPage.SizeFor(underShown);
         float w = Ux.Anim("under:w", tw, SpringSpec.Content);
         // the notch under hangs from the strip's flat lower edge, so it never reaches into the strip's rounded corners,
-        // also while either is still growing
-        if (StripOn && styleT.Value >= 0.5) w = Math.Min(w, Math.Max(2 * r, box.W - 2 * (UnderEar + Math.Min(Radius, box.H / 2))));
+        // also while either is still growing, and as it tucks away once the strip has gone: the island narrowed to the
+        // song's own size faster, and the last of the notch under it stuck out past both sides as a black line
+        if (kind != null) underHangs = StripOn;
+        if (underHangs && styleT.Value >= 0.5) w = Math.Min(w, Math.Max(2 * r, box.W - 2 * (UnderEar + Math.Min(Radius, box.H / 2))));
         underX = underFrom == null ? 1 : Ux.AnimFrom("under:x", 0, 1, SpringSpec.Content);
         if (underX > 0.99f) underFrom = null;
         underK = k; underR = r; underNotch = styleT.Value >= 0.5;

@@ -635,4 +635,64 @@ public static partial class Scenarios
             Eq("call", (game ? isl.UnderAlert : isl.CurrentAlert)?.Kind, what + ": a call already ringing goes on"); Eq(0, isl.HeldAlerts.Count, what + ": not held");
         }
     }
+
+    [Scenario("out of a game with a song on: the bar under the strip tucks away behind the island as it narrows, never sticking out past its sides, in both styles")]
+    public static void BarUnderStripTucksAway()
+    {
+        foreach (var style in new[] { "notch", "pill" })
+            foreach (var playing in new[] { true, false })
+            {
+                string what = $"{style}, {(playing ? "playing" : "paused")}";
+                using var r = new EyesRig(new Config { Style = style, AnimateOverGames = true }); var isl = r.Isl;
+                isl.Svc.Perf = new PerfService(new StripPerf()); isl.Svc.Perf.Apply(new StripPerf().Read());
+                isl.Svc.Media = new FakeMedia(r.Clock) { Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "A song with quite a long name", Playing = playing, Duration = 200 } };
+                isl.ActivityChanged(); isl.SetStrip(true, true, "Some Game"); r.Wait(3); True(isl.UnderBoxForTest.W > 200, what + ": the song under the strip");
+                isl.SetStrip(false, false, ""); int with = 0; float widest = 0, step = 0, was = isl.UnderBoxForTest.W;
+                for (int i = 0; i < 120; i++)
+                {
+                    r.Wait(1 / 60.0); var u = isl.UnderBoxForTest; var b = isl.Shape; if (u.W < 1) continue;
+                    with++; if (i is 6 or 14 or 22) r.Shot($"tuck-{style}-{playing}-{i}");
+                    if (style == "notch") widest = Math.Max(widest, u.W - (b.W - 2 * Math.Min(isl.Radius, b.H / 2)));
+                    step = Math.Max(step, Math.Abs(u.W - was)); was = u.W;
+                    // drawn out past the island's sides, under its lower edge?
+                    var px = r.Off.Pixels(200); int y0 = (int)Math.Ceiling(b.Bottom * 2) - 1, stray = 0;
+                    if (style == "notch") for (int y = y0; y < Math.Min(199, y0 + 3); y++) foreach (int x in new[] { (int)(b.X * 2) - 4, (int)(b.X * 2) + 1, (int)(b.Right * 2) - 1, (int)(b.Right * 2) + 4 }) if (px[(y * 1800 + x) * 4 + 3] > 60) stray++;
+                    Eq(0, stray, $"{what}: nothing past the island's sides, frame {i} (the bar {u.W:0}, the island {b.W:0})");
+                }
+                True(with > 5, $"{what}: it tucks away over a few frames ({with})"); True(widest <= 0.5f, $"{what}: within the flat of the island's lower edge ({widest:0.0} over)"); True(step < 60, $"{what}: with no jump ({step:0})");
+            }
+    }
+
+    [Scenario("the hello's eyes open, follow the word as it's written, wink once and stay open into the resting eyes, which don't blink the moment they take over")]
+    public static void HelloEyes()
+    {
+        double Shut(float open, float smile) => Math.Max(1 - open, smile);
+        int winks = 0; bool winking = false; float lastX = 0, furthest = 0;
+        for (double el = 0.5; el < 3.4; el += 1 / 60.0)
+        {
+            var (look, p) = HelloPage.Eyes(el, false);
+            True(Shut(p.OpenL, Math.Max(p.Smile, p.SmileL)) < 0.02, $"one eye is always open ({el:0.00} s)");
+            bool w = Shut(p.OpenR, Math.Max(p.Smile, p.SmileR)) > 0.5; if (w && !winking) winks++; winking = w;
+            if (el is > 0.65 and < 1.85) { True(look.X >= lastX, $"along the word, never back ({el:0.00} s)"); lastX = look.X; furthest = Math.Max(furthest, look.X); }
+            if (el is > 2.16 and < 2.2) Near(0, look.X, 0.05, "then at you");
+            if (el > 3) { Near(0, Shut(p.OpenR, p.SmileR), 0.01, "open to the end"); Near(0, look.Length(), 0.01, "looking at you"); }
+        }
+        Eq(1, winks, "one wink"); True(furthest > 3, "it follows the word");
+        for (double el = 0; el < 3.4; el += 0.05) Eq(0f, HelloPage.Eyes(el, true).look.Length(), "motion reduced: no looking about");
+
+        for (int run = 0; run < 12; run++)
+        {
+            var (isl, _, clock) = NewIsland(new Config { Style = "notch" }, hello: true);
+            using var off = new Offscreen(900, 120); double restAt = double.NaN;
+            for (int i = 0; i < 300; i++)
+            {
+                clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c));
+                if (run == 0 && Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir && i % 12 == 0) off.SavePng(Path.Combine(dir, $"hello-{i:000}.png"));
+                if (isl.Mode != Mode.Rest) continue;
+                if (double.IsNaN(restAt)) restAt = clock.Now;
+                if (clock.Now - restAt < 1.3) False(isl.P.Idle.Face.Blinking(clock.Now), "the resting eyes don't blink as they take over");
+            }
+            False(double.IsNaN(restAt), "at rest after it");
+        }
+    }
 }

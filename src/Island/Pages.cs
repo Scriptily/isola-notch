@@ -440,11 +440,26 @@ public sealed class HelloPage : Page
         var lay = c.Layout("hello", fmt, 1000, 120);
         c.C.DrawTextLayout(new Vector2(x0, a.CY - Canvas.InkCenter(lay)), lay, ink, DrawTextOptions.EnableColorFont);
         c.Pop();
-        // the eyes say hi first: open, then a wink
-        float eyesIn = (float)Ease.OutCubic(Ease.Range(el, 0.05, 0.45));
-        double wink = el is > 1.9 and < 2.25 ? Math.Sin((el - 1.9) / 0.35 * Math.PI) : 0;
-        float along = reveal is > 0 and < 1 && !isl.Cfg.ReduceMotion ? (float)Math.Sin(reveal * Math.PI) : 0;   // they read along as it's written
-        Face.Eyes(c, a.X + 46, a.CY, 1.0f * eyesIn, (0.8f + 2.4f * reveal) * along, 0, 1, 1, new Face.Pose(OpenR: (float)(1 - 0.94 * wink), Smile: el > 2.4 ? (float)Ease.InOutSine(Ease.Range(el, 2.4, 2.7)) : 0));
+        float eyesIn = (float)Ease.OutCubic(Ease.Range(el, 0.05, 0.3));
+        var (look, pose) = Eyes(el, isl.Cfg.ReduceMotion);
+        Face.Eyes(c, a.X + 46, a.CY, eyesIn, look.X, look.Y, 1, 1, pose);
+    }
+
+    /// <summary>
+    /// The eyes, this far into the hello: they open, follow the word as it's written, look up at you, and wink, once.
+    /// Then they stay open, as the resting eyes they turn into. (They shut one eye like a blink and, a moment later,
+    /// squeezed both into a smile until the end: a blink, then closed eyes.)
+    /// </summary>
+    internal static (Vector2 look, Face.Pose pose) Eyes(double el, bool still)
+    {
+        // awake: open a little too wide, then settle
+        float wake = (float)Ease.OutCubic(Ease.Range(el, 0.12, 0.5)), wide = still ? 0 : (float)Math.Sin(Ease.Range(el, 0.3, 0.75) * Math.PI);
+        // along the word, a little down at it; then up and back to you
+        float at = (float)Ease.InOutSine(Ease.Range(el, 0.35, 1.9)), on = (float)(Ease.InOutSine(Ease.Range(el, 0.3, 0.6)) * (1 - Ease.InOutSine(Ease.Range(el, 1.9, 2.15))));
+        // the wink: quick to shut, held long enough to be seen as one, easier to open; it hops a little with it
+        float wink = (float)(Ease.OutCubic(Ease.Range(el, 2.25, 2.4)) * (1 - Ease.InOutSine(Ease.Range(el, 2.72, 2.95)))), hop = still ? 0 : (float)Math.Sin(Ease.Range(el, 2.22, 2.62) * Math.PI);
+        var look = still ? default : new Vector2((1.2f + 2.6f * at) * on, 0.9f * on - 1.3f * hop);
+        return (look, new Face.Pose(OpenL: wake, OpenR: wake, SizeL: 1 + 0.08f * wide + 0.07f * wink, SizeR: 1 + 0.08f * wide, SmileR: wink, Blush: 0.7f * wink));
     }
 }
 

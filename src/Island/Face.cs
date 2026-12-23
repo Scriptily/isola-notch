@@ -168,7 +168,8 @@ public sealed class Face
     internal (Vector2 look, Pose pose) Step(double now, Senses s)
     {
         late = s.Hour is >= 23 or < 5; calm = s.Calm;
-        if (double.IsNaN(lastCompany)) lastCompany = now;   // awake when it first appears
+        // awake when it first appears, and no blink yet: it blinked on its first frame, right after the hello's wink
+        if (double.IsNaN(lastCompany)) { lastCompany = now; nextBlink = now + 2.8 + rng.NextDouble() * 4.5; }
         // not seen for hours (tucked away overnight): it wakes with a yawn
         if (!calm && now - seenAt > LongAway) Greet(now);
         seenAt = now;
@@ -264,6 +265,7 @@ public sealed class Face
     }
     /// <summary>The pose it was last given (tests).</summary>
     internal Pose Wearing;
+    internal bool Blinking(double now) => now - blinkAt < BlinkTime;
 
     /// <summary>The pointer taken round and round, about it or on it: dizzy after a few turns, and cross when it's kept up.</summary>
     void Circled(double now, Senses s, float dist, bool plays)

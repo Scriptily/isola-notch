@@ -1344,7 +1344,7 @@ public static partial class Scenarios
         }
         foreach (var (reduce, drift) in new[] { (true, true), (false, false) })
         {
-            var (isl, _, clock) = NewIsland(new Config { Theme = "tinted", GlowColors = "aurora", GlowDriftSpeed = 3, ReduceMotion = reduce, GlowDrift = drift });
+            var (isl, _, clock) = NewIsland(new Config { Theme = "tinted", IdleFace = "none" /* a blink asks for a frame too */, GlowColors = "aurora", GlowDriftSpeed = 3, ReduceMotion = reduce, GlowDrift = drift });
             using var off = new Offscreen(1000, 200);
             double from = isl.DriftClockForTest;
             for (double k = 0; k < 2; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); }
