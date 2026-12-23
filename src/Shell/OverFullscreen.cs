@@ -23,7 +23,7 @@ public sealed class OverFullscreen
     internal Action<nint, RECT> Place = (w, r) =>
         Win32.SetWindowPos(w, 0, r.Left, r.Top, r.Width, r.Height, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_NOOWNERZORDER | 0x4000 /*SWP_ASYNCWINDOWPOS*/);
 
-    nint held, useless; RECT screen; double at; int tries;
+    nint held, useless; RECT screen; double at; int tries; bool away;
     const int Tries = 3;
     const double Settle = 1.5;
     /// <summary>The game's window that's a pixel taller now, for the strip (0: none).</summary>
@@ -46,23 +46,27 @@ public sealed class OverFullscreen
         if (!Same(r, on) && !Same(r, Taller(on))) { held = 0; tries = 0; return; }
         if (held != 0)
         {
-            if (now - at < Settle) return;
             if (!Same(r, on))
             {
+                away = false;
+                if (now - at < Settle) return;
                 if (direct()) { Release(); useless = game; Log.I("perf", "the game still draws past the desktop; its window is as it was"); }
                 return;
             }
+            // still as the game had it: just asked, and it hasn't got to it yet. Tabbed away from and back, though, it
+            // starts over at once: a quick Alt+Tab there and back fell in this wait, and the screen went black twice
+            if (!away && now - at < Settle) return;
             held = 0;   // it put its window back itself: a few goes, then it's left alone
         }
         if (tries >= Tries || game == useless || !Same(r, on)) return;
-        tries++; held = game; screen = on; at = now;
+        tries++; held = game; screen = on; at = now; away = false;
         Place(game, Taller(on));
         Log.I("perf", "a fullscreen game that would cover the strip: its window made a pixel taller");
     }
 
     /// <summary>Something else is in front: the window stays as it is (put back and made taller again, the screen would go
     /// black each time), and coming back to it counts afresh.</summary>
-    public void Away() => tries = 0;
+    public void Away() { tries = 0; away = true; }
 
     /// <summary>The window as the game had it, unless the game has moved it since (out of fullscreen, minimized).</summary>
     public void Release()

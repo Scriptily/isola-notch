@@ -30,8 +30,9 @@ notes.
 - The performance strip shows over Minecraft Java in fullscreen (F11), and over
   other OpenGL games made the same way. Those games draw straight to the screen,
   past every other window, so Isola makes the game's window one pixel taller
-  while the strip is up and puts it back after. Settings -> Games -> Show over
-  fullscreen Minecraft turns it off.
+  while the strip is up and puts it back after. That can add a little input delay,
+  as a borderless window does. Settings -> Games -> Show over fullscreen Minecraft
+  turns it off.
 
 ### Changed
 

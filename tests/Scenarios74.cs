@@ -448,7 +448,12 @@ public static partial class Scenarios
         Look(); Eq("", Moves(), "in a window: untouched");
         win = scr; Look(); Eq("1801", Moves(), "at the first look, not once its frames have gone past"); Look(secs: 5); Eq("", Moves(), "and once");
         for (int i = 0; i < 6; i++) { win = window; Look(); win = scr; Look(); Eq("1801", Moves(), $"F11 out and in within a moment, time {i + 1}"); }
-        o.Away(); Eq("", Moves(), "something else in front: left as it is");
+        for (int i = 0; i < 5; i++)
+        {
+            // Alt+Tab: something else in front, the game minimized; back again well within a second
+            o.Away(); Eq("", Moves(), "something else in front: left as it is"); now += 0.4; win = scr; Look(); Eq("1801", Moves(), $"tabbed away and quickly back, time {i + 1}: at once");
+        }
+        stubborn = true; o.Away(); win = scr; Look(); Look(); Look(); Eq("1801", Moves(), "asked, and the game hasn't got to it yet: not asked over and over"); stubborn = false; win.Bottom++;
         Look(0); Eq("1800", Moves(), "the strip hidden: as it was"); Eq(1800, win.Bottom, "to the pixel");
         Look(); win = window; moves.Clear(); Look(0); Eq("", Moves(), "out of fullscreen by itself: left where the game put it");
         win = scr; stubborn = true; Look(secs: 30); Eq("1801 1801 1801", Moves(), "one that undoes it: three goes, then left alone");
