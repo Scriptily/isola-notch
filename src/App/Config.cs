@@ -158,6 +158,8 @@ public sealed class Config
     public bool AnimateOverGames { get; set; } = true;
     /// <summary>What else is on (a song, the timer, a notification) shows in its own pill under the strip.</summary>
     public bool StripStacked { get; set; } = true;
+    /// <summary>An OpenGL game in fullscreen (Minecraft's F11) gets a window one pixel taller, so the strip can show over it.</summary>
+    public bool StripOverFullscreen { get; set; } = true;
     /// <summary>The strip goes to whichever screen the game is on (the island comes back to its own screen after).</summary>
     public bool StripFollowsGame { get; set; } = false;
     /// <summary>Shows or hides the strip, in a game or anywhere.</summary>

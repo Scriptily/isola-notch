@@ -128,7 +128,7 @@ public static partial class Scenarios
             HideInFullscreen = B(), AlertsOverFullscreen = B(), KeepOnTop = B(),
             Media = B(), MediaWaveform = B(), WaveformStyle = P("bars", "wave", "bogus"), Lyrics = B(), ShowOnTrackChange = B(), SpotifyVolume = B(),
             Notifications = B(), NotificationPreviews = B(), HoldWhileFocused = B(), AlertSeconds = P(3, 5, 10),
-            Calls = B(), AppCalls = B(), GameStrip = B(), StripGraphs = B(), StripStacked = B(), StripFollowsGame = B(), AnimateOverGames = B(),
+            Calls = B(), AppCalls = B(), GameStrip = B(), StripGraphs = B(), StripStacked = B(), StripFollowsGame = B(), StripOverFullscreen = B(), AnimateOverGames = B(),
             StripItems = new[] { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram", "down", "up", "time" }.Where(_ => r.Next(3) > 0).ToList(),
             Downloads = B(), Weather = B(), Fahrenheit = B(), Use24Hour = B(),
             Notes = B(), Shelf = B(), Clipboard = B(), Timer = B(), Search = B(), HomeAssistant = B(), SearchResults = P(4, 8, 12),

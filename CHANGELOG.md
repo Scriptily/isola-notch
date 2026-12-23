@@ -27,6 +27,12 @@ notes.
   screenshot, widen when you carry a file past them, and yawn when you're back
   after hours away. Left alone, they sometimes watch a firefly go by.
 
+- The performance strip shows over Minecraft Java in fullscreen (F11), and over
+  other OpenGL games made the same way. Those games draw straight to the screen,
+  past every other window, so Isola makes the game's window one pixel taller
+  while the strip is up and puts it back after. Settings -> Games -> Show over
+  fullscreen Minecraft turns it off.
+
 ### Changed
 
 - The performance strip counts frames a second on its own. There's no

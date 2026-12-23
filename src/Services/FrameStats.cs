@@ -26,7 +26,7 @@ public sealed unsafe partial class FrameStats
     public FrameStats() { Read = Counters; }
 
     /// <summary>
-    /// The program's frames a second over about the last second (its busiest counter: a frame can show in more than one).
+    /// The program's frames a second over about the last second (its busiest pair of counters: a frame can show in more than one).
     /// NaN until there's a stretch to measure, before it has drawn at all, and when it can't be read.
     /// </summary>
     public double Rate(uint pid)
@@ -51,8 +51,39 @@ public sealed unsafe partial class FrameStats
             var (first, last) = (list[0], list[^1]);
             if (last.at - first.at < 0.4 || last.counts.All(c => c == 0)) return double.NaN;
             uint most = 0;
-            for (int i = 0; i < last.counts.Length; i++) if (unchecked(last.counts[i] - first.counts[i]) is var n && n > most && n < 1u << 24) most = n;
+            for (int i = 0; i + 1 < last.counts.Length; i += 2)
+            {
+                uint flips = Gone(first, last, i), handed = Gone(first, last, i + 1);
+                // going in or out of fullscreen, the frames move from one counter to the other: the two together. The
+                // busiest alone read 70 for the second it took Minecraft, at a steady 120. A game whose every frame is in
+                // both isn't counted twice
+                int both = 0, moved = 0;
+                for (int s = 1; s < list.Count; s++)
+                {
+                    bool f = Gone(list[s - 1], list[s], i) > 0, h = Gone(list[s - 1], list[s], i + 1) > 0;
+                    if (f && h) both++; if (f || h) moved++;
+                }
+                most = Math.Max(most, both <= 1 && moved >= 3 ? flips + handed : Math.Max(flips, handed));
+            }
             return most / (last.at - first.at);
+        }
+    }
+
+    static uint Gone((double at, uint[] counts) from, (double at, uint[] counts) to, int i) =>
+        unchecked(to.counts[i] - from.counts[i]) is var n && n < 1u << 24 ? n : 0;
+
+    /// <summary>Its frames go straight to the screen, past the desktop: none handed to it in the last quarter second or more.</summary>
+    public bool Direct(uint pid)
+    {
+        lock (seen)
+        {
+            if (!seen.TryGetValue(pid, out var p) || p.Samples.Count < 2) return false;
+            var last = p.Samples[^1]; int k = p.Samples.Count - 2;
+            while (k > 0 && last.at - p.Samples[k].at < 0.25) k--;
+            var first = p.Samples[k]; uint flips = 0, handed = 0;
+            if (last.at - first.at < 0.25) return false;
+            for (int i = 0; i + 1 < last.counts.Length; i += 2) { flips += Gone(first, last, i); handed += Gone(first, last, i + 1); }
+            return flips >= 3 && handed == 0;
         }
     }
 

@@ -1,7 +1,9 @@
 using Isola.App;
+using Isola.Native;
 using Isola.Island;
 using Isola.Render;
 using Isola.Services;
+using OverFullscreen = Isola.Shell.OverFullscreen;
 using DisplayPath = Isola.Shell.DisplayPath;
 using DisplayWatcher = Isola.Shell.DisplayWatcher;
 
@@ -417,5 +419,35 @@ public static partial class Scenarios
             Eq(0f, last, "solid over the game"); False(isl.GlassWanted, "and Windows' backdrop let go");
         }
         finally { Isola.Render.SeaGlass.Effects = was; }
+    }
+
+    [Scenario("a game going in and out of fullscreen keeps its frame rate: its frames move from one counter to the other, and it's told apart from one whose frames are in both")]
+    public static void FramesAcrossFullscreen()
+    {
+        double now = 100, frames = 0; uint[] at = { 0, 0, 0, 0 };
+        var st = new FrameStats { Now = () => now, Read = _ => (uint[])at.Clone() };
+        void Play(double secs, bool direct) { for (double t = 0; t < secs - 1e-6; t += 0.1) { now += 0.1; at[direct ? 0 : 1] += 12; frames += 12; st.Rate(7); } }
+        st.Rate(7); Play(2, false); Near(120, st.Rate(7), 0.5, "in a window"); False(st.Direct(7), "through the desktop");
+        for (int i = 0; i < 12; i++) { Play(0.1, true); Near(120, st.Rate(7), 0.5, $"into fullscreen, {i + 1} tenths in"); }
+        True(st.Direct(7), "straight to the screen");
+        for (int i = 0; i < 12; i++) { Play(0.1, false); Near(120, st.Rate(7), 0.5, $"and out, {i + 1} tenths in"); }
+        False(st.Direct(7), "through the desktop again"); now += 0.3; st.Rate(7); False(st.Direct(7), "paused: not called direct");
+        for (int i = 0; i < 20; i++) { now += 0.1; at[0] += 12; at[1] += 12; st.Rate(7); }
+        Near(120, st.Rate(7), 0.5, "each frame in both counters: once"); False(st.Direct(7), "and the desktop has them");
+    }
+
+    [Scenario("fullscreen Minecraft: its window goes a pixel taller while the strip is over it and back after; not for a game the desktop already has, not over and over against a game that undoes it, never moved once the game has moved it")]
+    public static void StripOverFullscreenGame()
+    {
+        var scr = new RECT { Right = 2880, Bottom = 1800 }; var win = scr; var moves = new List<int>(); bool direct = true, stubborn = false, deaf = false; double now = 0;
+        var o = new OverFullscreen { Rect = _ => win, Place = (_, r) => { moves.Add(r.Bottom); if (!stubborn) win = r; if (!deaf) direct = r.Bottom == 1800; } };
+        void Look(nint game = 5, double secs = 0.1) { for (double t = 0; t < secs - 1e-6; t += 0.1) { now += 0.1; o.Look(game, game == 0 ? default : scr, () => direct, now); } }
+        True(OverFullscreen.Knows("GLFW30") && OverFullscreen.Knows("LWJGL") && !OverFullscreen.Knows("WINDOWSCLIENT") && !OverFullscreen.Knows("UnrealWindow"), "OpenGL's windows only");
+        Look(secs: 5); Eq("1801", string.Join(" ", moves), "a pixel taller, once"); True(o.Holding, "held");
+        Look(0); Eq("1801 1800", string.Join(" ", moves), "the strip gone: as it was"); Eq(1800, win.Bottom, "to the pixel");
+        moves.Clear(); Look(); win = new RECT { Left = 300, Top = 200, Right = 1300, Bottom = 900 }; Look(0); Eq("1801", string.Join(" ", moves), "out of fullscreen by itself: its window is left where the game put it"); 
+        moves.Clear(); win = scr; direct = false; Look(secs: 3); Eq(0, moves.Count, "one the desktop already has: untouched");
+        direct = true; stubborn = true; deaf = true; Look(secs: 30); Eq(3, moves.Count, "one that undoes it: three goes, then left alone");
+        Look(0); moves.Clear(); stubborn = false; Look(secs: 30); Eq("1801 1800", string.Join(" ", moves), "one it doesn't help: put back, and not tried again");
     }
 }

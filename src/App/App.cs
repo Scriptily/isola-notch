@@ -908,9 +908,16 @@ public sealed unsafe partial class App
             coverTimer = 0;
             if (!Win32.IsWindow(fs) || !island.StripOn) return;
             host.Reassert(fs);
+            // looked at here as well, so the strip shows a moment after F11 and not at the next reading
+            if (overFor.pid != 0 && !overFullscreen.Holding && countingFrames) { FrameCounter.Rate(overFor.pid); LookOverFullscreen(); }
             WatchCover(fs);
         });
     }
+    readonly OverFullscreen overFullscreen = new();
+    (nint window, uint pid) overFor;
+    void LookOverFullscreen() => overFullscreen.Look(overFor.window,
+        overFor.window != 0 ? Win32.MonitorRect(Win32.MonitorFromWindow(overFor.window, Win32.MONITOR_DEFAULTTONEAREST)) : default,
+        () => FrameCounter.Stats.Direct(overFor.pid), clock.Now);
     long coverTimer;
 
     int burst;
@@ -1123,6 +1130,9 @@ public sealed unsafe partial class App
             island.Travel(() => { host.Place(to, cfg.Scale); Apply(); EvaluateFullscreen("the island moved"); });
         }
         else if (!island.Traveling) Apply();
+        // an OpenGL game in fullscreen draws past everything on the desktop, the strip included (see OverFullscreen)
+        overFor = on && inGame && fs && cfg.StripOverFullscreen && OverFullscreen.Knows(Win32.ClassName(fg)) ? (fg, game) : default;
+        LookOverFullscreen();
         // frames: for the game in front, and for a program being judged (its frame rate tells a game in a window)
         // counted for as long as a game runs. Windows' frame events only for a game that's kept from the plain numbers:
         // turning them on hitches the game for a frame (so not with every look away and back either)
@@ -2375,6 +2385,7 @@ public sealed unsafe partial class App
         svc.Shelf?.Close();
         LaterFile.Flush();
         FrameCounter.Stop();
+        overFullscreen.Release();
         ducker?.RestoreAll("quitting");
         banners?.Restore("quitting");
         foreach (var h in hooks) Win32.UnhookWinEvent(h);

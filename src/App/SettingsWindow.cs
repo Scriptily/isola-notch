@@ -1565,6 +1565,9 @@ public sealed unsafe partial class SettingsWindow
         using (When("stripfollow", work.GameStrip))
             Toggle(L, "stripfollow", "Move the strip to the game's screen", "Off, a game on another screen leaves the island as it is. On, the strip goes to the game's screen while you play, and the island comes back after",
                 work.StripFollowsGame, v => work.StripFollowsGame = v);
+        using (When("stripfull", work.GameStrip))
+            Toggle(L, "stripfull", "Show over fullscreen Minecraft", "Minecraft Java and other OpenGL games cover everything in fullscreen. On, Isola makes the game's window one pixel taller so the strip can show",
+                work.StripOverFullscreen, v => work.StripOverFullscreen = v);
         using (When("stripcap", work.GameStrip))
             Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave the island out while a game is running. A capture card records the screen as it is",
                 work.StripInCaptures, v => work.StripInCaptures = v);
