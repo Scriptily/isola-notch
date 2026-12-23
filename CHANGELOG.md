@@ -48,8 +48,8 @@ notes.
 - The FPS counter's "Allow" button did nothing for Windows accounts with a
   space in their name ("Sam Example"): only the first word reached Windows.
 - After Windows' prompt for the FPS counter, its row went on saying "Allow"
-  until the mouse moved, and the island stood still while the prompt was up.
-  The row now says "Allowed" right away, and the island keeps going.
+  until the pointer moved, then went away. It says it's allowed at once, and
+  that counting starts once you sign out and back in.
 - Microsoft Store version: `Isola.exe notify` and `Isola.exe agent-event`
   didn't work from scripts, because Windows doesn't let other programs start a
   Store app by its path. `Isola.exe` is now a command that works anywhere.

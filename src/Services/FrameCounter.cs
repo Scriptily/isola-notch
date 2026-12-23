@@ -247,6 +247,19 @@ public static unsafe partial class FrameCounter
         }
     }
 
+    /// <summary>
+    /// Allowed, but this sign-in started before that, so Windows still refuses. Read from the sign-in itself, not from a
+    /// refused count: until a game had run there was none, and the row in Settings went away without a word about signing out.
+    /// </summary>
+    public static bool FromNextSignIn => AllowedNow && !(inSignIn ??= InSignIn());
+    static bool? inSignIn;
+    internal static Func<bool> InSignIn = () =>
+    {
+        try { using var me = System.Security.Principal.WindowsIdentity.GetCurrent(); return me.Groups?.Any(g => g.Value == "S-1-5-32-559") == true; }
+        catch { return true; }   // can't tell: nothing to say
+    };
+    internal static void ForgetSignIn() => inSignIn = null;
+
     /// <summary>What asks, and what looks whether it's given; the tests have their own.</summary>
     internal static Func<bool> Ask = () => Native.Win32.ShellExecute(Environment.ProcessPath, AllowArgs(Environment.UserDomainName + "\\" + Environment.UserName), "runas");
     internal static Func<bool> Look = Allowed;
