@@ -293,6 +293,7 @@ public sealed unsafe partial class App
         svc.Clipboard = new ClipboardHistory { Max = cfg.ClipboardHistory };
         svc.ClipPins = new ClipPins(Paths.ClipPins);
         Ui.After(30, () => Task.Run(() => { ShelfStore.SweepTemp(); Isola.Shared.SafeFile.Sweep(Path.Combine(Paths.Home, "shelf")); Isola.Shared.SafeFile.Sweep(Paths.Captures); }));
+        if (!Showcasing) Ui.After(30, SettleCaptures);
         if (!Showcasing) { var left = ScreenRecorder.Left(Paths.RecordingNotes); if (left.Count > 0) Ui.After(6, () => FinishRecordings(left)); }
         svc.ClipPins.Changed += () => host.RequestFrame();
         // recordings (development only): a made-up clipboard history from a file; Windows' own is never read then
@@ -1345,7 +1346,7 @@ public sealed unsafe partial class App
         recorder.Look = ScreenRecorder.ParseQuality(cfg.RecordQuality);
         recorder.FrameRate = cfg.RecordFps >= 60 ? 60 : ScreenRecorder.Fps;
         recorder.Sound = cfg.RecordSound;
-        var go = recorder.StartAsync(m.Handle, m.Bounds, r.Area, fmt, cfg.RecordPointer, Paths.Captures);
+        var go = recorder.StartAsync(m.Handle, m.Bounds, r.Area, fmt, cfg.RecordPointer, CaptureFiles.Recordings(cfg));
         UpdateCaptureExclusion();
         go.ContinueWith(t => Ui.Post(() =>
         {
@@ -1367,7 +1368,7 @@ public sealed unsafe partial class App
     {
         foreach (var notes in left)
         {
-            string file = ScreenRecorder.FinishLeft(notes, svc.Tools.PathOf("ffmpeg"));
+            string wanted = CaptureFiles.Recordings(cfg), file = ScreenRecorder.FinishLeft(notes, svc.Tools.PathOf("ffmpeg"), wanted, Paths.Captures);
             if (file == null) continue;
             long size = 0; try { size = new FileInfo(file).Length; } catch { }
             Log.I("record", $"recovered {Path.GetFileName(file)} ({size / 1024} KB)");
@@ -1375,16 +1376,35 @@ public sealed unsafe partial class App
             Ui.Post(() =>
             {
                 // nothing was asked for just now: the clipboard is left as it is
-                var a = Alerts.Recorded(file, size, false, still, () => { svc.Shelf?.Add(new[] { file }); island.ShowKept(); });
+                var a = Alerts.Recorded(file, size, false, still, () => { svc.Shelf?.Add(new[] { file }); island.ShowKept(); }, wanted);
                 a.Key = "recovered:" + file; a.Title = file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF recovered" : "Recording recovered"; a.Seconds = 20;   // the desktop may still be loading: 10 were easy to miss
                 island.Alert(a);
             });
         }
     });
 
+    /// <summary>
+    /// Captures in Isola's own folder go where they belong (see CaptureFiles.MoveOut), and what a crash left
+    /// half-written there is cleared.
+    /// </summary>
+    void SettleCaptures()
+    {
+        string from = Paths.Captures, shots = CaptureFiles.Screenshots(cfg), recs = CaptureFiles.Recordings(cfg);
+        Task.Run(() =>
+        {
+            foreach (var d in new[] { shots, recs }.Distinct()) Isola.Shared.SafeFile.Sweep(d, deep: false);
+            var moved = CaptureFiles.MoveOut(from, shots, recs, f => svc.Downloads?.Uses(f) == true);
+            Ui.Post(() =>
+            {
+                svc.Shelf?.Follow(from, moved, shots, recs);
+                if (moved.Count > 0) island.Alert(Alerts.CapturesMoved(moved.Values));
+            });
+        });
+    }
+
     ScreenRecorder NewRecorder()
     {
-        var rec = new ScreenRecorder(() => svc.Tools.PathOf("ffmpeg")) { NotesFolder = Paths.RecordingNotes };
+        var rec = new ScreenRecorder(() => svc.Tools.PathOf("ffmpeg")) { NotesFolder = Paths.RecordingNotes, Spare = Paths.Captures };
         rec.Finished += (file, why) =>
         {
             controls?.Close(); controls = null;
@@ -1400,7 +1420,7 @@ public sealed unsafe partial class App
                 bool copied = Win32.SetClipboardFiles(new[] { file });
                 long size = 0; try { size = new FileInfo(file).Length; } catch { }
                 Log.I("record", $"saved {Path.GetFileName(file)} ({size / 1024} KB){(copied ? ", copied" : "")}");
-                island.Alert(Quiet(Alerts.Recorded(file, size, copied, t.Result, () => { svc.Shelf?.Add(new[] { file }); island.ShowKept(); })));
+                island.Alert(Quiet(Alerts.Recorded(file, size, copied, t.Result, () => { svc.Shelf?.Add(new[] { file }); island.ShowKept(); }, CaptureFiles.Recordings(cfg))));
             }));
         };
         rec.Began += () => Ui.Post(UpdateCaptureExclusion);
@@ -1473,7 +1493,7 @@ public sealed unsafe partial class App
             case CaptureOverlay.Kind.Screenshot:
             {
                 var shot = r.Shot;
-                bool save = cfg.SaveScreenshots;
+                bool save = cfg.SaveScreenshots; string folder = CaptureFiles.Screenshots(cfg);
                 CaptureSound(Sounds.Shutter);
                 Task.Run(() =>
                 {
@@ -1482,14 +1502,14 @@ public sealed unsafe partial class App
                     {
                         png = ScreenGrab.Png(shot);
                         thumb = ScreenGrab.Png(ScreenGrab.Thumbnail(shot, 240));
-                        if (save) file = SaveScreenshot(png, out unsaved);
+                        if (save) file = SaveScreenshot(png, out unsaved, folder, spare: Paths.Captures);
                     }
                     catch (Exception ex) { Log.E("capture", "saving the screenshot failed", ex); }
                     Ui.Post(() =>
                     {
                         bool copied = png != null && ScreenGrab.ToClipboard(shot, png);
                         Log.I("capture", $"screenshot {shot.W}x{shot.H}: {(copied ? "copied" : "not copied")}{(file != null ? ", saved" : "")}");
-                        island.Alert(Quiet(Alerts.Screenshot(shot.W, shot.H, copied, file, thumb, png == null ? null : () => { if (svc.Shelf?.AddImage(png) == true) island.ShowKept(); }, unsaved)));
+                        island.Alert(Quiet(Alerts.Screenshot(shot.W, shot.H, copied, file, thumb, png == null ? null : () => { if (svc.Shelf?.AddImage(png) == true) island.ShowKept(); }, unsaved, folder)));
                     });
                 });
                 break;
@@ -1510,12 +1530,11 @@ public sealed unsafe partial class App
         }
     }
 
-    /// <summary>Writes a screenshot into Isola's Screenshots folder; its path, or null.</summary>
-    internal static string SaveScreenshot(byte[] png, string folder = null, DateTime? when = null) => SaveScreenshot(png, out _, folder, when);
-    internal static string SaveScreenshot(byte[] png, out string unsaved, string folder = null, DateTime? when = null)
+    /// <summary>Writes a screenshot into the folder, or into <paramref name="spare"/> when it can't be saved there; its path, or null.</summary>
+    internal static string SaveScreenshot(byte[] png, string folder, DateTime? when = null) => SaveScreenshot(png, out _, folder, when);
+    internal static string SaveScreenshot(byte[] png, out string unsaved, string folder, DateTime? when = null, string spare = null)
     {
         unsaved = null;
-        folder ??= Paths.Captures;
         try
         {
             Directory.CreateDirectory(folder);
@@ -1525,7 +1544,7 @@ public sealed unsafe partial class App
             WholeFile.Write(f, png);
             return f;
         }
-        catch (Exception ex) { Log.W("capture", "couldn't save the screenshot: " + ex.Message); unsaved = WholeFile.InWords(ex); return null; }
+        catch (Exception ex) { Log.W("capture", "couldn't save the screenshot: " + ex.Message); unsaved = WholeFile.InWords(ex); return spare == null || spare == folder ? null : SaveScreenshot(png, out unsaved, spare, when); }
     }
 
     void ToggleMic()

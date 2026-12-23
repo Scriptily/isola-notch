@@ -502,6 +502,26 @@ public sealed class ShelfStore
         Log.I("shelf", $"kept {n} file(s)");
         Save();
     }
+    /// <summary>
+    /// Isola's own captures were moved: what the shelf has of them follows. By where each went, and else by name in
+    /// the folders they go to (Isola closed between the two last time).
+    /// </summary>
+    public void Follow(string from, IReadOnlyDictionary<string, string> moved, params string[] to)
+    {
+        string old = OutsidePackage.Outside(from);
+        int n = 0;
+        foreach (var i in Items.Concat(gone.Select(g => g.item)))
+        {
+            if (i.Kind != "file" || File.Exists(i.Path) || System.IO.Path.GetDirectoryName(i.Path) is not { } dir) continue;
+            if (!string.Equals(dir, from, StringComparison.OrdinalIgnoreCase) && !string.Equals(dir, old, StringComparison.OrdinalIgnoreCase)) continue;
+            string name = System.IO.Path.GetFileName(i.Path);
+            if (!moved.TryGetValue(name, out string at)) at = to.Select(t => System.IO.Path.Combine(t, name)).FirstOrDefault(File.Exists);
+            if (at != null) { i.Path = at; n++; }
+        }
+        if (n == 0) return;
+        Log.I("shelf", $"{n} capture(s) on it moved: found where they are now");
+        Save();
+    }
     public void AddText(string text)
     {
         text = text?.Trim();

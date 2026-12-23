@@ -19,22 +19,25 @@ public static class Paths
         {
             if (home != null) return home;
             string env = Environment.GetEnvironmentVariable("ISOLA_HOME");
-            if (!string.IsNullOrWhiteSpace(env)) return home = Usable(env);
+            if (!string.IsNullOrWhiteSpace(env)) { apart = true; return home = Usable(env); }
             // Running from bin\<cfg>\... during development: keep data at the
             // project root, beside the config example, rather than in the build
             // output that a clean would delete.
             string exeDir = AppContext.BaseDirectory.TrimEnd('\\');
             var dir = new DirectoryInfo(exeDir);
-            if (DevelopmentHome(dir) is { } dev) return home = dev;
+            if (DevelopmentHome(dir) is { } dev) { apart = true; return home = dev; }
             // A portable copy (portable.txt beside the exe) keeps everything beside itself.
-            if (File.Exists(Path.Combine(exeDir, "portable.txt"))) return home = exeDir;
+            if (File.Exists(Path.Combine(exeDir, "portable.txt"))) { apart = true; return home = exeDir; }
             // Installed: settings, notes, the shelf and logs live apart from the
             // program folder, so an update can replace the program freely and an
             // uninstall can choose to leave your data.
             return home = Usable(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Isola"));
         }
-        set => home = value;
+        set { home = value; apart = true; }
     }
+    static bool apart;
+    /// <summary>The data folder is one of its own (a portable copy, a development build, ISOLA_HOME): everything stays in it.</summary>
+    public static bool Apart { get { _ = Home; return apart; } }
 
     /// <summary>
     /// The folder, made if it isn't there. One that can't be (its drive is gone, Windows refuses) is replaced by a
@@ -67,7 +70,10 @@ public static class Paths
     public static string ClipPins => Path.Combine(Home, "clip-pins.json");
     public static string SearchMemory => Path.Combine(Home, "search-memory.dat");
     public static string Shelf => Path.Combine(Home, "shelf.json");
-    /// <summary>Screenshots and screen recordings taken with Isola's capture tool.</summary>
+    /// <summary>
+    /// Isola's own folder for captures: used only when the one they belong in can't be written to (see
+    /// CaptureFiles; versions up to 1.21 kept all of them here).
+    /// </summary>
     public static string Captures => Path.Combine(Home, "Captures");
     /// <summary>Notes on recordings being made, so one Isola didn't get to finish is finished at the next start.</summary>
     public static string RecordingNotes => Path.Combine(Home, "recording");

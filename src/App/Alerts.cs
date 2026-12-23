@@ -494,13 +494,13 @@ public static class Alerts
     };
 
     /// <summary>A screenshot was taken: its picture, its size, and where it went.</summary>
-    public static Alert Screenshot(int w, int h, bool copied, string file, byte[] thumb, Action keep, string unsaved = null)
+    public static Alert Screenshot(int w, int h, bool copied, string file, byte[] thumb, Action keep, string unsaved = null, string wanted = null)
     {
         var a = new Alert
         {
             Key = "capture", Next = true, Kind = "info", Feel = Isola.Island.Feeling.Wink, Title = copied ? "Screenshot copied" : "Screenshot taken",
-            Subtitle = unsaved != null ? "Not saved: " + unsaved : $"{w} × {h}" + (file != null ? " · saved in Isola's folder" : ""), Image = thumb, Glyph = Glyph.Check,
-            Accent = Col.Hex(0x34c759), Seconds = unsaved != null ? 7 : 4, Sound = Sounds.Notice,
+            Subtitle = unsaved != null ? "Not saved: " + unsaved : $"{w} × {h}" + (file != null ? " · " + Services.CaptureFiles.SavedIn(file, wanted) : ""), Image = thumb, Glyph = Glyph.Check,
+            Accent = Col.Hex(0x34c759), Seconds = unsaved != null || Elsewhere(file, wanted) ? 7 : 4, Sound = Sounds.Notice,
             Opens = file != null ? () => Services.Shell.Open(file) : null,
         };
         if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Add, Run = keep });
@@ -508,20 +508,35 @@ public static class Alerts
         return a;
     }
 
+    static bool Elsewhere(string file, string wanted) => file != null && wanted != null && !Services.CaptureFiles.Same(Path.GetDirectoryName(file), wanted);
+
     /// <summary>A screen recording saved (and copied as a file, ready to paste into a chat), with a still from it.</summary>
-    public static Alert Recorded(string file, long bytes, bool copied, byte[] still, Action keep)
+    public static Alert Recorded(string file, long bytes, bool copied, byte[] still, Action keep, string wanted = null)
     {
         bool gif = file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase);
         string size = bytes >= 1_000_000 ? $"{bytes / 1_000_000.0:0.#} MB" : $"{Math.Max(1, bytes / 1000)} KB";
         var a = new Alert
         {
             Key = "capture", Next = true, Kind = "info", Title = (gif ? "GIF" : "Recording") + (copied ? " copied" : " saved"),
-            Subtitle = size + " · saved in Isola's folder", Image = still, Glyph = Glyph.Video,
-            Accent = Col.Hex(0x34c759), Seconds = 5, Sound = Sounds.Notice,
+            Subtitle = size + " · " + Services.CaptureFiles.SavedIn(file, wanted), Image = still, Glyph = Glyph.Video,
+            Accent = Col.Hex(0x34c759), Seconds = Elsewhere(file, wanted) ? 8 : 5, Sound = Sounds.Notice,
             Opens = () => Services.Shell.Open(file),
         };
         if (keep != null) a.Actions.Add(new AlertAction { Label = "Keep on shelf", Glyph = Glyph.Add, Run = keep });
         a.Actions.Add(new AlertAction { Label = "Show in folder", Glyph = Glyph.Folder, Run = () => Services.Shell.RevealInExplorer(file) });
+        return a;
+    }
+
+    /// <summary>Captures an earlier version kept in Isola's own folder are now with the user's pictures and videos.</summary>
+    public static Alert CapturesMoved(IReadOnlyCollection<string> files)
+    {
+        var dirs = files.Select(Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var a = new Alert
+        {
+            Key = "captures-moved", Next = true, Kind = "info", Title = files.Count == 1 ? "Your capture moved" : $"Your {files.Count} captures moved",
+            Subtitle = "Now in " + string.Join(" and ", dirs.Select(Services.CaptureFiles.Short)), Glyph = Glyph.Folder, Accent = Col.Hex(0x0a84ff), Seconds = 10, Sound = Sounds.Notice,
+        };
+        foreach (var d in dirs.Take(2)) a.Actions.Add(new AlertAction { Label = dirs.Count == 1 ? "Open folder" : "Open " + Services.CaptureFiles.Short(d).Split('\\')[0], Glyph = dirs.Count == 1 ? Glyph.Folder : files.Any(f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && Services.CaptureFiles.Same(Path.GetDirectoryName(f), d)) ? Glyph.Camera : Glyph.Video, Run = () => Services.Shell.Open(d) });
         return a;
     }
 

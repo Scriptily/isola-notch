@@ -233,6 +233,8 @@ public sealed class Downloads
         catch { return true; }
     }
 
+    /// <summary>Whether something queued or going is made from this file.</summary>
+    public bool Uses(string file) { lock (gate) return Jobs.Any(j => j.Active && (string.Equals(j.Source, file, StringComparison.OrdinalIgnoreCase) || j.Sources.Contains(file, StringComparer.OrdinalIgnoreCase))); }
     public int ActiveCount { get { lock (gate) return Jobs.Count(j => j.Active); } }
     /// <summary>The one the island speaks for: one that's coming down before one still being looked up, which said
     /// "Finding the video" while others were half done.</summary>
@@ -1237,25 +1239,28 @@ public static partial class KnownFolders
 {
     [System.Runtime.InteropServices.LibraryImport("shell32.dll")]
     private static partial int SHGetKnownFolderPath(in Guid id, uint flags, nint token, out nint path);
-    static readonly Guid DownloadsId = new("374DE290-123F-4565-9164-39C4925E467B");
+    static readonly Guid DownloadsId = new("374DE290-123F-4565-9164-39C4925E467B"), PicturesId = new("33E28130-4E1E-4676-835A-98395C3BC3BB"),
+        VideosId = new("18989B1D-99B5-455B-841C-AB7C74E4DDFC");
 
     /// <summary>The Downloads folder, wherever it's been moved to (falls back to the one in the user's folder).</summary>
-    public static string Downloads
+    public static string Downloads => Of(DownloadsId, "Downloads");
+    /// <summary>The Pictures folder; with OneDrive backing it up, the one inside OneDrive.</summary>
+    public static string Pictures => Of(PicturesId, "Pictures");
+    public static string Videos => Of(VideosId, "Videos");
+
+    static string Of(Guid id, string name)
     {
-        get
+        try
         {
-            try
+            if (SHGetKnownFolderPath(id, 0, 0, out nint p) == 0)
             {
-                if (SHGetKnownFolderPath(DownloadsId, 0, 0, out nint p) == 0)
-                {
-                    string s = System.Runtime.InteropServices.Marshal.PtrToStringUni(p);
-                    System.Runtime.InteropServices.Marshal.FreeCoTaskMem(p);
-                    if (!string.IsNullOrEmpty(s)) return s;
-                }
+                string s = System.Runtime.InteropServices.Marshal.PtrToStringUni(p);
+                System.Runtime.InteropServices.Marshal.FreeCoTaskMem(p);
+                if (!string.IsNullOrEmpty(s)) return s;
             }
-            catch { }
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         }
+        catch { }
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), name);
     }
 }
 

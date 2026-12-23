@@ -177,8 +177,12 @@ public sealed class Config
     public string RecordHotkey { get; set; } = "Ctrl+Alt+F2";
     public string TextHotkey { get; set; } = "Ctrl+Alt+F3";
     public string ColorHotkey { get; set; } = "Ctrl+Alt+F4";
-    /// <summary>Screenshots are also saved as PNG files in Isola's own folder (Captures), besides going to the clipboard. Recordings are always saved there.</summary>
+    /// <summary>Screenshots are also saved as PNG files, besides going to the clipboard. Recordings are always saved.</summary>
     public bool SaveScreenshots { get; set; } = true;
+    /// <summary>Where screenshots are saved; "" for Pictures\Isola (see CaptureFiles).</summary>
+    public string ScreenshotFolder { get; set; } = "";
+    /// <summary>Where recordings and GIFs are saved; "" for Videos\Isola.</summary>
+    public string RecordingFolder { get; set; } = "";
     /// <summary>The pointer is drawn into screen recordings.</summary>
     public bool RecordPointer { get; set; } = true;
     /// <summary>Recordings' quality against file size: "smaller", "balanced" or "best" (a GIF's frame rate and width follow it).</summary>
@@ -380,6 +384,8 @@ public sealed class Config
         DownloadTo = DownloadTo is "shelf" or "folder" ? DownloadTo : "downloads";
         DownloadFolder = string.IsNullOrWhiteSpace(DownloadFolder) || !Path.IsPathFullyQualified(DownloadFolder) ? "" : DownloadFolder.Trim();
         if (DownloadTo == "folder" && DownloadFolder.Length == 0) DownloadTo = "downloads";
+        ScreenshotFolder = string.IsNullOrWhiteSpace(ScreenshotFolder) || !Path.IsPathFullyQualified(ScreenshotFolder) ? "" : ScreenshotFolder.Trim();
+        RecordingFolder = string.IsNullOrWhiteSpace(RecordingFolder) || !Path.IsPathFullyQualified(RecordingFolder) ? "" : RecordingFolder.Trim();
         DownloadQuality = DownloadQuality is "480" or "720" or "1440" or "2160" or "best" ? DownloadQuality : "1080";
         DownloadAudioFormat = DownloadAudioFormat is "m4a" or "opus" or "flac" or "wav" ? DownloadAudioFormat : "mp3";
         DownloadCodec = DownloadCodec is "h265" or "vp9" or "av1" or "any" ? DownloadCodec : "h264";

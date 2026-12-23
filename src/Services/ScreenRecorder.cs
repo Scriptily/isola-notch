@@ -179,6 +179,8 @@ public sealed class ScreenRecorder
     /// they stayed there and nobody ever knew. The next start finishes what it finds noted (<see cref="FinishLeft"/>).
     /// </summary>
     public string NotesFolder;
+    /// <summary>Where a recording goes when it can't be saved in its folder.</summary>
+    public string Spare;
     string noted;
     Task noting = Task.CompletedTask;
 
@@ -223,9 +225,10 @@ public sealed class ScreenRecorder
     /// <summary>
     /// Finishes a recording from an earlier run's notes, as Stop would have: the file, or null when nothing of it was
     /// left. Its pieces and notes stay when it can't be made just now (a full disk), for the next start; after three
-    /// tries the pieces are left where they are and the notes go.
+    /// tries the pieces are left where they are and the notes go. It's saved in <paramref name="folder"/> (else where it
+    /// was to go), or in <paramref name="spare"/> when nothing can be written there.
     /// </summary>
-    public static string FinishLeft(string notes, string exe)
+    public static string FinishLeft(string notes, string exe, string folder = null, string spare = null)
     {
         try
         {
@@ -244,8 +247,10 @@ public sealed class ScreenRecorder
             o["tries"] = tries + 1; Isola.Shared.Vault.WriteText(notes, o.ToJsonString());
             Log.I("record", $"finishing a recording Isola didn't get to finish ({parts.Count} piece(s))");
             string output = o["output"]!.ToString();
-            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-            var (file, _) = Make(exe, parts, syncs, output, (bool)o["gif"], (bool)o["sound"], (Quality)(int)o["look"]);
+            folder = CaptureFiles.Usable(folder ?? Path.GetDirectoryName(output)!, spare);
+            Directory.CreateDirectory(folder);
+            output = Path.Combine(folder, Path.GetFileName(output));
+            var (file, _) = Make(exe, parts, syncs, output, spare, (bool)o["gif"], (bool)o["sound"], (Quality)(int)o["look"]);
             if (file != null) Forget(notes);
             return file;
         }
@@ -297,7 +302,7 @@ public sealed class ScreenRecorder
     }
 
     /// <summary>The path, or one numbered beside it when it's taken.</summary>
-    static string Free(string path)
+    internal static string Free(string path)
     {
         string p = path, ext = Path.GetExtension(path);
         for (int n = 2; File.Exists(p); n++) p = $"{path[..^ext.Length]} ({n}){ext}";
@@ -396,7 +401,7 @@ public sealed class ScreenRecorder
         try
         {
             var enc = await ProbeAsync(exe);
-            monitor = mon; monitorRect = monRect; pointer = withPointer; folder = toFolder;
+            monitor = mon; monitorRect = monRect; pointer = withPointer; folder = CaptureFiles.Usable(toFolder, Spare);
             Area = Even(area, monRect);
             Kind = f;
             Directory.CreateDirectory(folder);
@@ -599,7 +604,7 @@ public sealed class ScreenRecorder
         Paused = false;
         var parts = pieces.ToList(); pieces.Clear();
         var syncOf = new Dictionary<string, Sync>(pieceSync); pieceSync.Clear();
-        string output = Output, exe = ffmpeg(), notes = noted;
+        string output = Output, exe = ffmpeg(), notes = noted, spare = Spare;
         noted = null;
         bool gif = Kind == Format.Gif;
         bool sound = withSound && !gif;
@@ -626,7 +631,7 @@ public sealed class ScreenRecorder
         // the MP4 or GIF is made off the UI thread: a long GIF takes a few seconds
         Task.Run(() =>
         {
-            var (made, why) = Make(exe, parts, syncOf, output, gif, sound, q);
+            var (made, why) = Make(exe, parts, syncOf, output, spare, gif, sound, q);
             // not made (a full disk): what was recorded is still there, and the next start tries again
             if (made != null) Done();
             Ui.Post(() => Finished?.Invoke(made, why));
@@ -638,7 +643,7 @@ public sealed class ScreenRecorder
     /// in the temporary folder and put in place whole, and the pieces go only after that, so whatever happens on the
     /// way there's either the finished recording or everything it's made from. The file, or why there's none.
     /// </summary>
-    static (string file, string why) Make(string exe, List<string> parts, Dictionary<string, Sync> syncOf, string output, bool gif, bool sound, Quality q)
+    static (string file, string why) Make(string exe, List<string> parts, Dictionary<string, Sync> syncOf, string output, string spare, bool gif, bool sound, Quality q)
     {
         string src = parts[0], list = null, joined = null;
         string made = Path.Combine(Path.GetTempPath(), $"isola-made-{Guid.NewGuid():N}{(gif ? ".gif" : ".mp4")}");
@@ -663,22 +668,18 @@ public sealed class ScreenRecorder
                 else
                 {
                     // each kept beside the first, as it is: only the first was, and the rest of the recording was deleted
-                    int kept = KeepBeside(parts, output);
+                    int kept = KeepBeside(parts, output, spare);
                     Log.W("record", $"joining the pieces failed: the first is the recording, {kept} more kept beside it");
                 }
             }
             int r = Run(exe, gif ? GifArgs(src, made, q) : RemuxArgs(src, made), gif ? 600_000 : 120_000);
             if (r == 0 && File.Exists(made) && new FileInfo(made).Length > 0)
-            {
-                output = Free(output);
-                Isola.Shared.SafeFile.Move(made, output);
-            }
+                output = CaptureFiles.Put(made, output, spare);
             else
             {
                 Log.W("record", $"making the {(gif ? "GIF" : "MP4")} failed ({r}): the recording is kept as it is");
                 // the recording itself is kept rather than lost, a GIF's too
-                output = Free(Path.ChangeExtension(output, ".mkv"));
-                Isola.Shared.SafeFile.Move(src, output);
+                output = CaptureFiles.Put(src, Path.ChangeExtension(output, ".mkv"), spare);
             }
             foreach (var f in parts) try { File.Delete(f); } catch { }
             return (output, null);
@@ -688,13 +689,15 @@ public sealed class ScreenRecorder
         finally { foreach (var f in new[] { made, list, joined }) if (f != null) try { File.Delete(f); } catch { } }
     }
 
-    /// <summary>The pieces after the first, moved next to the recording ("Recording ... .part2.mkv"); the ones moved leave the list. How many.</summary>
-    internal static int KeepBeside(List<string> parts, string output)
+    /// <summary>The pieces after the first, moved next to the recording ("Recording ... .part2.mkv"); the ones moved leave the list. How many. It throws if one can't be, so none of them is thrown away.</summary>
+    internal static int KeepBeside(List<string> parts, string output, string spare = null)
     {
         int kept = 0;
         for (int i = parts.Count - 1; i > 0; i--)
-            try { Isola.Shared.SafeFile.Move(parts[i], Free(Path.ChangeExtension(output, $".part{i + 1}.mkv"))); parts.RemoveAt(i); kept++; }
-            catch (Exception ex) { Log.W("record", $"piece {i + 1} couldn't be kept: {ex.Message}"); }
+        {
+            CaptureFiles.Put(parts[i], Path.ChangeExtension(output, $".part{i + 1}.mkv"), spare);
+            parts.RemoveAt(i); kept++;
+        }
         return kept;
     }
 

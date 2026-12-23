@@ -117,6 +117,8 @@
   "TextHotkey": "Ctrl\u002BAlt\u002BF3",
   "ColorHotkey": "Ctrl\u002BAlt\u002BF4",
   "SaveScreenshots": true,
+  "ScreenshotFolder": "",
+  "RecordingFolder": "",
   "RecordPointer": true,
   "RecordQuality": "balanced",
   "RecordFps": 30,

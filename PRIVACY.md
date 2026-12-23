@@ -34,10 +34,12 @@ anywhere:
   brightness, for the Controls tab, read from Windows and switched only when
   you press them
 - The screen, only when you start a capture (a screenshot, a recording,
-  copying text or picking a color). Screenshots and recordings go to your
-  clipboard and Isola's `Captures` folder, and a recording is made by
-  Isola's own copy of FFmpeg on your PC. Text is read by Windows' own text
-  recognition on your PC. Nothing is sent anywhere
+  copying text or picking a color). Screenshots go to your clipboard and
+  `Pictures\Isola`, recordings to your clipboard and `Videos\Isola`, or to the
+  folders you pick in Settings -> Capture. A recording is made by Isola's own
+  copy of FFmpeg on your PC, and text is read by Windows' own text recognition
+  on your PC. Isola sends none of it anywhere. If you've set OneDrive or another
+  program to back up those folders, it uploads what's in them, these files too
 - The computer's sound, only while you record a video with "Record the
   computer's sound" on (Settings -> Capture): every app's but Isola's own,
   written to a temporary file on your PC, joined into the recording and then

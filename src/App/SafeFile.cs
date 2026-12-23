@@ -92,13 +92,13 @@ public static class SafeFile
         TryDelete(from);
     }
 
-    /// <summary>What a crash left half-written in a folder of Isola's own, once it's a day old.</summary>
-    public static void Sweep(string dir)
+    /// <summary>What a crash left half-written in a folder, once it's a day old. <paramref name="deep"/>: in the folders inside it too (only for Isola's own; one of yours could be a whole drive).</summary>
+    public static void Sweep(string dir, bool deep = true)
     {
         try
         {
             if (!Directory.Exists(dir)) return;
-            foreach (var f in Directory.EnumerateFiles(dir, "*" + Part, SearchOption.AllDirectories))
+            foreach (var f in Directory.EnumerateFiles(dir, "*" + Part, deep ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly))
                 if (DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromDays(1)) TryDelete(f);
         }
         catch { }

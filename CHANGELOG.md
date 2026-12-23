@@ -35,6 +35,10 @@ notes.
 - You choose what clicking a notification does. By default it opens what it's
   about, as clicking Windows' own popup does; Settings -> Notifications ->
   Clicking a notification can make a click only dismiss it.
+- Settings -> Capture has a folder for screenshots and one for recordings. Type
+  or paste a path, or browse for it. If Isola can't save there, because the drive
+  is unplugged for example, it keeps the capture in its own folder and moves it
+  over later.
 - Clicking a notification in Recent opens it, as in Windows' own list.
 - A recording cut off by a crash, a power cut or closing Isola is finished the
   next time Isola starts, with its sound. It lost everything before, or came out
@@ -51,6 +55,15 @@ notes.
 - Isola's sounds are close and dry again. In 1.21 they were wider, with some
   room around them, and on headphones that sounded like an echo in a big hall.
   The notes are the same.
+- Screenshots are saved in `Pictures\Isola`, and recordings and GIFs in
+  `Videos\Isola`, where you can find them. They were in a folder inside Isola's
+  own data, which Windows deletes when you uninstall the Microsoft Store
+  version. Isola moves the ones you already have, and says so when it's done.
+  If OneDrive backs up your Pictures or Videos, it uploads these too. A portable
+  copy still keeps them beside itself.
+- Settings -> Downloads saves to a folder or to the shelf. The folder is a path you
+  can type, paste or browse for, and it's your Downloads folder until you change
+  it.
 - The eyes in the hello follow the word as it's written, look at you and wink.
   They used to blink and then close right after.
 
@@ -63,6 +76,9 @@ notes.
   other programs the real path.
 - Microsoft Store version: recordings were kept as .mkv files instead of MP4,
   and GIFs couldn't be made, for the same reason.
+- If a paused recording's parts couldn't be joined and one of them couldn't be
+  saved either, that part was deleted. It's now kept, and Isola tries again at
+  its next start.
 - Microsoft Store version: opening the Captures folder, the data folder or the
   log, and dragging or pasting files Isola keeps itself (recordings, pictures
   on the shelf) into another app, didn't find the file. Same reason again.

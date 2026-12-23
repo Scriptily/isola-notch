@@ -160,11 +160,12 @@ browser.
 
 `Ctrl+Alt+F1` freezes the screen for a screenshot. Drag an area or click a
 window, draw on it (arrows, boxes, text, pixelate, blur), and take it: it's
-copied and saved. Other modes record a video or GIF of an area with sound
+copied, and saved in `Pictures\Isola`. Other modes record a video or GIF of an area with sound
 (`Ctrl+Alt+F2`), copy the text in an area (`Ctrl+Alt+F3`, read offline by
 Windows), or pick a color (`Ctrl+Alt+F4`). The island stays out of all of it.
 If the PC loses power while you're recording, Isola finishes the recording the
 next time it starts.
+Recordings are saved in `Videos\Isola`. Settings -> Capture changes either folder.
 Change any shortcut in Settings: click it and press the keys.
 
 ### While you play

@@ -402,6 +402,7 @@ public sealed unsafe partial class SettingsWindow
                 return CharTyped((char)w) ? 0 : null;
             case Win32.WM_CLOSE:
                 Win32.ShowWindow(hwnd, Win32.SW_HIDE);   // keep it around: reopening is instant
+                if (pathTyped.id != null) { focusField = null; SettlePath(); }
                 FlushSave();
                 { var c = getCfg(); Sounds.Keep(Sounds.All.Select(k => (k, App.ToneFor(c, k)))); }   // only the chosen sounds stay built
                 return 0;
@@ -525,6 +526,7 @@ public sealed unsafe partial class SettingsWindow
     {
         if (previewPending) { previewPending = false; preview(work.Clone()); }
         var c = canvas;
+        SettlePath();
         ux.BeginFrame(c);
         var accent = Col.Hex(0x7aa2ff);
         // Fluent acrylic is the blurred backdrop under a strong tint and a fine
@@ -701,14 +703,14 @@ public sealed unsafe partial class SettingsWindow
     const float TitleH = 19, SubLineH = 16;
     /// <summary>Rows whose title or subtitle didn't fit and was cut off with "...", when a test asks for them.</summary>
     internal HashSet<string> CutForTest;
-    Box LabeledRow(Layout L, string id, string title, string sub, float reserve, float minH, string help = null)
+    Box LabeledRow(Layout L, string id, string title, string sub, float reserve, float minH, string help = null, string find = "")
     {
         float textW = L.W - 20 - reserve - 16;
         float fullH = sub == null ? 0 : canvas.Measure(sub, 11.5f, FontWeight.Normal, textW, true).h, subH = Math.Min(2 * SubLineH, fullH);
         if (fullH > 2 * SubLineH + 1 || canvas.Measure(title, 13.5f, FontWeight.Medium).w > textW) CutForTest?.Add($"{id}: {title} | {sub}");
         float groupH = TitleH + (sub == null ? 0 : 2 + subH);
         var b = L.Row(Math.Max(minH, groupH + 26));
-        Indexed(id, title, sub, b);
+        Indexed(id, title, sub, b, find);
         float top = b.Y + (b.H - groupH) / 2;
         canvas.Text(title, new Box(b.X + 20, top, textW, TitleH), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
         if (sub != null) canvas.Text(sub, new Box(b.X + 20, top + TitleH + 2, textW, subH + 2), 11.5f, Col.White.A(0.5f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
@@ -1225,6 +1227,101 @@ public sealed unsafe partial class SettingsWindow
         else ux.Pill("b:" + id, pill, label, click, Col.White);
     }
 
+    /// <summary>
+    /// A folder things are saved in, as its path: typed or pasted (quotes, %names% and forward slashes are fine), or
+    /// picked with the folder icon. Emptied, or with its x, it's the usual one again. What's typed counts once it's
+    /// done (Enter, or a click elsewhere), and only if Isola can save there: until then the old folder stays.
+    /// </summary>
+    void PathRow(Layout L, string id, string title, string folder, string usual, string pick, Action<string> set, string find = "")
+    {
+        const float FieldW = 340, Icon = 24;
+        bool custom = !Services.CaptureFiles.Same(folder, usual), checking = pathChecking.id == id, refused = pathRefused.id == id, focused = focusField == id;
+        string shown = pathTyped.id == id ? pathTyped.text : checking ? pathChecking.text : refused ? pathRefused.text : folder;
+        void Take(string text) => TakePath(id, text, folder, usual, set);
+        var b = LabeledRow(L, id, title, refused ? pathRefused.why : null, FieldW + 40, 52, find: find);
+        var tb = Field(id, shown);
+        tb.Placeholder = usual;
+        tb.Changed = () => { if (focusField == id) pathTyped = (id, tb.Text, Take); };
+        tb.Submit = () => { focusField = null; dirty = true; };   // taken with the next frame, as when it's left
+        tb.Escape = () => { pathTyped = default; if (pathRefused.id == id) pathRefused = default; focusField = null; tb.Set(folder); dirty = true; };
+        var fb = new Box(b.Right - FieldW - 20 + ux.Anim("path:shake:" + id, 0, SpringSpec.Wobbly), b.CY - 16, FieldW, 32);
+        canvas.Fill(fb, Col.Black.A(focused ? 0.45f : 0.3f), 7);
+        canvas.Stroke(fb, focused ? Col.Hex(0x0a84ff) : refused ? Col.Hex(0xff453a).A(0.8f) : Col.White.A(0.12f), 7, focused || refused ? 1.5f : 1);
+        bool clear = custom && !checking && !focused;
+        var inside = new Box(fb.X + 10, fb.Y, fb.W - 10 - 34 - (clear ? 28 : 0), fb.H);
+        string fits = focused ? null : FitPath(shown, inside.W);
+        if (focused || fits == shown) tb.Draw(canvas, inside, 13, focused, Ui.Clock.Now, Col.Hex(0x0a84ff));
+        else canvas.Text(fits, inside, 13, Col.White);
+        FieldZone(id, tb, fb, 7);
+        if (clear) ux.IconButton("path:usual:" + id, fb.Right - 46, fb.CY, Icon, Glyph.Close, () => { pathRefused = default; pathTyped = default; set(""); Changed(); }, null, 9, fg: Col.White.A(0.6f), tooltip: "Use the default folder");
+        if (checking) { Paint.Spinner(canvas, fb.Right - 18, fb.CY, 13, Col.White.A(0.8f), Ui.Clock.Now); dirty = true; }
+        else ux.IconButton("path:pick:" + id, fb.Right - 18, fb.CY, Icon, Glyph.Folder, () =>
+        {
+            pathTyped = default; focusField = null;
+            string at = folder;
+            while (at != null && !Directory.Exists(at)) at = Path.GetDirectoryName(at);
+            if (PickFolder(hwnd, pick, at) is { } got) Take(got);
+        }, null, 13, fg: Col.White.A(0.8f), tooltip: "Browse");
+    }
+    internal bool CheckingPathForTest => pathChecking.id != null;
+    // a path being typed, one being tried, and one that wasn't taken, with why
+    (string id, string text, Action<string> take) pathTyped;
+    (string id, string text) pathChecking;
+    (string id, string text, string why) pathRefused;
+
+    /// <summary>A path that was being typed when its box lost the focus (Enter, a click elsewhere, another page, the window closing) is taken now.</summary>
+    void SettlePath()
+    {
+        if (pathTyped.id == null || focusField == pathTyped.id) return;
+        var (_, text, take) = pathTyped;
+        pathTyped = default;
+        take(text);
+    }
+
+    void TakePath(string id, string text, string folder, string usual, Action<string> set)
+    {
+        pathRefused = default; dirty = true;
+        if (string.IsNullOrWhiteSpace(text)) { set(""); Changed(); return; }
+        string path = CleanPath(text);
+        if (path == null) { Refuse("Type the whole path, like D:\\Clips"); return; }
+        if (Services.CaptureFiles.Same(path, folder)) return;
+        // off this thread: a server that's gone takes its time to say so
+        pathChecking = (id, path);
+        Task.Run(() => Services.CaptureFiles.Writable(path)).ContinueWith(t => Ui.Post(() =>
+        {
+            if (pathChecking != (id, path)) return;
+            pathChecking = default; dirty = true;
+            if (!t.Result) { Refuse("Isola can't save in that folder"); return; }
+            set(Services.CaptureFiles.Same(path, usual) ? "" : path);
+            Changed();
+        }));
+        void Refuse(string why) { pathRefused = (id, path ?? text, why); ux.Kick("path:shake:" + id, 220); }
+    }
+
+    /// <summary>A path as people type and paste them, made one Windows knows; null when it isn't a whole one.</summary>
+    internal static string CleanPath(string text)
+    {
+        try
+        {
+            string p = Environment.ExpandEnvironmentVariables(text.Trim().Trim('"').Trim()).Replace('/', '\\');
+            if (p.Length == 2 && p[1] == ':') p += "\\";
+            return Path.IsPathFullyQualified(p) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(p)) : null;
+        }
+        catch { return null; }
+    }
+    /// <summary>Windows' folder picker (tests stand in for it).</summary>
+    internal Func<nint, string, string, string> PickFolder = Native.FolderPicker.Pick;
+
+    /// <summary>A path cut in its middle until it fits: its start and its end are what tell it apart.</summary>
+    string FitPath(string path, float w)
+    {
+        bool Fits(string s) => canvas.Measure(s, 13).w <= w;
+        string root = (Path.GetPathRoot(path) ?? "").TrimEnd('\\'), s = path;
+        var parts = path[root.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        for (int cut = 1; !Fits(s) && cut < parts.Length; cut++) s = root + "\\…\\" + string.Join("\\", parts.Skip(cut));
+        return s;
+    }
+
     double forgotAt;
 
     // what each agent's settings say, read again every few seconds (not every frame: they're files)
@@ -1631,7 +1728,10 @@ public sealed unsafe partial class SettingsWindow
         KeyRow(L, "hkcolor", "Pick a color", "Its hex code is copied", work.ColorHotkey, v => work.ColorHotkey = v);
         L.End();
         L.Header("Screenshots and recordings");
-        Toggle(L, "savecap", "Save screenshots", "Besides copying them, keep each one in Isola's Captures folder", work.SaveScreenshots, v => work.SaveScreenshots = v);
+        Toggle(L, "savecap", "Save screenshots", "Besides copying them, keep each one as a picture file", work.SaveScreenshots, v => work.SaveScreenshots = v);
+        using (When("shotfolder", work.SaveScreenshots))
+            PathRow(L, "shotfolder", "Screenshots folder", Services.CaptureFiles.Screenshots(work), Services.CaptureFiles.DefaultFor(Services.KnownFolders.Pictures), "Save screenshots to", v => work.ScreenshotFolder = v, "save location path pictures");
+        PathRow(L, "recfolder", "Recordings folder", Services.CaptureFiles.Recordings(work), Services.CaptureFiles.DefaultFor(Services.KnownFolders.Videos), "Save recordings to", v => work.RecordingFolder = v, "save location path videos gif");
         Toggle(L, "recpointer", "Show the pointer in recordings", null, work.RecordPointer, v => work.RecordPointer = v);
         Toggle(L, "recsound", "Record the computer's sound", "In videos, every app's sound but Isola's own. GIFs have none",
             work.RecordSound, v => work.RecordSound = v);
@@ -1650,7 +1750,6 @@ public sealed unsafe partial class SettingsWindow
         // switched on, it plays the shutter: what it does, heard rather than described
         Toggle(L, "capsound", "Capture sounds", "A shutter, a tone as a recording starts and stops", work.CaptureSounds,
             v => { work.CaptureSounds = v; if (v) app.PreviewSound(Sounds.Capture, Sounds.Shutter); });
-        Unlisted(() => Button(L, "capfolder", "Captures folder", "Recordings are always kept here, and copied ready to paste", "Open folder", () => { Directory.CreateDirectory(Paths.Captures); Services.Shell.Open(Paths.Captures); }));
         // recording needs Isola's own FFmpeg: whether it's here, and a button that gets it
         if (svc.Tools is { } tools)
         {
@@ -2573,23 +2672,14 @@ public sealed unsafe partial class SettingsWindow
         // where and how downloads are saved only matter with downloads on
         using (When("dlopts", work.Downloads))
         {
-            Seg(L, "dlto", "Save to", work.DownloadTo == "folder" ? "The folder below" : work.DownloadTo == "shelf" ? "Kept on the shelf, in Isola's own folder" : "Your Downloads folder",
-                new[] { "Downloads", "Shelf", "A folder" }, new[] { "downloads", "shelf", "folder" }, work.DownloadTo, v =>
-                {
-                    if (v == "folder")
-                    {
-                        string got = Native.FolderPicker.Pick(hwnd, "Save downloads to", string.IsNullOrEmpty(work.DownloadFolder) ? Services.KnownFolders.Downloads : work.DownloadFolder);
-                        if (got == null) return;   // canceled: stays where it was
-                        work.DownloadFolder = got;
-                    }
-                    work.DownloadTo = v;
-                });
-            if (work.DownloadTo == "folder")
-                Button(L, "dlfolder", "Folder", work.DownloadFolder, "Change", () =>
-                {
-                    string got = Native.FolderPicker.Pick(hwnd, "Save downloads to", work.DownloadFolder);
-                    if (got != null) { work.DownloadFolder = got; Changed(); }
-                });
+            // a folder (Downloads until another is given), or the shelf
+            bool toShelf = work.DownloadTo == "shelf";
+            Seg(L, "dlto", "Save to", toShelf ? "Kept on the shelf, in Isola's own folder" : "The folder below",
+                new[] { "Folder", "Shelf" }, new[] { "folder", "shelf" }, toShelf ? "shelf" : "folder",
+                v => work.DownloadTo = v == "shelf" ? "shelf" : work.DownloadFolder.Length > 0 ? "folder" : "downloads");
+            using (When("dlfolder", !toShelf))
+                PathRow(L, "dlfolder", "Downloads folder", work.DownloadFolder.Length > 0 ? work.DownloadFolder : Services.KnownFolders.Downloads, Services.KnownFolders.Downloads, "Save downloads to",
+                    v => { work.DownloadFolder = v; work.DownloadTo = v.Length > 0 ? "folder" : "downloads"; }, "save location path");
             Choice(L, "dlq", "Video quality", "The most it downloads; less if the video isn't that sharp",
                 new[] { ("480p", "480", true, ""), ("720p", "720", true, ""), ("1080p", "1080", true, ""), ("1440p", "1440", true, ""), ("4K", "2160", true, ""), ("Best there is", "best", true, "") },
                 work.DownloadQuality, v => work.DownloadQuality = v);
