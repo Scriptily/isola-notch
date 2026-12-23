@@ -148,7 +148,7 @@ public sealed class ScreenRecorder
                 : $",hwdownload,format=bgra,fps={fps}\"")
             : $"-f gdigrab -framerate {fps} -draw_mouse {(pointer ? 1 : 0)} -offset_x {area.Left} -offset_y {area.Top} -video_size {area.Width}x{area.Height} -i desktop" +
               (first != null ? $" -filter_complex \"[0:v]split[a][t];{first};[a]null[v]\" -map \"[v]\"" : "");
-        return $"-hide_banner -loglevel error -y {input} -t {seconds} {EncoderArgs(p.Encoder, area.Width, area.Height, q, fps)} -cluster_time_limit 1000 \"{file}\"";   // a second at a time to the file, not five: what a power cut costs
+        return $"-hide_banner -loglevel error -y {input} -t {seconds} {EncoderArgs(p.Encoder, area.Width, area.Height, q, fps)} -cluster_time_limit 1000 -flush_packets 1 \"{file}\"";   // to the file every second: FFmpeg held ten seconds back, lost in a power cut
     }
 
     /// <summary>
@@ -211,7 +211,7 @@ public sealed class ScreenRecorder
             Task.Run(() => { Isola.Shared.SafeFile.ToDisk(piece); if (wav != null) Isola.Shared.SafeFile.ToDisk(wav); }).ContinueWith(_ => Ui.Post(() => { if (p == proc) KeepSafe(p, piece, wav); }));
         });
     }
-    const double SafeEvery = 4;
+    const double SafeEvery = 3;
 
     /// <summary>The notes of recordings an earlier run left unfinished.</summary>
     public static List<string> Left(string folder)
@@ -345,6 +345,8 @@ public sealed class ScreenRecorder
 
     /// <summary>For tests: only these ways of recording, in this order.</summary>
     internal List<Plan> Only;
+    /// <summary>For tests: the program that's recording.</summary>
+    internal Process Going => proc;
 
     /// <summary>Whether a video records the computer's sound too (a GIF never has any).</summary>
     public bool Sound;
@@ -370,6 +372,7 @@ public sealed class ScreenRecorder
         {
             using var p = Process.Start(Info(exe, args));
             if (p == null) return -1;
+            Native.ChildJob.Add(p);
             p.ErrorDataReceived += (_, _) => { }; p.OutputDataReceived += (_, _) => { };
             p.BeginErrorReadLine(); p.BeginOutputReadLine();
             if (!p.WaitForExit(ms)) { try { p.Kill(); } catch { } return -2; }
@@ -465,6 +468,7 @@ public sealed class ScreenRecorder
                 Log.First("record", $"starting {plan.Source} with {plan.Encoder}");
                 var p = Process.Start(psi);
                 if (p == null) { planAt++; continue; }
+                Native.ChildJob.Add(p);   // ends with Isola: on its own, FFmpeg went on recording the screen after a crash
                 proc = p;
                 Started = DateTime.Now;
                 KeepSafe(p, temp, tap?.Path);
@@ -764,6 +768,7 @@ public sealed class ScreenRecorder
         {
             using var p = Process.Start(Info(exe, args));
             if (p == null) return (-1, "");
+            Native.ChildJob.Add(p);
             var err = new System.Text.StringBuilder();
             p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (err) err.AppendLine(e.Data); };
             p.OutputDataReceived += (_, _) => { };

@@ -1376,7 +1376,7 @@ public sealed unsafe partial class App
             {
                 // nothing was asked for just now: the clipboard is left as it is
                 var a = Alerts.Recorded(file, size, false, still, () => { svc.Shelf?.Add(new[] { file }); island.ShowKept(); });
-                a.Key = "recovered:" + file; a.Title = file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF recovered" : "Recording recovered"; a.Seconds = 10;
+                a.Key = "recovered:" + file; a.Title = file.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF recovered" : "Recording recovered"; a.Seconds = 20;   // the desktop may still be loading: 10 were easy to miss
                 island.Alert(a);
             });
         }

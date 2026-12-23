@@ -88,6 +88,8 @@ public sealed class DownloadJob
     /// When the PC it's downloading on was started (minutes), while what has come down may not all be on the disk; 0 once it is.
     /// </summary>
     public long Boot { get; set; }
+    /// <summary>And which of Windows' startups that was: a PC that keeps going down can come back within the same minutes.</summary>
+    public int BootNo { get; set; }
     /// <summary>The PC went down on it: its parts can have the right size and nothing in them, so it starts over.</summary>
     [JsonIgnore] public bool Damaged;
     /// <summary>How many times Isola closed before it finished: it's picked up again, but not for ever.</summary>
@@ -173,7 +175,7 @@ public sealed class Downloads
         Describe = DescribeAsync;
         try { if (LaterFile.Read(file) is { } text) Jobs = JsonSerializer.Deserialize(text, DownloadsJson.Default.ListDownloadJob) ?? new(); }
         catch (Exception ex) { Log.W("downloads", "history unreadable: " + ex.Message); }
-        foreach (var j in Jobs) if (j.Boot != 0 && Math.Abs(j.Boot - BootTime()) > 2) { j.Damaged = true; j.Boot = 0; }
+        foreach (var j in Jobs) if (j.Boot != 0 && (Math.Abs(j.Boot - BootTime()) > 2 || j.BootNo != BootNo())) { j.Damaged = true; j.Boot = 0; }
         // a browser's downloads are the browser's: seen again if they're still going
         Jobs.RemoveAll(j => j.Kind == "browser" && j.Active);
         // anything that was going when Isola last closed (an update, a restart, a power cut) is picked up again once
@@ -188,6 +190,8 @@ public sealed class Downloads
     }
     internal const int MaxRestarts = 3;
     internal static Func<long> BootTime = () => (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - Environment.TickCount64) / 60000;
+    /// <summary>How many times Windows has started: BootId in the page it shares with every program (KUSER_SHARED_DATA), since Windows 10 1607.</summary>
+    internal static Func<int> BootNo = () => System.Runtime.InteropServices.Marshal.ReadInt32(0x7FFE0000 + 0x2C4);
 
     /// <summary>Isola is up: what it was doing when it last closed goes on, and work folders nothing needs any more go.</summary>
     public void Resume()
@@ -536,7 +540,7 @@ public sealed class Downloads
             string work = WorkOf(job);
             if (job.Damaged) { Log.I("downloads", "the PC went down on this one: starting it over"); Clear(work); job.Damaged = false; }
             Directory.CreateDirectory(work);
-            lock (gate) { stop.ThrowIfCancellationRequested(); job.State = "running"; if (lane == "download") job.Boot = BootTime(); }
+            lock (gate) { stop.ThrowIfCancellationRequested(); job.State = "running"; if (lane == "download") { job.Boot = BootTime(); job.BootNo = BootNo(); } }
             Save();
             string output = lane == "download" ? await DownloadAsync(job, w, work).ConfigureAwait(false)
                 : lane == "media" ? await ConvertAsync(job, w, work).ConfigureAwait(false) : await Task.Run(() => Here(job, work, stop), stop).ConfigureAwait(false);

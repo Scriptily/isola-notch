@@ -127,7 +127,7 @@ public static partial class Scenarios
     [Scenario("a download the PC went down on starts over (its parts may be blank); after a crash of Isola's alone, or a proper close, it goes on from what it had")]
     public static void DownloadsAfterAPowerCut()
     {
-        var (_, _, clock) = NewIsland(); var (dl, started, home, cfg) = JobsWorld(clock); var boot = Downloads.BootTime;
+        var (_, _, clock) = NewIsland(); var (dl, started, home, cfg) = JobsWorld(clock); var boot = Downloads.BootTime; var no = Downloads.BootNo; True(no() > 0, "Windows counts its startups");
         try
         {
             var job = dl.Download("https://example.com/v", false); Until(() => started.Count == 1, "going"); LaterFile.Flush();
@@ -135,13 +135,17 @@ public static partial class Scenarios
             Downloads Again(string history, List<FakeJob> ran) => new(history, new DownloadTools(Path.Combine(home, "download-tools"), clock)) { Cfg = () => cfg, Run = (exe, args) => { var j = new FakeJob { Exe = exe, Args = args }; lock (ran) ran.Add(j); return j; } };
             string asItWas = Path.Combine(home, "crash.json"); File.Copy(file, asItWas);
             var one = new List<FakeJob>(); var crashed = Again(file, one); crashed.Resume(); Until(() => one.Count == 1, "Isola crashed"); True(File.Exists(part), "it goes on from its part"); LaterFile.Flush();
+            // it came back so fast that the minutes are the same: Windows' own count tells
+            Downloads.BootNo = () => no() + 1; string again = Path.Combine(home, "again.json"); File.Copy(asItWas, again);
+            var fast = new List<FakeJob>(); var quick = Again(again, fast); quick.Resume(); Until(() => fast.Count == 1, "down and up again"); False(File.Exists(part), "it starts over");
+            LaterFile.Flush(); File.WriteAllText(part, "so far"); Downloads.BootNo = no;
             Downloads.BootTime = () => boot() + 60;
             var two = new List<FakeJob>(); var cut = Again(asItWas, two); cut.Resume(); Until(() => two.Count == 1, "the PC went down"); False(File.Exists(part), "it starts over");
             LaterFile.Flush(); File.WriteAllText(part, "so far"); cut.Close(); LaterFile.Flush(); Downloads.BootTime = () => boot() + 500;
             var three = new List<FakeJob>(); var closed = Again(asItWas, three); closed.Resume(); Until(() => three.Count == 1, "closed, then the PC restarted"); True(File.Exists(part), "it goes on from its part"); closed.Close();
-            foreach (var s in started.Concat(one).Concat(two).Concat(three)) s.End(1);
+            foreach (var s in started.Concat(one).Concat(fast).Concat(two).Concat(three)) s.End(1);
         }
-        finally { Downloads.BootTime = boot; LaterFile.Flush(); try { Directory.Delete(home, true); } catch { } }
+        finally { Downloads.BootTime = boot; Downloads.BootNo = no; LaterFile.Flush(); try { Directory.Delete(home, true); } catch { } }
     }
 
     [Scenario("a note half typed is there again after a crash; once it's added, or the box is cleared, it isn't")]
@@ -190,9 +194,30 @@ public static partial class Scenarios
             Eq(null, ScreenRecorder.FinishLeft(n4, none), "couldn't be put in place"); True(File.Exists(e) && File.Exists(n4), "all of it kept"); Directory.Delete(Path.Combine(outDir, "Recording 4.mkv"));
             True(ScreenRecorder.FinishLeft(n4, none) != null && !File.Exists(n4) && !File.Exists(e), "and made at the next start");
 
+            var r = new Isola.Native.RECT { Right = 400, Bottom = 300 }; string rec = ScreenRecorder.RecordArgs(new ScreenRecorder.Plan(ScreenRecorder.Source.Gdi, ScreenRecorder.Software), 0, r, r, false, "a.mkv", firstFrame: "a.txt");
+            True(rec.Contains("-cluster_time_limit 1000 -flush_packets 1 \"a.mkv\"") && rec.Contains(":direct=1"), "while it records, the file is never more than a second behind");
+
             var wav = new byte[44 + 8 * 100 + 3]; string w = Path.Combine(dir, "s.wav"); File.WriteAllBytes(w, wav); AudioTap.Mend(w);
             var h = File.ReadAllBytes(w); Eq(800, BitConverter.ToInt32(h, 40), "a sound file's length filled in"); Eq(836, BitConverter.ToInt32(h, 4), "and the whole's");
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    [Scenario("recording: FFmpeg ends when Isola does, however Isola ends; on its own it would go on recording the screen")]
+    public static void RecordingEndsWithIsola()
+    {
+        string dir = NewDir("rec-ends");
+        ScreenRecorder.AssumeEncoders(new List<string>());
+        // stands in for FFmpeg: it waits for keys, as FFmpeg does
+        var rec = new ScreenRecorder(() => Path.Combine(Environment.SystemDirectory, "cmd.exe")) { Only = new() { new(ScreenRecorder.Source.Gdi, ScreenRecorder.Software) } };
+        var r = new Isola.Native.RECT { Right = 400, Bottom = 300 };
+        System.Diagnostics.Process p = null;
+        try
+        {
+            True(rec.StartAsync(0, r, r, ScreenRecorder.Format.Gif, false, dir).GetAwaiter().GetResult(), "going");
+            p = rec.Going; False(p.HasExited, "still running");
+            True(Isola.Native.ChildJob.Holds(p), "Windows ends it with Isola");
+        }
+        finally { try { p?.Kill(); p?.WaitForExit(3000); } catch { } rec.Stop(cancel: true); Directory.Delete(dir, true); }
     }
 }

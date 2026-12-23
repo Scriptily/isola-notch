@@ -31,6 +31,9 @@ public static unsafe partial class ChildJob
         catch (Exception ex) { Log.D("jobs", ex.Message); }   // already over
     }
 
+    /// <summary>For tests: whether a program ends with Isola.</summary>
+    internal static bool Holds(Process p) => job != 0 && IsProcessInJob(p.Handle, job, out bool held) && held;
+
     // JOBOBJECT_EXTENDED_LIMIT_INFORMATION
     [StructLayout(LayoutKind.Sequential)]
     struct Limits
@@ -40,6 +43,7 @@ public static unsafe partial class ChildJob
         public nuint ProcessMemory, JobMemory, PeakProcess, PeakJob;
     }
 
+    [LibraryImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool IsProcessInJob(nint process, nint job, [MarshalAs(UnmanagedType.Bool)] out bool held);
     [LibraryImport("kernel32.dll", SetLastError = true)] private static partial nint CreateJobObjectW(nint security, nint name);
     [LibraryImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetInformationJobObject(nint job, int kind, void* info, uint size);
     [LibraryImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool AssignProcessToJobObject(nint job, nint process);

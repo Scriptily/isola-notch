@@ -76,6 +76,8 @@ notes.
   only once they're completely on the disk; until now one finished a moment
   before could come back blank. Settings, notes, clipboard pins and the shelf's
   list also go back to the version saved just before if the newest is damaged.
+- If Isola crashed or was ended during a screen recording, FFmpeg went on
+  recording by itself. It now stops with Isola.
 - A download the PC shut off on starts over, since its last part may be blank,
   and could end up as a video that broke in the middle.
 - After a power cut at the wrong moment, some apps' Windows banners stayed off
