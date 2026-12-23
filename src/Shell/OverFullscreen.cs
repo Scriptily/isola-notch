@@ -13,7 +13,8 @@ namespace Isola.Shell;
 /// It's done the moment the window takes the screen, before the game's next frame: left until its frames were seen going
 /// past the desktop, the screen went black twice, once as the driver took it over and once as it gave it back.
 ///
-/// DirectX games never need it: Windows itself brings them back to the desktop when something shows over them.
+/// DirectX games never need it: a borderless one goes through the desktop whenever something shows over it, and over one
+/// in exclusive fullscreen nothing can show at all (see <see cref="ExclusiveScreen"/>).
 /// </summary>
 public sealed class OverFullscreen
 {

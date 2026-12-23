@@ -67,6 +67,9 @@ notes.
 - With a borderless game still showing on one screen and you working on another,
   the island stayed away and Windows' own popups came up in its place. It's back
   as soon as you leave the game.
+- A key that registers twice for one press hid the performance strip again the
+  moment it came down, and could unmute the microphone just as you muted it. A
+  shortcut now acts once per press.
 - A long notification under the performance strip left after 8 seconds, halfway
   through its message. It now goes past once at a reading pace and stays until
   it's done, for up to 20 seconds, and short ones stay for the time you set in

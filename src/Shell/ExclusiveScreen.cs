@@ -29,27 +29,30 @@ public sealed class ExclusiveScreen
         had && front != game && (front == 0 || showing && since < 1);
 
     readonly HashSet<string> known = new(StringComparer.OrdinalIgnoreCase), shares = new(StringComparer.OrdinalIgnoreCase);
-    string front; double since, seen, fullSince = double.NaN;
+    /// <summary>How long each program has been in front and fullscreen without taking the screen, all its turns together: it
+    /// started over with every Alt+Tab, and tabbing in and out of a game kept its strip away.</summary>
+    readonly Dictionary<string, double> watched = new(StringComparer.OrdinalIgnoreCase);
+    string front; double since, seen, last;
     /// <summary>How long a new fullscreen game is watched before it's taken to share its screen; and how long one known to
     /// keep it may take to get it back, or go without it before it's believed to have changed.</summary>
-    internal const double Sure = 3, Settle = 2;
+    internal const double Sure = 2, Settle = 2;
 
     /// <param name="who">the program in front (null when it's none that could: Isola itself, an OpenGL game)</param>
     /// <param name="full">its window covers its screen</param>
     public Answer Look(string who, bool full, double now)
     {
-        if (who != front) { front = who; since = now; seen = double.NegativeInfinity; fullSince = double.NaN; }
+        double passed = Math.Min(now - last, 0.5); last = now;   // (looked at ten times a second while it's not sure)
+        if (who != front) { front = who; since = now; seen = double.NegativeInfinity; passed = 0; }
         if (who == null) return Answer.No;
-        if (full && State() == Direct3D) { known.Add(who); shares.Remove(who); seen = fullSince = now; return Answer.Yes; }
+        if (full && State() == Direct3D) { known.Add(who); shares.Remove(who); watched.Remove(who); seen = now; return Answer.Yes; }
         if (known.Contains(who))
         {
             if (now - Math.Max(since, seen) < Settle) return Answer.Yes;
             known.Remove(who);   // set to a window, or to borderless, in its own settings
         }
-        if (!full) { fullSince = double.NaN; return Answer.No; }
+        if (!full) return Answer.No;
         if (shares.Contains(who)) return Answer.No;
-        if (double.IsNaN(fullSince)) fullSince = now;
-        if (now - fullSince < Sure) return Answer.Unsure;
+        if ((watched[who] = watched.GetValueOrDefault(who) + passed) < Sure - 1e-6) return Answer.Unsure;
         shares.Add(who);
         return Answer.No;
     }

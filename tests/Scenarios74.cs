@@ -707,9 +707,11 @@ public static partial class Scenarios
         windows = 3; Eq(yes, Look("siege.exe"), "it has the screen"); t += 600; Eq(yes, Look("siege.exe"), "and keeps it");
         windows = 5; Eq(no, Look("chat.exe", false), "tabbed out"); t += 60;
         Eq(yes, Look("siege.exe", false), "back in, not even fullscreen yet: known at once"); windows = 2; Eq(yes, Look("siege.exe"), "nor its own again yet"); t += 0.5; windows = 3; Eq(yes, Look("siege.exe"), "it has it");
-        windows = 2; Eq(yes, Look("siege.exe"), "a blink of a mode change"); t += 2.2; Eq(unsure, Look("siege.exe"), "set to borderless in its settings: watched again, however long it was on before"); t += 1; Eq(no, Look("siege.exe"), "it shares the screen now");
+        windows = 2; Eq(yes, Look("siege.exe"), "a blink of a mode change"); t += 2.2; Eq(unsure, Look("siege.exe"), "set to borderless in its settings: watched again, however long it was on before"); for (int i = 0; i < 20; i++) Look("siege.exe"); Eq(no, Look("siege.exe"), "it shares the screen now");
 
-        Eq(unsure, Look("other.exe"), "a new borderless game"); for (int i = 0; i < 25; i++) Eq(unsure, Look("other.exe"), "watched for a while"); t += 1; Eq(no, Look("other.exe"), "shares it");
+        Eq(unsure, Look("other.exe"), "a new borderless game"); for (int i = 0; i < 15; i++) Eq(unsure, Look("other.exe"), "watched for a while"); for (int i = 0; i < 9; i++) Look("other.exe"); Eq(no, Look("other.exe"), "shares it");
+        Look("third.exe"); for (int turn = 0; turn < 3; turn++) { Look("chat.exe", false); t += 5; for (int i = 0; i < 7; i++) Eq(unsure, Look("third.exe"), "tabbed in and out of while it's watched"); }
+        Look("chat.exe", false); for (int i = 0; i < 4; i++) Look("third.exe"); Eq(no, Look("third.exe"), "its turns in front add up: it doesn't start over with each");
         Look("chat.exe", false); Eq(no, Look("other.exe"), "known when it's tabbed back into: no wait"); windows = 3; Eq(yes, Look("other.exe"), "set to exclusive: noticed right away");
         Eq(no, Look(null), "Isola's own window, or an OpenGL game");
     }
@@ -796,5 +798,14 @@ public static partial class Scenarios
         for (int f = 0; f < 60; f++) { clock.Advance(1 / 60.0, isl); Eq(Mode.Rest, isl.Mode, "there all along"); True(isl.Shape.Bottom > 15, "never slides away"); }
         True(isl.CanShowAlerts, "Windows' popups aren't needed"); isl.Alert(new Alert { Key = "n", Kind = "notification", Title = "Sam", Subtitle = "Chat", Seconds = 5 });
         clock.Advance(0.3, isl); Eq(Mode.Alert, isl.Mode, "a notification shows");
+    }
+
+    [Scenario("a shortcut's key that registers twice for one press (a bouncing switch) acts once; pressed again, however soon a person can, it acts again, and each shortcut has its own")]
+    public static void KeyRegistersTwice()
+    {
+        var p = new Isola.App.KeyPresses();
+        True(p.Real(4, 1000), "pressed"); foreach (int bounce in new[] { 18, 36, 108 }) False(p.Real(4, 1000 + bounce), $"again {bounce} ms later: the same press");
+        True(p.Real(3, 1040), "another shortcut"); True(p.Real(4, 1500), "pressed again"); True(p.Real(4, 1750), "and quickly again");
+        True(p.Real(4, int.MaxValue - 5), "much later"); False(p.Real(4, unchecked(int.MaxValue + 30)), "as Windows' clock wraps around"); True(p.Real(4, unchecked(int.MaxValue + 400)), "and after it");
     }
 }

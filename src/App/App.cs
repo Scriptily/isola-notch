@@ -1046,6 +1046,7 @@ public sealed unsafe partial class App
     public bool KeysTaken(string combo) => keysTaken.Contains(combo);
 
     /// <summary>Registers a shortcut; false when another app has it. One with no keys is left out.</summary>
+    readonly KeyPresses presses = new();
     bool Claim(int id, string combo)
     {
         if (string.IsNullOrWhiteSpace(combo) || !Hotkey.TryParse(combo, out uint m, out uint k)) return true;
@@ -1595,6 +1596,7 @@ public sealed unsafe partial class App
         switch (m)
         {
             case Win32.WM_HOTKEY:
+                if (!presses.Real((int)w, Win32.GetMessageTime())) { Log.D("keys", "the key registered twice: the second one doesn't count"); break; }
                 if (w == HK_SEARCH) { Log.D("keys", "search hotkey"); island.OpenSearch(); }
                 else if (w == HK_TOGGLE) { Log.D("keys", "toggle hotkey"); island.Toggle(); }
                 else if (w == HK_MUTE) { Log.D("keys", "mute hotkey"); ToggleMic(); }
@@ -2480,6 +2482,24 @@ public sealed unsafe partial class App
             // the mutex is released when we exit; the new copy waits for it via the launcher arg
             Win32.ShellExecute(Environment.ProcessPath, "--restarted");
         }
+    }
+}
+
+/// <summary>
+/// One press of a shortcut acts once. A worn or bouncing key registers twice, a few hundredths of a second apart (18 to
+/// 108 ms, measured), and the performance strip came down and went straight back up; the microphone would have been muted
+/// and unmuted. Nobody presses a three-key shortcut again that soon on purpose.
+/// </summary>
+public sealed class KeyPresses
+{
+    internal const int Apart = 200;
+    readonly Dictionary<int, int> last = new();
+    /// <param name="time">when Windows got the press, in milliseconds (not when it's handled: a busy moment bunches them up)</param>
+    public bool Real(int key, int time)
+    {
+        if (last.TryGetValue(key, out int before) && unchecked((uint)(time - before)) < Apart) return false;
+        last[key] = time;
+        return true;
     }
 }
 

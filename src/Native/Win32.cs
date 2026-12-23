@@ -131,6 +131,8 @@ public static unsafe partial class Win32
     public const int MA_NOACTIVATE = 3, HTTRANSPARENT = -1, HTCLIENT = 1, HTCAPTION = 2;
     public const uint TME_LEAVE = 2, TME_HOVER = 1;
     public const uint PBT_APMPOWERSTATUSCHANGE = 0xA, PBT_APMRESUMEAUTOMATIC = 0x12, PBT_APMSUSPEND = 0x4, PBT_POWERSETTINGCHANGE = 0x8013;
+    /// <summary>When the message being handled was posted, in milliseconds (it wraps around).</summary>
+    [LibraryImport("user32.dll")] public static partial int GetMessageTime();
     public const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_SHIFT = 4, MOD_WIN = 8, MOD_NOREPEAT = 0x4000;
     public const uint RIDEV_INPUTSINK = 0x100, RIDEV_REMOVE = 1, RID_INPUT = 0x10000003, RIM_TYPEKEYBOARD = 1;
     public const uint QS_ALLINPUT = 0x4FF, MWMO_INPUTAVAILABLE = 4, WAIT_OBJECT_0 = 0, WAIT_TIMEOUT = 258, INFINITE = 0xFFFFFFFF;
