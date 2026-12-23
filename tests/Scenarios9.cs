@@ -15,6 +15,8 @@ public static partial class Scenarios
         public string User;          // the ID the service answers with; null to echo the one sent
         public readonly List<JsonNode> Bodies = new();
         public bool Fail;
+        public (HttpStatusCode code, string body)? Instead;   // something else answers in the hub's place: Cloudflare's error page, a sign-in page
+        public long? WaitMs;         // how long the hub says this person's daily limit still lasts
         public bool Paused;          // the developer paused feedback
         public int StatusAsks;
         public SemaphoreSlim Hold;   // set: the status answer waits until it's released
@@ -25,6 +27,7 @@ public static partial class Scenarios
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
             if (Fail) throw new HttpRequestException("offline");
+            if (Instead is { } i) return new HttpResponseMessage(i.code) { Content = new StringContent(i.body) };
             if (r.Method == HttpMethod.Get && r.RequestUri!.AbsolutePath.EndsWith("/status"))
             {
                 StatusAsks++;
@@ -45,6 +48,7 @@ public static partial class Scenarios
             Bodies.Add(b);
             var answer = new JsonObject { ["message"] = Message, ["user"] = User ?? (string)b["user"] };
             if (Code == HttpStatusCode.Created) answer["report"] = Report++;
+            if (WaitMs is { } ms) answer["wait"] = ms;
             return new HttpResponseMessage(Code) { Content = new StringContent(answer.ToJsonString()) };
         }
     }
@@ -247,6 +251,8 @@ public static partial class Scenarios
             relay3.Fail = true;
             fb3.CheckPausedAsync(Url).Wait();
             Eq(false, fb3.Paused, "unreachable: treated as open");
+            True(fb3.Unreachable, "and known to be unreachable, which isn't paused");
+            False(fb.Unreachable || fb2.Unreachable, "paused is an answer: reached");
         }
         finally { File.Delete(file); }
     }

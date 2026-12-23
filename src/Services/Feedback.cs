@@ -148,6 +148,7 @@ public sealed partial class Feedback
             if (o?["Sent"] is JsonArray a) foreach (var h in a) if ((string)h is { Length: 64 } s) sent.Add(s);
             if ((string)o?["User"] is { } u && ValidUserId(u)) assignedId = u;
             if (o?["Reports"] is JsonArray r) foreach (var n in r) if (n?.GetValueKind() == System.Text.Json.JsonValueKind.Number) reports.Add((long)n);
+            if (o?["Draft"] is JsonObject d) Draft = new(Str(d, "Kind") == "bug" ? FeedbackKind.Bug : FeedbackKind.Feature, Str(d, "Subject"), Str(d, "Text"));
             looked = o?["Looked"]?.GetValueKind() == System.Text.Json.JsonValueKind.True;
             if (o?["Told"] is JsonObject toldJson)
             {
@@ -168,6 +169,7 @@ public sealed partial class Feedback
                 ["User"] = assignedId,
                 ["Reports"] = new JsonArray(reports.Select(n => (JsonNode)n).ToArray()),
             };
+            if (Draft is { } d) o["Draft"] = new JsonObject { ["Kind"] = d.Kind == FeedbackKind.Bug ? "bug" : "feature", ["Subject"] = d.Subject, ["Text"] = d.Text };
             if (looked) o["Looked"] = true;
             if (told.Count > 0)
             {
@@ -258,26 +260,75 @@ public sealed partial class Feedback
     /// </summary>
     public bool? Paused { get; private set; }
     public string PausedMessage { get; private set; } = "";
+    /// <summary>
+    /// The last question got no answer from the hub itself: no connection, the service down or over its quota, or
+    /// something in between (a Wi-Fi sign-in page) answering in its place. Not the same as paused: nobody chose it and
+    /// it passes, so the form stays, and says so.
+    /// </summary>
+    public bool Unreachable { get; private set; }
+    /// <summary>How long to wait for whether feedback is open: the page has a form to show meanwhile.</summary>
+    internal static readonly TimeSpan StatusWait = TimeSpan.FromSeconds(6);
     DateTime pausedAsked;
     /// <summary>A question about it is on its way: until the answer, the last one may be out of date.</summary>
     public bool Checking => asking > 0;
     int asking;
 
-    public async Task CheckPausedAsync(string endpoint, bool force = false)
+    /// <summary>Asks, unless it was asked within the minute (or force); false when it didn't.</summary>
+    public async Task<bool> CheckPausedAsync(string endpoint, bool force = false)
     {
-        if (string.IsNullOrEmpty(endpoint)) return;
-        if (!force && (Checking || Paused != null && now() - pausedAsked < TimeSpan.FromMinutes(1))) return;
+        if (string.IsNullOrEmpty(endpoint)) return false;
+        if (!force && (Checking || Paused != null && now() - pausedAsked < TimeSpan.FromMinutes(1))) return false;
         pausedAsked = now();
         Interlocked.Increment(ref asking);
         try
         {
-            using var resp = await http.GetAsync(endpoint + "/status?app=isola").ConfigureAwait(false);
-            var j = JsonNode.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false));
-            Paused = resp.IsSuccessStatusCode && (bool?)j?["paused"] == true;
-            PausedMessage = Paused == true ? (string)j?["message"] ?? "" : "";
+            using var late = new CancellationTokenSource(StatusWait);
+            using var resp = await http.GetAsync(endpoint + "/status?app=isola", late.Token).ConfigureAwait(false);
+            var j = await Answer(resp, late.Token).ConfigureAwait(false);
+            // only the hub's own yes or no counts: anything else is something answering in its place
+            var kind = resp.IsSuccessStatusCode ? j?["paused"]?.GetValueKind() : null;
+            if (kind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)
+            {
+                Paused = kind == System.Text.Json.JsonValueKind.True;
+                PausedMessage = Paused == true ? Str(j, "message") : "";
+                if (Unreachable) App.Log.I("feedback", "the feedback service answers again");
+                Unreachable = false;
+            }
+            else Lost($"it answered {(int)resp.StatusCode}");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { Paused = false; PausedMessage = ""; }
+        catch (Exception ex) { Lost(ex is OperationCanceledException ? "no answer in time" : ex.Message); }
         finally { Interlocked.Decrement(ref asking); }
+        return true;
+
+        void Lost(string why)
+        {
+            // failing open: a pause nobody can confirm doesn't keep anyone from writing
+            Paused = false; PausedMessage = "";
+            if (!Unreachable) App.Log.W("feedback", "couldn't ask whether feedback is open: " + why);
+            Unreachable = true;
+        }
+    }
+
+    /// <summary>The hub's answer; null when what came back isn't one (Cloudflare's error pages, a sign-in page).</summary>
+    static async Task<JsonObject> Answer(HttpResponseMessage resp, CancellationToken stop = default)
+    {
+        string text = await resp.Content.ReadAsStringAsync(stop).ConfigureAwait(false);
+        try { return JsonNode.Parse(text) as JsonObject; } catch (System.Text.Json.JsonException) { return null; }
+    }
+    static string Str(JsonObject o, string name) => o?[name] is { } n && n.GetValueKind() == System.Text.Json.JsonValueKind.String ? (string)n : "";
+    static long? Num(JsonObject o, string name) => o?[name] is JsonValue v && v.TryGetValue(out long n) ? n : null;
+
+    // ---- a report that couldn't be sent yet: kept (encrypted, with the rest of this) until it is, or it's cleared ----
+
+    public sealed record Written(FeedbackKind Kind, string Subject, string Text);
+    /// <summary>What was written and not sent, also across restarts; null when there's nothing.</summary>
+    public Written Draft { get; private set; }
+    public void Keep(FeedbackKind kind, string subject, string text)
+    {
+        var d = string.IsNullOrWhiteSpace(subject) && string.IsNullOrWhiteSpace(text) ? null : new Written(kind, subject ?? "", text ?? "");
+        if (d == Draft) return;
+        Draft = d;
+        Save();
     }
 
     /// <summary>Sends it: the report's number on success, otherwise what to tell the person.</summary>
@@ -294,22 +345,31 @@ public sealed partial class Feedback
         {
             using var body = new StringContent(Payload(UserIdFrom(Hardware), VerifierFrom(Hardware), kind, subject, text, version, windows, store, logs, Offset(now())), Encoding.UTF8, "application/json");
             using var resp = await http.PostAsync(endpoint, body).ConfigureAwait(false);
-            JsonNode answer = null;
-            try { answer = JsonNode.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false)); } catch { }
-            string said = (string)answer?["message"] ?? "";
+            var answer = await Answer(resp).ConfigureAwait(false);
+            string said = Str(answer, "message"), u = Str(answer, "user");
             // whatever it answered, the ID it names is this computer's from now on
-            if ((string)answer?["user"] is { } u && ValidUserId(u) && u != assignedId) { assignedId = u; Save(); }
+            if (ValidUserId(u) && u != assignedId) { assignedId = u; Save(); }
+            if (answer != null && (int)resp.StatusCode < 500) Unreachable = false;
             bool pausedNow = answer?["paused"]?.GetValueKind() == System.Text.Json.JsonValueKind.True;
             switch (resp.StatusCode)
             {
-                case HttpStatusCode.OK or HttpStatusCode.Created or HttpStatusCode.Accepted:
-                    long number = answer?["report"]?.GetValueKind() == System.Text.Json.JsonValueKind.Number ? (long)answer["report"] : 0;
+                // sent only if the hub says so: a page in between can answer 200 to anything
+                case HttpStatusCode.OK or HttpStatusCode.Created or HttpStatusCode.Accepted when answer != null:
+                    long number = Num(answer, "report") ?? 0;
+                    Draft = null;
                     Record(fp, number);
                     return new(null, number);
-                case HttpStatusCode.TooManyRequests:
+                // this computer's own daily limit names it. A 429 that doesn't (Cloudflare's, over its quota or flooded)
+                // says nothing about this person: it must not make them wait a day for something never sent
+                case HttpStatusCode.TooManyRequests when ValidUserId(u) && !said.StartsWith("Feedback is busy", StringComparison.Ordinal):
                     // the service counts a day from its own clock: take its word and wait it out here too
-                    lastSent ??= now(); if (now() - lastSent > Cooldown) lastSent = now(); Save();
+                    if (Num(answer, "wait") is long ms and > 0) lastSent = now() - Cooldown + TimeSpan.FromMilliseconds(Math.Min(ms, Cooldown.TotalMilliseconds));
+                    else { lastSent ??= now(); if (now() - lastSent > Cooldown) lastSent = now(); }
+                    Save();
                     return new(said.Length > 0 ? said : "You've sent feedback recently. Try again tomorrow.", 0);
+                case HttpStatusCode.TooManyRequests:
+                    App.Log.W("feedback", "the feedback service is turning everyone away (429)");
+                    return new(ValidUserId(u) ? said : "The feedback service is busy right now. Try again in a while.", 0);
                 case HttpStatusCode.Conflict:
                     sent.Add(fp); Save();
                     return new("You've already sent this.", 0);
@@ -318,12 +378,14 @@ public sealed partial class Feedback
                     Paused = true; PausedMessage = said;
                     return new(said.Length > 0 ? said : "Feedback is paused for now. Please try again later.", 0);
                 default:
-                    App.Log.W("feedback", $"the feedback service answered {(int)resp.StatusCode}");
-                    return new(said.Length > 0 ? said : $"Couldn't send it ({(int)resp.StatusCode}). Try again later.", 0);
+                    App.Log.W("feedback", $"the feedback service answered {(int)resp.StatusCode}{(answer == null ? ", not in its own words" : "")}");
+                    if (answer == null || (int)resp.StatusCode >= 500) Unreachable = true;
+                    return new(said.Length > 0 && (int)resp.StatusCode < 500 ? said : "The feedback service isn't working right now. Try again in a while.", 0);
             }
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex)
         {
+            Unreachable = true;
             App.Log.W("feedback", "couldn't reach the feedback service: " + ex.Message);
             return new("Couldn't reach the feedback service. Check your connection and try again.", 0);
         }
@@ -378,10 +440,13 @@ public sealed partial class Feedback
             using var body = new StringContent(payload, Encoding.UTF8, "application/json");
             using var resp = await http.PostAsync(endpoint + "/mine", body).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode) { App.Log.W("feedback", $"the report list answered {(int)resp.StatusCode}"); return false; }
-            History = ParseMine(JsonNode.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false)));
+            var j = await Answer(resp).ConfigureAwait(false);
+            // no list in it, so not the hub: taken for an empty one, everything the person was told would be forgotten
+            if (j?["reports"] is not JsonArray) { App.Log.W("feedback", "the report list wasn't one"); return false; }
+            History = ParseMine(j);
             return true;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception ex)
         {
             App.Log.D("feedback", "couldn't read the report list: " + ex.Message);
             return false;
@@ -442,6 +507,11 @@ public sealed partial class Feedback
             if ((!told.TryGetValue(r.Number, out var was) || was != r.State) && now() - r.Changed < Settle && (next == null || r.Changed + Settle < next)) next = r.Changed + Settle;
         return next;
     }
+
+    internal const double NewsFirst = 60, NewsEvery = 6 * 3600, NewsAgain = 30 * 60;
+    /// <summary>Seconds until the next look for news: a few hours, half an hour if the hub couldn't be reached (a PC is often not online yet a minute after it starts), or when a change settles.</summary>
+    internal double NextLook(bool reached) =>
+        !reached ? NewsAgain : NextSettled() is DateTime due ? Math.Clamp((due - now()).TotalSeconds + 5, 30, NewsEvery) : NewsEvery;
 
     void Record(string fp, long number)
     {

@@ -369,7 +369,7 @@ public sealed unsafe partial class App
         svc.Feedback = new Feedback(Paths.FeedbackState);
         // news of the person's own feedback: looked for a minute after launch, then every few hours, and again as
         // soon as a change still settling will have stood long enough (Feedback.Settle)
-        Ui.After(FeedbackNewsFirst, CheckFeedbackNews);
+        Ui.After(Feedback.NewsFirst, CheckFeedbackNews);
         svc.Releases = new ReleaseNotes(clock);
         svc.Lyrics = new LyricsService(clock);
         svc.Lyrics.Changed += () => { island.Retarget(); island.Host.RequestFrame(); };
@@ -1847,7 +1847,6 @@ public sealed unsafe partial class App
     }
     bool restart;
 
-    internal const double FeedbackNewsFirst = 60, FeedbackNewsEvery = 6 * 3600;
     int feedbackNewsRound;
 
     /// <summary>Asks the hub what became of the reports sent from here and tells of any change that has settled.</summary>
@@ -1855,14 +1854,12 @@ public sealed unsafe partial class App
     {
         int round = ++feedbackNewsRound;   // a later look replaces the one scheduled before it
         var fb = svc.Feedback;
-        if (fb == null || !fb.HasSent) { Ui.After(FeedbackNewsEvery, () => { if (round == feedbackNewsRound) CheckFeedbackNews(); }); return; }
-        _ = fb.RefreshHistoryAsync(Feedback.Endpoint).ContinueWith(_ => Ui.Post(() =>
+        if (fb == null || !fb.HasSent) { Ui.After(Feedback.NewsEvery, () => { if (round == feedbackNewsRound) CheckFeedbackNews(); }); return; }
+        _ = fb.RefreshHistoryAsync(Feedback.Endpoint).ContinueWith(t => Ui.Post(() =>
         {
             settings?.Invalidate();
             ShowFeedbackNews(fb.TakeNews());
-            double wait = FeedbackNewsEvery;
-            if (fb.NextSettled() is DateTime due) wait = Math.Clamp((due - DateTime.UtcNow).TotalSeconds + 5, 30, FeedbackNewsEvery);
-            Ui.After(wait, () => { if (round == feedbackNewsRound) CheckFeedbackNews(); });
+            Ui.After(fb.NextLook(t.IsCompletedSuccessfully && t.Result), () => { if (round == feedbackNewsRound) CheckFeedbackNews(); });
         }));
     }
 

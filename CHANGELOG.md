@@ -96,6 +96,10 @@ notes.
   recording by itself. It now stops with Isola.
 - A download the PC shut off on starts over, since its last part may be blank,
   and could end up as a video that broke in the middle.
+- With the feedback service down or out of reach, Settings -> Feedback said
+  nothing until you pressed Send, and some errors counted as feedback you'd sent,
+  so you had to wait a day to try again. The page now says so when it opens, and
+  what you write is kept, even if you restart Isola, until it's sent.
 - After a power cut at the wrong moment, some apps' Windows banners stayed off
   for good.
 - With a borderless game still showing on one screen and you working on another,

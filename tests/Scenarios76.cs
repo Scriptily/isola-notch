@@ -141,4 +141,39 @@ public static partial class Scenarios
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Scenario("no setting's description points to something above or below it: in search results it's on its own")]
+    public static void SettingsMakeSenseAlone()
+    {
+        int seen = 0; var points = new HashSet<string>();
+        foreach (var cfg in new[] { new Config(), new Config { DownloadTo = "shelf", Theme = "glass", IdleFace = "clock" } })
+        {
+            using var rig = new SettingsRig(new Hub(), cfg);
+            rig.W.TypeSearchForTest("a"); rig.Frames(3);
+            foreach (var (id, title, sub) in rig.W.EntriesForTest) { seen++; if (System.Text.RegularExpressions.Regex.IsMatch(title + " " + sub, @"\b(below|above)\b")) points.Add($"{id}: {sub}"); }
+        }
+        True(seen > 150, "every setting looked at: " + seen);
+        True(points.Count == 0, string.Join("\n", points));
+    }
+
+    [Scenario("Settings search: a folder's path is changed right in the results, which stay as they are")]
+    public static void CaptureFoldersInSearch()
+    {
+        string dir = NewDir("capsearch"), mine = Path.Combine(dir, "Clips"), two = Path.Combine(dir, "Two"), blocked = Path.Combine(dir, "file"); File.WriteAllText(blocked, "x");
+        try
+        {
+            using var rig = new SettingsRig(new Hub());
+            void Settle() { rig.Frames(4); for (int i = 0; i < 500 && rig.W.CheckingPathForTest; i++) { Thread.Sleep(2); rig.Frame(); } rig.Frames(20); }
+            void Search(string q) { rig.W.FocusSearchForTest(); rig.Frames(2); for (int i = 0; i < 40; i++) rig.W.KeyForTest(8); rig.W.TypeForTest(q); rig.Frames(20); }
+            void Type(string id, string text) { var z = rig.W.UxForTest.Find("f:" + id); z.Drag(z.Box.X + 20, z.Box.CY, false); z.Drag(z.Box.X + 20, z.Box.CY, true); rig.Frames(2); rig.W.SetFieldForTest(id, text); rig.Frames(3); }
+            foreach (var q in new[] { "folder", "path", "save recordings", "gif" }) { Search(q); True(rig.Has("f:recfolder"), $"\"{q}\" finds it"); }
+            Search("folder"); True(rig.Has("f:shotfolder") && rig.Has("f:dlfolder"), "all three");
+            Type("recfolder", mine); Eq("", rig.Cfg.RecordingFolder, "not half typed"); rig.W.KeyForTest(0x0D); Settle();
+            Eq(mine, rig.Cfg.RecordingFolder, "Enter in the results"); True(rig.Has("f:recfolder") && rig.Has("path:usual:recfolder"), "the results still there, with the way back");
+            Type("recfolder", blocked); rig.W.KeyForTest(0x0D); Settle(); Eq(mine, rig.Cfg.RecordingFolder, "one it can't save in isn't taken here either"); True(rig.Has("f:recfolder"), "and the row stays");
+            Type("recfolder", two); rig.W.FocusSearchForTest(); Settle(); Eq(two, rig.Cfg.RecordingFolder, "left for the search box: it counts");
+            Type("recfolder", mine); Search("volume"); Settle(); Eq(mine, rig.Cfg.RecordingFolder, "searched on, the row gone: it counts too");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

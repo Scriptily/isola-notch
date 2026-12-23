@@ -124,7 +124,8 @@ public sealed unsafe partial class SettingsWindow
         if (Sections[section].name == "Feedback") fbLogs = true;
         // whether feedback is open, asked every time: paused or resumed while Settings was closed, its page showed
         // the old answer until Isola restarted
-        svc.Feedback?.CheckPausedAsync(Feedback.Endpoint, true).ContinueWith(_ => Ui.Post(() => dirty = true));
+        fbKnown = false;
+        AskFeedbackOpen(true);
     }
 
     /// <summary>The settings as this window last had them from the app: what differs from it is what was changed here.</summary>
@@ -168,6 +169,7 @@ public sealed unsafe partial class SettingsWindow
     internal string FieldTextForTest(string id) => fields.TryGetValue(id, out var tb) ? tb.Text : null;
     internal void SetFieldForTest(string id, string text) { if (fields.TryGetValue(id, out var tb)) tb.Set(text); dirty = true; }
     /// <summary>The ids of the settings the search found, best first.</summary>
+    internal IEnumerable<(string id, string title, string sub)> EntriesForTest => (index ?? new()).Select(e => (e.Id, e.Title, e.Sub));
     internal List<string> HitsForTest => lastHits.Select(h => ((SettingEntry)h.Tag).Id).ToList();
 
     /// <summary>
@@ -233,7 +235,7 @@ public sealed unsafe partial class SettingsWindow
         Log.I("settings", "settings window opened");
     }
 
-    public void Close() { if (Alive) Win32.DestroyWindow(hwnd); hwnd = 0; }
+    public void Close() { KeepFeedback(); if (Alive) Win32.DestroyWindow(hwnd); hwnd = 0; }
     /// <summary>Something shown here changed elsewhere (a service's status): draw again.</summary>
     public void Invalidate() => dirty = true;
 
@@ -396,11 +398,12 @@ public sealed unsafe partial class SettingsWindow
             case Win32.WM_KEYDOWN:
                 return KeyDown((int)w, Win32.CtrlHeld(), Win32.GetKeyState(0x10) < 0) ? 0 : null;
             case Win32.WM_KEYUP:
-                if (w == 0x1B && escToClose) { escToClose = false; Win32.ShowWindow(hwnd, Win32.SW_HIDE); return 0; }
+                if (w == 0x1B && escToClose) { escToClose = false; KeepFeedback(); Win32.ShowWindow(hwnd, Win32.SW_HIDE); return 0; }
                 return null;
             case Win32.WM_CHAR:
                 return CharTyped((char)w) ? 0 : null;
             case Win32.WM_CLOSE:
+                KeepFeedback();
                 Win32.ShowWindow(hwnd, Win32.SW_HIDE);   // keep it around: reopening is instant
                 if (pathTyped.id != null) { focusField = null; SettlePath(); }
                 FlushSave();
@@ -1826,7 +1829,7 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Search");
         // the launcher itself, apart from where its files come from: turning file search off used to take the whole
         // launcher (and its shortcut) with it
-        Toggle(L, "search", "Launcher", "Apps, files, commands and math, from the shortcut below", work.Search, v => work.Search = v);
+        Toggle(L, "search", "Launcher", "Apps, files, commands and math, from a keyboard shortcut", work.Search, v => work.Search = v);
         using (When("files", work.Search))
             Toggle(L, "files", "Files and folders", !work.SearchFiles ? "Off: apps only"
                 : "Your Desktop, Documents, Downloads, Pictures, Music, Videos and OneDrive, indexed by Isola",
@@ -2268,8 +2271,54 @@ public sealed unsafe partial class SettingsWindow
     // ---- feedback ---------------------------------------------------------------
 
     /// <summary>Feedback is paused, as far as this page knows: while it's asked again by hand the notice stays, its button spinning.</summary>
-    bool FeedbackClosed => svc.Feedback is { Paused: true } fb && (!fb.Checking || fbAsking);
+    bool FeedbackClosed => svc.Feedback is { Paused: true } fb && (!fb.Checking || fbAsking || fbKnown);
     bool fbAsking;
+    /// <summary>Whether feedback is open has been answered since Settings opened: asked again after that, it's quiet, and the form stays put.</summary>
+    bool fbKnown;
+    /// <summary>The page says the service can't be reached: from an answer (or none) as it opened, or a Try again. Never put up mid-writing, which would move the form.</summary>
+    bool fbDown;
+
+    void AskFeedbackOpen(bool force)
+    {
+        if (svc.Feedback is not { } fb) return;
+        fb.CheckPausedAsync(Feedback.Endpoint, force).ContinueWith(t => Ui.Post(() =>
+        {
+            bool asked = t.IsCompletedSuccessfully && t.Result;
+            if (fb.Checking || (!asked && fbKnown)) return;   // nothing new
+            if (!fbKnown) fbDown = fb.Unreachable; else if (!fb.Unreachable) fbDown = false;
+            fbKnown = true; dirty = true;
+        }));
+    }
+
+    /// <summary>Keeps what's written and not sent, for when Settings, or Isola, is opened again.</summary>
+    void KeepFeedback()
+    {
+        if (svc?.Feedback is { } fb && !fbBusy && fields.TryGetValue("fbsub", out var s) && fields.TryGetValue("fbtext", out var t)) fb.Keep(fbKind, s.Text, t.Text);
+    }
+
+    /// <summary>The service can't be reached: said before anyone writes, with a way to try again. The form under it still works.</summary>
+    void FeedbackDown(Layout L, Feedback fb)
+    {
+        var b = L.Row(72);
+        canvas.Fill(b, Col.Hex(0xff9f0a, 0.07f), 8);
+        var tile = Box.Centered(b.X + 36, b.CY, 36, 36);
+        canvas.Fill(tile, Col.Hex(0xff9f0a, 0.16f), 9);
+        canvas.Icon(Glyph.Cloud, tile.CX, tile.CY, 16, Col.Hex(0xffb340));
+        var again = new Box(b.Right - 16 - 104, b.CY - 16, 104, 32);
+        float w = again.X - b.X - 66 - 16;
+        canvas.Text("Can't reach the feedback service", new Box(b.X + 66, b.Y + 11, w, 18), 13.5f, Col.White.A(0.95f), FontWeight.SemiBold);
+        canvas.Text("You may be offline, or it's down for a while. You can write it now: it's kept here until it's sent.", new Box(b.X + 66, b.Y + 31, w, 34), 12, Col.White.A(0.6f), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+        bool checking = fbAsking || Spinning(fbAskAt);
+        if (!checking) ux.Add("fb:again", again, () =>
+        {
+            fbAskAt = Ui.Clock.Now; fbAsking = true; fbHistAt = -1000; dirty = true;
+            fb.CheckPausedAsync(Feedback.Endpoint, true).ContinueWith(_ => Ui.Post(() => { fbAsking = false; fbDown = fb.Unreachable; dirty = true; }));
+        }, 16);
+        canvas.Fill(again, Col.White.A(0.1f + 0.08f * ux.HoverT("fb:again")), 16);
+        if (checking) { Paint.Spinner(canvas, again.CX, again.CY, 14, Col.White, Ui.Clock.Now); dirty = true; }
+        else canvas.Text("Try again", again, 13, Col.White, FontWeight.SemiBold, HAlign.Center, VAlign.Middle);
+        L.End();
+    }
 
     /// <summary>
     /// The page while feedback is paused: the form and what was sent before, a still picture behind the notice
@@ -2361,8 +2410,8 @@ public sealed unsafe partial class SettingsWindow
         // is feedback open? asked each time Settings opens, and again on this page once the answer is a minute old;
         // while a question is out, a spinner rather than an answer that may be out of date (the form showed for a
         // moment before turning into the paused notice)
-        fb.CheckPausedAsync(Feedback.Endpoint).ContinueWith(_ => Ui.Post(() => dirty = true));
-        if (fb.Checking && !fbAsking && !OffScreen)
+        AskFeedbackOpen(false);
+        if (fb.Checking && !fbAsking && !fbKnown && !OffScreen)
         {
             L.Header("Send feedback");
             var wait = new Box(L.X, L.Y, L.W, 390);
@@ -2373,13 +2422,16 @@ public sealed unsafe partial class SettingsWindow
             return;
         }
         if (fb.Paused == true) { if (!OffScreen) FeedbackPausedPage(L, fb, ux.AnimFrom("paused:in", 0, 1, SpringSpec.Content)); return; }
-        var subject = Field("fbsub", fields.TryGetValue("fbsub", out var s0) ? s0.Text : "");
-        var text = Field("fbtext", fields.TryGetValue("fbtext", out var t0) ? t0.Text : "");
+        // what was written and couldn't be sent is back where it was
+        if (!fields.ContainsKey("fbsub") && fb.Draft is { } kept) fbKind = kept.Kind;
+        var subject = Field("fbsub", fields.TryGetValue("fbsub", out var s0) ? s0.Text : fb.Draft?.Subject ?? "");
+        var text = Field("fbtext", fields.TryGetValue("fbtext", out var t0) ? t0.Text : fb.Draft?.Text ?? "");
         subject.MaxLength = Feedback.SubjectMax;
         text.Multiline = true; text.MaxLength = Feedback.TextMax;
         bool justSent = Ui.Clock.Now - fbSentAt < ThanksFor;
 
         L.Header("Send feedback");
+        if (fbDown && !OffScreen) FeedbackDown(L, fb);
         Seg(L, "fbkind", "Type", null, new[] { "Feature request", "Bug or glitch" }, new[] { "feature", "bug" },
             fbKind == FeedbackKind.Bug ? "bug" : "feature", v =>
             {
@@ -2537,7 +2589,7 @@ public sealed unsafe partial class SettingsWindow
                 dirty = true;
                 L.End();
             }
-            else L.Note("Couldn't load your feedback right now. It's tried again when you come back to this page.");
+            else L.Note("Couldn't load your earlier feedback right now. It's tried again when you come back to this page.");
             return;
         }
         if (list.Count == 0) { L.Note("Feedback you send shows up here, with what became of it."); return; }
@@ -2623,6 +2675,7 @@ public sealed unsafe partial class SettingsWindow
     {
         var fb = svc.Feedback;
         string subject = fields["fbsub"].Text, text = fields["fbtext"].Text;
+        KeepFeedback();   // if Isola is gone before the answer comes, it isn't lost
         fbBusy = true; fbError = null; fbSpinAt = Ui.Clock.Now; focusField = null; dirty = true;
         string logs = null;
         if (fbLogs)
@@ -2653,7 +2706,7 @@ public sealed unsafe partial class SettingsWindow
                 fbSentReport = res.Report; fields["fbsub"].Set(""); fields["fbtext"].Set("");
                 fbHistAt = -1000;   // the list reads it back, so the new one is there with its status
             }
-            else fbError = res.Error;
+            else { fbError = res.Error; KeepFeedback(); }
             dirty = true;
         }));
     }
@@ -2674,7 +2727,7 @@ public sealed unsafe partial class SettingsWindow
         {
             // a folder (Downloads until another is given), or the shelf
             bool toShelf = work.DownloadTo == "shelf";
-            Seg(L, "dlto", "Save to", toShelf ? "Kept on the shelf, in Isola's own folder" : "The folder below",
+            Seg(L, "dlto", "Save to", toShelf ? "Kept on the shelf, in Isola's own folder" : "A folder on this PC",
                 new[] { "Folder", "Shelf" }, new[] { "folder", "shelf" }, toShelf ? "shelf" : "folder",
                 v => work.DownloadTo = v == "shelf" ? "shelf" : work.DownloadFolder.Length > 0 ? "folder" : "downloads");
             using (When("dlfolder", !toShelf))
