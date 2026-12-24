@@ -191,6 +191,14 @@ report and for every idea. Have a wonderful Christmas and a happy new year.
 - When yt-dlp can't start, the island says so, and the log has yt-dlp's own
   words.
 
+### VirusTotal
+
+1 of 69 security vendors flagged `IsolaSetup.exe` on 2026-12-24. [Full report](https://www.virustotal.com/gui/file/3a48cac34949bf014b30b5fda457d5b25d1b261ac3407fbdc174ad5c5165c460)
+
+- Bkav: W32.Malware.8BA69ED8
+
+The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
+
 ## [1.21] - 2026-12-22
 
 ### Added
