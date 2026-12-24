@@ -10,7 +10,12 @@ and 1.12.11 is 1.12.1. Releases that used to end in .0 (1.4.0, 1.11.0) were
 renamed without it. Each release's section below is also its GitHub release
 notes.
 
-## [Unreleased]
+## [1.22] - 2026-12-24
+
+# **Merry Christmas, everyone!**
+
+Isola 1.22 comes out on Christmas Eve. Thank you for using it, for every bug
+report and for every idea. Have a wonderful Christmas and a happy new year.
 
 ### Added
 
@@ -76,12 +81,6 @@ notes.
   other programs the real path.
 - Microsoft Store version: recordings were kept as .mkv files instead of MP4,
   and GIFs couldn't be made, for the same reason.
-- If a paused recording's parts couldn't be joined and one of them couldn't be
-  saved either, that part was deleted. It's now kept, and Isola tries again at
-  its next start.
-- Microsoft Store version: opening the Captures folder, the data folder or the
-  log, and dragging or pasting files Isola keeps itself (recordings, pictures
-  on the shelf) into another app, didn't find the file. Same reason again.
 - Games in exclusive fullscreen, like Rainbow Six Siege, froze and dropped to the
   desktop over and over, because the performance strip kept trying to show on top
   of them. Nothing can show over a game in that mode, so Isola now hides
@@ -92,52 +91,59 @@ notes.
   only once they're completely on the disk; until now one finished a moment
   before could come back blank. Settings, notes, clipboard pins and the shelf's
   list also go back to the version saved just before if the newest is damaged.
-- If Isola crashed or was ended during a screen recording, FFmpeg went on
-  recording by itself. It now stops with Isola.
-- A download the PC shut off on starts over, since its last part may be blank,
-  and could end up as a video that broke in the middle.
-- With the feedback service down or out of reach, Settings -> Feedback said
-  nothing until you pressed Send, and some errors counted as feedback you'd sent,
-  so you had to wait a day to try again. The page now says so when it opens, and
-  what you write is kept, even if you restart Isola, until it's sent.
-- The download tools couldn't be installed in the minutes after one of them
-  published a new version, before its Windows file was up. Isola now uses the
-  version before it.
-- After a power cut at the wrong moment, some apps' Windows banners stayed off
-  for good.
+- Clicking in and out of a game with a notification up played its sound and
+  started its time over on every click, so it could stay up for good. It chimes
+  once and keeps its clock. Notifications waiting behind it are no longer
+  dropped when you leave the game.
+- Microsoft Store version: opening the Captures folder, the data folder or the
+  log, and dragging or pasting files Isola keeps itself (recordings, pictures
+  on the shelf) into another app, didn't find the file, for the same reason as
+  the downloads.
 - With a borderless game still showing on one screen and you working on another,
   the island stayed away and Windows' own popups came up in its place. It's back
   as soon as you leave the game.
 - A press between or just beside a notification's buttons went through to the
   notification, which opened its app or closed. It does nothing now, and a
   finger that just misses a button presses that button.
-- A quick double click or tap on a notification could also click the next one
-  that came up in its place, and so could letting go of a press after the
-  notification had changed.
 - A notification you clicked on the island stayed in Windows' notification
   center. It's now removed, as when you click Windows' own popup.
-- A key that registers twice for one press hid the performance strip again the
-  moment it came down, and could unmute the microphone just as you muted it. A
-  shortcut now acts once per press.
-- A long notification under the performance strip left after 8 seconds, halfway
-  through its message. It now goes past once at a reading pace and stays until
-  it's done, for up to 20 seconds, and short ones stay for the time you set in
-  Settings.
-- Clicking in and out of a game with a notification up played its sound and
-  started its time over on every click, so it could stay up for good. It chimes
-  once and keeps its clock. Notifications waiting behind it are no longer
-  dropped when you leave the game.
-- Hiding the performance strip over a fullscreen game showed the notification
-  that was under it in full, over the game, even with notifications set to stay
-  away from fullscreen apps. It now waits until you show the strip again or
-  leave the game.
 - A call ringing, a timer or a reminder on the island vanished when a fullscreen
   video started, or a fullscreen game with the strip hidden. They now stay up, as
   they do when they come in over one. A notification that was up steps aside and
   comes back if you leave within a minute.
+- A long notification under the performance strip left after 8 seconds, halfway
+  through its message. It now goes past once at a reading pace and stays until
+  it's done, for up to 20 seconds, and short ones stay for the time you set in
+  Settings.
+- Hiding the performance strip over a fullscreen game showed the notification
+  that was under it in full, over the game, even with notifications set to stay
+  away from fullscreen apps. It now waits until you show the strip again or
+  leave the game.
 - With "Hold notifications until you're done" on, a notification still on the
   island when you started a game or a fullscreen video was lost, or stayed under
   the strip. It now waits with the rest, in the same summary.
+- With the feedback service down or out of reach, Settings -> Feedback said
+  nothing until you pressed Send, and some errors counted as feedback you'd sent,
+  so you had to wait a day to try again. The page now says so when it opens, and
+  what you write is kept, even if you restart Isola, until it's sent.
+- If Isola crashed or was ended during a screen recording, FFmpeg went on
+  recording by itself. It now stops with Isola.
+- A download the PC shut off on starts over, since its last part may be blank,
+  and could end up as a video that broke in the middle.
+- If a paused recording's parts couldn't be joined and one of them couldn't be
+  saved either, that part was deleted. It's now kept, and Isola tries again at
+  its next start.
+- After a power cut at the wrong moment, some apps' Windows banners stayed off
+  for good.
+- The download tools couldn't be installed in the minutes after one of them
+  published a new version, before its Windows file was up. Isola now uses the
+  version before it.
+- A quick double click or tap on a notification could also click the next one
+  that came up in its place, and so could letting go of a press after the
+  notification had changed.
+- A key that registers twice for one press hid the performance strip again the
+  moment it came down, and could unmute the microphone just as you muted it. A
+  shortcut now acts once per press.
 - An app's own reminder was gone for good once you hid the strip over a
   fullscreen game, and a call's time started over each time you did.
 - After tabbing out of a fullscreen game and back with the strip hidden, showing
