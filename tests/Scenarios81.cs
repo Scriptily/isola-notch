@@ -1,0 +1,124 @@
+using System.Text;
+using Isola.App;
+using Isola.Island;
+using Isola.Services;
+
+namespace Isola.Tests;
+
+public static partial class Scenarios
+{
+    static ClipItem Words(string text, double minutesAgo, bool windows = false) => new() { Id = Guid.NewGuid().ToString(), Kind = "text", Text = text, At = DateTime.Now.AddMinutes(-minutesAgo), WindowsHad = windows };
+    static string[] Texts(ClipboardHistory h) => h.Items.Select(i => i.Text).ToArray();
+
+    /// <summary>Time passes for real, with Isola's timers in it.</summary>
+    static void Pass(double seconds) { for (double t = 0; t < seconds; t += 0.02) { Thread.Sleep(20); Ui.RunTimers(); Ui.Drain(); } }
+
+    /// <summary>A bitmap as Windows hands a screenshot out.</summary>
+    static byte[] Screenshot(int w, int h, byte seed)
+    {
+        var b = new byte[54 + w * h * 4]; b[0] = (byte)'B'; b[1] = (byte)'M';
+        BitConverter.GetBytes(b.Length).CopyTo(b, 2); BitConverter.GetBytes(54).CopyTo(b, 10); BitConverter.GetBytes(40).CopyTo(b, 14);
+        BitConverter.GetBytes(w).CopyTo(b, 18); BitConverter.GetBytes(h).CopyTo(b, 22); b[26] = 1; b[28] = 32;
+        for (int i = 54; i < b.Length; i += 4) { int px = (i - 54) / 4; b[i] = (byte)(px % w / 50 * 10 + seed); b[i + 1] = (byte)(px / w / 50 * 12); b[i + 2] = seed; b[i + 3] = 255; }
+        return b;
+    }
+
+    [Scenario("clipboard history kept: after a crash it's back in order, pictures at full size; encrypted on the disk; what's deleted, cleared or turned off is gone from the disk")]
+    public static void ClipKeptRestarts()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-kept-" + Guid.NewGuid().ToString("N"));
+        ClipboardHistory Isola(bool on = true) { var h = new ClipboardHistory { Max = 10 }; if (on) { h.Keep(new ClipKept(dir)); bool done = false; h.Changed += () => done = true; Until(() => done, "what was kept is read"); } return h; }
+        string clip = null; uint seq = 5;
+        void Wire(ClipboardHistory h) { h.Sequence = () => seq; h.Reader = () => clip; h.TextWriter = _ => { seq++; return true; }; }
+        void Copy(ClipboardHistory h, string s, bool kept = true) { int n = h.Items.Count; clip = s; seq++; h.OnUpdate(); Pass(0.35); if (kept) Eq(s, h.Items[0].Text, "it's in the list"); else Eq(n, h.Items.Count, "nothing more in it"); }
+        try
+        {
+            var a = Isola(); Wire(a); Eq(0, a.Items.Count, "nothing at first");
+            Copy(a, "Room 4 at noon"); Copy(a, "Gate B12");
+            var pic = new ClipItem { Id = "pic", Kind = "image", Text = "Image", At = DateTime.Now };
+            var bmp = Screenshot(900, 500, 40); ClipboardHistory.Slim(pic, bmp, () => Task.FromResult(bmp)); True(pic.Whole != null, "a big picture");
+            a.Items.Insert(0, pic);
+            Copy(a, null, kept: false);   // a password manager's: marked private, so never read
+            Copy(a, "Last words"); True(a.FlushKept(5000), "written");
+            // a crash: nothing is closed. The next Isola finds it all
+            var b = Isola(); Wire(b);
+            Eq("Last words,Image,Gate B12,Room 4 at noon", string.Join(",", Texts(b)), "all of it is back, newest first");
+            (int, int) size = default; b.ImageAgain = (s, png) => { size = (s.W, s.H); seq++; return true; };
+            var back = b.Items.First(i => i.Kind == "image"); True(b.Copy(back), "the picture can be copied again"); Eq((900, 500), size, "whole");
+            True(ReferenceEquals(back, b.Items[0]), "and it's the latest now"); Eq(4, b.Items.Count, "once in the list");
+            foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+            {
+                var bytes = File.ReadAllBytes(f);
+                foreach (var enc in new[] { Encoding.UTF8, Encoding.Unicode }) True(bytes.AsSpan().IndexOf(enc.GetBytes("Gate B12")) < 0, Path.GetFileName(f) + " doesn't show what was copied");
+                True(bytes.AsSpan().IndexOf("PNG"u8) != 1 && bytes[0] != 'B', Path.GetFileName(f) + " isn't an open picture");
+            }
+            // deleted here, gone there: no copy of it anywhere in the folder
+            b.Delete(back); b.Delete(b.Items.First(i => i.Text == "Gate B12")); True(b.FlushKept(5000), "written");
+            Eq(1, Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Length, "the picture's file is gone, and there's no spare copy of the list");
+            var c = Isola(); Wire(c); Eq("Last words,Room 4 at noon", string.Join(",", Texts(c)), "and they don't come back");
+            c.Clear(); True(c.FlushKept(5000), "written"); Eq(0, Isola().Items.Count, "cleared is cleared");
+            Copy(c, "Again"); True(c.FlushKept(5000), "written"); True(Directory.Exists(dir), "kept");
+            c.Keep(null); Until(() => !Directory.Exists(dir), "turned off: off the disk"); Eq("Again", string.Join(",", Texts(c)), "still in the list until Isola closes");
+            Copy(c, "After"); Pass(0.3); False(Directory.Exists(dir), "and nothing more is written");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Scenario("clipboard history kept: cleared while the saved one is still being read, it stays cleared; a damaged file starts empty; one too long or not a clip isn't kept")]
+    public static void ClipKeptEdges()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-kept-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new ClipKept(dir);
+            store.Save(new[] { Words("Old", 5), Words(new string('x', ClipKept.MaxOne + 1), 6), new ClipItem { Id = "f", Kind = "files", Text = "a.txt", At = DateTime.Now } }); True(store.Flush(5000), "written");
+            Eq("Old", string.Join(",", new ClipKept(dir).Read().Select(i => i.Text)), "only what can be put back, and not a book");
+            var h = new ClipboardHistory { Max = 10 }; h.Keep(new ClipKept(dir)); h.Clear();
+            Pass(0.6);
+            Eq(0, h.Items.Count, "cleared before the saved one was in"); True(h.FlushKept(5000), "written"); Eq(0, new ClipKept(dir).Read().Count, "on the disk too");
+            store.Save(new[] { Words("Old", 5) }); store.Flush(5000);
+            var f = Directory.GetFiles(dir).Single(); var bytes = File.ReadAllBytes(f); bytes[bytes.Length / 2] ^= 0xff; File.WriteAllBytes(f, bytes);
+            Eq(0, new ClipKept(dir).Read().Count, "damaged: empty, and no crash");
+            File.WriteAllText(f, "{\"Items\":[{\"Kind\":\"text\",\"Text\":\"planted\"}]}"); Eq(0, new ClipKept(dir).Read().Count, "one written by something else isn't believed");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Scenario("clipboard history kept beside Windows' own: each clip once, older ones after a restart stay, and what was deleted from Win+V goes here too")]
+    public static void ClipKeptWithWindows()
+    {
+        var h = new ClipboardHistory { Max = 30 };
+        string J(List<ClipItem> l) => string.Join(",", l.Select(i => i.Text));
+        var now = new List<ClipItem> { Words("C", 1, true), Words("A", 9, true) };
+        Eq("C,B,A,old", J(h.Merge(now, new() { Words("B", 5), Words("A", 20), Words("old", 60) }, false)), "from before the restart: by age, and A once");
+        Eq("C,A,old", J(h.Merge(now, new() { now[0], Words("gone", 4, true), now[1], Words("old", 60) }, false)), "deleted with Win+V: gone here");
+        Eq("old", J(h.Merge(new(), new() { Words("gone", 4, true), Words("old", 60) }, false)), "cleared there");
+        // a full list drops its oldest: that wasn't deleted by anyone
+        var full = Enumerable.Range(0, 25).Select(i => Words("w" + i, i, true)).ToList();
+        var m = h.Merge(full, new() { Words("fell off", 40, true), Words("deleted", 3.5, true) }, true);
+        Eq(26, m.Count, "one more than Windows'"); Eq("fell off", m[^1].Text, "the one that fell off the end"); False(m[^1].WindowsHad, "Isola's own now");
+        Eq("fell off", h.Merge(full.Take(20).ToList(), m.Skip(25).ToList(), false)[^1].Text, "so it stays when the list is shorter again");
+        h.Max = 5; Eq(5, h.Merge(full, m, true).Count, "never more than asked for");
+    }
+
+    [Scenario("settings: the clipboard panel off leaves no shortcut and Windows' own keys alone, dims what belongs to it, and the Clipboard tab stays; keeping the history is off until asked for")]
+    public static void ClipSettings()
+    {
+        var c = new Config(); True(c.ClipboardPanel, "the panel is there as Isola comes"); False(c.ClipboardKeep, "nothing is saved as Isola comes");
+        Eq(("Win+Alt+V", "Win+Alt+.", false, false), ClipPanel.KeysFor(c), "its keys");
+        c.ClipboardWinV = c.EmojiWinDot = true; Eq((true, true), (ClipPanel.KeysFor(c).WinV, ClipPanel.KeysFor(c).WinDot), "Windows' too when asked");
+        c.ClipboardPanel = false; Eq(("", "", false, false), ClipPanel.KeysFor(c), "off: none of them");
+        c.ClipboardPanel = true; c.Clipboard = false; Eq(("", "Win+Alt+.", false, true), ClipPanel.KeysFor(c), "no history: the emoji only");
+
+        using var rig = KeySettings(); var ux = rig.W.UxForTest;
+        // found by typing, and Enter lands on it
+        void Go(string words, string id) { rig.W.TypeForTest(words); rig.Frames(25); rig.Shot("clip-search-" + id[2..]); Press(rig, Enter, frames: 60); Eq(id, ux.Focused, words + " leads to it"); }
+        Go("clipboard panel", "t:clippanel"); rig.Shot("clip-panel-on");
+        True(Pressable(ux).Contains("t:clipwinv") && Pressable(ux).Contains("t:emojidot") && Pressable(ux).Contains("key:hkclip"), "its rows work");
+        Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); False(rig.Cfg.ClipboardPanel, "turned off"); rig.Shot("clip-panel-off");
+        foreach (var id in new[] { "key:hkclip", "key:hkemoji", "t:clipwinv", "t:emojidot" }) False(Pressable(ux).Contains(id), id + " is dimmed");
+        True(rig.Cfg.Clipboard, "the tab isn't touched");
+        Go("keep clipboard", "t:clipkeep"); rig.Shot("clip-keep-off"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); True(rig.Cfg.ClipboardKeep, "kept"); rig.Shot("clip-keep-on");
+        ux.FocusOn("t:clip"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); False(Pressable(ux).Contains("t:clipkeep"), "nothing to keep without a history");
+    }
+}

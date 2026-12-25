@@ -160,7 +160,7 @@ public static unsafe partial class ScreenGrab
     /// Puts a picture on the clipboard twice over: as a device-independent bitmap, which every app pastes, and as
     /// PNG, which browsers, chat apps and image editors prefer.
     /// </summary>
-    public static bool ToClipboard(Shot s, byte[] png)
+    public static bool ToClipboard(Shot s, byte[] png, bool remember = true)
     {
         if (!Win32.ClipboardOpen()) return false;
         try
@@ -182,6 +182,7 @@ public static unsafe partial class ScreenGrab
                 nint to = m == 0 ? 0 : Win32.GlobalLock(m);
                 if (to != 0) { Marshal.Copy(png, 0, to, png.Length); Win32.GlobalUnlock(m); Win32.SetClipboardData(Win32.RegisterClipboardFormatW("PNG"), m); }
             }
+            if (!remember) Win32.NotInHistory();
             return true;
         }
         finally { Win32.CloseClipboard(); }

@@ -495,16 +495,20 @@ public static unsafe partial class Win32
             nuint bytes = (nuint)((s.Length + 1) * 2); nint mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
             char* p = (char*)GlobalLock(mem); fixed (char* src = s) Buffer.MemoryCopy(src, p, (long)bytes, s.Length * 2); p[s.Length] = '\0'; GlobalUnlock(mem);
             bool set = SetClipboardData(CF_UNICODETEXT, mem) != 0;
-            if (set && !remember)
-                foreach (var name in new[] { "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" })
-                {
-                    nint flag = GlobalAlloc(GMEM_MOVEABLE, 4);
-                    *(uint*)GlobalLock(flag) = 0; GlobalUnlock(flag);   // 0: no
-                    SetClipboardData(RegisterClipboardFormatW(name), flag);
-                }
+            if (set && !remember) NotInHistory();
             return set;
         }
         finally { CloseClipboard(); }
+    }
+    /// <summary>With the clipboard open: what's on it isn't for Windows' history, or its cloud clipboard.</summary>
+    public static void NotInHistory()
+    {
+        foreach (var name in new[] { "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" })
+        {
+            nint flag = GlobalAlloc(GMEM_MOVEABLE, 4);
+            *(uint*)GlobalLock(flag) = 0; GlobalUnlock(flag);   // 0: no
+            SetClipboardData(RegisterClipboardFormatW(name), flag);
+        }
     }
     /// <summary>
     /// Whether what's on the clipboard asked not to be kept, as password managers mark a password: by the format

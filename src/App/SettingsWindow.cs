@@ -1918,7 +1918,10 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Tools");
         Toggle(L, "notes", "Reminders", "To-dos, and a reminder when one has a time: \"call Sam at 5\"", work.Notes, v => work.Notes = v);
         Toggle(L, "shelf", "File shelf", "Drop files on the island to park them", work.Shelf, v => work.Shelf = v);
-        Toggle(L, "clip", "Clipboard history", "In memory only, gone when Isola closes. Ones you pin are saved, encrypted", work.Clipboard, v => work.Clipboard = v);
+        Toggle(L, "clip", "Clipboard history", "What you copy, in a tab with search and pins", work.Clipboard, v => work.Clipboard = v);
+        using (When("clipkeep", work.Clipboard))
+            Toggle(L, "clipkeep", "Keep the clipboard history", work.ClipboardKeep ? "Saved on this PC, encrypted, and back after a restart. Turning this off deletes it" : "Off: only what you pin stays after a restart. On: all of it does, saved on this PC, encrypted",
+                work.ClipboardKeep, v => work.ClipboardKeep = v, "Text and pictures you copy are saved as you copy them, readable only from your Windows account, and what you delete from the history is deleted from the disk too. What an app marks as private, as password managers do, is never saved. Something private copied from an app that doesn't mark it would be.");
         Toggle(L, "timer", "Timer", "A countdown of any length; also \"timer 10m\" in search. Its sound is under Sounds", work.Timer, v => work.Timer = v);
         // greyed out while Windows keeps apps from the camera: a switch that can't work isn't offered
         string camBlocked = CameraPrivacy.Blocked(Ui.Clock.Now);
@@ -1960,16 +1963,20 @@ public sealed unsafe partial class SettingsWindow
         KeyRow(L, "hks", "Open the launcher", "From anywhere", work.SearchHotkey, v => work.SearchHotkey = v);
         KeyRow(L, "hkopen", "Open the island", "To use it with the keyboard: arrows, Tab, Enter and Esc", work.IslandHotkey, v => work.IslandHotkey = v);
         KeyRow(L, "hkt", "Show / hide the island", null, work.ToggleHotkey, v => work.ToggleHotkey = v);
-        using (When("hkclip", work.Clipboard))
-            KeyRow(L, "hkclip", "Clipboard history", work.ClipboardWinV && work.ClipboardHotkey.Length > 0 ? "At the pointer, in any app; Win+V opens it too" : "At the pointer, in any app or game", work.ClipboardHotkey, v => work.ClipboardHotkey = v);
-        KeyRow(L, "hkemoji", "Emoji and symbols", work.EmojiWinDot && work.EmojiHotkey.Length > 0 ? "At the pointer; Win+. opens them too" : "At the pointer, typed where you are", work.EmojiHotkey, v => work.EmojiHotkey = v);
         KeyRow(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => work.MuteHotkey = v);
         Toggle(L, "release", "Free the first three in fullscreen", "While a game or video is fullscreen on any screen, these keys reach it instead. The others keep working", work.ReleaseHotkeysInFullscreen, v => work.ReleaseHotkeysInFullscreen = v);
         L.Header("Clipboard and emoji");
-        using (When("clipwinv", work.Clipboard))
+        Toggle(L, "clippanel", "Clipboard and emoji panel", work.ClipboardPanel ? "What you copied, emoji and symbols, at the pointer in any app or game" : "Off: Win+V and Win+. are Windows' own. The island's Clipboard tab still works", work.ClipboardPanel, v => work.ClipboardPanel = v);
+        using (When("hkclip", work.ClipboardPanel && work.Clipboard))
+            KeyRow(L, "hkclip", "Clipboard history", work.ClipboardWinV && work.ClipboardHotkey.Length > 0 ? "Win+V opens it too" : "Enter pastes, typing searches", work.ClipboardHotkey, v => work.ClipboardHotkey = v);
+        using (When("hkemoji", work.ClipboardPanel))
+            KeyRow(L, "hkemoji", "Emoji and symbols", work.EmojiWinDot && work.EmojiHotkey.Length > 0 ? "Win+. opens them too" : "Typed where you are", work.EmojiHotkey, v => work.EmojiHotkey = v);
+        using (When("clipwinv", work.ClipboardPanel && work.Clipboard))
             Toggle(L, "clipwinv", "Use Win+V", "Opens Isola's clipboard history instead of Windows' own", work.ClipboardWinV, v => work.ClipboardWinV = v);
-        Toggle(L, "emojidot", "Use Win+.", "Opens Isola's emoji instead of Windows' own", work.EmojiWinDot, v => work.EmojiWinDot = v);
-        Seg(L, "clipat", "Opens at", work.ClipboardAtCaret ? "Where you're typing, or the pointer in apps that don't say" : null, new[] { "Pointer", "Text cursor" }, new[] { "pointer", "caret" }, work.ClipboardAtCaret ? "caret" : "pointer", v => work.ClipboardAtCaret = v == "caret");
+        using (When("emojidot", work.ClipboardPanel))
+            Toggle(L, "emojidot", "Use Win+.", "Opens Isola's emoji instead of Windows' own", work.EmojiWinDot, v => work.EmojiWinDot = v);
+        using (When("clipat", work.ClipboardPanel))
+            Seg(L, "clipat", "Opens at", work.ClipboardAtCaret ? "Where you're typing, or the pointer in apps that don't say" : null, new[] { "Pointer", "Text cursor" }, new[] { "pointer", "caret" }, work.ClipboardAtCaret ? "caret" : "pointer", v => work.ClipboardAtCaret = v == "caret");
         L.End();
     }
 

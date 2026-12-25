@@ -120,6 +120,11 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         : m.Alone == ExclusiveScreen.Answer.Unsure ? "a game may have the screen to itself"
         : m.Drawn ? "the game in front draws past everything else" : null;
 
+    /// <summary>The keys that open it, as set; none at all with the panel turned off, so Win+V and Win+. stay Windows'.</summary>
+    internal static (string Clip, string Emoji, bool WinV, bool WinDot) KeysFor(Config c) =>
+        !c.ClipboardPanel ? ("", "", false, false)
+        : (c.Clipboard ? c.ClipboardHotkey : "", c.EmojiHotkey, c.Clipboard && c.ClipboardWinV, c.EmojiWinDot);
+
     public Action<int> SetTone = _ => { };
 
     /// <summary>A shortcut: opens it on its tab, or closes it when it's open there.</summary>

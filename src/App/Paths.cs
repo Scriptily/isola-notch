@@ -69,6 +69,8 @@ public static class Paths
     public static string Notes => Path.Combine(Home, "notes.json");
     public static string RecentGlyphs => Path.Combine(Home, "emoji-recent.dat");
     public static string ClipPins => Path.Combine(Home, "clip-pins.json");
+    /// <summary>The clipboard history, when it's to be kept through a restart (see ClipKept).</summary>
+    public static string ClipKept => Path.Combine(Home, "clip-history");
     public static string SearchMemory => Path.Combine(Home, "search-memory.dat");
     public static string Shelf => Path.Combine(Home, "shelf.json");
     /// <summary>

@@ -708,6 +708,10 @@ public sealed class ClipItem
     internal Windows.ApplicationModel.DataTransfer.ClipboardHistoryItem Source;
     /// <summary>What it's the same clip as, for its pin (worked out once: a picture's is a hash of its bytes).</summary>
     internal string PinKey;
+    /// <summary>Windows' own history had it in this sign-in: gone from there, it was deleted there.</summary>
+    internal bool WindowsHad;
+    /// <summary><see cref="Whole"/> reads Isola's own encrypted copy.</summary>
+    internal bool OnDisk;
     string line, folded;
     /// <summary>Its start as one line, for its row: all of a long text would be laid out again for every frame.</summary>
     internal string Line => line ??= (Text.Length > 400 ? Text[..400] : Text).Replace("\r", " ").Replace("\n", " ⏎ ").Replace("\t", " ");
@@ -719,7 +723,8 @@ public sealed class ClipItem
 /// The Win+V clipboard history, through Windows.ApplicationModel.DataTransfer:
 /// the same list, so copying, deleting and clearing here is the same as doing
 /// it there. If clipboard history is switched off in Windows, a memory-only list
-/// of copied text stands in (it never touches the disk).
+/// of copied text stands in. Neither touches the disk, unless you ask for the
+/// history to be kept (<see cref="ClipKept"/>).
 /// </summary>
 public sealed class ClipboardHistory
 {
@@ -732,6 +737,63 @@ public sealed class ClipboardHistory
     bool busy, pending;
     /// <summary>The history has been read once (whatever came back), so an empty list really is empty.</summary>
     public bool Loaded { get; private set; }
+
+    ClipKept kept; bool reading;
+    /// <summary>
+    /// Kept through a restart from here on, with what was kept before put back; or no longer, and off the disk.
+    /// </summary>
+    public void Keep(ClipKept on)
+    {
+        if (on == null) { kept?.Wipe(); kept = null; reading = false; return; }
+        if (kept != null) return;
+        kept = on; reading = true;
+        Task.Run(() =>
+        {
+            var before = on.Read();
+            Ui.Post(() =>
+            {
+                if (kept != on || !reading) return;   // turned off again, or cleared, while it was read
+                reading = false;
+                Items = Merge(Items, before, null);
+                Log.I("clip", $"{before.Count} clip(s) kept from before");
+                Note();
+                Refresh();   // what was deleted from Windows' list while Isola was closed goes here too
+            });
+        });
+    }
+    public bool Kept => kept != null;
+    public bool FlushKept(int milliseconds = 3000) => kept?.Flush(milliseconds) ?? true;
+
+    /// <summary>The list changed: shown, and kept if it's to be (not before what was kept is back in it, or that would be lost).</summary>
+    void Note() { if (!reading) kept?.Save(Items); Changed?.Invoke(); }
+
+    /// <summary>
+    /// What Windows has now, with what was kept from before among it by age, each clip once. One Windows had in this
+    /// sign-in and hasn't now was deleted there (Win+V), so it goes here too, unless its list was full and it only fell
+    /// off the end. <paramref name="full"/>: whether it was; null when it isn't Windows' list that changed.
+    /// </summary>
+    internal List<ClipItem> Merge(List<ClipItem> now, List<ClipItem> had, bool? full)
+    {
+        var list = new List<ClipItem>(now);
+        var ids = now.Select(i => i.Id).ToHashSet();
+        var same = now.Where(ClipKept.Keeps).Select(ClipPins.KeyOf).ToHashSet();
+        var oldest = now.Count == 0 ? DateTime.MaxValue : now.Min(i => i.At);
+        foreach (var i in had)
+        {
+            if (ids.Contains(i.Id) || !ClipKept.Keeps(i) || !same.Add(ClipPins.KeyOf(i))) continue;
+            if (full != null && i.WindowsHad)
+            {
+                if (full == false || i.At > oldest) continue;
+                i.WindowsHad = false;
+            }
+            int at = list.FindIndex(q => q.At < i.At);
+            list.Insert(at < 0 ? list.Count : at, i);
+        }
+        if (list.Count > Max) list.RemoveRange(Max, list.Count - Max);
+        return list;
+    }
+    /// <summary>As many as Windows' own history holds.</summary>
+    internal const int WindowsHolds = 25;
 
     bool started;
     public void Start()
@@ -780,8 +842,8 @@ public sealed class ClipboardHistory
             var list = new List<ClipItem>();
             foreach (var it in r.Items.Take(Max))
             {
-                if (known.TryGetValue(it.Id, out var have)) { have.Source = it; list.Add(have); continue; }
-                var ci = new ClipItem { Id = it.Id, At = it.Timestamp.LocalDateTime, Source = it };
+                if (known.TryGetValue(it.Id, out var have)) { have.Source = it; have.WindowsHad = true; list.Add(have); continue; }
+                var ci = new ClipItem { Id = it.Id, At = it.Timestamp.LocalDateTime, Source = it, WindowsHad = true };
                 var c = it.Content;
                 try
                 {
@@ -803,7 +865,8 @@ public sealed class ClipboardHistory
                 catch (Exception ex) { ci.Kind = "other"; ci.Text = "(unreadable: " + ex.Message + ")"; }
                 list.Add(ci);
             }
-            Ui.Post(() => { Items = list; Loaded = true; Changed?.Invoke(); });
+            bool full = r.Items.Count >= Math.Min(Max, WindowsHolds);
+            Ui.Post(() => { Items = kept == null ? list : Merge(list, Items, full); Loaded = true; Note(); });
         }
         catch (Exception ex) { Log.D("clip", "history read failed: " + ex.Message); }
         // on the UI thread too: a change noted between "not busy" and the look at it here was forgotten
@@ -868,10 +931,10 @@ public sealed class ClipboardHistory
         string s = null;
         try { s = Reader(); } catch { }
         if (string.IsNullOrWhiteSpace(s) || s.Length > 20000) return;
-        Items.RemoveAll(i => i.Text == s);
+        Items.RemoveAll(i => i.Kind == "text" && i.Text == s);
         Items.Insert(0, new ClipItem { Id = Guid.NewGuid().ToString(), Kind = "text", Text = s, At = DateTime.Now });
         if (Items.Count > Max) Items.RemoveRange(Max, Items.Count - Max);
-        Changed?.Invoke();
+        Note();
     }
 
     /// <summary>Puts it back on the clipboard; false when that couldn't be done.</summary>
@@ -883,7 +946,14 @@ public sealed class ClipboardHistory
             Log.D("clip", "copy from history -> " + r);
             if (r == Windows.ApplicationModel.DataTransfer.SetHistoryItemAsContentStatus.Success) return true;
         }
-        return i.Kind == "text" && CopyText(i.Text);
+        if (i.Kind == "text") return CopyText(i.Text);
+        if (i.Kind != "image" || i.Image == null) return false;
+        // a picture kept from before: Windows no longer has it, so it's put there whole, and not listed twice
+        byte[] whole = null;
+        try { if (i.Whole is { } read) { var t = Task.Run(read); if (t.Wait(3000)) whole = t.Result; } } catch { }
+        if (!Own(ClipPins.Copy(new PinnedClip { Kind = "image", Image = whole ?? i.Image }, null, ImageAgain))) return false;
+        i.At = DateTime.Now; Items.Remove(i); Items.Insert(0, i); Note();
+        return true;
     }
 
     /// <summary>Puts text on the clipboard, without it coming back as a new copy in the memory-only list.</summary>
@@ -895,21 +965,22 @@ public sealed class ClipboardHistory
     internal Func<string, bool> PlainWriter = s => Win32.SetClipboardText(s, remember: false);
     /// <summary>Where text and pictures go when copied from here: the clipboard (tests catch them instead).</summary>
     internal Func<string, bool> TextWriter = Win32.SetClipboardText;
-    internal Func<Isola.Shell.Shot, byte[], bool> ImageWriter = Isola.Shell.ScreenGrab.ToClipboard;
+    internal Func<Isola.Shell.Shot, byte[], bool> ImageWriter = (s, png) => Isola.Shell.ScreenGrab.ToClipboard(s, png);
+    internal Func<Isola.Shell.Shot, byte[], bool> ImageAgain = (s, png) => Isola.Shell.ScreenGrab.ToClipboard(s, png, remember: false);
 
     public void Delete(ClipItem i)
     {
         if (i.Source != null) { try { Windows.ApplicationModel.DataTransfer.Clipboard.DeleteItemFromHistory(i.Source); } catch (Exception ex) { Log.W("clip", "delete failed: " + ex.Message); } }
         Items.Remove(i);
-        Changed?.Invoke();
+        Note();
     }
 
     public void Clear()
     {
         if (WindowsHistory) { try { Windows.ApplicationModel.DataTransfer.Clipboard.ClearHistory(); } catch (Exception ex) { Log.W("clip", "clear failed: " + ex.Message); } }
-        Items.Clear();
+        Items.Clear(); reading = false;
         Log.I("clip", "clipboard history cleared");
-        Changed?.Invoke();
+        Note();
     }
 }
 

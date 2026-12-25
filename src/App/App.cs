@@ -311,6 +311,7 @@ public sealed unsafe partial class App
         }
         else if (cfg.Clipboard) svc.Clipboard.Start();
         svc.Clipboard.Changed += () => host.RequestFrame();
+        KeepClips();
         MakeClipPanel();
 
         svc.Ha = new HomeAssistant(clock) { BaseUrl = () => HomeAssistant.CleanUrl(cfg.HaBaseUrl), Token = () => cfg.HaToken, Wanted = () => cfg.HaEntities };
@@ -1129,8 +1130,9 @@ public sealed unsafe partial class App
         Win32.UnregisterHotKey(host.Input, HK_STRIP);
         if (!Claim(HK_STRIP, cfg.StripHotkey))
             gameKeyProblem = (gameKeyProblem.Length > 0 ? gameKeyProblem + "; " : "") + $"{cfg.StripHotkey} is already used by another app";
+        var panel = ClipPanel.KeysFor(cfg);
         // the capture keys stay too: a screenshot of a game is one of the main things they're for
-        foreach (var (id, key) in new[] { (HK_CAPTURE, cfg.CaptureHotkey), (HK_RECORD, cfg.RecordHotkey), (HK_TEXT, cfg.TextHotkey), (HK_COLOR, cfg.ColorHotkey), (HK_CLIP, cfg.Clipboard ? cfg.ClipboardHotkey : ""), (HK_EMOJI, cfg.EmojiHotkey) })
+        foreach (var (id, key) in new[] { (HK_CAPTURE, cfg.CaptureHotkey), (HK_RECORD, cfg.RecordHotkey), (HK_TEXT, cfg.TextHotkey), (HK_COLOR, cfg.ColorHotkey), (HK_CLIP, panel.Clip), (HK_EMOJI, panel.Emoji) })
         {
             Win32.UnregisterHotKey(host.Input, id);
             if (!Claim(id, key))
@@ -1140,8 +1142,9 @@ public sealed unsafe partial class App
         if (clip != null)
         {
             clip.Keys.Shortcuts = new[] { cfg.ClipboardHotkey, cfg.EmojiHotkey }.Select(s => Hotkey.TryParse(s, out uint m, out uint k) ? (m, k) : default).ToArray();
-            clip.Keys.WinV = cfg.Clipboard && cfg.ClipboardWinV;
-            clip.Keys.WinDot = cfg.EmojiWinDot;
+            clip.Keys.WinV = panel.WinV;
+            clip.Keys.WinDot = panel.WinDot;
+            if (cfg.ClipboardPanel) Glyphs.Warm(); else clip.Close("turned off");
         }
     }
 
@@ -1163,7 +1166,16 @@ public sealed unsafe partial class App
             if (!presses.Real(emoji ? HK_EMOJI : HK_CLIP, Environment.TickCount)) return;
             Log.D("keys", emoji ? "Win+." : "Win+V"); clip.Toggle(emoji ? Glyphs.Emoji : ClipView.Clip);
         };
-        Glyphs.Warm();
+        if (cfg.ClipboardPanel) Glyphs.Warm();
+    }
+
+    /// <summary>The clipboard history kept through a restart, or not (then what was kept goes, also after a reset or with the file edited by hand).</summary>
+    void KeepClips()
+    {
+        if (Showcasing || Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_CLIPBOARD") is { Length: > 0 }) return;
+        if (cfg.Clipboard && cfg.ClipboardKeep) { if (!svc.Clipboard.Kept) svc.Clipboard.Keep(new ClipKept(Paths.ClipKept)); }
+        else if (svc.Clipboard.Kept) svc.Clipboard.Keep(null);
+        else if (Directory.Exists(Paths.ClipKept)) new ClipKept(Paths.ClipKept).Wipe();
     }
 
     PanelMoment PanelMomentOf(nint front)
@@ -1755,7 +1767,7 @@ public sealed unsafe partial class App
                     banners?.Settled.Wait(1500);
                     svc?.Downloads?.Close();
                     island?.P?.Dashboard?.SaveDraft();
-                    LaterFile.Flush();
+                    LaterFile.Flush(); svc?.Clipboard?.FlushKept(1000);
                     Log.Flush();
                     // only Isola is to close, for its own package to be updated or removed: gone at once. It stayed until
                     // Windows ended it 30 seconds later, with no island on screen and no other one able to start
@@ -2082,6 +2094,7 @@ public sealed unsafe partial class App
         privacyOn = cfg.DeviceUseNotices;
         if (cfg.ShowOn != showWas) displays.Refresh("screen setting"); else host.Place(displays.Laptop, cfg.Scale);
         svc.Clipboard.Max = cfg.ClipboardHistory;
+        KeepClips();
         // turned on after a launch with it off, it never started until the next launch
         if (cfg.Clipboard && Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_CLIPBOARD") is not { Length: > 0 }) svc.Clipboard.Start();
         if (cfg.Media && !mediaWas) _ = ((MediaService)svc.Media).StartAsync();
@@ -2559,7 +2572,7 @@ public sealed unsafe partial class App
         svc.Downloads?.Close();
         svc.Shelf?.Close();
         island.P.Dashboard.SaveDraft();
-        LaterFile.Flush();
+        LaterFile.Flush(); svc.Clipboard?.FlushKept();
         FrameCounter.Stop();
         overFullscreen.Release();
         ducker?.RestoreAll("quitting");

@@ -58,6 +58,8 @@ public sealed class Config
     /// <summary>Opens the island with the keyboard on it, to use it without the mouse.</summary>
     public string IslandHotkey { get; set; } = "Win+Alt+I";
     public bool ReleaseHotkeysInFullscreen { get; set; } = true;
+    /// <summary>The panel at the pointer with the clipboard history, emoji and symbols. Off: no shortcut, and Win+V and Win+. stay Windows'.</summary>
+    public bool ClipboardPanel { get; set; } = true;
     /// <summary>Opens the clipboard list at the pointer, in games too (see ClipPanel).</summary>
     public string ClipboardHotkey { get; set; } = "Win+Alt+V";
     /// <summary>Win+V opens Isola's list instead of Windows' own.</summary>
@@ -225,6 +227,8 @@ public sealed class Config
     public bool Shelf { get; set; } = true;
     public bool Clipboard { get; set; } = true;
     public int ClipboardHistory { get; set; } = 24;
+    /// <summary>The history is saved (encrypted) and comes back after a restart. Off as it comes: what's copied is often private.</summary>
+    public bool ClipboardKeep { get; set; } = false;
     public bool Timer { get; set; } = true;
     /// <summary>A Mirror tab with the camera's picture (the camera on only while that tab is open).</summary>
     public bool Mirror { get; set; } = false;
