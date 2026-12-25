@@ -142,6 +142,7 @@ public sealed partial class Island : ITouchTarget
         prevFade = new Spring(0, SpringSpec.Content, 0.002);
         Ux.RequestFrame = () => Host.RequestFrame();
         Ux.Now = () => Clock.Now;
+        Ux.StartAt = () => Mode == Mode.Expanded ? P.Dashboard.FocusStart : null;
         Ux.ReduceMotion = cfg.ReduceMotion;
         P = new Pages(this);
         lastActivity = Clock.Now;
@@ -232,7 +233,7 @@ public sealed partial class Island : ITouchTarget
         }
         if (old == Mode.Hello || m == Mode.Hello) Ui.Post(UpdateGlowColors);
         if (m != Mode.Peek && m != Mode.Expanded && m != Mode.Search) Ui.Cancel(ref collapseTimer);
-        if (old == Mode.Search && m != Mode.Search) ReleaseKeyboard();
+        if (old == Mode.Search && m != Mode.Search && !byKeys || byKeys && m is not (Mode.Expanded or Mode.Search or Mode.Alert or Mode.Hud)) ReleaseKeyboard();
         if (old == Mode.Search && m is not (Mode.Search or Mode.Alert) && alertQueue.Count > 0) Ui.Post(PumpAlerts);   // what waited while typing
         // An alert's sound belongs to the alert being on screen. Leaving it any
         // other way than EndTransient (opened, hovered into, hidden for a
@@ -354,7 +355,7 @@ public sealed partial class Island : ITouchTarget
                 xfade.To(1, EnterSpec);
                 incomingAt = Clock.Now + (prevPage != null ? 0.06 : 0);
                 page.Shown(this);
-                if (page.WantsKeyboard) TakeKeyboard(); else if (KeyboardTaken && Mode != Mode.Search) ReleaseKeyboard();
+                if (page.WantsKeyboard) TakeKeyboard(); else if (KeyboardTaken && Mode != Mode.Search && !byKeys) ReleaseKeyboard();
             }
         }
         if (page?.Key != glowKeyFor) { glowKeyFor = page?.Key; UpdateGlowColors(); }
@@ -1206,7 +1207,7 @@ public sealed partial class Island : ITouchTarget
         if (!ReferenceEquals(replyFor, a)) { replyFor = a; ReplyBox.Set(""); }
         ReplyBox.Placeholder = a.Reply.Placeholder;
         ReplyBox.Submit = SendReply;
-        ReplyBox.Escape = () => { ReplyFocused = false; ReleaseKeyboard(); Host.RequestFrame(); };
+        ReplyBox.Escape = () => { ReplyFocused = false; DoneTyping(); Host.RequestFrame(); };
         ReplyFocused = true;
         TakeKeyboard();
         ReplyBox.Touch(Clock.Now);
@@ -1221,7 +1222,7 @@ public sealed partial class Island : ITouchTarget
         if (a?.Reply == null || text.Length == 0) return;
         Ui.Guard("reply", () => a.Reply.Send(text));
         ReplyBox.Set(""); ReplyFocused = false; replyFor = null;
-        ReleaseKeyboard();
+        DoneTyping();
         if (ReferenceEquals(InlineAlert, a)) EndInline("replied");
         else if (ReferenceEquals(CurrentAlert, a)) EndTransient("replied");
     }
@@ -1232,7 +1233,7 @@ public sealed partial class Island : ITouchTarget
         if (a == null || !ReferenceEquals(replyFor, a)) return;
         bool had = ReplyFocused;
         ReplyFocused = false; replyFor = null; ReplyBox.Set("");
-        if (had) ReleaseKeyboard();
+        if (had) DoneTyping();
     }
 
     /// <summary>The app updated the notice while a reply was being typed on it (the next message of the same chat):
@@ -1336,6 +1337,8 @@ public sealed partial class Island : ITouchTarget
         string sub = string.IsNullOrEmpty(al.Detail) ? al.Subtitle : string.IsNullOrEmpty(al.Subtitle) ? App.Alerts.OneLine(al.Detail) : al.Subtitle + " · " + App.Alerts.OneLine(al.Detail);
         c.Marquee(al.Title, new Box(tx, string.IsNullOrEmpty(sub) ? top.CY - 10 : b.Y + 9, tw, 20), 13.5f, Col.White, Vortice.DirectWrite.FontWeight.SemiBold, Clock.Now);
         c.Marquee(sub?.Replace('\n', ' ') ?? "", new Box(tx, b.Y + 30, tw, 18), 12, Col.White.A(0.6f), Vortice.DirectWrite.FontWeight.Medium, Clock.Now);
+        var says = Ux.Add("inline:body", new Box(b.X + 5, b.Y + 5, right - b.X - 5, 48), () => { var open = ClickOpens(al); EndInline("dismissed"); open?.Invoke(); }, 19);
+        says.KeysOnly = says.Keyed = true; says.Delete = () => EndInline("dismissed");
         // a click dismisses it (and opens what it's for, if anything)
         Ux.Add("inline:alert", b, () => { var open = ClickOpens(al); EndInline("dismissed"); open?.Invoke(); }, 24).Backing = true;
         if (rows != null || replyH > 0) Ux.Strip("inline:strip", new Box(b.X, top.Bottom - 8 + progressH, b.W, b.Bottom - top.Bottom + 8 - progressH));
@@ -1803,7 +1806,7 @@ public sealed partial class Island : ITouchTarget
     double pointerUsedAt = double.NegativeInfinity;
     bool Lying => Clock.Now - pointerUsedAt >= LeftLying && alertQueue.Any(q => !q.Quiet);
     /// <summary>The notice is being used: pointed at, or its reply typed.</summary>
-    bool InUse(bool over) => over && !Lying || Typing;
+    bool InUse(bool over) => over && !Lying || Typing || KeyboardTaken && (Mode == Mode.Alert ? byKeys : Ux.Focused?.StartsWith("inline:") == true);
 
     void ArmTransient(double seconds)
     {
@@ -1880,9 +1883,45 @@ public sealed partial class Island : ITouchTarget
         TakeKeyboard();
     }
 
+    /// <summary>
+    /// The island opened to be used with the keyboard (its shortcut), or a notice that's up taken hold of. The keys stay
+    /// with it, wherever the pointer is, until Escape, the shortcut again, or another window.
+    /// </summary>
+    public void OpenWithKeys()
+    {
+        if (Exclusive || Blocked) return;
+        MarkActive();
+        if (byKeys && KeyboardTaken && Mode is Mode.Expanded or Mode.Alert)
+        {
+            if (Mode == Mode.Alert) { ReleaseKeyboard(); ArmTransient(1.5); } else CloseToRest("shortcut again");
+            return;
+        }
+        Ui.Cancel(ref hoverTimer);
+        if (Mode != Mode.Alert) { if (Mode == Mode.Hidden) Reveal("opened with keys"); Expand(); if (Mode != Mode.Expanded) return; }
+        KeepKeys();
+        Ux.StartFocus();
+    }
+    /// <summary>The keys are being used to find the way around, not to type in one box: they stay when the box is left.</summary>
+    internal void KeepKeys()
+    {
+        byKeys = true; lent = false;
+        Ui.Cancel(ref collapseTimer);
+        TakeKeyboard(typing: false);
+    }
+    /// <summary>A text box is done with the keys: back to moving around with them, if that's how it was reached, else to the window behind.</summary>
+    internal void DoneTyping()
+    {
+        if (!byKeys) ReleaseKeyboard();
+        else if (inKey) Ux.FocusOn(Ux.FocusPlace);
+    }
+    bool byKeys, inKey, eatChar;
+    internal bool ByKeysForTest => byKeys;
+
     public void Expand(int tab = -1)
     {
         if (Blocked) return;
+        // a tab opened from the launcher with Enter: the hands are on the keys, so they go on working there
+        if (inKey && Mode == Mode.Search && KeyboardTaken) { byKeys = true; Ux.StartFocus(); }
         if (tab >= 0) Tab = tab;
         MarkActive();
         SetMode(Mode.Expanded, "expand");
@@ -1988,7 +2027,7 @@ public sealed partial class Island : ITouchTarget
         lent = true;
         TakeKeyboard(typing: false);
     }
-    public void ReleaseKeyboard() { if (KeyboardTaken) { KeyboardTaken = false; Host.TouchTyping(false); Host.TakeKeyboard(false); } }
+    public void ReleaseKeyboard() { if (byKeys) { byKeys = false; Ux.HideFocus(); } if (KeyboardTaken) { KeyboardTaken = false; Host.TouchTyping(false); Host.TakeKeyboard(false); } }
 
     // ====================================================================
     // input (window DIPs)
@@ -2095,7 +2134,7 @@ public sealed partial class Island : ITouchTarget
         if (Ux.Dragging != null) return;
         if (Mode is Mode.Peek or Mode.Expanded)
         {
-            if (Mode == Mode.Expanded && (KeyboardTaken && !KeysLent && !P.Dashboard.FieldSent || P.Dashboard.Prompting)) return;   // typing a note, or reading a script: stay
+            if (Mode == Mode.Expanded && (KeyboardTaken && (byKeys || !KeysLent && !P.Dashboard.FieldSent) || P.Dashboard.Prompting)) return;   // typing a note, or reading a script: stay
             // A second leave for the same departure (Windows' own notice arriving
             // after the polled one) must not restart the countdown.
             if (!was && collapseTimer != 0) return;
@@ -2138,7 +2177,7 @@ public sealed partial class Island : ITouchTarget
     /// Settings says a click only dismisses. A notice that's there to open something (a screenshot just saved, an
     /// update) still opens it.
     /// </summary>
-    Action ClickOpens(Alert a) => a?.Kind is "notification" or "summary" && Cfg.NotificationClick == "dismiss" ? null : a?.Opens;
+    internal Action ClickOpens(Alert a) => a?.Kind is "notification" or "summary" && Cfg.NotificationClick == "dismiss" ? null : a?.Opens;
 
     public void MouseUp(float x, float y)
     {
@@ -2310,25 +2349,52 @@ public sealed partial class Island : ITouchTarget
         }
     }
 
-    public bool KeyDown(int vk, bool ctrl, bool shift)
+    /// <summary>A key the island has. <paramref name="again"/>: it's being held down.</summary>
+    public bool KeyDown(int vk, bool ctrl, bool shift, bool again = false)
+    {
+        bool was = inKey; inKey = true; eatChar = false;
+        try { return Key(vk, ctrl, shift, again); }
+        finally { inKey = was; }
+    }
+
+    bool Key(int vk, bool ctrl, bool shift, bool again)
     {
         MarkActive();
+        if (ReplyFocused && Ux.Leaves(vk, false)) { ReplyFocused = false; KeepKeys(); Ux.FocusOn(Ux.FocusPlace); Host.RequestFrame(); }
         // a reply being typed has the keys first (Enter sends it, Escape stops typing; the notice stays)
         if (ReplyFocused) { ReplyBox.Key(vk, ctrl, shift, Clock.Now); Host.RequestFrame(); return true; }
         if (MenuKey(vk)) return true;
         if (page != null && page.OnKey(this, vk, ctrl, shift)) { Host.RequestFrame(); return true; }
-        if (vk == 0x1B) { CloseToRest("escape"); return true; }
-        if (Mode == Mode.Expanded)
+        if (vk == 0x1B)
         {
-            if (vk == 0x09) { P.Dashboard.Swipe(this, shift ? -1 : 1); return true; }
+            if (Mode == Mode.Alert) EndTransient("dismissed");
+            else if (Mode != Mode.Expanded || !Ux.BackOut()) CloseToRest("escape");
+            return true;
         }
-        return false;
+        if (Mode is not (Mode.Expanded or Mode.Alert)) return false;
+        // a second Enter just after the first put a notice away is for nobody, not for the notice that came up in its place
+        var up = NoticeUp;
+        if (vk is 0x0D or 0x20 && !SameNotice(up, keyedNotice) && Clock.Now - noticeKeyAt < DoubleClick && (Mode == Mode.Alert || Ux.Focused?.StartsWith("inline:") == true)) return true;
+        if (!Ux.FocusKey(vk, ctrl, shift, again)) return false;
+        eatChar = vk is 0x0D or 0x20;   // the press isn't typed into the box it opened
+        if (vk is 0x0D or 0x20 && up != null && !SameNotice(up, NoticeUp)) { noticeKeyAt = Clock.Now; keyedNotice = up; }
+        return true;
     }
+    double noticeKeyAt = double.NegativeInfinity; Alert keyedNotice;
 
     public bool CharIn(char ch)
     {
         if (ReplyFocused) { ReplyBox.Char(ch, Clock.Now); Host.RequestFrame(); return true; }
+        if (eatChar) { eatChar = false; return true; }
         if (page != null && page.OnChar(this, ch)) { Host.RequestFrame(); return true; }
+        // typing with no box chosen: into the one the focus is on, or the tab's only one
+        if (Mode is Mode.Expanded or Mode.Alert && !menuOpen && ch > ' ' && !(Mode == Mode.Expanded && P.Dashboard.Prompting) && Ux.TypesInto() is { } box)
+        {
+            Ux.Type(box);
+            if (ReplyFocused) ReplyBox.Char(ch, Clock.Now); else page?.OnChar(this, ch);
+            Host.RequestFrame();
+            return true;
+        }
         return false;
     }
 
@@ -2336,7 +2402,7 @@ public sealed partial class Island : ITouchTarget
     public void KeyboardLost()
     {
         if (!KeyboardTaken) return;
-        KeyboardTaken = false;
+        KeyboardTaken = false; byKeys = false; Ux.HideFocus();
         // another window was clicked: the island, staying open under the pointer, no longer has the caret either
         P.Dashboard.BlurFields();
         if (Mode == Mode.Search) CloseToRest("focus lost");
@@ -2686,6 +2752,7 @@ public sealed partial class Island : ITouchTarget
         DrawUnder(c, box, vis);
         DrawInline(c, box);
         DrawMenu(c);
+        Ux.DrawFocus(c);
         DrawTooltip(c);
         Ux.EndFrame();
         UpdateHitArea(box, r);

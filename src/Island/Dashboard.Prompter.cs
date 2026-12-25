@@ -40,6 +40,7 @@ public sealed partial class DashboardPage
         SetScript(text);
         isl.Expand();
         isl.TakeKeyboard(typing: false);   // it's read, not typed in
+        isl.Ux.HideFocus();
         Log.I("prompter", $"started, {prompt.Words} words");
     }
 
@@ -192,6 +193,10 @@ public sealed partial class DashboardPage
     bool PromptKey(int vk, bool ctrl, bool shift)
     {
         var p = prompt;
+        // its buttons are reached with Tab; with nothing to read yet, or choosing a script, the keys only move around
+        bool reading = p.Words > 0 && !promptShelf;
+        if (vk == 0x1B && promptShelf) { promptShelf = false; return true; }
+        if (vk == 0x09 || vk is 0x0D or 0x20 or >= 0x25 and <= 0x28 && (!reading || isl.Ux.Focused != null)) return false;
         switch (vk)
         {
             case 0x20: TogglePrompt(); return true;                                        // Space

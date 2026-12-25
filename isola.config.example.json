@@ -33,6 +33,7 @@
   "AlertsOverFullscreen": false,
   "StartWithWindows": true,
   "KeepOnTop": true,
+  "IslandHotkey": "Win\u002BAlt\u002BI",
   "SearchHotkey": "Alt\u002BSpace",
   "ToggleHotkey": "Ctrl\u002BAlt\u002BI",
   "ReleaseHotkeysInFullscreen": true,

@@ -591,7 +591,7 @@ public sealed unsafe partial class Host : IIslandHost
             case Win32.WM_SYSKEYDOWN:
             {
                 bool ctrl = Win32.CtrlHeld(), shift = Win32.GetKeyState(0x10) < 0;
-                if (isl != null && isl.KeyDown((int)w, ctrl, shift)) return 0;
+                if (isl != null && isl.KeyDown((int)w, ctrl, shift, (l >> 30 & 1) != 0)) return 0;
                 return null;
             }
             case Win32.WM_CHAR:

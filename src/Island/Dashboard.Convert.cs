@@ -224,7 +224,8 @@ public sealed partial class DashboardPage
         float sc = Scrolled(ux, "conv", content, list.H);
         if (staged.Count > rows)
         {
-            ux.Add("conv:scroll", list, null, 0, CursorKind.Arrow).Wheel = (d, h) => { scroll["conv"] = Math.Clamp(scroll.GetValueOrDefault("conv") - d / 120f * StagedRowH, 0, Math.Max(0, content - list.H)); isl.Host.RequestFrame(); };
+            var cs = ux.Add("conv:scroll", list, null, 0, CursorKind.Arrow); cs.ScrollPx = StagedRowH;
+            cs.Wheel = (d, h) => { scroll["conv"] = Math.Clamp(scroll.GetValueOrDefault("conv") - d / 120f * StagedRowH, 0, Math.Max(0, content - list.H)); isl.Host.RequestFrame(); };
             Bar(c, ux, "conv", list, sc, content, t);
             list = new Box(list.X, list.Y, list.W - Paint.ScrollLane, list.H);
             c.FadeScroll(list, sc, content - list.H);
@@ -235,7 +236,7 @@ public sealed partial class DashboardPage
             if (row.Bottom < list.Y || row.Y > list.Bottom) continue;
             string f = staged[i], id = "conv:f:" + f;
             var z = ux.Add(id, row, () => { }, 10, CursorKind.Arrow);
-            z.Tooltip = f;
+            z.Tooltip = f; z.Keyed = true;
             float h = ux.HoverT(id);
             float appear = ux.AnimFrom(id + ":in", 0, 1, SpringSpec.Content);
             if (appear < 0.999f) c.Push(null, appear);

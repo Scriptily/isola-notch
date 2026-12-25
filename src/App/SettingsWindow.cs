@@ -835,7 +835,7 @@ public sealed unsafe partial class SettingsWindow
         if (helpShown == null || helpBody == null) return;
         bool closing = helpOpen == null;
         // anywhere else closes it, as a popover does
-        if (!closing) ux.Add("help:dismiss", new Box(0, 0, W, H), () => { helpOpen = null; dirty = true; }, 0, CursorKind.Arrow);
+        if (!closing) ux.Add("help:dismiss", new Box(0, 0, W, H), () => { helpOpen = null; dirty = true; }, 0, CursorKind.Arrow).Covers = true;
         const float cw = 340, pad = 16;
         float bodyH = canvas.Measure(helpBody, 12, FontWeight.Normal, cw - 2 * pad, true).h;
         float ch = pad + 20 + 6 + bodyH + pad;
@@ -936,7 +936,7 @@ public sealed unsafe partial class SettingsWindow
             (colH, colS, colV) = ColorText.ToHsv(start);
             hexQuiet = true; Field("glowhex", ColorText.Hex(start)).Set(ColorText.Hex(start)); hexQuiet = false;
         }
-        if (!closing) ux.Add("color:away", new Box(0, 0, W, H), () => { colorOpen = -1; if (focusField == "glowhex") focusField = null; dirty = true; }, 0, CursorKind.Arrow);
+        if (!closing) ux.Add("color:away", new Box(0, 0, W, H), () => { colorOpen = -1; if (focusField == "glowhex") focusField = null; dirty = true; }, 0, CursorKind.Arrow).Covers = true;
         const float cw = 248, pad = 16, R = 14;
         float ch = pad + 22 + 12 + WheelD + 18 + 12 + 16 + 34 + pad;
         float x = Math.Clamp(colorAnchor.CX - cw / 2, 230, W - cw - 16);
@@ -1093,7 +1093,7 @@ public sealed unsafe partial class SettingsWindow
     {
         if (choiceOpen == null || choiceItems.Count == 0) return;
         // a click anywhere else closes it
-        ux.Add("choice:away", new Box(0, 0, W, H), () => { choiceOpen = null; dirty = true; }, 0, CursorKind.Arrow);
+        ux.Add("choice:away", new Box(0, 0, W, H), () => { choiceOpen = null; dirty = true; }, 0, CursorKind.Arrow).Covers = true;
         const float ItemH = 34, Pad = 6, R = 14;
         bool notes = choiceItems.Any(i => !i.ok && !string.IsNullOrEmpty(i.why));
         float w = Math.Max(choiceAnchor.W, notes ? 340 : 220), h = choiceItems.Count * ItemH + 2 * Pad;
@@ -1117,7 +1117,7 @@ public sealed unsafe partial class SettingsWindow
             if (ok)
             {
                 string zid = "choice:" + k; var pick = choicePick; string v = value;
-                ux.Add(zid, row, () => { choiceOpen = null; dirty = true; pick?.Invoke(v); }, R - Pad);
+                ux.Add(zid, row, () => { choiceOpen = null; dirty = true; pick?.Invoke(v); }, R - Pad).First = cur;
                 float hv = ux.HoverT(zid);
                 if (hv > 0.01f) canvas.Fill(row, Col.White.A(0.1f * hv), R - Pad);
             }
@@ -1854,12 +1854,13 @@ public sealed unsafe partial class SettingsWindow
             work.WebAnswers, v => work.WebAnswers = v);
         L.Header("Shortcuts");
         KeyRow(L, "hks", "Open the launcher", "From anywhere", work.SearchHotkey, v => work.SearchHotkey = v);
+        KeyRow(L, "hkopen", "Open the island", "To use it with the keyboard: arrows, Tab, Enter and Esc", work.IslandHotkey, v => work.IslandHotkey = v);
         KeyRow(L, "hkt", "Show / hide the island", null, work.ToggleHotkey, v => work.ToggleHotkey = v);
         using (When("hkclip", work.Clipboard))
             KeyRow(L, "hkclip", "Clipboard history", work.ClipboardWinV && work.ClipboardHotkey.Length > 0 ? "At the pointer, in any app; Win+V opens it too" : "At the pointer, in any app or game", work.ClipboardHotkey, v => work.ClipboardHotkey = v);
         KeyRow(L, "hkemoji", "Emoji and symbols", work.EmojiWinDot && work.EmojiHotkey.Length > 0 ? "At the pointer; Win+. opens them too" : "At the pointer, typed where you are", work.EmojiHotkey, v => work.EmojiHotkey = v);
         KeyRow(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => work.MuteHotkey = v);
-        Toggle(L, "release", "Free the first two in fullscreen", "While a game or video is fullscreen on any screen, these keys reach it instead. The others keep working", work.ReleaseHotkeysInFullscreen, v => work.ReleaseHotkeysInFullscreen = v);
+        Toggle(L, "release", "Free the first three in fullscreen", "While a game or video is fullscreen on any screen, these keys reach it instead. The others keep working", work.ReleaseHotkeysInFullscreen, v => work.ReleaseHotkeysInFullscreen = v);
         L.Header("Clipboard and emoji");
         using (When("clipwinv", work.Clipboard))
             Toggle(L, "clipwinv", "Use Win+V", "Opens Isola's clipboard history instead of Windows' own", work.ClipboardWinV, v => work.ClipboardWinV = v);
@@ -2358,7 +2359,7 @@ public sealed unsafe partial class SettingsWindow
         if (a < 0.01f) return;
         bool open = FeedbackClosed;
         var content = new Box(220, 0, W - 220, H);
-        if (open) ux.Add("fb:paused", content, () => { }, 0, CursorKind.Arrow).Wheel = (_, _) => { };   // the page under it can't be used or scrolled
+        if (open) ux.Add("fb:paused", new Box(content.X, -1e4f, content.W, 3e4f), () => { }, 0, CursorKind.Arrow).Wheel = (_, _) => { };   // the page under it can't be used or scrolled
         canvas.Fill(content, Col.Black.A(0.28f * a));
         var card = Box.Centered(content.CX, H / 2, Math.Min(440, content.W - 64), 190);
         var oldT = canvas.Transform;
@@ -2889,7 +2890,7 @@ public sealed unsafe partial class SettingsWindow
         var content = new Box(220, 0, W - 220, H);
         if (resetOpen)
         {
-            var away = ux.Add("reset:away", content, () => { resetOpen = false; dirty = true; }, 0, CursorKind.Arrow);
+            var away = ux.Add("reset:away", content, () => { resetOpen = false; dirty = true; }, 0, CursorKind.Arrow); away.Covers = true;
             away.Wheel = (_, _) => { };   // the page under it stays where it is
         }
         canvas.Fill(content, Col.Black.A(0.28f * a));
@@ -2980,7 +2981,7 @@ public sealed unsafe partial class SettingsWindow
         var content = new Box(220, 0, W - 220, H);
         if (notesOpen)
         {
-            var away = ux.Add("notes:away", content, () => { notesOpen = false; dirty = true; }, 0, CursorKind.Arrow);
+            var away = ux.Add("notes:away", content, () => { notesOpen = false; dirty = true; }, 0, CursorKind.Arrow); away.Covers = true;
             away.Wheel = (_, _) => { };   // the page under it stays where it is
         }
         canvas.Fill(content, Col.Black.A(0.28f * a));

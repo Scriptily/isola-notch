@@ -40,7 +40,7 @@ public sealed partial class DashboardPage
         if (CountdownTimer.Parse(timerBox.Text) is double secs)
         {
             isl.Svc?.Timer?.Start(secs);
-            timerBox.Set(""); timerFocused = false; isl.ReleaseKeyboard();
+            timerBox.Set(""); timerFocused = false; isl.DoneTyping();
         }
         else { timerBadAt = isl.Clock.Now; isl.Ux.Kick("timer:shake", 1); }
     }
@@ -74,7 +74,7 @@ public sealed partial class DashboardPage
             bool on = TimerModes[i] == mode;
             c.Text(labels[i], part, 12, Col.White.A((on ? 0.95f : 0.55f) * t), FontWeight.SemiBold, HAlign.Center);
             string m = TimerModes[i];
-            ux.Add("timer:mode:" + m, part, () => { timerMode = m; timerFocused = false; isl.ReleaseKeyboard(); isl.Host.RequestFrame(); }, seg.H / 2);
+            ux.Add("timer:mode:" + m, part, () => { timerMode = m; timerFocused = false; isl.DoneTyping(); isl.Host.RequestFrame(); }, seg.H / 2);
         }
     }
 

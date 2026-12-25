@@ -388,7 +388,7 @@ public sealed partial class DashboardPage
         c.Fill(b, Col.White.A(0.06f * t), 16);
         void Close() { sysDetail = null; isl.Retarget(); }
         ux.Add("sys:detail", b, null, 16, CursorKind.Arrow);
-        ux.IconButton("sys:close", b.Right - 22, b.Y + 22, 26, Glyph.Close, Close, null, 10);
+        ux.IconButton("sys:close", b.Right - 22, b.Y + 22, 26, Glyph.Close, Close, null, 10).Back = true;
         ux.Pill("sys:min", new Box(b.Right - 190, b.Y + 11, 70, 22), "Minute", () => sysHour = false, Col.White, '\0', !sysHour, 11);
         ux.Pill("sys:hour", new Box(b.Right - 116, b.Y + 11, 70, 22), "Hour", () => sysHour = true, Col.White, '\0', sysHour, 11);
         var (big, sub) = TileText(kind, s);

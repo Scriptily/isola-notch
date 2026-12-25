@@ -15,7 +15,7 @@ public enum CursorKind { Arrow, Hand, IBeam }
 /// is what makes buttons react the way Apple's do (lift on hover, squish on
 /// press, spring back on release).
 /// </summary>
-public sealed class Ux
+public sealed partial class Ux
 {
     public sealed class Zone
     {
@@ -42,7 +42,36 @@ public sealed class Ux
         /// nothing to scroll lets the wheel reach them.
         /// </summary>
         public bool Overflows = true;
+        /// <summary>A popup's surroundings: a press on them closes it, and the keyboard stays in what's above them.</summary>
+        public bool Covers;
+        /// <summary>A handle only a pointer has a use for (a scroll bar, a color wheel): the keyboard passes it by.</summary>
+        public bool MouseOnly;
+        /// <summary>The keyboard stops on it though it takes no press itself, or lies under other controls (a row that shows its buttons).</summary>
+        public bool Keyed;
+        /// <summary>There for the keyboard alone: presses go through it (the words of a notice, whose click the island itself answers).</summary>
+        public bool KeysOnly;
+        /// <summary>Takes you back a level (a detail's x): Escape does it too.</summary>
+        public bool Back;
+        /// <summary>A row of tabs, with the buttons beside it: one stop for Tab, with the arrows moving along it.</summary>
+        public string Group;
+        /// <summary>Where the keyboard starts in a popup or a part of the window: the one chosen now.</summary>
+        public bool First;
+        /// <summary>Starts typing in it, for a text box.</summary>
+        public Action Edit;
+        /// <summary>What Enter does where a click does nothing: a volume's slider mutes it.</summary>
+        public Action Enter;
+        /// <summary>A step up (1) or down (-1), for a slider or a light: the arrows, + and -.</summary>
+        public Action<int> Adjust;
+        /// <summary>A slider: Left and Right move it, not the focus.</summary>
+        public bool Slides;
+        /// <summary>Moves it a place along its list with Ctrl and an arrow, for what the mouse drags.</summary>
+        public Action<int> Nudge;
+        /// <summary>What the Delete key does to it (without one, its own x or trash button).</summary>
+        public Action Delete;
+        /// <summary>What's drawn of it, where that's smaller than what takes the press: the keyboard's outline goes round this.</summary>
+        public Box Look; public float LookRadius;
         internal float PanRest;
+        internal Box? In;   // the scrolling list it was drawn into
     }
 
     readonly List<Zone> building = new();
@@ -57,7 +86,7 @@ public sealed class Ux
     public void Inert(int from)
     {
         // the zones being drawn this frame (it changed last frame's, already replaced: the controls kept working)
-        for (int i = from; i < building.Count; i++) { var z = building[i]; z.Click = null; z.Drag = null; z.Hold = null; z.Cursor = CursorKind.Arrow; z.Tooltip = null; }
+        for (int i = from; i < building.Count; i++) { var z = building[i]; z.Click = null; z.Drag = null; z.Hold = null; z.Edit = null; z.Enter = null; z.Adjust = null; z.Nudge = null; z.Delete = null; z.Keyed = false; z.Cursor = CursorKind.Arrow; z.Tooltip = null; }
     }
     readonly Dictionary<string, Spring> springs = new();
     readonly HashSet<string> touched = new();
@@ -117,8 +146,10 @@ public sealed class Ux
 
     public void EndFrame()
     {
+        var was = live;
         live = new List<Zone>(building);
         Dump();
+        KeepFocus(was);
         // keep springs for zones still drawn; let the rest finish and be dropped
         foreach (var k in springs.Keys.ToList())
             if (!touched.Contains(k) && springs[k].Settled) springs.Remove(k);
@@ -141,12 +172,13 @@ public sealed class Ux
             tb.Mouse(tb.IndexAt(x, y), final, shift(), t);
             RequestFrame();
         };
+        z.Edit = () => { focus?.Invoke(); tb.Touch(now()); tb.ToEnd(); };
         return z;
     }
 
     public Zone Add(string id, Box b, Action click = null, float radius = 8, CursorKind cursor = CursorKind.Hand)
     {
-        var z = new Zone { Id = id, Box = b, Click = click, Radius = radius, Cursor = cursor };
+        var z = new Zone { Id = id, Box = b, Click = click, Radius = radius, Cursor = cursor, In = C?.Scrolling };
         building.Add(z);
         return z;
     }
@@ -185,7 +217,7 @@ public sealed class Ux
     // in "note:123") keeps the parent hovered. Otherwise pointing at a hover-only
     // button ended the hover that drew it: a note's trash icon and a shelf item's
     // close button faded out as the pointer reached them, and the click missed.
-    public float HoverT(string id) => Anim("hover:" + id, Hot != null && (Hot == id || Hot.StartsWith(id + ":", StringComparison.Ordinal)) ? 1 : 0, SpringSpec.Snappy);
+    public float HoverT(string id) => Anim("hover:" + id, Lit(id) || Hot != null && (Hot == id || Hot.StartsWith(id + ":", StringComparison.Ordinal)) ? 1 : 0, SpringSpec.Snappy);
     public float PressT(string id) => Anim("press:" + id, Pressed == id && Hot == id ? 1 : 0, SpringSpec.Press);
 
     // ---- input -------------------------------------------------------------
@@ -198,7 +230,7 @@ public sealed class Ux
         for (int i = live.Count - 1; i >= 0; i--)
         {
             var z = live[i];
-            if (z.Click == null && z.Drag == null) continue;
+            if (z.Click == null && z.Drag == null || z.KeysOnly) continue;
             if (!z.Box.Contains(x, y)) continue;
             return Small(z) ? Nearest(z, i, x, y) : z.Backing ? Beside(x, y, i + 1) ?? z : z;
         }
@@ -213,7 +245,7 @@ public sealed class Ux
         for (int i = live.Count - 1; i >= from; i--)
         {
             var z = live[i];
-            if (z.Click == null && z.Drag == null || z.Backing) continue;
+            if (z.Click == null && z.Drag == null || z.Backing || z.KeysOnly) continue;
             float dx = Math.Max(0, Math.Max(z.Box.X - x, x - z.Box.Right)), dy = Math.Max(0, Math.Max(z.Box.Y - y, y - z.Box.Bottom));
             float d = MathF.Sqrt(dx * dx + dy * dy);
             if (d <= bestD) { best = z; bestD = d; }
@@ -293,7 +325,8 @@ public sealed class Ux
     /// </summary>
     public (Zone zone, bool animate)? Tip(double now)
     {
-        var z = Hot == null || !MouseInside || Pressed != null ? null : live.FirstOrDefault(q => q.Id == Hot && !string.IsNullOrEmpty(q.Tooltip));
+        string on = focusShown ? focusId : MouseInside ? Hot : null;
+        var z = on == null || Pressed != null ? null : live.FirstOrDefault(q => q.Id == on && !string.IsNullOrEmpty(q.Tooltip));
         if (z == null)
         {
             if (tipShown) tipCoolUntil = now + TipWarm;
@@ -332,7 +365,7 @@ public sealed class Ux
 
     void RecomputeHot()
     {
-        string h = MouseInside ? HitTest(MouseX, MouseY)?.Id : null;
+        string h = MouseInside && !focusShown ? HitTest(MouseX, MouseY)?.Id : null;
         if (Dragging != null) h = Dragging;
         if (h != Hot) { Hot = h; RequestFrame(); }
     }
@@ -345,6 +378,8 @@ public sealed class Ux
 
     public void Move(float x, float y)
     {
+        // a pointer nudged by the desk isn't the mouse being used
+        if (focusShown && Math.Abs(x - keyX) + Math.Abs(y - keyY) > 6) HideFocus();
         MouseX = x; MouseY = y; MouseInside = true;
         string over = ScrollZoneAt(x, y)?.Id;
         if (over != overList) { overList = over; RequestFrame(); }   // into or out of a list: its scroll bar wakes or dims
@@ -371,6 +406,7 @@ public sealed class Ux
         var z = HitTest(x, y);
         if (z == null) return false;
         Pressed = z.Id; pressX = x; pressY = y;
+        HideFocus(); if (Usable(z)) focusId = z.Id;   // the keys go on from here
         if (z.Drag != null && z.Click == null) { Dragging = z.Id; z.Drag(x, y, false); }
         RequestFrame();
         return true;
@@ -434,13 +470,14 @@ public sealed class Ux
     /// Round icon button: soft highlight on hover, squish on press, a little
     /// glow when <paramref name="accent"/> is set.
     /// </summary>
-    public void IconButton(string id, float cx, float cy, float size, char glyph, Action click, Color4? accent = null, float glyphSize = 0,
+    public Zone IconButton(string id, float cx, float cy, float size, char glyph, Action click, Color4? accent = null, float glyphSize = 0,
                            bool enabled = true, Color4? fg = null, string tooltip = null)
     {
         // the target is at least MinHit across, however small the drawn circle:
         // a 26 px button was easy to miss by a pixel or two
         float hit = Math.Max(size, MinHit);
-        if (enabled) Add(id, Box.Centered(cx, cy, hit, hit), click, hit / 2).Tooltip = tooltip;
+        Zone zone = null;
+        if (enabled) { var z = zone = Add(id, Box.Centered(cx, cy, hit, hit), click, hit / 2); z.Tooltip = tooltip; z.Look = Box.Centered(cx, cy, size, size); }
         float h = HoverT(id), p = PressT(id);
         // the highlight stays inside the button's own footprint (plus a hair of
         // glow), so a button near an edge never bleeds past the island
@@ -449,6 +486,7 @@ public sealed class Ux
         if (accent.HasValue) C.Circle(cx, cy, size / 2 * s * (1.08f + 0.04f * h), accent.Value.A(0.14f + 0.12f * h));
         C.Circle(cx, cy, size / 2 * s, bg.A(accent.HasValue ? 0.22f + 0.12f * h : 0.0f + 0.13f * h + 0.08f * p));
         SwapIcon(id, glyph, cx, cy, (glyphSize > 0 ? glyphSize : size * 0.42f) * s, (fg ?? Col.White).A(enabled ? 0.92f + 0.08f * h : 0.35f));
+        return zone;
     }
 
     /// <summary>Smallest click target for a round icon button, in DIPs.</summary>
@@ -567,13 +605,17 @@ public sealed class Ux
         2 * PillPad + (glyph ? PillIcon : 0) + C.Measure(text, fontSize, FontWeight.SemiBold).w + 2;
 
     /// <summary>Horizontal slider / progress scrubber. Calls onChange with 0..1 while dragging and once more with final=true.</summary>
-    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0)
+    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0, Action enter = null)
     {
         var z = Add(id, track.Inset(0, -8), null, 6);
         z.Drag = (x, y, fin) => onChange(Math.Clamp((x - track.X) / track.W, 0, 1), fin);
         // a level (volume) moves a step per wheel notch; a position (a song's) doesn't, a scroll would lose your place
         // (notches faster than the frames add up: each starts from where the last one left it, not from this frame's value)
         float cur = value;
+        float step = wheelStep > 0 ? wheelStep : 0.05f;
+        z.Enter = enter; z.Slides = true;
+        z.Adjust = by => { cur = Math.Clamp(cur + by * step, 0, 1); onChange(cur, true); };
+        z.Look = track.Inset(-3, Math.Min(0, (track.H - 14) / 2)); z.LookRadius = 7;
         if (wheelStep > 0) z.Wheel = (d, hz) => { cur = Math.Clamp(cur + Math.Sign(d) * wheelStep * Math.Max(1, Math.Abs(d) / 120f), 0, 1); onChange(cur, true); };
         float h = HoverT(id), d = Anim("drag:" + id, Dragging == id ? 1 : 0, SpringSpec.Snappy);
         float th = thickness * (1 + 0.6f * Math.Max(h, d));
@@ -590,7 +632,8 @@ public sealed class Ux
     public void Switch(string id, float x, float cy, bool on, Action toggle, Color4 accent)
     {
         var b = new Box(x, cy - 11, 40, 22);
-        Add(id, b.Inset(-4, -7), toggle, 18);   // a target taller than the 22 px track
+        var z = Add(id, b.Inset(-4, -7), toggle, 18);   // a target taller than the 22 px track
+        z.Look = b; z.LookRadius = 11;
         float t = Anim("sw:" + id, on ? 1 : 0, SpringSpec.Snappy);
         float p = PressT(id);
         C.Fill(b, Col.Mix(Col.Gray(0.32f), accent, t), 11);
@@ -648,6 +691,9 @@ public sealed class TextBox
         double k = Math.Clamp((since - word * DissolveWordGap) / DissolveWordTime, 0, 1);
         return (float)(1 - Math.Pow(1 - k, 3));
     }
+
+    /// <summary>The caret at its end, nothing selected: where typing goes on from.</summary>
+    public void ToEnd() { Caret = Anchor = Text.Length; }
 
     bool HasSel => Anchor != Caret;
     (int a, int b) Sel => (Math.Min(Anchor, Caret), Math.Max(Anchor, Caret));

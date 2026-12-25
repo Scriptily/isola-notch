@@ -16,7 +16,7 @@ public sealed unsafe partial class App
     public const uint WM_QUIT_ISLAND = Win32.WM_APP + 9;
     const uint WM_TRAY = Win32.WM_APP + 3;
     const uint WM_APPBAR = Win32.WM_APP + 4;
-    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3, HK_STRIP = 4, HK_CAPTURE = 5, HK_TEXT = 6, HK_COLOR = 7, HK_RECORD = 8, HK_CLIP = 9, HK_EMOJI = 10;
+    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3, HK_STRIP = 4, HK_CAPTURE = 5, HK_TEXT = 6, HK_COLOR = 7, HK_RECORD = 8, HK_CLIP = 9, HK_EMOJI = 10, HK_OPEN = 11;
 
     readonly string[] args;
     Config cfg;
@@ -1072,7 +1072,7 @@ public sealed unsafe partial class App
 
     void LetGoOfHotkeys()
     {
-        foreach (int id in new[] { HK_SEARCH, HK_TOGGLE, HK_MUTE, HK_STRIP, HK_CAPTURE, HK_RECORD, HK_TEXT, HK_COLOR, HK_CLIP, HK_EMOJI }) Win32.UnregisterHotKey(host.Input, id);
+        foreach (int id in new[] { HK_SEARCH, HK_TOGGLE, HK_MUTE, HK_STRIP, HK_CAPTURE, HK_RECORD, HK_TEXT, HK_COLOR, HK_CLIP, HK_EMOJI, HK_OPEN }) Win32.UnregisterHotKey(host.Input, id);
         if (clip != null) clip.Keys.WinV = clip.Keys.WinDot = false;
         hotkeysOn = false;
     }
@@ -1090,13 +1090,15 @@ public sealed unsafe partial class App
                 problems.Add($"{cfg.SearchHotkey} is already used by another app");
             if (!Claim(HK_TOGGLE, cfg.ToggleHotkey))
                 problems.Add($"{cfg.ToggleHotkey} is already used by another app");
+            if (!Claim(HK_OPEN, cfg.IslandHotkey))
+                problems.Add($"{cfg.IslandHotkey} is already used by another app");
             hotkeyProblem = string.Join("; ", problems);
             if (problems.Count > 0) Log.W("keys", hotkeyProblem);
-            else Log.D("keys", $"hotkeys on: search {cfg.SearchHotkey}, toggle {cfg.ToggleHotkey}");
+            else Log.D("keys", $"hotkeys on: search {cfg.SearchHotkey}, toggle {cfg.ToggleHotkey}, open {cfg.IslandHotkey}");
         }
         else
         {
-            Win32.UnregisterHotKey(host.Input, HK_SEARCH); Win32.UnregisterHotKey(host.Input, HK_TOGGLE);
+            Win32.UnregisterHotKey(host.Input, HK_SEARCH); Win32.UnregisterHotKey(host.Input, HK_TOGGLE); Win32.UnregisterHotKey(host.Input, HK_OPEN);
             Log.D("keys", "fullscreen app in front: hotkeys released so the game/video gets every key");
         }
         hotkeysOn = want;
@@ -1681,6 +1683,7 @@ public sealed unsafe partial class App
                 if (!presses.Real((int)w, Win32.GetMessageTime())) { Log.D("keys", "the key registered twice: the second one doesn't count"); break; }
                 if (w == HK_SEARCH) { Log.D("keys", "search hotkey"); island.OpenSearch(); }
                 else if (w == HK_TOGGLE) { Log.D("keys", "toggle hotkey"); island.Toggle(); }
+                else if (w == HK_OPEN) { Log.D("keys", "open with keys hotkey"); island.OpenWithKeys(); }
                 else if (w == HK_MUTE) { Log.D("keys", "mute hotkey"); ToggleMic(); }
                 else if (w == HK_STRIP) { Log.D("keys", "strip hotkey"); ToggleStrip(); }
                 else if (w == HK_CAPTURE) { Log.D("keys", "capture hotkey"); StartCapture(CaptureOverlay.Kind.Screenshot); }

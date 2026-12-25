@@ -40,7 +40,7 @@ public sealed partial class DashboardPage
     void InitDownloads()
     {
         linkBox.Submit = StartLink;
-        linkBox.Escape = () => { linkFocused = false; isl.ReleaseKeyboard(); };
+        linkBox.Escape = () => { linkFocused = false; isl.DoneTyping(); };
     }
 
     void StartLink()
@@ -115,6 +115,7 @@ public sealed partial class DashboardPage
         // a finished one opens with a click; the rest answer with nothing
         var file = j.State == "done" ? FileFacts.Of(j.Output) : default;
         var rz = ux.Add(id, row, file.Exists ? () => Services.Shell.Open(j.Output) : () => { }, 12, file.Exists ? CursorKind.Hand : CursorKind.Arrow);
+        rz.Keyed = true;   // its buttons come with the focus
         // a finished one's file can be dragged straight out, into a chat, a folder, an editor
         if (file.Exists) rz.Drag = (x, y, final) => { if (final) return; ux.CancelPress(); isl.Host.StartFileDrag(new[] { j.Output }); };
         // everything else that can be done with it, with when it finished, in full, at the foot

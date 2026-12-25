@@ -58,7 +58,7 @@ public static class Paint
             // a real control: drag the thumb, or press the track to jump there. Taking the press, it also keeps the
             // island from reading a drag on the bar as a drag on itself (which moved the island)
             var lane = new Box(view.Right - 16, view.Y, 16, view.H);
-            var z = ux.Add(zid, lane, null, 6, CursorKind.Arrow);
+            var z = ux.Add(zid, lane, null, 6, CursorKind.Arrow); z.MouseOnly = true;
             float max = content - view.H, l = len, tr = track, top = view.Y + 4, thumbTop = view.Y + 4 + pos;
             z.Drag = (x, y, fin) =>
             {
@@ -1486,7 +1486,7 @@ public sealed partial class AlertPage : Page
             }
             right = rx + 16;
         }
-        float y = a.Bottom - 6;   // under the text: the progress bar, the reply's box, then the buttons
+        float y = a.Bottom - 6, said = right;   // under the text: the progress bar, the reply's box, then the buttons
         if (al.Progress >= 0) { DrawProgress(c, al, new Box(full.X + 13, y, full.W - 27, ProgressH), t); y += ProgressH; }
         if (al.ButtonRow || al.Reply != null) ux.Strip("alert:strip", new Box(full.X, y - 4, full.W, full.Bottom - y + 4));
         if (al.Reply != null) { DrawReply(isl, c, ux, al, new Box(full.X + 13, y, full.W - 27, 32), t, "alert:reply"); y += RowH; }
@@ -1505,6 +1505,10 @@ public sealed partial class AlertPage : Page
             }
             right = bx + 22;
         }
+        // the notice itself, for the keyboard: Enter does what a click on it does, Delete puts it away. A call's is its buttons
+        var opens = isl.ClickOpens(al);
+        var body = ux.Add("alert:body", new Box(full.X + 6, a.Y + 6, (al.ButtonRow ? said : right) - full.X - 6, a.H - 12), () => { isl.EndTransient("dismissed"); opens?.Invoke(); }, Math.Min(20, (a.H - 12) / 2));
+        body.KeysOnly = body.Keyed = true; body.First = opens != null || al.Actions.Count == 0 && al.Reply == null; body.Delete = () => isl.EndTransient("dismissed");
         int dl = al.Kind == "call" ? 0 : DetailLines(al.Detail, al.ButtonRow ? 0 : al.Actions.Count);
         // a title on its own sits in the middle, beside its icon
         float subH = string.IsNullOrEmpty(al.Subtitle) ? 0 : 17;

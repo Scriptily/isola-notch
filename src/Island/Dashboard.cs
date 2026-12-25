@@ -95,9 +95,9 @@ public sealed partial class DashboardPage : Page
             noteWhen = null; noteAsNote = false; noteTimes = false;
         };
         noteBox.Changed = () => { if (draftFile == null) return; if (noteBox.Text.Length == 0) SaveDraft(); else if (draftTimer == 0) draftTimer = Ui.After(1, SaveDraft); };
-        noteBox.Escape = () => { noteFocused = false; isl.ReleaseKeyboard(); };
+        noteBox.Escape = () => { noteFocused = false; isl.DoneTyping(); };
         timerBox.Submit = () => StartTyped();
-        timerBox.Escape = () => { timerFocused = false; isl.ReleaseKeyboard(); };
+        timerBox.Escape = () => { timerFocused = false; isl.DoneTyping(); };
         InitDownloads();
         InitClipboard();
     }
@@ -231,7 +231,11 @@ public sealed partial class DashboardPage : Page
     }
 
     /// <summary>A text box on a tab has the caret.</summary>
-    internal bool AnyFieldFocused => noteFocused || timerFocused || linkFocused || clipFocused;
+    internal bool AnyFieldFocused => FieldId != null;
+    string FieldId => noteFocused ? "notes:field" : timerFocused ? "timer:field" : linkFocused ? "link:field" : clipFocused ? "clip:field" : null;
+    /// <summary>Where the keyboard starts: the open tab, so Down goes into it and Left and Right to its neighbors.</summary>
+    internal string FocusStart => Prompting ? null : TabZone(CurrentId);
+    static string TabZone(string id) => id == "recent" ? "dash:recent" : "tab:" + id;
     /// <summary>
     /// The box that has the caret is empty because what was in it was just sent (a link started, a note added): it's
     /// ready for another, but nothing is being typed, so the island may close as the pointer leaves. It stayed open
@@ -247,7 +251,7 @@ public sealed partial class DashboardPage : Page
     {
         if (!AnyFieldFocused) return;
         noteFocused = timerFocused = linkFocused = clipFocused = false;
-        if (!Prompting) isl.ReleaseKeyboard();
+        if (!Prompting) isl.DoneTyping();
         isl.Host.RequestFrame();
     }
 
@@ -412,14 +416,43 @@ public sealed partial class DashboardPage : Page
     public override bool OnKey(Island i, int vk, bool ctrl, bool shift)
     {
         if (prompt != null) return PromptKey(vk, ctrl, shift);
+        // Tab, up and down leave the box being typed in, for what's beside it
+        if (FieldId is { } field && Ux.Leaves(vk, false))
+        {
+            noteFocused = timerFocused = linkFocused = clipFocused = false;
+            i.KeepKeys(); i.Ux.FocusOn(field);
+        }
         if (noteFocused) return noteBox.Key(vk, ctrl, shift, isl.Clock.Now);
         if (timerFocused) return timerBox.Key(vk, ctrl, shift, isl.Clock.Now);
         if (linkFocused) return linkBox.Key(vk, ctrl, shift, isl.Clock.Now);
         if (clipFocused) return clipBox.Key(vk, ctrl, shift, isl.Clock.Now);
         if (ctrl && !shift && vk == 0x56 && TakesPaste) { PasteHere(); return true; }
         if (CurrentId == "shelf" && ShelfKey(vk, ctrl)) return true;
-        if (vk == 0x25) { Swipe(i, -1); return true; }
-        if (vk == 0x27) { Swipe(i, 1); return true; }
+        // the tabs: Ctrl+Tab through them, Ctrl+1 to Ctrl+9 straight to one, Left and Right with the focus on them (or nowhere)
+        if (ctrl && vk == 0x09) { Swipe(i, shift ? -1 : 1); i.Ux.FocusOn(TabZone(CurrentId)); return true; }
+        var row = Tabs().Select((t, k) => (t.Id, k)).Where(t => t.Id != "recent").ToList();
+        if (ctrl && !shift && vk is >= 0x31 and <= 0x39)
+        {
+            if (vk - 0x31 < row.Count) { Select(row[vk - 0x31].k); i.Ux.FocusOn(TabZone(CurrentId)); }
+            return true;
+        }
+        if (!ctrl && vk is 0x25 or 0x27)
+        {
+            int by = vk == 0x25 ? -1 : 1, at = row.FindIndex(t => t.k == i.Tab);
+            if (i.Ux.Focused is not { } on) { Swipe(i, by); return true; }
+            // along the top: search, the tabs (the open one, wherever they're come into from), the bell, the gear
+            if (on.StartsWith("tab:"))
+            {
+                if (at + by >= 0 && at + by < row.Count) { Select(row[at + by].k); on = TabZone(CurrentId); }
+                else on = by > 0 ? Tabs().Any(t => t.Id == "recent") ? "dash:recent" : "dash:settings" : i.Cfg.Search ? "dash:search" : on;
+                i.Ux.FocusOn(on); return true;
+            }
+            if (on is "dash:search" && by > 0 || by < 0 && (on == "dash:recent" || on == "dash:settings" && Tabs().All(t => t.Id != "recent")))
+            {
+                if (at < 0) Select(by > 0 ? row[0].k : row[^1].k);
+                i.Ux.FocusOn(TabZone(CurrentId)); return true;
+            }
+        }
         return false;
     }
     public override bool OnChar(Island i, char ch)
@@ -486,15 +519,15 @@ public sealed partial class DashboardPage : Page
             ax0 = lane.X - stripOff;
         }
         // search on the left; the bell (Recent) and settings on the right
-        ux.IconButton("dash:search", a.X + 34, stripY + stripH / 2, 32, Glyph.Search, () => isl.OpenSearch(), null, 14, isl.Cfg.Search);
-        ux.IconButton("dash:settings", a.Right - 34, stripY + stripH / 2, 32, Glyph.Settings, () => isl.OpenSettings(), null, 14);
+        if (ux.IconButton("dash:search", a.X + 34, stripY + stripH / 2, 32, Glyph.Search, () => isl.OpenSearch(), null, 14, isl.Cfg.Search) is { } find) find.Group = "tabs";
+        ux.IconButton("dash:settings", a.Right - 34, stripY + stripH / 2, 32, Glyph.Settings, () => isl.OpenSettings(), null, 14).Group = "tabs";
         if (recentIdx >= 0)
         {
             bool onRecent = isl.Tab == recentIdx;
             // a lit circle behind it while Recent is open, as the chosen tab has its pill
             float lit = ux.Anim("dash:recent:on", onRecent ? 1 : 0, SpringSpec.Snappy);
             if (lit > 0.01f) c.Circle(a.Right - 72, stripY + stripH / 2, 16, Col.White.A(0.13f * lit * t));
-            ux.IconButton("dash:recent", a.Right - 72, stripY + stripH / 2, 32, Glyph.Bell, () => Select(recentIdx), null, 14);
+            ux.IconButton("dash:recent", a.Right - 72, stripY + stripH / 2, 32, Glyph.Bell, () => Select(recentIdx), null, 14).Group = "tabs"; if (onRecent) ux.Find("dash:recent")!.First = true;
         }
         // the selection pill chases the chosen tab's live position, so pill and
         // label travel together instead of the pill arriving first (none while Recent is open)
@@ -526,7 +559,7 @@ public sealed partial class DashboardPage : Page
             // only the part in view takes clicks: a tab scrolled out under the bell took the bell's clicks
             var zb = b;
             if (overflow) { float l = Math.Max(b.X, lane.X), r = Math.Min(b.Right, lane.Right); zb = new Box(l, b.Y, Math.Max(0, r - l), b.H); }
-            if (zb.W >= 8) ux.Add("tab:" + tb.Id, zb, () => Select(idx), stripH / 2);
+            if (zb.W >= 8) { var tz = ux.Add("tab:" + tb.Id, zb, () => Select(idx), stripH / 2); tz.Group = "tabs"; tz.First = k == isl.Tab; }
             float h = ux.HoverT("tab:" + tb.Id), p = ux.PressT("tab:" + tb.Id);
             bool isSel = k == isl.Tab;
             if (!isSel && h > 0.01f) c.Fill(b, Col.White.A(0.07f * h * t), stripH / 2);
@@ -547,8 +580,8 @@ public sealed partial class DashboardPage : Page
             // more tabs out of view that way: a chevron over the faded end says so, and steps one tab toward them
             float more = 24;
             // each arrow fades in and out with its room
-            if (roomL > 1) { c.Push(null, roomL / ArrowRoom); ux.IconButton("tab:more-left", outer.X + ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Left, () => Swipe(i, -1), null, 10); c.Pop(); }
-            if (roomR > 1) { c.Push(null, roomR / ArrowRoom); ux.IconButton("tab:more-right", outer.Right - ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Right, () => Swipe(i, 1), null, 10); c.Pop(); }
+            if (roomL > 1) { c.Push(null, roomL / ArrowRoom); ux.IconButton("tab:more-left", outer.X + ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Left, () => Swipe(i, -1), null, 10).MouseOnly = true; c.Pop(); }
+            if (roomR > 1) { c.Push(null, roomR / ArrowRoom); ux.IconButton("tab:more-right", outer.Right - ArrowRoom / 2, stripY + stripH / 2, more, Glyph.Right, () => Swipe(i, 1), null, 10).MouseOnly = true; c.Pop(); }
         }
         var tw = ux.Add("tab:wheel", new Box(a.X, stripY - 6, a.W, stripH + 12), null); tw.Horizontal = true; tw.Wheel = (d, hz) => WheelTabs(i, d, hz);   // Island.Wheel sends it here first, with the device it came from
 
@@ -685,7 +718,7 @@ public sealed partial class DashboardPage : Page
             // still hover (a long message scrolls in it, and its full time shows)
             var opens = al.Kind == "notification" ? al.Opens : null;
             var rz = ux.Add(rid, row, () => { if (opens != null) Ui.Guard("recent opens", opens); }, 12, opens != null ? CursorKind.Hand : CursorKind.Arrow);
-            rz.Backing = true; rz.Tooltip = On("Shown", at, DateTime.Now, isl.Cfg.Use24Hour);
+            rz.Backing = rz.Keyed = true; rz.Tooltip = On("Shown", at, DateTime.Now, isl.Cfg.Use24Hour);
             float hv = ux.HoverT(rid);
             bool hov = hv > 0.5f;
             c.Fill(row, Col.White.A((0.05f + 0.03f * hv) * t), 12);   // a step lighter on hover, as the shelf's and Downloads' rows
@@ -915,11 +948,11 @@ public sealed partial class DashboardPage : Page
             if (d.Default) c.Circle(row.X + 9, row.CY, 2.6f, Col.White.A(t));
             c.Text(d.Name, new Box(row.X + 24, row.Y, 180, row.H), 12.5f, Col.White.A((d.Default ? 0.95f : 0.7f) * t), d.Default ? FontWeight.SemiBold : FontWeight.Medium);
             // only the one you're listening to shows its volume; another's comes with the pointer
-            float on = ux.Anim("out:on:" + d.Id, d.Default || ux.PointerIn(row) || ux.Dragging == "outvol:" + d.Id ? 1 : 0, SpringSpec.Snappy);
+            float on = ux.Anim("out:on:" + d.Id, d.Default || ux.PointerIn(row) || ux.Focused?.EndsWith(d.Id) == true || ux.Dragging == "outvol:" + d.Id ? 1 : 0, SpringSpec.Snappy);
             y += 42;
             if (on < 0.02f) continue;
             c.Push(null, on);
-            ux.Slider("outvol:" + d.Id, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), d.Muted ? 0 : d.Volume, (v, fin) => au.SetDeviceVolume(dd, v), Col.White.A(0.9f * t), 4, wheelStep: 0.02f);
+            ux.Slider("outvol:" + d.Id, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), d.Muted ? 0 : d.Volume, (v, fin) => au.SetDeviceVolume(dd, v), Col.White.A(0.9f * t), 4, wheelStep: 0.02f, enter: () => au.ToggleDeviceMute(dd));
             c.Text($"{Math.Round(d.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
             ux.IconButton("outmute:" + d.Id, row.Right - 20, row.CY, 30, d.Muted ? Glyph.Mute : Glyph.Volume3, () => au.ToggleDeviceMute(dd), d.Muted ? Col.Hex(0xff453a) : null, 13);
             c.Pop();
@@ -936,7 +969,7 @@ public sealed partial class DashboardPage : Page
             if (ic != null) c.Image(ic, c.OnPixels(Box.Centered(row.X + 12, row.CY, 22, 22)), (app.Muted ? 0.4f : 1) * t);
             else c.Icon(Glyph.App, row.X + 12, row.CY, 16, Col.White.A(0.6f * t));
             c.Text(app.Name, new Box(row.X + 32, row.Y, 175, row.H), 12.5f, Col.White.A((app.Active ? 0.92f : 0.6f) * t), FontWeight.Medium);
-            ux.Slider("appvol:" + app.Key, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), app.Muted ? 0 : app.Volume, (v, fin) => au.SetAppVolume(aa, v), (app.Muted ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 4, wheelStep: 0.02f);
+            ux.Slider("appvol:" + app.Key, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), app.Muted ? 0 : app.Volume, (v, fin) => au.SetAppVolume(aa, v), (app.Muted ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 4, wheelStep: 0.02f, enter: () => au.ToggleAppMute(aa));
             c.Text($"{Math.Round(app.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
             ux.IconButton("appmute:" + app.Key, row.Right - 20, row.CY, 30, app.Muted ? Glyph.Mute : Glyph.Volume2, () => au.ToggleAppMute(aa), app.Muted ? Col.Hex(0xff453a) : null, 13);
             y += 40;
@@ -1064,7 +1097,7 @@ public sealed partial class DashboardPage : Page
     {
         if (haMenu == null || haMenuItems.Count == 0) return;
         // a click anywhere else closes it
-        ux.Add("hamenu:away", view.Inset(-20, -30), () => haMenu = null, 0, CursorKind.Arrow);
+        ux.Add("hamenu:away", view.Inset(-20, -30), () => haMenu = null, 0, CursorKind.Arrow).Covers = true;
         float w = Math.Max(haMenuAnchor.W, 132), h = haMenuItems.Count * MenuItemH + 2 * MenuPad;
         // below the button when it fits in the tab, above it when not
         float y = haMenuAnchor.Bottom + 6 + h <= view.Bottom + 8 ? haMenuAnchor.Bottom + 6 : haMenuAnchor.Y - 6 - h;
@@ -1083,7 +1116,7 @@ public sealed partial class DashboardPage : Page
             var row = new Box(pb.X + MenuPad, pb.Y + MenuPad + k * MenuItemH, pb.W - 2 * MenuPad, MenuItemH);
             string zid = "hamenu:" + k;
             var pick = haMenuPick; string v = value;
-            ux.Add(zid, row, () => { haMenu = null; pick?.Invoke(v); }, MenuR - MenuPad);
+            ux.Add(zid, row, () => { haMenu = null; pick?.Invoke(v); }, MenuR - MenuPad).First = value == haMenuCurrent;
             float hv = ux.HoverT(zid);
             if (hv > 0.01f) c.Fill(row, Col.White.A(0.1f * hv), MenuR - MenuPad);
             bool cur = value == haMenuCurrent;
@@ -1182,6 +1215,7 @@ public sealed partial class DashboardPage : Page
                 Ui.Cancel(ref brightnessSend);
                 brightnessSend = Ui.After(0.35, () => ha.SetBrightness(e, v));
             };
+            z.Adjust = by => z.Wheel(by * 120, false);
         }
 
         // icon disc
@@ -1214,6 +1248,7 @@ public sealed partial class DashboardPage : Page
             bool known = !double.IsNaN(target);
             ClimateButton(c, ux, id + ":minus", gx + 14, cy, '\uE738', known ? () => ha.SetTemperature(e, target - step) : null, onT, alpha * (known ? 1 : 0.4f));
             c.Text(known ? $"{target:0.#}°" : "--°", Box.Centered(gx + GroupW / 2, cy, 40, 20), 14, btnFg.A(alpha * (known ? 1 : 0.5f)), FontWeight.SemiBold, HAlign.Center);
+            if (known) z.Adjust = by => ha.SetTemperature(e, target + Math.Sign(by) * step);
             ClimateButton(c, ux, id + ":plus", gx + GroupW - 14, cy, Glyph.Add, known ? () => ha.SetTemperature(e, target + step) : null, onT, alpha * (known ? 1 : 0.4f));
             var modes = PickableModes(e);
             if (modes.Count > 1 || (modes.Count == 1 && e.State == "off"))
@@ -1244,11 +1279,13 @@ public sealed partial class DashboardPage : Page
             double.TryParse(e.State, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v);
             z.Click = null;
             z.Drag = (x, y, fin) => { double nv = mn + (mx - mn) * Math.Clamp((x - bb.X) / bb.W, 0, 1); double st = e.Num("step") ?? 1; nv = Math.Round(nv / st) * st; e.State = nv.ToString(System.Globalization.CultureInfo.InvariantCulture); if (fin) ha.SetNumber(e, nv); };
+            z.Adjust = by => { double st = e.Num("step") ?? 1, nv = Math.Clamp(v + by * st, mn, mx); e.State = nv.ToString(System.Globalization.CultureInfo.InvariantCulture); ha.SetNumber(e, nv); };
             c.Fill(new Box(bb.X + P, bb.Bottom - 6, (bb.W - 2 * P) * (float)Math.Clamp((v - mn) / Math.Max(1e-9, mx - mn), 0, 1), 2.5f), Col.White.A(0.6f * alpha), 1.25f);
         }
         else if (e.Domain == "fan" && on && e.Num("percentage") is double pct)
         {
             z.Drag = (x, y, fin) => { double nv = Math.Clamp((x - bb.X) / bb.W, 0, 1); e.Attr["percentage"] = (int)(nv * 100); if (fin) ha.SetFanPercent(e, nv); };
+            z.Adjust = by => { double nv = Math.Clamp(pct / 100 + by * (e.Num("percentage_step") ?? 10) / 100, 0, 1); e.Attr["percentage"] = (int)Math.Round(nv * 100); ha.SetFanPercent(e, nv); };
             using var g = Gfx.D2DFactory.CreateRoundedRectangleGeometry(new Vortice.Direct2D1.RoundedRectangle(bb.Raw, R, R));
             c.Push(g, onT * alpha);
             c.Fill(new Box(bb.X, bb.Y, bb.W * (float)(pct / 100), bb.H), tint.A(0.25f));
@@ -1444,7 +1481,7 @@ public sealed partial class DashboardPage : Page
         else if (wxShown != idx) { wxFrom = wxShown < 0 ? 0 : Math.Sign(idx - wxShown); wxShown = idx; ux.Forget("wx:step"); }
         float st = wxFrom == 0 ? 1 : ux.AnimFrom("wx:step", 0, 1, SpringSpec.Snappy);
         void Go(int k) { if (k >= 0 && k < list.Count) { wxDetail = k; isl.Host.RequestFrame(); } }
-        ux.IconButton("wx:close", b.Right - 22, b.Y + 22, 26, Glyph.Close, () => { CloseWxDetail(); isl.Retarget(); }, null, 10, tooltip: "Close");
+        ux.IconButton("wx:close", b.Right - 22, b.Y + 22, 26, Glyph.Close, () => { CloseWxDetail(); isl.Retarget(); }, null, 10, tooltip: "Close").Back = true;
         float apart = ux.Apart(29);
         ux.IconButton("wx:next", b.Right - 22 - apart, b.Y + 22, 26, Glyph.Right, () => Go(idx + 1), null, 10, idx < list.Count - 1, tooltip: wxDays ? "Next day" : "Next hour");
         ux.IconButton("wx:prev", b.Right - 22 - 2 * apart, b.Y + 22, 26, Glyph.Left, () => Go(idx - 1), null, 10, idx > 0, tooltip: wxDays ? "Day before" : "Hour before");
@@ -1738,7 +1775,7 @@ public sealed partial class DashboardPage : Page
     {
         if (CurrentId == "shelf") PasteToShelf();
         else if (CurrentId == "convert") PasteToConvert();
-        else if (ClipboardText()?.Trim() is { Length: > 0 } link) { linkFocused = true; isl.TakeKeyboard(); linkBox.Set(link, true); linkBox.Touch(isl.Clock.Now); }
+        else if (ClipboardText()?.Trim() is { Length: > 0 } link) { linkFocused = true; isl.TakeKeyboard(); isl.Ux.FocusOn("link:field", false); linkBox.Set(link, true); linkBox.Touch(isl.Clock.Now); }
     }
 
     /// <summary>The keys a folder has: Ctrl+A, Ctrl+C, Delete, Ctrl+Z, and Escape lets go of what's picked before it closes the island.</summary>
@@ -1746,6 +1783,8 @@ public sealed partial class DashboardPage : Page
     {
         if (isl.Svc?.Shelf is not { } shelf) return false;
         var picked = shelf.Items.Where(shelfSel.Contains).ToList();
+        // nothing picked: Ctrl+C copies the one the keyboard is on
+        if (picked.Count == 0 && ctrl && vk == 0x43) picked = shelf.Items.Where(it => TileId(it) == isl.Ux.Focused).ToList();
         switch (vk)
         {
             case 0x41 when ctrl && shelf.Items.Count > 0: foreach (var it in shelf.Items) shelfSel.Add(it); return true;
@@ -2135,7 +2174,7 @@ public sealed partial class DashboardPage : Page
             // holding picks too
             string about = Details(ii, DateTime.Now, isl.Cfg.Use24Hour).Split('\n')[^1];
             void Menu() { if (shelfSel.Count > 0) PickShelf(ii); else isl.OpenMenuHere(iid, ShelfMenu(ii, iid), about); }
-            z.Hold = Menu;
+            z.Hold = Menu; z.Delete = () => isl.Svc.Shelf.Remove(new List<ShelfItem> { ii });
             // the tile says what it is; its whole name only when it's cut short
             if (it.Kind == "file" && c.Measure(it.Name, 11.5f, FontWeight.SemiBold).w > cb.W - 18) z.Tooltip = it.Name;
             z.Drag = (x, y, fin) =>

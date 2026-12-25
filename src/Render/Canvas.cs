@@ -223,7 +223,7 @@ public sealed class Canvas
     public void Begin(ID2D1DeviceContext ctx)
     {
         Frame++;
-        movingText = false;
+        movingText = false; scrolling = null;
         if (C != ctx || brushGen != Gfx.Generation)
         {
             brush?.Dispose(); DropEffects();
@@ -715,7 +715,11 @@ public sealed class Canvas
     {
         var (top, bottom) = ScrollFade(scroll, maxScroll, edge);
         FadeClip(view, top, bottom, edge);
+        scrolling = (view, fades.Count);
     }
+    (Box view, int depth)? scrolling;
+    /// <summary>The scrolling list being drawn into, if any: what's added now moves with it, even scrolled out of its box.</summary>
+    public Box? Scrolling => scrolling?.view;
 
     /// <summary>How faded a list's top and bottom are, scrolled <paramref name="scroll"/> of <paramref name="maxScroll"/>.</summary>
     public static (float top, float bottom) ScrollFade(float scroll, float maxScroll, float edge = 18)
@@ -978,6 +982,7 @@ public sealed class Canvas
     public void Unfade()
     {
         var f = fades.Pop();
+        if (scrolling is { } s && fades.Count < s.depth) scrolling = null;
         if (fades.Count <= movingDepth) movingText = false;
         if (f?.List != null) EndRecordedFade(f);
         else if (f != null) Pop();

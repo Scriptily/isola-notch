@@ -20,7 +20,7 @@ public sealed partial class DashboardPage
         // Enter copies the first match: search, Enter, paste
         clipBox.Submit = () => { if (ClipRowList().FirstOrDefault(r => r.Item != null) is { Item: { } first } row) CopyClip(first, row.Pin); };
         // Esc empties the search first, then leaves the field
-        clipBox.Escape = () => { if (clipBox.Text.Length > 0) clipBox.Set(""); else { clipFocused = false; isl.ReleaseKeyboard(); } isl.Host.RequestFrame(); };
+        clipBox.Escape = () => { if (clipBox.Text.Length > 0) clipBox.Set(""); else { clipFocused = false; isl.DoneTyping(); } isl.Host.RequestFrame(); };
     }
 
     /// <summary>Does the clip match the search: any part of its text, ignoring case and accents ("cafe" finds "Café").</summary>

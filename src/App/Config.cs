@@ -55,6 +55,8 @@ public sealed class Config
     // ---- keys -------------------------------------------------------------
     public string SearchHotkey { get; set; } = "Alt+Space";
     public string ToggleHotkey { get; set; } = "Ctrl+Alt+I";
+    /// <summary>Opens the island with the keyboard on it, to use it without the mouse.</summary>
+    public string IslandHotkey { get; set; } = "Win+Alt+I";
     public bool ReleaseHotkeysInFullscreen { get; set; } = true;
     /// <summary>Opens the clipboard list at the pointer, in games too (see ClipPanel).</summary>
     public string ClipboardHotkey { get; set; } = "Win+Alt+V";
@@ -422,7 +424,7 @@ public sealed class Config
         if (CalendarLead is not (0 or 1 or 5 or 10 or 15)) CalendarLead = 5;
         PrompterWpm = Math.Clamp(PrompterWpm / 10 * 10, Isola.Island.DashboardPage.WpmMin, Isola.Island.DashboardPage.WpmMax);
         // a hand-edited null is an empty one
-        SearchHotkey ??= ""; ToggleHotkey ??= ""; StripHotkey ??= ""; MuteHotkey ??= "";
+        SearchHotkey ??= ""; ToggleHotkey ??= ""; IslandHotkey ??= ""; StripHotkey ??= ""; MuteHotkey ??= "";
         CaptureHotkey ??= ""; RecordHotkey ??= ""; TextHotkey ??= ""; ColorHotkey ??= ""; ClipboardHotkey ??= ""; EmojiHotkey ??= ""; EmojiTone = Math.Clamp(EmojiTone, 0, 5);
         City ??= ""; WeatherEntity ??= ""; ShowOn ??= "laptop"; GlowColors ??= "auto";
         HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();

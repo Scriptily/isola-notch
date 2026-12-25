@@ -95,7 +95,7 @@ public sealed partial class Island
         // a press anywhere else only puts it away
         if (menuOpen)
         {
-            Ux.Add("menu:out", new Box(0, 0, W, H), CloseMenu, 0, CursorKind.Arrow);
+            Ux.Add("menu:out", new Box(0, 0, W, H), CloseMenu, 0, CursorKind.Arrow).Covers = true;
             Ux.Add("menu:body", b, () => { }, R, CursorKind.Arrow);
         }
         float ry = b.Y + Pad;
