@@ -156,6 +156,8 @@ browser.
 
 ### Clipboard and emoji
 
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/panel-dark.webp"><img src="assets/readme/panel-light.webp" alt="Writing an email: Win+Alt+V opens the clipboard history beside the pointer and a link is pasted from it, then Win+Alt+. opens the emoji and typing party finds the one that's inserted"></picture></p>
+
 `Win+Alt+V` opens your clipboard history beside the pointer, on any screen and
 over any app. Pick with the arrows, press Enter, and it's pasted where you were
 typing. Type to search, `Ctrl+1` to `Ctrl+9` for the first nine, `Ctrl+P` to
@@ -241,10 +243,10 @@ your own Windows account can send one.
 Notch or pill, the theme, what sits beside the resting island, what pops up
 and for how long, sounds, shortcuts: it's all in Settings, which has its own
 search (`Ctrl+F`). Scroll over the island to change the volume. Right-click it
-or press `Ctrl+Alt+I` to hide it. Prefer the keyboard? `Win+Alt+I` opens the island, and
-the arrows, Tab, Enter and Esc work everything on it, in Settings too. It steps aside for fullscreen videos and
-games, and Settings -> Notifications -> Privacy keeps it out of screen shares
-and recordings.
+or press `Ctrl+Alt+I` to hide it. Prefer the keyboard? `Win+Alt+I` opens the
+island, and the arrows, Tab, Enter and Esc work everything on it, in Settings
+too. It steps aside for fullscreen videos and games, and Settings ->
+Notifications -> Privacy keeps it out of screen shares and recordings.
 
 The resting eyes are good company. They watch the pointer, smile when you
 stroke them, get dizzy when you circle them, and react to what happens on
