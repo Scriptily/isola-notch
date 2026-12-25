@@ -19,8 +19,8 @@ namespace Isola.App;
 public readonly record struct PanelMoment(ExclusiveScreen.Answer Alone, bool Drawn, bool Game, bool Guarded, bool Raised);
 
 /// <summary>
-/// The clipboard list in a small window at the pointer (or the text cursor), over whatever is there: opened by its
-/// shortcut, worked with the keyboard, gone once something is chosen. What it lists and what its keys do is
+/// The clipboard's history and the emoji in a small window at the pointer (or the text cursor), over whatever is there:
+/// opened by its shortcuts, worked with the keyboard, gone once something is chosen. What it lists and what its keys do is
 /// <see cref="ClipView"/>; this is where it goes, when it may, and the paste.
 ///
 /// It never takes the keyboard from the window you're in (see <see cref="PanelKeys"/>), with three exceptions: that
@@ -56,13 +56,15 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
     public bool Alive => hwnd != 0;
     public nint Hwnd => hwnd;
 
-    public ClipPanel(ClipboardHistory history, ClipPins pins, Func<Config> cfg, IClock clock)
+    public ClipPanel(ClipboardHistory history, ClipPins pins, RecentGlyphs recent, Func<Config> cfg, IClock clock)
     {
+        canvas.TextPicsKept = 260;   // a screenful of emoji is more than any text
         this.history = history; this.pins = pins; this.cfg = cfg; this.clock = clock;
         touch = new(this);
         View = new ClipView(clock)
         {
             History = history, Pins = pins, Accent = () => Accent(), Hour24 = () => cfg().Use24Hour, Redraw = () => dirty = true,
+            Recent = recent, HasClipboard = () => cfg().Clipboard, Tone = () => cfg().EmojiTone, SetTone = t => SetTone(t), Insert = Insert,
             Closed = () => Close("Esc"), Chosen = Choose, WantsKeyboard = TakeKeyboard,
             WindowsSettings = () => { Close("settings"); Services.Shell.Open("ms-settings:clipboard"); },
         };
@@ -105,29 +107,32 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
         : m.Alone == ExclusiveScreen.Answer.Unsure ? "a game may have the screen to itself"
         : m.Drawn ? "the game in front draws past everything else" : null;
 
-    /// <summary>The shortcut: opens it, or closes it if it's open.</summary>
-    public void Toggle()
+    public Action<int> SetTone = _ => { };
+
+    /// <summary>A shortcut: opens it on its tab, or closes it when it's open there.</summary>
+    public void Toggle(string tab)
     {
+        if (open && View.Tab != tab) { View.Show(tab); return; }
         if (open) { Close("the shortcut again"); return; }
         nint front = Win32.GetForegroundWindow();
         var m = Moment(front);
-        if (Refuses(m) is { } why) { Log.I("clip", "the clipboard panel stays closed: " + why); return; }
+        if (Refuses(m) is { } why) { Log.I("clip", "the panel stays closed: " + why); return; }
         RECT at;
         Win32.GetCursorPos(out var p);
         lastPointer = p;
         at = new RECT(p.X, p.Y, p.X, p.Y);
         if (cfg().ClipboardAtCaret && TextCursor.Find(front) is { } caret) at = caret;
         nint mon = Win32.MonitorFromPoint(new POINT(at.Left, at.Top), Win32.MONITOR_DEFAULTTONEAREST);
-        ShowAt(front, m, at, Win32.MonitorRect(mon, work: true), Win32.GetDpiForMonitor(mon, 0, out uint dpi, out _) == 0 ? dpi : 96);
+        ShowAt(tab, front, m, at, Win32.MonitorRect(mon, work: true), Win32.GetDpiForMonitor(mon, 0, out uint dpi, out _) == 0 ? dpi : 96);
     }
 
-    void ShowAt(nint front, PanelMoment m, RECT at, RECT work, uint dpi)
+    void ShowAt(string tab, nint front, PanelMoment m, RECT at, RECT work, uint dpi)
     {
         if (hwnd != 0) Destroy();
         target = front; game = m.Game; k = Math.Max(0.5f, dpi / 96f);
         View.CopyOnly = m.Guarded || m.Raised;
-        View.Open();
-        var r = Place(work, at, k, ClipView.Width, View.Wanted());
+        View.Open(tab);
+        var r = Place(work, at, k, ClipView.Width, ClipView.Height);
         int edge = (int)MathF.Round(Margin * k);
         Make();
         if (hwnd == 0) return;
@@ -145,7 +150,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
         for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before it opened aren't clicks beside it
         Keys.Open = true;
         if (!game && (m.Raised || Keys.Refused || Composes(front))) TakeKeyboard();
-        Log.D("clip", $"clipboard panel over {Win32.ClassName(front)} at {dpi} dpi" + (View.CopyOnly ? ", copying only" : "") + (focused ? ", with the keyboard" : ""));
+        Log.D("clip", $"{tab} panel over {Win32.ClassName(front)} at {dpi} dpi" + (View.CopyOnly ? ", copying only" : "") + (focused ? ", with the keyboard" : ""));
         Watch();
     }
 
@@ -161,7 +166,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
             }
         current = this;
         hwnd = Win32.CreateWindowExW(Win32.WS_EX_NOREDIRECTIONBITMAP | Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE,
-            "Isola.Clipboard", "Isola clipboard", Win32.WS_POPUP, 0, 0, 10, 10, 0, 0, inst, 0);
+            "Isola.Clipboard", "Isola clipboard and emoji", Win32.WS_POPUP, 0, 0, 10, 10, 0, 0, inst, 0);
         if (hwnd == 0) { Log.W("clip", "the clipboard panel's window couldn't be made"); return; }
         // what's copied is private: like the island, it's left out of shared screens and recordings where that's chosen
         if (cfg().HideFromSharing) Win32.SetWindowDisplayAffinity(hwnd, RecordingControls.WDA_EXCLUDEFROMCAPTURE);
@@ -232,7 +237,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
     {
         if (open)
         {
-            Log.D("clip", "clipboard panel closed: " + why);
+            Log.D("clip", "panel closed: " + why);
             open = false; Keys.Open = false; leaving = true;
             Ui.Cancel(ref poll);
             if (focused) { focused = false; if (Win32.GetForegroundWindow() == hwnd && Win32.IsWindow(target)) Win32.SetForegroundWindow(target); }
@@ -275,6 +280,38 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
         nint to = target; bool wasFocused = focused;
         Close("pasting");
         Paste(to, before, clock.Now, wasFocused);
+    }
+
+    /// <summary>
+    /// An emoji or symbol: typed where you were, so the clipboard keeps what it has. Staying open needs the keyboard to
+    /// have stayed there; the panel that had to take it gives it back first, and closes.
+    /// </summary>
+    void Insert(string text, ClipUse how, bool stay)
+    {
+        if (!open) return;
+        if (how == ClipUse.Copy || View.CopyOnly)
+        {
+            if (!history.CopyText(text)) { View.Say("Couldn't copy it. Try again", 3); return; }
+            View.Say(View.CopyOnly ? "Copied. Press Ctrl+V to paste it" : "Copied");
+            Keys.Open = false;
+            Ui.After(View.CopyOnly ? 1.1 : 0.5, () => Close("copied"));
+            return;
+        }
+        if (stay && !focused)
+        {
+            if (Win32.GetForegroundWindow() == target) PanelKeys.SendText(text, again: true);
+            return;
+        }
+        nint to = target; bool wasFocused = focused;
+        Close("inserting");
+        Type(to, text, clock.Now, wasFocused);
+    }
+
+    void Type(nint to, string text, double since, bool waitForEnter)
+    {
+        if (Win32.GetForegroundWindow() == to && !(waitForEnter && Win32.GetAsyncKeyState(0x0D) < 0)) { PanelKeys.SendText(text, again: false); return; }
+        if (clock.Now - since > 1) { Log.I("clip", "not inserted: another window came forward"); return; }
+        Ui.After(0.01, () => Type(to, text, since, waitForEnter));
     }
 
     /// <summary>

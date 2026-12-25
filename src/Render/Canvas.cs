@@ -1236,7 +1236,9 @@ public sealed class Canvas
 
     /// <summary>Tests only: off, text with emoji is drawn as it was (each frame from the font).</summary>
     internal static bool EmojiCache = true;
-    /// <summary>Tests only: how many pictures of text are kept.</summary>
+    /// <summary>How many pictures of text with emoji are kept.</summary>
+    public int TextPicsKept = 64;
+    /// <summary>Tests only: how many there are.</summary>
     internal int TextPicCount => textPics.Count;
 
     /// <summary>
@@ -1300,7 +1302,7 @@ public sealed class Canvas
                 }
                 finally { recDepth--; }
                 pic = (bmp, Frame, pad);
-                if (textPics.Count >= 64) TrimTextPics();
+                if (textPics.Count >= TextPicsKept) TrimTextPics();
             }
             textPics[key] = (pic.bmp, Frame, pic.pad);
             var dest = new Vortice.RawRectF(at.X, at.Y - pic.pad, at.X + pic.bmp.Size.Width, at.Y - pic.pad + pic.bmp.Size.Height);
@@ -1320,7 +1322,7 @@ public sealed class Canvas
     void TrimTextPics()
     {
         foreach (var k in textPics.Where(kv => Frame - kv.Value.used > 240).Select(kv => kv.Key).ToList()) { textPics[k].bmp.Dispose(); textPics.Remove(k); }
-        if (textPics.Count >= 64) foreach (var k in textPics.OrderBy(kv => kv.Value.used).Take(textPics.Count - 48).Select(kv => kv.Key).ToList()) { textPics[k].bmp.Dispose(); textPics.Remove(k); }
+        if (textPics.Count >= TextPicsKept) foreach (var k in textPics.OrderBy(kv => kv.Value.used).Take(textPics.Count - TextPicsKept * 3 / 4).Select(kv => kv.Key).ToList()) { textPics[k].bmp.Dispose(); textPics.Remove(k); }
     }
 
     /// <summary>A word of a lyric line: which characters, how far it has been sung (0 to 1), and whether it's too quick to sweep (it fades in).</summary>

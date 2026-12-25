@@ -13,8 +13,8 @@ public readonly record struct PanelKey(int Vk, bool Ctrl, bool Shift, string Tex
 /// panel is open its keys are picked out before they reach that window (a low-level keyboard hook), and everything else
 /// goes on as it was: Alt+Tab, the Windows key, volume keys.
 ///
-/// The hook is there only while the panel is open, or while "Use Win+V" is on (Windows keeps that shortcut for itself and
-/// refuses it to every app, so it can only be caught this way). Nothing it sees is kept or written down.
+/// The hook is there only while the panel is open, or while Win+V or Win+. opens it (Windows keeps those shortcuts for
+/// itself and refuses them to every app, so they can only be caught this way). Nothing it sees is kept or written down.
 ///
 /// It has a thread of its own, so a busy moment in the island never holds up anyone's typing, and it lets every key
 /// through again when the panel hasn't answered for a second.
@@ -25,18 +25,21 @@ public sealed unsafe partial class PanelKeys : IDisposable
 
     /// <summary>A key for the panel, on the UI thread.</summary>
     public Action<PanelKey> Pressed;
-    /// <summary>Win+V, on the UI thread.</summary>
-    public Action Asked;
+    /// <summary>Win+V (false) or Win+. (true), on the UI thread.</summary>
+    public Action<bool> Asked;
     /// <summary>Ctrl went down or up while the panel is open (its rows show their numbers), on the UI thread.</summary>
     public Action<bool> Control;
-    /// <summary>The panel's own shortcut, which Windows delivers by itself: never taken as one of the panel's keys.</summary>
-    public (uint mods, uint vk) Shortcut;
+    /// <summary>The panel's own shortcuts, which Windows delivers by itself: never taken as one of the panel's keys.</summary>
+    public (uint mods, uint vk)[] Shortcuts = Array.Empty<(uint, uint)>();
 
-    volatile bool open, winV;
+    volatile bool open, winV, winDot;
     /// <summary>The panel is open: its keys go to it.</summary>
     public bool Open { get => open; set { if (open == value) return; open = value; if (value) Interlocked.Exchange(ref waitingSince, 0); Sync(); } }
     /// <summary>Win+V is the panel's too.</summary>
     public bool WinV { get => winV; set { if (winV == value) return; winV = value; Sync(); } }
+
+    /// <summary>Win+. and Win+; (Windows' emoji panel opens with both) are the panel's too.</summary>
+    public bool WinDot { get => winDot; set { if (winDot == value) return; winDot = value; Sync(); } }
 
     // ---- deciding ----------------------------------------------------------------------------------------------
 
@@ -51,10 +54,10 @@ public sealed unsafe partial class PanelKeys : IDisposable
     /// Windows key, Alt+Tab, Ctrl+Esc) and the keys that belong to no window (volume, media, Print Screen) go through.
     /// </summary>
     /// <param name="text">what the key types with the modifiers held, in the front window's keyboard layout</param>
-    internal static (Goes goes, PanelKey key) Decide(int vk, bool ctrl, bool shift, bool alt, bool win, (uint mods, uint vk) shortcut, Func<string> text)
+    internal static (Goes goes, PanelKey key) Decide(int vk, bool ctrl, bool shift, bool alt, bool win, (uint mods, uint vk)[] shortcuts, Func<string> text)
     {
         uint mods = (ctrl ? Win32.MOD_CONTROL : 0) | (alt ? Win32.MOD_ALT : 0) | (shift ? Win32.MOD_SHIFT : 0) | (win ? Win32.MOD_WIN : 0);
-        if (Modifier(vk) || win || shortcut.vk == vk && shortcut.mods == mods && mods != 0) return (Goes.Through, default);
+        if (Modifier(vk) || win || mods != 0 && Array.IndexOf(shortcuts, (mods, (uint)vk)) >= 0) return (Goes.Through, default);
         if (alt && !ctrl)
             // Alt+F4 would close the window behind; it's meant for what's in front of you
             return vk == 0x73 ? (Goes.ToPanel, new PanelKey(0x1B, false, false, null)) : (Goes.Through, default);
@@ -90,13 +93,13 @@ public sealed unsafe partial class PanelKeys : IDisposable
         if (extra == Win32.OwnButton) return false;   // the paste Isola sends itself
         if (!down) { if (open && vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(false), now); return taken.Remove(vk); }
         bool ctrl = IsDown(0x11), shift = IsDown(0x10), alt = IsDown(0x12), win = IsDown(0x5B) || IsDown(0x5C);
-        if (winV && vk == 'V' && win && !ctrl && !shift && !alt)
+        if (win && !ctrl && !shift && !alt && (winV && vk == 'V' || winDot && (vk is 0xBE or 0xBA)))
         {
             if (taken.Add(vk))
             {
-                // Windows opens Start when the Windows key was pressed alone, and it never saw the V
+                // Windows opens Start when the Windows key was pressed alone, and it never saw the other
                 Mask();
-                Tell(() => Asked?.Invoke(), now);
+                Tell(() => Asked?.Invoke(vk != 'V'), now);
             }
             return true;
         }
@@ -105,7 +108,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
         // the panel hasn't answered for a second: better its keys do nothing than nobody's do anything
         if (waitingSince is var w && w != 0 && now - w > Answers) return false;
         if (vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(true), now);
-        var (goes, key) = Decide(vk, ctrl, shift, alt, win, Shortcut, () => TextOf(vk, scan, shift, ctrl, alt));
+        var (goes, key) = Decide(vk, ctrl, shift, alt, win, Shortcuts, () => TextOf(vk, scan, shift, ctrl, alt));
         if (goes == Goes.Through) return false;
         taken.Add(vk);
         Tell(() => Pressed?.Invoke(key), now);
@@ -147,7 +150,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
     public bool Refused => refused;
     volatile bool refused;
 
-    bool Wanted => open || winV;
+    bool Wanted => open || winV || winDot;
 
     void Sync()
     {
@@ -214,7 +217,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
         return CallNextHookEx(0, code, w, l);
     }
 
-    public void Dispose() { winV = false; open = false; lock (gate) if (thread != null) PostThreadMessageW(threadId, WM_LOOK, 0, 0); }
+    public void Dispose() { winV = winDot = false; open = false; lock (gate) if (thread != null) PostThreadMessageW(threadId, WM_LOOK, 0, 0); }
 
     // ---- sending keys -------------------------------------------------------------------------------------------
 
@@ -232,6 +235,40 @@ public sealed unsafe partial class PanelKeys : IDisposable
             *(nint*)(one + 24) = Win32.OwnButton;
         }
         Win32.SendInput((uint)keys.Length, i, 40);
+    }
+
+    /// <summary>
+    /// Types text as it is, leaving the clipboard alone. The modifiers held for the key that chose it are let go first
+    /// (an emoji typed under Ctrl is a shortcut to some apps), and pressed again after when more is to come: the next
+    /// Shift+Enter is still Shift+Enter.
+    /// </summary>
+    internal static List<(ushort vk, ushort ch, bool up)> Typing(string text, Func<int, bool> held, bool again)
+    {
+        var k = new List<(ushort, ushort, bool)>();
+        var mods = new ushort[] { 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C }.Where(m => held(m)).ToList();
+        foreach (var m in mods) k.Add((m, 0, true));
+        foreach (char ch in text) { k.Add((0, ch, false)); k.Add((0, ch, true)); }
+        if (again) foreach (var m in mods) k.Add((m, 0, false));
+        return k;
+    }
+
+    internal static void SendText(string text, bool again)
+    {
+        var keys = Typing(text, vk => Win32.GetAsyncKeyState(vk) < 0, again);
+        var i = new byte[40 * keys.Count];
+        fixed (byte* p = i)
+        {
+            for (int n = 0; n < keys.Count; n++)
+            {
+                byte* one = p + 40 * n; var (vk, ch, up) = keys[n];
+                *(uint*)one = 1;
+                *(ushort*)(one + 8) = vk;
+                *(ushort*)(one + 10) = vk == 0 ? ch : (ushort)MapVirtualKeyW(vk, 0);
+                *(uint*)(one + 12) = (up ? 2u : 0) | (vk == 0 ? 4u : vk is 0x5B or 0x5C or 0xA3 or 0xA5 ? 1u : 0);
+                *(nint*)(one + 24) = Win32.OwnButton;
+            }
+            Win32.SendInput((uint)keys.Count, p, 40);
+        }
     }
 
     [LibraryImport("user32.dll", SetLastError = true)] private static partial nint SetWindowsHookExW(int id, delegate* unmanaged<int, nint, nint, nint> proc, nint mod, uint thread);

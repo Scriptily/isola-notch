@@ -22,7 +22,7 @@ public sealed unsafe partial class SettingsWindow
     static readonly (string id, string name, Func<Config, string> get)[] Shortcuts =
     {
         ("hks", "Open the launcher", c => c.SearchHotkey), ("hkt", "Show / hide the island", c => c.ToggleHotkey), ("hkmute", "Mute the microphone", c => c.MuteHotkey),
-        ("hkclip", "Clipboard history", c => c.ClipboardHotkey),
+        ("hkclip", "Clipboard history", c => c.ClipboardHotkey), ("hkemoji", "Emoji and symbols", c => c.EmojiHotkey),
         ("hkstrip", "Show or hide the strip", c => c.StripHotkey), ("hkcap", "Capture", c => c.CaptureHotkey), ("hkrec", "Record the screen", c => c.RecordHotkey),
         ("hktext", "Copy text from the screen", c => c.TextHotkey), ("hkcolor", "Pick a color", c => c.ColorHotkey),
     };

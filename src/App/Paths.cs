@@ -67,6 +67,7 @@ public static class Paths
     public static string Config => Path.Combine(Home, "isola.config.json");
     public static string LogFile => Path.Combine(Home, "isola.log");
     public static string Notes => Path.Combine(Home, "notes.json");
+    public static string RecentGlyphs => Path.Combine(Home, "emoji-recent.dat");
     public static string ClipPins => Path.Combine(Home, "clip-pins.json");
     public static string SearchMemory => Path.Combine(Home, "search-memory.dat");
     public static string Shelf => Path.Combine(Home, "shelf.json");

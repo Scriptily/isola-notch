@@ -9,18 +9,19 @@ using FontWeight = Vortice.DirectWrite.FontWeight;
 
 namespace Isola.Island;
 
-/// <summary>What to do with the clip chosen in the panel.</summary>
+/// <summary>What to do with what's chosen in the panel.</summary>
 public enum ClipUse { Paste, Plain, Copy }
 
 /// <summary>
-/// The clipboard panel's list: what it shows and what its keys do. The window around it (<see cref="App.ClipPanel"/>)
-/// only places it and hands it keys and the pointer, so all of this is tested without one.
+/// The panel at the pointer: the clipboard's history, and the emoji, kaomoji and symbols (ClipView.Glyphs.cs), in tabs as
+/// in Windows' own. What it shows and what its keys do; the window around it (<see cref="App.ClipPanel"/>) only places it
+/// and hands it keys and the pointer, so all of this is tested without one.
 ///
 /// It's made for the keyboard: opened, the last thing copied is selected; typing searches; the arrows, Page Up and Down,
 /// Home and End move; Enter pastes. Nothing it does needs the mouse, and the mouse can do all of it. The selection moves
 /// at once, with no animation: it's used too often to be watched.
 /// </summary>
-public sealed class ClipView
+public sealed partial class ClipView
 {
     public readonly Ux Ux = new();
     readonly TextBox box = new() { Placeholder = "Type to search", MaxLength = 200 };
@@ -44,7 +45,35 @@ public sealed class ClipView
         this.clock = clock;
         Ux.Now = () => clock.Now;
         Ux.RequestFrame = () => Redraw();
-        box.Changed = () => { sel = 0; selId = null; moved = false; top = 0; };
+        box.Changed = () => { sel = 0; selId = null; moved = false; top = 0; lookedAt = -1; };
+    }
+
+    // ---- the tabs ----------------------------------------------------------------------------------------------
+
+    public const string Clip = "clip";
+    /// <summary>The clipboard's history is on (off, the panel is the emoji's alone).</summary>
+    public Func<bool> HasClipboard = () => true;
+    string tab = Clip;
+    public string Tab => tab;
+    /// <summary>In the order Windows has them.</summary>
+    static readonly (string id, string name, char icon, string drawn)[] AllTabs =
+    {
+        (Glyphs.Emoji, "Emoji", '\ue76e', null), (Glyphs.Kaomoji, "Kaomoji", '\0', ";-)"), (Glyphs.Symbol, "Symbols", '\0', "\u03a9"), (Clip, "Clipboard", Glyph.Clipboard, null),
+    };
+    (string id, string name, char icon, string drawn)[] Tabs => HasClipboard() ? AllTabs : AllTabs[..3];
+
+    /// <summary>Another tab, with what was typed still in the search.</summary>
+    public void Show(string to)
+    {
+        if (to == tab || Tabs.All(t => t.id != to)) return;
+        tab = to; kind = ClipRows.All; look = help = false; sel = 0; selId = null; moved = false; top = 0; lookedAt = -1;
+        Ux.Forget("scroll"); Ux.Forget("chip:");
+        List(); Redraw();
+    }
+    void NextTab(int by)
+    {
+        var t = Tabs; int i = Array.FindIndex(t, x => x.id == tab);
+        Show(t[((i + by) % t.Length + t.Length) % t.Length].id);
     }
 
     // ---- what's listed -----------------------------------------------------------------------------------------
@@ -55,7 +84,7 @@ public sealed class ClipView
     bool look, help, ctrl;
     float lookTop;
     string said; double saidUntil; bool undo;   // undo: what's said can be taken back with Ctrl+Z
-    readonly List<(ClipItem item, PinnedClip pin)> gone = new();   // deleted here: really so once the panel closes, so Ctrl+Z can take it back
+    readonly List<List<(ClipItem item, PinnedClip pin)>> gone = new();   // deleted here, a step at a time: really so once the panel closes, so Ctrl+Z can take it back
     List<ClipRow> rows = new();
     List<(string kind, string name)> kinds = new();
 
@@ -70,11 +99,12 @@ public sealed class ClipView
     internal float TopForTest => top;
     List<ClipRow> Items() => rows.Where(r => r.Item != null).ToList();
 
-    bool Gone(ClipItem i) => gone.Any(g => g.item.Id == i.Id);
+    bool Gone(ClipItem i) => gone.Any(g => g.Any(x => x.item.Id == i.Id));
 
-    /// <summary>Opens anew: nothing typed, everything listed, the last thing copied selected.</summary>
-    public void Open()
+    /// <summary>Opens anew: nothing typed, everything listed, the last thing copied (or used) selected.</summary>
+    public void Open(string on = Clip)
     {
+        tab = Tabs.Any(t => t.id == on) ? on : Glyphs.Emoji; layout = null; lookedAt = -1;
         kind = ClipRows.All; look = help = ctrl = false; said = null; gone.Clear(); views.Clear(); lines.Clear();
         box.Set(""); Ux.Forget(""); Ux.ClearZones(); Ux.MouseInside = false;
         sel = 0; selId = null; moved = false; top = 0;
@@ -84,13 +114,17 @@ public sealed class ClipView
     /// <summary>What's deleted is deleted: called once the panel has closed.</summary>
     public void Settle()
     {
-        foreach (var (item, pin) in gone) { if (pin != null) Pins?.Remove(pin); else History?.Delete(item); }
+        if (gone.Count > 0 && History?.Items.Count > 0 && History.Items.All(Gone)) History.Clear();   // all of it: asked of Windows once
+        foreach (var (item, pin) in gone.SelectMany(g => g)) { if (pin != null) Pins?.Remove(pin); else if (History?.Items.Contains(item) == true) History.Delete(item); }
         gone.Clear();
+        foreach (var (list, text) in used) Recent?.Used(list, text);
+        used.Clear();
     }
 
     /// <summary>The list as it is now. Something copied meanwhile doesn't move the selection off what it was on.</summary>
     void List()
     {
+        if (tab != Clip) { Arrange(); return; }
         var all = ClipRows.Of(History, Pins, "", views, true, ClipRows.All, Gone);
         kinds = new() { (ClipRows.All, "All") };
         if (all.Any(r => r.Pin != null)) kinds.Add((ClipRows.Pinned, "Pinned"));
@@ -126,7 +160,7 @@ public sealed class ClipView
             float h = RowH(r);
             if (r.Item != null && ++n == sel)
             {
-                float lo = Math.Max(0, y - (n == 0 ? 1000 : peek)), hi = y + h + peek - listH;
+                float lo = Math.Max(0, y - (n == 0 ? 1000 : peek)), hi = y + h + peek - Gap - listH;
                 if (top > lo) top = lo; else if (top < hi) top = hi;
                 break;
             }
@@ -151,6 +185,8 @@ public sealed class ClipView
         List();
         Redraw();
         if (help) { help = false; if (k.Vk is 0x70 or 0x1B or 0x25) return; }
+        if (k.Ctrl && (k.Vk is 0x09 or 0x21 or 0x22)) { NextTab(k.Vk == 0x21 || k.Vk == 0x09 && k.Shift ? -1 : 1); return; }
+        if (tab != Clip) { GlyphKey(k); return; }
         if (k.Ctrl)
         {
             int n = k.Vk is >= '1' and <= '9' ? k.Vk - '1' : k.Vk is >= 0x61 and <= 0x69 ? k.Vk - 0x61 : -1;
@@ -164,9 +200,10 @@ public sealed class ClipView
                 case 'K': Select(sel - 1); return;
                 case 'F': if (look) look = false; box.Set(box.Text, true); return;
                 case 'Z' when gone.Count > 0: Restore(); return;
+                case 0x2E when k.Shift: ClearAll(); return;
             }
         }
-        int page = Math.Max(1, (int)(listH / 48) - 1), count = Items().Count;
+        int page = Math.Max(1, (int)(listH / 56) - 1), count = Items().Count;
         switch (k.Vk)
         {
             case 0x70: help = true; return;
@@ -225,17 +262,29 @@ public sealed class ClipView
     void Delete(ClipRow r)
     {
         if (r?.Item == null) return;
-        gone.Add((r.Item, r.Pin));
+        gone.Add(new() { (r.Item, r.Pin) });
         moved = false;   // the next one takes its place under the selection
         Say(r.Pin != null ? "Unpinned" : "Deleted", 4); undo = true;
         List();
         top = Math.Clamp(top, 0, Math.Max(0, Total - listH));
     }
 
+    /// <summary>Everything but the pins, until Ctrl+Z.</summary>
+    void ClearAll()
+    {
+        List();
+        var all = (History?.Items ?? new()).Where(i => !Gone(i) && Pins?.IsPinned(i) != true).Select(i => (i, (PinnedClip)null)).ToList();
+        if (all.Count == 0) return;
+        gone.Add(all);
+        look = false; moved = false; top = 0;
+        Say("Cleared", 5); undo = true;
+        List();
+    }
+
     void Restore()
     {
         if (gone.Count == 0) return;
-        var (item, _) = gone[^1]; gone.RemoveAt(gone.Count - 1);
+        var item = gone[^1][0].item; gone.RemoveAt(gone.Count - 1);
         selId = item.Id; moved = true; said = null;
         List(); Reveal(); Redraw();
     }
@@ -246,37 +295,29 @@ public sealed class ClipView
     public void PointerMoved(float x, float y)
     {
         Ux.Move(x, y);
-        if (Ux.Hot is { } h && h.StartsWith("row:") && int.TryParse(h.Split(':')[1], out int i) && i != sel && !look) Select(i, reveal: false);
+        if (tab != Clip) GlyphHover();
+        else if (Ux.Hot is { } h && h.StartsWith("row:") && int.TryParse(h.Split(':')[1], out int i) && i != sel && !look) Select(i, reveal: false);
         Redraw();
     }
 
     // ---- drawing -----------------------------------------------------------------------------------------------
 
-    public const float Width = 380, Pad = 8, Radius = 16;
-    const float SearchH = 34, ChipsH = 34, FootH = 34;
+    public const float Width = 380, Height = 484, Pad = 8, Radius = 16;
+    const float TabsH = 38, SearchH = 34, ChipsH = 38, FootH = 34, Gap = 6, Head = Pad + TabsH + 4 + SearchH + ChipsH;
 
     readonly Dictionary<string, (string a, string b)> lines = new();
     (string a, string b) LinesOf(ClipItem i) => lines.TryGetValue(i.Id, out var l) ? l : lines[i.Id] = ClipRows.Lines(i.Text);
 
+    /// <summary>A card and the gap under it.</summary>
     float RowH(ClipRow r)
     {
-        if (r.Label != null) return 26;
-        if (r.Item.Kind == "image") return 76;
+        if (r.Label != null) return 28;
+        if (r.Item.Kind == "image") return 88 + Gap;
         var (a, b) = LinesOf(r.Item);
-        return b != null || Long(a) && !ClipRows.IsLink(a) ? 54 : 38;
+        return (b != null || Long(a) && !ClipRows.IsLink(a) ? 60 : 44) + Gap;
     }
     /// <summary>Too long for its row's one line (a guess good enough to give it two, without measuring every row).</summary>
-    static bool Long(string s) => s.Length > 46;
-
-    /// <summary>
-    /// How tall it wants to be, set when it opens and kept: it doesn't grow and shrink as the search narrows the list.
-    /// </summary>
-    public float Wanted()
-    {
-        List();
-        return Math.Clamp(Head + Total + FootH + 6, 250, 500);
-    }
-    float Head => Pad + SearchH + (kinds.Count > 1 ? ChipsH : 6);
+    static bool Long(string s) => s.Length > 44;
 
     public void Draw(Canvas c, Box b, bool glass, bool animate)
     {
@@ -322,64 +363,126 @@ public sealed class ClipView
     void ListPage(Canvas c, Box b)
     {
         var accent = Accent();
+        TabRow(c, new Box(b.X + Pad, b.Y + Pad, b.W - 2 * Pad, TabsH), accent);
         // where the typing goes: always this field, so it's always lit
-        var f = new Box(b.X + Pad, b.Y + Pad, b.W - 2 * Pad, SearchH);
+        var f = new Box(b.X + Pad, b.Y + Pad + TabsH + 4, b.W - 2 * Pad, SearchH);
         c.Fill(f, Col.White.A(0.08f), Radius - Pad);
         c.Icon(Glyph.Search, f.X + 17, f.CY, 12.5f, Col.White.A(0.55f));
         var words = new Box(f.X + 34, f.Y, f.W - 34 - (box.Text.Length > 0 ? 34 : 12), f.H);
         box.Draw(c, words, 13, true, clock.Now, accent);
         Ux.TextField("search", f, box, () => WantsKeyboard(), () => clock.Now, () => false, Radius - Pad);
         if (box.Text.Length > 0) Ux.IconButton("clear", f.Right - 17, f.CY, 24, Glyph.Close, () => { box.Set(""); Redraw(); }, null, 9.5f);
-        if (kinds.Count > 1) Chips(c, new Box(b.X + Pad, f.Bottom, b.W - 2 * Pad, ChipsH), accent);
 
+        var under = new Box(b.X + Pad, f.Bottom, b.W - 2 * Pad, ChipsH);
         var list = new Box(b.X + Pad, b.Y + Head, b.W - 2 * Pad, b.H - Head);
         listH = list.H;
+        if (tab != Clip) { GlyphPage(c, under, list, accent); return; }
+        ClipHeader(c, under);
         if (rows.Count == 0) { Nothing(c, list); return; }
         float total = Total, max = Math.Max(0, total - list.H);
-        top = Math.Clamp(top, 0, max);
-        float sc = Ux.Anim("scroll", top, SpringSpec.Snappy, 0.05);
-        var z = Ux.Add("list", list, null, 0, CursorKind.Arrow);
-        z.ScrollPx = 54; z.Wheel = (d, _) => { top = Math.Clamp(top - d / 120f * 54, 0, max); Redraw(); };
-        Paint.ScrollBar(c, Ux, "list", new Box(list.X, list.Y, list.W + 5, list.H), sc, top, total, 1, v => { top = v; Redraw(); }, "scroll");
-        c.FadeScroll(list, sc, max);
-        float y = list.Y - sc; int n = -1;
-        float right = list.Right - (max > 0 ? 6 : 0);
+        float sc = Scroll(c, list, total);
+        float y = list.Y + 1 - sc; int n = -1;
         foreach (var r in rows)
         {
             float h = RowH(r);
             if (r.Item != null) n++;
             if (y + h >= list.Y && y <= list.Bottom)
             {
-                if (r.Label != null) c.Text(r.Label, new Box(list.X + 10, y + 4, 200, h - 4), 11, Col.White.A(0.45f), FontWeight.SemiBold);
-                else Row(c, r, n, new Box(list.X, y, right - list.X, h - 2), list, accent);
+                if (r.Label != null) c.Text(r.Label, new Box(list.X + 4, y + 2, 200, h - 6), 12, Col.White.A(0.55f), FontWeight.SemiBold);
+                else Card(c, r, n, new Box(list.X + 1, y, list.W - 9, h - Gap), list, accent);
             }
             y += h;
         }
         c.Unfade();
     }
 
-    void Chips(Canvas c, Box b, Color4 accent)
+    /// <summary>The list's scrolling: its wheel, bar and faded ends (the caller ends the fade). Returns how far it's scrolled now.</summary>
+    float Scroll(Canvas c, Box list, float total)
     {
-        float x = b.X;
-        var at = new List<Box>();
-        foreach (var (_, name) in kinds) { float w = c.Measure(name, 12, FontWeight.SemiBold).w + 20; at.Add(new Box(x, b.Y + 6, w, 22)); x += w + 2; }
-        int i = Math.Max(0, kinds.FindIndex(k => k.kind == kind));
-        // one marker that slides, so it's seen which way Tab went
-        float mx = Ux.Anim("chip:x", at[i].X, SpringSpec.Snappy, 0.05), mw = Ux.Anim("chip:w", at[i].W, SpringSpec.Snappy, 0.05);
-        c.Fill(new Box(mx, at[i].Y, mw, 22), Col.White.A(0.15f), 11);
-        for (int k = 0; k < kinds.Count; k++)
+        float max = Math.Max(0, total - list.H);
+        top = Math.Clamp(top, 0, max);
+        float sc = Ux.Anim("scroll", top, SpringSpec.Snappy, 0.05);
+        var z = Ux.Add("list", list, null, 0, CursorKind.Arrow);
+        z.ScrollPx = 54; z.Wheel = (d, _) => { top = Math.Clamp(top - d / 120f * 54, 0, max); Redraw(); };
+        Paint.ScrollBar(c, Ux, "list", new Box(list.X, list.Y, list.W + 5, list.H), sc, top, total, 1, v => { top = v; Redraw(); }, "scroll");
+        c.FadeScroll(list, sc, max);
+        return sc;
+    }
+
+    /// <summary>Icons, as in Windows' own panel; the one you're on has its name too, and the line under it slides along.</summary>
+    void TabRow(Canvas c, Box b, Color4 accent)
+    {
+        var tabs = Tabs; float x = b.X; Box on = default;
+        foreach (var t in tabs)
         {
-            string id = kinds[k].kind;
-            Ux.Add("kind:" + id, at[k].Inset(0, -4), () => SetKind(id), 11);
-            c.Text(kinds[k].name, at[k], 12, Col.White.A(k == i ? 1 : 0.55f + 0.25f * Ux.HoverT("kind:" + id)), FontWeight.SemiBold, HAlign.Center);
+            string id = "tab:" + t.id; bool at = t.id == tab;
+            float name = c.Measure(t.name, 13, FontWeight.SemiBold).w;
+            float open = Ux.Anim(id + ":open", at ? 1 : 0, SpringSpec.Snappy);
+            var tb = new Box(x, b.Y, 42 + (name + 2) * open, b.H - 4);
+            Ux.Add(id, tb, () => Show(t.id), Radius - Pad);
+            float hv = Ux.HoverT(id), a = at ? 1 : 0.6f + 0.25f * hv;
+            if (hv > 0.01f && !at) c.Fill(tb.Inset(1, 2), Col.White.A(0.07f * hv), Radius - Pad);
+            if (t.drawn != null) c.Text(t.drawn, new Box(tb.X, tb.Y - 1, 42, tb.H), t.drawn.Length > 1 ? 14 : 17, Col.White.A(a), FontWeight.SemiBold, HAlign.Center);
+            else c.Icon(t.icon, tb.X + 21, tb.CY, 16, Col.White.A(a));
+            if (open > 0.02f)
+            {
+                c.ClipRect(tb);
+                c.Text(t.name, new Box(tb.X + 36, tb.Y, name + 4, tb.H), 13, Col.White.A(open * open), FontWeight.SemiBold);
+                c.Unclip();
+            }
+            if (at) on = tb;
+            x = tb.Right;
+        }
+        float mx = Ux.Anim("tab:x", on.X + 12, SpringSpec.Snappy, 0.05), mw = Ux.Anim("tab:w", on.W - 24, SpringSpec.Snappy, 0.05);
+        c.Fill(new Box(mx, b.Bottom - 4, mw, 3), accent, 1.5f);
+        Ux.IconButton("close", b.Right - 15, b.Y + b.H / 2 - 2, 28, Glyph.Close, () => Closed(), null, 10.5f);
+    }
+
+    void ClipHeader(Canvas c, Box b)
+    {
+        bool any = History?.Items.Any(i => !Gone(i) && Pins?.IsPinned(i) != true) == true;
+        if (any)
+        {
+            float w = c.Measure("Clear all", 12, FontWeight.SemiBold).w + 18;
+            var z = new Box(b.Right - w, b.CY - 12, w, 24);
+            Ux.Add("clearall", z.Inset(0, -5), ClearAll, 7);
+            float hv = Ux.HoverT("clearall"), p = 1 - 0.03f * Ux.PressT("clearall");
+            var d = Box.Centered(z.CX, z.CY, z.W * p, z.H * p);
+            c.Fill(d, Col.White.A(0.05f + 0.07f * hv), 7); c.Stroke(d.Inset(0.5f), Col.White.A(0.12f), 6.5f, 1);
+            c.Text("Clear all", d, 12, Col.White.A(0.8f + 0.2f * hv), FontWeight.SemiBold, HAlign.Center);
+        }
+        if (kinds.Count < 2) { c.Text("Clipboard", new Box(b.X + 4, b.Y, 200, b.H), 13, Col.White.A(0.9f), FontWeight.SemiBold); return; }
+        Chips(c, b, kinds.Select(k => (k.kind, k.name)).ToList(), Math.Max(0, kinds.FindIndex(k => k.kind == kind)), i => SetKind(kinds[i].kind));
+    }
+
+    /// <summary>Words in a row, with one marker that slides, so it's seen which way Tab went.</summary>
+    void Chips(Canvas c, Box b, List<(string id, string name)> chips, int at, Action<int> go)
+    {
+        float x = b.X, pad = 16;
+        var w = chips.Select(k => c.Measure(k.name, 12, FontWeight.SemiBold).w).ToList();
+        var boxes = w.Select(v => { var r = new Box(x, b.CY - 12, v + pad, 24); x += v + pad + 1; return r; }).ToList();
+        float mx = Ux.Anim("chip:x", boxes[at].X, SpringSpec.Snappy, 0.05), mw = Ux.Anim("chip:w", boxes[at].W, SpringSpec.Snappy, 0.05);
+        c.Fill(new Box(mx, boxes[at].Y, mw, 24), Col.White.A(0.15f), 12);
+        for (int k = 0; k < chips.Count; k++)
+        {
+            int go1 = k; string id = "kind:" + chips[k].id;
+            Ux.Add(id, boxes[k].Inset(0, -5), () => go(go1), 12);
+            c.Text(chips[k].name, boxes[k], 12, Col.White.A(k == at ? 1 : 0.55f + 0.25f * Ux.HoverT(id)), FontWeight.SemiBold, HAlign.Center);
         }
     }
 
-    void Row(Canvas c, ClipRow r, int n, Box b, Box list, Color4 accent)
+    /// <summary>A card's surface: each thing stands on its own, and the one the keys act on is outlined.</summary>
+    static void Surface(Canvas c, Box b, bool on, float hover = 0)
+    {
+        c.Fill(b, Col.White.A(on ? 0.11f : 0.055f + 0.03f * hover), Radius - Pad);
+        if (on) c.Stroke(b.Inset(0.75f), Col.White.A(0.92f), Radius - Pad - 0.75f, 1.5f);
+        else c.Stroke(b.Inset(0.5f), Col.White.A(0.06f), Radius - Pad - 0.5f, 1);
+    }
+
+    void Card(Canvas c, ClipRow r, int n, Box b, Box list, Color4 accent)
     {
         var it = r.Item; string id = "row:" + n;
         bool on = n == sel;
-        if (on) c.Fill(b, Col.White.A(0.13f), Radius - Pad);
         // rows scrolled half out take no clicks past the list's ends
         var hit = new Box(b.X, Math.Max(b.Y, list.Y), b.W, Math.Min(b.Bottom, list.Bottom) - Math.Max(b.Y, list.Y));
         if (hit.H > 4)
@@ -387,17 +490,14 @@ public sealed class ClipView
             var z = Ux.Add(id, hit, () => Use(r, PlainClick() ? ClipUse.Plain : CopyClick() ? ClipUse.Copy : ClipUse.Paste), Radius - Pad);
             z.Hold = () => { Select(n); look = true; lookTop = 0; Redraw(); };   // a finger: everything there is to do with it, in words
         }
+        Surface(c, b, on);
         bool link = it.Kind == "text" && ClipRows.IsLink(it.Text), color = ClipRows.IsColor(it, out var swatch);
-        float ix = b.X + 18, tx = b.X + 36;
-        if (color)
-        {
-            var s = Box.Centered(ix, b.CY, 16, 16);
-            c.Fill(s, swatch, 5); c.Stroke(s.Inset(0.5f), Col.White.A(0.22f), 4.5f, 1);
-        }
-        else if (it.Kind == "image")
+        float ix = b.X + 20, tx = b.X + 14;
+        const float side = 74;
+        if (it.Kind == "image")
         {
             var pic = it.Image == null ? null : Paint.Small(c, "clip:" + it.Id, it.Image);
-            var room = new Box(b.X + 6, b.Y + 6, 200, b.H - 12);
+            var room = new Box(b.X + 8, b.Y + 8, b.W - side - 12, b.H - 16);
             if (pic != null)
             {
                 // the whole picture, in its own shape: cropped to one size, two screenshots looked the same
@@ -405,23 +505,26 @@ public sealed class ClipView
                 var pb = new Box(room.X, room.Y + (room.H - ph * k) / 2, Math.Max(20, pw * k), Math.Max(12, ph * k));
                 c.Image(pic, pb, 1, 5, true); c.Stroke(pb.Inset(0.5f), Col.White.A(0.12f), 4.5f, 1);
             }
-            else if (it.Image != null) Paint.Skeleton(c, new Box(room.X, room.Y, 110, room.H), 5, clock.Now);
-            else { c.Icon('\ueb9f', ix, b.CY, 13, Col.White.A(0.5f)); c.Text("Image", new Box(tx, b.Y, 120, b.H), 13, Col.White.A(0.9f)); }
+            else if (it.Image != null) Paint.Skeleton(c, new Box(room.X, room.Y, 120, room.H), 5, clock.Now);
+            else { c.Icon('\ueb9f', ix, b.CY, 13, Col.White.A(0.5f)); c.Text("Image", new Box(b.X + 38, b.Y, 120, b.H), 13, Col.White.A(0.9f)); }
         }
-        else c.Icon(link ? Glyph.Link : it.Kind == "text" ? Glyph.Note : Glyph.Folder, ix, b.CY, 13, Col.White.A(on ? 0.75f : 0.5f));
-
-        const float side = 62;
-        if (it.Kind != "image")
+        else
         {
+            if (color)
+            {
+                var s = Box.Centered(ix + 2, b.CY, 18, 18); tx = b.X + 42;
+                c.Fill(s, swatch, 5); c.Stroke(s.Inset(0.5f), Col.White.A(0.22f), 4.5f, 1);
+            }
+            else if (link || it.Kind != "text") { c.Icon(link ? Glyph.Link : Glyph.Folder, ix + 1, b.CY, 13, Col.White.A(0.6f)); tx = b.X + 38; }
             var (l1, l2) = LinesOf(it);
             var tb = new Box(tx, b.Y, b.Right - tx - side, b.H);
-            var ink = Col.White.A(on ? 1 : 0.88f);
+            var ink = Col.White.A(on ? 1 : 0.9f);
             if (link)
             {
                 // the site reads first, the rest of the address after it
                 var (site, rest) = Site(l1);
                 float w = Math.Min(tb.W, c.Measure(site, 13).w);
-                c.Text(site, new Box(tb.X, tb.Y, tb.W, tb.H), 13, ink);
+                c.Text(site, tb, 13, ink);
                 if (tb.W - w > 14) c.Text(rest, new Box(tb.X + w, tb.Y, tb.W - w, tb.H), 13, Col.White.A(on ? 0.6f : 0.45f));
             }
             else if (l2 != null)
@@ -433,28 +536,22 @@ public sealed class ClipView
             else c.Text(l1, tb, 13, ink);
         }
 
-        // on the right: how long ago, its number while Ctrl is held, or its two buttons under the pointer
-        float act = Ux.Anim(id + ":act", Ux.TouchMode ? 0 : Hovered(id) ? 1 : 0, SpringSpec.Snappy);
-        float num = n < 9 && ctrl ? 1 : 0;
-        var end = new Box(b.Right - side, b.Y, side - 10, b.H);
-        float rest1 = (1 - act) * (1 - num);
-        if (rest1 > 0.01f)
+        // on the right: how long ago, its number while Ctrl is held, or on the selected one its two buttons
+        var end = new Box(b.Right - side, b.Y, side - 14, b.H);
+        if (n < 9 && ctrl) Cap(c, (n + 1).ToString(), end.Right, end.CY, 1, right: true);
+        else if (on && hit.H > 24)
+        {
+            bool pin = Pins != null && (r.Pin != null || ClipPins.CanPin(it));
+            if (pin) Ux.IconButton(id + ":pin", b.Right - 52, b.CY, 28, r.Pin != null ? Glyph.Unpin : Glyph.Pin, () => Pin(r), r.Pin != null ? accent : null, 12.5f);
+            Ux.IconButton(id + ":more", b.Right - 21, b.CY, 28, '\ue712', () => { Select(n, false); look = true; lookTop = 0; }, null, 13);
+        }
+        else
         {
             string ago = DashboardPage.Ago(it.At, DateTime.Now);
-            c.Text(ago, end, 11, Col.White.A(0.45f * rest1), FontWeight.SemiBold, HAlign.Right);
-            if (r.Pin != null) c.Icon(Glyph.Pin, end.Right - c.Measure(ago, 11, FontWeight.SemiBold).w - 11, end.CY, 10, accent.A(0.9f * rest1));
-        }
-        if (num > 0) Cap(c, (n + 1).ToString(), end.Right, end.CY, 1, right: true);
-        if (act > 0.3f && num == 0 && hit.H > 24)
-        {
-            c.Push(null, act);
-            bool pin = Pins != null && (r.Pin != null || ClipPins.CanPin(it));
-            if (pin) Ux.IconButton(id + ":pin", b.Right - 46, b.CY, 24, r.Pin != null ? Glyph.Unpin : Glyph.Pin, () => Pin(r), r.Pin != null ? accent : null, 11);
-            if (r.Pin == null) Ux.IconButton(id + ":del", b.Right - 18, b.CY, 24, Glyph.Delete, () => { Select(n, false); Delete(r); }, null, 11);
-            c.Pop();
+            c.Text(ago, end, 11, Col.White.A(0.45f), FontWeight.SemiBold, HAlign.Right);
+            if (r.Pin != null) c.Icon(Glyph.Pin, end.Right - c.Measure(ago, 11, FontWeight.SemiBold).w - 11, end.CY, 10, accent.A(0.9f));
         }
     }
-    bool Hovered(string id) => Ux.MouseInside && Ux.Hot != null && (Ux.Hot == id || Ux.Hot.StartsWith(id + ":", StringComparison.Ordinal));
     internal Func<bool> PlainClick = () => Native.Win32.GetKeyState(0x10) < 0, CopyClick = () => Native.Win32.CtrlHeld();
 
     /// <summary>"example.com" and "/the/rest": what a link's row says, without its https.</summary>
@@ -559,15 +656,16 @@ public sealed class ClipView
     {
         (new[] { "Enter" }, "Paste"), (new[] { "Shift", "Enter" }, "Paste as plain text"), (new[] { "Ctrl", "Enter" }, "Copy, without pasting"),
         (new[] { "Ctrl", "1-9" }, "Paste one of the first nine"), (new[] { "Tab" }, "Next kind: text, links, images"), (new[] { "Right" }, "See all of it"),
-        (new[] { "Ctrl", "P" }, "Pin or unpin"), (new[] { "Delete" }, "Delete"), (new[] { "Ctrl", "Z" }, "Bring back what you deleted"), (new[] { "Esc" }, "Clear the search, then close"),
+        (new[] { "Ctrl", "P" }, "Pin or unpin"), (new[] { "Delete" }, "Delete"), (new[] { "Ctrl", "Z" }, "Bring back what you deleted"), (new[] { "Ctrl", "Tab" }, "Next tab: emoji, symbols"), (new[] { "Esc" }, "Clear the search, then close"),
     };
 
     void HelpPage(Canvas c, Box b)
     {
         Ux.IconButton("back", b.X + 24, b.Y + 25, 28, Glyph.Back, () => { help = false; Redraw(); }, null, 12);
         c.Text("Keys", new Box(b.X + 46, b.Y + 8, b.W - 60, 34), 14, Col.White, FontWeight.SemiBold);
-        float room = b.H - 50, step = Math.Min(31, room / Help.Length), y = b.Y + 48;
-        foreach (var (keys, what) in Help)
+        var keyList = tab == Clip ? Help : GlyphHelp;
+        float room = b.H - 50, step = Math.Min(33, room / keyList.Length), y = b.Y + 48;
+        foreach (var (keys, what) in keyList)
         {
             float x = b.X + 20;
             foreach (var k in keys) x = Cap(c, k, x, y + step / 2, 1) + 4;
@@ -577,12 +675,14 @@ public sealed class ClipView
     }
 
     /// <summary>One key, drawn as a key; returns where it ends (or, from the right, where it starts).</summary>
-    static float Cap(Canvas c, string key, float x, float cy, float a, bool right = false)
+    static float Cap(Canvas c, string key, float x, float cy, float a, bool right = false, bool over = false)
     {
         float w = Math.Max(20, c.Measure(key, 10.5f, FontWeight.SemiBold).w + 11);
         if (right) x -= w;
         var b = new Box(x, cy - 9.5f, w, 19);
-        c.Fill(b, Col.White.A(0.13f * a), 5); c.Stroke(b.Inset(0.5f), Col.White.A(0.1f * a), 4.5f, 1);
+        if (over) c.Fill(b, Col.Hex(0x3a3a40), 5);   // on top of a picture
+        else c.Fill(b, Col.White.A(0.13f * a), 5);
+        c.Stroke(b.Inset(0.5f), Col.White.A(0.1f * a), 4.5f, 1);
         c.Text(key, b, 10.5f, Col.White.A(0.85f * a), FontWeight.SemiBold, HAlign.Center);
         return right ? x : x + w;
     }
@@ -611,6 +711,7 @@ public sealed class ClipView
         }
         var it = Row(sel)?.Item;
         if (help) Hint("Esc", "Back");
+        else if (tab != Clip) GlyphFoot(c, b, Hint);
         else if (it != null)
         {
             if (CopyOnly) Hint("Enter", "Copy, then press Ctrl+V");

@@ -1857,14 +1857,14 @@ public sealed unsafe partial class SettingsWindow
         KeyRow(L, "hkt", "Show / hide the island", null, work.ToggleHotkey, v => work.ToggleHotkey = v);
         using (When("hkclip", work.Clipboard))
             KeyRow(L, "hkclip", "Clipboard history", work.ClipboardWinV && work.ClipboardHotkey.Length > 0 ? "At the pointer, in any app; Win+V opens it too" : "At the pointer, in any app or game", work.ClipboardHotkey, v => work.ClipboardHotkey = v);
+        KeyRow(L, "hkemoji", "Emoji and symbols", work.EmojiWinDot && work.EmojiHotkey.Length > 0 ? "At the pointer; Win+. opens them too" : "At the pointer, typed where you are", work.EmojiHotkey, v => work.EmojiHotkey = v);
         KeyRow(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => work.MuteHotkey = v);
         Toggle(L, "release", "Free the first two in fullscreen", "While a game or video is fullscreen on any screen, these keys reach it instead. The others keep working", work.ReleaseHotkeysInFullscreen, v => work.ReleaseHotkeysInFullscreen = v);
-        using (When("clipkeys", work.Clipboard))
-        {
-            L.Header("Clipboard list");
-            Toggle(L, "clipwinv", "Open it with Win+V", "Instead of Windows' own clipboard history", work.ClipboardWinV, v => work.ClipboardWinV = v);
-            Seg(L, "clipat", "Opens at", work.ClipboardAtCaret ? "Where you're typing, or the pointer in apps that don't say" : null, new[] { "Pointer", "Text cursor" }, new[] { "pointer", "caret" }, work.ClipboardAtCaret ? "caret" : "pointer", v => work.ClipboardAtCaret = v == "caret");
-        }
+        L.Header("Clipboard and emoji");
+        using (When("clipwinv", work.Clipboard))
+            Toggle(L, "clipwinv", "Use Win+V", "Opens Isola's clipboard history instead of Windows' own", work.ClipboardWinV, v => work.ClipboardWinV = v);
+        Toggle(L, "emojidot", "Use Win+.", "Opens Isola's emoji instead of Windows' own", work.EmojiWinDot, v => work.EmojiWinDot = v);
+        Seg(L, "clipat", "Opens at", work.ClipboardAtCaret ? "Where you're typing, or the pointer in apps that don't say" : null, new[] { "Pointer", "Text cursor" }, new[] { "pointer", "caret" }, work.ClipboardAtCaret ? "caret" : "pointer", v => work.ClipboardAtCaret = v == "caret");
         L.End();
     }
 

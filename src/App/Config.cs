@@ -60,6 +60,12 @@ public sealed class Config
     public string ClipboardHotkey { get; set; } = "Win+Alt+V";
     /// <summary>Win+V opens Isola's list instead of Windows' own.</summary>
     public bool ClipboardWinV { get; set; } = false;
+    /// <summary>Opens the same panel on its emoji, kaomoji and symbols.</summary>
+    public string EmojiHotkey { get; set; } = "Win+Alt+.";
+    /// <summary>Win+. opens Isola's emoji instead of Windows' own.</summary>
+    public bool EmojiWinDot { get; set; } = false;
+    /// <summary>The skin tone of the panel's hands and people: 0 none, 1 light to 5 dark.</summary>
+    public int EmojiTone { get; set; } = 0;
     /// <summary>The list opens at the text cursor when there is one, instead of at the pointer.</summary>
     public bool ClipboardAtCaret { get; set; } = false;
 
@@ -417,7 +423,7 @@ public sealed class Config
         PrompterWpm = Math.Clamp(PrompterWpm / 10 * 10, Isola.Island.DashboardPage.WpmMin, Isola.Island.DashboardPage.WpmMax);
         // a hand-edited null is an empty one
         SearchHotkey ??= ""; ToggleHotkey ??= ""; StripHotkey ??= ""; MuteHotkey ??= "";
-        CaptureHotkey ??= ""; RecordHotkey ??= ""; TextHotkey ??= ""; ColorHotkey ??= ""; ClipboardHotkey ??= "";
+        CaptureHotkey ??= ""; RecordHotkey ??= ""; TextHotkey ??= ""; ColorHotkey ??= ""; ClipboardHotkey ??= ""; EmojiHotkey ??= ""; EmojiTone = Math.Clamp(EmojiTone, 0, 5);
         City ??= ""; WeatherEntity ??= ""; ShowOn ??= "laptop"; GlowColors ??= "auto";
         HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();
         Introduce ??= new(); TabOrder ??= new(); HiddenTabs ??= new();

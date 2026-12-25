@@ -20,8 +20,12 @@ public static partial class Scenarios
         public readonly ClipView View;
         public readonly Offscreen Off;
         public readonly List<(string id, ClipUse how)> Chosen = new();
-        public int Closed;
-        public float H;
+        public int Closed, Tone;
+        public readonly RecentGlyphs Glyph;
+        public readonly List<(string text, ClipUse how, bool stay)> Put = new();
+        readonly string Off0;
+        public string Dir => Off0;
+        public float H = ClipView.Height;
         readonly string dir = Path.Combine(Path.GetTempPath(), "isola-clip-" + Guid.NewGuid().ToString("N"));
         public Box Panel => new(24, 24, ClipView.Width, H);
 
@@ -31,11 +35,14 @@ public static partial class Scenarios
             History.Showcase(items ?? Some());
             Pins = new ClipPins(Path.Combine(dir, "pins.json"));
             View = new ClipView(Clock) { History = History, Pins = Pins, Closed = () => Closed++, PlainClick = () => false, CopyClick = () => false };
+            Glyph = new RecentGlyphs(Path.Combine(dir, "recent.dat")); View.Recent = Glyph;
+            View.Tone = () => Tone; View.SetTone = t => Tone = t; View.Insert = (t, how, stay) => Put.Add((t, how, stay));
+            Off0 = dir;
             View.Chosen = (i, p, how) => Chosen.Add((i.Id, how));
-            Off = new Offscreen((int)ClipView.Width + 48, 560, scale);
+            Off = new Offscreen((int)ClipView.Width + 48, (int)ClipView.Height + 48, scale); Off.Canvas.TextPicsKept = 260;
             Open();
         }
-        public void Open() { View.Open(); H = View.Wanted(); Step(0.5); }
+        public void Open(string tab = ClipView.Clip) { View.Open(tab); Step(0.5); }
         public void Step(double t, bool animate = true)
         {
             for (double d = 0; d < t; d += 1 / 60.0) { Clock.Advance(1 / 60.0); View.Ux.Step(1 / 60.0); Off.Draw(c => { c.Fill(new Box(0, 0, 2000, 2000), Col.Hex(0x3a4250), 0); View.Draw(c, Panel, false, animate); }); }
@@ -153,19 +160,19 @@ public static partial class Scenarios
         var b = r.View.Ux.Find("row:1").Box;
         r.View.Ux.Move(b.CX, b.CY); r.Step(0.1); Eq("t1", r.Sel, "a list under a still pointer keeps its selection");
         r.View.PointerMoved(b.CX, b.CY + 1); Eq("l1", r.Sel, "moved, it selects"); r.Step(0.4); r.Shot("hover");
-        True(r.View.Ux.Find("row:1:pin") != null && r.View.Ux.Find("row:1:del") != null, "its buttons come with the pointer");
+        True(r.View.Ux.Find("row:1:pin") != null && r.View.Ux.Find("row:1:more") != null && r.View.Ux.Find("row:0:pin") == null, "the selected one has its buttons");
         void Click(float x, float y) { r.View.Ux.Down(x, y); r.View.Ux.Up(x, y); r.Step(0.02); }
         Click(b.CX, b.CY); Eq(("l1", ClipUse.Paste), r.Chosen[^1], "a click pastes");
         r.View.PlainClick = () => true; Click(b.CX, b.CY); Eq(("l1", ClipUse.Plain), r.Chosen[^1], "Shift, plain"); r.View.PlainClick = () => false;
         r.View.CopyClick = () => true; Click(b.CX, b.CY); Eq(("l1", ClipUse.Copy), r.Chosen[^1], "Ctrl, copied"); r.View.CopyClick = () => false;
-        var del = r.View.Ux.Find("row:1:del").Box; int n = r.Chosen.Count; Click(del.CX, del.CY); Eq(n, r.Chosen.Count, "its delete doesn't paste it too"); False(r.View.RowsForTest.Any(x => x.Item?.Id == "l1"), "it deletes");
+        var more = r.View.Ux.Find("row:1:more").Box; int n = r.Chosen.Count; Click(more.CX, more.CY); Eq(n, r.Chosen.Count, "its buttons don't paste it too"); True(r.View.LookForTest, "it opens"); r.Step(0.6); var del = r.View.Ux.Find("do:del").Box; Click(del.CX, del.CY); False(r.View.RowsForTest.Any(x => x.Item?.Id == "l1"), "where it can be deleted"); r.Key(0x1B); r.Step(0.6);
         r.View.Ux.Find("row:0").Hold(); r.Step(0.6); True(r.View.LookForTest && r.View.Ux.Find("do:pin") != null && r.View.Ux.Find("do:del") != null, "a finger held on one gets them as words");
     }
 
     [Scenario("the clipboard panel's keys are picked out of what's typed: its own go to it, Windows' shortcuts, Alt+Tab, volume keys and its own shortcut go on, AltGr letters type, Alt+F4 closes the panel and never the window behind")]
     public static void ClipPanelTakesItsKeys()
     {
-        (PanelKeys.Goes goes, PanelKey key) D(int vk, bool c = false, bool s = false, bool a = false, bool w = false, string t = "x") => PanelKeys.Decide(vk, c, s, a, w, (Win32.MOD_CONTROL | Win32.MOD_ALT, 'H'), () => t);
+        (PanelKeys.Goes goes, PanelKey key) D(int vk, bool c = false, bool s = false, bool a = false, bool w = false, string t = "x") => PanelKeys.Decide(vk, c, s, a, w, new (uint, uint)[] { (Win32.MOD_CONTROL | Win32.MOD_ALT, 'H') }, () => t);
         foreach (int vk in new[] { 0x26, 0x28, 0x25, 0x27, 0x21, 0x22, 0x23, 0x24, 0x0D, 0x1B, 0x09, 0x08, 0x2E, 0x5D, 0x70 }) Eq(PanelKeys.Goes.ToPanel, D(vk).goes, $"its own: {vk:X}");
         Eq("x", D('A').key.Text, "letters type"); Eq(null, D('P', c: true).key.Text, "with Ctrl they don't"); True(D('P', c: true).key.Ctrl, "they work it");
         foreach (var (k, what) in new[] { (D('D', w: true), "Win+D"), (D(0x5B), "the Windows key"), (D(0x09, a: true), "Alt+Tab"), (D(0x1B, c: true), "Ctrl+Esc"), (D(0x1B, c: true, s: true), "the Task Manager"), (D(0xAF), "volume"), (D(0x2C), "Print Screen"), (D(0x10), "Shift"), (D(0x74), "F5"), (D('H', c: true, a: true), "its own shortcut") })
@@ -178,8 +185,8 @@ public static partial class Scenarios
     [Scenario("the clipboard panel's hook: a key it kept is kept until it's let go, even after the panel closed; Win+V asks once however long it's held and never opens Start; its own paste passes; keys flow again when the panel doesn't answer")]
     public static void ClipPanelHook()
     {
-        var down = new HashSet<int>(); var got = new List<PanelKey>(); var posted = new Queue<Action>(); int asked = 0, masks = 0;
-        var k = new PanelKeys { Pressed = got.Add, Asked = () => asked++ };
+        var down = new HashSet<int>(); var got = new List<PanelKey>(); var posted = new Queue<Action>(); int asked = 0, masks = 0, dots = 0;
+        var k = new PanelKeys { Pressed = got.Add, Asked = e => { if (e) dots++; else asked++; } };
         k.IsDown = down.Contains; k.TextOf = (vk, _, _, _, _) => ((char)vk).ToString(); k.Mask = () => masks++; k.Post = posted.Enqueue;
         void Run() { while (posted.Count > 0) posted.Dequeue()(); }
         long t = 1000;
@@ -196,6 +203,10 @@ public static partial class Scenarios
         False(k.OnKey('V', 0, true, 0, t), "V alone types"); down.Add(0x5B);
         for (int i = 0; i < 5; i++) True(k.OnKey('V', 0, true, 0, t), "Win+V is kept"); Run(); Eq(1, asked, "asked once"); Eq(1, masks, "Start doesn't open"); True(k.OnKey('V', 0, false, 0, t), "let go");
         down.Add(0xA0); down.Add(0x10); False(k.OnKey('V', 0, true, 0, t), "Win+Shift+V isn't it"); down.Clear();
+        down.Add(0x5B); False(k.OnKey(0xBE, 0, true, 0, t), "Win+. is Windows' until it's asked for");
+        typeof(PanelKeys).GetField("winDot", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(k, true);
+        True(k.OnKey(0xBE, 0, true, 0, t), "Win+."); k.OnKey(0xBE, 0, false, 0, t); True(k.OnKey(0xBA, 0, true, 0, t), "and Win+;"); k.OnKey(0xBA, 0, false, 0, t); Run(); Eq((1, 2), (asked, dots), "open the emoji"); down.Clear();
+        False(k.OnKey(0xBE, 0, true, 0, t), "a period types");
 
         typeof(PanelKeys).GetField("open", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(k, true);
         True(k.OnKey('C', 0, true, 0, t), "nobody answering yet"); True(k.OnKey('D', 0, true, 0, t + 900), "a busy moment"); False(k.OnKey('E', 0, true, 0, t + 1101), "a second: keys go on"); Run(); True(k.OnKey('F', 0, true, 0, t + 1200), "answered: its own again");
@@ -212,6 +223,59 @@ public static partial class Scenarios
         Eq("+A2 -A2 +A0 +2D -2D -A0", P(true), "Shift+Insert");
         True(PasteKeys.ShiftInsert("mintty") && !PasteKeys.ShiftInsert("Notepad"), "only for terminals that need it");
         Eq(("if (ready)", "start();"), ClipRows.Lines("\r\n        if (ready)\r\n        {\r\n            start();\r\n        }").Item1 is var a ? (a, ClipRows.Lines("\r\n        if (ready)\r\n        {\r\n            start();\r\n        }").Item2?.Trim()) : default, "a row shows two lines that say something");
+    }
+
+    [Scenario("the panel's tabs, as in Windows: emoji, kaomoji, symbols and the clipboard; Ctrl+Tab goes round them with the search kept, and the clipboard's is gone when its history is off")]
+    public static void PanelTabs()
+    {
+        using var r = new ClipRig();
+        foreach (var t in new[] { "emoji", "kaomoji", "symbol", "clip" }) { r.Key(0x09, ctrl: true); Eq(t, r.View.Tab, "Ctrl+Tab"); }
+        r.Key(0x09, ctrl: true, shift: true); Eq("symbol", r.View.Tab, "and back with Shift"); r.Type("invoice"); r.Key(0x09, ctrl: true); Eq("t3", r.Sel, "what was typed searches the next one");
+        r.View.HasClipboard = () => false; r.Open(); Eq("emoji", r.View.Tab, "no clipboard history: the emoji"); True(r.View.Ux.Find("tab:clip") == null, "and no tab for it"); r.Shot("noclip");
+    }
+
+    [Scenario("clearing the clipboard from the panel: everything but the pins goes, Ctrl+Z brings it all back until the panel closes")]
+    public static void ClipPanelClear()
+    {
+        using var r = new ClipRig();
+        r.Key('P', ctrl: true); int n = r.History.Items.Count;
+        r.View.Ux.Find("clearall").Click(); r.Step(0.3); r.Shot("cleared");
+        Eq(1, r.View.RowsForTest.Count(x => x.Item != null), "only the pin is left"); Eq(n, r.History.Items.Count, "nothing's deleted yet");
+        r.Key('Z', ctrl: true); Eq(n, r.View.RowsForTest.Count(x => x.Item != null), "Ctrl+Z: all back");
+        r.Key(0x2E, ctrl: true, shift: true); r.View.Settle(); Eq(0, r.History.Items.Count(i => i.Id != "t1"), "closed, it's gone"); Eq(1, r.Pins.Items.Count, "the pin stays");
+    }
+
+    [Scenario("the panel's emoji by keyboard: a grid the arrows move in, sections a Tab apart, typing finds by any word, Enter inserts and closes, Shift+Enter stays, the last used come first next time, Ctrl+T changes the skin tone of those that have one")]
+    public static void EmojiPanel()
+    {
+        using var r = new ClipRig();
+        r.Open("emoji"); r.Shot("emoji"); True(r.View.CellsForTest > 1500, "all of them: " + r.View.CellsForTest);
+        string At() => r.View.SelectedGlyph?.Text;
+        Eq("\U0001F600", At(), "from the first"); r.Key(0x27); Eq("\U0001F603", At(), "Right"); r.Key(0x28); r.Key(0x25); r.Key(0x26); Eq("\U0001F600", At(), "Down, Left, Up");
+        r.Key(0x25); True(r.View.TopForTest > 1000, "Left from the first is the last"); r.Key(0x24); Near(0, r.View.TopForTest, 0.01, "Home");
+        r.Key(0x09); Eq("people", r.View.SectionForTest, "Tab: the next section"); Eq("\U0001F44B", At(), "its first"); r.Step(0.6); r.Shot("emoji-people");
+        r.Key('T', ctrl: true); r.Key('T', ctrl: true); r.Key('T', ctrl: true); r.Step(0.4); r.Shot("emoji-tone"); r.Key(0x0D); Eq(("\U0001F44B\U0001F3FD", ClipUse.Paste, false), r.Put[^1], "Enter inserts it in the tone chosen, and closes");
+        r.Key(0x09, shift: true); r.Key(0x0D, shift: true); Eq(("\U0001F600", ClipUse.Paste, true), r.Put[^1], "Shift+Enter stays; a face has no tone");
+        r.Type("fire"); Eq("\U0001F525", At(), "found by name"); r.Step(0.3); r.Shot("emoji-search"); r.Key(0x0D, ctrl: true); Eq(("\U0001F525", ClipUse.Copy, false), r.Put[^1], "Ctrl+Enter copies");
+        foreach (var (q, want) in new[] { ("lol", "\U0001F602"), ("thumbs up", "\U0001F44D"), ("red heart", "\u2764\uFE0F"), ("shrug", "\U0001F937"), ("piz", "\U0001F355"), ("tada", "\U0001F389"), ("PINA", "\U0001F34D") }) { r.Key(0x1B); r.Type(q); Eq(want, At(), q); }
+        r.Key(0x1B); r.Type("qqq"); Eq(null, At(), "nothing"); r.Key(0x0D); r.Step(0.3); r.Shot("emoji-none");
+        r.View.Settle(); r.Open("emoji"); r.Shot("emoji-recent"); Eq("\U0001F525", At(), "opened again on the last one used"); r.Key(0x27); Eq("\U0001F600", At(), "then the one before");
+        r.View.ControlHeld(true); r.Key('2', ctrl: true); Eq("\U0001F600", r.Put[^1].text, "Ctrl+2"); r.Shot("emoji-ctrl"); r.View.ControlHeld(false);
+        string text = LaterFile.Read(Path.Combine(r.Dir, "recent.dat")); True(text.Contains("\U0001F525"), "kept for next time"); Eq("\U0001F525", new RecentGlyphs(Path.Combine(r.Dir, "recent.dat")).Of("emoji")[0], "and read back");
+        r.Key(0x70); r.Step(0.6); r.Shot("emoji-help");
+    }
+
+    [Scenario("the panel's kaomoji and symbols: found by what they show, moved between by arrows whatever their widths, none missing a name, none twice")]
+    public static void KaomojiAndSymbols()
+    {
+        using var r = new ClipRig();
+        r.Open("kaomoji"); r.Shot("kaomoji"); r.Key(0x28); r.Key(0x28); r.Step(0.4); True(r.View.SelectedGlyph != null, "moved"); r.Type("shrug"); Eq("\u00af\\_(\u30c4)_/\u00af", r.View.SelectedGlyph.Text, "shrug"); r.Key(0x0D); Eq("\u00af\\_(\u30c4)_/\u00af", r.Put[^1].text, "typed whole");
+        r.Key(0x1B); r.Type("table"); r.Step(0.4); r.Shot("kaomoji-search");
+        r.Open("symbol"); r.Shot("symbol"); r.Type("arrow right"); Eq("\u2192", r.View.SelectedGlyph.Text, "an arrow"); r.Key(0x1B); r.Type("degree"); Eq("\u00b0", r.View.SelectedGlyph.Text, "a degree sign"); r.Key(0x1B); r.Type("em dash"); Eq("\u2014", r.View.SelectedGlyph.Text, "an em dash"); r.Key(0x1B); r.Type("omega"); Eq("\u03c9", r.View.SelectedGlyph.Text, "omega");
+        foreach (var g in Glyphs.Groups) foreach (var i in g.Items) True(i.Name.Length > 0 && i.Text.Length > 0 && !i.Text.Contains('\t'), g.Id + ": " + i.Text);
+        foreach (var l in Glyphs.Groups.GroupBy(g => g.List)) { var twice = l.SelectMany(g => g.Items).GroupBy(i => i.Text).Where(x => x.Count() > 1).Select(x => x.Key).ToList(); Eq(0, twice.Count, l.Key + " twice: " + string.Join(" ", twice)); }
+        True(Glyphs.Groups.SelectMany(g => g.Items).Where(i => i.Toned.Length > 0).All(i => i.With(3).Contains("\U0001F3FD") && i.With(0) == i.Text), "tones");
+        var one = PanelKeys.Typing("\U0001F600", vk => vk == 0xA0, true); Eq("-A0 d83d ^d83d de00 ^de00 +A0", string.Join(" ", one.Select(k => k.vk != 0 ? (k.up ? "-" : "+") + k.vk.ToString("X") : (k.up ? "^" : "") + ((int)k.ch).ToString("x"))), "typed with Shift let go, and pressed again for the next");
     }
 
     [Scenario("the clipboard panel opens at the pointer on any screen: its scale, under the pointer, flipped where there's no room, always wholly on that screen and off the taskbar, smaller than a tiny screen")]

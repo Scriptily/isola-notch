@@ -62,6 +62,8 @@
     <!-- the theme previews in Settings, inside the exe (made by the tests' theme-previews command) -->
     <EmbeddedResource Include="assets\themes\*.jpg" LogicalName="themes.%(Filename)%(Extension)" />
     <!-- the name and its tagline, at the top of the setup wizard -->
+    <!-- the emoji, kaomoji and symbols the panel lists, with their search words (made by tools/emoji/make.py) -->
+    <EmbeddedResource Include="assets\glyphs.txt" LogicalName="glyphs.txt" />
     <EmbeddedResource Include="assets\wordmark-dark.png" LogicalName="wordmark.png" />
     <InternalsVisibleTo Include="Isola.Tests" />
   </ItemGroup>

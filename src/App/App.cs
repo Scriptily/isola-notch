@@ -16,7 +16,7 @@ public sealed unsafe partial class App
     public const uint WM_QUIT_ISLAND = Win32.WM_APP + 9;
     const uint WM_TRAY = Win32.WM_APP + 3;
     const uint WM_APPBAR = Win32.WM_APP + 4;
-    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3, HK_STRIP = 4, HK_CAPTURE = 5, HK_TEXT = 6, HK_COLOR = 7, HK_RECORD = 8, HK_CLIP = 9;
+    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3, HK_STRIP = 4, HK_CAPTURE = 5, HK_TEXT = 6, HK_COLOR = 7, HK_RECORD = 8, HK_CLIP = 9, HK_EMOJI = 10;
 
     readonly string[] args;
     Config cfg;
@@ -1072,8 +1072,8 @@ public sealed unsafe partial class App
 
     void LetGoOfHotkeys()
     {
-        foreach (int id in new[] { HK_SEARCH, HK_TOGGLE, HK_MUTE, HK_STRIP, HK_CAPTURE, HK_RECORD, HK_TEXT, HK_COLOR, HK_CLIP }) Win32.UnregisterHotKey(host.Input, id);
-        if (clip != null) clip.Keys.WinV = false;
+        foreach (int id in new[] { HK_SEARCH, HK_TOGGLE, HK_MUTE, HK_STRIP, HK_CAPTURE, HK_RECORD, HK_TEXT, HK_COLOR, HK_CLIP, HK_EMOJI }) Win32.UnregisterHotKey(host.Input, id);
+        if (clip != null) clip.Keys.WinV = clip.Keys.WinDot = false;
         hotkeysOn = false;
     }
 
@@ -1128,7 +1128,7 @@ public sealed unsafe partial class App
         if (!Claim(HK_STRIP, cfg.StripHotkey))
             gameKeyProblem = (gameKeyProblem.Length > 0 ? gameKeyProblem + "; " : "") + $"{cfg.StripHotkey} is already used by another app";
         // the capture keys stay too: a screenshot of a game is one of the main things they're for
-        foreach (var (id, key) in new[] { (HK_CAPTURE, cfg.CaptureHotkey), (HK_RECORD, cfg.RecordHotkey), (HK_TEXT, cfg.TextHotkey), (HK_COLOR, cfg.ColorHotkey), (HK_CLIP, cfg.Clipboard ? cfg.ClipboardHotkey : "") })
+        foreach (var (id, key) in new[] { (HK_CAPTURE, cfg.CaptureHotkey), (HK_RECORD, cfg.RecordHotkey), (HK_TEXT, cfg.TextHotkey), (HK_COLOR, cfg.ColorHotkey), (HK_CLIP, cfg.Clipboard ? cfg.ClipboardHotkey : ""), (HK_EMOJI, cfg.EmojiHotkey) })
         {
             Win32.UnregisterHotKey(host.Input, id);
             if (!Claim(id, key))
@@ -1137,8 +1137,9 @@ public sealed unsafe partial class App
         if (gameKeyProblem.Length > 0) Log.W("keys", gameKeyProblem);
         if (clip != null)
         {
-            clip.Keys.Shortcut = Hotkey.TryParse(cfg.ClipboardHotkey, out uint cm, out uint ck) ? (cm, ck) : default;
+            clip.Keys.Shortcuts = new[] { cfg.ClipboardHotkey, cfg.EmojiHotkey }.Select(s => Hotkey.TryParse(s, out uint m, out uint k) ? (m, k) : default).ToArray();
             clip.Keys.WinV = cfg.Clipboard && cfg.ClipboardWinV;
+            clip.Keys.WinDot = cfg.EmojiWinDot;
         }
     }
 
@@ -1148,13 +1149,19 @@ public sealed unsafe partial class App
 
     void MakeClipPanel()
     {
-        clip = new ClipPanel(svc.Clipboard, svc.ClipPins, () => cfg, clock)
+        clip = new ClipPanel(svc.Clipboard, svc.ClipPins, new RecentGlyphs(Paths.RecentGlyphs), () => cfg, clock)
         {
             Moment = PanelMomentOf, ScreenTaken = () => exclusive.State() == 3,
             Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
             Accent = () => Paint.Accent(island),
+            SetTone = t => { cfg.EmojiTone = t; SaveConfig(); },
         };
-        clip.Keys.Asked = () => { if (!presses.Real(HK_CLIP, Environment.TickCount)) return; Log.D("keys", "Win+V"); clip.Toggle(); };
+        clip.Keys.Asked = emoji =>
+        {
+            if (!presses.Real(emoji ? HK_EMOJI : HK_CLIP, Environment.TickCount)) return;
+            Log.D("keys", emoji ? "Win+." : "Win+V"); clip.Toggle(emoji ? Glyphs.Emoji : ClipView.Clip);
+        };
+        Glyphs.Warm();
     }
 
     PanelMoment PanelMomentOf(nint front)
@@ -1680,7 +1687,8 @@ public sealed unsafe partial class App
                 else if (w == HK_RECORD) { Log.D("keys", "record hotkey"); StartCapture(CaptureOverlay.Kind.Video); }
                 else if (w == HK_TEXT) { Log.D("keys", "text capture hotkey"); StartCapture(CaptureOverlay.Kind.Text); }
                 else if (w == HK_COLOR) { Log.D("keys", "color picker hotkey"); StartCapture(CaptureOverlay.Kind.Color); }
-                else if (w == HK_CLIP) { Log.D("keys", "clipboard hotkey"); clip?.Toggle(); }
+                else if (w == HK_CLIP) { Log.D("keys", "clipboard hotkey"); clip?.Toggle(ClipView.Clip); }
+                else if (w == HK_EMOJI) { Log.D("keys", "emoji hotkey"); clip?.Toggle(Glyphs.Emoji); }
                 break;
             case Win32.WM_DISPLAYCHANGE:
             case Win32.WM_DPICHANGED:
