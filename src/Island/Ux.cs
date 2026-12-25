@@ -605,14 +605,14 @@ public sealed partial class Ux
         2 * PillPad + (glyph ? PillIcon : 0) + C.Measure(text, fontSize, FontWeight.SemiBold).w + 2;
 
     /// <summary>Horizontal slider / progress scrubber. Calls onChange with 0..1 while dragging and once more with final=true.</summary>
-    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0, Action enter = null)
+    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0, Action enter = null, float keyStep = 0.05f)
     {
         var z = Add(id, track.Inset(0, -8), null, 6);
         z.Drag = (x, y, fin) => onChange(Math.Clamp((x - track.X) / track.W, 0, 1), fin);
         // a level (volume) moves a step per wheel notch; a position (a song's) doesn't, a scroll would lose your place
         // (notches faster than the frames add up: each starts from where the last one left it, not from this frame's value)
         float cur = value;
-        float step = wheelStep > 0 ? wheelStep : 0.05f;
+        float step = wheelStep > 0 ? wheelStep : keyStep;
         z.Enter = enter; z.Slides = true;
         z.Adjust = by => { cur = Math.Clamp(cur + by * step, 0, 1); onChange(cur, true); };
         z.Look = track.Inset(-3, Math.Min(0, (track.H - 14) / 2)); z.LookRadius = 7;

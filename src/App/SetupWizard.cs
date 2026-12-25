@@ -343,6 +343,7 @@ public sealed unsafe partial class SetupWizard
             case Win32.WM_MOUSELEAVE: ux.Leave(); dirty = true; return 0;
             case Win32.WM_LBUTTONDOWN: Win32.SetCapture(hwnd); ux.Down(X(), Y()); dirty = true; return 0;
             case Win32.WM_LBUTTONUP: Win32.ReleaseCapture(); ux.Up(X(), Y()); dirty = true; return 0;
+            case Win32.WM_KEYDOWN: return KeyDown((int)w, Win32.GetKeyState(0x10) < 0, (l >> 30 & 1) != 0) ? 0 : null;
             case Win32.WM_CLOSE:
                 if (installing) return 0;            // never half-way: the install finishes first
                 Win32.DestroyWindow(hwnd); return 0;
@@ -356,6 +357,34 @@ public sealed unsafe partial class SetupWizard
                 return 0;
         }
         return null;
+    }
+
+    /// <summary>
+    /// The keys of any setup: Tab and the arrows between its controls, Space for a switch, Enter for the blue button and
+    /// Esc for Back or Cancel. (It answered none at all.)
+    /// </summary>
+    internal bool KeyDown(int vk, bool shift, bool again)
+    {
+        dirty = true;
+        var on = ux.Focused is { } id ? ux.Find(id) : null;
+        switch (vk)
+        {
+            case 0x0D when on == null || on.Id.StartsWith("o:") || on.Id.StartsWith("c:"):
+                // held down, it doesn't run through the pages
+                if (again || ux.LiveZone("p:") is not { } go) return true;
+                // removing Isola isn't one stray Enter away: the first shows the button, the next presses it
+                if (page == PMaintain && action == Action.Uninstall) ux.FocusOn(go.Id); else go.Click();
+                return true;
+            case 0x1B:
+                if (installing || again) return true;
+                if ((ux.Find("back") ?? ux.Find("cancel")) is { } back) back.Click(); else if (page == PDone) Win32.DestroyWindow(hwnd);
+                return true;
+            default:
+                if (!ux.FocusKey(vk, false, shift, again)) return false;
+                // one of a set: going to it chooses it
+                if (vk is >= 0x25 and <= 0x28 && ux.Focused is { } to && to != on?.Id && to.StartsWith("c:")) ux.Find(to)?.Click();
+                return true;
+        }
     }
 
     // ======================================================================
@@ -382,6 +411,11 @@ public sealed unsafe partial class SetupWizard
         return (w.ux, w.page, w.action.ToString());
     }
 
+    /// <summary>A wizard on a page, driven by the test with its keys and its own frames.</summary>
+    internal static SetupWizard ForKeys(int page, Version installed = null) => new(null) { checksDone = true, winOk = true, page = page, installed = installed, onlineDone = true };
+    internal void FrameForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx) { ux.Now = () => Ui.Clock.Now; canvas.Begin(ctx); Render(706, 560 - 7); }
+    internal Ux UxForTest => ux;
+    internal (int page, string action, bool autostart, bool installing) NowForTest => (page, action.ToString(), optAutostart, installing);
     internal static Ux DrawForTest(Vortice.Direct2D1.ID2D1DeviceContext ctx, int page)
     {
         var w = new SetupWizard(null) { previewPage = page, checksDone = true, winOk = true };
@@ -432,6 +466,7 @@ public sealed unsafe partial class SetupWizard
         }
         if (sliding) c.Pop();
         Buttons(c, W, H);
+        ux.DrawFocus(c);
         ux.EndFrame();
     }
 
@@ -568,7 +603,7 @@ public sealed unsafe partial class SetupWizard
         if (sel) c.Circle(rx, row.CY, 4.5f, Blue);
         c.Text(title, new Box(row.X + 46, row.Y + 11, row.W - 60, 20), 13.5f, Col.White.A(0.95f * alpha), FontWeight.Medium);
         c.Text(sub, new Box(row.X + 46, row.Y + 32, row.W - 60, 18), 11.5f, Col.White.A(0.5f * alpha), FontWeight.Normal);
-        if (enabled) ux.Add("c:" + act, row, () => { action = act; dirty = true; }, 8);
+        if (enabled) { var z = ux.Add("c:" + act, row, () => { action = act; dirty = true; }, 8); z.Group = "what"; z.First = sel; }
         y += 68;
     }
 

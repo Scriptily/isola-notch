@@ -89,6 +89,8 @@ public sealed unsafe partial class SettingsWindow
         if (Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SEARCH") is { Length: > 0 } q) searchBox.Set(q);
         ux.RequestFrame = () => dirty = true;
         ux.Now = () => Ui.Clock.Now;
+        ux.Part = z => z.Box.CX < 220 ? 0 : 1;   // up and down stay in the sidebar, or in the page
+        ux.StartAt = () => "sec:" + section;
         if (App.ZoneDir != null)
         {
             ux.DumpFile = Path.Combine(App.ZoneDir, "settings.txt");
@@ -119,6 +121,7 @@ public sealed unsafe partial class SettingsWindow
         synced = work.Clone();
         beforeReset = null; resetOpen = false;
         themeView = -1;   // the theme carousel opens on the theme in use
+        ux.HideFocus();
         dirty = true;
         if (Sections[section].name == "Home Assistant") _ = svc.Ha?.RefreshAsync(true);
         if (Sections[section].name == "Feedback") fbLogs = true;
@@ -161,7 +164,9 @@ public sealed unsafe partial class SettingsWindow
     internal object ThemeShotForTest(string style, string theme) => ThemeShot(style, theme);
     internal void ScrollForTest(float y) { scrollTarget = y; dirty = true; }
     internal int ColorOpenForTest => colorOpen;
-    internal void KeyForTest(int vk) => KeyDown(vk, false, false);
+    internal bool KeyForTest(int vk, bool ctrl = false, bool shift = false, bool again = false) => KeyDown(vk, ctrl, shift, again);
+    internal int SectionForTest => section;
+    internal float ScrollTargetForTest => scrollTarget;
     internal void TypeForTest(string text) { foreach (char ch in text) CharTyped(ch); }
     internal string FocusForTest => focusField;
     /// <summary>How tall the page is: past the window's height, it scrolls.</summary>
@@ -396,7 +401,7 @@ public sealed unsafe partial class SettingsWindow
                 when KeyFieldMessage(m, (int)w, HeldModifiers()): return 0;
             case Win32.WM_KILLFOCUS: StopListening(); return null;
             case Win32.WM_KEYDOWN:
-                return KeyDown((int)w, Win32.CtrlHeld(), Win32.GetKeyState(0x10) < 0) ? 0 : null;
+                return KeyDown((int)w, Win32.CtrlHeld(), Win32.GetKeyState(0x10) < 0, (l >> 30 & 1) != 0) ? 0 : null;
             case Win32.WM_KEYUP:
                 if (w == 0x1B && escToClose) { escToClose = false; KeepFeedback(); Win32.ShowWindow(hwnd, Win32.SW_HIDE); return 0; }
                 return null;
@@ -489,12 +494,64 @@ public sealed unsafe partial class SettingsWindow
     internal void CloseForTest() => FlushSave();
 
     /// <summary>A key pressed in the window; false when it isn't Settings' to take.</summary>
-    bool KeyDown(int vk, bool ctrl, bool shift)
+    bool KeyDown(int vk, bool ctrl, bool shift, bool again = false)
     {
-        if (vk == 'F' && ctrl) { focusField = "search"; searchBox.Touch(Ui.Clock.Now); searchBox.Set(searchBox.Text, true); dirty = true; return true; }
+        eatChar = false;
+        bool typing = focusField != null;
+        bool did = Key(vk, ctrl, shift, again);
+        // the letter that comes after the press belongs to it: Space on a text box wrote one in it
+        if (did && !typing && vk is 0x20 or 0x0D) eatChar = true;
+        if (did) dirty = true;
+        return did;
+    }
+    bool eatChar;
+
+    bool PopupOpen => helpOpen != null || choiceOpen != null || notesOpen || colorOpen >= 0 || resetOpen;
+
+    bool Key(int vk, bool ctrl, bool shift, bool again)
+    {
+        if (vk == 'F' && ctrl) { StartSearch(); return true; }
+        // the next section and the one before, from anywhere: as in a browser's tabs
+        if (ctrl && vk is 0x09 or 0x21 or 0x22)
+        {
+            bool back = vk == 0x21 || vk == 0x09 && shift;
+            ToSection((section + (back ? Sections.Length - 1 : 1)) % Sections.Length); return true;
+        }
         // a box being typed in takes the key first: Esc there leaves the box, not what it's in
-        if (focusField != null && fields.TryGetValue(focusField, out var tb)) { tb.Key(vk, ctrl, shift, Ui.Clock.Now); dirty = true; return true; }
-        if (vk != 0x1B) return false;
+        if (focusField != null && fields.TryGetValue(focusField, out var tb))
+        {
+            string box = focusField;
+            if (ctrl || !Ux.Leaves(vk, tb.Multiline)) { tb.Key(vk, ctrl, shift, Ui.Clock.Now); dirty = true; return true; }
+            focusField = null;   // Tab, and up and down in a box of one line, go on from it (what was typed stays)
+            ux.FocusOn("f:" + box);
+            // down from the search box: into what it found
+            if (box == "search" && Searching && vk is 0x28 or 0x09 && !shift && ux.FocusIn(new Box(220, 0, 1e4f, pageH), z => z.Id.StartsWith("help:"))) return true;
+            return ux.FocusKey(vk, ctrl, shift, again);
+        }
+        if (vk != 0x1B)
+        {
+            string on = ux.Focused;
+            if (!ctrl && !PopupOpen)
+            {
+                // nothing used yet: the first key shows where it starts
+                if (ux.FocusPlace == null && vk is 0x09 or (>= 0x25 and <= 0x28)) { ux.FocusOn("sec:" + section); return true; }
+                if (on == null && ux.FocusPlace == "sec:" + section) on = ux.FocusPlace;
+                // down the sidebar, each section opens as it's come to
+                if (on == "sec:" + section && !Searching && vk is 0x26 or 0x28 or 0x24 or 0x23)
+                {
+                    int to = vk switch { 0x26 => section - 1, 0x28 => section + 1, 0x24 => 0, _ => Sections.Length - 1 };
+                    if (to >= 0 && to < Sections.Length) { if (to != section) ToSection(to); return true; }
+                }
+                // the page itself, with nothing on it in use; and to its ends from anywhere on it
+                bool side = on != null && ux.Find(on) is { } z && z.Box.CX < 220;
+                if (!side && (vk is 0x24 or 0x23 || on == null && vk is 0x21 or 0x22))
+                {
+                    if (on != null && vk is 0x24 or 0x23) ux.EndOf(vk == 0x23, z => z.Box.CX > 220);
+                    ScrollPage(vk switch { 0x21 => 80 - pageH, 0x22 => pageH - 80, 0x24 => -1e6f, _ => 1e6f }); return true;
+                }
+            }
+            return ux.FocusKey(vk, ctrl, shift, again);
+        }
         switch (EscapeCloses(helpOpen != null, choiceOpen != null, notesOpen, colorOpen >= 0, resetOpen))
         {
             case "color": colorOpen = -1; focusField = null; break;
@@ -509,8 +566,29 @@ public sealed unsafe partial class SettingsWindow
         dirty = true; return true;
     }
 
+    void StartSearch()
+    {
+        focusField = "search"; searchBox.Touch(Ui.Clock.Now); searchBox.Set(searchBox.Text, true);
+        ux.FocusOn("f:search"); dirty = true;
+    }
+
+    void ToSection(int i)
+    {
+        searchBox.Set(""); GoTo(Sections[i].name); ux.Forget("set:scroll");
+        ux.FocusOn("sec:" + i);
+    }
+
+    void ScrollPage(float by) { scrollTarget = Math.Clamp(scrollTarget + by, 0, Math.Max(0, contentH - pageH)); dirty = true; }
+
     bool CharTyped(char ch)
     {
+        if (eatChar) { eatChar = false; return true; }
+        // typing with no box in use: into the one the outline is on, or it searches (as in Start)
+        if (focusField == null && !char.IsControl(ch) && !PopupOpen)
+        {
+            if (ux.Focused is { } on && on.StartsWith("f:") && ux.Find(on)?.Edit is { } edit) edit();
+            else if (char.IsLetterOrDigit(ch)) StartSearch();
+        }
         if (focusField == null || !fields.TryGetValue(focusField, out var tb)) return false;
         tb.Char(ch, Ui.Clock.Now); dirty = true; return true;
     }
@@ -531,6 +609,7 @@ public sealed unsafe partial class SettingsWindow
         var c = canvas;
         SettlePath();
         ux.BeginFrame(c);
+        ux.Page = (new Box(220, 0, W - 220, H), ScrollPage);
         var accent = Col.Hex(0x7aa2ff);
         // Fluent acrylic is the blurred backdrop under a strong tint and a fine
         // grain. DWM supplies only the blur, so the tint and grain are ours:
@@ -573,7 +652,11 @@ public sealed unsafe partial class SettingsWindow
             var b = new Box(14, sy, 194, rowH);
             if (b.Bottom < list.Y || b.Y > list.Bottom) { sy += step; continue; }
             // a tab scrolled half out takes no clicks: the search box and Quit lie just past the list's ends
-            if (b.CY > list.Y && b.CY < list.Bottom) ux.Add("sec:" + i, b, () => { searchBox.Set(""); if (focusField == "search") focusField = null; GoTo(Sections[idx].name); ux.Forget("set:scroll"); }, 8);
+            if (b.CY > list.Y && b.CY < list.Bottom)
+            {
+                var z = ux.Add("sec:" + i, b, () => { searchBox.Set(""); if (focusField == "search") focusField = null; GoTo(Sections[idx].name); ux.Forget("set:scroll"); }, 8);
+                z.Group = "sections"; z.First = i == section;
+            }
             float h = ux.HoverT("sec:" + i);
             if (i != section && h > 0.01f) c.Fill(b, Col.White.A(0.05f * h), 8);
             c.Icon(Sections[i].glyph, b.X + 22, b.CY, 14, Col.White.A(i == section ? 1 : 0.7f));
@@ -611,7 +694,7 @@ public sealed unsafe partial class SettingsWindow
         if (revealNext != null)
         {
             var row = index?.FirstOrDefault(x => x.Id == revealNext);
-            if (row != null) { Reveal(row); focusField = revealNext; }
+            if (row != null) { Reveal(row); landOn = null; focusField = revealNext; }
             revealNext = null;
         }
         string title = Searching ? "Search" : Sections[section].name; float ty = y;
@@ -659,9 +742,13 @@ public sealed unsafe partial class SettingsWindow
         ChoiceMenu(W, H);
         ColorPopover(W, H);
         HelpPopover(W, H);
+        if (focusField == null) ux.DrawFocus(c);   // (a box being typed in has its own outline)
         TooltipLayer(W, H);
         ux.EndFrame();
+        // the setting a search led to, with the outline on it: ready to be changed
+        if (landOn != null && landAt is { } found) { landOn = null; ux.FocusIn(found, z => z.Id.StartsWith("help:")); }
     }
+    string landOn; Box? landAt;
 
     /// <summary>Row-by-row layout helper for settings cards.</summary>
     sealed class Layout
@@ -736,6 +823,7 @@ public sealed unsafe partial class SettingsWindow
         // (and of its notice, when feedback was paused)
         if (collecting != null && !unlisted && Sections[indexingSection].name != "Feedback") collecting.Add(new SettingEntry(indexingSection, id, title, sub ?? "", currentHeader ?? "", b.Y, find));
         if (measuring != null) measuring.TryAdd(id, b);
+        else if (id == landOn && collecting == null) landAt = b;
         if (id == flashId)
         {
             // the setting a search led to, lit for a moment so the eye lands on it
@@ -975,6 +1063,8 @@ public sealed unsafe partial class SettingsWindow
                 colS = Math.Min(1, MathF.Sqrt(dx * dx + dy * dy) / (WheelD / 2));
                 SetWheelColor(fin);
             };
+            wz.Slides = true;   // round the wheel, a twenty-fourth at a time
+            wz.Adjust = by => { colH = (colH + by / 24f + 1) % 1; if (colS < 0.15f) colS = 1; SetWheelColor(true); };
         }
 
         // brightness: black to the color at its fullest
@@ -989,6 +1079,8 @@ public sealed unsafe partial class SettingsWindow
         {
             var vz = ux.Add("color:value", track.Inset(-6, -10), null, 10, CursorKind.Hand);
             vz.Drag = (px, py, fin) => { colV = Math.Clamp((px - track.X - 6) / (track.W - 12), 0, 1); SetWheelColor(fin); };
+            vz.Slides = true;
+            vz.Adjust = by => { colV = Math.Clamp(colV + by * 0.05f, 0, 1); SetWheelColor(true); };
         }
 
         // its code, to read or type
@@ -1152,7 +1244,8 @@ public sealed unsafe partial class SettingsWindow
         {
             var cell = new Box(x, seg.Y, widths[i], seg.H);
             string v = values[i];
-            ux.Add("seg:" + id + i, cell, () => { set(v); Changed(); }, 13);
+            var z = ux.Add("seg:" + id + i, cell, () => { set(v); Changed(); }, 13);
+            z.Group = "seg:" + id; z.First = i == sel;   // one stop for Tab, at the choice in use
             canvas.Text(labels[i], cell, 12.5f, Col.White.A(i == sel ? 1 : 0.7f), FontWeight.SemiBold, HAlign.Center);
             x += widths[i];
         }
@@ -1173,6 +1266,8 @@ public sealed unsafe partial class SettingsWindow
         // the track (220) and its value (54) with their gaps, plus breathing room before the text
         var b = LabeledRow(L, id, title, sub, 20 + 54 + 14 + 220 + 24, 52, help);
         var track = new Box(b.Right - 20 - 54 - 14 - 220, b.CY - 8, 220, 16);
+        // the keys move it by its own steps, a twentieth of the way or so at a time: less than a step rounds back to where it was
+        double keyBy = step > 0 ? Math.Max(1, Math.Round((max - min) / 20 / step)) * step : (max - min) / 20;
         ux.Slider("s:" + id, track, (float)((value - min) / (max - min)), (v, fin) =>
         {
             double nv = min + v * (max - min);
@@ -1180,7 +1275,7 @@ public sealed unsafe partial class SettingsWindow
             set(nv);
             if (fin) { Changed(); if (id == "sndvol") app.PreviewSound(Sounds.Notification, work.NotificationTone); }
             else { work.Normalize(); dirty = true; if (id is "scale" or "glow" or "driftspeed" or "driftrange") Preview(); }
-        }, Col.Hex(0x0a84ff), 4, true);
+        }, Col.Hex(0x0a84ff), 4, true, keyStep: (float)(keyBy / (max - min)));
         canvas.Text(fmt(value), new Box(b.Right - 20 - 54, b.Y, 54, b.H), 12.5f, Col.White.A(0.8f), FontWeight.SemiBold, HAlign.Right);
     }
 
@@ -1424,6 +1519,15 @@ public sealed unsafe partial class SettingsWindow
                 int k = i;
                 var z = ux.Add(zid, hitBox, () => Pick(k), ThemeRadius);
                 if (!chosen) z.Tooltip = "Use " + label;
+                // with the keys: along them with Left and Right, Enter to use one
+                z.Group = "themes"; z.First = i == themeView; z.Slides = true;
+                z.Adjust = by =>
+                {
+                    int to = k + Math.Sign(by);
+                    while (to >= 0 && to < n && !Can(to)) to += Math.Sign(by);
+                    if (to < 0 || to >= n) return;
+                    themeView = to; dirty = true; ux.FocusOn("theme:" + Themes[to].value);
+                };
             }
             canvas.Push(null, ok ? 1 : 0.42f);
             var shot = ThemeShot(work.Style == "pill" ? "pill" : "notch", value);
@@ -1462,7 +1566,7 @@ public sealed unsafe partial class SettingsWindow
             var hit = Box.Centered(x, cy, 44, 44);
             bool can = dir < 0 ? themeView > 0 : themeView < n - 1;
             float on = ux.Anim("theme:can:" + id, can ? 1 : 0, SpringSpec.Snappy);
-            if (Shown(hit) && can) ux.Add(id, hit, () => Step(dir), 22).Tooltip = tip;
+            if (Shown(hit) && can) { var z = ux.Add(id, hit, () => Step(dir), 22); z.Tooltip = tip; z.MouseOnly = true; }
             float hv = can ? ux.HoverT(id) : 0, pr = ux.PressT(id);
             float r = 16 * (1 - 0.03f * pr);
             canvas.Circle(x, cy, r, Col.White.A((0.08f + 0.07f * hv) * (0.45f + 0.55f * on)));
@@ -1950,7 +2054,14 @@ public sealed unsafe partial class SettingsWindow
         string gid = g.Prefix + "grip:" + id;
         var z = ux.Add(gid, grip, null, 8, CursorKind.Hand);
         z.Drag = (x, y, fin) => GripDragTo(g, ids, id, y, fin, rowTop);
-        z.Tooltip = g.Drag == null ? "Drag to reorder" : null;
+        z.Look = Box.Centered(grip.CX, grip.CY, 30, 36);
+        z.Tooltip = g.Drag != null ? null : ux.Focused == gid ? "Ctrl+Up and Ctrl+Down move it" : "Drag to reorder";
+        z.Nudge = by =>
+        {
+            int from = ids.IndexOf(id), to = from + by;
+            if (from < 0 || to < 0 || to >= ids.Count) return;
+            ids.RemoveAt(from); ids.Insert(to, id); Changed();
+        };
         float hv = Math.Max(ux.HoverT(gid), lift);
         if (hv > 0.01f) canvas.Fill(Box.Centered(grip.CX, grip.CY, 30, 36), Col.White.A(0.07f * hv), 8);
         for (int r = 0; r < 3; r++)
@@ -3321,6 +3432,7 @@ public sealed unsafe partial class SettingsWindow
         // the page's rows start 76 below its top (the title above them); the row lands a little below the top
         scrollTarget = Math.Max(0, 76 + e.Y - 120);
         flashId = e.Id; flashAt = Ui.Clock.Now;
+        landOn = e.Id; landAt = null;
         dirty = true;
     }
 

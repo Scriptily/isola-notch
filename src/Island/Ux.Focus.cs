@@ -45,6 +45,21 @@ public sealed partial class Ux
         keyX = MouseX; keyY = MouseY;
         RecomputeHot(); RequestFrame();
     }
+    /// <summary>The control whose id starts so (a button named by its label).</summary>
+    public Zone LiveZone(string start) => live.LastOrDefault(z => z.Id.StartsWith(start, StringComparison.Ordinal) && z.Click != null);
+    /// <summary>The focus on the first or the last of the controls it's told to look at.</summary>
+    public bool EndOf(bool last, Func<Zone, bool> among)
+    {
+        var all = Reachable().Where(among).ToList();
+        if (all.Count == 0) return false;
+        Land(last ? all.MaxBy(z => z.Box.CY) : all.MinBy(z => z.Box.CY)); return true;
+    }
+    /// <summary>The focus put on the first control inside a part of the window (the setting a search led to).</summary>
+    public bool FocusIn(Box b, Func<Zone, bool> skip = null)
+    {
+        if (Reachable().Where(z => b.Contains(z.Box.CX, z.Box.CY) && skip?.Invoke(z) != true).OrderByDescending(z => z.First).FirstOrDefault() is not { } first) return false;
+        FocusOn(first.Id); return true;
+    }
     /// <summary>The mouse, or a finger, is being used: the outline goes, the place stays.</summary>
     public void HideFocus() { if (!focusShown) return; focusShown = starting = false; pending = Way.None; RecomputeHot(); RequestFrame(); }
 
@@ -106,7 +121,7 @@ public sealed partial class Ux
         switch (vk)
         {
             case 0x25 or 0x27 when at?.Adjust != null && !ctrl && (at.Slides || shift): Adjust(at, vk == 0x27 ? 1 : -1); return true;
-            case 0x26 or 0x28 or 0x25 or 0x27 when ctrl && at?.Nudge != null: at.Nudge(vk is 0x26 or 0x25 ? -1 : 1); RequestFrame(); return true;
+            case 0x26 or 0x28 or 0x25 or 0x27 when ctrl && at?.Nudge != null: at.Nudge(vk is 0x26 or 0x25 ? -1 : 1); reveals = 4; stillFor = 0; owed = 0; RequestFrame(); return true;   // the page goes along with it
             case 0xBB or 0x6B or 0xBD or 0x6D when at?.Adjust != null && !ctrl: Adjust(at, vk is 0xBB or 0x6B ? 1 : -1); return true;
             case 0x21 or 0x22 when at?.Adjust != null && at.Slides: Adjust(at, vk == 0x21 ? 5 : -5); return true;
             case 0x25 when !ctrl: return Go(Way.Left);
@@ -236,7 +251,7 @@ public sealed partial class Ux
         }
         int part = from == null || Part == null ? 0 : Part(from);
         var a = focusBox;
-        Zone best = null; float bestScore = float.MaxValue;
+        Zone best = null, corner = null; float bestScore = float.MaxValue, cornerScore = float.MaxValue;
         foreach (var z in all)
         {
             if (from != null && z.Id == from.Id) continue;
@@ -262,16 +277,23 @@ public sealed partial class Ux
                 if (!inside && !around && Math.Min(a.Right, b.Right) - Math.Max(a.X, b.X) > Math.Min(a.W, b.W) * 0.5f) continue;
                 // a tile's own buttons come after the tile beside it (Tab gets to them); a row has nothing beside it
                 gap = inside ? 1000 : around ? 400 : Math.Max(0, way == Way.Right ? b.X - a.Right : a.X - b.Right);
-                aside = Math.Max(0, Math.Max(b.Y - a.Bottom, a.Y - b.Bottom)); off = inside ? b.X - a.X : Math.Abs(b.CY - a.CY);
+                float share = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Y, b.Y);
+                aside = Math.Max(0, -share); off = inside ? b.X - a.X : Math.Abs(b.CY - a.CY);
                 bool leaves = Part != null && from != null && Part(z) != part;
-                // sideways stays in its row; the next row isn't to the right of this one
-                if (!leaves && (aside > 0 || z.Group != null && z.Group != from?.Group)) continue;   // (nor is a tab beside what's under the tabs)
+                // sideways stays in its row: what only touches it (the next row, the tabs above a button) isn't beside it
+                if (!leaves && share < Math.Min(a.H, b.H) * 0.3f)
+                {
+                    // but at the end of the row, a button off in the corner that way will do
+                    if (aside <= 60 && z.Group == null && !inside && !around && gap + aside * 2 < cornerScore) { corner = z; cornerScore = gap + aside * 2; }
+                    continue;
+                }
                 if (leaves) { gap += 2000; aside = 0; if (z.First) gap -= 1000; else off = Part(z) < part ? off : (z.Box.Y < (Page?.view.Y ?? 0) ? 900 : z.Box.Y); }
             }
-            float score = gap + aside * 2 + off * 0.12f;
+            // (a slider that ends short of the switches over it is still the next row down)
+            float score = gap + aside + off * 0.08f;
             if (score < bestScore) { best = z; bestScore = score; }
         }
-        return best;
+        return best ?? corner;
     }
 
     // ---- keeping it in view ----------------------------------------------------------------------------------------
@@ -288,7 +310,7 @@ public sealed partial class Ux
         list = ListOf(z);
         Box view; float edge;
         if (list != null) (view, edge) = (list.Box, Math.Min(10, (list.Box.H - z.Box.H) / 2));
-        else if (InPage(z)) (view, edge) = (Page.Value.view, 44);
+        else if (InPage(z)) (view, edge) = (Page.Value.view, 64);   // (enough for the page's title to come back with its first row)
         else return 0;
         if (z.Box.Bottom > view.Bottom - edge && z.Box.Y > view.Y + edge) return Math.Min(z.Box.Bottom - (view.Bottom - edge), z.Box.Y - (view.Y + edge));
         if (z.Box.Y < view.Y + edge && z.Box.Bottom < view.Bottom - edge) return z.Box.Y - (view.Y + edge);

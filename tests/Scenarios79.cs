@@ -73,6 +73,7 @@ public static partial class Scenarios
         public void Key(int vk, bool ctrl = false, bool shift = false, double then = 0.1) { Isl.KeyDown(vk, ctrl, shift); Run(then); }
         public void Type(string s) { foreach (char ch in s) Isl.CharIn(ch); Run(0.05); }
         public void Open(string tab = null) { if (tab != null) Isl.Tab = Isl.P.Dashboard.TabIndex(tab); Isl.OpenWithKeys(); Run(1.2); }
+        public void Shot(string name) => Shot61(Isl, name);
         public void Dispose() { Off.Dispose(); port?.Stop(); try { Directory.Delete(dir, true); } catch { } }
     }
 
@@ -151,5 +152,87 @@ public static partial class Scenarios
         // a tile's own buttons, in a grid where Left and Right are for the tiles: Tab's to reach (its menu key and + - do the same)
         bool InTile(string id) => id.StartsWith("shelf:text") && id.EndsWith(":more") || id.StartsWith("ha:climate.") && id.Count(c => c == ':') == 2;
         bool ByEnter(string id) => id.StartsWith("outmute:") || id.StartsWith("appmute:");
+    }
+
+    /// <summary>Settings with something on every page, for walking it with the keys.</summary>
+    static SettingsRig KeySettings()
+    {
+        var cfg = new Config { Glow = true, Clipboard = true };
+        cfg.HaEntities.AddRange(new[] { "light.a", "light.b", "light.c" });
+        return new SettingsRig(new Hub(), cfg);
+    }
+    static void Press(SettingsRig r, int vk, bool ctrl = false, bool shift = false, int frames = 10) { r.W.KeyForTest(vk, ctrl, shift); r.Frames(frames); }
+
+    [Scenario("keyboard: in Settings, every control of the first three sections is reached with Tab alone and with the arrows alone, always in view, and Left and Up lead back to the sidebar")]
+    public static void SettingsKeys1() => WalkSettings(0, 3);
+    [Scenario("keyboard: the same for the next three")]
+    public static void SettingsKeys2() => WalkSettings(3, 6);
+    [Scenario("keyboard: and the three after them")]
+    public static void SettingsKeys3() => WalkSettings(6, 9);
+    [Scenario("keyboard: and the last five")]
+    public static void SettingsKeys4() => WalkSettings(9, 14);
+
+    static void WalkSettings(int from, int to)
+    {
+        using var rig = KeySettings();
+        var ux = rig.W.UxForTest; var report = new List<string>();
+        rig.Frames(5);
+        Press(rig, Down); Eq("sec:0", ux.Focused, "the first key shows where the keyboard is");
+        for (int s = 0; s < to; s++)
+        {
+            string name = SettingsWindow.Sections[s].name;
+            if (s != rig.W.SectionForTest) foreach (var r in report.Take(20)) Console.WriteLine("    " + r);
+            Eq(s, rig.W.SectionForTest, name + " opened by going down the sidebar"); Eq("sec:" + s, ux.Focused, name + " has the outline");
+            if (s >= from)
+            {
+                rig.Frames(20);
+                var want = new HashSet<string>(); var tab = new HashSet<string>(); var arrows = new HashSet<string>();
+                void Look(HashSet<string> seen, string how)
+                {
+                    string at = ux.Focused; seen.Add(at);
+                    want.UnionWith(Pressable(ux).Where(id => !id.StartsWith("sec:") && id is not ("quit" or "f:search")));
+                    var z = ux.Find(at);
+                    if (z == null) report.Add($"{name}: {how}: on {at}, which isn't there");
+                    else if (z.Box.CY < 0 || z.Box.CY > SetH) report.Add($"{name}: {how}: {at} is out of view");
+                }
+                for (int i = 0; i < 150; i++) { Press(rig, TabKey, frames: 16); Look(tab, "Tab"); if (ux.Focused == "sec:" + s) break; }
+                Eq("sec:" + s, ux.Focused, $"{name}: Tab comes round to where it started");
+                rig.W.ScrollForTest(0); rig.Frames(20);
+                Press(rig, Right);
+                if (want.Count == 0) { Console.WriteLine($"    {name}: nothing on it here"); Eq("sec:" + s, ux.Focused, name + ": nowhere to go"); Press(rig, Down); continue; }
+                if (ux.Focused == "sec:" + s) report.Add($"{name}: Right doesn't go into the page");
+                Look(arrows, "Right");
+                var along = new HashSet<string>();
+                void Row()
+                {
+                    string row = ux.Focused;
+                    if (!along.Add(row)) return;
+                    foreach (int way in new[] { Right, Left })
+                    {
+                        for (int k = 0; k < 14 && ux.Find(ux.Focused) is not ({ Slides: true } and { Group: null }); k++)
+                        {
+                            string at = ux.Focused; Press(rig, way, frames: 6);
+                            if (ux.Focused.StartsWith("sec:")) break;
+                            Look(arrows, "sideways"); if (ux.Focused == at) break;
+                        }
+                        ux.FocusOn(row); rig.Frames(8);
+                    }
+                }
+                Row();
+                for (int i = 0; i < 90; i++) { string at = ux.Focused; Press(rig, Down, frames: 16); Look(arrows, "Down"); if (ux.Focused == at) break; Row(); }
+                for (int i = 0; i < 90; i++) { string at = ux.Focused; Press(rig, Up, frames: 16); Look(arrows, "Up"); if (ux.Focused == at) break; Row(); }
+                if (rig.W.ScrollTargetForTest > 1) report.Add($"{name}: Up to the top leaves the page scrolled by {rig.W.ScrollTargetForTest:0}");
+                for (int i = 0; i < 14 && !ux.Focused.StartsWith("sec:"); i++) if (ux.Find(ux.Focused).Slides) Press(rig, Up); else Press(rig, Left);
+                if (ux.Focused != "sec:" + s && !ux.Find(ux.Focused).Slides) report.Add($"{name}: Left ends on {ux.Focused}, not back in the sidebar");
+                want.RemoveWhere(id => ux.Find(id)?.MouseOnly == true || id == "theme:prev");
+                foreach (var id in want.Where(id => !tab.Contains(id) && !(ux.Find(id) is { Group: not null, First: false }) && !id.StartsWith("theme:"))) report.Add($"{name}: Tab never gets to {id}");
+                foreach (var id in want.Where(id => !arrows.Contains(id))) report.Add($"{name}: the arrows never get to {id}");
+                Console.WriteLine($"    {name}: {want.Count} controls");
+                ux.FocusOn("sec:" + s); rig.Frames(4);
+            }
+            if (s < to - 1) Press(rig, Down);
+        }
+        foreach (var r in report.Take(60)) Console.WriteLine("    " + r);
+        Eq(0, report.Count, "controls out of the keyboard's reach");
     }
 }
