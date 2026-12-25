@@ -10,8 +10,8 @@ public static partial class Scenarios
     static ClipItem Words(string text, double minutesAgo, bool windows = false) => new() { Id = Guid.NewGuid().ToString(), Kind = "text", Text = text, At = DateTime.Now.AddMinutes(-minutesAgo), WindowsHad = windows };
     static string[] Texts(ClipboardHistory h) => h.Items.Select(i => i.Text).ToArray();
 
-    /// <summary>Time passes for real, with Isola's timers in it.</summary>
-    static void Pass(double seconds) { for (double t = 0; t < seconds; t += 0.02) { Thread.Sleep(20); Ui.RunTimers(); Ui.Drain(); } }
+    /// <summary>Time passes, on Isola's clock and for its other threads, with its timers in it.</summary>
+    static void Pass(double seconds) { for (double t = 0; t < seconds; t += 0.02) { Thread.Sleep(20); ((FakeClock)Ui.Clock).Advance(0.02); Ui.RunTimers(); Ui.Drain(); } }
 
     /// <summary>A bitmap as Windows hands a screenshot out.</summary>
     static byte[] Screenshot(int w, int h, byte seed)
@@ -27,6 +27,7 @@ public static partial class Scenarios
     public static void ClipKeptRestarts()
     {
         string dir = Path.Combine(Path.GetTempPath(), "isola-kept-" + Guid.NewGuid().ToString("N"));
+        var was = Ui.Clock; Ui.Clock = new FakeClock();
         ClipboardHistory Isola(bool on = true) { var h = new ClipboardHistory { Max = 10 }; if (on) { h.Keep(new ClipKept(dir)); bool done = false; h.Changed += () => done = true; Until(() => done, "what was kept is read"); } return h; }
         string clip = null; uint seq = 5;
         void Wire(ClipboardHistory h) { h.Sequence = () => seq; h.Reader = () => clip; h.TextWriter = _ => { seq++; return true; }; }
@@ -61,13 +62,14 @@ public static partial class Scenarios
             c.Keep(null); Until(() => !Directory.Exists(dir), "turned off: off the disk"); Eq("Again", string.Join(",", Texts(c)), "still in the list until Isola closes");
             Copy(c, "After"); Pass(0.3); False(Directory.Exists(dir), "and nothing more is written");
         }
-        finally { try { Directory.Delete(dir, true); } catch { } }
+        finally { Ui.Clock = was; try { Directory.Delete(dir, true); } catch { } }
     }
 
     [Scenario("clipboard history kept: cleared while the saved one is still being read, it stays cleared; a damaged file starts empty; one too long or not a clip isn't kept")]
     public static void ClipKeptEdges()
     {
         string dir = Path.Combine(Path.GetTempPath(), "isola-kept-" + Guid.NewGuid().ToString("N"));
+        var was = Ui.Clock; Ui.Clock = new FakeClock();
         try
         {
             var store = new ClipKept(dir);
@@ -81,7 +83,7 @@ public static partial class Scenarios
             Eq(0, new ClipKept(dir).Read().Count, "damaged: empty, and no crash");
             File.WriteAllText(f, "{\"Items\":[{\"Kind\":\"text\",\"Text\":\"planted\"}]}"); Eq(0, new ClipKept(dir).Read().Count, "one written by something else isn't believed");
         }
-        finally { try { Directory.Delete(dir, true); } catch { } }
+        finally { Ui.Clock = was; try { Directory.Delete(dir, true); } catch { } }
     }
 
     [Scenario("clipboard history kept beside Windows' own: each clip once, older ones after a restart stay, and what was deleted from Win+V goes here too")]

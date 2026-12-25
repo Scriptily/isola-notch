@@ -338,8 +338,8 @@ public static partial class Scenarios
     {
         using var r = new ClipRig();
         r.Open("kaomoji"); r.Shot("kaomoji");
-        using (var ruler = new Canvas())
-            foreach (var row in r.View.LaidOutForTest.GroupBy(c => c.at.Y))
+        var ruler = new Canvas();
+        foreach (var row in r.View.LaidOutForTest.GroupBy(c => c.at.Y))
             {
                 float end = 0;
                 foreach (var (text, at) in row) { True(at.X >= end, text + " is beside the one before"); end = at.Right; True(end <= ClipView.Width, text + " is in the panel"); if (row.Count() > 1) True(ruler.Measure(text, 13).w <= at.W, text + " has room for all of it"); }
