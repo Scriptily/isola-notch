@@ -390,7 +390,7 @@ public sealed partial class MediaService : IMediaSourceEx
                 }
                 catch (Exception ex) { Log.D("media", $"thumbnail read failed for {id}: {ex.Message}"); }
             }
-            string title = p?.Title ?? "", artist = p?.Artist ?? "", album = p?.AlbumTitle ?? "";
+            string title = Name(p?.Title), artist = Name(p?.Artist), album = Name(p?.AlbumTitle);
             Ui.Post(() =>
             {
                 if (!infos.TryGetValue(id, out var m)) return;
@@ -417,6 +417,12 @@ public sealed partial class MediaService : IMediaSourceEx
         }
         catch (Exception ex) { Log.D("media", $"properties failed for {id}: {ex.Message}"); }
     }
+
+    /// <summary>
+    /// A title as one line. Some sites give a whole post as their video's title, line breaks and all: the lines above and
+    /// below the first showed cut off along the island's edges.
+    /// </summary>
+    internal static string Name(string s) => App.Alerts.Cap(App.Alerts.OneLine(s), 240);
 
     readonly Dictionary<string, int> lengthTries = new();
     static readonly double[] LengthRetries = { 1, 3, 8 };

@@ -53,6 +53,9 @@ notes.
 
 ### Fixed
 
+- Some sites give a whole post as the title of its video. The pill showed the
+  lines above and below the title cut off at its edges. A title with line
+  breaks is now one line everywhere.
 - With Windows' clipboard history off, Isola read the clipboard the moment it
   changed, which could make another program's copy or paste fail. It now waits
   until that program is done.

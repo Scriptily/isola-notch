@@ -811,6 +811,9 @@ public sealed class Canvas
     /// </summary>
     static string Embedded(string s) => IsRtl(s) ? "\u202b" + s + "\u202c" : s;
 
+    /// <summary>Text for one line: one with line breaks in it would draw its other lines above and below.</summary>
+    static string Line(string s) => s != null && s.AsSpan().IndexOfAny('\n', '\r') >= 0 ? App.Alerts.OneLine(s) : s;
+
     /// <summary>
     /// Text that fits is drawn as usual. Text that doesn't slides slowly back and forth inside its box so all of
     /// it can be read, instead of ending in "...": its edges fade where more of it lies beyond, and each fade
@@ -824,6 +827,7 @@ public sealed class Canvas
     public float Marquee(string text, Box b, float size, Color4 color, FontWeight weight, double now, VAlign va = VAlign.Middle, string tail = null, Color4 tailColor = default, bool once = false, bool? fromRight = null)
     {
         if (string.IsNullOrEmpty(text)) return 0;
+        text = Line(text); tail = Line(tail);
         bool rtl = fromRight ?? IsRtl(text);
         text = Embedded(text);
         if (rtl && !string.IsNullOrEmpty(tail)) tail = RtlTail(tail);
@@ -1224,6 +1228,7 @@ public sealed class Canvas
                       VAlign valign = VAlign.Middle, bool wrap = false, string family = null, bool italic = false, bool moving = false)
     {
         if (string.IsNullOrEmpty(text) || color.A <= 0.003f || b.W <= 1 || Culled(b.X, b.Y - 4, b.W, b.H + 8)) return 0;
+        if (!wrap && b.H < size * 2.4f) text = Line(text);   // room for one line only
         var fmt = Format(size, weight, family, italic, align, wrap);
         var l = Layout(text, fmt, b.W, wrap ? b.H : 1000);
         var m = l.Metrics;

@@ -1,7 +1,10 @@
 using System.Text;
 using Isola.App;
 using Isola.Island;
+using Isola.Render;
 using Isola.Services;
+
+using Box = Isola.Render.Box;
 
 namespace Isola.Tests;
 
@@ -122,5 +125,27 @@ public static partial class Scenarios
         True(rig.Cfg.Clipboard, "the tab isn't touched");
         Go("keep clipboard", "t:clipkeep"); rig.Shot("clip-keep-off"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); True(rig.Cfg.ClipboardKeep, "kept"); rig.Shot("clip-keep-on");
         ux.FocusOn("t:clip"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); False(Pressable(ux).Contains("t:clipkeep"), "nothing to keep without a history");
+    }
+    [Scenario("a title with line breaks (a whole post given as its video's title) is one line: nothing of it shows above or below in the pill, the card or a notice")]
+    public static void TitlesAreOneLine()
+    {
+        const string post = "The new version is out.\r\n\r\nThe whole app is only 3 MB.\n\nQuestions and pictures are welcome!";
+        const string line = "The new version is out. The whole app is only 3 MB. Questions and pictures are welcome!";
+        Eq(line, MediaService.Name("  " + post + "\n"), "as the island gets it"); Eq("", MediaService.Name(null), "none");
+        True(MediaService.Name(new string('a', 5000)).Length <= 241, "a very long one is cut");
+        byte[] Pic(string title, Action<Canvas, string> draw)
+        {
+            string f = Path.Combine(Path.GetTempPath(), "isola-line-" + Guid.NewGuid().ToString("N") + ".png");
+            using (var o = new Offscreen(360, 120)) { o.Draw(c => { c.Fill(new Box(0, 0, 360, 120), Col.Hex(0x101014), 0); draw(c, title); }); o.SavePng(f); }
+            var b = File.ReadAllBytes(f); File.Delete(f); return b;
+        }
+        foreach (var (what, draw) in new (string, Action<Canvas, string>)[]
+        {
+            ("sliding", (c, t) => c.Marquee(t, new Box(40, 45, 220, 30), 12.5f, Col.White, Vortice.DirectWrite.FontWeight.Medium, 100, tail: " - Someone\nelse".Replace("\n", t == post ? "\n" : " "), tailColor: Col.Gray(0.6f))),
+            ("held still", (c, t) => { c.StillText = true; c.Marquee(t, new Box(40, 45, 220, 30), 12.5f, Col.White, Vortice.DirectWrite.FontWeight.Medium, 100); }),
+            ("cut off", (c, t) => c.Text(t, new Box(40, 45, 220, 22), 13, Col.White)),
+        })
+            True(Pic(post, draw).AsSpan().SequenceEqual(Pic(line, draw)), what + ": drawn as one line");
+        False(Pic("One\nTwo", (c, t) => c.Text(t, new Box(40, 20, 220, 60), 13, Col.White)).AsSpan().SequenceEqual(Pic("One Two", (c, t) => c.Text(t, new Box(40, 20, 220, 60), 13, Col.White))), "where there's room for more lines, they're kept");
     }
 }
