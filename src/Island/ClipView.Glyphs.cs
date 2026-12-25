@@ -36,6 +36,7 @@ public sealed partial class ClipView
     const float GridW = Width - 2 * Pad - 9, SectionH = 28;
 
     internal GlyphItem SelectedGlyph => tab == Clip ? null : layout?.Cells.ElementAtOrDefault(sel)?.Item;
+    internal List<(string text, Box at)> LaidOutForTest => layout.Cells.Select(c => (c.Item.Text, c.At)).ToList();
     internal int CellsForTest => layout?.Cells.Count ?? 0;
     internal string SectionForTest => layout?.Sections.ElementAtOrDefault(CurrentSection)?.Id;
 

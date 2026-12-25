@@ -167,6 +167,10 @@ public static partial class Scenarios
         var b = r.View.Ux.Find("row:1").Box;
         r.View.Ux.Move(b.CX, b.CY); r.Step(0.1); Eq("t1", r.Sel, "a list under a still pointer keeps its selection");
         r.View.PointerMoved(b.CX, b.CY + 1); Eq("l1", r.Sel, "moved, it selects"); r.Step(0.4); r.Shot("hover");
+        // the last one in view shows only its top: pointing at it doesn't pull the list along under the pointer
+        var part = Enumerable.Range(0, 10).Select(i => r.View.Ux.Find("row:" + i)).Last(z => z != null); float top = r.View.TopForTest;
+        r.View.PointerMoved(part.Box.CX, part.Box.CY); r.Step(0.3); False(r.Sel == "l1", "that one is selected"); Eq(top, r.View.TopForTest, "and the list stays where it is");
+        r.View.PointerMoved(b.CX, b.CY); r.Step(0.3);
         True(r.View.Ux.Find("row:1:pin") != null && r.View.Ux.Find("row:1:more") != null && r.View.Ux.Find("row:0:pin") == null, "the selected one has its buttons");
         void Click(float x, float y) { r.View.Ux.Down(x, y); r.View.Ux.Up(x, y); r.Step(0.02); }
         Click(b.CX, b.CY); Eq(("l1", ClipUse.Paste), r.Chosen[^1], "a click pastes");
@@ -333,7 +337,14 @@ public static partial class Scenarios
     public static void KaomojiAndSymbols()
     {
         using var r = new ClipRig();
-        r.Open("kaomoji"); r.Shot("kaomoji"); r.Key(0x28); r.Key(0x28); r.Step(0.4); True(r.View.SelectedGlyph != null, "moved"); r.Type("shrug"); Eq("\u00af\\_(\u30c4)_/\u00af", r.View.SelectedGlyph.Text, "shrug"); r.Key(0x0D); Eq("\u00af\\_(\u30c4)_/\u00af", r.Put[^1].text, "typed whole");
+        r.Open("kaomoji"); r.Shot("kaomoji");
+        using (var ruler = new Canvas())
+            foreach (var row in r.View.LaidOutForTest.GroupBy(c => c.at.Y))
+            {
+                float end = 0;
+                foreach (var (text, at) in row) { True(at.X >= end, text + " is beside the one before"); end = at.Right; True(end <= ClipView.Width, text + " is in the panel"); if (row.Count() > 1) True(ruler.Measure(text, 13).w <= at.W, text + " has room for all of it"); }
+            }
+        r.Key(0x28); r.Key(0x28); r.Step(0.4); True(r.View.SelectedGlyph != null, "moved"); r.Type("shrug"); Eq("\u00af\\_(\u30c4)_/\u00af", r.View.SelectedGlyph.Text, "shrug"); r.Key(0x0D); Eq("\u00af\\_(\u30c4)_/\u00af", r.Put[^1].text, "typed whole");
         r.Key(0x1B); r.Type("table"); r.Step(0.4); r.Shot("kaomoji-search");
         // what people mean by an everyday word comes first ("poop" found the plunger, "sick" a syringe)
         foreach (var (word, emoji) in new[] { ("heart", "\u2764\uFE0F"), ("laugh", "\U0001F602"), ("poop", "\U0001F4A9"), ("sick", "\U0001F922"), ("wave", "\U0001F44B"), ("car", "\U0001F697"), ("moon", "\U0001F319"), ("money", "\U0001F4B0"), ("cake", "\U0001F382"), ("game", "\U0001F3AE"), ("ok", "\U0001F44C"), ("home", "\U0001F3E0"), ("sad", "\U0001F622"), ("fire", "\U0001F525"), ("cat", "\U0001F431"), ("yes", "\U0001F44D") })
