@@ -212,6 +212,7 @@ public static partial class Scenarios
         rig.Type("yes"); rig.Key(Enter, then: 0.5); Eq("yes", sent, "typing goes into the reply, Enter sends it"); Eq(0, opened, "and opens nothing");
         isl.CloseToRest("test"); rig.Run(1);
         isl.Alert(Msg("b")); isl.Alert(Msg("c")); rig.Run(0.8); isl.OpenWithKeys(); rig.Run(0.4); ux.FocusOn("alert:body"); rig.Run(0.1);
-        isl.KeyDown(Enter, false, false); rig.Run(0.05); isl.KeyDown(Enter, false, false); rig.Run(0.05); Eq(1, opened, "one opened, not both");
+        for (int i = 0; i < 6; i++) { isl.KeyDown(Enter, false, false); rig.Run(0.05); }
+        Eq(1, opened, "one opened, not both");
     }
 }
