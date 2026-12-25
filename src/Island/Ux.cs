@@ -27,6 +27,8 @@ public sealed partial class Ux
         public CursorKind Cursor = CursorKind.Hand;
         public bool Horizontal;   // also takes sideways scrolling (otherwise that falls through to tab swiping)
         public string Tooltip;
+        /// <summary>Tab comes to it after everything else (quitting the app, drawn before the page's own controls).</summary>
+        public bool TabLast;
         /// <summary>
         /// A surface other controls sit on (a notice, the strip its buttons are in). A finger that lands on it just
         /// beside one of them meant that one.

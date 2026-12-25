@@ -244,7 +244,7 @@ public sealed partial class Ux
         if (way is Way.Next or Way.Back)
         {
             // a row of tabs is one stop: Tab goes on to what's in the open one, and the arrows go along the row
-            all = all.Where(z => z.Group == null || z.Id == from?.Id || z.Group != from?.Group && Entered(all, from, z) == z).ToList();
+            all = all.Where(z => z.Group == null || z.Id == from?.Id || z.Group != from?.Group && Entered(all, from, z) == z).OrderBy(z => z.TabLast).ToList();
             int i = from == null ? -1 : all.FindIndex(z => z.Id == from.Id);
             if (i < 0) i = way == Way.Next ? all.FindIndex(z => z.Box.Y >= focusBox.Y - 1) - 1 : all.FindLastIndex(z => z.Box.Y <= focusBox.Y + 1) + 1;
             return all[((way == Way.Next ? i + 1 : i - 1) % all.Count + all.Count) % all.Count];

@@ -72,6 +72,21 @@ public static partial class Scenarios
         Press(rig, 0x24, frames: 40); Eq(0f, rig.W.ScrollTargetForTest, "and Home to its top");
     }
 
+    [Scenario("keyboard: in Settings, Tab goes from a section's name to that section's own settings, not to Quit Isola, which comes last")]
+    public static void SettingsKeysQuitLast()
+    {
+        using var rig = KeySettings(); var ux = rig.W.UxForTest;
+        rig.Frames(5);
+        for (int i = 0; i < 5 && ux.Focused != "sec:2"; i++) Press(rig, Down);
+        Eq("sec:2", ux.Focused, "on a section's name");
+        Press(rig, TabKey); True(ux.Focused != "quit" && ux.Find(ux.Focused).Box.X > 220, $"Tab: into its page ({ux.Focused})");
+        Press(rig, TabKey, shift: true); Eq("sec:2", ux.Focused, "and back");
+        var seen = new List<string>();
+        for (int i = 0; i < 80 && ux.Focused != "quit"; i++) { Press(rig, TabKey); seen.Add(ux.Focused); }
+        Eq("quit", ux.Focused, "Quit can still be reached"); True(seen.Count > 3, $"after the page's own controls ({seen.Count})");
+        Press(rig, TabKey); True(ux.Focused != "quit" && ux.Find(ux.Focused).Box.X < 220, $"then around to the top ({ux.Focused})");
+    }
+
     [Scenario("keyboard: a dropdown opens on the choice in use, arrows and Enter pick another, and Esc puts it away with the outline back on what opened it; so for the popups")]
     public static void SettingsKeysPopups()
     {

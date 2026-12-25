@@ -667,7 +667,10 @@ public sealed unsafe partial class SettingsWindow
         // Quit, at the foot of the sidebar: Isola stops for now, and starts again
         // from Start, or with Windows if it's set to. Red only on approach.
         var qb = new Box(14, H - 84, 194, 34);
-        ux.Add("quit", qb, () => { FlushSave(); app.Quit("Settings -> Quit Isola"); }, 8).Tooltip = "Stops Isola until you open it again or Windows next starts it";
+        var quit = ux.Add("quit", qb, () => { FlushSave(); app.Quit("Settings -> Quit Isola"); }, 8);
+        quit.Tooltip = "Stops Isola until you open it again or Windows next starts it";
+        // Tab goes from the sections into the page: stopping here first, Tab and then Space quit Isola
+        quit.TabLast = true;
         float qh = ux.HoverT("quit");
         if (qh > 0.01f) c.Fill(qb, Col.Hex(0xff453a, 0.14f * qh), 8);
         var qcol = Col.Mix(Col.White.A(0.7f), Col.Hex(0xff6961), qh);
