@@ -280,8 +280,9 @@ public static partial class Scenarios
             var sw = System.Diagnostics.Stopwatch.StartNew();
             r.Step(1 / 60.0); Eq(0, r.Tiles.ReadyCount, "the first frame has none of them"); r.Shot("emoji-waiting");
             True(SpinWait.SpinUntil(() => Volatile.Read(ref poked) >= 75, 20000), "drawn elsewhere: " + poked);
+            Thread.Sleep(400);   // and any still to come, wanted or not
             r.Step(1 / 60.0); True(r.Tiles.ReadyCount >= 75, "taken in by the next frame: " + r.Tiles.ReadyCount); r.Step(0.3); r.Shot("emoji-arrived");
-            int one = r.Tiles.DrawnForTest;
+            int one = r.Tiles.DrawnForTest; Eq(r.Tiles.ReadyCount, one, "each drawn once, though the first is also its section's icon");
             for (int i = 0; i < 20; i++) r.Key(0x22); r.Key(0x24); r.Step(0.5);   // through the whole list at once and back
             Thread.Sleep(300); True(r.Tiles.DrawnForTest < one + 400, "what was only passed isn't drawn: " + (r.Tiles.DrawnForTest - one));
             file = Directory.GetFiles(r.Dir, "emoji-*.bin").Single();

@@ -99,7 +99,9 @@ public sealed class EmojiTiles : IDisposable
         lock (gate)
         {
             wanted.Clear();
-            foreach (var m in missing) if (!busy.Contains(m)) wanted.Add(m);
+            // each once: a section's icon is often in the grid under it too, and one may have come in during this frame
+            var asked = new HashSet<string>(busy); foreach (var a in arrived) if (a.px == px) asked.Add(a.text);
+            foreach (var m in missing) if (asked.Add(m)) wanted.Add(m);
             int most = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
             while (workers < Math.Min(most, wanted.Count)) { workers++; new Thread(Work) { IsBackground = true, Name = "emoji", Priority = ThreadPriority.BelowNormal }.Start(); }
         }
