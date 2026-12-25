@@ -21,11 +21,19 @@ for f, key in (('annotations.json', 'annotations'), ('annotationsDerived.json', 
 
 # what people call them in chats, where that isn't in Unicode's words
 ALSO = {
-    '😂': 'lol lmao haha', '🤣': 'rofl', '💀': 'dead lmao', '😭': 'sob crying', '🔥': 'lit hot', '👍': '+1 thumbsup yes ok like',
-    '👎': '-1 thumbsdown no dislike', '🙏': 'pray please thanks ty', '❤️': 'love <3', '💯': '100 hundred', '🎉': 'tada party congrats', '✅': 'done yes check',
-    '❌': 'no wrong x', '👀': 'look eyes', '🤷': 'shrug idk', '🤦': 'facepalm', '😍': 'heart eyes', '🥺': 'pleading please', '😎': 'cool', '🤔': 'hmm think',
-    '👏': 'clap', '🙄': 'eyeroll', '😅': 'sweat smile phew', '🫡': 'salute yes sir', '🫠': 'melting', '✨': 'sparkles', '🚀': 'launch ship it', '🤝': 'deal handshake',
-    '👌': 'ok perfect', '✌️': 'peace', '🤞': 'fingers crossed luck', '💪': 'strong flex', '🥳': 'party birthday', '😴': 'sleep zzz', '🤯': 'mind blown', '⚠️': 'warning caution',
+    '😂': 'lol lmao haha laugh', '🤣': 'rofl', '💀': 'dead lmao', '😭': 'sob crying', '🔥': 'lit hot', '👍': '+1 thumbsup yes like', '👎': '-1 thumbsdown no dislike', '🙏': 'pray please thanks ty',
+    '❤️': 'love <3 heart', '💯': '100 hundred', '🎉': 'tada party congrats', '✅': 'done yes check', '❌': 'no wrong x', '👀': 'look eyes', '🤷': 'shrug idk', '🤦': 'facepalm',
+    '😍': 'inlove', '🥺': 'pleading please', '😎': 'cool', '🤔': 'hmm think', '👏': 'clap', '🙄': 'eyeroll', '😅': 'sweat phew', '🫡': 'salute sir',
+    '🫠': 'melting', '✨': 'sparkles', '🚀': 'launch ship it', '🤝': 'deal handshake', '👌': 'ok perfect okay', '✌️': 'peace', '🤞': 'fingers crossed luck', '💪': 'strong flex',
+    '🥳': 'party', '😴': 'sleep zzz', '🤯': 'mind blown', '⚠️': 'warning caution', '😢': 'cry sad', '🙂': 'smile', '👋': 'wave hi hello bye', '💩': 'poop',
+    '🎂': 'birthday cake', '💰': 'money', '🚗': 'car', '🤢': 'sick', '🌙': 'moon', '🌧️': 'rain', '❄️': 'snow', '🌸': 'flower',
+    '🎵': 'music', '🎮': 'game', '💻': 'computer', '📖': 'book read', '⏰': 'time clock alarm', '👉': 'point right', '👇': 'down', '👆': 'up',
+    '👈': 'left', '❓': 'question', '😘': 'kiss', '💡': 'idea', '📺': 'tv', '📧': 'mail email', '🎁': 'gift present', '💃': 'dance',
+    '🥶': 'cold', '🥵': 'hot', '✈️': 'plane flight', '🏠': 'home', '🔒': 'lock', '🔍': 'search', '🗑️': 'trash', '📅': 'calendar date',
+    '📌': 'pin', '🔗': 'link', '🐛': 'bug', '🤗': 'hug', '🌞': 'sunny', '☀️': 'sun', '😡': 'mad', '💤': 'zzz',
+    '🏃': 'run', '🍔': 'food', '🍺': 'beer', '🥤': 'drink', '⭐': 'star', '🎄': 'christmas xmas', '😱': 'scream scared', '🤮': 'puke',
+    '👑': 'king crown', '💣': 'bomb', '🔔': 'bell', '📷': 'camera photo', '🐱': 'cat', '🐶': 'dog', '☕': 'coffee', '🍰': 'dessert',
+    '❗': 'important', '😮': 'wow', '🎶': 'song', '💼': 'work', '🏆': 'win trophy', '🥇': 'first gold',
 }
 GROUPS = [('Smileys & Emotion', 'smileys', 'Smileys', '😀'), ('People & Body', 'people', 'People', '👋'), ('Animals & Nature', 'nature', 'Animals and nature', '🐻'),
           ('Food & Drink', 'food', 'Food and drink', '🍔'), ('Travel & Places', 'travel', 'Travel and places', '🚗'), ('Activities', 'activities', 'Activities', '⚽'),
@@ -53,7 +61,7 @@ def add(ch, tone, name, more):
     have = set(re.findall(r'\w+', name.lower())); w = []
     for x in more:
         for y in x.lower().split():
-            if y.lstrip('!') not in have | set(w) and '!' + y not in w: w.append(y)
+            if (y[0] == '!' or y not in have) and y.lstrip('!') not in w and '!' + y.lstrip('!') not in w: w.append(y)
     out.append('\t'.join((ch, tone, name, ' '.join(w))))
 
 for g, id, name, icon in GROUPS:

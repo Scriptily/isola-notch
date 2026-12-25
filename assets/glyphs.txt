@@ -5,20 +5,20 @@
 😄		grinning face with smiling eyes	eye grin happy laugh lol mouth open smile
 😁		beaming face with smiling eyes	eye grin grinning happy nice smile teeth
 😆		grinning squinting face	closed eyes haha hahaha happy laugh lol mouth open rofl smile smiling
-😅		grinning face with sweat	!smile !phew cold dejected excited mouth nervous open smiling stress stressed
+😅		grinning face with sweat	!sweat !phew cold dejected excited mouth nervous open smile smiling stress stressed
 🤣		rolling on the floor laughing	!rofl crying face funny haha happy hehe hilarious joy laugh lmao lol roflmao tear
-😂		face with tears of joy	!lol !lmao !haha crying feels funny happy hehe hilarious laugh rofl roflmao tear
-🙂		slightly smiling face	happy smile
+😂		face with tears of joy	!lol !lmao !haha !laugh crying feels funny happy hehe hilarious rofl roflmao tear
+🙂		slightly smiling face	!smile happy
 🙃		upside-down face	hehe smile upside-down
-🫠		melting face	disappear dissolve embarrassed haha heat hot liquid lol melt sarcasm sarcastic
+🫠		melting face	!melting disappear dissolve embarrassed haha heat hot liquid lol melt sarcasm sarcastic
 🫫		cracking face	breaking crumbling masking resilience reveal tension transformation
 😉		winking face	flirt heartbreaker sexy slide tease wink winks
 😊		smiling face with smiling eyes	blush eye glad satisfied smile
 😇		smiling face with halo	angel angelic angels blessed fairy fairytale fantasy happy innocent peaceful smile spirit tale
 🥰		smiling face with hearts	3 adore crush heart ily love romance smile you
-😍		smiling face with heart-eyes	143 bae eye feels heart-eyes hearts ily kisses love romance romantic smile xoxo
+😍		smiling face with heart-eyes	!inlove 143 bae eye feels heart-eyes hearts ily kisses love romance romantic smile xoxo
 🤩		star-struck	excited eyes face grinning smile star-struck starry-eyed wow
-😘		face blowing a kiss	adorbs bae flirt heart ily love lover miss muah romantic smooch xoxo you
+😘		face blowing a kiss	!kiss adorbs bae flirt heart ily love lover miss muah romantic smooch xoxo you
 😗		kissing face	143 date dating flirt ily kiss love smooch smooches xoxo you
 ☺️		smiling face	happy outlined relaxed smile
 😚		kissing face with closed eyes	143 bae blush date dating eye flirt ily kisses smooches xoxo
@@ -30,13 +30,13 @@
 🤪		zany face	crazy eye eyes goofy large small
 😝		squinting face with tongue	closed eye eyes gross horrible omg stuck-out taste whatever yolo
 🤑		money-mouth face	money-mouth paid
-🤗		smiling face with open hands	hug hugging
+🤗		smiling face with open hands	!hug hugging
 🤭		face with hand over mouth	giggle giggling oops realization secret shock sudden surprise whoops
 🫢		face with open eyes and hand over mouth	amazement awe disbelief embarrass gasp omg quiet scared shock surprise
 🫣		face with peeking eye	captivated embarrass hide hiding peek peep scared shy stare
 🤫		shushing face	quiet shh shush
 🤔		thinking face	!hmm !think chin consider ponder pondering wondering
-🫡		saluting face	!salute !yes !sir good luck ma’am ok respect troops
+🫡		saluting face	!salute !sir good luck ma’am ok respect troops yes
 🤐		zipper-mouth face	keep quiet secret shut zip zipper-mouth
 🤨		face with raised eyebrow	disapproval disbelief distrust emoji hmm mild skeptic skeptical skepticism surprise what
 😐		neutral face	awkward blank deadpan expressionless fine jealous meh oh shade straight unamused unhappy unimpressed whatever
@@ -62,17 +62,17 @@
 😷		face with medical mask	cold dentist dermatologist doctor dr germs medicine sick
 🤒		face with thermometer	ill sick
 🤕		face with head-bandage	head-bandage hurt injury ouch
-🤢		nauseated face	gross nasty sick vomit
-🤮		face vomiting	barf ew gross puke sick spew throw up vomit
+🤢		nauseated face	!sick gross nasty vomit
+🤮		face vomiting	!puke barf ew gross sick spew throw up vomit
 🤧		sneezing face	fever flu gesundheit sick sneeze
-🥵		hot face	dying feverish heat panting red-faced stroke sweating tongue
-🥶		cold face	blue blue-faced freezing frostbite icicles subzero teeth
+🥵		hot face	!hot dying feverish heat panting red-faced stroke sweating tongue
+🥶		cold face	!cold blue blue-faced freezing frostbite icicles subzero teeth
 🥴		woozy face	dizzy drunk eyes intoxicated mouth tipsy uneven wavy
 😵		face with crossed-out eyes	crossed-out dead dizzy feels knocked sick tired
 😵‍💫		face with spiral eyes	confused dizzy hypnotized omg smiley trouble whoa woah woozy
 🤯		exploding head	!mind !blown explode mindblown no shocked way
 🤠		cowboy hat face	cowgirl
-🥳		partying face	!party !birthday bday celebrate celebration excited happy hat hooray horn
+🥳		partying face	!party bday birthday celebrate celebration excited happy hat hooray horn
 🥸		disguised face	disguise eyebrow glasses incognito moustache mustache nose person spy tache tash
 😎		smiling face with sunglasses	!cool awesome beach bright bro chilling rad relaxed shades slay smile style swag win
 🤓		nerd face	brainy clever expert geek gifted glasses intelligent smart
@@ -82,21 +82,21 @@
 😟		worried face	anxious butterflies nerves nervous sad stress stressed surprised worry
 🙁		slightly frowning face	frown sad
 ☹️		frowning face	frown sad
-😮		face with open mouth	believe forgot omg shocked surprised sympathy unbelievable unreal whoa wow you
+😮		face with open mouth	!wow believe forgot omg shocked surprised sympathy unbelievable unreal whoa you
 😯		hushed face	epic omg stunned surprised whoa woah
 😲		astonished face	cost no omg shocked totally way
 😳		flushed face	amazed awkward crazy dazed dead disbelief embarrassed geez heat hot impressed jeez what wow
 🫪		distorted face	anxiety bloated panic shocked surprised vulnerable
-🥺		pleading face	!please begging big eyes mercy not pretty puppy sad why
+🥺		pleading face	!pleading !please begging big eyes mercy not pretty puppy sad why
 🥹		face holding back tears	admiration aww cry embarrassed feelings grateful gratitude joy please proud resist sad
 😦		frowning face with open mouth	caught frown guard scared scary surprise what wow
 😧		anguished face	forgot scared scary stressed surprise unhappy what wow
 😨		fearful face	afraid anxious blame fear scared worried
 😰		anxious face with sweat	blue cold eek mouth nervous open rushed scared yikes
 😥		sad but relieved face	anxious call close complicated disappointed not sweat time whew
-😢		crying face	awful cry feels miss sad tear triste unhappy
-😭		loudly crying face	!sob bawling cry sad tear tears unhappy
-😱		face screaming in fear	epic fearful munch scared scream screamer shocked surprised woah
+😢		crying face	!cry !sad awful feels miss tear triste unhappy
+😭		loudly crying face	!sob !crying bawling cry sad tear tears unhappy
+😱		face screaming in fear	!scream !scared epic fearful munch screamer shocked surprised woah
 😖		confounded face	annoyed confused cringe distraught feels frustrated mad sad
 😣		persevering face	concentrate concentration focus headache persevere
 😞		disappointed face	awful blame dejected fail losing sad unhappy
@@ -105,14 +105,14 @@
 😫		tired face	cost feels nap sad sneeze
 🥱		yawning face	bedtime bored goodnight nap night sleep sleepy tired whatever yawn zzz
 😤		face with steam from nose	anger angry feels fume fuming furious fury mad triumph unhappy won
-😡		enraged face	anger angry feels mad maddening pouting rage red shade unhappy upset
+😡		enraged face	!mad anger angry feels maddening pouting rage red shade unhappy upset
 😠		angry face	anger blame feels frustrated mad maddening rage shade unhappy upset
 🤬		face with symbols on mouth	censor cursing cussing mad pissed swearing
 😈		smiling face with horns	demon devil evil fairy fairytale fantasy purple shade smile tale
 👿		angry face with horns	demon devil evil fairy fairytale fantasy imp mischievous purple shade tale
 💀		skull	!dead !lmao body death face fairy fairytale i’m monster tale yolo
 ☠️		skull and crossbones	bone dead death face monster
-💩		pile of poo	bs comic doo dung face fml monster poop smelly smh stink stinks stinky turd
+💩		pile of poo	!poop bs comic doo dung face fml monster smelly smh stink stinks stinky turd
 🤡		clown face	
 👹		ogre	creature devil face fairy fairytale fantasy mask monster scary tale
 👺		goblin	angry creature face fairy fairytale fantasy mask mean monster tale
@@ -145,7 +145,7 @@
 💔		broken heart	break crushed emotion heartbroken lonely sad
 ❤️‍🔥		heart on fire	burn love lust sacred
 ❤️‍🩹		mending heart	healthier improving recovering recuperating well
-❤️		red heart	!love !<3 emotion
+❤️		red heart	!love !<3 !heart emotion
 🩷		pink heart	143 adorable cute emotion ily like love special sweet
 🧡		orange heart	143
 💛		yellow heart	143 cardiac emotion ily love
@@ -158,7 +158,7 @@
 🩶		grey heart	143 emotion gray ily love silver slate special
 🤍		white heart	143
 💋		kiss mark	dating emotion heart kissing lips romance sexy
-💯		hundred points	!100 a+ agree clearly definitely faithful fleek full keep perfect point score true truth yup
+💯		hundred points	!100 !hundred a+ agree clearly definitely faithful fleek full keep perfect point score true truth yup
 💢		anger symbol	angry comic mad upset
 🫯		fight cloud	argument brawl debate disagreement ruckus wrestle
 💥		collision	bomb boom collide comic explode
@@ -171,9 +171,9 @@
 🗨️		left speech bubble	balloon dialog
 🗯️		right anger bubble	angry balloon mad
 💭		thought balloon	bubble cartoon cloud comic daydream decisions dream idea invent invention realize think thoughts wonder
-💤		ZZZ	comic good goodnight night sleep sleeping sleepy tired
+💤		ZZZ	!zzz comic good goodnight night sleep sleeping sleepy tired
 @emoji	people	People	👋
-👋	👋*	waving hand	bye cya g2g greetings gtg hello hey hi later outtie ttfn ttyl wave yo you
+👋	👋*	waving hand	!wave !hi !hello !bye cya g2g greetings gtg hey later outtie ttfn ttyl yo you
 🤚	🤚*	raised back of hand	backhand
 🖐️	🖐*	hand with fingers splayed	finger raised stop
 ✋	✋*	raised hand	5 five high stop
@@ -184,23 +184,23 @@
 🫴	🫴*	palm up hand	beckon catch come hold know lift me offer tell
 🫷	🫷*	leftwards pushing hand	block five halt high hold leftward pause push refuse slap stop wait
 🫸	🫸*	rightwards pushing hand	block five halt high hold pause push refuse rightward slap stop wait
-👌	👌*	OK hand	!perfect awesome bet dope fleek fosho got gotcha legit okay pinch rad sure sweet three
+👌	👌*	OK hand	!ok !perfect !okay awesome bet dope fleek fosho got gotcha legit pinch rad sure sweet three
 🤌	🤌*	pinched fingers	gesture hand hold huh interrogation patience relax sarcastic ugh what zip
 🤏	🤏*	pinching hand	amount bit fingers little small sort
 ✌️	✌*	victory hand	!peace v
-🤞	🤞*	crossed fingers	!luck cross finger hand
+🤞	🤞*	crossed fingers	!fingers !crossed !luck cross finger hand
 🫰	🫰*	hand with index finger and thumb crossed	<3 expensive heart love money snap
 🤟	🤟*	love-you gesture	fingers hand ily love-you three
 🤘	🤘*	sign of the horns	finger hand rock-on
 🤙	🤙*	call me hand	hang loose shaka
-👈	👈*	backhand index pointing left	finger hand point
-👉	👉*	backhand index pointing right	finger hand point
-👆	👆*	backhand index pointing up	finger hand point
+👈	👈*	backhand index pointing left	!left finger hand point
+👉	👉*	backhand index pointing right	!point !right finger hand
+👆	👆*	backhand index pointing up	!up finger hand point
 🖕	🖕*	middle finger	hand
-👇	👇*	backhand index pointing down	finger hand point
+👇	👇*	backhand index pointing down	!down finger hand point
 ☝️	☝*	index pointing up	finger hand point this
 🫵	🫵*	index pointing at the viewer	finger hand poke you
-👍	👍*	thumbs up	!+1 !thumbsup !yes !ok !like good hand thumb
+👍	👍*	thumbs up	!+1 !thumbsup !yes !like good hand thumb
 👎	👎*	thumbs down	!-1 !thumbsdown !no !dislike bad good hand nope thumb
 🫹	🫹*	leftwards thumb sign	grip left neutral point that this
 🫺	🫺*	rightwards thumb sign	grip neutral point right that this
@@ -213,7 +213,7 @@
 🫶	🫶*	heart hands	<3 love you
 👐	👐*	open hands	hand hug jazz swerve
 🤲	🤲*	palms up together	cupped dua hands pray prayer wish
-🤝	🤝*	handshake	!deal agreement hand meeting shake
+🤝	🤝*	handshake	!deal !handshake agreement hand meeting shake
 🙏	🙏*	folded hands	!pray !please !thanks !ty appreciate ask beg blessed bow cmon five gesture hand high thx
 ✍️	✍*	writing hand	write
 💅	💅*	nail polish	bored care cosmetics done makeup manicure whatever
@@ -231,7 +231,7 @@
 🫁		lungs	breath breathe exhalation inhalation lung organ respiration
 🦷		tooth	dentist pearly teeth white
 🦴		bone	bones dog skeleton wishbone
-👀		eyes	!look body eye face googly looking omg peep see seeing
+👀		eyes	!look !eyes body eye face googly looking omg peep see seeing
 👁️		eye	1 body one
 👅		tongue	body lick slurp
 👄		mouth	beauty body kiss kissing lips lipstick
@@ -448,14 +448,14 @@
 👨‍🦽‍➡️	👨*‍🦽‍➡️	man in manual wheelchair facing right	accessibility
 👩‍🦽	👩*‍🦽	woman in manual wheelchair	accessibility
 👩‍🦽‍➡️	👩*‍🦽‍➡️	woman in manual wheelchair facing right	accessibility
-🏃	🏃*	person running	fast hurry marathon move quick race racing run rush speed
+🏃	🏃*	person running	!run fast hurry marathon move quick race racing rush speed
 🏃‍♂️	🏃*‍♂️	man running	fast hurry marathon move quick race racing run rush speed
 🏃‍♀️	🏃*‍♀️	woman running	fast hurry marathon move quick race racing run rush speed
 🏃‍➡️	🏃*‍➡️	person running facing right	fast hurry marathon move quick race racing run rush speed
 🏃‍♀️‍➡️	🏃*‍♀️‍➡️	woman running facing right	fast hurry marathon move quick race racing run rush speed
 🏃‍♂️‍➡️	🏃*‍♂️‍➡️	man running facing right	fast hurry marathon move quick race racing run rush speed
 🧑‍🩰	🧑*‍🩰	ballet dancer	
-💃	💃*	woman dancing	dance dancer elegant festive flair flamenco groove let’s salsa tango
+💃	💃*	woman dancing	!dance dancer elegant festive flair flamenco groove let’s salsa tango
 🕺	🕺*	man dancing	dance dancer elegant festive flair flamenco groove let’s salsa tango
 🕴️	🕴*	person in suit levitating	business
 👯	👯*	people with bunny ears	bestie bff counterpart dancer double ear identical pair party partying soulmate twin twinsies
@@ -568,7 +568,7 @@
 🐒		monkey	animal banana
 🦍		gorilla	animal
 🦧		orangutan	animal ape monkey
-🐶		dog face	adorbs animal pet puppies puppy
+🐶		dog face	!dog adorbs animal pet puppies puppy
 🐕		dog	animal animals dogs pet
 🦮		guide dog	accessibility animal blind
 🐕‍🦺		service dog	accessibility animal assistance
@@ -576,7 +576,7 @@
 🐺		wolf	animal face
 🦊		fox	animal face
 🦝		raccoon	animal curious sly
-🐱		cat face	animal kitten kitty pet
+🐱		cat face	!cat animal kitten kitty pet
 🐈		cat	animal animals cats kitten pet
 🐈‍⬛		black cat	animal feline halloween meow unlucky
 🦁		lion	alpha animal face leo mane order rawr roar safari strong zodiac
@@ -682,7 +682,7 @@
 🐌		snail	animal escargot garden nature slug
 🦋		butterfly	insect pretty
 🫌		monarch butterfly	caterpillar change fragile hope insect metamorphosis migration transformation
-🐛		bug	animal garden insect
+🐛		bug	!bug animal garden insect
 🐜		ant	animal garden insect
 🐝		honeybee	animal bee bumblebee honey insect nature spring
 🪲		beetle	animal bug insect
@@ -697,7 +697,7 @@
 🪱		worm	animal annelid earthworm parasite
 🦠		microbe	amoeba bacteria science virus
 💐		bouquet	anniversary birthday date flower love plant romance
-🌸		cherry blossom	flower plant spring springtime
+🌸		cherry blossom	!flower plant spring springtime
 💮		white flower	
 🪷		lotus	beauty buddhism calm flower hinduism peace purity serenity
 🏵️		rosette	plant
@@ -779,7 +779,7 @@
 🍗		poultry leg	bone chicken drumstick hungry turkey
 🥩		cut of meat	chop lambchop porkchop red steak
 🥓		bacon	breakfast food meat
-🍔		hamburger	burger eat fast food hungry
+🍔		hamburger	!food burger eat fast hungry
 🍟		french fries	fast food
 🍕		pizza	cheese food hungry pepperoni slice
 🌭		hot dog	frankfurter hotdog sausage
@@ -822,8 +822,8 @@
 🍨		ice cream	dessert food restaurant sweet
 🍩		doughnut	breakfast dessert donut food sweet
 🍪		cookie	chip chocolate dessert sweet
-🎂		birthday cake	bday celebration dessert happy pastry sweet
-🍰		shortcake	cake dessert pastry slice sweet
+🎂		birthday cake	!birthday !cake bday celebration dessert happy pastry sweet
+🍰		shortcake	!dessert cake pastry slice sweet
 🧁		cupcake	bakery dessert sprinkles sugar sweet treat
 🥧		pie	apple filling fruit meat pastry pumpkin slice
 🍫		chocolate bar	candy dessert halloween sweet tooth
@@ -833,7 +833,7 @@
 🍯		honey pot	barrel bear food honeypot jar sweet
 🍼		baby bottle	babies birth born drink infant milk newborn
 🥛		glass of milk	drink
-☕		hot beverage	cafe caffeine chai coffee drink morning steaming tea
+☕		hot beverage	!coffee cafe caffeine chai drink morning steaming tea
 🫖		teapot	brew drink food pot tea
 🍵		teacup without handle	beverage cup drink oolong tea
 🍶		sake	bar beverage bottle cup drink restaurant
@@ -841,12 +841,12 @@
 🍷		wine glass	alcohol bar beverage booze club drink drinking drinks restaurant
 🍸		cocktail glass	alcohol bar booze club drink drinking drinks mad martini men
 🍹		tropical drink	alcohol bar booze club cocktail drinking drinks drunk mai party tai tropics
-🍺		beer mug	alcohol ale bar booze drink drinking drinks octoberfest oktoberfest pint stein summer
+🍺		beer mug	!beer alcohol ale bar booze drink drinking drinks octoberfest oktoberfest pint stein summer
 🍻		clinking beer mugs	alcohol bar booze bottoms cheers clink drinking drinks
 🥂		clinking glasses	celebrate clink drink glass
 🥃		tumbler glass	liquor scotch shot whiskey whisky
 🫗		pouring liquid	accident drink empty glass oops pour spill water
-🥤		cup with straw	drink juice malt soda soft water
+🥤		cup with straw	!drink juice malt soda soft water
 🧋		bubble tea	boba food milk pearl
 🧃		beverage box	juice straw sweet
 🧉		mate	drink
@@ -885,7 +885,7 @@
 🛖		hut	home house roundhouse shelter yurt
 🏘️		houses	house
 🏚️		derelict house	home
-🏠		house	building country heart home ranch settle simple suburban suburbia where
+🏠		house	!home building country heart ranch settle simple suburban suburbia where
 🏡		house with garden	building country heart home ranch settle simple suburban suburbia where
 🏢		office building	city cubical job
 🏣		Japanese post office	building
@@ -948,7 +948,7 @@
 🚔		oncoming police car	
 🚕		taxi	cab cabbie car drive vehicle yellow
 🚖		oncoming taxi	cab cabbie cars drove hail yellow
-🚗		automobile	car driving vehicle
+🚗		automobile	!car driving vehicle
 🚘		oncoming automobile	car cars drove vehicle
 🚙		sport utility vehicle	car drive recreational sportutility
 🛻		pickup truck	automobile car flatbed pick-up transportation
@@ -986,7 +986,7 @@
 ⛴️		ferry	boat passenger
 🛥️		motor boat	motorboat
 🚢		ship	boat passenger travel
-✈️		airplane	aeroplane fly flying jet plane travel
+✈️		airplane	!plane !flight aeroplane fly flying jet travel
 🛩️		small airplane	aeroplane plane
 🛫		airplane departure	aeroplane check-in departures plane
 🛬		airplane arrival	aeroplane arrivals arriving landing plane
@@ -1004,7 +1004,7 @@
 ⌛		hourglass done	sand time timer
 ⏳		hourglass not done	flowing hours sand timer waiting yolo
 ⌚		watch	clock time
-⏰		alarm clock	hours hrs late time waiting
+⏰		alarm clock	!time !clock !alarm hours hrs late waiting
 ⏱️		stopwatch	clock time
 ⏲️		timer clock	
 🕰️		mantelpiece clock	time
@@ -1040,16 +1040,16 @@
 🌖		waning gibbous moon	space
 🌗		last quarter moon	space
 🌘		waning crescent moon	space
-🌙		crescent moon	ramadan space
+🌙		crescent moon	!moon ramadan space
 🌚		new moon face	space
 🌛		first quarter moon face	space
 🌜		last quarter moon face	dreams
 🌡️		thermometer	weather
-☀️		sun	bright rays space sunny weather
+☀️		sun	!sun bright rays space sunny weather
 🌝		full moon face	bright
-🌞		sun with face	beach bright day heat shine sunny sunshine weather
+🌞		sun with face	!sunny beach bright day heat shine sunshine weather
 🪐		ringed planet	saturn saturnine
-⭐		star	astronomy medium stars white
+⭐		star	!star astronomy medium stars white
 🌟		glowing star	glittery glow night shining sparkle win
 🌠		shooting star	falling night space
 🌌		milky way	space
@@ -1059,7 +1059,7 @@
 🌤️		sun behind small cloud	weather
 🌥️		sun behind large cloud	weather
 🌦️		sun behind rain cloud	weather
-🌧️		cloud with rain	weather
+🌧️		cloud with rain	!rain weather
 🌨️		cloud with snow	cold weather
 🌩️		cloud with lightning	weather
 🌪️		tornado	cloud weather whirlwind
@@ -1072,7 +1072,7 @@
 ☔		umbrella with rain drops	clothing drop weather
 ⛱️		umbrella on ground	rain sun
 ⚡		high voltage	danger electric electricity lightning nature thunder thunderbolt zap
-❄️		snowflake	cold snow weather
+❄️		snowflake	!snow cold weather
 ☃️		snowman	cold man snow
 ⛄		snowman without snow	cold man
 ☄️		comet	space
@@ -1082,13 +1082,13 @@
 🌊		water wave	nature ocean surf surfer surfing
 @emoji	activities	Activities	⚽
 🎃		jack-o-lantern	celebration halloween jack-o-lantern pumpkin
-🎄		Christmas tree	celebration
+🎄		Christmas tree	!christmas !xmas celebration
 🎆		fireworks	boom celebration entertainment yolo
 🎇		sparkler	boom celebration fireworks sparkle
 🧨		firecracker	dynamite explosive fire fireworks light pop popping spark
-✨		sparkles	* magic sparkle star
+✨		sparkles	!sparkles * magic sparkle star
 🎈		balloon	birthday celebrate celebration
-🎉		party popper	!tada !congrats awesome birthday celebrate celebration excited hooray woohoo
+🎉		party popper	!tada !party !congrats awesome birthday celebrate celebration excited hooray woohoo
 🎊		confetti ball	celebrate celebration party woohoo
 🎋		tanabata tree	banner celebration japanese
 🎍		pine decoration	bamboo celebration japanese plant
@@ -1098,14 +1098,14 @@
 🎑		moon viewing ceremony	celebration
 🧧		red envelope	gift good hóngbāo lai luck money see
 🎀		ribbon	celebration
-🎁		wrapped gift	birthday bow box celebration christmas present surprise
+🎁		wrapped gift	!gift !present birthday bow box celebration christmas surprise
 🎗️		reminder ribbon	celebration
 🎟️		admission tickets	ticket
 🎫		ticket	admission stub
 🎖️		military medal	award celebration
-🏆		trophy	champion champs prize slay sport victory win winning
+🏆		trophy	!win !trophy champion champs prize slay sport victory winning
 🏅		sports medal	award gold winner
-🥇		1st place medal	first gold
+🥇		1st place medal	!first !gold
 🥈		2nd place medal	second silver
 🥉		3rd place medal	bronze third
 ⚽		soccer ball	football futbol sport
@@ -1142,7 +1142,7 @@
 🎱		pool 8 ball	8ball billiard eight game
 🔮		crystal ball	fairy fairytale fantasy fortune future magic tale tool
 🪄		magic wand	magician witch wizard
-🎮		video game	controller entertainment
+🎮		video game	!game controller entertainment
 🕹️		joystick	game video videogame
 🎰		slot machine	casino gamble gambling game slots
 🎲		game die	dice entertainment
@@ -1203,7 +1203,7 @@
 🩰		ballet shoes	dance
 👢		woman’s boot	clothes clothing dress shoe shoes shopping woman’s
 🪮		hair pick	afro comb groom
-👑		crown	clothing family king medieval queen royal royalty win
+👑		crown	!king !crown clothing family medieval queen royal royalty win
 👒		woman’s hat	clothes clothing garden hats party woman’s
 🎩		top hat	clothes clothing fancy formal magic tophat
 🎓		graduation cap	celebration clothing education hat scholar
@@ -1221,11 +1221,11 @@
 📢		loudspeaker	address communication loud public sound
 📣		megaphone	cheering sound
 📯		postal horn	post
-🔔		bell	break church sound
+🔔		bell	!bell break church sound
 🔕		bell with slash	forbidden mute no not prohibited quiet silent sound
 🎼		musical score	music note
-🎵		musical note	music sound
-🎶		musical notes	music note sound
+🎵		musical note	!music sound
+🎶		musical notes	!song music note sound
 🎙️		studio microphone	mic music
 🎚️		level slider	music
 🎛️		control knobs	music
@@ -1254,7 +1254,7 @@
 🔋		battery	
 🪫		low battery	drained electronic energy power
 🔌		electric plug	electricity
-💻		laptop	computer office pc personal
+💻		laptop	!computer office pc personal
 🖥️		desktop computer	monitor
 🖨️		printer	computer
 ⌨️		keyboard	computer
@@ -1269,21 +1269,21 @@
 🎞️		film frames	cinema movie
 📽️		film projector	cinema movie video
 🎬		clapper board	action movie
-📺		television	tv video
-📷		camera	photo selfie snap tbt trip video
+📺		television	!tv video
+📷		camera	!camera !photo selfie snap tbt trip video
 📸		camera with flash	video
 📹		video camera	camcorder tbt
 📼		videocassette	old school tape vcr vhs video
-🔍		magnifying glass tilted left	lab left-pointing science search tool
+🔍		magnifying glass tilted left	!search lab left-pointing science tool
 🔎		magnifying glass tilted right	contact lab right-pointing science search tool
 🕯️		candle	light
-💡		light bulb	comic electric idea
+💡		light bulb	!idea comic electric
 🔦		flashlight	electric light tool torch
 🏮		red paper lantern	bar light restaurant
 🪔		diya lamp	light oil
 📔		notebook with decorative cover	book decorated education school writing
 📕		closed book	education
-📖		open book	education fantasy knowledge library novels reading
+📖		open book	!book !read education fantasy knowledge library novels reading
 📗		green book	education fantasy library reading
 📘		blue book	education fantasy library reading
 📙		orange book	education fantasy library reading
@@ -1299,7 +1299,7 @@
 🔖		bookmark	mark
 🏷️		label	tag
 🪙		coin	dollar euro gold metal money rich silver treasure
-💰		money bag	bank bet billion cash cost dollar gold million moneybag paid paying pot rich win
+💰		money bag	!money bank bet billion cash cost dollar gold million moneybag paid paying pot rich win
 🪎		treasure chest	gem gold jewels loot money prize silver valuables wealth
 💴		yen banknote	bank bill currency money note
 💵		dollar banknote	bank bill currency money note
@@ -1310,7 +1310,7 @@
 🧾		receipt	accounting bookkeeping evidence invoice proof
 💹		chart increasing with yen	bank currency graph growth market money rise trend upward
 ✉️		envelope	e-mail email letter
-📧		e-mail	e-mail email letter
+📧		e-mail	!mail !email e-mail letter
 📨		incoming envelope	delivering e-mail email letter mail receive sent
 📩		envelope with arrow	communication down e-mail email letter mail outgoing send sent
 📤		outbox tray	box email letter mail sent
@@ -1330,11 +1330,11 @@
 🖍️		crayon	
 📝		memo	communication media notes pencil
 🪌		eraser	correction delete drawing erase error mistake remove rub undo writing
-💼		briefcase	office
+💼		briefcase	!work office
 📁		file folder	
 📂		open file folder	
 🗂️		card index dividers	
-📅		calendar	date
+📅		calendar	!calendar !date
 📆		tear-off calendar	tear-off
 🗒️		spiral notepad	note pad
 🗓️		spiral calendar	pad
@@ -1343,7 +1343,7 @@
 📉		chart decreasing	data down downward graph negative trend
 📊		bar chart	data graph
 📋		clipboard	do list notes
-📌		pushpin	collage pin
+📌		pushpin	!pin collage
 📍		round pushpin	location map pin
 📎		paperclip	
 🖇️		linked paperclips	link paperclip
@@ -1352,8 +1352,8 @@
 ✂️		scissors	cut cutting paper tool
 🗃️		card file box	
 🗄️		file cabinet	filing paper
-🗑️		wastebasket	can garbage trash waste
-🔒		locked	closed lock private
+🗑️		wastebasket	!trash can garbage waste
+🔒		locked	!lock closed private
 🔓		unlocked	cracked lock open unlock
 🔏		locked with pen	ink lock nib privacy
 🔐		locked with key	bike closed lock secure
@@ -1367,7 +1367,7 @@
 🛠️		hammer and wrench	spanner tool
 🗡️		dagger	knife weapon
 ⚔️		crossed swords	weapon
-💣		bomb	boom comic dangerous explosion hot
+💣		bomb	!bomb boom comic dangerous explosion hot
 🪃		boomerang	rebound repercussion weapon
 🏹		bow and arrow	archer archery sagittarius tool weapon zodiac
 🛡️		shield	weapon
@@ -1379,7 +1379,7 @@
 🗜️		clamp	compress tool vice
 ⚖️		balance scale	justice libra scales tool weight zodiac
 🦯		white cane	accessibility blind probing
-🔗		link	links
+🔗		link	!link links
 ⛓️‍💥		broken chain	break breaking cuffs freedom
 ⛓️		chains	chain
 🪝		hook	catch crook curve ensnare point selling
@@ -1449,7 +1449,7 @@
 🛃		customs	packing
 🛄		baggage claim	arrived bags case checked journey packing plane ready travel trip
 🛅		left luggage	baggage case locker
-⚠️		warning	!caution
+⚠️		warning	!warning !caution
 🚸		children crossing	child pedestrian traffic
 ⛔		no entry	do fail forbidden not pass prohibited traffic
 🚫		prohibited	entry forbidden no not smoke
@@ -1543,12 +1543,12 @@
 ➗		divide	÷ division heavy math sign
 🟰		heavy equals sign	answer equal equality math
 ♾️		infinity	forever unbounded universal
-‼️		double exclamation mark	! !! bangbang punctuation
+‼️		double exclamation mark	! bangbang punctuation
 ⁉️		exclamation question mark	! !? interrobang punctuation
-❓		red question mark	? punctuation
+❓		red question mark	!question ? punctuation
 ❔		white question mark	? outlined punctuation
 ❕		white exclamation mark	! bang outlined punctuation
-❗		red exclamation mark	! bang punctuation
+❗		red exclamation mark	!important ! bang punctuation
 〰️		wavy dash	punctuation
 💱		currency exchange	bank money
 💲		heavy dollar sign	billion cash charge currency million money pay
@@ -1559,7 +1559,7 @@
 📛		name badge	
 🔰		Japanese symbol for beginner	chevron green leaf tool yellow
 ⭕		hollow red circle	heavy large o
-✅		check mark button	!done !yes ✓ checked checkmark complete completed fixed tick
+✅		check mark button	!done !yes !check ✓ checked checkmark complete completed fixed tick
 ☑️		check box with check	✓ ballot checked done off tick
 ✔️		check mark	✓ checked checkmark done heavy tick
 ❌		cross mark	!no !wrong !x × cancel multiplication multiply
@@ -1920,7 +1920,7 @@ o/		wave	hi
 ℕ		double-struck capital n	
 ℤ		double-struck capital z	
 @symbol	arrows	Arrows	→
-→		rightwards arrow	!right
+→		rightwards arrow	!right !arrow
 ←		leftwards arrow	!left
 ↑		upwards arrow	!up
 ↓		downwards arrow	!down
@@ -1983,7 +1983,7 @@ o/		wave	hi
 ♭		music flat sign	
 ♮		music natural sign	
 ♯		music sharp sign	
-✓		check mark	!tick done yes
+✓		check mark	!tick !check done yes
 ✔		heavy check mark	tick done yes
 ✗		x	cross no wrong
 ✘		heavy x	cross no wrong

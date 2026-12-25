@@ -335,6 +335,9 @@ public static partial class Scenarios
         using var r = new ClipRig();
         r.Open("kaomoji"); r.Shot("kaomoji"); r.Key(0x28); r.Key(0x28); r.Step(0.4); True(r.View.SelectedGlyph != null, "moved"); r.Type("shrug"); Eq("\u00af\\_(\u30c4)_/\u00af", r.View.SelectedGlyph.Text, "shrug"); r.Key(0x0D); Eq("\u00af\\_(\u30c4)_/\u00af", r.Put[^1].text, "typed whole");
         r.Key(0x1B); r.Type("table"); r.Step(0.4); r.Shot("kaomoji-search");
+        // what people mean by an everyday word comes first ("poop" found the plunger, "sick" a syringe)
+        foreach (var (word, emoji) in new[] { ("heart", "\u2764\uFE0F"), ("laugh", "\U0001F602"), ("poop", "\U0001F4A9"), ("sick", "\U0001F922"), ("wave", "\U0001F44B"), ("car", "\U0001F697"), ("moon", "\U0001F319"), ("money", "\U0001F4B0"), ("cake", "\U0001F382"), ("game", "\U0001F3AE"), ("ok", "\U0001F44C"), ("home", "\U0001F3E0"), ("sad", "\U0001F622"), ("fire", "\U0001F525"), ("cat", "\U0001F431"), ("yes", "\U0001F44D") })
+            Eq(emoji, Glyphs.Find("emoji", word)[0].Text, word);
         r.Open("symbol"); r.Shot("symbol"); r.Type("arrow right"); Eq("\u2192", r.View.SelectedGlyph.Text, "an arrow"); r.Key(0x1B); r.Type("degree"); Eq("\u00b0", r.View.SelectedGlyph.Text, "a degree sign"); r.Key(0x1B); r.Type("em dash"); Eq("\u2014", r.View.SelectedGlyph.Text, "an em dash"); r.Key(0x1B); r.Type("omega"); Eq("\u03c9", r.View.SelectedGlyph.Text, "omega");
         foreach (var g in Glyphs.Groups) foreach (var i in g.Items) True(i.Name.Length > 0 && i.Text.Length > 0 && !i.Text.Contains('\t'), g.Id + ": " + i.Text);
         foreach (var l in Glyphs.Groups.GroupBy(g => g.List)) { var twice = l.SelectMany(g => g.Items).GroupBy(i => i.Text).Where(x => x.Count() > 1).Select(x => x.Key).ToList(); Eq(0, twice.Count, l.Key + " twice: " + string.Join(" ", twice)); }
