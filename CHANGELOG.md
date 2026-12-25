@@ -10,6 +10,53 @@ and 1.12.11 is 1.12.1. Releases that used to end in .0 (1.4.0, 1.11.0) were
 renamed without it. Each release's section below is also its GitHub release
 notes.
 
+## [Unreleased]
+
+### Added
+
+- A clipboard history that opens where you're working. `Win+Alt+V` shows what
+  you've copied beside the pointer, on whichever screen it's on, and Enter
+  pastes the one you pick into the app you were in. Each clip is a card of its
+  own: text, links, colors, pictures and files. Type to search, Tab to filter,
+  `Ctrl+1` to `Ctrl+9` to paste one of the first nine, Shift+Enter to paste
+  without formatting, `Ctrl+P` to pin, Delete to remove and `Ctrl+Z` to bring it
+  back; F1 lists the rest. The app you're in keeps the focus, so nothing loses
+  its place.
+- The same panel has emoji, kaomoji and symbols, on `Win+Alt+.`. Search finds
+  them by what people call them ("lol", "ship it", "shrug"), the ones you used
+  last come first, and `Ctrl+T` changes the skin tone.
+- Isola can take over `Win+V` and `Win+.` from Windows, each with its own
+  switch, and open the panel at the text cursor instead of the pointer. Or turn
+  the panel off and keep Windows' own; the island's Clipboard tab works either
+  way. All of it is under Settings -> Search & Keys -> Clipboard and emoji.
+- The panel opens over games in a window or borderless fullscreen. It stays
+  closed when a game has the screen to itself, since opening a window there
+  would throw you out of the game. Next to an anti-cheat it copies instead of
+  typing into the game.
+- All of Isola works from the keyboard. `Win+Alt+I` opens the island with an
+  outline on the open tab. The arrows and Tab reach every control, Enter presses
+  it, `Ctrl+Tab` changes tabs and Esc closes. If a notice is showing, the
+  shortcut goes to that first, so you can answer a message without the mouse.
+- Settings and the setup window work from the keyboard too. Start typing in
+  Settings to search it, and Enter takes you to the setting itself. `Ctrl+Up`
+  and `Ctrl+Down` reorder tabs and tiles.
+- The clipboard history can survive a restart. Settings -> Widgets -> Keep the
+  clipboard history saves text and pictures on this PC, encrypted to your
+  Windows account, and brings them back after a restart, a crash or a power
+  cut. It's off unless you turn it on, because what you copy is often private.
+  Deleting a clip deletes it from the disk, and turning the setting off deletes
+  them all.
+
+### Changed
+
+- Tab on the island goes from one control to the next. `Ctrl+Tab` changes tabs.
+
+### Fixed
+
+- With Windows' clipboard history off, Isola read the clipboard the moment it
+  changed, which could make another program's copy or paste fail. It now waits
+  until that program is done.
+
 ## [1.22] - 2026-12-24
 
 # **Merry Christmas, everyone!**

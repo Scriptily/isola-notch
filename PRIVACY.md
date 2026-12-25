@@ -20,7 +20,16 @@ anywhere:
   Isola listens to the app's audio for that and keeps only its loudness:
   nothing is recorded, saved or sent
 - Your clipboard history (Win+V), if the Clipboard tab is on, and the clips
-  you pin there
+  you pin there. The history is kept in memory and gone after a restart. With
+  Settings -> Widgets -> Keep the clipboard history on (it's off by default),
+  the text and pictures in it are also saved in Isola's folder, encrypted, until
+  you delete them or turn the setting off. What an app marks as private, as
+  password managers do, is never kept
+- The keys you press while the clipboard and emoji panel is open, so it can be
+  worked without taking the focus from the app you're in. With Win+V or Win+.
+  set to open it, Isola also watches the keyboard for those two shortcuts the
+  rest of the time. No key is saved or logged. The emoji you used last are saved,
+  encrypted, to list them first
 - Bluetooth devices and battery levels, including AirPods
 - The files you drop on the shelf (a copy is kept in Isola's own folder when
   the original sits in a temporary folder or comes from a web page or an email,
@@ -78,12 +87,13 @@ anywhere:
 
 Your settings, notes, shelf and log are stored in `%LOCALAPPDATA%\Isola` for
 your Windows account only. Everything Isola keeps there for itself (the
-settings, notes, the shelf's list, clipboard pins, the Spotify sign-in, the
+settings, notes, the shelf's list, clipboard pins, the clipboard history if you
+chose to keep it, the Spotify sign-in, the
 timer and stopwatch, the download history, what the launcher has learned from
 what you open, and its smaller state files) is encrypted with Windows' data protection
 for your account, so a copy can't be read on another account or PC, and a file
 changed outside Isola is set aside rather than trusted. Beside the settings,
-notes and other lists is the version saved just before (`.bak`), encrypted the
+notes and other lists (but not the clipboard history) is the version saved just before (`.bak`), encrypted the
 same way, in case a power cut damages the newest; something you delete is gone
 from it too after Isola's next start. A note you haven't finished typing is kept
 the same way until you add or clear it. The Home Assistant

@@ -154,6 +154,18 @@ With web answers on (off at first), it also suggests Google searches and
 answers definitions, translations and "who is" questions without opening a
 browser.
 
+### Clipboard and emoji
+
+`Win+Alt+V` opens your clipboard history beside the pointer, on any screen and
+over any app. Pick with the arrows, press Enter, and it's pasted where you were
+typing. Type to search, `Ctrl+1` to `Ctrl+9` for the first nine, `Ctrl+P` to
+pin. `Win+Alt+.` opens the same panel on emoji, kaomoji and symbols.
+
+Isola can answer `Win+V` and `Win+.` too, or leave them to Windows, and you can
+turn the panel off (Settings -> Search & Keys). It opens over borderless games
+and stays out of exclusive fullscreen ones. The history is gone after a restart
+unless you turn on "Keep the clipboard history", which saves it encrypted.
+
 ### Screenshots, recordings, text and colors
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/capture-dark.webp"><img src="assets/readme/capture-light.webp" alt="Capture mode over a window: an area dragged out, a box and a note drawn on it, an email address pixelated, the box moved and recolored, then the screenshot taken; then copying a paragraph's text, picking a color from a chart, and recording part of the window with its red frame and Stop bar"></picture></p>
@@ -229,7 +241,8 @@ your own Windows account can send one.
 Notch or pill, the theme, what sits beside the resting island, what pops up
 and for how long, sounds, shortcuts: it's all in Settings, which has its own
 search (`Ctrl+F`). Scroll over the island to change the volume. Right-click it
-or press `Ctrl+Alt+I` to hide it. It steps aside for fullscreen videos and
+or press `Ctrl+Alt+I` to hide it. Prefer the keyboard? `Win+Alt+I` opens the island, and
+the arrows, Tab, Enter and Esc work everything on it, in Settings too. It steps aside for fullscreen videos and
 games, and Settings -> Notifications -> Privacy keeps it out of screen shares
 and recordings.
 
@@ -376,3 +389,6 @@ Isola is free and always will be. If you'd like to say thanks, you can
 ## License
 
 [GPL-3.0](LICENSE). Isola isn't affiliated with Apple, Spotify or Home Assistant.
+
+The emoji names and search words come from Unicode, under the
+[Unicode License](https://www.unicode.org/license.txt).
