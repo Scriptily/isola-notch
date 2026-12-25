@@ -45,6 +45,13 @@ public static unsafe partial class AsYourself
         finally { CloseHandle(t); }
     }
 
+    /// <summary>Whether a program runs as administrator (or as someone Isola may not ask about) while Isola doesn't.</summary>
+    public static bool Outranks(uint pid)
+    {
+        nint p = OpenProcess(0x1000 /*PROCESS_QUERY_LIMITED_INFORMATION*/, 0, pid); if (p == 0) return true;
+        try { return ElevationOf(p) is 0 or Full && ElevationOf(GetCurrentProcess()) != Full; } finally { CloseHandle(p); }
+    }
+
     static bool ShellPlain()
     {
         nint w = GetShellWindow(); if (w == 0) return false;

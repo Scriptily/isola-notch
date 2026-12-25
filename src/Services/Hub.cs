@@ -873,6 +873,9 @@ public sealed class ClipboardHistory
 
     /// <summary>Puts text on the clipboard, without it coming back as a new copy in the memory-only list.</summary>
     public bool CopyText(string s) { selfSet = s; if (TextWriter(s)) return true; selfSet = null; return false; }
+    /// <summary>Puts text alone on the clipboard for one paste: it's in the history already, with its formatting, and isn't added again.</summary>
+    public bool CopyPlain(string s) { selfSet = s; if (PlainWriter(s)) return true; selfSet = null; return false; }
+    internal Func<string, bool> PlainWriter = s => Win32.SetClipboardText(s, remember: false);
     /// <summary>Where text and pictures go when copied from here: the clipboard (tests catch them instead).</summary>
     internal Func<string, bool> TextWriter = Win32.SetClipboardText;
     internal Func<Isola.Shell.Shot, byte[], bool> ImageWriter = Isola.Shell.ScreenGrab.ToClipboard;

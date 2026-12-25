@@ -1,0 +1,509 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Isola.Island;
+using Isola.Native;
+using Isola.Render;
+using Isola.Services;
+using Isola.Shell;
+using Vortice.Mathematics;
+using Box = Isola.Render.Box;
+
+namespace Isola.App;
+
+/// <summary>What the panel needs to know of the moment it's opened in.</summary>
+/// <param name="Alone">whether the game in front has its screen to itself</param>
+/// <param name="Drawn">it's a fullscreen OpenGL game, which draws past every other window (see <see cref="OverFullscreen"/>)</param>
+/// <param name="Game">a game, or anything fullscreen: the keyboard is never taken from it</param>
+/// <param name="Guarded">an anti-cheat is running with it: nothing is typed into it</param>
+/// <param name="Raised">it runs as administrator: Windows keeps its keys from Isola, and Isola's from it</param>
+public readonly record struct PanelMoment(ExclusiveScreen.Answer Alone, bool Drawn, bool Game, bool Guarded, bool Raised);
+
+/// <summary>
+/// The clipboard list in a small window at the pointer (or the text cursor), over whatever is there: opened by its
+/// shortcut, worked with the keyboard, gone once something is chosen. What it lists and what its keys do is
+/// <see cref="ClipView"/>; this is where it goes, when it may, and the paste.
+///
+/// It never takes the keyboard from the window you're in (see <see cref="PanelKeys"/>), with three exceptions: that
+/// window runs as administrator (Windows keeps its keys from Isola), the language is typed through Windows' own input
+/// window (Chinese, Japanese, Korean), or the search field is clicked. Never over a game.
+/// </summary>
+public sealed unsafe partial class ClipPanel : ITouchTarget
+{
+    readonly ClipboardHistory history; readonly ClipPins pins;
+    readonly Func<Config> cfg;
+    readonly IClock clock;
+    public readonly ClipView View;
+    public readonly PanelKeys Keys = new();
+    /// <summary>What's going on in the window in front as the panel is asked for.</summary>
+    public Func<nint, PanelMoment> Moment = _ => default;
+    /// <summary>A game has the screen to itself now (asked again and again while the panel is over one).</summary>
+    public Func<bool> ScreenTaken = () => false;
+    /// <summary>The panel's window came or went (the fullscreen check leaves Isola's own out).</summary>
+    public Action<nint, bool> Window = (_, _) => { };
+    public Func<Color4> Accent = () => Col.Hex(0x7aa2ff);
+
+    nint hwnd, target;
+    Surface surface; SeaGlass glass; bool glassFailed;
+    readonly Canvas canvas = new();
+    readonly TouchInput touch; uint touchId;
+    float k = 1; Box panel;             // the panel inside its window, in DIPs
+    Vector2 from;                       // the corner it comes out of
+    bool open, focused, game, dirty, vsync;
+    double lastFrame, lastStep; long poll, leave;
+    POINT lastPointer; int coverChecks;
+
+    public bool Open => open;
+    public bool Alive => hwnd != 0;
+    public nint Hwnd => hwnd;
+
+    public ClipPanel(ClipboardHistory history, ClipPins pins, Func<Config> cfg, IClock clock)
+    {
+        this.history = history; this.pins = pins; this.cfg = cfg; this.clock = clock;
+        touch = new(this);
+        View = new ClipView(clock)
+        {
+            History = history, Pins = pins, Accent = () => Accent(), Hour24 = () => cfg().Use24Hour, Redraw = () => dirty = true,
+            Closed = () => Close("Esc"), Chosen = Choose, WantsKeyboard = TakeKeyboard,
+            WindowsSettings = () => { Close("settings"); Services.Shell.Open("ms-settings:clipboard"); },
+        };
+        Keys.Pressed = key => { if (open) View.Key(key); };
+        Keys.Control = on => { if (open) View.ControlHeld(on); };
+        history.Changed += () => dirty = true;
+    }
+
+    // ---- where it goes -----------------------------------------------------------------------------------------
+
+    /// <summary>Room around the panel for its shadow, in DIPs.</summary>
+    internal const float Margin = 22;
+
+    /// <summary>
+    /// The panel's box in screen pixels: under and to the right of <paramref name="at"/> as a menu opens, flipped to the
+    /// other side where there's no room, and always wholly on that screen, smaller if the screen is.
+    /// </summary>
+    /// <param name="work">the free area of the screen it opens on</param>
+    /// <param name="at">what it opens at: the pointer (a point) or the text cursor (a line), in pixels</param>
+    /// <param name="k">that screen's scale</param>
+    internal static RECT Place(RECT work, RECT at, float k, float width, float height)
+    {
+        int gap = (int)MathF.Round(8 * k);
+        int w = Math.Min((int)MathF.Round(width * k), work.Width - 2 * gap), h = Math.Min((int)MathF.Round(height * k), work.Height - 2 * gap);
+        int x = at.Left + w + gap <= work.Right ? at.Left : at.Right - w;
+        int below = at.Bottom + gap, above = at.Top - gap - h;
+        int y = below + h + gap <= work.Bottom ? below : above >= work.Top + gap ? above : work.Bottom - gap - h;
+        x = Math.Clamp(x, work.Left + gap, work.Right - gap - w);
+        y = Math.Clamp(y, work.Top + gap, work.Bottom - gap - h);
+        return new RECT(x, y, x + w, y + h);
+    }
+
+    /// <summary>
+    /// Why it stays closed now, or null. A game with the screen to itself (Direct3D's exclusive fullscreen) freezes and
+    /// drops to the desktop when any window goes over it, and one that can't be drawn over would have its keys taken by
+    /// a panel nobody can see.
+    /// </summary>
+    internal static string Refuses(in PanelMoment m) =>
+        m.Alone == ExclusiveScreen.Answer.Yes ? "a game has the screen to itself"
+        : m.Alone == ExclusiveScreen.Answer.Unsure ? "a game may have the screen to itself"
+        : m.Drawn ? "the game in front draws past everything else" : null;
+
+    /// <summary>The shortcut: opens it, or closes it if it's open.</summary>
+    public void Toggle()
+    {
+        if (open) { Close("the shortcut again"); return; }
+        nint front = Win32.GetForegroundWindow();
+        var m = Moment(front);
+        if (Refuses(m) is { } why) { Log.I("clip", "the clipboard panel stays closed: " + why); return; }
+        RECT at;
+        Win32.GetCursorPos(out var p);
+        lastPointer = p;
+        at = new RECT(p.X, p.Y, p.X, p.Y);
+        if (cfg().ClipboardAtCaret && TextCursor.Find(front) is { } caret) at = caret;
+        nint mon = Win32.MonitorFromPoint(new POINT(at.Left, at.Top), Win32.MONITOR_DEFAULTTONEAREST);
+        ShowAt(front, m, at, Win32.MonitorRect(mon, work: true), Win32.GetDpiForMonitor(mon, 0, out uint dpi, out _) == 0 ? dpi : 96);
+    }
+
+    void ShowAt(nint front, PanelMoment m, RECT at, RECT work, uint dpi)
+    {
+        if (hwnd != 0) Destroy();
+        target = front; game = m.Game; k = Math.Max(0.5f, dpi / 96f);
+        View.CopyOnly = m.Guarded || m.Raised;
+        View.Open();
+        var r = Place(work, at, k, ClipView.Width, View.Wanted());
+        int edge = (int)MathF.Round(Margin * k);
+        Make();
+        if (hwnd == 0) return;
+        panel = new Box(edge / k, edge / k, r.Width / k, r.Height / k);
+        from = new Vector2(Math.Clamp((at.Left - r.Left + edge) / k, panel.X, panel.Right), at.Top >= r.Bottom ? panel.Bottom : panel.Y);
+        Win32.SetWindowPos(hwnd, Win32.HWND_TOPMOST, r.Left - edge, r.Top - edge, r.Width + 2 * edge, r.Height + 2 * edge, Win32.SWP_NOACTIVATE);
+        // the island's device: a picture shown there is on it already, and the two never move at once for long
+        surface = new Surface(hwnd, r.Width + 2 * edge, r.Height + 2 * edge) { Dpi = 96 * k, Lane = Gfx.Main };
+        open = true; focused = false; leaving = false; coverChecks = 0;
+        View.Ux.Forget("panel:");
+        lastStep = clock.Now;
+        Window(hwnd, true);
+        Draw();   // drawn before it shows, so nothing empty flashes
+        Win32.ShowWindow(hwnd, 4 /*SW_SHOWNOACTIVATE*/);
+        for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before it opened aren't clicks beside it
+        Keys.Open = true;
+        if (!game && (m.Raised || Keys.Refused || Composes(front))) TakeKeyboard();
+        Log.D("clip", $"clipboard panel over {Win32.ClassName(front)} at {dpi} dpi" + (View.CopyOnly ? ", copying only" : "") + (focused ? ", with the keyboard" : ""));
+        Watch();
+    }
+
+    void Make()
+    {
+        nint inst = Win32.GetModuleHandleW(null);
+        if (!registered)
+            fixed (char* name = "Isola.Clipboard")
+            {
+                var wc = new WNDCLASSEXW { cbSize = (uint)sizeof(WNDCLASSEXW), lpfnWndProc = &Proc, hInstance = inst, lpszClassName = name, hCursor = Win32.LoadCursorW(0, Win32.IDC_ARROW) };
+                Win32.RegisterClassExW(&wc);
+                registered = true;
+            }
+        current = this;
+        hwnd = Win32.CreateWindowExW(Win32.WS_EX_NOREDIRECTIONBITMAP | Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE,
+            "Isola.Clipboard", "Isola clipboard", Win32.WS_POPUP, 0, 0, 10, 10, 0, 0, inst, 0);
+        if (hwnd == 0) { Log.W("clip", "the clipboard panel's window couldn't be made"); return; }
+        // what's copied is private: like the island, it's left out of shared screens and recordings where that's chosen
+        if (cfg().HideFromSharing) Win32.SetWindowDisplayAffinity(hwnd, RecordingControls.WDA_EXCLUDEFROMCAPTURE);
+    }
+    static bool registered; static ClipPanel current;
+
+    /// <summary>The front window's keyboard is one that composes: Chinese, Japanese or Korean.</summary>
+    static bool Composes(nint front) => ((long)Win32.GetKeyboardLayout(Win32.GetWindowThreadProcessId(front, out _)) & 0x3FF) is 0x04 or 0x11 or 0x12;
+
+    void TakeKeyboard()
+    {
+        if (!open || focused || game) return;
+        Win32.SetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE, Win32.GetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE) & ~(nint)Win32.WS_EX_NOACTIVATE);
+        Win32.SetForegroundWindow(hwnd);
+        Win32.SetFocus(hwnd);
+        if (Win32.GetForegroundWindow() != hwnd) { Log.D("clip", "Windows kept the keyboard"); return; }
+        focused = true; Keys.Open = false;
+    }
+
+    // ---- while it's open ---------------------------------------------------------------------------------------
+
+    const double Every = 0.03;
+
+    /// <summary>
+    /// Closes it when you've moved on: a click beside it, another window in front. Windows tells a window that never has
+    /// the focus of neither, so it's looked at, only while the panel is open.
+    /// </summary>
+    void Watch()
+    {
+        Ui.Cancel(ref poll);
+        if (!open) return;
+        poll = Ui.After(Every, () =>
+        {
+            poll = 0;
+            if (!open) return;
+            nint fg = Win32.GetForegroundWindow();
+            if (focused ? fg != hwnd : fg != target && fg != hwnd && fg != 0) { Close("another window came forward"); return; }
+            for (int b = 1; b <= 6; b++)
+            {
+                if (b == 3 || Win32.GetAsyncKeyState(b) == 0) continue;
+                Win32.GetCursorPos(out var p);
+                if (Win32.WindowFromPoint(p) != hwnd) { Close("a click beside it"); return; }
+            }
+            if (game && ScreenTaken()) { Close("the game took the screen"); return; }
+            // a game or another always-on-top window put itself over it
+            if (++coverChecks % 4 == 0 && Covered(hwnd)) Win32.SetWindowPos(hwnd, Win32.HWND_TOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
+            Watch();
+        });
+    }
+
+    /// <summary>A window over the panel that can be seen (Isola's own and Windows' click-through overlays aside).</summary>
+    static bool Covered(nint h)
+    {
+        if (!Win32.GetWindowRect(h, out var me)) return false;
+        int guard = 0;
+        for (nint w = Win32.GetWindow(h, 3 /*GW_HWNDPREV*/); w != 0 && guard++ < 200; w = Win32.GetWindow(w, 3))
+        {
+            if (!Win32.IsWindowVisible(w) || Win32.IsCloaked(w) || (Win32.GetWindowLongPtr(w, Win32.GWL_EXSTYLE) & Win32.WS_EX_TRANSPARENT) != 0) continue;
+            Win32.GetWindowThreadProcessId(w, out uint pid);
+            if (pid == Environment.ProcessId || !Win32.GetWindowRect(w, out var r)) continue;
+            if (r.Left < me.Right && r.Right > me.Left && r.Top < me.Bottom && r.Bottom > me.Top) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The screens changed, or the island is closing.</summary>
+    public void Close(string why, bool now = false)
+    {
+        if (open)
+        {
+            Log.D("clip", "clipboard panel closed: " + why);
+            open = false; Keys.Open = false; leaving = true;
+            Ui.Cancel(ref poll);
+            if (focused) { focused = false; if (Win32.GetForegroundWindow() == hwnd && Win32.IsWindow(target)) Win32.SetForegroundWindow(target); }
+            View.Settle();
+            dirty = true;
+        }
+        if (hwnd != 0 && (now || !Animated)) Destroy();
+        else if (hwnd != 0) { Ui.Cancel(ref leave); leave = Ui.After(0.4, () => { leave = 0; if (!open) Destroy(); }); }   // whatever holds up its last frames
+    }
+    bool leaving;
+    bool Animated => !cfg().ReduceMotion && !(game && !cfg().AnimateOverGames);
+
+    void Destroy()
+    {
+        Ui.Cancel(ref leave); Ui.Cancel(ref poll);
+        nint h = hwnd; hwnd = 0; leaving = false;
+        glass?.Dispose(); glass = null;
+        surface?.Dispose(); surface = null;
+        if (h != 0) { Window(h, false); Win32.DestroyWindow(h); }
+    }
+
+    // ---- choosing ----------------------------------------------------------------------------------------------
+
+    /// <summary>Puts what was chosen on the clipboard, and pastes it.</summary>
+    void Choose(ClipItem item, PinnedClip pin, ClipUse how)
+    {
+        if (!open) return;
+        uint before = Win32.GetClipboardSequenceNumber();
+        bool ok = how == ClipUse.Plain && item.Kind == "text" ? history.CopyPlain(item.Text)
+            : pin != null ? ClipPins.Copy(pin, history.CopyText, history.ImageWriter) : history.Copy(item);
+        if (!ok) { View.Say(item.Kind is "text" or "image" ? "Couldn't copy it. Try again" : "Windows can't put this one back", 3); return; }
+        if (how == ClipUse.Copy || View.CopyOnly)
+        {
+            // its keys are everyone's again at once: Ctrl+V right after is the paste, not the panel's
+            View.Say(View.CopyOnly ? "Copied. Press Ctrl+V to paste it" : "Copied");
+            Keys.Open = false;
+            Ui.After(View.CopyOnly ? 1.1 : 0.5, () => Close("copied"));
+            return;
+        }
+        nint to = target; bool wasFocused = focused;
+        Close("pasting");
+        Paste(to, before, clock.Now, wasFocused);
+    }
+
+    /// <summary>
+    /// The paste goes out once the clipboard has changed and the window it's for is in front (with the panel's own Enter
+    /// let go, when the panel had the keyboard: the window would get the rest of that press). Never into another window.
+    /// </summary>
+    void Paste(nint to, uint before, double since, bool waitForEnter)
+    {
+        double waited = clock.Now - since;
+        bool there = Win32.GetForegroundWindow() == to;
+        bool ready = Win32.GetClipboardSequenceNumber() != before || waited > 0.25;
+        bool held = waitForEnter && Win32.GetAsyncKeyState(0x0D) < 0;
+        if (there && ready && !held)
+        {
+            var keys = PasteKeys.For(PasteKeys.ShiftInsert(Win32.ClassName(to)), vk => Win32.GetAsyncKeyState(vk) < 0);
+            PanelKeys.Send(CollectionsMarshal.AsSpan(keys));
+            Log.D("clip", $"pasted into {Win32.ClassName(to)} after {waited * 1000:0} ms");
+            return;
+        }
+        if (waited > 1) { Log.I("clip", there ? "not pasted: Enter is still held" : "not pasted: another window came forward"); return; }
+        Ui.After(0.01, () => Paste(to, before, since, waitForEnter));
+    }
+
+    // ---- frames ------------------------------------------------------------------------------------------------
+
+    bool Moving => hwnd != 0 && (dirty || leaving || View.Ux.Step(0));
+    /// <summary>Its vsync signal while something in it moves, for the main loop to wait on; 0 when it's still.</summary>
+    public nint FrameWait => Moving && surface != null ? surface.FrameWaitHandle : 0;
+    public void VsyncTaken() => vsync = true;
+
+    /// <summary>When the main loop must wake for it: the caret's blink (never over a game, where every frame drawn can flicker a G-Sync screen), a skeleton, something said going away.</summary>
+    public double NextWake()
+    {
+        if (hwnd == 0 || !open) return leaving ? 0.002 : double.PositiveInfinity;
+        if (Moving) return 0.002;
+        double now = clock.Now, w = View.SaidUntil - now;
+        if (canvas.LoaderDrawn) w = Math.Min(w, lastFrame + 1 / 30.0 - now);
+        if (!game) w = Math.Min(w, lastFrame + 0.5 - now);
+        return Math.Max(0, w);
+    }
+
+    public void Tick()
+    {
+        if (hwnd == 0) return;
+        double now = clock.Now;
+        bool due = open && (!game && now - lastFrame >= 0.5 || now >= View.SaidUntil || canvas.LoaderDrawn && now - lastFrame >= 1 / 30.0);
+        if (!Moving && !due) { lastStep = now; return; }
+        if (surface.FrameWaitHandle != 0 && !vsync && Win32.WaitForSingleObject(surface.FrameWaitHandle, 0) != 0) return;   // not this refresh yet
+        vsync = false;
+        View.Ux.Step(Math.Clamp(now - lastStep, 0, 0.05));
+        lastStep = now;
+        Draw();
+        if (leaving && View.Ux.AnimValue("panel:in") < 0.02f) Destroy();
+    }
+
+    void Draw()
+    {
+        lastFrame = clock.Now; dirty = false;
+        var ctx = surface.Begin();
+        canvas.Begin(ctx);
+        canvas.Mono = cfg().Theme == "ink";
+        try { Render(canvas, panel); }
+        catch (Exception ex) { Log.E("clip", "drawing the panel failed", ex); }
+        finally { surface.End(); }
+    }
+
+    /// <summary>Out quicker than in, and both quick: it's opened many times a day.</summary>
+    static readonly SpringSpec In = new(0.17, 1), Out = new(0.11, 1);
+
+    internal void Render(Canvas c, Box b)
+    {
+        bool anim = Animated;
+        float a = Math.Clamp(View.Ux.AnimFrom("panel:in", anim ? 0 : 1, leaving ? 0 : 1, leaving ? Out : In), 0, 1);
+        if (!anim) a = leaving ? 0 : 1;
+        bool see = !game && cfg().Theme == "glass" && SeaGlass.Effects() && !glassFailed && hwnd != 0;
+        if (see && glass == null) { glass = SeaGlass.For(hwnd); glassFailed = glass == null; see = glass != null; }
+        float s = 0.97f + 0.03f * a;
+        var was = c.Transform;
+        c.Transform = Matrix3x2.CreateScale(s, s, from) * was;
+        if (!see) c.DropShadow(10, Col.Black.A(0.5f * a), 5, () => c.Fill(b, Col.Black, ClipView.Radius));
+        c.Push(null, a);
+        View.Draw(c, b, see, anim);
+        c.Pop();
+        c.Transform = was;
+        // the glass is scaled with it: under a still pane, the panel's edges showed the blur past them as it came in
+        if (glass != null)
+        {
+            var tl = Vector2.Transform(new Vector2(b.X, b.Y), Matrix3x2.CreateScale(s, s, from));
+            glass.Place(tl.X * k + 0.5f, tl.Y * k + 0.5f, b.W * s * k - 1, b.H * s * k - 1, ClipView.Radius * s * k - 0.5f, see ? a : 0);
+        }
+    }
+
+    // ---- its window --------------------------------------------------------------------------------------------
+
+    Ux ITouchTarget.TouchUx => View.Ux;
+    void ITouchTarget.MouseMove(float x, float y) => View.Ux.Move(x, y);
+    void ITouchTarget.MouseDown(float x, float y) => Down(x, y);
+    void ITouchTarget.MouseUp(float x, float y) { View.Ux.Up(x, y); dirty = true; }
+    void ITouchTarget.DragTo(float dx, float dy) { }
+    void ITouchTarget.DragEnd(float dx, float dy, float v) => View.Ux.CancelPress();
+    void ITouchTarget.Swipe(float dx, float dy) { }
+    void ITouchTarget.TouchLifted() { View.Ux.Leave(); dirty = true; }
+
+    void Down(float x, float y)
+    {
+        // the rim the shadow falls on is the panel's window but not the panel
+        if (!panel.Contains(x, y)) { Close("a click beside it"); return; }
+        View.Ux.Down(x, y); dirty = true;
+    }
+
+    nint? Handle(uint m, nint w, nint l)
+    {
+        float X() => Win32.LoWord(l) / k;
+        float Y() => Win32.HiWord(l) / k;
+        switch (m)
+        {
+            case Win32.WM_MOUSEACTIVATE: return focused ? null : 3 /*MA_NOACTIVATE*/;
+            case Win32.WM_DPICHANGED: return 0;   // sized for its screen already; it never leaves it
+            case Win32.WM_ERASEBKGND: return 1;
+            case Win32.WM_SETCURSOR: return 1;
+            case Win32.WM_MOUSEMOVE:
+            {
+                var tme = new TRACKMOUSEEVENT { cbSize = (uint)sizeof(TRACKMOUSEEVENT), dwFlags = Win32.TME_LEAVE, hwndTrack = hwnd };
+                Win32.TrackMouseEvent(ref tme);
+                Win32.SetCursor(Win32.LoadCursorW(0, View.Ux.CursorAt(X(), Y()) switch { CursorKind.Hand => Win32.IDC_HAND, CursorKind.IBeam => Win32.IDC_IBEAM, _ => Win32.IDC_ARROW }));
+                // a window appearing under a still pointer is told of a move too: that one selects nothing
+                Win32.GetCursorPos(out var p);
+                if (p.X == lastPointer.X && p.Y == lastPointer.Y) return 0;
+                lastPointer = p; View.Ux.TouchMode = false;
+                View.PointerMoved(X(), Y());
+                return 0;
+            }
+            case Win32.WM_MOUSELEAVE: View.Ux.Leave(); dirty = true; return 0;
+            case Win32.WM_LBUTTONDOWN: Win32.SetCapture(hwnd); Down(X(), Y()); return 0;
+            case Win32.WM_LBUTTONUP: Win32.ReleaseCapture(); View.Ux.Up(X(), Y()); dirty = true; return 0;
+            case Win32.WM_MOUSEWHEEL:
+            {
+                POINT p = new(Win32.LoWord(l), Win32.HiWord(l)); Win32.ScreenToClient(hwnd, ref p);
+                View.Ux.WheelAt(p.X / k, p.Y / k, Win32.HiWord(w), false, clock.Now); dirty = true;
+                return 0;
+            }
+            case Win32.WM_POINTERDOWN or Win32.WM_POINTERUPDATE or Win32.WM_POINTERUP:
+            {
+                uint id = (uint)(w & 0xFFFF);
+                if (!Win32.GetPointerInfo(id, out var pi) || pi.pointerType == Win32.PT_MOUSE) return null;
+                var p = pi.ptPixelLocation; Win32.ScreenToClient(hwnd, ref p);
+                float x = p.X / k, y = p.Y / k;
+                if (m == Win32.WM_POINTERDOWN) { touchId = id; touch.Down(x, y, clock.Now); }
+                else if (id == touchId && m == Win32.WM_POINTERUPDATE) touch.Move(x, y, clock.Now);
+                else if (id == touchId) touch.Up(x, y, clock.Now);
+                dirty = true;
+                return 0;
+            }
+            case Win32.WM_KEYDOWN when focused:
+                if (w == 0x11) { View.ControlHeld(true); return 0; }
+                View.Key(new PanelKey((int)w, Win32.CtrlHeld(), Win32.GetKeyState(0x10) < 0, null));
+                return 0;
+            case Win32.WM_KEYUP when focused: if (w == 0x11) View.ControlHeld(false); return 0;
+            case Win32.WM_CHAR when focused: if (w >= 32 && w != 0x7f && !Win32.CtrlHeld()) View.Key(new PanelKey(0, false, false, ((char)w).ToString())); return 0;
+        }
+        return null;
+    }
+
+    [UnmanagedCallersOnly]
+    static nint Proc(nint h, uint m, nint w, nint l)
+    {
+        try { if (current is { } o && o.hwnd == h && o.Handle(m, w, l) is nint r) return r; }
+        catch (Exception ex) { Log.E("clip", $"panel message 0x{m:X}", ex); }
+        return Win32.DefWindowProcW(h, m, w, l);
+    }
+}
+
+/// <summary>Where the text cursor is on screen, for the panel to open at it.</summary>
+public static unsafe partial class TextCursor
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct GUITHREADINFO { public int cbSize; public uint flags; public nint active, focus, capture, menuOwner, moveSize, caret; public RECT rcCaret; }
+
+    /// <summary>
+    /// The caret Windows itself keeps, or the one the app describes to screen readers (browsers and Office draw their
+    /// own). Null where neither says. An app that doesn't answer isn't waited for.
+    /// </summary>
+    public static RECT? Find(nint front)
+    {
+        try
+        {
+            uint thread = Win32.GetWindowThreadProcessId(front, out _);
+            var g = new GUITHREADINFO { cbSize = sizeof(GUITHREADINFO) };
+            if (!GetGUIThreadInfo(thread, &g)) return null;
+            if (g.caret != 0 && g.rcCaret.Bottom > g.rcCaret.Top)
+            {
+                POINT a = new(g.rcCaret.Left, g.rcCaret.Top), b = new(g.rcCaret.Right, g.rcCaret.Bottom);
+                Win32.ClientToScreen(g.caret, ref a); Win32.ClientToScreen(g.caret, ref b);
+                // an app that doesn't know about this screen's scale answers in its own pixels
+                LogicalToPhysicalPointForPerMonitorDPI(g.caret, ref a); LogicalToPhysicalPointForPerMonitorDPI(g.caret, ref b);
+                return OnScreen(new RECT(a.X, a.Y, b.X, b.Y));
+            }
+            nint focus = g.focus != 0 ? g.focus : front;
+            RECT? got = null;
+            var t = new Thread(() => { try { got = Described(focus); } catch { } }) { IsBackground = true };
+            t.Start();
+            return t.Join(120) && got is { } r ? OnScreen(r) : null;
+        }
+        catch (Exception ex) { Log.D("clip", "no text cursor: " + ex.Message); return null; }
+    }
+
+    static RECT? OnScreen(RECT r) => r.Height is > 0 and < 400 && MonitorFromPointNull(new POINT(r.Left, r.Top)) != 0 ? r : null;
+    static nint MonitorFromPointNull(POINT p) => Win32.MonitorFromPoint(p, 0);
+
+    [StructLayout(LayoutKind.Sequential)] struct Variant { public ushort Type, R1, R2, R3; public nint Value, Rest; }
+
+    static RECT? Described(nint window)
+    {
+        CoInitializeEx(0, 0);
+        nint acc = 0;
+        try
+        {
+            if (AccessibleObjectFromWindow(window, 0xFFFFFFF8 /*OBJID_CARET*/, new Guid("618736E0-3C3D-11CF-810C-00AA00389B71"), out acc) != 0 || acc == 0) return null;
+            int x, y, w, h; Variant self = new() { Type = 3 /*VT_I4: itself*/ };
+            // IAccessible::accLocation
+            if (((delegate* unmanaged<nint, int*, int*, int*, int*, Variant*, int>)(*(void***)acc)[22])(acc, &x, &y, &w, &h, &self) != 0 || h <= 0) return null;
+            return new RECT(x, y, x + Math.Max(1, w), y + h);
+        }
+        finally { if (acc != 0) Marshal.Release(acc); CoUninitialize(); }
+    }
+
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetGUIThreadInfo(uint thread, GUITHREADINFO* info);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool LogicalToPhysicalPointForPerMonitorDPI(nint h, ref POINT p);
+    [LibraryImport("oleacc.dll")] private static partial int AccessibleObjectFromWindow(nint h, uint id, in Guid iid, out nint obj);
+    [LibraryImport("ole32.dll")] private static partial int CoInitializeEx(nint reserved, uint how);
+    [LibraryImport("ole32.dll")] private static partial void CoUninitialize();
+}

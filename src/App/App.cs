@@ -16,7 +16,7 @@ public sealed unsafe partial class App
     public const uint WM_QUIT_ISLAND = Win32.WM_APP + 9;
     const uint WM_TRAY = Win32.WM_APP + 3;
     const uint WM_APPBAR = Win32.WM_APP + 4;
-    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3, HK_STRIP = 4, HK_CAPTURE = 5, HK_TEXT = 6, HK_COLOR = 7, HK_RECORD = 8;
+    const int HK_SEARCH = 1, HK_TOGGLE = 2, HK_MUTE = 3, HK_STRIP = 4, HK_CAPTURE = 5, HK_TEXT = 6, HK_COLOR = 7, HK_RECORD = 8, HK_CLIP = 9;
 
     readonly string[] args;
     Config cfg;
@@ -311,6 +311,7 @@ public sealed unsafe partial class App
         }
         else if (cfg.Clipboard) svc.Clipboard.Start();
         svc.Clipboard.Changed += () => host.RequestFrame();
+        MakeClipPanel();
 
         svc.Ha = new HomeAssistant(clock) { BaseUrl = () => HomeAssistant.CleanUrl(cfg.HaBaseUrl), Token = () => cfg.HaToken, Wanted = () => cfg.HaEntities };
         svc.Ha.Changed += () => { host.RequestFrame(); island.ActivityChanged(); };   // its tab can appear, its tiles change the height
@@ -1071,7 +1072,8 @@ public sealed unsafe partial class App
 
     void LetGoOfHotkeys()
     {
-        foreach (int id in new[] { HK_SEARCH, HK_TOGGLE, HK_MUTE, HK_STRIP, HK_CAPTURE, HK_RECORD, HK_TEXT, HK_COLOR }) Win32.UnregisterHotKey(host.Input, id);
+        foreach (int id in new[] { HK_SEARCH, HK_TOGGLE, HK_MUTE, HK_STRIP, HK_CAPTURE, HK_RECORD, HK_TEXT, HK_COLOR, HK_CLIP }) Win32.UnregisterHotKey(host.Input, id);
+        if (clip != null) clip.Keys.WinV = false;
         hotkeysOn = false;
     }
 
@@ -1126,13 +1128,44 @@ public sealed unsafe partial class App
         if (!Claim(HK_STRIP, cfg.StripHotkey))
             gameKeyProblem = (gameKeyProblem.Length > 0 ? gameKeyProblem + "; " : "") + $"{cfg.StripHotkey} is already used by another app";
         // the capture keys stay too: a screenshot of a game is one of the main things they're for
-        foreach (var (id, key) in new[] { (HK_CAPTURE, cfg.CaptureHotkey), (HK_RECORD, cfg.RecordHotkey), (HK_TEXT, cfg.TextHotkey), (HK_COLOR, cfg.ColorHotkey) })
+        foreach (var (id, key) in new[] { (HK_CAPTURE, cfg.CaptureHotkey), (HK_RECORD, cfg.RecordHotkey), (HK_TEXT, cfg.TextHotkey), (HK_COLOR, cfg.ColorHotkey), (HK_CLIP, cfg.Clipboard ? cfg.ClipboardHotkey : "") })
         {
             Win32.UnregisterHotKey(host.Input, id);
             if (!Claim(id, key))
                 gameKeyProblem = (gameKeyProblem.Length > 0 ? gameKeyProblem + "; " : "") + $"{key} is already used by another app";
         }
         if (gameKeyProblem.Length > 0) Log.W("keys", gameKeyProblem);
+        if (clip != null)
+        {
+            clip.Keys.Shortcut = Hotkey.TryParse(cfg.ClipboardHotkey, out uint cm, out uint ck) ? (cm, ck) : default;
+            clip.Keys.WinV = cfg.Clipboard && cfg.ClipboardWinV;
+        }
+    }
+
+    // ---- the clipboard panel ------------------------------------------------------------------------------------
+
+    ClipPanel clip;
+
+    void MakeClipPanel()
+    {
+        clip = new ClipPanel(svc.Clipboard, svc.ClipPins, () => cfg, clock)
+        {
+            Moment = PanelMomentOf, ScreenTaken = () => exclusive.State() == 3,
+            Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
+            Accent = () => Paint.Accent(island),
+        };
+        clip.Keys.Asked = () => { if (!presses.Real(HK_CLIP, Environment.TickCount)) return; Log.D("keys", "Win+V"); clip.Toggle(); };
+    }
+
+    PanelMoment PanelMomentOf(nint front)
+    {
+        LookForExclusive();
+        uint pid = Pid(front);
+        var on = Win32.MonitorRect(Win32.MonitorFromWindow(front, Win32.MONITOR_DEFAULTTONEAREST));
+        bool full = fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
+        bool known = games.Front != 0 && games.Front == pid;
+        return new PanelMoment(alone, full && OverFullscreen.Knows(Win32.ClassName(front)) && !overFullscreen.Holds(front, on),
+            known || full, (known || full) && AntiCheat.Running(), pid != Environment.ProcessId && Isola.Shared.AsYourself.Outranks(pid));
     }
 
     // ---- the game strip ----------------------------------------------------------------------------------------
@@ -1647,9 +1680,11 @@ public sealed unsafe partial class App
                 else if (w == HK_RECORD) { Log.D("keys", "record hotkey"); StartCapture(CaptureOverlay.Kind.Video); }
                 else if (w == HK_TEXT) { Log.D("keys", "text capture hotkey"); StartCapture(CaptureOverlay.Kind.Text); }
                 else if (w == HK_COLOR) { Log.D("keys", "color picker hotkey"); StartCapture(CaptureOverlay.Kind.Color); }
+                else if (w == HK_CLIP) { Log.D("keys", "clipboard hotkey"); clip?.Toggle(); }
                 break;
             case Win32.WM_DISPLAYCHANGE:
             case Win32.WM_DPICHANGED:
+                clip?.Close("the screens changed", now: true);
                 Ui.After(0.3, () => { displays.Refresh(m == Win32.WM_DPICHANGED ? "dpi change" : "display change"); RefreshTrayIcon(); });
                 break;
             case Win32.WM_TIMECHANGE:
@@ -2237,6 +2272,7 @@ public sealed unsafe partial class App
             Ui.Drain();
             Ui.RunTimers();
             settings?.Tick();
+            clip?.Tick();
             PollCursor();
 
             double now = clock.Now;
@@ -2312,11 +2348,20 @@ public sealed unsafe partial class App
                 if (Win32.MsgWaitForMultipleObjectsEx(1, &sw, cap, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE) == 0) settings.VsyncTaken();
                 continue;
             }
+            // the same for the clipboard panel, on its own signal
+            nint cw = clip?.FrameWait ?? 0;
+            if (cw != 0)
+            {
+                uint cap = (uint)Math.Clamp(Math.Min(Math.Min(Ui.NextDue(), amb > 0 ? nextAmbient - now : double.PositiveInfinity), 0.1) * 1000, 0, 100);
+                if (Win32.MsgWaitForMultipleObjectsEx(1, &cw, cap, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE) == 0) clip.VsyncTaken();
+                continue;
+            }
             // idle: sleep until a message, a timer, ambient work or the cursor poll
             MaybeTrim(now);
             double wait = Math.Min(Ui.NextDue(), amb > 0 ? nextAmbient - now : double.PositiveInfinity);
             if (!trimmed) wait = Math.Min(wait, lastActive + 4.05 - now);
             if (settings?.Alive == true) wait = Math.Min(wait, settings.NextWake());
+            if (clip?.Alive == true) wait = Math.Min(wait, clip.NextWake());
             wait = Math.Min(wait, CursorPollInterval());
             uint ms = double.IsInfinity(wait) ? Win32.INFINITE : (uint)Math.Clamp(wait * 1000, 0, 60_000);
             Win32.MsgWaitForMultipleObjectsEx(0, null, ms, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
@@ -2518,6 +2563,7 @@ public sealed unsafe partial class App
         Win32.UnregisterHotKey(host.Input, HK_SEARCH); Win32.UnregisterHotKey(host.Input, HK_TOGGLE); Win32.UnregisterHotKey(host.Input, HK_MUTE);
         Win32.RevokeDragDrop(host.Input);
         settings?.Close();
+        clip?.Close("Isola is closing", now: true); clip?.Keys.Dispose();
         Win32.DestroyWindow(host.Input); Win32.DestroyWindow(host.Visual);
         if (restart && Environment.ProcessPath != null)
         {

@@ -18,7 +18,7 @@ public sealed partial class DashboardPage
     void InitClipboard()
     {
         // Enter copies the first match: search, Enter, paste
-        clipBox.Submit = () => { if (ClipRows().FirstOrDefault(r => r.item != null) is { item: { } first } row) CopyClip(first, row.pin); };
+        clipBox.Submit = () => { if (ClipRowList().FirstOrDefault(r => r.Item != null) is { Item: { } first } row) CopyClip(first, row.Pin); };
         // Esc empties the search first, then leaves the field
         clipBox.Escape = () => { if (clipBox.Text.Length > 0) clipBox.Set(""); else { clipFocused = false; isl.ReleaseKeyboard(); } isl.Host.RequestFrame(); };
     }
@@ -30,27 +30,8 @@ public sealed partial class DashboardPage
     /// <summary>Text with its accents taken off and its case folded.</summary>
     internal static string Fold(string s) => App.Letters.Bare(s).ToUpperInvariant();
 
-    /// <summary>
-    /// The rows, top to bottom: the pins that match, then the history that matches and isn't pinned (a pin is shown
-    /// once, at the top). Labels only when both groups are there.
-    /// </summary>
-    List<(string label, ClipItem item, PinnedClip pin)> ClipRows()
-    {
-        var cb = isl.Svc?.Clipboard; var pins = isl.Svc?.ClipPins;
-        string q = clipBox.Text.Trim();
-        q = q.Length == 0 ? "" : Fold(q);
-        bool Has(ClipItem i) => q.Length == 0 || i.Folded.Contains(q, StringComparison.Ordinal);
-        ClipItem View(PinnedClip p) => pinView.TryGetValue(p.Id, out var v) ? v : pinView[p.Id] = ClipPins.AsItem(p);
-        var pinned = (pins?.Items ?? new()).Where(p => Has(View(p))).ToList();
-        var history = (cb?.Items ?? new()).Where(i => Has(i) && pins?.IsPinned(i) != true).ToList();
-        var rows = new List<(string, ClipItem, PinnedClip)>();
-        bool both = pinned.Count > 0 && history.Count > 0;
-        if (both) rows.Add(("Pinned", null, null));
-        foreach (var p in pinned) rows.Add((null, View(p), p));
-        if (both) rows.Add(("History", null, null));
-        foreach (var i in history) rows.Add((null, i, null));
-        return rows;
-    }
+    /// <summary>The rows, top to bottom: the pins that match, then the history that matches and isn't pinned.</summary>
+    List<Services.ClipRow> ClipRowList() => ClipRows.Of(isl.Svc?.Clipboard, isl.Svc?.ClipPins, clipBox.Text, pinView);
     readonly Dictionary<string, ClipItem> pinView = new();
 
     void CopyClip(ClipItem item, PinnedClip pin)
@@ -100,14 +81,14 @@ public sealed partial class DashboardPage
             More(ux, "clip:more", p.Right - 13, field.CY, () => new List<MenuItem> { new("Clear the history", Glyph.Delete, cb.Clear, true) }, note: pinCount > 0 ? () => "What you pinned stays" : null);
         }
 
-        var rows = ClipRows();
+        var rows = ClipRowList();
         var list = new Box(p.X, p.Y + 30, p.W, p.H - 30);
         if (rows.Count == 0)
         {
             c.Text($"Nothing you copied has “{clipBox.Text.Trim()}” in it", new Box(list.X, list.Y + 30, list.W, 20), 12.5f, Col.White.A(0.5f * t), FontWeight.Medium, HAlign.Center);
             return;
         }
-        float RowH((string label, ClipItem item, PinnedClip pin) r) => r.label != null ? 22 : r.item.Kind == "image" ? 84 : 44;
+        float RowH(Services.ClipRow r) => r.Label != null ? 22 : r.Item.Kind == "image" ? 84 : 44;
         float total = rows.Sum(RowH);
         float sc = Scrolled(ux, "clip", total, list.H);
         var clipScroll = ux.Add("clip:scroll", list, null, 0, CursorKind.Arrow); clipScroll.ScrollPx = 44; clipScroll.Wheel = (d, h) => { scroll["clip"] = Math.Clamp(scroll.GetValueOrDefault("clip") - d / 120f * 44, 0, Math.Max(0, total - list.H)); isl.Host.RequestFrame(); };
@@ -120,8 +101,8 @@ public sealed partial class DashboardPage
             float rh = RowH(r);
             if (y + rh >= list.Y && y <= list.Bottom)
             {
-                if (r.label != null) c.Text(r.label, new Box(list.X + 4, y, 200, 18), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
-                else ClipRow(c, ux, r.item, r.pin, new Box(list.X, y, list.W, rh - 4), t);
+                if (r.Label != null) c.Text(r.Label, new Box(list.X + 4, y, 200, 18), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
+                else ClipRow(c, ux, r.Item, r.Pin, new Box(list.X, y, list.W, rh - 4), t);
             }
             y += rh;
         }

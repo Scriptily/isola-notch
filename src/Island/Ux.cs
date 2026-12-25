@@ -613,6 +613,7 @@ public sealed class TextBox
     public bool Multiline;
     public int MaxLength = 4000;
     public string Placeholder = "";
+    const float Clear = 2;   // the caret stands before the placeholder, not on its first letter
     public Action Changed;
     public Action Submit;
     public Action Escape;
@@ -827,7 +828,7 @@ public sealed class TextBox
                 c.LoaderFrame = c.Frame;   // keeps frames coming until the last word is gone
                 // the placeholder fades back in as the words leave
                 float back = (float)Math.Clamp(since / (DissolveWordTime + words.Length * DissolveWordGap), 0, 1);
-                c.DrawLayout(Placeholder, fmt, layout, new Vector2(b.X, y), Col.White.A(0.38f * back));
+                c.DrawLayout(Placeholder, fmt, layout, new Vector2(b.X + Clear, y), Col.White.A(0.38f * back));
                 float x = b.X, space = c.Measure(" ", size, FontWeight.Normal).w;
                 float lineH = m.Height;
                 for (int i = 0; i < words.Length && x < b.Right; i++)
@@ -841,7 +842,7 @@ public sealed class TextBox
                 dissolved = true;
             }
         }
-        if (!dissolved) c.DrawLayout(empty ? Placeholder : Text, fmt, layout, new Vector2(b.X - scroll, y), empty ? Col.White.A(0.38f) : Col.White);
+        if (!dissolved) c.DrawLayout(empty ? Placeholder : Text, fmt, layout, new Vector2(b.X - scroll + (empty ? Clear : 0), y), empty ? Col.White.A(0.38f) : Col.White);
         if (focused)
         {
             var hm = layout.HitTestTextPosition((uint)(empty ? 0 : Caret), false, out Vector2 cp);

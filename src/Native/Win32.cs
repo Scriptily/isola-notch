@@ -483,8 +483,10 @@ public static unsafe partial class Win32
         finally { CloseClipboard(); }
     }
 
+    public static bool SetClipboardText(string s) => SetClipboardText(s, true);
     /// <summary>Copies text. False when another program has the clipboard open and won't let go.</summary>
-    public static bool SetClipboardText(string s)
+    /// <param name="remember">false keeps it out of Windows' clipboard history, and off your other devices</param>
+    public static bool SetClipboardText(string s, bool remember)
     {
         if (s == null || !ClipboardOpen()) return false;
         try
@@ -492,7 +494,15 @@ public static unsafe partial class Win32
             EmptyClipboard();
             nuint bytes = (nuint)((s.Length + 1) * 2); nint mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
             char* p = (char*)GlobalLock(mem); fixed (char* src = s) Buffer.MemoryCopy(src, p, (long)bytes, s.Length * 2); p[s.Length] = '\0'; GlobalUnlock(mem);
-            return SetClipboardData(CF_UNICODETEXT, mem) != 0;
+            bool set = SetClipboardData(CF_UNICODETEXT, mem) != 0;
+            if (set && !remember)
+                foreach (var name in new[] { "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" })
+                {
+                    nint flag = GlobalAlloc(GMEM_MOVEABLE, 4);
+                    *(uint*)GlobalLock(flag) = 0; GlobalUnlock(flag);   // 0: no
+                    SetClipboardData(RegisterClipboardFormatW(name), flag);
+                }
+            return set;
         }
         finally { CloseClipboard(); }
     }

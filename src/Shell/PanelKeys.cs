@@ -1,0 +1,275 @@
+using System.Runtime.InteropServices;
+using Isola.App;
+using Isola.Native;
+
+namespace Isola.Shell;
+
+/// <summary>A key for the clipboard panel. <paramref name="Text"/> is what it types (null when it types nothing).</summary>
+public readonly record struct PanelKey(int Vk, bool Ctrl, bool Shift, string Text);
+
+/// <summary>
+/// The clipboard panel's keys. The panel never takes the keyboard from the window you're in: taking it closes a file
+/// being renamed, minimizes a fullscreen game, and leaves the paste waiting for the focus to come back. So while the
+/// panel is open its keys are picked out before they reach that window (a low-level keyboard hook), and everything else
+/// goes on as it was: Alt+Tab, the Windows key, volume keys.
+///
+/// The hook is there only while the panel is open, or while "Use Win+V" is on (Windows keeps that shortcut for itself and
+/// refuses it to every app, so it can only be caught this way). Nothing it sees is kept or written down.
+///
+/// It has a thread of its own, so a busy moment in the island never holds up anyone's typing, and it lets every key
+/// through again when the panel hasn't answered for a second.
+/// </summary>
+public sealed unsafe partial class PanelKeys : IDisposable
+{
+    public enum Goes { Through, ToPanel }
+
+    /// <summary>A key for the panel, on the UI thread.</summary>
+    public Action<PanelKey> Pressed;
+    /// <summary>Win+V, on the UI thread.</summary>
+    public Action Asked;
+    /// <summary>Ctrl went down or up while the panel is open (its rows show their numbers), on the UI thread.</summary>
+    public Action<bool> Control;
+    /// <summary>The panel's own shortcut, which Windows delivers by itself: never taken as one of the panel's keys.</summary>
+    public (uint mods, uint vk) Shortcut;
+
+    volatile bool open, winV;
+    /// <summary>The panel is open: its keys go to it.</summary>
+    public bool Open { get => open; set { if (open == value) return; open = value; if (value) Interlocked.Exchange(ref waitingSince, 0); Sync(); } }
+    /// <summary>Win+V is the panel's too.</summary>
+    public bool WinV { get => winV; set { if (winV == value) return; winV = value; Sync(); } }
+
+    // ---- deciding ----------------------------------------------------------------------------------------------
+
+    static bool Modifier(int vk) => vk is >= 0x10 and <= 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C or 0x14 or 0x90 or 0x91;
+    /// <summary>Keys that type: letters, digits, the number pad, Space and the punctuation keys.</summary>
+    static bool Types(int vk) => vk is 0x20 or >= '0' and <= '9' or >= 'A' and <= 'Z' or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xC0 or >= 0xDB and <= 0xDF or 0xE2;
+    /// <summary>Keys the panel works with: arrows, Home, End, Page Up and Down, Enter, Esc, Tab, Backspace, Delete, Insert, the menu key and F1.</summary>
+    static bool Works(int vk) => vk is >= 0x21 and <= 0x28 or 0x0D or 0x1B or 0x09 or 0x08 or 0x2E or 0x2D or 0x5D or 0x70;
+
+    /// <summary>
+    /// Whether a key pressed with the panel open is the panel's, and what it types. Windows' own shortcuts (with the
+    /// Windows key, Alt+Tab, Ctrl+Esc) and the keys that belong to no window (volume, media, Print Screen) go through.
+    /// </summary>
+    /// <param name="text">what the key types with the modifiers held, in the front window's keyboard layout</param>
+    internal static (Goes goes, PanelKey key) Decide(int vk, bool ctrl, bool shift, bool alt, bool win, (uint mods, uint vk) shortcut, Func<string> text)
+    {
+        uint mods = (ctrl ? Win32.MOD_CONTROL : 0) | (alt ? Win32.MOD_ALT : 0) | (shift ? Win32.MOD_SHIFT : 0) | (win ? Win32.MOD_WIN : 0);
+        if (Modifier(vk) || win || shortcut.vk == vk && shortcut.mods == mods && mods != 0) return (Goes.Through, default);
+        if (alt && !ctrl)
+            // Alt+F4 would close the window behind; it's meant for what's in front of you
+            return vk == 0x73 ? (Goes.ToPanel, new PanelKey(0x1B, false, false, null)) : (Goes.Through, default);
+        if (alt)
+        {
+            // AltGr is Ctrl and Alt to Windows: letters on many keyboards, someone's shortcut otherwise
+            string t = Types(vk) ? text() : null;
+            return string.IsNullOrEmpty(t) ? (Goes.Through, default) : (Goes.ToPanel, new PanelKey(vk, false, shift, t));
+        }
+        if (vk == 0xE7) return (Goes.ToPanel, new PanelKey(vk, false, false, text()));   // a character sent by a program (the touch keyboard, dictation)
+        if (vk == 0x1B && ctrl) return (Goes.Through, default);   // Start, and with Shift the Task Manager
+        if (Works(vk)) return (Goes.ToPanel, new PanelKey(vk, ctrl, shift, null));
+        if (!Types(vk)) return (Goes.Through, default);
+        return (Goes.ToPanel, new PanelKey(vk, ctrl, shift, ctrl ? null : text()));
+    }
+
+    // ---- the hook ----------------------------------------------------------------------------------------------
+
+    const long Answers = 1000;
+    readonly HashSet<int> taken = new();   // keys whose press was kept: their release is too (the hook's thread only)
+    long waitingSince; int waiting;
+    long closing;
+
+    /// <summary>Which keys are down now, and what one types (tests have their own).</summary>
+    internal Func<int, bool> IsDown = vk => (Win32.GetAsyncKeyState(vk) & 0x8000) != 0;
+    internal Func<int, int, bool, bool, bool, string> TextOf = Typed;
+    internal Action Mask = () => Send(stackalloc (ushort, bool)[] { (0xE8, false), (0xE8, true) });
+    internal Action<Action> Post = Ui.Post;
+
+    /// <summary>True keeps the key from everyone else.</summary>
+    internal bool OnKey(int vk, int scan, bool down, nint extra, long now)
+    {
+        if (extra == Win32.OwnButton) return false;   // the paste Isola sends itself
+        if (!down) { if (open && vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(false), now); return taken.Remove(vk); }
+        bool ctrl = IsDown(0x11), shift = IsDown(0x10), alt = IsDown(0x12), win = IsDown(0x5B) || IsDown(0x5C);
+        if (winV && vk == 'V' && win && !ctrl && !shift && !alt)
+        {
+            if (taken.Add(vk))
+            {
+                // Windows opens Start when the Windows key was pressed alone, and it never saw the V
+                Mask();
+                Tell(() => Asked?.Invoke(), now);
+            }
+            return true;
+        }
+        // the Enter that chose a row, still held: its repeats would type into the window the paste goes to
+        if (!open) return taken.Contains(vk);
+        // the panel hasn't answered for a second: better its keys do nothing than nobody's do anything
+        if (waitingSince is var w && w != 0 && now - w > Answers) return false;
+        if (vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(true), now);
+        var (goes, key) = Decide(vk, ctrl, shift, alt, win, Shortcut, () => TextOf(vk, scan, shift, ctrl, alt));
+        if (goes == Goes.Through) return false;
+        taken.Add(vk);
+        Tell(() => Pressed?.Invoke(key), now);
+        return true;
+    }
+
+    void Tell(Action a, long now)
+    {
+        if (Interlocked.Increment(ref waiting) == 1) Interlocked.Exchange(ref waitingSince, now);
+        Post(() =>
+        {
+            if (Interlocked.Decrement(ref waiting) == 0) Interlocked.Exchange(ref waitingSince, 0);
+            a();
+        });
+    }
+
+    /// <summary>What a key types in the front window's layout. A dead key types nothing: the search ignores accents.</summary>
+    static string Typed(int vk, int scan, bool shift, bool ctrl, bool alt)
+    {
+        if (vk == 0xE7) return ((char)scan).ToString();
+        byte* state = stackalloc byte[256]; new Span<byte>(state, 256).Clear();
+        if (shift) state[0x10] = 0x80; if (ctrl) state[0x11] = 0x80; if (alt) state[0x12] = 0x80;
+        if ((Win32.GetKeyState(0x14) & 1) != 0) state[0x14] = 1;
+        state[vk] = 0x80;
+        char* b = stackalloc char[8];
+        nint layout = Win32.GetKeyboardLayout(Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out _));
+        int n = ToUnicodeEx((uint)vk, (uint)scan, state, b, 8, 4 /*leave the keyboard's own state alone*/, layout);
+        return n > 0 && b[0] >= 32 ? new string(b, 0, n) : null;
+    }
+
+    // ---- its thread --------------------------------------------------------------------------------------------
+
+    static PanelKeys current;
+    Thread thread; uint threadId; nint hook;
+    readonly object gate = new();
+    const uint WM_LOOK = Win32.WM_APP + 9;
+
+    /// <summary>Windows didn't let the keys be picked out: the panel takes the keyboard, as a window does.</summary>
+    public bool Refused => refused;
+    volatile bool refused;
+
+    bool Wanted => open || winV;
+
+    void Sync()
+    {
+        lock (gate)
+        {
+            if (Wanted && thread == null)
+            {
+                current = this;
+                refused = false;
+                thread = new Thread(Run) { IsBackground = true, Name = "panel keys", Priority = ThreadPriority.Highest };
+                using var ready = new ManualResetEventSlim();
+                started = ready;
+                thread.Start();
+                ready.Wait(250);
+                started = null;
+            }
+            else if (thread != null) PostThreadMessageW(threadId, WM_LOOK, 0, 0);
+        }
+    }
+    volatile ManualResetEventSlim started;
+
+    void Run()
+    {
+        threadId = Win32.GetCurrentThreadId();
+        Win32.PeekMessageW(out _, 0, 0, 0, 0);   // makes its message queue
+        hook = SetWindowsHookExW(13 /*WH_KEYBOARD_LL*/, &Hook, Win32.GetModuleHandleW(null), 0);
+        if (hook == 0) { refused = true; Log.W("keys", $"Windows refused the panel its keys ({Marshal.GetLastPInvokeError()})"); }
+        try { started?.Set(); } catch { }
+        nuint timer = 0;
+        while (GetMessageW(out var m, 0, 0, 0) > 0)
+        {
+            if (m.message is not (WM_LOOK or 0x113 /*WM_TIMER*/)) continue;
+            if (Wanted) { closing = 0; continue; }
+            // a key that closed the panel is let go a moment later: its release is still kept from the window behind
+            long now = Environment.TickCount64;
+            if (closing == 0) closing = now;
+            if (taken.Count > 0 && now - closing < Answers) { if (timer == 0) timer = SetTimer(0, 0, 40, 0); continue; }
+            lock (gate)
+            {
+                if (Wanted) { closing = 0; continue; }
+                if (hook != 0) UnhookWindowsHookEx(hook);
+                hook = 0; taken.Clear(); closing = 0; thread = null;
+                if (timer != 0) KillTimer(0, timer);
+                return;
+            }
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct KBDLLHOOKSTRUCT { public uint vkCode, scanCode, flags, time; public nint extra; }
+
+    [UnmanagedCallersOnly]
+    static nint Hook(int code, nint w, nint l)
+    {
+        if (code >= 0 && current is { } me)
+        {
+            try
+            {
+                var k = (KBDLLHOOKSTRUCT*)l;
+                if (me.OnKey((int)k->vkCode, (int)k->scanCode, (k->flags & 0x80) == 0, k->extra, Environment.TickCount64)) return 1;
+            }
+            catch { }   // whatever it was, the key goes on to where it was going
+        }
+        return CallNextHookEx(0, code, w, l);
+    }
+
+    public void Dispose() { winV = false; open = false; lock (gate) if (thread != null) PostThreadMessageW(threadId, WM_LOOK, 0, 0); }
+
+    // ---- sending keys -------------------------------------------------------------------------------------------
+
+    /// <summary>Presses and releases, marked as Isola's own.</summary>
+    internal static void Send(ReadOnlySpan<(ushort vk, bool up)> keys)
+    {
+        byte* i = stackalloc byte[40 * keys.Length]; new Span<byte>(i, 40 * keys.Length).Clear();
+        for (int n = 0; n < keys.Length; n++)
+        {
+            byte* one = i + 40 * n;   // INPUT: its type, then KEYBDINPUT from byte 8
+            *(uint*)one = 1;
+            *(ushort*)(one + 8) = keys[n].vk;
+            *(ushort*)(one + 10) = (ushort)MapVirtualKeyW(keys[n].vk, 0);
+            *(uint*)(one + 12) = (keys[n].up ? 2u : 0) | (keys[n].vk is 0x2D or 0x5B or 0x5C or 0xA3 or 0xA5 ? 1u : 0);   // the keys of the extended set
+            *(nint*)(one + 24) = Win32.OwnButton;
+        }
+        Win32.SendInput((uint)keys.Length, i, 40);
+    }
+
+    [LibraryImport("user32.dll", SetLastError = true)] private static partial nint SetWindowsHookExW(int id, delegate* unmanaged<int, nint, nint, nint> proc, nint mod, uint thread);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool UnhookWindowsHookEx(nint h);
+    [LibraryImport("user32.dll")] private static partial nint CallNextHookEx(nint h, int code, nint w, nint l);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PostThreadMessageW(uint thread, uint msg, nint w, nint l);
+    [LibraryImport("user32.dll")] private static partial int GetMessageW(out MSG m, nint h, uint min, uint max);
+    [LibraryImport("user32.dll")] private static partial nuint SetTimer(nint h, nuint id, uint ms, nint proc);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool KillTimer(nint h, nuint id);
+    [LibraryImport("user32.dll")] private static partial int ToUnicodeEx(uint vk, uint scan, byte* state, char* buf, int size, uint flags, nint layout);
+    [LibraryImport("user32.dll")] private static partial uint MapVirtualKeyW(uint code, uint type);
+}
+
+/// <summary>Pasting into the window in front: the same keys a person would press.</summary>
+public static class PasteKeys
+{
+    /// <summary>
+    /// The presses for a paste, given the modifiers still held from the key that chose the row: Ctrl+V, or Shift+Insert
+    /// where Ctrl+V isn't paste. What's held is let go first (Ctrl+Shift+V or Alt+V is something else), Ctrl last to
+    /// come up when it wasn't held, so an Alt let go under it opens no menu and a Windows key no Start.
+    /// </summary>
+    internal static List<(ushort vk, bool up)> For(bool shiftInsert, Func<int, bool> held)
+    {
+        var k = new List<(ushort, bool)>();
+        bool ctrl = held(0xA2) || held(0xA3);
+        if (!ctrl) k.Add((0xA2, false));
+        foreach (ushort m in new ushort[] { 0xA0, 0xA1, 0xA4, 0xA5, 0x5B, 0x5C }) if (held(m)) k.Add((m, true));
+        if (!shiftInsert)
+        {
+            k.Add(('V', false)); k.Add(('V', true));
+            if (!ctrl) k.Add((0xA2, true));
+            return k;
+        }
+        if (!ctrl) k.Add((0xA2, true)); else foreach (ushort m in new ushort[] { 0xA2, 0xA3 }) if (held(m)) k.Add((m, true));
+        k.Add((0xA0, false)); k.Add((0x2D, false)); k.Add((0x2D, true)); k.Add((0xA0, true));
+        return k;
+    }
+
+    /// <summary>Terminals where Ctrl+V types a control character and Shift+Insert pastes: Git Bash's mintty, PuTTY and KiTTY.</summary>
+    internal static bool ShiftInsert(string cls) => cls is "mintty" or "PuTTY" or "KiTTY";
+}

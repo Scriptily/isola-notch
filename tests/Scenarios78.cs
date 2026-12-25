@@ -1,0 +1,253 @@
+using Isola.App;
+using Isola.Island;
+using Isola.Native;
+using Isola.Render;
+using Isola.Services;
+using Isola.Shell;
+using Vortice.Mathematics;
+using Box = Isola.Render.Box;
+
+namespace Isola.Tests;
+
+/// <summary>The clipboard panel at the pointer: its keys, its list, where it goes, when it may, and its paste.</summary>
+public static partial class Scenarios
+{
+    sealed class ClipRig : IDisposable
+    {
+        public readonly FakeClock Clock = new();
+        public readonly ClipboardHistory History = new();
+        public readonly ClipPins Pins;
+        public readonly ClipView View;
+        public readonly Offscreen Off;
+        public readonly List<(string id, ClipUse how)> Chosen = new();
+        public int Closed;
+        public float H;
+        readonly string dir = Path.Combine(Path.GetTempPath(), "isola-clip-" + Guid.NewGuid().ToString("N"));
+        public Box Panel => new(24, 24, ClipView.Width, H);
+
+        public ClipRig(IEnumerable<ClipItem> items = null, float scale = 2)
+        {
+            Directory.CreateDirectory(dir);
+            History.Showcase(items ?? Some());
+            Pins = new ClipPins(Path.Combine(dir, "pins.json"));
+            View = new ClipView(Clock) { History = History, Pins = Pins, Closed = () => Closed++, PlainClick = () => false, CopyClick = () => false };
+            View.Chosen = (i, p, how) => Chosen.Add((i.Id, how));
+            Off = new Offscreen((int)ClipView.Width + 48, 560, scale);
+            Open();
+        }
+        public void Open() { View.Open(); H = View.Wanted(); Step(0.5); }
+        public void Step(double t, bool animate = true)
+        {
+            for (double d = 0; d < t; d += 1 / 60.0) { Clock.Advance(1 / 60.0); View.Ux.Step(1 / 60.0); Off.Draw(c => { c.Fill(new Box(0, 0, 2000, 2000), Col.Hex(0x3a4250), 0); View.Draw(c, Panel, false, animate); }); }
+        }
+        public void Key(int vk, bool ctrl = false, bool shift = false) { View.Key(new PanelKey(vk, ctrl, shift, null)); Step(0.02); }
+        public void Type(string s) { foreach (char ch in s) View.Key(new PanelKey(0, false, false, ch.ToString())); Step(0.02); }
+        public string Sel => View.Selected?.Id;
+        public void Shot(string name) { if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } s) Off.SavePng(Path.Combine(s, "panel-" + name + ".png")); }
+        public void Dispose() { Off.Dispose(); try { Directory.Delete(dir, true); } catch { } }
+
+        static byte[] Picture(int w, int h, uint a, uint b)
+        {
+            string f = Path.Combine(Path.GetTempPath(), "isola-pic-" + Guid.NewGuid().ToString("N") + ".png");
+            using (var o = new Offscreen(w, h)) { o.Draw(c => { c.Fill(new Box(0, 0, w, h), Col.Hex(a), 0); c.Fill(new Box(w * 0.1f, h * 0.2f, w * 0.5f, h * 0.5f), Col.Hex(b), 12); }); o.SavePng(f); }
+            var by = File.ReadAllBytes(f); File.Delete(f); return by;
+        }
+        public static ClipItem[] Some()
+        {
+            var t = DateTime.Now;
+            return new ClipItem[]
+            {
+                new() { Id = "t1", Kind = "text", Text = "Thursday works. I'll book the room for ten and send the agenda tonight.", At = t.AddSeconds(-20) },
+                new() { Id = "l1", Kind = "text", Text = "https://www.example.com/docs/getting-started?tab=windows", At = t.AddMinutes(-3) },
+                new() { Id = "i1", Kind = "image", Text = "Image", Image = Picture(640, 360, 0x24507a, 0xf2c14e), At = t.AddMinutes(-8) },
+                new() { Id = "c1", Kind = "text", Text = "#14D4C4", At = t.AddMinutes(-12) },
+                new() { Id = "t2", Kind = "text", Text = "    public static int Add(int a, int b)\r\n    {\r\n        return a + b;\r\n    }", At = t.AddMinutes(-25) },
+                new() { Id = "t3", Kind = "text", Text = "Invoice 2041", At = t.AddMinutes(-40) },
+                new() { Id = "f1", Kind = "files", Text = "report.pdf", At = t.AddHours(-1) },
+                new() { Id = "t4", Kind = "text", Text = "12 Maple Street", At = t.AddHours(-2) },
+                new() { Id = "t5", Kind = "text", Text = "SELECT name FROM parts WHERE stock < 5", At = t.AddHours(-3) },
+                new() { Id = "t6", Kind = "text", Text = "two soups, one bread", At = t.AddHours(-5) },
+            };
+        }
+    }
+
+    [Scenario("the clipboard panel by keyboard: the last copy is selected on opening, arrows, pages, Home, End and Ctrl+J/K move, Enter, Shift+Enter, Ctrl+Enter, Ctrl+V, Ctrl+C and Ctrl+number choose, Esc clears and then closes")]
+    public static void ClipPanelKeys()
+    {
+        using var r = new ClipRig();
+        r.Shot("open");
+        Eq("t1", r.Sel, "opened on the last thing copied");
+        r.Key(0x28); Eq("l1", r.Sel, "down"); r.Key(0x26); r.Key(0x26); Eq("t6", r.Sel, "up from the first goes to the last");
+        r.Step(0.4); r.Shot("last");
+        True(r.View.TopForTest > 50, "and it's scrolled to");
+        r.Key(0x28); Eq("t1", r.Sel, "and down again to the first"); Near(0, r.View.TopForTest, 0.01, "from the top");
+        r.Key(0x23); Eq("t6", r.Sel, "End"); r.Key(0x24); Eq("t1", r.Sel, "Home");
+        r.Key(0x22); True(r.Sel is not ("t1" or "l1"), "Page Down goes further than one"); r.Key(0x21); Eq("t1", r.Sel, "Page Up comes back");
+        r.Key('J', ctrl: true); Eq("l1", r.Sel, "Ctrl+J"); r.Key('K', ctrl: true); Eq("t1", r.Sel, "Ctrl+K");
+        r.Key(0x0D); Eq(("t1", ClipUse.Paste), r.Chosen[^1], "Enter pastes");
+        r.Key(0x0D, shift: true); Eq(("t1", ClipUse.Plain), r.Chosen[^1], "Shift+Enter, its words alone");
+        r.Key(0x0D, ctrl: true); Eq(("t1", ClipUse.Copy), r.Chosen[^1], "Ctrl+Enter only copies");
+        r.Key('C', ctrl: true); Eq(("t1", ClipUse.Copy), r.Chosen[^1], "so does Ctrl+C");
+        r.Key('V', ctrl: true); Eq(("t1", ClipUse.Paste), r.Chosen[^1], "Ctrl+V pastes");
+        r.Key('V', ctrl: true, shift: true); Eq(("t1", ClipUse.Plain), r.Chosen[^1], "Ctrl+Shift+V, plain");
+        r.Key('3', ctrl: true); Eq(("i1", ClipUse.Paste), r.Chosen[^1], "Ctrl+3 is the third");
+        r.Key(0x62, ctrl: true); Eq(("l1", ClipUse.Paste), r.Chosen[^1], "from the number pad too");
+        int n = r.Chosen.Count; r.Type("zzz"); r.Key(0x0D); r.Key('1', ctrl: true); r.Key(0x28); r.Key(0x27); r.Key(0x2E); Eq(n, r.Chosen.Count, "with nothing found, Enter does nothing");
+        r.Step(0.4); r.Shot("nothing");
+        r.Key(0x1B); Eq("", r.View.QueryForTest, "Esc clears the search"); Eq(0, r.Closed, "and stays open"); r.Key(0x1B); Eq(1, r.Closed, "and then closes");
+        r.View.ControlHeld(true); r.Step(0.3); r.Shot("ctrl"); r.View.ControlHeld(false);
+    }
+
+    [Scenario("the clipboard panel's search and kinds: typing narrows it without case or accents and selects the first match, the caret keys work in what's typed, Tab goes round only the kinds there are")]
+    public static void ClipPanelSearch()
+    {
+        using var r = new ClipRig();
+        r.Key(0x28); r.Type("INV"); Eq("t3", r.Sel, "found, selected"); Eq(1, r.View.RowsForTest.Count(x => x.Item != null), "alone");
+        r.Step(0.3); r.Shot("search");
+        r.Key(0x25); r.Type("x"); Eq("INxV", r.View.QueryForTest, "Left moves in what's typed"); False(r.View.LookForTest, "and Right only opens the item from its end");
+        r.Key(0x27); False(r.View.LookForTest, "not yet at the end"); Eq(0, r.View.RowsForTest.Count, "nothing has that in it");
+        r.Key('A', ctrl: true); r.Key(0x08); Eq("", r.View.QueryForTest, "Ctrl+A and Backspace clear it");
+        Eq("all,text,link,image,files", string.Join(",", r.View.KindsForTest), "the kinds that are there");
+        r.Key(0x09); Eq(ClipRows.Text, r.View.KindForTest, "Tab"); r.Key(0x09); Eq("l1", r.Sel, "links"); r.Step(0.4); r.Shot("links");
+        r.Key(0x09, shift: true); r.Key(0x09, shift: true); Eq(ClipRows.All, r.View.KindForTest, "Shift+Tab back"); r.Key(0x09, shift: true); Eq("f1", r.Sel, "and round to the last");
+        using var one = new ClipRig(new[] { new ClipItem { Id = "a", Kind = "text", Text = "only this", At = DateTime.Now } });
+        Eq(1, one.View.KindsForTest.Count, "one kind only: nothing to filter"); one.Shot("one"); one.Key(0x09); Eq("a", one.Sel, "and Tab does nothing");
+    }
+
+    [Scenario("the clipboard panel deletes, takes it back and pins from the keyboard: Delete hides it at once and removes it only once the panel closes, Ctrl+Z brings it back, Ctrl+P pins and unpins, what can't be pinned says so")]
+    public static void ClipPanelDeleteAndPin()
+    {
+        using var r = new ClipRig();
+        r.Key(0x28); r.Key(0x2E);
+        False(r.View.RowsForTest.Any(x => x.Item?.Id == "l1"), "gone from the list"); Eq("i1", r.Sel, "the next one is selected");
+        True(r.History.Items.Any(i => i.Id == "l1"), "but not yet from the history"); r.Step(0.3); r.Shot("deleted");
+        r.Key('Z', ctrl: true); Eq("l1", r.Sel, "Ctrl+Z brings it back, selected");
+        r.Key(0x2E); r.View.Settle(); False(r.History.Items.Any(i => i.Id == "l1"), "closed, it's deleted");
+        r.Open(); r.Key('P', ctrl: true); Eq(1, r.Pins.Items.Count, "Ctrl+P pins"); Eq("Pinned", r.View.SaidForTest, "and says so"); r.Step(0.3); r.Shot("pinned");
+        Eq("pin:" + r.Pins.Items[0].Id, r.Sel, "still selected, among the pins"); r.Key('P', ctrl: true); Eq(0, r.Pins.Items.Count, "the same key undoes it"); Eq("t1", r.Sel, "back in its place"); r.Key('P', ctrl: true);
+        Eq(ClipRows.Pinned, r.View.KindsForTest[1], "pins have their own filter");
+        r.Open(); r.Key(0x09); True(r.Sel.StartsWith("pin:") || r.View.RowsForTest.Any(x => x.Pin != null), "listed there"); r.Key('P', ctrl: true); Eq(0, r.Pins.Items.Count, "and again unpins");
+        r.Open(); int f = r.View.RowsForTest.FindIndex(x => x.Item?.Id == "f1"); for (int i = 0; i < f; i++) r.Key(0x28);
+        r.Key('P', ctrl: true); Eq("Files can't be pinned", r.View.SaidForTest, "files say why not");
+        r.Type("ab"); r.Key(0x25); r.Key(0x2E); Eq("a", r.View.QueryForTest, "Delete inside what's typed deletes a letter");
+    }
+
+    [Scenario("the clipboard panel shows the whole of an item from the keyboard: Right opens it, Up and Down go through items there, Page Down reads on, Left or Esc goes back, typing goes back to searching; F1 lists the keys")]
+    public static void ClipPanelLook()
+    {
+        var items = ClipRig.Some().Append(new ClipItem { Id = "long", Kind = "text", Text = string.Join("\r\n", Enumerable.Range(1, 200).Select(n => $"Line {n} of the log")), At = DateTime.Now.AddHours(-9) });
+        using var r = new ClipRig(items);
+        r.Key(0x27); True(r.View.LookForTest, "Right"); r.Step(0.6); r.Shot("look");
+        r.Key(0x28); r.Key(0x28); Eq("i1", r.Sel, "Down is the next one"); r.Step(0.6); r.Shot("look-image");
+        r.Key(0x25); False(r.View.LookForTest, "Left goes back"); r.Key(0x5D); True(r.View.LookForTest, "the menu key opens it too"); r.Key(0x1B); False(r.View.LookForTest, "Esc goes back"); Eq(0, r.Closed, "without closing");
+        r.Key(0x23); r.Key(0x27); r.Step(0.6); r.Key(0x22); r.Step(0.6); Eq("long", r.Sel, "Page Down scrolls it"); r.Shot("look-long");
+        r.Type("maple"); False(r.View.LookForTest, "typing searches"); Eq("t4", r.Sel, "and finds");
+        r.Key(0x70); True(r.View.HelpForTest, "F1"); r.Step(0.6); r.Shot("help"); r.Key(0x1B); False(r.View.HelpForTest, "Esc"); Eq("maple", r.View.QueryForTest, "leaves the search");
+        Eq(("example.com", "/docs/a?b=1"), ClipView.Site("https://www.example.com/docs/a?b=1"), "a link's site first");
+    }
+
+    [Scenario("the clipboard panel by mouse and finger: a still pointer selects nothing, moving selects, a click pastes, Shift plain, Ctrl copies, a held finger shows everything there is to do")]
+    public static void ClipPanelMouse()
+    {
+        using var r = new ClipRig();
+        var b = r.View.Ux.Find("row:1").Box;
+        r.View.Ux.Move(b.CX, b.CY); r.Step(0.1); Eq("t1", r.Sel, "a list under a still pointer keeps its selection");
+        r.View.PointerMoved(b.CX, b.CY + 1); Eq("l1", r.Sel, "moved, it selects"); r.Step(0.4); r.Shot("hover");
+        True(r.View.Ux.Find("row:1:pin") != null && r.View.Ux.Find("row:1:del") != null, "its buttons come with the pointer");
+        void Click(float x, float y) { r.View.Ux.Down(x, y); r.View.Ux.Up(x, y); r.Step(0.02); }
+        Click(b.CX, b.CY); Eq(("l1", ClipUse.Paste), r.Chosen[^1], "a click pastes");
+        r.View.PlainClick = () => true; Click(b.CX, b.CY); Eq(("l1", ClipUse.Plain), r.Chosen[^1], "Shift, plain"); r.View.PlainClick = () => false;
+        r.View.CopyClick = () => true; Click(b.CX, b.CY); Eq(("l1", ClipUse.Copy), r.Chosen[^1], "Ctrl, copied"); r.View.CopyClick = () => false;
+        var del = r.View.Ux.Find("row:1:del").Box; int n = r.Chosen.Count; Click(del.CX, del.CY); Eq(n, r.Chosen.Count, "its delete doesn't paste it too"); False(r.View.RowsForTest.Any(x => x.Item?.Id == "l1"), "it deletes");
+        r.View.Ux.Find("row:0").Hold(); r.Step(0.6); True(r.View.LookForTest && r.View.Ux.Find("do:pin") != null && r.View.Ux.Find("do:del") != null, "a finger held on one gets them as words");
+    }
+
+    [Scenario("the clipboard panel's keys are picked out of what's typed: its own go to it, Windows' shortcuts, Alt+Tab, volume keys and its own shortcut go on, AltGr letters type, Alt+F4 closes the panel and never the window behind")]
+    public static void ClipPanelTakesItsKeys()
+    {
+        (PanelKeys.Goes goes, PanelKey key) D(int vk, bool c = false, bool s = false, bool a = false, bool w = false, string t = "x") => PanelKeys.Decide(vk, c, s, a, w, (Win32.MOD_CONTROL | Win32.MOD_ALT, 'H'), () => t);
+        foreach (int vk in new[] { 0x26, 0x28, 0x25, 0x27, 0x21, 0x22, 0x23, 0x24, 0x0D, 0x1B, 0x09, 0x08, 0x2E, 0x5D, 0x70 }) Eq(PanelKeys.Goes.ToPanel, D(vk).goes, $"its own: {vk:X}");
+        Eq("x", D('A').key.Text, "letters type"); Eq(null, D('P', c: true).key.Text, "with Ctrl they don't"); True(D('P', c: true).key.Ctrl, "they work it");
+        foreach (var (k, what) in new[] { (D('D', w: true), "Win+D"), (D(0x5B), "the Windows key"), (D(0x09, a: true), "Alt+Tab"), (D(0x1B, c: true), "Ctrl+Esc"), (D(0x1B, c: true, s: true), "the Task Manager"), (D(0xAF), "volume"), (D(0x2C), "Print Screen"), (D(0x10), "Shift"), (D(0x74), "F5"), (D('H', c: true, a: true), "its own shortcut") })
+            Eq(PanelKeys.Goes.Through, k.goes, what + " goes on");
+        Eq("\u20ac", D('E', c: true, a: true, t: "\u20ac").key.Text, "AltGr types"); False(D('E', c: true, a: true, t: "\u20ac").key.Ctrl, "and isn't Ctrl");
+        Eq(PanelKeys.Goes.Through, D('J', c: true, a: true, t: null).goes, "Ctrl+Alt+J is someone's shortcut");
+        Eq(0x1B, D(0x73, a: true).key.Vk, "Alt+F4 closes the panel");
+    }
+
+    [Scenario("the clipboard panel's hook: a key it kept is kept until it's let go, even after the panel closed; Win+V asks once however long it's held and never opens Start; its own paste passes; keys flow again when the panel doesn't answer")]
+    public static void ClipPanelHook()
+    {
+        var down = new HashSet<int>(); var got = new List<PanelKey>(); var posted = new Queue<Action>(); int asked = 0, masks = 0;
+        var k = new PanelKeys { Pressed = got.Add, Asked = () => asked++ };
+        k.IsDown = down.Contains; k.TextOf = (vk, _, _, _, _) => ((char)vk).ToString(); k.Mask = () => masks++; k.Post = posted.Enqueue;
+        void Run() { while (posted.Count > 0) posted.Dequeue()(); }
+        long t = 1000;
+        False(k.OnKey('A', 0, true, 0, t), "closed: nothing is kept");
+        typeof(PanelKeys).GetField("open", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(k, true);   // without a real hook
+        True(k.OnKey('A', 0, true, 0, t), "open: kept"); Run(); Eq("A", got[^1].Text, "and given to the panel"); True(k.OnKey('A', 0, false, 0, t), "its release too");
+        False(k.OnKey('B', 0, false, 0, t), "the release of a key pressed before it opened goes on");
+        False(k.OnKey(0xA2, 0, true, Win32.OwnButton, t), "what Isola sends passes");
+        True(k.OnKey(0x0D, 0, true, 0, t), "Enter"); Run();
+        typeof(PanelKeys).GetField("open", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(k, false);
+        int n = got.Count; True(k.OnKey(0x0D, 0, true, 0, t), "still held as the panel closed: the window behind gets no Enter"); True(k.OnKey(0x0D, 0, false, 0, t), "nor its release"); False(k.OnKey(0x0D, 0, true, 0, t), "pressed again, it's that window's"); Eq(n, got.Count, "the panel's closed");
+
+        typeof(PanelKeys).GetField("winV", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(k, true);
+        False(k.OnKey('V', 0, true, 0, t), "V alone types"); down.Add(0x5B);
+        for (int i = 0; i < 5; i++) True(k.OnKey('V', 0, true, 0, t), "Win+V is kept"); Run(); Eq(1, asked, "asked once"); Eq(1, masks, "Start doesn't open"); True(k.OnKey('V', 0, false, 0, t), "let go");
+        down.Add(0xA0); down.Add(0x10); False(k.OnKey('V', 0, true, 0, t), "Win+Shift+V isn't it"); down.Clear();
+
+        typeof(PanelKeys).GetField("open", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(k, true);
+        True(k.OnKey('C', 0, true, 0, t), "nobody answering yet"); True(k.OnKey('D', 0, true, 0, t + 900), "a busy moment"); False(k.OnKey('E', 0, true, 0, t + 1101), "a second: keys go on"); Run(); True(k.OnKey('F', 0, true, 0, t + 1200), "answered: its own again");
+    }
+
+    [Scenario("the clipboard panel's paste: the modifiers still held are let go first, Alt and the Windows key under Ctrl so no menu or Start opens; Git Bash and PuTTY get Shift+Insert")]
+    public static void ClipPanelPaste()
+    {
+        string P(bool ins, params int[] held) => string.Join(" ", PasteKeys.For(ins, held.Contains).Select(k => (k.up ? "-" : "+") + k.vk.ToString("X")));
+        Eq("+A2 +56 -56 -A2", P(false), "Ctrl+V");
+        Eq("+A2 -A0 +56 -56 -A2", P(false, 0xA0), "Shift held");
+        Eq("+56 -56", P(false, 0xA2), "Ctrl held already, and left held");
+        Eq("+A2 -A4 -5B +56 -56 -A2", P(false, 0xA4, 0x5B), "Alt and Windows let go under Ctrl");
+        Eq("+A2 -A2 +A0 +2D -2D -A0", P(true), "Shift+Insert");
+        True(PasteKeys.ShiftInsert("mintty") && !PasteKeys.ShiftInsert("Notepad"), "only for terminals that need it");
+        Eq(("if (ready)", "start();"), ClipRows.Lines("\r\n        if (ready)\r\n        {\r\n            start();\r\n        }").Item1 is var a ? (a, ClipRows.Lines("\r\n        if (ready)\r\n        {\r\n            start();\r\n        }").Item2?.Trim()) : default, "a row shows two lines that say something");
+    }
+
+    [Scenario("the clipboard panel opens at the pointer on any screen: its scale, under the pointer, flipped where there's no room, always wholly on that screen and off the taskbar, smaller than a tiny screen")]
+    public static void ClipPanelPlace()
+    {
+        foreach (var (work, k) in new[] { (new RECT(0, 0, 2560, 1552), 1.5f), (new RECT(-3840, -200, 0, 1912), 3f), (new RECT(2560, 0, 4480, 1040), 1f), (new RECT(0, -1080, 1920, -48), 1.25f), (new RECT(0, 0, 1280, 672), 2f) })
+            foreach (float fx in new[] { 0, 0.2f, 0.5f, 0.8f, 0.9999f }) foreach (float fy in new[] { 0, 0.3f, 0.6f, 0.9999f })
+            {
+                int x = work.Left + (int)(work.Width * fx), y = work.Top + (int)(work.Height * fy);
+                var p = ClipPanel.Place(work, new RECT(x, y, x, y), k, ClipView.Width, 420);
+                string at = $"{work.Width}x{work.Height} at {k}, from {fx},{fy}: {p.Left},{p.Top} {p.Width}x{p.Height}";
+                True(p.Left >= work.Left && p.Right <= work.Right && p.Top >= work.Top && p.Bottom <= work.Bottom, "on the screen: " + at);
+                Eq(Math.Min((int)MathF.Round(ClipView.Width * k), work.Width - 2 * (int)MathF.Round(8 * k)), p.Width, "at the screen's own scale: " + at);
+            }
+        var w = new RECT(0, 0, 1920, 1040);
+        Eq(new RECT(500, 308, 880, 728), ClipPanel.Place(w, new RECT(500, 300, 500, 300), 1, 380, 420), "under the pointer, a little below");
+        Eq(new RECT(500, 472, 880, 892), ClipPanel.Place(w, new RECT(500, 900, 500, 900), 1, 380, 420), "above it near the bottom");
+        Eq(1800, ClipPanel.Place(w, new RECT(1800, 300, 1800, 300), 1, 380, 420).Right, "to its left near the right edge");
+        Eq(new RECT(500, 328, 880, 748), ClipPanel.Place(w, new RECT(500, 300, 502, 320), 1, 380, 420), "at a text cursor, under its line");
+    }
+
+    [Scenario("the clipboard panel stays shut where a game has the screen to itself, or draws past it, and opens everywhere else")]
+    public static void ClipPanelInGames()
+    {
+        True(ClipPanel.Refuses(new(ExclusiveScreen.Answer.Yes, false, true, false, false)) != null, "exclusive fullscreen: it would throw you out of the game");
+        True(ClipPanel.Refuses(new(ExclusiveScreen.Answer.Unsure, false, true, false, false)) != null, "perhaps exclusive: not risked");
+        True(ClipPanel.Refuses(new(ExclusiveScreen.Answer.No, true, true, false, false)) != null, "one that draws past it: it would take the keys unseen");
+        Eq(null, ClipPanel.Refuses(new(ExclusiveScreen.Answer.No, false, true, true, false)), "borderless, with an anti-cheat: it opens");
+        Eq(null, ClipPanel.Refuses(default), "and over any app");
+        var was = AntiCheat.Processes;
+        try
+        {
+            AntiCheat.Processes = () => new[] { "explorer", "beservice" }; True(AntiCheat.Running(), "BattlEye");
+            AntiCheat.Processes = () => new[] { "explorer", "chrome" }; False(AntiCheat.Running(), "none");
+            AntiCheat.Processes = () => throw new InvalidOperationException(); True(AntiCheat.Running(), "can't tell: nothing is typed");
+        }
+        finally { AntiCheat.Processes = was; }
+    }
+}
