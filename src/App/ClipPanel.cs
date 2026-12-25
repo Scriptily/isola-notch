@@ -27,7 +27,7 @@ public readonly record struct PanelMoment(ExclusiveScreen.Answer Alone, bool Dra
 /// window runs as administrator (Windows keeps its keys from Isola), the language is typed through Windows' own input
 /// window (Chinese, Japanese, Korean), or the search field is clicked. Never over a game.
 /// </summary>
-public sealed unsafe partial class ClipPanel : ITouchTarget
+public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
 {
     readonly ClipboardHistory history; readonly ClipPins pins;
     readonly Func<Config> cfg;
@@ -45,6 +45,9 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
     nint hwnd, target;
     Surface surface; SeaGlass glass; bool glassFailed;
     readonly Canvas canvas = new();
+    readonly EmojiTiles tiles;
+    /// <summary>Drawing the emoji not seen yet waits (a game is in front).</summary>
+    public Func<bool> Hold { set => tiles.Hold = value; }
     readonly TouchInput touch; uint touchId;
     float k = 1; Box panel;             // the panel inside its window, in DIPs
     Vector2 from;                       // the corner it comes out of
@@ -58,13 +61,14 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
 
     public ClipPanel(ClipboardHistory history, ClipPins pins, RecentGlyphs recent, Func<Config> cfg, IClock clock)
     {
-        canvas.TextPicsKept = 260;   // a screenful of emoji is more than any text
+        canvas.TextPicsKept = 200;   // symbols are drawn as emoji are, a screenful of them at once
+        tiles = new EmojiTiles(Path.Combine(Paths.Home, "cache")) { Ready = () => Ui.Post(() => dirty = true) };
         this.history = history; this.pins = pins; this.cfg = cfg; this.clock = clock;
         touch = new(this);
         View = new ClipView(clock)
         {
             History = history, Pins = pins, Accent = () => Accent(), Hour24 = () => cfg().Use24Hour, Redraw = () => dirty = true,
-            Recent = recent, HasClipboard = () => cfg().Clipboard, Tone = () => cfg().EmojiTone, SetTone = t => SetTone(t), Insert = Insert,
+            Recent = recent, Tiles = tiles, HasClipboard = () => cfg().Clipboard, Tone = () => cfg().EmojiTone, SetTone = t => SetTone(t), Insert = Insert,
             Closed = () => Close("Esc"), Chosen = Choose, WantsKeyboard = TakeKeyboard,
             WindowsSettings = () => { Close("settings"); Services.Shell.Open("ms-settings:clipboard"); },
         };
@@ -79,8 +83,9 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
     internal const float Margin = 22;
 
     /// <summary>
-    /// The panel's box in screen pixels: under and to the right of <paramref name="at"/> as a menu opens, flipped to the
-    /// other side where there's no room, and always wholly on that screen, smaller if the screen is.
+    /// The panel's box in screen pixels: under and to the right of <paramref name="at"/> as a menu opens, above it or to
+    /// its left where there's no room, beside it where there's room neither above nor below (so it never covers what it
+    /// was opened at), and always wholly on that screen, smaller if the screen is.
     /// </summary>
     /// <param name="work">the free area of the screen it opens on</param>
     /// <param name="at">what it opens at: the pointer (a point) or the text cursor (a line), in pixels</param>
@@ -91,7 +96,15 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
         int w = Math.Min((int)MathF.Round(width * k), work.Width - 2 * gap), h = Math.Min((int)MathF.Round(height * k), work.Height - 2 * gap);
         int x = at.Left + w + gap <= work.Right ? at.Left : at.Right - w;
         int below = at.Bottom + gap, above = at.Top - gap - h;
-        int y = below + h + gap <= work.Bottom ? below : above >= work.Top + gap ? above : work.Bottom - gap - h;
+        int y;
+        if (below + h + gap <= work.Bottom) y = below;
+        else if (above >= work.Top + gap) y = above;
+        else
+        {
+            y = at.Top - h / 3;
+            int right = at.Right + gap, left = at.Left - gap - w;
+            x = right + w + gap <= work.Right ? right : left >= work.Left + gap ? left : work.Right - at.Right > at.Left - work.Left ? work.Right - gap - w : work.Left + gap;
+        }
         x = Math.Clamp(x, work.Left + gap, work.Right - gap - w);
         y = Math.Clamp(y, work.Top + gap, work.Bottom - gap - h);
         return new RECT(x, y, x + w, y + h);
@@ -137,7 +150,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
         Make();
         if (hwnd == 0) return;
         panel = new Box(edge / k, edge / k, r.Width / k, r.Height / k);
-        from = new Vector2(Math.Clamp((at.Left - r.Left + edge) / k, panel.X, panel.Right), at.Top >= r.Bottom ? panel.Bottom : panel.Y);
+        from = new Vector2(Math.Clamp((at.Left - r.Left + edge) / k, panel.X, panel.Right), Math.Clamp((at.Top - r.Top + edge) / k, panel.Y, panel.Bottom));
         Win32.SetWindowPos(hwnd, Win32.HWND_TOPMOST, r.Left - edge, r.Top - edge, r.Width + 2 * edge, r.Height + 2 * edge, Win32.SWP_NOACTIVATE);
         // the island's device: a picture shown there is on it already, and the two never move at once for long
         surface = new Surface(hwnd, r.Width + 2 * edge, r.Height + 2 * edge) { Dpi = 96 * k, Lane = Gfx.Main };
@@ -232,6 +245,8 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
         return false;
     }
 
+    public void Dispose() { Close("Isola is closing", now: true); Keys.Dispose(); tiles.Dispose(); }
+
     /// <summary>The screens changed, or the island is closing.</summary>
     public void Close(string why, bool now = false)
     {
@@ -254,6 +269,8 @@ public sealed unsafe partial class ClipPanel : ITouchTarget
     {
         Ui.Cancel(ref leave); Ui.Cancel(ref poll);
         nint h = hwnd; hwnd = 0; leaving = false;
+        // someone who opens the emoji will again: the ones not seen yet are drawn meanwhile, for this screen's scale
+        if (h != 0) { tiles.Rest(); if (View.EmojiSeen) tiles.Fill(k, View.EveryEmoji()); }
         glass?.Dispose(); glass = null;
         surface?.Dispose(); surface = null;
         if (h != 0) { Window(h, false); Win32.DestroyWindow(h); }

@@ -1151,7 +1151,7 @@ public sealed unsafe partial class App
     {
         clip = new ClipPanel(svc.Clipboard, svc.ClipPins, new RecentGlyphs(Paths.RecentGlyphs), () => cfg, clock)
         {
-            Moment = PanelMomentOf, ScreenTaken = () => exclusive.State() == 3,
+            Hold = () => games.Front != 0, Moment = PanelMomentOf, ScreenTaken = () => exclusive.State() == 3,
             Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
             Accent = () => Paint.Accent(island),
             SetTone = t => { cfg.EmojiTone = t; SaveConfig(); },
@@ -2571,7 +2571,7 @@ public sealed unsafe partial class App
         Win32.UnregisterHotKey(host.Input, HK_SEARCH); Win32.UnregisterHotKey(host.Input, HK_TOGGLE); Win32.UnregisterHotKey(host.Input, HK_MUTE);
         Win32.RevokeDragDrop(host.Input);
         settings?.Close();
-        clip?.Close("Isola is closing", now: true); clip?.Keys.Dispose();
+        clip?.Dispose();
         Win32.DestroyWindow(host.Input); Win32.DestroyWindow(host.Visual);
         if (restart && Environment.ProcessPath != null)
         {

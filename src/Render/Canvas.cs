@@ -1319,6 +1319,9 @@ public sealed class Canvas
         catch (Exception ex) { Log.D("canvas", "text picture failed: " + ex.Message); return false; }
     }
 
+    /// <summary>Tests only: as if nothing had been drawn yet.</summary>
+    internal void ForgetPictures() { foreach (var e in textPics.Values) e.bmp.Dispose(); textPics.Clear(); }
+
     void TrimTextPics()
     {
         foreach (var k in textPics.Where(kv => Frame - kv.Value.used > 240).Select(kv => kv.Key).ToList()) { textPics[k].bmp.Dispose(); textPics.Remove(k); }

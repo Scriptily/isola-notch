@@ -53,7 +53,7 @@ public sealed partial class ClipView
     public const string Clip = "clip";
     /// <summary>The clipboard's history is on (off, the panel is the emoji's alone).</summary>
     public Func<bool> HasClipboard = () => true;
-    string tab = Clip;
+    string tab = Clip; double openedAt;
     public string Tab => tab;
     /// <summary>In the order Windows has them.</summary>
     static readonly (string id, string name, char icon, string drawn)[] AllTabs =
@@ -104,8 +104,8 @@ public sealed partial class ClipView
     /// <summary>Opens anew: nothing typed, everything listed, the last thing copied (or used) selected.</summary>
     public void Open(string on = Clip)
     {
-        tab = Tabs.Any(t => t.id == on) ? on : Glyphs.Emoji; layout = null; lookedAt = -1;
-        kind = ClipRows.All; look = help = ctrl = false; said = null; gone.Clear(); views.Clear(); lines.Clear();
+        openedAt = clock.Now; tab = Tabs.Any(t => t.id == on) ? on : Glyphs.Emoji; layout = null; lookedAt = -1;
+        kind = ClipRows.All; look = help = ctrl = EmojiSeen = false; said = null; gone.Clear(); views.Clear(); lines.Clear();
         box.Set(""); Ux.Forget(""); Ux.ClearZones(); Ux.MouseInside = false;
         sel = 0; selId = null; moved = false; top = 0;
         List();
@@ -323,6 +323,7 @@ public sealed partial class ClipView
     {
         List();
         Ux.BeginFrame(c);
+        Tiles?.Begin(c.C, c.C.Dpi.Width / 96f, clock.Now);
         Ux.ReduceMotion = !animate;
         c.Fill(b, Col.Hex(0x1c1c20, glass ? 0.62f : 1), Radius);
         c.Stroke(b.Inset(0.5f), Col.White.A(0.12f), Radius - 0.5f, 1);
@@ -336,6 +337,8 @@ public sealed partial class ClipView
         if (t > 0.01f) Layer(c, body, 26 * (1 - t), t, look && !help, () => LookPage(c, body));
         if (hp > 0.01f) Layer(c, body, 26 * (1 - hp), hp, help, () => HelpPage(c, body));
         Foot(c, foot);
+        Tiles?.End(clock.Now - openedAt < 0.1);
+        if (Tiles?.Fading == true) Redraw();
         Ux.EndFrame();
     }
 

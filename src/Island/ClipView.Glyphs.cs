@@ -11,6 +11,14 @@ namespace Isola.Island;
 public sealed partial class ClipView
 {
     public RecentGlyphs Recent;
+    /// <summary>The emoji's pictures, drawn on other threads (null: drawn here, for a test that looks at them).</summary>
+    public EmojiTiles Tiles;
+    void DrawEmoji(Canvas c, string text, float cx, float cy, float size, float alpha = 1)
+    {
+        if (Tiles == null) c.Emoji(text, cx, cy, size, alpha); else Tiles.Draw(c, text, cx, cy, size, alpha);
+    }
+    /// <summary>Every emoji as it would be typed now.</summary>
+    public IEnumerable<string> EveryEmoji() { int t = Tone(); return Glyphs.Groups.Where(g => g.List == Glyphs.Emoji).SelectMany(g => g.Items).Select(i => i.With(t)).ToList(); }
     /// <summary>The skin tone hands and people have: 0 for none (yellow), 1 light to 5 dark.</summary>
     public Func<int> Tone = () => 0;
     public Action<int> SetTone = _ => { };
@@ -195,8 +203,12 @@ public sealed partial class ClipView
         if (Ux.Hot is { } h && h.StartsWith("cell:") && int.TryParse(h[5..], out int i) && i != sel) Pick(i, reveal: false);
     }
 
+    /// <summary>The emoji were looked at since the panel opened.</summary>
+    public bool EmojiSeen { get; private set; }
+
     void GlyphPage(Canvas c, Box under, Box list, Color4 accent)
     {
+        EmojiSeen |= tab == Glyphs.Emoji;
         SectionChips(c, under);
         if (layout.Cells.Count == 0)
         {
@@ -220,7 +232,7 @@ public sealed partial class ClipView
             float p = on ? 1 - 0.06f * Ux.PressT(id) : 1;
             if (kao || on) Surface(c, kao ? b : b.Inset(1), on);
             string text = cell.Item.With(tone);
-            if (tab == Glyphs.Emoji) c.Emoji(text, b.CX, b.CY, 23 * p);
+            if (tab == Glyphs.Emoji) DrawEmoji(c, text, b.CX, b.CY, 23 * p);
             else
             {
                 float size = kao ? 13 : 18, w = c.Measure(text, size).w;
@@ -243,7 +255,7 @@ public sealed partial class ClipView
             Ux.Add("tone", t.Inset(0, -4), NextTone, 9);
             float hv = Ux.HoverT("tone");
             if (hv > 0.01f) c.Fill(t, Col.White.A(0.09f * hv), 9);
-            c.Emoji(new GlyphItem("\u270b", "\u270b*", "", "").With(Tone()), t.CX, t.CY, 17 * (1 - 0.06f * Ux.PressT("tone")));
+            DrawEmoji(c, new GlyphItem("\u270b", "\u270b*", "", "").With(Tone()), t.CX, t.CY, 17 * (1 - 0.06f * Ux.PressT("tone")));
         }
         if (searching)
         {
@@ -262,7 +274,7 @@ public sealed partial class ClipView
             Ux.Add(id, s.Inset(0, -4), () => GoToSection(to), 9);
             float a = i == at ? 1 : 0.6f + 0.4f * Ux.HoverT(id);
             if (sections[i].Icon == null) c.Icon('\ue81c', s.CX, s.CY, 14, Col.White.A(a));
-            else if (tab == Glyphs.Emoji) c.Emoji(sections[i].Icon, s.CX, s.CY, 16, a);
+            else if (tab == Glyphs.Emoji) DrawEmoji(c, sections[i].Icon, s.CX, s.CY, 16, a);
             else c.Text(sections[i].Icon, s, 15, Col.White.A(a), FontWeight.Medium, HAlign.Center);
         }
     }

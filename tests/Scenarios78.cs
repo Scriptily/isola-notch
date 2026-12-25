@@ -12,7 +12,7 @@ namespace Isola.Tests;
 /// <summary>The clipboard panel at the pointer: its keys, its list, where it goes, when it may, and its paste.</summary>
 public static partial class Scenarios
 {
-    sealed class ClipRig : IDisposable
+    internal sealed class ClipRig : IDisposable
     {
         public readonly FakeClock Clock = new();
         public readonly ClipboardHistory History = new();
@@ -29,7 +29,10 @@ public static partial class Scenarios
         readonly string dir = Path.Combine(Path.GetTempPath(), "isola-clip-" + Guid.NewGuid().ToString("N"));
         public Box Panel => new(24, 24, ClipView.Width, H);
 
-        public ClipRig(IEnumerable<ClipItem> items = null, float scale = 2)
+        public readonly EmojiTiles Tiles;
+        /// <summary>Pictures kept between tests: drawing them is most of a test's time.</summary>
+        static readonly string Cache = Path.Combine(Path.GetTempPath(), "isola-test-emoji");
+        public ClipRig(IEnumerable<ClipItem> items = null, float scale = 2, bool atOnce = true, bool fresh = false)
         {
             Directory.CreateDirectory(dir);
             History.Showcase(items ?? Some());
@@ -39,6 +42,7 @@ public static partial class Scenarios
             View.Tone = () => Tone; View.SetTone = t => Tone = t; View.Insert = (t, how, stay) => Put.Add((t, how, stay));
             Off0 = dir;
             View.Chosen = (i, p, how) => Chosen.Add((i.Id, how));
+            Tiles = new EmojiTiles(fresh ? dir : Cache); View.Tiles = Tiles; EmojiTiles.AtOnce = atOnce;
             Off = new Offscreen((int)ClipView.Width + 48, (int)ClipView.Height + 48, scale); Off.Canvas.TextPicsKept = 260;
             Open();
         }
@@ -51,7 +55,7 @@ public static partial class Scenarios
         public void Type(string s) { foreach (char ch in s) View.Key(new PanelKey(0, false, false, ch.ToString())); Step(0.02); }
         public string Sel => View.Selected?.Id;
         public void Shot(string name) { if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } s) Off.SavePng(Path.Combine(s, "panel-" + name + ".png")); }
-        public void Dispose() { Off.Dispose(); try { Directory.Delete(dir, true); } catch { } }
+        public void Dispose() { Tiles.Dispose(); EmojiTiles.AtOnce = false; Off.Dispose(); try { Directory.Delete(dir, true); } catch { } }
 
         static byte[] Picture(int w, int h, uint a, uint b)
         {
@@ -265,6 +269,31 @@ public static partial class Scenarios
         r.Key(0x70); r.Step(0.6); r.Shot("emoji-help");
     }
 
+    [Scenario("the panel's emoji are never drawn on the island's thread: ones not ready are asked for and come in a moment later, scrolling past forgets them, what's drawn is kept in a file that a crash can cut short, and read back the next time")]
+    public static void EmojiTilesAreDrawnElsewhere()
+    {
+        string file;
+        using (var r = new ClipRig(atOnce: false, fresh: true))
+        {
+            int poked = 0; r.Tiles.Ready = () => Interlocked.Increment(ref poked);
+            r.View.Open("emoji");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            r.Step(1 / 60.0); Eq(0, r.Tiles.ReadyCount, "the first frame has none of them"); r.Shot("emoji-waiting");
+            True(SpinWait.SpinUntil(() => Volatile.Read(ref poked) >= 75, 20000), "drawn elsewhere: " + poked);
+            r.Step(1 / 60.0); True(r.Tiles.ReadyCount >= 75, "taken in by the next frame: " + r.Tiles.ReadyCount); r.Step(0.3); r.Shot("emoji-arrived");
+            int one = r.Tiles.DrawnForTest;
+            for (int i = 0; i < 20; i++) r.Key(0x22); r.Key(0x24); r.Step(0.5);   // through the whole list at once and back
+            Thread.Sleep(300); True(r.Tiles.DrawnForTest < one + 400, "what was only passed isn't drawn: " + (r.Tiles.DrawnForTest - one));
+            file = Directory.GetFiles(r.Dir, "emoji-*.bin").Single();
+            int px = (int)MathF.Ceiling(EmojiTiles.Side * 2);
+            var again = new EmojiStore(r.Dir, px); var bits = again.Read("\U0001F600"); True(bits != null && bits.Any(b => b != 0), "read back from the file");
+            using (var s = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) s.SetLength(s.Length - 7);   // the power went as the last one was written
+            var cut = new EmojiStore(r.Dir, px); True(cut.Has("\U0001F600"), "the others are still there");
+            cut.Write("new", bits); True(new EmojiStore(r.Dir, px).Read("new")?.SequenceEqual(bits) == true, "and more can be added after them");
+            File.WriteAllBytes(file, new byte[] { 255, 255, 1, 2, 3, 4, 5, 6, 7 }); Eq(null, new EmojiStore(r.Dir, px).Read("\U0001F600"), "nonsense in it: starts over");
+        }
+    }
+
     [Scenario("the panel's kaomoji and symbols: found by what they show, moved between by arrows whatever their widths, none missing a name, none twice")]
     public static void KaomojiAndSymbols()
     {
@@ -287,12 +316,19 @@ public static partial class Scenarios
                 int x = work.Left + (int)(work.Width * fx), y = work.Top + (int)(work.Height * fy);
                 var p = ClipPanel.Place(work, new RECT(x, y, x, y), k, ClipView.Width, 420);
                 string at = $"{work.Width}x{work.Height} at {k}, from {fx},{fy}: {p.Left},{p.Top} {p.Width}x{p.Height}";
+                bool covers = x >= p.Left && x < p.Right && y >= p.Top && y < p.Bottom;
+                // (an 80-row screen at 200% has no room beside it either)
+                if (work.Width > 1.9 * ClipView.Width * k + 40 * k || work.Height > 2 * 440 * k) False(covers && (x - work.Left > (ClipView.Width + 20) * k || work.Right - x > (ClipView.Width + 20) * k || work.Height > 2 * 440 * k), "it doesn't cover the pointer: " + at);
                 True(p.Left >= work.Left && p.Right <= work.Right && p.Top >= work.Top && p.Bottom <= work.Bottom, "on the screen: " + at);
                 Eq(Math.Min((int)MathF.Round(ClipView.Width * k), work.Width - 2 * (int)MathF.Round(8 * k)), p.Width, "at the screen's own scale: " + at);
             }
         var w = new RECT(0, 0, 1920, 1040);
         Eq(new RECT(500, 308, 880, 728), ClipPanel.Place(w, new RECT(500, 300, 500, 300), 1, 380, 420), "under the pointer, a little below");
         Eq(new RECT(500, 472, 880, 892), ClipPanel.Place(w, new RECT(500, 900, 500, 900), 1, 380, 420), "above it near the bottom");
+        Eq(new RECT(1412, 472, 1792, 892), ClipPanel.Place(w, new RECT(1800, 900, 1800, 900), 1, 380, 420) is var c ? new RECT(c.Left - 8, c.Top, c.Right - 8, c.Bottom) : default, "above and to its left in the bottom right corner");
+        Eq(new RECT(508, 160, 888, 580), ClipPanel.Place(new RECT(0, 0, 1366, 640), new RECT(500, 300, 500, 300), 1, 380, 420), "beside it when there's room neither above nor below");
+        Eq(new RECT(812, 160, 1192, 580), ClipPanel.Place(new RECT(0, 0, 1366, 640), new RECT(1200, 300, 1200, 300), 1, 380, 420), "on the side that has it");
+        True(ClipPanel.Place(w, new RECT(1000, 1079, 1000, 1079), 1, 380, 420).Bottom <= 1040, "opened from the taskbar, it's above it");
         Eq(1800, ClipPanel.Place(w, new RECT(1800, 300, 1800, 300), 1, 380, 420).Right, "to its left near the right edge");
         Eq(new RECT(500, 328, 880, 748), ClipPanel.Place(w, new RECT(500, 300, 502, 320), 1, 380, 420), "at a text cursor, under its line");
     }
