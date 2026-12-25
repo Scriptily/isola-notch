@@ -141,6 +141,9 @@ public static partial class Scenarios
         r.Open(); int f = r.View.RowsForTest.FindIndex(x => x.Item?.Id == "f1"); for (int i = 0; i < f; i++) r.Key(0x28);
         r.Key('P', ctrl: true); Eq("Files can't be pinned", r.View.SaidForTest, "files say why not");
         r.Type("ab"); r.Key(0x25); r.Key(0x2E); Eq("a", r.View.QueryForTest, "Delete inside what's typed deletes a letter");
+        r.Open(); r.Key(0x28); Eq("i1", r.Sel, "on the second");
+        r.History.Showcase(ClipRig.Some().Prepend(new ClipItem { Id = "new", Kind = "text", Text = "copied meanwhile", At = DateTime.Now })); r.Step(0.1);
+        Eq("i1", r.Sel, "something copied meanwhile doesn't move it to another"); r.Key(0x0D); Eq("i1", r.Chosen[^1].id, "so Enter pastes what was picked");
     }
 
     [Scenario("the clipboard panel shows the whole of an item from the keyboard: Right opens it, Up and Down go through items there, Page Down reads on, Left or Esc goes back, typing goes back to searching; F1 lists the keys")]
@@ -229,6 +232,36 @@ public static partial class Scenarios
         Eq(("if (ready)", "start();"), ClipRows.Lines("\r\n        if (ready)\r\n        {\r\n            start();\r\n        }").Item1 is var a ? (a, ClipRows.Lines("\r\n        if (ready)\r\n        {\r\n            start();\r\n        }").Item2?.Trim()) : default, "a row shows two lines that say something");
     }
 
+    [Scenario("a kaomoji is typed a character at a time (Notepad loses what comes faster than it reads), an emoji whole however many characters it's made of, with the keys held let go once at the start and pressed again once at the end")]
+    public static void TypedInPieces()
+    {
+        string P(string text, bool again, params int[] held) => string.Join(" | ", PanelKeys.Pieces(text, held.Contains, again).Select(p => string.Join(" ", p.Select(k => k.vk != 0 ? (k.up ? "-" : "+") + k.vk.ToString("X") : (k.up ? "^" : "") + ((int)k.ch).ToString("x")))));
+        Eq("28 ^28 | 3b ^3b | 29 ^29", P("(;)", false), "one at a time");
+        Eq("-A0 28 ^28 | 29 ^29 +A0", P("()", true, 0xA0), "Shift let go first and pressed again last");
+        Eq(1, PanelKeys.Pieces("\U0001F469\u200D\U0001F469\u200D\U0001F467", _ => false, false).Count, "a family is one emoji"); Eq(1, PanelKeys.Pieces("\U0001F44B\U0001F3FD", _ => false, false).Count, "so is a hand with its skin tone");
+        foreach (var g in Glyphs.Groups) foreach (var i in g.Items) Eq(i.Text, string.Concat(PanelKeys.Pieces(i.Text, _ => false, false).SelectMany(p => p).Where(k => !k.up).Select(k => (char)k.ch)), "all of it: " + i.Text);
+    }
+
+    [Scenario("the clipboard is left alone for a moment after it changes, so the program copying finishes and a paste gets it first; changes in a row are read once, one that keeps changing still is, and what Isola put there itself never is")]
+    public static void ClipboardLeftAlone()
+    {
+        var clock = new FakeClock(); var was = Ui.Clock; Ui.Clock = clock;
+        try
+        {
+            uint seq = 1; string on = "one"; int reads = 0;
+            var h = new ClipboardHistory { Sequence = () => seq, Reader = () => { reads++; return on; }, TextWriter = s => { on = s; seq++; return true; } };
+            h.PlainWriter = h.TextWriter;
+            void Wait(double t) { for (double d = 0; d < t; d += 0.01) { clock.Advance(0.01); Ui.RunTimers(); } }
+            h.OnUpdate(); Eq(0, reads, "not as it changes"); Wait(0.1); Eq(0, reads, "nor a moment later"); Wait(0.1); Eq("one", h.Items.Single().Text, "then it's read");
+            on = "two"; seq++; h.OnUpdate(); Wait(0.05); seq++; h.OnUpdate(); Wait(0.3); Eq(2, reads, "a copy that changes it twice is read once"); Eq("two", h.Items[0].Text, "and kept");
+            for (int i = 0; i < 80; i++) { on = "n" + i; seq++; h.OnUpdate(); Wait(0.05); } Wait(0.3); True(h.Items.Count is > 5 and < 12, "a program that never stops is still read now and then: " + h.Items.Count);
+            int n = reads; True(h.CopyText("two"), "copied from Isola"); h.OnUpdate(); Wait(0.5); Eq(n, reads, "its own copy isn't read back while something's pasting it");
+            True(h.CopyPlain("three"), "plain"); h.OnUpdate(); Wait(0.5); Eq(n, reads, "nor its own plain one");
+            on = "after"; seq++; h.OnUpdate(); Wait(0.3); Eq("after", h.Items[0].Text, "and the next copy is");
+        }
+        finally { Ui.Clock = was; }
+    }
+
     [Scenario("the panel's tabs, as in Windows: emoji, kaomoji, symbols and the clipboard; Ctrl+Tab goes round them with the search kept, and the clipboard's is gone when its history is off")]
     public static void PanelTabs()
     {
@@ -247,6 +280,7 @@ public static partial class Scenarios
         Eq(1, r.View.RowsForTest.Count(x => x.Item != null), "only the pin is left"); Eq(n, r.History.Items.Count, "nothing's deleted yet");
         r.Key('Z', ctrl: true); Eq(n, r.View.RowsForTest.Count(x => x.Item != null), "Ctrl+Z: all back");
         r.Key(0x2E, ctrl: true, shift: true); r.View.Settle(); Eq(0, r.History.Items.Count(i => i.Id != "t1"), "closed, it's gone"); Eq(1, r.Pins.Items.Count, "the pin stays");
+        True(r.History.Items.Any(i => i.Id == "t1"), "and so does what was pinned, for when it's unpinned");
     }
 
     [Scenario("the panel's emoji by keyboard: a grid the arrows move in, sections a Tab apart, typing finds by any word, Enter inserts and closes, Shift+Enter stays, the last used come first next time, Ctrl+T changes the skin tone of those that have one")]
@@ -282,7 +316,7 @@ public static partial class Scenarios
             True(SpinWait.SpinUntil(() => Volatile.Read(ref poked) >= 75, 20000), "drawn elsewhere: " + poked);
             Thread.Sleep(400);   // and any still to come, wanted or not
             r.Step(1 / 60.0); True(r.Tiles.ReadyCount >= 75, "taken in by the next frame: " + r.Tiles.ReadyCount); r.Step(0.3); r.Shot("emoji-arrived");
-            int one = r.Tiles.DrawnForTest; Eq(r.Tiles.ReadyCount, one, "each drawn once, though the first is also its section's icon");
+            int one = r.Tiles.DrawnForTest; Eq(r.Tiles.ReadyCount, Volatile.Read(ref poked), "each asked for once, though the first is also its section's icon");
             for (int i = 0; i < 20; i++) r.Key(0x22); r.Key(0x24); r.Step(0.5);   // through the whole list at once and back
             Thread.Sleep(300); True(r.Tiles.DrawnForTest < one + 400, "what was only passed isn't drawn: " + (r.Tiles.DrawnForTest - one));
             file = Directory.GetFiles(r.Dir, "emoji-*.bin").Single();
@@ -318,8 +352,8 @@ public static partial class Scenarios
                 var p = ClipPanel.Place(work, new RECT(x, y, x, y), k, ClipView.Width, 420);
                 string at = $"{work.Width}x{work.Height} at {k}, from {fx},{fy}: {p.Left},{p.Top} {p.Width}x{p.Height}";
                 bool covers = x >= p.Left && x < p.Right && y >= p.Top && y < p.Bottom;
-                // (an 80-row screen at 200% has no room beside it either)
-                if (work.Width > 1.9 * ClipView.Width * k + 40 * k || work.Height > 2 * 440 * k) False(covers && (x - work.Left > (ClipView.Width + 20) * k || work.Right - x > (ClipView.Width + 20) * k || work.Height > 2 * 440 * k), "it doesn't cover the pointer: " + at);
+                float room = 17 * k;   // the gap on both sides of it
+                if (Math.Max(x - work.Left, work.Right - x) > p.Width + room || Math.Max(y - work.Top, work.Bottom - y) > p.Height + room) False(covers, "wherever there's room, the pointer stays clear of it: " + at);
                 True(p.Left >= work.Left && p.Right <= work.Right && p.Top >= work.Top && p.Bottom <= work.Bottom, "on the screen: " + at);
                 Eq(Math.Min((int)MathF.Round(ClipView.Width * k), work.Width - 2 * (int)MathF.Round(8 * k)), p.Width, "at the screen's own scale: " + at);
             }

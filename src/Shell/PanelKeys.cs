@@ -252,9 +252,45 @@ public sealed unsafe partial class PanelKeys : IDisposable
         return k;
     }
 
-    internal static void SendText(string text, bool again)
+    /// <summary>
+    /// The presses in the pieces they're sent in, a moment apart. Windows 11's Notepad loses or repeats characters that
+    /// come faster than it reads them: a kaomoji sent at once arrived cut short half the time. One emoji, however many
+    /// characters it's made of, is one piece.
+    /// </summary>
+    internal static List<List<(ushort vk, ushort ch, bool up)>> Pieces(string text, Func<int, bool> held, bool again)
     {
-        var keys = Typing(text, vk => Win32.GetAsyncKeyState(vk) < 0, again);
+        var all = Typing(text, held, again); var pieces = new List<List<(ushort, ushort, bool)>>();
+        int first = all.TakeWhile(k => k.vk != 0).Count(), at = first;
+        for (int i = 0; i < text.Length; )
+        {
+            int n = System.Globalization.StringInfo.GetNextTextElementLength(text, i);
+            pieces.Add(all.GetRange(pieces.Count == 0 ? 0 : at, 2 * n + (pieces.Count == 0 ? first : 0)));
+            at += 2 * n; i += n;
+        }
+        if (pieces.Count > 0) pieces[^1].AddRange(all.Skip(at));
+        return pieces;
+    }
+
+    static Task sending = Task.CompletedTask;
+
+    /// <summary>Types it into <paramref name="to"/>, after whatever is still being typed, and stops if another window comes forward.</summary>
+    internal static void SendText(string text, bool again, nint to)
+    {
+        var pieces = Pieces(text, vk => Win32.GetAsyncKeyState(vk) < 0, again);
+        if (pieces.Count == 1 && sending.IsCompleted) { SendPiece(pieces[0]); return; }
+        sending = sending.ContinueWith(_ =>
+        {
+            foreach (var p in pieces)
+            {
+                if (Win32.GetForegroundWindow() != to) { SendPiece(pieces[^1].Where(k => k.vk != 0).ToList()); return; }   // the keys let go for it are still pressed again
+                SendPiece(p); Thread.Sleep(8);
+            }
+        }, TaskScheduler.Default);
+    }
+
+    static void SendPiece(List<(ushort vk, ushort ch, bool up)> keys)
+    {
+        if (keys.Count == 0) return;
         var i = new byte[40 * keys.Count];
         fixed (byte* p = i)
         {

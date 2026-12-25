@@ -316,7 +316,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         }
         if (stay && !focused)
         {
-            if (Win32.GetForegroundWindow() == target) PanelKeys.SendText(text, again: true);
+            if (Win32.GetForegroundWindow() == target) PanelKeys.SendText(text, again: true, target);
             return;
         }
         nint to = target; bool wasFocused = focused;
@@ -326,7 +326,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
 
     void Type(nint to, string text, double since, bool waitForEnter)
     {
-        if (Win32.GetForegroundWindow() == to && !(waitForEnter && Win32.GetAsyncKeyState(0x0D) < 0)) { PanelKeys.SendText(text, again: false); return; }
+        if (Win32.GetForegroundWindow() == to && !(waitForEnter && Win32.GetAsyncKeyState(0x0D) < 0)) { PanelKeys.SendText(text, again: false, to); return; }
         if (clock.Now - since > 1) { Log.I("clip", "not inserted: another window came forward"); return; }
         Ui.After(0.01, () => Type(to, text, since, waitForEnter));
     }

@@ -728,8 +728,7 @@ public sealed class ClipboardHistory
     public bool WindowsHistory { get; private set; }
     public event Action Changed;
     uint lastSeq;
-    string selfSet;
-    long refreshTimer;
+    long refreshTimer, readTimer; double readBy;
     bool busy, pending;
     /// <summary>The history has been read once (whatever came back), so an empty list really is empty.</summary>
     public bool Loaded { get; private set; }
@@ -841,18 +840,34 @@ public sealed class ClipboardHistory
         catch (Exception ex) { Log.D("clip", "a copied picture didn't open: " + ex.Message); }
     }
 
-    /// <summary>WM_CLIPBOARDUPDATE: only used when Windows' history is off.</summary>
+    /// <summary>How long the clipboard is left alone after it changes, and the longest that's put off while it keeps changing.</summary>
+    internal const double Settles = 0.15, SettlesBy = 0.6;
+
+    /// <summary>
+    /// WM_CLIPBOARDUPDATE: only used when Windows' history is off. Only one program can have the clipboard open, and most
+    /// aren't done with it as it changes: read at once, the program copying failed to finish ("the clipboard operation did
+    /// not succeed"), or the one being pasted into got nothing. So it's read a moment later.
+    /// </summary>
     public void OnUpdate()
     {
-        if (WindowsHistory) return;
-        uint seq = Win32.GetClipboardSequenceNumber();
-        if (seq == lastSeq) return;
+        if (WindowsHistory || Sequence() == lastSeq) return;
+        double now = Ui.Clock.Now;
+        if (readTimer == 0) readBy = now + SettlesBy;
+        Ui.Cancel(ref readTimer);
+        readTimer = Ui.After(Math.Clamp(readBy - now, 0, Settles), () => { readTimer = 0; Read(); });
+    }
+    internal Func<uint> Sequence = Win32.GetClipboardSequenceNumber;
+    /// <summary>The clipboard's text, or null for one that asked not to be kept (a password, as password managers mark them).</summary>
+    internal Func<string> Reader = () => Win32.ClipboardPrivate() ? null : Win32.GetClipboardText();
+
+    void Read()
+    {
+        uint seq = Sequence();
+        if (WindowsHistory || seq == lastSeq) return;
         lastSeq = seq;
-        if (Win32.ClipboardPrivate()) return;   // a password, as password managers mark them
         string s = null;
-        try { s = Win32.GetClipboardText(); } catch { }
+        try { s = Reader(); } catch { }
         if (string.IsNullOrWhiteSpace(s) || s.Length > 20000) return;
-        if (s == selfSet) { selfSet = null; return; }
         Items.RemoveAll(i => i.Text == s);
         Items.Insert(0, new ClipItem { Id = Guid.NewGuid().ToString(), Kind = "text", Text = s, At = DateTime.Now });
         if (Items.Count > Max) Items.RemoveRange(Max, Items.Count - Max);
@@ -872,9 +887,11 @@ public sealed class ClipboardHistory
     }
 
     /// <summary>Puts text on the clipboard, without it coming back as a new copy in the memory-only list.</summary>
-    public bool CopyText(string s) { selfSet = s; if (TextWriter(s)) return true; selfSet = null; return false; }
+    public bool CopyText(string s) => Own(TextWriter(s));
+    /// <summary>Isola put it there itself: nothing to read (it's what a paste is about to).</summary>
+    bool Own(bool done) { if (done) lastSeq = Sequence(); return done; }
     /// <summary>Puts text alone on the clipboard for one paste: it's in the history already, with its formatting, and isn't added again.</summary>
-    public bool CopyPlain(string s) { selfSet = s; if (PlainWriter(s)) return true; selfSet = null; return false; }
+    public bool CopyPlain(string s) => Own(PlainWriter(s));
     internal Func<string, bool> PlainWriter = s => Win32.SetClipboardText(s, remember: false);
     /// <summary>Where text and pictures go when copied from here: the clipboard (tests catch them instead).</summary>
     internal Func<string, bool> TextWriter = Win32.SetClipboardText;
