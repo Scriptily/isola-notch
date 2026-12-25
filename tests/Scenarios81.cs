@@ -148,4 +148,22 @@ public static partial class Scenarios
             True(Pic(post, draw).AsSpan().SequenceEqual(Pic(line, draw)), what + ": drawn as one line");
         False(Pic("One\nTwo", (c, t) => c.Text(t, new Box(40, 20, 220, 60), 13, Col.White)).AsSpan().SequenceEqual(Pic("One Two", (c, t) => c.Text(t, new Box(40, 20, 220, 60), 13, Col.White))), "where there's room for more lines, they're kept");
     }
+
+    [Scenario("the clipboard panel comes in once: the frames after it (the text cursor's blink, a key) don't start its fade again")]
+    public static void ClipPanelComesInOnce()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-in-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+        try
+        {
+            var clock = new FakeClock(); var history = new ClipboardHistory(); history.Showcase(new[] { Words("Train at 7:40", 1) });
+            var panel = new ClipPanel(history, new ClipPins(Path.Combine(dir, "pins.json")), new RecentGlyphs(Path.Combine(dir, "recent.dat")), () => new Config(), clock);
+            using var off = new Offscreen(400, 500); var box = new Box(10, 8, ClipView.Width, ClipView.Height);
+            panel.View.Open(ClipView.Clip);
+            float Shown(double dt) { clock.Advance(dt); panel.View.Ux.Step(Math.Min(dt, 0.05)); off.Draw(c => panel.Render(c, box)); return off.AlphaColumn(200)[300] / 255f; }
+            float first = Shown(1 / 60.0); True(first < 0.5f, $"it fades in ({first:0.00})");
+            float last = first; for (int i = 0; i < 60; i++) { float v = Shown(1 / 60.0); True(v >= last - 0.01f, $"only ever more of it: {last:0.00}, then {v:0.00} at frame {i}"); last = v; }
+            for (int i = 0; i < 4; i++) { float v = Shown(0.5); True(v > 0.98f, $"the cursor's blink, half a second on: still all there ({v:0.00})"); }
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
 }

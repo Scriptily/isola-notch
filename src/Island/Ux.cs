@@ -103,7 +103,7 @@ public sealed partial class Ux
     public Action RequestFrame = () => { };
     public Func<double> Now = () => 0;
 
-    public void BeginFrame(Canvas c) { C = c; building.Clear(); touched.Clear(); }
+    public void BeginFrame(Canvas c) { C = c; building.Clear(); }
 
     /// <summary>
     /// Forget the last frame's click targets right now - called the moment a
@@ -155,6 +155,9 @@ public sealed partial class Ux
         // keep springs for zones still drawn; let the rest finish and be dropped
         foreach (var k in springs.Keys.ToList())
             if (!touched.Contains(k) && springs[k].Settled) springs.Remove(k);
+        // from here on, not from the next frame's start: one asked for just before a frame begins (the clipboard panel's
+        // own way in) was forgotten once it settled, and at the next frame the panel faded in all over again
+        touched.Clear();
         RecomputeHot();
     }
 
