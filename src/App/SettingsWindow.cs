@@ -1984,12 +1984,12 @@ public sealed unsafe partial class SettingsWindow
         using (When("hkclip", work.ClipboardPanel && work.Clipboard && !work.ClipboardWinV))
             KeyRow(L, "hkclip", "Clipboard history", work.ClipboardWinV ? "Win+V opens it" : "Enter pastes, typing searches", work.ClipboardWinV ? "Win+V" : work.ClipboardHotkey, v => work.ClipboardHotkey = v);
         using (When("clipwinv", work.ClipboardPanel && work.Clipboard))
-            Toggle(L, "clipwinv", "Use Win+V", "Opens Isola's clipboard history instead of Windows' own, in place of Isola's own shortcut", work.ClipboardWinV,
+            Toggle(L, "clipwinv", "Use Win+V", "Opens Isola's clipboard history instead of Windows', and replaces Isola's own shortcut", work.ClipboardWinV,
                 v => { work.ClipboardWinV = v; if (!v) work.ClipboardHotkey = Back(work, "hkclip", work.ClipboardHotkey); });
         using (When("hkemoji", work.ClipboardPanel && !work.EmojiWinDot))
             KeyRow(L, "hkemoji", "Emoji and symbols", work.EmojiWinDot ? "Win+. opens them" : "Typed where you are", work.EmojiWinDot ? "Win+." : work.EmojiHotkey, v => work.EmojiHotkey = v);
         using (When("emojidot", work.ClipboardPanel))
-            Toggle(L, "emojidot", "Use Win+.", "Opens Isola's emoji instead of Windows' own, in place of Isola's own shortcut", work.EmojiWinDot,
+            Toggle(L, "emojidot", "Use Win+.", "Opens Isola's emoji instead of Windows', and replaces Isola's own shortcut", work.EmojiWinDot,
                 v => { work.EmojiWinDot = v; if (!v) work.EmojiHotkey = Back(work, "hkemoji", work.EmojiHotkey); });
         using (When("clipat", work.ClipboardPanel))
             Seg(L, "clipat", "Opens at", work.ClipboardAt == "pointer" ? null : "In the corner of the screen when you aren't typing anywhere", new[] { "Text cursor", "Pointer" }, new[] { "caret", "pointer" }, work.ClipboardAt, v => work.ClipboardAt = v);
