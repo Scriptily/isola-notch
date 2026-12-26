@@ -399,7 +399,7 @@ public static partial class Scenarios
         r.Shot("onescreen"); r.View.Go(); Eq("go Files", r.Last, "a quick press goes to it"); r.View.Step(true, false); Eq("Mail", r.Sel, "round the ends of those only");
         r.Windows.RemoveAll(w => w.App == "Mail"); r.View.Refresh(w => r.Windows.Contains(w)); Eq("Files,Player", string.Join(",", r.View.Shown.Select(w => w.App).Order()), "one that closes leaves the others");
         r.Key(0x70); r.Shot("onescreen-keys"); r.Key(0x70);
-        using var small = new SwitchRig(4, only: w => w.App == "Player", screen: "Pointer's screen"); small.Shot("onescreen-small");
+        using var small = new SwitchRig(5, only: w => w.App == "Player", screen: "Pointer's screen"); small.Shot("onescreen-small");
         using var none = new SwitchRig(4, only: _ => false, screen: "Pointer's screen"); none.Shot("onescreen-none"); none.View.Go(); Eq("cancel", none.Last, "nothing there: nothing happens");
     }
 
