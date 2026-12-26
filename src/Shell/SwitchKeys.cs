@@ -39,6 +39,9 @@ public sealed class SwitchKeys
     /// <summary>Tab again: backwards with Shift; and whether it's the key held down, repeating.</summary>
     public Action<bool, bool> Stepped = (_, _) => { };
     public Action Released = () => { }, Cancelled = () => { };
+    /// <summary>Ctrl came to it while Alt was held: from now on it stays open with nothing held, as if it had been Ctrl+Alt+Tab.</summary>
+    public Action Kept = () => { };
+    bool ctrlAlone;   // Ctrl was pressed while it's held open, and nothing with it: Ctrl and an arrow is another desktop's windows
 
     /// <summary>Alt is held from an Alt+Tab that was Isola's.</summary>
     volatile bool holding; volatile int round;
@@ -59,6 +62,7 @@ public sealed class SwitchKeys
 
     const int Tab = 0x09, Esc = 0x1B, Space = 0x20, OverTab = 0x29 /*its place on the keyboard*/;
     static bool Alt(int vk) => vk is 0x12 or 0xA4 or 0xA5;
+    static bool Ctrl(int vk) => vk is 0x11 or 0xA2 or 0xA3;
 
     /// <summary>A key as the hook sees it; true keeps it from everyone else.</summary>
     /// <param name="scan">where it is on the keyboard, whatever it types there</param>
@@ -72,10 +76,11 @@ public sealed class SwitchKeys
         if (!down)
         {
             // never kept: Windows would think Alt is still down
-            if (Alt(vk) && holding) { holding = false; tell(() => Released()); }
+            if (Alt(vk) && holding) { if (ctrl && ctrlAlone) Keep(tell); else { holding = false; tell(() => Released()); } }
             return vk is Tab or Esc && taken.Remove(vk);
         }
         if (!alt) return false;   // open and not held, its keys come to its window as to any other
+        if (Ctrl(vk)) { if (!ctrl) ctrlAlone = true; } else ctrlAlone = false;
         if (vk == Esc && (holding || up))
         {
             // Alt+Esc is Windows' too: it sends the window in front to the back
@@ -99,7 +104,7 @@ public sealed class SwitchKeys
             if (!on) return false;
             if (app && AppKeyTaken()) return false;
             if (unanswered > Answers || Theirs()) { Interlocked.Exchange(ref leftAt, Environment.TickCount64); return false; }
-            round++; holding = !ctrl;
+            round++; holding = !ctrl; ctrlAlone = false;
             var ask = new SwitchAsk(shift, win, ctrl, round, app);
             taken.Add(vk); mask(); tell(() => Began(ask));
             return true;
@@ -109,6 +114,10 @@ public sealed class SwitchKeys
         // Windows doesn't see this Tab: Alt+Shift alone would change the keyboard's language when they're let go
         if (shift) mask();
         if (unanswered <= Answers) tell(() => Stepped(shift, again));
+        if (ctrl && holding) Keep(tell);
         return true;
     }
+
+    /// <summary>Up at once, not when the UI thread gets to it: a Tab in between would open another.</summary>
+    void Keep(Action<Action> tell) { up = true; holding = false; tell(() => Kept()); }
 }

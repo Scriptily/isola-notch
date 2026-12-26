@@ -156,6 +156,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         Alt.Began = ask => { if (!failed) failures = 0; failed = false; Try("opening the switcher", () => Begin(ask)); };
         Alt.Stepped = (back, repeats) => Try("a step", () => { if (open) View.Step(back, repeats); });
         Alt.Released = () => Try("switching", () => { if (open && !stays) View.Go(); });
+        Alt.Kept = () => Try("staying open", Keep);
         Alt.Cancelled = () => Try("Esc", () => { if (open) View.Back(); });
         Alt.Spaced = held => Try("marking", () => { if (open) View.Space(held); });
         Alt.Apped = (back, held) => Try("one app's windows", () => { if (open) View.OneApp(back, held); });
@@ -187,6 +188,18 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before aren't clicks beside it
         if (stays) Show(); else showing = Ui.After(Shows, () => { showing = 0; Try("showing the switcher", () => { if (open) Show(); }); });
         Watch();
+    }
+
+    /// <summary>It stays open with nothing held from here on, with what an open one has: the X, and room to make a desktop.</summary>
+    void Keep()
+    {
+        if (!open) { Alt.Up = false; return; }   // it closed before the key got here
+        if (stays) return;
+        stays = true; asked = 0; View.Stays = true;
+        Log.D("switch", "Ctrl: it stays open");
+        Ui.Cancel(ref showing);
+        var work = Win32.MonitorRect(monitor, work: true);
+        if (over == 0 || View.Size(work.Width / k, work.Height / k) is var (w, h) && (w != panel.W || h != panel.H)) Show();
     }
 
     /// <summary>The screen it opens on: the pointer's or the main one, and with Win held the other of the two.</summary>
@@ -309,7 +322,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
                 else if (stays) { Close("Windows kept the keyboard"); return; }   // open and deaf, with the keys going to the window behind
             }
             // let go where the hook couldn't see it
-            if (!stays && clock.Now - began > 0.06 && Win32.GetAsyncKeyState(0x12) >= 0) { Log.D("switch", "Alt was let go unseen"); View.Go(); return; }
+            if (!stays && !Alt.Up && clock.Now - began > 0.06 && Win32.GetAsyncKeyState(0x12) >= 0) { Log.D("switch", "Alt was let go unseen"); View.Go(); return; }
             for (int b = 1; b <= 6; b++)
             {
                 if (b == 3 || Win32.GetAsyncKeyState(b) == 0 || over == 0) continue;

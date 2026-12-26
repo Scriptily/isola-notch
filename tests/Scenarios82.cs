@@ -33,7 +33,7 @@ public static partial class Scenarios
             Keys.Switch.Began = a => { Asked = a; Told.Add("began" + (a.Back ? " back" : "") + (a.Other ? " other" : "") + (a.Stays ? " stays" : "") + (a.App ? " app" : "")); };
             Keys.Switch.Spaced = again => Told.Add("space" + (again ? " held" : "")); Keys.Switch.Apped = (b, again) => Told.Add("app" + (b ? " back" : "") + (again ? " held" : ""));
             Keys.Switch.Stepped = (b, again) => Told.Add("step" + (b ? " back" : "") + (again ? " held" : ""));
-            Keys.Switch.Released = () => Told.Add("released"); Keys.Switch.Cancelled = () => Told.Add("esc");
+            Keys.Switch.Released = () => Told.Add("released"); Keys.Switch.Cancelled = () => Told.Add("esc"); Keys.Switch.Kept = () => Told.Add("kept");
         }
         /// <summary>True when the key was kept.</summary>
         public bool Press(int vk, int scan = 0) { Now += 5; bool k = Keys.OnKey(vk, scan, true, 0, Now); if (!k || vk is 0xA4 or 0xA0 or 0xA2 or 0x5B) Down.Add(vk); return k; }
@@ -69,6 +69,21 @@ public static partial class Scenarios
         r.Release(kTab); r.Release(kAlt); r.Release(kCtrl); Eq("", r.Take(), "letting go goes nowhere");
         False(r.Press(kTab), "open with nothing held, its keys come to its own window"); r.Release(kTab);
         r.Press(kAlt); True(r.Press(kTab), "Alt+Tab over it"); Eq("step", r.Take(), "steps"); r.Release(kTab); r.Release(kAlt); Eq("", r.Take(), "and it still stays");
+    }
+
+    [Scenario("Ctrl keeps the window switcher open in any order: pressed after Alt+Tab, held as Alt goes or with another Tab; Ctrl used for something else, or let go first, doesn't")]
+    public static void SwitchKeysKept()
+    {
+        var r = new AltTabRig { Late = true };
+        void Open() { r.Press(kAlt); r.Press(kTab); r.Release(kTab); r.Answer(); Eq("began", r.Take(), "Alt+Tab"); }
+        void Closed() { r.SetUp(false); r.Keys.Switch.Ended(r.Asked.Round); r.Answer(); r.Take(); }
+        Open(); False(r.Press(kCtrl), "Ctrl goes on"); r.Press(kCtrl); False(r.Release(kAlt), "and so does Alt let go");
+        r.Press(kAlt); True(r.Press(kTab), "a Tab before Isola has heard of it"); r.Release(kTab); r.Release(kAlt); r.Answer(); Eq("kept, step", r.Take(), "is a step in the one that stays, not a new one");
+        r.Release(kCtrl); r.Answer(); Eq("", r.Take(), "and letting go of Ctrl goes nowhere"); Closed();
+        Open(); r.Press(kCtrl); r.Press(kTab); r.Release(kTab); r.Release(kCtrl); r.Release(kAlt); r.Answer(); Eq("step, kept", r.Take(), "Ctrl+Tab in it, whichever is let go first"); Closed();
+        Open(); r.Press(kCtrl); r.Press(0x27); r.Release(0x27); r.Release(kAlt); r.Answer(); Eq("released", r.Take(), "Ctrl and an arrow was another desktop: letting go goes there"); r.Release(kCtrl); Closed();
+        Open(); r.Press(kCtrl); r.Release(kCtrl); r.Release(kAlt); r.Answer(); Eq("released", r.Take(), "Ctrl let go before Alt"); Closed();
+        r.Press(kAlt); r.Press(kTab); r.Answer(); Eq("began", r.Take(), "and the next one is a new one");
     }
 
     [Scenario("Alt+Tab is left to Windows when it should be: turned off, a game with the screen to itself or one nobody has looked at, an anti-cheat, an Isola that doesn't answer; and a press isn't lost when Alt was let go unseen")]
