@@ -503,12 +503,20 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             var set = new THUMBNAIL
             {
                 flags = 1 | 2 | 4 | 8, dest = dest, source = source, opacity = (byte)Math.Clamp(MathF.Round(p.Alpha * 255), 0, 255),
-                visible = dest.Width > 0 && dest.Height > 0 ? 1 : 0,
+                visible = dest.Width > 0 && dest.Height > 0 && !Blank(p.Of.Minimized, size.cx, size.cy, p.Of.Rect) ? 1 : 0,
             };
             DwmUpdateThumbnailProperties(t, &set);
         }
         foreach (var gone in had) { DwmUnregisterThumbnail(live[gone]); live.Remove(gone); }
     }
+
+    /// <summary>
+    /// Whether what Windows has of a window is no picture of it. A window put away keeps its last one, unless Windows has
+    /// let go of it (a game taking the screen does that): then it's a small white card with an icon, of one size for all
+    /// of them. The window's own icon on its card says as much, and doesn't glare.
+    /// </summary>
+    internal static bool Blank(bool minimized, int width, int height, RECT window)
+        => minimized && (Math.Abs(width - window.Width) > window.Width / 4 || Math.Abs(height - window.Height) > window.Height / 4);
 
     /// <summary>
     /// The part of a picture that shows, where it goes in the window's pixels and which part of the window that is.

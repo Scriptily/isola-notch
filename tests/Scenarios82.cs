@@ -350,6 +350,9 @@ public static partial class Scenarios
             var away = OpenWindows.Placed(h); Near(open.Width, away.Width, 2, "as wide put away"); Near(open.Height, away.Height, 2, "and as tall");
         }
         finally { Win32.DestroyWindow(h); Win32.SetThreadDpiAwarenessContext(was); }
+        // put away, and Windows has let go of its picture (as after a game had the screen): its icon, not Windows' white card
+        True(WindowSwitcher.Blank(true, 300, 181, new RECT(0, 0, 386, 293)), "a small window's"); True(WindowSwitcher.Blank(true, 300, 181, new RECT(0, 0, 2880, 1740)), "a maximized one's");
+        False(WindowSwitcher.Blank(true, 386, 293, new RECT(0, 0, 386, 293)), "its own picture"); False(WindowSwitcher.Blank(true, 2880, 1740, new RECT(-7, 0, 2887, 1747)), "give or take a border"); False(WindowSwitcher.Blank(false, 300, 181, new RECT(0, 0, 900, 700)), "one that shows is always live");
         // the switcher is gone at once, with no fade, before one that fills its screen comes forward
         RECT screen = new(1920, 0, 3840, 1080);
         True(WindowSwitcher.Fills(new RECT(1920, 0, 3840, 1080), screen), "a borderless game"); True(WindowSwitcher.Fills(new RECT(1912, -8, 3848, 1088), screen), "a bit over it");
