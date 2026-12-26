@@ -1,0 +1,95 @@
+namespace Isola.Shell;
+
+/// <summary>How the window switcher was asked for.</summary>
+/// <param name="Back">with Shift: from the other end</param>
+/// <param name="Other">Win+Alt+Tab: the other of "every window" and "this screen's"</param>
+/// <param name="Stays">Ctrl+Alt+Tab: it stays open without the keys held</param>
+/// <param name="Round">which press this was, for <see cref="SwitchKeys.Ended"/></param>
+public readonly record struct SwitchAsk(bool Back, bool Other, bool Stays, int Round = 0);
+
+/// <summary>
+/// Alt+Tab for Isola's window switcher. Windows keeps Alt+Tab for itself and refuses it to every app, so it's picked out
+/// of the keyboard's hook (see <see cref="PanelKeys"/>), on that hook's thread. This decides which presses are Isola's.
+///
+/// Whatever isn't clearly fine is left to Windows, whose own switcher then comes as it always did: the switcher is off, a
+/// game has the screen to itself or may have, an anti-cheat runs beside the game in front, or Isola hasn't answered the
+/// last press. A window running as administrator never gets here: Windows keeps its keys from the hook.
+/// </summary>
+public sealed class SwitchKeys
+{
+    volatile bool on, up;
+    /// <summary>Alt+Tab is Isola's (the setting).</summary>
+    public bool On { get => on; set { if (on == value) return; on = value; Changed(); } }
+    /// <summary>The switcher is open with no key held (set by it).</summary>
+    public bool Up { get => up; set { if (up == value) return; up = value; Changed(); } }
+    internal Action Changed = () => { };
+
+    /// <summary>Whether Windows' own switcher should answer this press. Asked on the hook's thread, so it has to be quick.</summary>
+    public Func<bool> Theirs = () => false;
+    /// <summary>All on the UI thread.</summary>
+    public Action<SwitchAsk> Began = _ => { };
+    /// <summary>Tab again: backwards with Shift; and whether it's the key held down, repeating.</summary>
+    public Action<bool, bool> Stepped = (_, _) => { };
+    public Action Released = () => { }, Cancelled = () => { };
+
+    /// <summary>Alt is held from an Alt+Tab that was Isola's.</summary>
+    volatile bool holding; volatile int round;
+    internal bool Holding => holding;
+
+    /// <summary>
+    /// The switcher closed, whatever the keys did (Esc, a click, or Alt let go where the hook couldn't see it: over an
+    /// administrator window, on the lock screen). Not when another press came meanwhile: that one's Alt is held.
+    /// </summary>
+    public void Ended(int which) { if (which == round) holding = false; }
+
+    /// <summary>When a press was last left to Windows, by <see cref="Environment.TickCount64"/>.</summary>
+    public long LeftAt => Interlocked.Read(ref leftAt);
+    long leftAt = -100000;
+
+    /// <summary>How long Isola may leave a press unanswered before the next ones are Windows' again.</summary>
+    internal const long Answers = 400;
+
+    const int Tab = 0x09, Esc = 0x1B;
+    static bool Alt(int vk) => vk is 0x12 or 0xA4 or 0xA5;
+
+    /// <summary>A key as the hook sees it; true keeps it from everyone else.</summary>
+    /// <param name="taken">keys whose press was kept: their release is too</param>
+    /// <param name="unanswered">how long Isola's UI thread has left something waiting, in ms</param>
+    /// <param name="tell">hands something to the UI thread, in order</param>
+    /// <param name="mask">a key that does nothing, sent so the Alt let go under it opens no menu and Isola may come forward</param>
+    internal bool OnKey(int vk, bool down, bool ctrl, bool shift, bool alt, bool win, HashSet<int> taken, long unanswered, Action<Action> tell, Action mask)
+    {
+        if (!on && !holding && !up) return false;
+        if (!down)
+        {
+            // never kept: Windows would think Alt is still down
+            if (Alt(vk) && holding) { holding = false; tell(() => Released()); }
+            return vk is Tab or Esc && taken.Remove(vk);
+        }
+        if (!alt) return false;   // open and not held, its keys come to its window as to any other
+        if (vk == Esc && (holding || up))
+        {
+            // Alt+Esc is Windows' too: it sends the window in front to the back
+            taken.Add(vk); tell(() => Cancelled());
+            return true;
+        }
+        if (vk != Tab) return false;
+        bool again = taken.Contains(vk);
+        if (!holding && !up)
+        {
+            if (again) return true;   // held down from one that has closed since, or that stays open and is on its way
+            if (!on) return false;
+            if (unanswered > Answers || Theirs()) { Interlocked.Exchange(ref leftAt, Environment.TickCount64); return false; }
+            round++; holding = !ctrl;
+            var ask = new SwitchAsk(shift, win, ctrl, round);
+            taken.Add(vk); mask(); tell(() => Began(ask));
+            return true;
+        }
+        // Isola stopped answering while it was open: the key does nothing rather than half of two switchers
+        taken.Add(vk);
+        // Windows doesn't see this Tab: Alt+Shift alone would change the keyboard's language when they're let go
+        if (shift) mask();
+        if (unanswered <= Answers) tell(() => Stepped(shift, again));
+        return true;
+    }
+}

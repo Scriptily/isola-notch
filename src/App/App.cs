@@ -313,6 +313,7 @@ public sealed unsafe partial class App
         svc.Clipboard.Changed += () => host.RequestFrame();
         KeepClips();
         MakeClipPanel();
+        MakeSwitcher();
 
         svc.Ha = new HomeAssistant(clock) { BaseUrl = () => HomeAssistant.CleanUrl(cfg.HaBaseUrl), Token = () => cfg.HaToken, Wanted = () => cfg.HaEntities };
         svc.Ha.Changed += () => { host.RequestFrame(); island.ActivityChanged(); };   // its tab can appear, its tiles change the height
@@ -416,7 +417,7 @@ public sealed unsafe partial class App
         svc.Downloads.Finished += job => island.Alert(job.State == "done"
             ? Alerts.DownloadDone(job, () => Services.Shell.Open(job.Output), () => Services.Shell.RevealInExplorer(job.Output))
             : Alerts.DownloadFailed(job, () => svc.Downloads.Retry(job)));
-        FileFacts.Changed = () => island.Host.RequestFrame();
+        FileFacts.Changed = () => { island.Host.RequestFrame(); switcher?.View.PictureCame(); };
         svc.Downloads.BatchFinished += jobs => island.Alert(Alerts.BatchDone(jobs,
             () => { if (jobs.FirstOrDefault(j => j.State == "done") is { } j) Services.Shell.RevealInExplorer(j.Output); },
             () => { foreach (var j in jobs.Where(j => j.State == "failed").ToList()) svc.Downloads.Retry(j); }));
@@ -858,6 +859,8 @@ public sealed unsafe partial class App
             // move between the two would be missed
             WatchMoves(hwnd);
             LookOverFullscreen(hwnd);
+            switcher?.Windows.Came(hwnd);
+            if (FullscreenDetector.Switching(Win32.ClassName(hwnd))) switcher?.WindowsCame(); else JudgeFront();
             UpdateHotkeys();
             UpdateRawInput();
             CheckLayout();
@@ -894,6 +897,7 @@ public sealed unsafe partial class App
         }
         LookForExclusive();
         LookForGame();
+        JudgeFront();   // now that it's known whether it's a game
         // a game switching to borderless or fullscreen re-creates or re-places its window, often in the topmost band,
         // without coming forward (no event for it): over the island's screen, the strip goes back above it
         // (not while it's still unknown whether the game is taking the screen for itself)
@@ -967,6 +971,7 @@ public sealed unsafe partial class App
         Ui.Cancel(ref aloneTimer);
         if (full && (host.Shown || alone == ExclusiveScreen.Answer.Unsure))
             aloneTimer = Ui.After(0.1, () => { aloneTimer = 0; var before = alone; LookForExclusive(); if (alone != before) LookForGame(); });
+        JudgeFront();
     }
     /// <summary>
     /// Whether the window in front is an OpenGL game the strip is for, taking its screen (see <see cref="OverFullscreen"/>).
@@ -1074,7 +1079,7 @@ public sealed unsafe partial class App
     void LetGoOfHotkeys()
     {
         foreach (int id in new[] { HK_SEARCH, HK_TOGGLE, HK_MUTE, HK_STRIP, HK_CAPTURE, HK_RECORD, HK_TEXT, HK_COLOR, HK_CLIP, HK_EMOJI, HK_OPEN }) Win32.UnregisterHotKey(host.Input, id);
-        if (clip != null) clip.Keys.WinV = clip.Keys.WinDot = false;
+        if (clip != null) clip.Keys.WinV = clip.Keys.WinDot = clip.Keys.Switch.On = false;
         hotkeysOn = false;
     }
 
@@ -1145,7 +1150,49 @@ public sealed unsafe partial class App
             clip.Keys.WinV = panel.WinV;
             clip.Keys.WinDot = panel.WinDot;
             if (cfg.ClipboardPanel) Glyphs.Warm(); else clip.Close("turned off");
+            bool alt = cfg.AltTab && !Showcasing;
+            if (alt && !clip.Keys.Switch.On) JudgeFront();
+            clip.Keys.Switch.On = alt;
+            if (!alt) switcher?.Close("turned off", now: true);
         }
+    }
+
+    // ---- the window switcher ------------------------------------------------------------------------------------
+
+    WindowSwitcher switcher;
+
+    void MakeSwitcher()
+    {
+        switcher = new WindowSwitcher(clip.Keys, () => cfg, clock)
+        {
+            ScreenState = () => exclusive.State(), ScreenTaken = () => exclusive.State() == 3, Monitors = () => displays?.Monitors ?? [],
+            Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
+        };
+    }
+
+    uint guardedPid; bool? guarded; double guardedAt;
+    /// <summary>
+    /// Whether Alt+Tab is Isola's over the window in front (see <see cref="WindowSwitcher.Judge"/>). Looking for an
+    /// anti-cheat goes through every program running, so it's done aside, and until it's known Alt+Tab is Windows'.
+    /// </summary>
+    void JudgeFront()
+    {
+        if (switcher == null || !cfg.AltTab || displays == null) return;
+        nint fg = Win32.GetForegroundWindow();
+        if (fg == 0 || fullscreen.Ours.Contains(fg) || FullscreenDetector.Switching(Win32.ClassName(fg))) return;
+        uint pid = Pid(fg);
+        bool full = fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
+        bool known = games.Front != 0 && games.Front == pid;
+        if (!full && !known) { switcher.Judge(fg, null); return; }
+        var on = Win32.MonitorRect(Win32.MonitorFromWindow(fg, Win32.MONITOR_DEFAULTTONEAREST));
+        bool drawn = full && OverFullscreen.Knows(Win32.ClassName(fg)) && !overFullscreen.Holds(fg, on);
+        if (pid != guardedPid || clock.Now - guardedAt > 20 && guarded != null)
+        {
+            if (pid != guardedPid) guarded = null;
+            guardedPid = pid; guardedAt = clock.Now;
+            Task.Run(() => { bool g = AntiCheat.Running(); Ui.Post(() => { if (guardedPid == pid) { guarded = g; JudgeFront(); } }); });
+        }
+        switcher.Judge(fg, WindowSwitcher.TheirsWhy(new PanelMoment(alone, drawn, true, guarded != false, false)));
     }
 
     // ---- the clipboard panel ------------------------------------------------------------------------------------
@@ -1708,6 +1755,7 @@ public sealed unsafe partial class App
             case Win32.WM_DISPLAYCHANGE:
             case Win32.WM_DPICHANGED:
                 clip?.Close("the screens changed", now: true);
+                switcher?.Close("the screens changed", now: true);
                 Ui.After(0.3, () => { displays.Refresh(m == Win32.WM_DPICHANGED ? "dpi change" : "display change"); RefreshTrayIcon(); });
                 break;
             case Win32.WM_TIMECHANGE:
@@ -2297,6 +2345,7 @@ public sealed unsafe partial class App
             Ui.RunTimers();
             settings?.Tick();
             clip?.Tick();
+            switcher?.Tick();
             PollCursor();
 
             double now = clock.Now;
@@ -2380,12 +2429,20 @@ public sealed unsafe partial class App
                 if (Win32.MsgWaitForMultipleObjectsEx(1, &cw, cap, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE) == 0) clip.VsyncTaken();
                 continue;
             }
+            nint tw = switcher?.FrameWait ?? 0;
+            if (tw != 0)
+            {
+                uint cap = (uint)Math.Clamp(Math.Min(Math.Min(Ui.NextDue(), amb > 0 ? nextAmbient - now : double.PositiveInfinity), 0.1) * 1000, 0, 100);
+                if (Win32.MsgWaitForMultipleObjectsEx(1, &tw, cap, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE) == 0) switcher.VsyncTaken();
+                continue;
+            }
             // idle: sleep until a message, a timer, ambient work or the cursor poll
             MaybeTrim(now);
             double wait = Math.Min(Ui.NextDue(), amb > 0 ? nextAmbient - now : double.PositiveInfinity);
             if (!trimmed) wait = Math.Min(wait, lastActive + 4.05 - now);
             if (settings?.Alive == true) wait = Math.Min(wait, settings.NextWake());
             if (clip?.Alive == true) wait = Math.Min(wait, clip.NextWake());
+            if (switcher?.Alive == true) wait = Math.Min(wait, switcher.NextWake());
             wait = Math.Min(wait, CursorPollInterval());
             uint ms = double.IsInfinity(wait) ? Win32.INFINITE : (uint)Math.Clamp(wait * 1000, 0, 60_000);
             Win32.MsgWaitForMultipleObjectsEx(0, null, ms, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
@@ -2587,6 +2644,7 @@ public sealed unsafe partial class App
         Win32.UnregisterHotKey(host.Input, HK_SEARCH); Win32.UnregisterHotKey(host.Input, HK_TOGGLE); Win32.UnregisterHotKey(host.Input, HK_MUTE);
         Win32.RevokeDragDrop(host.Input);
         settings?.Close();
+        switcher?.Dispose();
         clip?.Dispose();
         Win32.DestroyWindow(host.Input); Win32.DestroyWindow(host.Visual);
         if (restart && Environment.ProcessPath != null)

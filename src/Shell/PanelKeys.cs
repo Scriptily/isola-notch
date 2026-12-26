@@ -13,8 +13,9 @@ public readonly record struct PanelKey(int Vk, bool Ctrl, bool Shift, string Tex
 /// panel is open its keys are picked out before they reach that window (a low-level keyboard hook), and everything else
 /// goes on as it was: Alt+Tab, the Windows key, volume keys.
 ///
-/// The hook is there only while the panel is open, or while Win+V or Win+. opens it (Windows keeps those shortcuts for
-/// itself and refuses them to every app, so they can only be caught this way). Nothing it sees is kept or written down.
+/// The hook is there only while the panel is open, or while Win+V or Win+. opens it, or Alt+Tab the window switcher
+/// (Windows keeps those shortcuts for itself and refuses them to every app, so they can only be caught this way). Nothing
+/// it sees is kept or written down.
 ///
 /// It has a thread of its own, so a busy moment in the island never holds up anyone's typing, and it lets every key
 /// through again when the panel hasn't answered for a second.
@@ -40,6 +41,10 @@ public sealed unsafe partial class PanelKeys : IDisposable
 
     /// <summary>Win+. and Win+; (Windows' emoji panel opens with both) are the panel's too.</summary>
     public bool WinDot { get => winDot; set { if (winDot == value) return; winDot = value; Sync(); } }
+
+    /// <summary>Alt+Tab, for the window switcher: the same hook, so a key is looked at once.</summary>
+    public readonly SwitchKeys Switch = new();
+    public PanelKeys() { Switch.Changed = Sync; }
 
     // ---- deciding ----------------------------------------------------------------------------------------------
 
@@ -91,6 +96,8 @@ public sealed unsafe partial class PanelKeys : IDisposable
     internal bool OnKey(int vk, int scan, bool down, nint extra, long now)
     {
         if (extra == Win32.OwnButton) return false;   // the paste Isola sends itself
+        if ((Switch.On || Switch.Up || Switch.Holding) && Switch.OnKey(vk, down, IsDown(0x11), IsDown(0x10), IsDown(0x12), IsDown(0x5B) || IsDown(0x5C), taken,
+            waitingSince is var s && s != 0 ? now - s : 0, a => Tell(a, now), Mask)) return true;
         if (!down) { if (open && vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(false), now); return taken.Remove(vk); }
         bool ctrl = IsDown(0x11), shift = IsDown(0x10), alt = IsDown(0x12), win = IsDown(0x5B) || IsDown(0x5C);
         if (win && !ctrl && !shift && !alt && (winV && vk == 'V' || winDot && (vk is 0xBE or 0xBA)))
@@ -144,13 +151,19 @@ public sealed unsafe partial class PanelKeys : IDisposable
     static PanelKeys current;
     Thread thread; uint threadId; nint hook;
     readonly object gate = new();
-    const uint WM_LOOK = Win32.WM_APP + 9;
+    const uint WM_LOOK = Win32.WM_APP + 9, WM_AGAIN = Win32.WM_APP + 10;
+
+    /// <summary>
+    /// Puts the hook in anew. Windows drops one without a word when it once answered too slowly (a computer waking up, a
+    /// game loading), and Win+V and Alt+Tab would be Windows' until Isola is restarted.
+    /// </summary>
+    public void Again() { lock (gate) if (thread != null) PostThreadMessageW(threadId, WM_AGAIN, 0, 0); }
 
     /// <summary>Windows didn't let the keys be picked out: the panel takes the keyboard, as a window does.</summary>
     public bool Refused => refused;
     volatile bool refused;
 
-    bool Wanted => open || winV || winDot;
+    bool Wanted => open || winV || winDot || Switch.On || Switch.Up || Switch.Holding;
 
     void Sync()
     {
@@ -182,6 +195,12 @@ public sealed unsafe partial class PanelKeys : IDisposable
         nuint timer = 0;
         while (GetMessageW(out var m, 0, 0, 0) > 0)
         {
+            if (m.message == WM_AGAIN)
+            {
+                nint fresh = SetWindowsHookExW(13, &Hook, Win32.GetModuleHandleW(null), 0);
+                if (fresh != 0) { if (hook != 0) UnhookWindowsHookEx(hook); hook = fresh; refused = false; }
+                continue;
+            }
             if (m.message is not (WM_LOOK or 0x113 /*WM_TIMER*/)) continue;
             if (Wanted) { closing = 0; continue; }
             // a key that closed the panel is let go a moment later: its release is still kept from the window behind
@@ -217,7 +236,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
         return CallNextHookEx(0, code, w, l);
     }
 
-    public void Dispose() { winV = winDot = false; open = false; lock (gate) if (thread != null) PostThreadMessageW(threadId, WM_LOOK, 0, 0); }
+    public void Dispose() { winV = winDot = false; open = false; Switch.On = Switch.Up = false; lock (gate) if (thread != null) PostThreadMessageW(threadId, WM_LOOK, 0, 0); }
 
     // ---- sending keys -------------------------------------------------------------------------------------------
 

@@ -73,7 +73,7 @@ public sealed class FullscreenDetector
     public FullscreenDetector(IWindowSource s) { src = s; }
 
     /// <summary>The Alt+Tab list and Task View: in front only while you pick a window, so nothing is decided by them.</summary>
-    public static bool Switching(string cls) => cls is "ForegroundStaging" or "XamlExplorerHostIslandWindow" or "MultitaskingViewFrame" or "TaskSwitcherWnd";
+    public static bool Switching(string cls) => cls is "ForegroundStaging" or "XamlExplorerHostIslandWindow" or "MultitaskingViewFrame" or "TaskSwitcherWnd" or "Isola.Switcher";
 
     nint lastFront;
     /// <summary>The window in front now; one that's only there in passing (Alt+Tab, Isola's own, none) leaves the last one standing.</summary>

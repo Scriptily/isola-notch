@@ -73,6 +73,13 @@ public sealed class Config
     /// <summary>The list opens at the text cursor when there is one, instead of at the pointer.</summary>
     public bool ClipboardAtCaret { get; set; } = false;
 
+    /// <summary>Alt+Tab opens Isola's window switcher instead of Windows' own (see WindowSwitcher).</summary>
+    public bool AltTab { get; set; } = false;
+    /// <summary>The screen it shows on: "pointer" or "main".</summary>
+    public string AltTabScreen { get; set; } = "pointer";
+    /// <summary>What it shows: "all" windows or only that "screen"'s. Win+Alt+Tab is the other one.</summary>
+    public string AltTabWindows { get; set; } = "all";
+
     // ---- live activities --------------------------------------------------
     public bool Media { get; set; } = true;
     public bool MediaWaveform { get; set; } = true;
@@ -430,6 +437,7 @@ public sealed class Config
         // a hand-edited null is an empty one
         SearchHotkey ??= ""; ToggleHotkey ??= ""; IslandHotkey ??= ""; StripHotkey ??= ""; MuteHotkey ??= "";
         CaptureHotkey ??= ""; RecordHotkey ??= ""; TextHotkey ??= ""; ColorHotkey ??= ""; ClipboardHotkey ??= ""; EmojiHotkey ??= ""; EmojiTone = Math.Clamp(EmojiTone, 0, 5);
+        AltTabScreen = AltTabScreen == "main" ? "main" : "pointer"; AltTabWindows = AltTabWindows == "screen" ? "screen" : "all";
         City ??= ""; WeatherEntity ??= ""; ShowOn ??= "laptop"; GlowColors ??= "auto";
         HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();
         Introduce ??= new(); TabOrder ??= new(); HiddenTabs ??= new();

@@ -1,0 +1,568 @@
+using System.Runtime.InteropServices;
+using Isola.Island;
+using Isola.Native;
+using Isola.Render;
+using Isola.Services;
+using Isola.Shell;
+using Vortice.Mathematics;
+using Box = Isola.Render.Box;
+
+namespace Isola.App;
+
+/// <summary>
+/// Isola's Alt+Tab: every open window as a live picture, on the screen the pointer is on, and the desktops. What it shows
+/// and what its keys do is <see cref="SwitchView"/>; which presses are its own is <see cref="SwitchKeys"/>; this is when it
+/// shows, its windows, and going to the one chosen.
+///
+/// A small window nobody sees takes the keyboard as Alt+Tab is pressed (as Windows' own switcher does): typing reaches the
+/// switcher, and Windows lets whoever has the keyboard bring another window forward. Two layers show it, for Windows draws
+/// the live pictures over everything in the window they're in: the cards in the lower one, the titles in the upper.
+///
+/// Everything that goes wrong ends the same way: it closes, and you're in the window you were in.
+/// </summary>
+public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
+{
+    readonly PanelKeys keys; SwitchKeys Alt => keys.Switch;
+    readonly Func<Config> cfg;
+    readonly IClock clock;
+    public readonly OpenWindows Windows = new();
+    public readonly SwitchView View;
+    readonly WindowIcons icons = new();
+    /// <summary>A game has the screen to itself now.</summary>
+    public Func<bool> ScreenTaken = () => false;
+    /// <summary>One of its windows came or went (the fullscreen check leaves Isola's own out).</summary>
+    public Action<nint, bool> Window = (_, _) => { };
+    public Func<IReadOnlyList<Shell.Monitor>> Monitors = () => [];
+
+    // ---- which presses are its own (the hook's side is SwitchKeys) ---------------------------------------------
+
+    sealed record Verdict(nint Front, bool Theirs, string Why);
+    volatile Verdict judged = new(0, false, null);
+    /// <summary>What Windows says has the screen: 3 is a Direct3D game with it to itself.</summary>
+    public Func<int> ScreenState = () => 0;
+
+    /// <summary>
+    /// What was found out about the window in front, for the hook, which has no time to: whether Alt+Tab there is Windows'
+    /// (<paramref name="why"/>), or Isola's (null).
+    /// </summary>
+    public void Judge(nint front, string why)
+    {
+        var was = judged;
+        if (was.Front == front && was.Why == why) return;
+        judged = new(front, why != null, why);
+        if (Alt.On && why != null && was.Why != why) Log.D("switch", "Alt+Tab is Windows' here: " + why);
+    }
+
+    /// <summary>
+    /// Why Alt+Tab is Windows' own over a game, or null. One with the screen to itself would be thrown out by Isola's
+    /// window over it, one that draws past everything would hide it, and nothing is sent to the keyboard beside an
+    /// anti-cheat (taking Alt+Tab needs one key sent, see <see cref="PanelKeys"/>).
+    /// </summary>
+    internal static string TheirsWhy(in PanelMoment m) => ClipPanel.Refuses(m) ?? (m.Guarded ? "a game with an anti-cheat is in front" : null);
+
+    /// <summary>On the hook's thread, in well under a millisecond. A window covering its screen that nobody has looked at yet may be a game: Windows'.</summary>
+    internal static bool Theirs(int screenState, nint front, nint judgedFront, bool judgedTheirs, Func<bool> covers) =>
+        screenState == 3 || (front == judgedFront ? judgedTheirs : front != 0 && covers());
+
+    bool IsTheirs()
+    {
+        nint fg = Win32.GetForegroundWindow(); var v = judged;
+        return Theirs(ScreenState(), fg, v.Front, v.Theirs, () =>
+        {
+            var s = Win32.MonitorRect(Win32.MonitorFromWindow(fg, Win32.MONITOR_DEFAULTTONEAREST));
+            return Win32.GetWindowRect(fg, out var r) && r.Left <= s.Left && r.Top <= s.Top && r.Right >= s.Right && r.Bottom >= s.Bottom;
+        });
+    }
+
+    long hookedAgain = -100000;
+    /// <summary>
+    /// Windows' own switcher came though Alt+Tab is Isola's: Windows had dropped the keyboard's hook, as it does without
+    /// a word when one answers late once. It's put in anew, for the next time. Not while an administrator's window was in
+    /// front (its keys never come), and not over and over.
+    /// </summary>
+    public void WindowsCame()
+    {
+        long now = Environment.TickCount64;
+        if (!Alt.On || open || now - Alt.LeftAt < 2000 || now - hookedAgain < 30000 || Win32.GetAsyncKeyState(0x12) >= 0 || Win32.GetAsyncKeyState(0x5B) < 0) return;
+        Win32.GetWindowThreadProcessId(judged.Front, out uint pid);
+        if (pid != 0 && Isola.Shared.AsYourself.Outranks(pid)) return;
+        hookedAgain = now;
+        Log.W("switch", "Windows' switcher came in Isola's place: listening to the keyboard anew");
+        keys.Again();
+    }
+
+    /// <summary>How long Alt is held before it shows: a quick Alt+Tab goes straight to the last window, with nothing flashing by.</summary>
+    internal const double Shows = 0.1;
+
+    nint stage;                          // has the keyboard while it's open
+    nint under, over;                    // the two layers
+    Surface low, high; readonly Canvas lowCanvas = new(), highCanvas = new();
+    SeaGlass glass; bool glassFailed;
+    readonly Dictionary<string, (nint thumb, nint of)> live = new();
+    readonly TouchInput touch; uint touchId;
+    float k = 1; Box panel; RECT screen; nint monitor;
+    bool open, leaving, dirty, vsync, stays, focused; int round;
+    nint from;                           // the window you were in
+    double began, lastStep, lastLook; long poll, showing, leave; string underKey;
+    POINT lastPointer; int lastVk;
+    List<DesktopInfo> desktops = new();
+
+    public bool Open => open;
+    public bool Alive => over != 0;
+    public nint Hwnd => over;
+
+    public WindowSwitcher(PanelKeys keys, Func<Config> cfg, IClock clock)
+    {
+        this.keys = keys; this.cfg = cfg; this.clock = clock;
+        touch = new(this);
+        View = new SwitchView(clock)
+        {
+            Redraw = () => dirty = true, Icon = (c, w, _) => icons.Of(c, w), Wallpaper = (c, path) => Paint.Small(c, path ?? Desktops.Wallpaper()),
+            Chosen = w => GoTo(w), CloseIt = w => { Log.D("switch", "asked a window to close"); OpenWindows.Close(w.Hwnd); },
+            GoTo = GoTo, NewDesktop = NewDesktop, Cancelled = () => Close("cancelled"), Move = MoveIt, Screens = () => Monitors().Count,
+        };
+        icons.Came = View.PictureCame;
+        Alt.Theirs = IsTheirs;
+        Alt.Began = Begin;
+        Alt.Stepped = (back, repeats) => { if (open) View.Step(back, repeats); };
+        Alt.Released = () => { if (open && !stays) View.Go(); };
+        Alt.Cancelled = () => { if (open) View.Back(); };
+    }
+
+    // ---- opening -----------------------------------------------------------------------------------------------
+
+    void Begin(SwitchAsk ask)
+    {
+        if (open) Close("asked for again", now: true); else if (over != 0) Destroy();
+        double t0 = clock.Now;
+        nint front = Win32.GetForegroundWindow();
+        from = front == stage ? from : front;
+        round = ask.Round; stays = ask.Stays; began = t0; open = true; leaving = false; lastVk = 0;
+        Win32.GetCursorPos(out lastPointer);
+        monitor = cfg().AltTabScreen == "main" ? Win32.MonitorFromPoint(default, 1 /*the main one*/) : Win32.MonitorFromPoint(lastPointer, Win32.MONITOR_DEFAULTTONEAREST);
+        TakeKeyboard();
+        if (Win32.IsWindow(from)) Windows.Came(from);
+        var windows = Windows.List();
+        desktops = Desktops.List();
+        icons.Refresh(windows);
+        bool only = (cfg().AltTabWindows == "screen") != ask.Other;
+        nint here = monitor;
+        View.Open(windows, desktops, OpenWindows.Root(from), stays, ask.Back, only ? w => Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST) == here : null);
+        Alt.Up = stays;
+        Log.D("switch", $"{windows.Count} windows on {desktops.Count} desktops, ready in {(clock.Now - t0) * 1000:0} ms" + (focused ? "" : "; Windows kept the keyboard"));
+        for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before aren't clicks beside it
+        if (stays) Show(); else showing = Ui.After(Shows, () => { showing = 0; if (open) Show(); });
+        Watch();
+    }
+
+    /// <summary>The window that has the keyboard while it's open. It's never shown, and stays for the next time.</summary>
+    void TakeKeyboard()
+    {
+        if (stage == 0 || !Win32.IsWindow(stage))
+        {
+            stage = Make("Isola window switcher", Win32.WS_EX_TOOLWINDOW, 0);
+            if (stage == 0) { focused = false; return; }
+            ImmAssociateContext(stage, 0);   // looking for a window needs letters, not a composing window that has nowhere to show
+            Window(stage, true);
+        }
+        focused = Win32.SetForegroundWindow(stage) && Win32.GetForegroundWindow() == stage;
+        if (focused) Win32.SetFocus(stage);
+    }
+
+    static bool registered; static WindowSwitcher current;
+    const string Class = "Isola.Switcher";
+    nint Make(string title, uint ex, nint owner)
+    {
+        nint inst = Win32.GetModuleHandleW(null);
+        if (!registered)
+            fixed (char* name = Class)
+            {
+                var wc = new WNDCLASSEXW { cbSize = (uint)sizeof(WNDCLASSEXW), lpfnWndProc = &Proc, hInstance = inst, lpszClassName = name, hCursor = Win32.LoadCursorW(0, Win32.IDC_ARROW) };
+                Win32.RegisterClassExW(&wc);
+                registered = true;
+            }
+        current = this;
+        nint h = Win32.CreateWindowExW(ex, Class, title, Win32.WS_POPUP, 0, 0, 1, 1, owner, 0, inst, 0);
+        if (h == 0) Log.W("switch", $"a window of the switcher couldn't be made ({Marshal.GetLastPInvokeError()})");
+        return h;
+    }
+
+    /// <summary>Room around the panel for its shadow, in DIPs.</summary>
+    internal const float Margin = 26;
+
+    void Show()
+    {
+        if (over != 0) Destroy();
+        screen = Win32.MonitorRect(monitor);
+        var work = Win32.MonitorRect(monitor, work: true);
+        if (work.Width <= 0) { Close("no screen to show on"); return; }
+        k = Math.Max(0.5f, (Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi : 96) / 96f);
+        var (w, h) = View.Size(work.Width / k, work.Height / k);
+        int edge = (int)MathF.Round(Margin * k), pw = (int)MathF.Round(w * k) + 2 * edge, ph = (int)MathF.Round(h * k) + 2 * edge;
+        int x = work.Left + (work.Width - pw) / 2, y = work.Top + (work.Height - ph) / 2;
+        const uint ex = Win32.WS_EX_NOREDIRECTIONBITMAP | Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE;
+        under = Make("Isola window switcher", ex, 0);
+        over = under == 0 ? 0 : Make("Isola window switcher", ex, under);
+        if (over == 0) { Destroy(); return; }   // the keys still work: Tab and Alt go on without a picture
+        // window titles are private: like the island, it's left out of shared screens and recordings where that's chosen
+        if (cfg().HideFromSharing) foreach (nint l in new[] { under, over }) Win32.SetWindowDisplayAffinity(l, RecordingControls.WDA_EXCLUDEFROMCAPTURE);
+        Window(under, true); Window(over, true);
+        foreach (nint l in new[] { under, over }) Win32.SetWindowPos(l, Win32.HWND_TOPMOST, x, y, pw, ph, Win32.SWP_NOACTIVATE);
+        panel = new Box(edge / k, edge / k, w, h);
+        low = new Surface(under, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main };
+        high = new Surface(over, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main };
+        View.Ux.Forget("in"); underKey = null; lastStep = clock.Now;
+        Draw();   // drawn before it shows, so nothing empty flashes
+        Win32.ShowWindow(under, 4 /*SW_SHOWNOACTIVATE*/); Win32.ShowWindow(over, 4);
+        Log.D("switch", $"shown {(clock.Now - began) * 1000:0} ms after the press, {pw}x{ph} at {dpi} dpi, {live.Count} live pictures");
+    }
+
+    // ---- while it's open ---------------------------------------------------------------------------------------
+
+    void Watch()
+    {
+        Ui.Cancel(ref poll);
+        if (!open) return;
+        poll = Ui.After(0.03, () =>
+        {
+            poll = 0;
+            if (!open) return;
+            if (ScreenTaken()) { Close("a game took the screen", now: true); return; }
+            nint fg = Win32.GetForegroundWindow();
+            // (0: Windows is between two windows)
+            if (fg != stage && fg != 0 && (focused || fg != from)) { Close("another window came forward", back: false); return; }
+            // let go where the hook couldn't see it
+            if (!stays && clock.Now - began > 0.06 && Win32.GetAsyncKeyState(0x12) >= 0) { Log.D("switch", "Alt was let go unseen"); View.Go(); return; }
+            for (int b = 1; b <= 6; b++)
+            {
+                if (b == 3 || Win32.GetAsyncKeyState(b) == 0 || over == 0) continue;
+                Win32.GetCursorPos(out var p);
+                nint at = Win32.WindowFromPoint(p);
+                if (at != over && at != under) { Close("a click beside it"); return; }
+            }
+            if (clock.Now - lastLook > 0.15)
+            {
+                lastLook = clock.Now;
+                View.Refresh(w => Win32.IsWindow(w.Hwnd) && Win32.IsWindowVisible(w.Hwnd));
+            }
+            Watch();
+        });
+    }
+
+    /// <summary>Closes it, back to the window you were in (unless another one came forward by itself).</summary>
+    public void Close(string why, bool now = false, bool back = true)
+    {
+        if (open)
+        {
+            Log.D("switch", "closed: " + why);
+            End();
+            if (back && focused && Win32.GetForegroundWindow() == stage && Win32.IsWindow(from)) Win32.SetForegroundWindow(from);
+        }
+        Leave(now);
+    }
+
+    void End()
+    {
+        open = false; Alt.Up = false; Alt.Ended(round);
+        Ui.Cancel(ref poll); Ui.Cancel(ref showing);
+        View.Ux.CancelPress();
+    }
+
+    void Leave(bool now)
+    {
+        if (over == 0) { if (under != 0) Destroy(); return; }
+        if (now || !Animated) { Destroy(); return; }
+        leaving = dirty = true;
+        // clicks go through what's left of it at once
+        foreach (nint h in new[] { under, over }) Win32.SetWindowLongPtr(h, Win32.GWL_EXSTYLE, Win32.GetWindowLongPtr(h, Win32.GWL_EXSTYLE) | (nint)(Win32.WS_EX_TRANSPARENT | Win32.WS_EX_LAYERED));
+        Ui.Cancel(ref leave); leave = Ui.After(0.3, () => { leave = 0; if (!open) Destroy(); });   // whatever holds up its last frames
+    }
+    bool Animated => !cfg().ReduceMotion;
+
+    void Destroy()
+    {
+        Ui.Cancel(ref leave); Ui.Cancel(ref showing);
+        leaving = false;
+        foreach (var (t, _) in live.Values) DwmUnregisterThumbnail(t);
+        live.Clear();
+        glass?.Dispose(); glass = null;
+        high?.Dispose(); low?.Dispose(); high = low = null;
+        foreach (nint h in new[] { over, under }) if (h != 0) { Window(h, false); Win32.DestroyWindow(h); }
+        over = under = 0;
+    }
+
+    public void Dispose()
+    {
+        Alt.On = false;
+        Close("Isola is closing", now: true);
+        if (stage != 0) { Window(stage, false); Win32.DestroyWindow(stage); stage = 0; }
+    }
+
+    // ---- going there -------------------------------------------------------------------------------------------
+
+    void GoTo(OpenWindow w)
+    {
+        if (!open) return;
+        double t = clock.Now;
+        End();
+        Bring(w.Hwnd);
+        Windows.Came(w.Hwnd);
+        Log.D("switch", $"to {Win32.ClassName(w.Hwnd)} (pid {w.Pid}) {(t - began) * 1000:0} ms after the press");
+        Leave(false);
+    }
+
+    /// <summary>
+    /// Forward, and looked at again: Windows may still have said no, and then nothing would have the keyboard. An app
+    /// that doesn't answer comes forward too, as with Windows' own.
+    /// </summary>
+    void Bring(nint h)
+    {
+        OpenWindows.GoTo(h);
+        int tries = 0;
+        void Check()
+        {
+            if (open || Win32.GetForegroundWindow() != stage) return;
+            if (++tries > 6) { Log.W("switch", $"{Win32.ClassName(h)} never came forward"); if (Win32.IsWindow(from)) Win32.SetForegroundWindow(from); return; }
+            if (tries is 2 or 4) Win32.SetForegroundWindow(h);
+            Ui.After(0.05, Check);
+        }
+        Ui.After(0.05, Check);
+    }
+
+    /// <summary>To a desktop: its last window, and with it Windows goes there. One with nothing open is gone to by a window of Isola's own.</summary>
+    void GoTo(DesktopInfo d)
+    {
+        if (!open) return;
+        var there = View.On(d).FirstOrDefault(w => !w.Minimized);
+        if (there != null) { GoTo(there); return; }
+        End();
+        nint h = Make("Isola", Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_LAYERED, 0);
+        if (h != 0)
+        {
+            Window(h, true);
+            // Windows moves only a window that shows (tried), so it's shown, and can't be seen
+            SetLayeredWindowAttributes(h, 0, 0, 2 /*LWA_ALPHA*/);
+            Win32.ShowWindow(h, 4);
+            bool sent = Desktops.Send(h, d.Id);
+            if (sent) Win32.SetForegroundWindow(h);
+            // gone once Windows is there; what it leaves in front is that desktop
+            Ui.After(sent ? 0.25 : 0, () => { Window(h, false); Win32.DestroyWindow(h); });
+            if (!sent && Win32.IsWindow(from)) Win32.SetForegroundWindow(from);
+            Log.D("switch", sent ? "to an empty desktop" : "couldn't go to the desktop");
+        }
+        Leave(false);
+    }
+
+    /// <summary>A new desktop, by Windows' own shortcut for it: there's no other way that's documented.</summary>
+    void NewDesktop()
+    {
+        Close("a new desktop");
+        Ui.After(0.05, () => PanelKeys.Send([(0x5B, false), (0x11, false), (0x44, false), (0x44, true), (0x11, true), (0x5B, true)]));
+    }
+
+    /// <summary>The window goes to the next screen that way, and stays selected.</summary>
+    void MoveIt(OpenWindow w, int by)
+    {
+        var m = Monitors().OrderBy(x => x.Bounds.Left).ThenBy(x => x.Bounds.Top).ToList();
+        nint now = Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST);
+        int at = m.FindIndex(x => x.Handle == now), to = at + by;
+        if (at < 0 || to < 0 || to >= m.Count) return;
+        if (!OpenWindows.MoveTo(w.Hwnd, m[to].Handle)) { Log.I("switch", "Windows didn't let a window be moved"); return; }
+        w.Minimized = false;
+        Ui.After(0.12, () => { if (!open || !Win32.IsWindow(w.Hwnd)) return; w.Rect = OpenWindows.Placed(w.Hwnd); View.Reshaped(); });
+    }
+
+    // ---- frames ------------------------------------------------------------------------------------------------
+
+    bool Moving => over != 0 && (dirty || leaving || View.Ux.Step(0));
+    public nint FrameWait => Moving && high != null ? high.FrameWaitHandle : 0;
+    public void VsyncTaken() => vsync = true;
+    public double NextWake() => over == 0 ? double.PositiveInfinity : Moving ? 0.002 : double.PositiveInfinity;
+
+    public void Tick()
+    {
+        if (over == 0) return;
+        double now = clock.Now;
+        if (!Moving) { lastStep = now; return; }
+        if (high.FrameWaitHandle != 0 && !vsync && Win32.WaitForSingleObject(high.FrameWaitHandle, 0) != 0) return;   // not this refresh yet
+        vsync = false;
+        View.Ux.Step(Math.Clamp(now - lastStep, 0, 0.05));
+        lastStep = now;
+        Draw();
+        if (leaving && View.Ux.AnimValue("in") < 0.02f) Destroy();
+    }
+
+    /// <summary>Hardly there: it's opened hundreds of times a day.</summary>
+    static readonly SpringSpec In = new(0.1, 1), Out = new(0.08, 1);
+
+    void Draw()
+    {
+        dirty = false;
+        bool anim = Animated;
+        float a = anim ? Math.Clamp(View.Ux.AnimFrom("in", 0.3f, leaving ? 0 : 1, leaving ? Out : In), 0, 1) : leaving ? 0 : 1;
+        bool see = cfg().Theme == "glass" && SeaGlass.Effects() && !glassFailed;
+        if (see && glass == null) { glass = SeaGlass.For(under); glassFailed = glass == null; see = glass != null; }
+        string key = View.UnderKey(panel, see, a);
+        if (key != underKey)
+        {
+            Layer(low, lowCanvas, c =>
+            {
+                if (!see) c.DropShadow(12, Col.Black.A(0.55f * a), 6, () => c.Fill(panel, Col.Black, SwitchView.Radius));
+                c.Push(null, a); View.DrawUnder(c, panel, see); c.Pop();
+            });
+            underKey = key;
+        }
+        Place(View.Previews(panel, screen, a));
+        Layer(high, highCanvas, c => { c.Push(null, a); View.DrawOver(c, panel, anim); c.Pop(); });
+        glass?.Place(panel.X * k + 0.5f, panel.Y * k + 0.5f, panel.W * k - 1, panel.H * k - 1, SwitchView.Radius * k - 0.5f, see ? a : 0);
+    }
+
+    void Layer(Surface s, Canvas c, Action<Canvas> draw)
+    {
+        c.Begin(s.Begin());
+        c.Mono = cfg().Theme == "ink";
+        try { draw(c); }
+        catch (Exception ex) { Log.E("switch", "drawing the switcher failed", ex); }
+        finally { s.End(); }
+    }
+
+    /// <summary>Hands Windows the live pictures it draws, and where.</summary>
+    void Place(List<Preview> wanted)
+    {
+        var had = live.Keys.ToHashSet();
+        foreach (var p in wanted)
+        {
+            had.Remove(p.Key);
+            if (!live.TryGetValue(p.Key, out var t))
+            {
+                if (DwmRegisterThumbnail(under, p.Hwnd, out nint made) != 0) made = 0;   // closed meanwhile
+                live[p.Key] = t = (made, p.Hwnd);
+            }
+            if (t.thumb == 0) continue;
+            if (DwmQueryThumbnailSourceSize(t.thumb, out SIZE size) != 0 || size.cx <= 0 || size.cy <= 0) continue;
+            var (dest, source) = Cut(p.At, p.Clip, size.cx, size.cy, k);
+            var set = new THUMBNAIL
+            {
+                flags = 1 | 2 | 4 | 8, dest = dest, source = source, opacity = (byte)Math.Clamp(MathF.Round(p.Alpha * 255), 0, 255),
+                visible = dest.Width > 0 && dest.Height > 0 ? 1 : 0,
+            };
+            DwmUpdateThumbnailProperties(t.thumb, &set);
+        }
+        foreach (var gone in had) { DwmUnregisterThumbnail(live[gone].thumb); live.Remove(gone); }
+    }
+
+    /// <summary>The part of a picture that shows, where it goes in the window's pixels and which part of the window that is.</summary>
+    internal static (RECT dest, RECT source) Cut(Box at, Box clip, int width, int height, float k)
+    {
+        float l = Math.Max(at.X, clip.X), t = Math.Max(at.Y, clip.Y), r = Math.Min(at.Right, clip.Right), b = Math.Min(at.Bottom, clip.Bottom);
+        if (r <= l || b <= t || at.W <= 0 || at.H <= 0) return default;
+        int P(float v) => (int)MathF.Round(v * k);
+        int S(float v, float start, float size, int full) => Math.Clamp((int)MathF.Round((v - start) / size * full), 0, full);
+        return (new RECT(P(l), P(t), P(r), P(b)), new RECT(S(l, at.X, at.W, width), S(t, at.Y, at.H, height), S(r, at.X, at.W, width), S(b, at.Y, at.H, height)));
+    }
+
+    // ---- its windows -------------------------------------------------------------------------------------------
+
+    Ux ITouchTarget.TouchUx => View.Ux;
+    void ITouchTarget.MouseMove(float x, float y) => View.Ux.Move(x, y);
+    void ITouchTarget.MouseDown(float x, float y) => Down(x, y);
+    void ITouchTarget.MouseUp(float x, float y) { View.Ux.Up(x, y); dirty = true; }
+    void ITouchTarget.DragTo(float dx, float dy) { }
+    void ITouchTarget.DragEnd(float dx, float dy, float v) => View.Ux.CancelPress();
+    void ITouchTarget.Swipe(float dx, float dy) { }
+    void ITouchTarget.TouchLifted() { View.Ux.Leave(); dirty = true; }
+
+    void Down(float x, float y)
+    {
+        if (!panel.Contains(x, y)) { Close("a click beside it"); return; }
+        View.Ux.Down(x, y); dirty = true;
+    }
+
+    /// <summary>The keyboard's: typing, the arrows, and Alt held or not (then the same keys come as Windows' "system" ones).</summary>
+    nint? Typed(uint m, nint w, nint l)
+    {
+        switch (m)
+        {
+            case Win32.WM_KEYDOWN or 0x104 /*WM_SYSKEYDOWN*/:
+                lastVk = (int)w;
+                if (!open) return 0;
+                if (w == 0x11) { if (((long)l & 0x40000000) == 0) View.ControlHeld(true); return 0; }
+                if (w is 0x09 && !stays || w == 0x73 || w is 0x12 or 0x10 or 0x5B or 0x5C) return 0;   // Tab comes from the hook while Alt is held; Alt+F4 isn't for this
+                View.Key(new PanelKey((int)w, Win32.GetKeyState(0x11) < 0, Win32.GetKeyState(0x10) < 0, null));
+                return 0;
+            case Win32.WM_KEYUP or 0x105 /*WM_SYSKEYUP*/: if (w == 0x11) View.ControlHeld(false); return 0;
+            case Win32.WM_CHAR or 0x106 /*WM_SYSCHAR*/:
+                if (open && w >= 32 && w != 0x7f && !Win32.CtrlHeld()) View.Key(new PanelKey(lastVk, false, false, ((char)w).ToString()));
+                return 0;
+            case 0x112 /*WM_SYSCOMMAND*/: return 0;   // Alt's menu, and closing it
+        }
+        return null;
+    }
+
+    nint? Handle(nint h, uint m, nint w, nint l)
+    {
+        if (h == stage) return Typed(m, w, l);
+        if (h != over && h != under) return null;
+        float X() => Win32.LoWord(l) / k;
+        float Y() => Win32.HiWord(l) / k;
+        switch (m)
+        {
+            case Win32.WM_MOUSEACTIVATE: return 3 /*MA_NOACTIVATE*/;
+            case Win32.WM_DPICHANGED: return 0;   // sized for its screen already; it never leaves it
+            case Win32.WM_ERASEBKGND: return 1;
+            case Win32.WM_SETCURSOR: return 1;
+            case Win32.WM_MOUSEMOVE:
+            {
+                var tme = new TRACKMOUSEEVENT { cbSize = (uint)sizeof(TRACKMOUSEEVENT), dwFlags = Win32.TME_LEAVE, hwndTrack = h };
+                Win32.TrackMouseEvent(ref tme);
+                Win32.SetCursor(Win32.LoadCursorW(0, View.Ux.CursorAt(X(), Y()) == CursorKind.Hand ? Win32.IDC_HAND : Win32.IDC_ARROW));
+                // a window appearing under a still pointer is told of a move too: that one points at nothing
+                Win32.GetCursorPos(out var p);
+                if (p.X == lastPointer.X && p.Y == lastPointer.Y) return 0;
+                lastPointer = p; View.Ux.TouchMode = false;
+                View.Ux.Move(X(), Y()); dirty = true;
+                return 0;
+            }
+            case Win32.WM_MOUSELEAVE: View.Ux.Leave(); dirty = true; return 0;
+            case Win32.WM_LBUTTONDOWN: Win32.SetCapture(h); Down(X(), Y()); return 0;
+            case Win32.WM_LBUTTONUP: Win32.ReleaseCapture(); View.Ux.Up(X(), Y()); dirty = true; return 0;
+            case 0x207 /*WM_MBUTTONDOWN*/: View.MiddleClick(panel, X(), Y()); return 0;
+            case Win32.WM_MOUSEWHEEL:
+            {
+                POINT p = new(Win32.LoWord(l), Win32.HiWord(l)); Win32.ScreenToClient(h, ref p);
+                View.Ux.WheelAt(p.X / k, p.Y / k, Win32.HiWord(w), false, clock.Now); dirty = true;
+                return 0;
+            }
+            case Win32.WM_POINTERDOWN or Win32.WM_POINTERUPDATE or Win32.WM_POINTERUP:
+            {
+                uint id = (uint)(w & 0xFFFF);
+                if (!Win32.GetPointerInfo(id, out var pi) || pi.pointerType == Win32.PT_MOUSE) return null;
+                var p = pi.ptPixelLocation; Win32.ScreenToClient(h, ref p);
+                float x = p.X / k, y = p.Y / k;
+                if (m == Win32.WM_POINTERDOWN) { touchId = id; touch.Down(x, y, clock.Now); }
+                else if (id == touchId && m == Win32.WM_POINTERUPDATE) touch.Move(x, y, clock.Now);
+                else if (id == touchId) touch.Up(x, y, clock.Now);
+                dirty = true;
+                return 0;
+            }
+        }
+        return null;
+    }
+
+    [UnmanagedCallersOnly]
+    static nint Proc(nint h, uint m, nint w, nint l)
+    {
+        try { if (current is { } o && o.Handle(h, m, w, l) is nint r) return r; }
+        catch (Exception ex) { Log.E("switch", $"switcher message 0x{m:X}", ex); }
+        return Win32.DefWindowProcW(h, m, w, l);
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] struct THUMBNAIL { public uint flags; public RECT dest, source; public byte opacity; public int visible, clientOnly; }
+    [StructLayout(LayoutKind.Sequential)] struct SIZE { public int cx, cy; }
+    [LibraryImport("dwmapi.dll")] private static partial int DwmRegisterThumbnail(nint dest, nint source, out nint thumb);
+    [LibraryImport("dwmapi.dll")] private static partial int DwmUnregisterThumbnail(nint thumb);
+    [LibraryImport("dwmapi.dll")] private static partial int DwmQueryThumbnailSourceSize(nint thumb, out SIZE size);
+    [LibraryImport("dwmapi.dll")] private static partial int DwmUpdateThumbnailProperties(nint thumb, THUMBNAIL* p);
+    [LibraryImport("imm32.dll")] private static partial nint ImmAssociateContext(nint h, nint context);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetLayeredWindowAttributes(nint h, uint key, byte alpha, uint flags);
+}

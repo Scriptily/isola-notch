@@ -1,0 +1,296 @@
+using System.Reflection;
+using Isola.App;
+using Isola.Island;
+using Isola.Native;
+using Isola.Render;
+using Isola.Services;
+using Isola.Shell;
+using Vortice.Direct2D1;
+using Vortice.Mathematics;
+using Box = Isola.Render.Box;
+
+namespace Isola.Tests;
+
+/// <summary>The window switcher: which Alt+Tabs are its own, the list and its order, its keys, where things go.</summary>
+public static partial class Scenarios
+{
+    /// <summary>The keyboard's hook with keys pressed by hand: what's kept from everyone else, and what the switcher is told.</summary>
+    sealed class AltTabRig
+    {
+        public readonly PanelKeys Keys = new();
+        public readonly List<string> Told = new();
+        public readonly HashSet<int> Down = new();
+        public int Masks; public long Now = 1000; public bool Late;
+        readonly List<Action> waiting = new();
+        public SwitchAsk Asked;
+        public AltTabRig(bool on = true)
+        {
+            Keys.IsDown = vk => Down.Contains(vk) || vk == 0x10 && Down.Contains(0xA0) || vk == 0x11 && Down.Contains(0xA2) || vk == 0x12 && Down.Contains(0xA4);
+            Keys.TextOf = (_, _, _, _, _) => "x"; Keys.Mask = () => Masks++;
+            Keys.Post = a => { if (Late) waiting.Add(a); else a(); };
+            // (without a real hook: the field, not the setting)
+            typeof(SwitchKeys).GetField("on", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(Keys.Switch, on);
+            Keys.Switch.Began = a => { Asked = a; Told.Add("began" + (a.Back ? " back" : "") + (a.Other ? " other" : "") + (a.Stays ? " stays" : "")); };
+            Keys.Switch.Stepped = (b, again) => Told.Add("step" + (b ? " back" : "") + (again ? " held" : ""));
+            Keys.Switch.Released = () => Told.Add("released"); Keys.Switch.Cancelled = () => Told.Add("esc");
+        }
+        /// <summary>True when the key was kept.</summary>
+        public bool Press(int vk) { Now += 5; bool k = Keys.OnKey(vk, 0, true, 0, Now); if (!k || vk is 0xA4 or 0xA0 or 0xA2 or 0x5B) Down.Add(vk); return k; }
+        public bool Release(int vk) { Now += 5; bool k = Keys.OnKey(vk, 0, false, 0, Now); Down.Remove(vk); return k; }
+        public void Answer() { foreach (var a in waiting.ToList()) a(); waiting.Clear(); }
+        public string Take() { string s = string.Join(", ", Told); Told.Clear(); return s; }
+        public void SetUp(bool up) => typeof(SwitchKeys).GetField("up", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(Keys.Switch, up);
+    }
+    const int kAlt = 0xA4, kTab = 0x09, kShift = 0xA0, kCtrl = 0xA2, kWin = 0x5B, kEsc = 0x1B;
+
+    [Scenario("Alt+Tab for the window switcher: Tab is kept and its release with it, Alt never is, Shift goes back, a held Tab says so, Esc cancels, and Win and Ctrl ask for the other list and for one that stays")]
+    public static void SwitchKeysTaken()
+    {
+        var r = new AltTabRig();
+        False(r.Press(kTab), "Tab alone is anyone's"); r.Release(kTab); Eq("", r.Take(), "and the switcher hears nothing");
+        False(r.Press(kAlt), "Alt goes on"); True(r.Press(kTab), "Tab is kept"); Eq(1, r.Masks, "with a key that does nothing sent, so Alt opens no menu");
+        Eq("began", r.Take(), "opened");
+        True(r.Press(kTab), "held down"); Eq("step held", r.Take(), "it goes on, as a held key");
+        True(r.Release(kTab), "its release is kept too: no app sees half a key");
+        True(r.Press(kTab), "again"); Eq("step", r.Take(), "a step"); r.Release(kTab);
+        False(r.Press(kShift), "Shift goes on"); r.Press(kTab); Eq("step back", r.Take(), "back with Shift"); r.Release(kTab); r.Release(kShift);
+        Eq(2, r.Masks, "and Windows sees a key between Alt+Shift, which alone changes the keyboard's language");
+        False(r.Release(kAlt), "Alt's release is never kept: it would stay down for everyone"); Eq("released", r.Take(), "goes there");
+        False(r.Press(kTab), "and Tab is anyone's again"); r.Release(kTab); Eq("", r.Take(), "nothing more");
+
+        r.Press(kAlt); r.Press(kTab); r.Take(); True(r.Press(kEsc), "Esc is kept: Alt+Esc is Windows' too"); True(r.Release(kEsc), "and its release"); Eq("esc", r.Take(), "told");
+        r.Keys.Switch.Ended(r.Asked.Round); r.Release(kTab); False(r.Release(kAlt), "Alt goes on"); Eq("", r.Take(), "with nowhere to go");
+        False(r.Press(kEsc), "and Esc is anyone's"); r.Release(kEsc);
+
+        r.Press(kShift); r.Press(kAlt); r.Press(kTab); Eq("began back", r.Take(), "Alt+Shift+Tab starts from the end"); r.Release(kTab); r.Release(kAlt); r.Release(kShift); r.Take();
+        r.Press(kWin); r.Press(kAlt); r.Press(kTab); Eq("began other", r.Take(), "Win+Alt+Tab"); r.Release(kTab); r.Release(kAlt); r.Release(kWin); r.Take();
+        r.Press(kCtrl); r.Press(kAlt); r.Press(kTab); r.Press(kTab); Eq("began stays", r.Take(), "Ctrl+Alt+Tab, once however long it's held"); r.SetUp(true);
+        r.Release(kTab); r.Release(kAlt); r.Release(kCtrl); Eq("", r.Take(), "letting go goes nowhere");
+        False(r.Press(kTab), "open with nothing held, its keys come to its own window"); r.Release(kTab);
+        r.Press(kAlt); True(r.Press(kTab), "Alt+Tab over it"); Eq("step", r.Take(), "steps"); r.Release(kTab); r.Release(kAlt); Eq("", r.Take(), "and it still stays");
+    }
+
+    [Scenario("Alt+Tab is left to Windows when it should be: turned off, a game with the screen to itself or one nobody has looked at, an anti-cheat, an Isola that doesn't answer; and a press isn't lost when Alt was let go unseen")]
+    public static void SwitchKeysLeft()
+    {
+        var off = new AltTabRig(false); off.Press(kAlt); False(off.Press(kTab), "off: Windows'"); Eq("", off.Take(), "all of it"); Eq(0, off.Masks, "nothing sent");
+
+        var g = new AltTabRig(); g.Keys.Switch.Theirs = () => true;
+        g.Press(kAlt); False(g.Press(kTab), "a game: Windows'"); False(g.Release(kTab), "its release too"); False(g.Release(kAlt), "and Alt"); Eq("", g.Take(), "nothing told"); Eq(0, g.Masks, "nothing sent into the game");
+        True(Environment.TickCount64 - g.Keys.Switch.LeftAt < 5000, "remembered as left on purpose");
+
+        // Isola's own thread is stuck: the first press waits, the next ones are Windows'
+        var s = new AltTabRig { Late = true }; s.Press(kAlt); True(s.Press(kTab), "the first is taken"); s.Release(kTab); s.Release(kAlt);
+        s.Now += SwitchKeys.Answers + 100; s.Press(kAlt); False(s.Press(kTab), "unanswered: Windows'"); s.Release(kTab); s.Release(kAlt);
+        s.Answer(); s.Now += 10; s.Late = false; s.Take(); s.Press(kAlt); True(s.Press(kTab), "answered: Isola's again"); Eq("began", s.Take(), "a new one"); s.Release(kTab); s.Release(kAlt); s.Take();
+
+        // Alt let go where the hook couldn't see it (the lock screen): the switcher closes by itself and says so
+        var u = new AltTabRig(); u.Press(kAlt); u.Press(kTab); u.Release(kTab); u.Down.Remove(kAlt); u.Take(); int first = u.Asked.Round;
+        u.Keys.Switch.Ended(first); u.Press(kAlt); u.Press(kTab); Eq("began", u.Take(), "the next press opens it, not a step of the last");
+        u.Keys.Switch.Ended(first); u.Release(kTab); u.Release(kAlt); Eq("released", u.Take(), "and a late word about the last one doesn't end this one");
+
+        True(WindowSwitcher.Theirs(3, 5, 5, false, () => false), "a Direct3D game has the screen"); True(WindowSwitcher.Theirs(5, 5, 5, true, () => false), "judged Windows'");
+        False(WindowSwitcher.Theirs(5, 5, 5, false, () => true), "judged fine, fullscreen or not"); True(WindowSwitcher.Theirs(5, 6, 5, false, () => true), "covers its screen and nobody has looked at it");
+        False(WindowSwitcher.Theirs(5, 6, 5, false, () => false), "a window, new in front"); False(WindowSwitcher.Theirs(5, 0, 5, false, () => true), "nothing in front");
+        Eq(null, WindowSwitcher.TheirsWhy(new PanelMoment(ExclusiveScreen.Answer.No, false, true, false, false)), "a borderless game is fine");
+        foreach (var m in new[] { new PanelMoment(ExclusiveScreen.Answer.Yes, false, true, false, false), new(ExclusiveScreen.Answer.Unsure, false, true, false, false), new(ExclusiveScreen.Answer.No, true, true, false, false), new(ExclusiveScreen.Answer.No, false, true, true, false) })
+            True(WindowSwitcher.TheirsWhy(m) != null, $"Windows' own: {m}");
+    }
+
+    [Scenario("the windows Alt+Tab goes through are the ones Windows lists: no tool windows, owned dialogs or apps kept hidden, and in the order they were last in front, minimized or not")]
+    public static void SwitchWindowsListed()
+    {
+        WindowFacts F(uint ex = 0, int cloaked = 0, string cls = "App", bool visible = true, bool own = true) => new(1, visible, ex, cloaked, cls, own, false);
+        True(OpenWindows.Listed(F()), "a window"); False(OpenWindows.Listed(F(visible: false)), "a hidden one"); False(OpenWindows.Listed(F(own: false)), "a dialog of one listed already");
+        False(OpenWindows.Listed(F(Win32.WS_EX_TOOLWINDOW)), "a tool window"); True(OpenWindows.Listed(F(Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_APPWINDOW)), "one that wants a taskbar button");
+        False(OpenWindows.Listed(F(Win32.WS_EX_NOACTIVATE)), "one that can't be in front (the island)"); False(OpenWindows.Listed(F(cloaked: 1)), "a Store app kept ready"); False(OpenWindows.Listed(F(cloaked: 4)), "a frame's");
+        True(OpenWindows.Listed(F(cloaked: 2)), "one on another desktop"); False(OpenWindows.Listed(F(cls: "Progman")), "the desktop itself"); False(OpenWindows.Listed(F(cls: "Isola.Switcher")), "the switcher");
+
+        var z = new (nint h, bool min)[] { (1, false), (2, true), (3, false), (4, false), (5, true) };
+        string Order(params nint[] recent) => string.Join("", OpenWindows.InOrder(z, recent, w => w.h, w => w.min).Select(w => w.h));
+        Eq("13425", Order(), "never seen in front: as they lie on the screen, the minimized last"); Eq("23145", Order(2, 3), "last in front first, minimized ones too");
+        Eq("51342", Order(5, 1), "and the rest after"); Eq("13425", Order(9, 8), "ones that are gone count for nothing");
+        // the real ones, on this computer
+        var real = new OpenWindows().List(); True(real.All(w => w.Name.Length > 0 && Win32.IsWindowVisible(w.Hwnd)), "every one has a name and is there");
+    }
+
+    internal sealed class SwitchRig : IDisposable
+    {
+        public readonly FakeClock Clock = new();
+        public readonly SwitchView View;
+        public readonly List<string> Did = new();
+        public List<OpenWindow> Windows; public List<DesktopInfo> Desks;
+        public Offscreen Off; public Box Panel; public float W, H;
+        public int Screens = 1; public bool Glass;
+        readonly float scale;
+        public static readonly Guid A = new("11111111-1111-1111-1111-111111111111"), B = new("22222222-2222-2222-2222-222222222222"), C = new("33333333-3333-3333-3333-333333333333");
+        static readonly (string app, string title, int w, int h)[] Names =
+        {
+            ("Notes", "Shopping list", 1200, 800), ("Browser", "Example Domain - a page about nothing", 1600, 1000), ("Files", "Downloads", 1100, 700), ("Editor", "Program.cs - sample - Editor", 1920, 1040),
+            ("Player", "Track 7", 420, 760), ("Mail", "Inbox", 1400, 900), ("Chat", "Team", 900, 900), ("Terminal", "Terminal", 1000, 560), ("Calendar", "December", 1300, 860),
+            ("Photos", "beach.jpg", 1500, 1000), ("Paint", "Untitled", 1000, 800), ("Maps", "Maps", 1700, 700),
+        };
+        public static OpenWindow Win(int i, Guid desk = default, bool min = false)
+        {
+            var n = Names[i % Names.Length];
+            return new OpenWindow { Hwnd = 100 + i, App = n.app, Title = n.title, Rect = new RECT(40 + i * 10, 30, 40 + i * 10 + n.w, 30 + n.h), Desktop = desk, Minimized = min };
+        }
+        public static List<DesktopInfo> One() => new() { new(A, "Desktop 1", null, true) };
+        public static List<DesktopInfo> Three() => new() { new(A, "Desktop 1", null, true), new(B, "Work", null, false), new(C, "Desktop 3", null, false) };
+
+        readonly Dictionary<(string, int), ID2D1Bitmap1> icons = new();
+        public SwitchRig(int count, List<DesktopInfo> desks = null, bool stays = false, bool back = false, nint? front = null, float scale = 1.5f, float roomW = 1280, float roomH = 760, Func<OpenWindow, bool> only = null, IEnumerable<OpenWindow> windows = null)
+        {
+            this.scale = scale; Windows = windows?.ToList() ?? Enumerable.Range(0, count).Select(i => Win(i)).ToList(); Desks = desks ?? One();
+            View = new SwitchView(Clock)
+            {
+                Chosen = w => Did.Add("go " + w.App), CloseIt = w => Did.Add("close " + w.App), GoTo = d => Did.Add("desk " + d.Name), NewDesktop = () => Did.Add("new desk"), Cancelled = () => Did.Add("cancel"),
+                Move = (w, by) => Did.Add($"move {w.App} {by}"), Screens = () => Screens, Icon = Icon,
+            };
+            View.Open(Windows, Desks, front ?? (Windows.Count > 0 ? Windows[0].Hwnd : 0), stays, back, only);
+            (W, H) = View.Size(roomW, roomH);
+            Panel = new Box(24, 24, W, H); Off = new Offscreen((int)W + 48, (int)H + 48, scale);
+            Step(0.4);
+        }
+        ID2D1Bitmap1 Icon(Canvas c, OpenWindow w, float dips)
+        {
+            if (icons.TryGetValue((w.App, 0), out var b)) return b;
+            var px = new byte[64 * 64 * 4]; uint col = new uint[] { 0x4aa3df, 0xe8a33d, 0x6fbf73, 0xc678dd, 0xe06c75, 0x56b6c2 }[Math.Abs(w.App.Sum(x => x)) % 6];
+            for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) if (Math.Max(Math.Abs(x - 31.5), Math.Abs(y - 31.5)) < 27) { int i = (y * 64 + x) * 4; px[i] = (byte)col; px[i + 1] = (byte)(col >> 8); px[i + 2] = (byte)(col >> 16); px[i + 3] = 255; }
+            return icons[(w.App, 0)] = Canvas.FromBgra(c.C, px, 64, 64);
+        }
+        /// <summary>Both layers, with plain boxes in between where Windows puts the live pictures.</summary>
+        public void Step(double t)
+        {
+            for (double d = 0; d < t; d += 1 / 60.0)
+            {
+                Clock.Advance(1 / 60.0); View.Ux.Step(1 / 60.0);
+                Off.Draw(c =>
+                {
+                    c.Fill(new Box(0, 0, 4000, 4000), Col.Hex(0x3a4250), 0); View.DrawUnder(c, Panel, Glass);
+                    foreach (var p in View.Previews(Panel, new RECT(0, 0, 1920, 1080), 1))
+                    {
+                        c.ClipRect(p.Clip); c.Fill(p.At, Col.Hex(p.Key[0] == 'd' ? 0xdfe5ec : 0xf3f3f1u, p.Alpha), 0); c.Fill(new Box(p.At.X, p.At.Y, p.At.W, Math.Min(12, p.At.H * 0.12f)), Col.Hex(0x9fb4cc, p.Alpha), 0); c.Unclip();
+                    }
+                    View.DrawOver(c, Panel, true);
+                });
+            }
+        }
+        public void Key(int vk, bool ctrl = false, bool shift = false, string text = null) { View.Key(new PanelKey(vk, ctrl, shift, text)); Step(0.02); }
+        public void Type(string s) { foreach (char ch in s) Key(char.ToUpperInvariant(ch), text: ch.ToString()); }
+        public string Sel => View.Selected?.App;
+        public string Last { get { string s = Did.LastOrDefault(); Did.Clear(); return s; } }
+        public void Shot(string name) { if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } s) { Step(0.3); Off.SavePng(Path.Combine(s, "switch-" + name + ".png")); } }
+        public void Dispose() => Off.Dispose();
+    }
+
+    [Scenario("the window switcher by keyboard: it opens on the window before this one, Tab and the arrows move, a held Tab stops at the end, Enter and Alt let go go there, Delete closes, numbers choose, Esc clears the search first")]
+    public static void SwitchViewKeys()
+    {
+        using var r = new SwitchRig(8);
+        r.Shot("open");
+        Eq("Browser", r.Sel, "the one before"); r.View.Go(); Eq("go Browser", r.Last, "a quick Alt+Tab");
+        r.View.Step(false, false); Eq("Files", r.Sel, "Tab"); r.View.Step(true, false); r.View.Step(true, false); Eq("Notes", r.Sel, "Shift+Tab back to this one");
+        r.View.Step(true, true); Eq("Notes", r.Sel, "a held key stops at the start"); r.View.Step(true, false); Eq("Terminal", r.Sel, "pressed anew it goes round");
+        r.View.Step(false, true); Eq("Terminal", r.Sel, "held: stops at the end too"); r.View.Step(false, false); Eq("Notes", r.Sel, "and round");
+        r.Key(0x27); Eq("Browser", r.Sel, "right"); r.Key(0x25); Eq("Notes", r.Sel, "left"); r.Key(0x23); Eq("Terminal", r.Sel, "End"); r.Key(0x24); Eq("Notes", r.Sel, "Home");
+        r.Key(0x28); True(r.Sel != "Notes", "down to the next row"); string below = r.Sel; r.Key(0x26); True(r.View.Shown.ToList().FindIndex(w => w.App == r.Sel) < r.View.Shown.ToList().FindIndex(w => w.App == below), "and up again");
+        r.Key(0x0D); Eq("go " + r.Sel, r.Last, "Enter");
+        r.Key(0x24); r.Key(0x27); r.Key(0x2E); Eq("close Browser", r.Last, "Delete closes it"); r.Key(0x2E); Eq(null, r.Last, "once, however often it's pressed");
+        r.Shot("closing");
+        r.Windows.RemoveAll(w => w.App == "Browser"); True(r.View.Refresh(w => r.Windows.Contains(w)), "it's gone"); Eq("Files", r.Sel, "the next takes its place");
+        r.Key('3', ctrl: true); Eq("go Editor", r.Last, "Ctrl+3"); r.Key('9', ctrl: true); Eq(null, r.Last, "there's no ninth");
+        r.View.ControlHeld(true); r.Shot("numbers"); r.View.ControlHeld(false);
+        r.Type("ma"); Eq("Mail", r.Sel, "typing finds"); Eq(1, r.View.Shown.Count, "alone"); r.Shot("typed"); r.View.Go(); Eq("go Mail", r.Last, "and letting go goes there");
+        r.Key(0x1B); Eq("", r.View.Typed, "Esc clears it"); Eq(null, r.Last, "and stays"); Eq("Files", r.Sel, "back on the one before this one"); r.Key(0x1B); Eq("cancel", r.Last, "and then closes");
+        r.Type("zzz"); Eq(null, r.Sel, "nothing by that name"); r.Shot("nothing"); r.Key(0x28); r.Key(0x26); r.Key(0x2E); r.Key(0x23); r.View.Step(false, false); Eq(null, r.Last, "its keys do nothing"); r.View.Go(); Eq("cancel", r.Last, "and letting go stays where you are");
+        using var end = new SwitchRig(4, back: true); Eq("Editor", end.Sel, "Shift: from the last");
+        using var desk = new SwitchRig(4, front: 999); Eq("Notes", desk.Sel, "from the desktop: the last window used");
+        using var one = new SwitchRig(1); Eq("Notes", one.Sel, "one window"); one.Shot("one"); one.View.Step(false, false); Eq("Notes", one.Sel, "stays on it");
+        using var none = new SwitchRig(0); Eq(null, none.Sel, "none at all"); none.Shot("none"); none.View.Step(false, false); none.Key(0x28); none.View.Go(); Eq("cancel", none.Last, "nothing happens");
+        False(none.View.Refresh(_ => true), "and nothing is left");
+    }
+
+    [Scenario("the window switcher finds by app, title, any word and any keyboard: the ones that start with it first, without case or accents")]
+    public static void SwitchViewFinds()
+    {
+        int S(string app, string title, string q, string keys = "") => SwitchView.Score(new OpenWindow { App = app, Title = title }, q, keys);
+        Eq(2, S("chrome", "Example", "chr"), "the app"); Eq(2, S("chrome", "Example Domain", "dom"), "a word of the title"); Eq(1, S("chrome", "Example", "xamp"), "inside a word"); Eq(0, S("chrome", "Example", "zz"), "not there");
+        Eq(2, S("notes", "Caf\u00e9 list", "cafe li"), "every word of what's typed, without accents"); Eq(0, S("notes", "list", "list milk"), "all of them");
+        Eq(2, S("chrome", "x", "\u05d1\u05d9\u05e8", "CHR"), "typed with another alphabet on: the same keys"); Eq(0, S("notes", "x", " "), "a space alone finds nothing" ) ;
+        using var r = new SwitchRig(12); r.Type("t"); var names = r.View.Shown.Select(w => w.App).ToList();
+        True(names[0] is "Player" or "Chat" or "Terminal", "words starting with t first: " + string.Join(",", names)); Eq("Player", names[0], "in the order they were used");
+    }
+
+    [Scenario("the desktops in the window switcher: a row of them only when there's more than one, Up reaches it, Ctrl and an arrow looks at the next one's windows, and going to one or making one")]
+    public static void SwitchViewDesktops()
+    {
+        var w = Enumerable.Range(0, 7).Select(i => SwitchRig.Win(i, i is 2 or 4 ? SwitchRig.B : default)).ToList();
+        using var r = new SwitchRig(0, SwitchRig.Three(), windows: w);
+        r.Shot("desktops");
+        Eq(5, r.View.Shown.Count, "this desktop's windows"); r.Key(0x26); True(r.View.OnDesktops, "Up from the first row"); r.Shot("desktops-row");
+        r.Key(0x27); Eq("Work", r.View.Desktop.Name, "right"); Eq("Files,Player", string.Join(",", r.View.Shown.Select(x => x.App)), "its windows, before going there"); r.Shot("desktops-work");
+        r.View.Go(); Eq("desk Work", r.Last, "goes to it");
+        r.Key(0x28); False(r.View.OnDesktops, "down to its windows"); Eq("Files", r.Sel, "the last used there"); r.View.Go(); Eq("go Files", r.Last, "and to one of them");
+        r.Key(0x27, ctrl: true); Eq("Desktop 3", r.View.Desktop.Name, "Ctrl+Right"); Eq(0, r.View.Shown.Count, "with nothing open"); r.Shot("desktops-empty"); r.View.Go(); Eq("desk Desktop 3", r.Last, "still somewhere to go");
+        r.Key(0x27, ctrl: true); Eq("Desktop 3", r.View.Desktop.Name, "the last"); r.Key(0x25, ctrl: true); r.Key(0x25, ctrl: true); Eq("Browser", r.Sel, "and back here, on the one before this one");
+        r.Type("fil"); Eq("Files", r.Sel, "typing looks on every desktop"); r.Key(0x26); False(r.View.OnDesktops, "with no way up meanwhile"); r.Key(0x1B);
+        r.Key(0x26); r.View.Go(); Eq("cancel", r.Last, "the one you're on: stays");
+        using var one = new SwitchRig(5); one.Key(0x26); one.Key(0x26); False(one.View.OnDesktops, "one desktop: no row of them"); True(one.H < r.H, "and no room for it");
+        using var stays = new SwitchRig(5, stays: true); stays.Shot("stays"); stays.Key(0x26); stays.Key(0x26); True(stays.View.OnDesktops, "one that stays open has it"); stays.Key(0x27); Eq(null, stays.View.Desktop, "for a new desktop"); stays.Shot("stays-new"); stays.View.Go(); Eq("new desk", stays.Last, "made"); stays.Key(0x28); Eq("Desktop 1", stays.View.Desktop.Name, "and down from it, back here");
+        r.Screens = 2; r.Key(0x24); r.Key(0x27); string sel = r.Sel; r.Key(0x27, shift: true); Eq($"move {sel} 1", r.Last, "Shift+Right sends a window to the next screen"); Eq(sel, r.Sel, "and stays on it");
+        r.Screens = 1; r.Key(0x27, shift: true); Eq(null, r.Last, "with one screen, it only moves");
+    }
+
+    [Scenario("the window switcher fits any number of windows on any screen: as big as they can be, all in sight until they'd be too small, then scrolled with the selected one kept in sight")]
+    public static void SwitchViewFits()
+    {
+        foreach (var (rw, rh) in new[] { (1280f, 760f), (1920f, 1040f), (2560f, 1400f), (800f, 560f), (1097f, 640f), (600f, 900f) })
+            foreach (int n in new[] { 1, 2, 5, 9, 16, 30, 70 })
+            {
+                using var r = new SwitchRig(n, scale: 0.5f, roomW: rw, roomH: rh);
+                string at = $"{n} on {rw}x{rh}";
+                True(r.W <= rw && r.H <= rh, $"{at}: inside the screen ({r.W}x{r.H})");
+                var f = r.View.FitForTest; Eq(n, f.Tiles.Count, at);
+                for (int i = 0; i < n; i++) { var t = f.Tiles[i]; True(t.X >= -0.01f && t.Right <= f.W + 0.01f, $"{at}: card {i} inside"); if (i > 0) True(t.Y > f.Tiles[i - 1].Y || t.X >= f.Tiles[i - 1].Right, $"{at}: no two over each other"); }
+                for (int i = 0; i < n; i++)
+                {
+                    var sel = r.View.Selected; var pic = r.View.PictureOf(r.Panel, sel);
+                    True(pic.H > 20 && pic.Y >= r.Panel.Y && pic.Bottom <= r.Panel.Bottom - SwitchView.Pad + 0.6f, $"{at}: {sel.App} in sight ({pic})");
+                    r.View.Step(false, false);
+                }
+            }
+        using var many = new SwitchRig(40); many.Shot("many"); many.Key(0x23); many.Shot("many-end");
+        using var few = new SwitchRig(3); few.Shot("few");
+        // a scrolled list's pictures are cut where it ends, and show that much of the window, not all of it squeezed
+        var (d, s) = WindowSwitcher.Cut(new Box(10, 100, 200, 100), new Box(0, 150, 400, 300), 1000, 500, 2); Eq(new RECT(20, 300, 420, 400), d, "half of it shows"); Eq(new RECT(0, 250, 1000, 500), s, "its lower half");
+        Eq(default, WindowSwitcher.Cut(new Box(0, 0, 10, 10), new Box(0, 50, 100, 100), 100, 100, 1).dest, "none of it");
+    }
+
+    [Scenario("the window switcher with the mouse: a click goes to a window, its X and the middle button close it, the wheel scrolls, pointing at one doesn't select it, and a desktop is a click away")]
+    public static void SwitchViewMouse()
+    {
+        var w = Enumerable.Range(0, 7).Select(i => SwitchRig.Win(i, i == 6 ? SwitchRig.B : default)).ToList();
+        using var r = new SwitchRig(0, SwitchRig.Three(), windows: w);
+        void Click(string id) { var z = r.View.Ux.Find(id).Box; r.View.Ux.Move(z.CX, z.CY); r.Step(0.1); r.View.Ux.Down(z.CX, z.CY); r.View.Ux.Up(z.CX, z.CY); r.Step(0.05); }
+        var p = r.View.PictureOf(r.Panel, w[3]); r.View.Ux.Move(p.CX, p.CY); r.Step(0.3); Eq("Browser", r.Sel, "pointing selects nothing: letting go of Alt goes where Tab went"); r.Shot("hover");
+        True(r.View.Ux.Find("win:103:x") != null, "but shows its X"); Click("win:103:x"); Eq("close Editor", r.Last, "which closes it");
+        r.View.MiddleClick(r.Panel, r.View.PictureOf(r.Panel, w[5]).CX, r.View.PictureOf(r.Panel, w[5]).CY); Eq("close Mail", r.Last, "the middle button too");
+        Click("win:102"); Eq("go Files", r.Last, "a click goes there"); Click("desk:1"); Eq("desk Work", r.Last, "and to a desktop"); Click("desk:0"); Eq(null, r.Last, "this one's: nowhere to go");
+        using var many = new SwitchRig(40); var b = many.Panel; float y0 = many.View.PictureOf(b, many.View.Shown[0]).Y; many.View.Ux.WheelAt(b.CX, b.CY, -120, false, many.Clock.Now); many.Step(0.3);
+        True(many.View.PictureOf(b, many.View.Shown[0]).H == 0 || many.View.PictureOf(b, many.View.Shown[0]).Y < y0 - 20, "the wheel scrolls");
+        many.View.Ux.WheelAt(b.CX, b.CY, 12000, false, many.Clock.Now); many.Step(0.3); Near(y0, many.View.PictureOf(b, many.View.Shown[0]).Y, 0.5, "and stops at the top");
+    }
+
+    [Scenario("a window sent to another screen keeps its place and size there, whole and in sight, on a smaller or a bigger one")]
+    public static void SwitchMoves()
+    {
+        RECT laptop = new(0, 0, 1920, 1140), tv = new(1920, -200, 1920 + 3840, 1900), small = new(-1280, 0, 0, 680);
+        Eq(new RECT(1920, -200, 1920 + 800, 400), OpenWindows.Moved(new RECT(0, 0, 800, 600), laptop, tv, 1), "from corner to corner"); Eq(new RECT(5760 - 800, 1300, 5760, 1900), OpenWindows.Moved(new RECT(1120, 540, 1920, 1140), laptop, tv, 1), "the other corner");
+        var s = OpenWindows.Moved(new RECT(100, 50, 1800, 1100), laptop, small, 1); True(s.Left >= small.Left && s.Right <= small.Right && s.Top >= small.Top && s.Bottom <= small.Bottom, $"too big for it: made to fit ({s})");
+        var half = OpenWindows.Moved(new RECT(-300, -50, 500, 550), laptop, small, 1); True(half.Left >= small.Left && half.Top >= small.Top, $"half off its screen: whole on the next ({half})");
+        // Windows' own list of its desktops
+        var ids = Desktops.Ids(SwitchRig.A.ToByteArray().Concat(SwitchRig.B.ToByteArray()).Concat(new byte[] { 1, 2 }).ToArray()); Eq(2, ids.Count, "two desktops"); Eq(SwitchRig.B, ids[1], "in order"); Eq(0, Desktops.Ids(null).Count, "none said");
+        Eq("Desktop 2", Desktops.NameOf(null, 1), "without a name"); Eq("Work", Desktops.NameOf(" Work ", 1), "with one"); True(Desktops.List().Count >= 1 && Desktops.List().Any(d => d.Current), "and on this computer there's always one you're on");
+    }
+}

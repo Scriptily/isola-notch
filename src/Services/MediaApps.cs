@@ -91,25 +91,29 @@ public static partial class MediaApps
         var windows = new List<nint>();
         var h = GCHandle.Alloc(windows);
         try { EnumWindows(&Collect, GCHandle.ToIntPtr(h)); } finally { h.Free(); }
-        var iid = typeof(IPropertyStore).GUID;
         foreach (var w in windows)
         {
             GetWindowThreadProcessId(w, out uint pid);
-            if (!map.TryGetValue(pid, out var pi)) continue;
-            if (SHGetPropertyStoreForWindow(w, in iid, out nint ps) < 0 || ps == 0) continue;
-            try
-            {
-                var store = (IPropertyStore)cw.GetOrCreateObjectForComInstance(ps, CreateObjectFlags.None);
-                if (store.GetValue(AppUserModelId, out var pv) >= 0)
-                {
-                    if (pv.vt == 31 && pv.p != 0) { string s = Marshal.PtrToStringUni(pv.p); if (!string.IsNullOrEmpty(s)) pi.WindowIds.Add(s); }
-                    PropVariantClear(ref pv);
-                }
-            }
-            catch { }
-            finally { Marshal.Release(ps); }
+            if (map.TryGetValue(pid, out var pi) && WindowAppId(cw, w) is { Length: > 0 } s) pi.WindowIds.Add(s);
         }
         return map;
+    }
+
+    /// <summary>The app id a window says it belongs to, or null.</summary>
+    public static string WindowAppId(StrategyBasedComWrappers cw, nint w)
+    {
+        var iid = typeof(IPropertyStore).GUID;
+        if (SHGetPropertyStoreForWindow(w, in iid, out nint ps) < 0 || ps == 0) return null;
+        try
+        {
+            var store = (IPropertyStore)cw.GetOrCreateObjectForComInstance(ps, CreateObjectFlags.None);
+            if (store.GetValue(AppUserModelId, out var pv) < 0) return null;
+            string s = pv.vt == 31 && pv.p != 0 ? Marshal.PtrToStringUni(pv.p) : null;
+            PropVariantClear(ref pv);
+            return s;
+        }
+        catch { return null; }
+        finally { Marshal.Release(ps); }
     }
 
     [UnmanagedCallersOnly]

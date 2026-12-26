@@ -1,0 +1,186 @@
+using System.Runtime.InteropServices;
+using Isola.App;
+using Isola.Native;
+
+namespace Isola.Services;
+
+/// <summary>A window you can switch to.</summary>
+public sealed class OpenWindow
+{
+    public nint Hwnd;
+    public uint Pid;
+    public string Title = "", App = "";      // the app's name, for searching and for a window with no title
+    public string Exe;                       // null when Windows won't say (it runs as administrator)
+    public RECT Rect;                        // where it is when it isn't minimized
+    public bool Minimized;
+    public Guid Desktop;                     // empty: the one you're on
+    /// <summary>The window's shape, as its picture will have it.</summary>
+    public float Aspect => Rect.Width > 0 && Rect.Height > 0 ? (float)Rect.Width / Rect.Height : 1.6f;
+    public string Name => Title.Length > 0 ? Title : App;
+}
+
+/// <summary>What Windows says of a window, as much as deciding whether it's one to switch to needs.</summary>
+public readonly record struct WindowFacts(nint Hwnd, bool Visible, uint Ex, int Cloaked, string Class, bool OwnerIsIt, bool Ours)
+{
+    /// <summary>Cloaked by the shell: it's on another desktop. By its app (1) or with its frame (4): a Store app kept ready, not open.</summary>
+    public const int ByShell = 2;
+}
+
+/// <summary>
+/// The windows Alt+Tab goes through, in the order they were last in front, minimized ones too, as Windows has them (tried
+/// on Windows 11: a window minimized just now is the first one back).
+/// </summary>
+public sealed unsafe partial class OpenWindows
+{
+    /// <summary>Windows by when they were last in front, newest first.</summary>
+    readonly List<nint> recent = new();
+    internal IReadOnlyList<nint> RecentForTest => recent;
+
+    /// <summary>A window came to the front.</summary>
+    public void Came(nint h)
+    {
+        if (h == 0) return;
+        h = Root(h);
+        recent.Remove(h); recent.Insert(0, h);
+        if (recent.Count > 400) recent.RemoveAll(w => !Win32.IsWindow(w));
+        if (recent.Count > 400) recent.RemoveRange(300, recent.Count - 300);
+    }
+
+    /// <summary>The window a dialog belongs to: that's the one listed.</summary>
+    internal static nint Root(nint h) => Win32.GetAncestor(h, 3 /*GA_ROOTOWNER*/) is var r && r != 0 && Win32.IsWindowVisible(r) ? r : h;
+
+    /// <summary>
+    /// Windows' own rule: a visible window that isn't owned by another listed one, isn't a tool window (unless it asks for
+    /// a taskbar button), and is really open.
+    /// </summary>
+    internal static bool Listed(in WindowFacts w)
+    {
+        if (!w.Visible || !w.OwnerIsIt) return false;
+        bool app = (w.Ex & Win32.WS_EX_APPWINDOW) != 0;
+        if ((w.Ex & Win32.WS_EX_TOOLWINDOW) != 0 && !app) return false;
+        if ((w.Ex & Win32.WS_EX_NOACTIVATE) != 0 && !app) return false;
+        if (w.Cloaked is not (0 or WindowFacts.ByShell)) return false;
+        return w.Class is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "Windows.UI.Core.CoreWindow" or "Isola.Switcher");
+    }
+
+    /// <summary>In the order they were last in front; ones not seen there yet follow in the order they lie on the screen, minimized ones last.</summary>
+    internal static List<T> InOrder<T>(IEnumerable<T> zorder, IReadOnlyList<nint> recent, Func<T, nint> of, Func<T, bool> minimized)
+    {
+        var at = new Dictionary<nint, int>();
+        for (int i = 0; i < recent.Count; i++) at.TryAdd(recent[i], i);
+        return zorder.Select((w, z) => (w, key: at.TryGetValue(of(w), out int r) ? (0, r) : (minimized(w) ? 2 : 1, z))).OrderBy(x => x.key).Select(x => x.w).ToList();
+    }
+
+    /// <summary>Every window there is to switch to, on every desktop.</summary>
+    public List<OpenWindow> List()
+    {
+        var all = new List<nint>();
+        var pin = GCHandle.Alloc(all);
+        try { EnumWindows(&Collect, GCHandle.ToIntPtr(pin)); } finally { pin.Free(); }
+        var found = new List<OpenWindow>();
+        foreach (var h in all)
+        {
+            if (!Win32.IsWindowVisible(h)) continue;
+            int cloaked = 0; Win32.DwmGetWindowAttribute(h, Win32.DWMWA_CLOAKED, &cloaked, 4);
+            uint pid; Win32.GetWindowThreadProcessId(h, out pid);
+            nint owner = Win32.GetAncestor(h, 3);
+            // an owner that can't be seen (Delphi's and old Office's hidden one) doesn't stand for it
+            bool own = owner == h || owner == 0 || !Win32.IsWindowVisible(owner);
+            var facts = new WindowFacts(h, true, (uint)Win32.GetWindowLongPtr(h, Win32.GWL_EXSTYLE), cloaked, Win32.ClassName(h), own, pid == (uint)Environment.ProcessId);
+            if (!Listed(facts)) continue;
+            string title = Win32.WindowText(h).Replace('\r', ' ').Replace('\n', ' ').Trim();
+            string exe = Win32.ProcessPath(pid);
+            var w = new OpenWindow { Hwnd = h, Pid = pid, Title = title, Exe = exe, App = exe == null ? "" : Path.GetFileNameWithoutExtension(exe), Minimized = Win32.IsIconic(h), Rect = Placed(h) };
+            if (cloaked == WindowFacts.ByShell)
+            {
+                w.Desktop = Desktops.Of(h);
+                if (w.Desktop == Guid.Empty) continue;   // not on a desktop at all: a Store app put away
+            }
+            if (title.Length == 0 && w.App.Length == 0) continue;
+            found.Add(w);
+        }
+        return InOrder(found, recent, w => w.Hwnd, w => w.Minimized);
+    }
+
+    /// <summary>Where a window is, without the borders nobody sees; a minimized one, where it comes back to.</summary>
+    internal static RECT Placed(nint h)
+    {
+        RECT r = default;
+        if (!Win32.IsIconic(h))
+        {
+            if (Win32.DwmGetWindowAttribute(h, Win32.DWMWA_EXTENDED_FRAME_BOUNDS, &r, (uint)sizeof(RECT)) != 0) Win32.GetWindowRect(h, out r);
+            return r;
+        }
+        var p = new WINDOWPLACEMENT { length = (uint)sizeof(WINDOWPLACEMENT) };
+        if (!GetWindowPlacement(h, ref p)) return r;
+        if ((p.flags & 2 /*WPF_RESTORETOMAXIMIZED*/) != 0)
+            return Win32.MonitorRect(Win32.MonitorFromRect(ref p.rcNormalPosition, Win32.MONITOR_DEFAULTTONEAREST), work: true);
+        return p.rcNormalPosition;
+    }
+
+    [UnmanagedCallersOnly]
+    static int Collect(nint h, nint list) { ((List<nint>)GCHandle.FromIntPtr(list).Target!).Add(h); return 1; }
+
+    // ---- going to one, closing, moving -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Brings a window forward, back from the taskbar if it's there, going to its desktop if it's on another: what
+    /// Windows' own switcher calls. A dialog open in it comes forward in its place.
+    /// </summary>
+    public static void GoTo(nint h)
+    {
+        nint popup = GetLastActivePopup(h);
+        SwitchToThisWindow(popup != 0 && Win32.IsWindowVisible(popup) ? popup : h, true);
+    }
+
+    /// <summary>Asks it to close, as its own X does: it may still ask whether to save.</summary>
+    public static bool Close(nint h) => Win32.PostMessageW(h, 0x112 /*WM_SYSCOMMAND*/, 0xF060 /*SC_CLOSE*/, 0);
+
+    /// <summary>Where a window lands on another screen: as far along and as big on it as it was on its own, all of it in sight.</summary>
+    internal static RECT Moved(RECT w, RECT from, RECT to, float scale)
+    {
+        int width = Math.Min((int)MathF.Round(w.Width * scale), to.Width), height = Math.Min((int)MathF.Round(w.Height * scale), to.Height);
+        float Along(int at, int start, int room) => room <= 0 ? 0 : Math.Clamp((float)(at - start) / room, 0, 1);
+        int x = to.Left + (int)MathF.Round(Along(w.Left, from.Left, from.Width - w.Width) * (to.Width - width));
+        int y = to.Top + (int)MathF.Round(Along(w.Top, from.Top, from.Height - w.Height) * (to.Height - height));
+        return new RECT(x, y, x + width, y + height);
+    }
+
+    /// <summary>
+    /// Moves a window to another screen, maximized there if it was, minimized no more. False when Windows refuses (it runs
+    /// as administrator).
+    /// </summary>
+    public static bool MoveTo(nint h, nint monitor)
+    {
+        var p = new WINDOWPLACEMENT { length = (uint)sizeof(WINDOWPLACEMENT) };
+        if (!GetWindowPlacement(h, ref p)) return false;
+        nint was = Win32.IsIconic(h) ? Win32.MonitorFromRect(ref p.rcNormalPosition, Win32.MONITOR_DEFAULTTONEAREST) : Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST);
+        bool max = p.showCmd == 3 || p.showCmd == 2 && (p.flags & 2) != 0;
+        RECT from = Win32.MonitorRect(was, work: true), to = Win32.MonitorRect(monitor, work: true);
+        // an app that sizes itself for its screen's scale is told of the new one as it lands, and does the rest itself
+        var r = Moved(p.rcNormalPosition, from, to, 1);
+        bool ok;
+        if (max)
+        {
+            // Windows maximizes a window on the screen its normal place is on
+            p.rcNormalPosition = r; p.showCmd = 9; p.flags = 4 /*WPF_ASYNCWINDOWPLACEMENT*/;
+            ok = SetWindowPlacement(h, ref p) && ShowWindowAsync(h, 3);
+        }
+        else
+        {
+            if (Win32.IsIconic(h)) ShowWindowAsync(h, 9);
+            ok = Win32.SetWindowPos(h, 0, r.Left, r.Top, r.Width, r.Height, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | 0x4000 /*SWP_ASYNCWINDOWPOS*/);
+        }
+        return ok;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct WINDOWPLACEMENT { public uint length, flags, showCmd; public POINT ptMin, ptMax; public RECT rcNormalPosition; }
+
+    [LibraryImport("user32.dll")] private static partial int EnumWindows(delegate* unmanaged<nint, nint, int> f, nint l);
+    [LibraryImport("user32.dll")] private static partial nint GetLastActivePopup(nint h);
+    [LibraryImport("user32.dll")] private static partial void SwitchToThisWindow(nint h, [MarshalAs(UnmanagedType.Bool)] bool altTab);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetWindowPlacement(nint h, ref WINDOWPLACEMENT p);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetWindowPlacement(nint h, ref WINDOWPLACEMENT p);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool ShowWindowAsync(nint h, int cmd);
+}
