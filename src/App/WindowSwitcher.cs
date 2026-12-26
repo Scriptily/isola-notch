@@ -478,17 +478,21 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     }
 
     /// <summary>The window goes to the next screen that way, and stays selected.</summary>
+    readonly Dictionary<nint, (nint to, int move)> moving = new(); int moves;
     void MoveIt(OpenWindow w, int by)
     {
         var m = Monitors().OrderBy(x => x.Bounds.Left).ThenBy(x => x.Bounds.Top).ToList();
-        nint now = Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST);
+        // on its way to one already: the next press goes on from there, not from where it still is
+        nint now = moving.TryGetValue(w.Hwnd, out var way) ? way.to : Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST);
         int at = m.FindIndex(x => x.Handle == now), to = at + by;
         if (at < 0 || to < 0 || to >= m.Count) return;
         if (!OpenWindows.MoveTo(w.Hwnd, m[to].Handle)) { Log.I("switch", "Windows didn't let a window be moved"); return; }
         w.Minimized = false;
-        nint there = m[to].Handle;
+        nint there = m[to].Handle; int move = ++moves; moving[w.Hwnd] = (there, move);
         void Landed(int tries)
         {
+            if (tries == 0) { if (!moving.TryGetValue(w.Hwnd, out var last) || last.move != move) return; moving.Remove(w.Hwnd); }   // sent further meanwhile
+            else if (moving.ContainsKey(w.Hwnd)) return;
             if (!Win32.IsWindow(w.Hwnd)) return;
             if (OpenWindows.Fit(w.Hwnd, there) && tries < 3) Ui.After(0.08, () => Landed(tries + 1));
             if (open) { w.Rect = OpenWindows.Placed(w.Hwnd); View.Reshaped(); }
