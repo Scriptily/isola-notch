@@ -292,6 +292,7 @@ public static partial class Scenarios
         var (w, h, px) = RenderText(new[] { "Isola reads text", "Second line 42" }, 520, 120);
         var text = TextRecognition.TryReadAsync(w, h, px).GetAwaiter().GetResult();
         if (text == null) { Console.WriteLine("    (no text recognition language installed: skipped)"); return; }
+        Eq(1, text.Split("\r\n").Length - 1, "with Windows' line break, which every text box understands");
         var lines = text.Split('\n');
         Eq(2, lines.Length, $"two lines (read: {text.Replace("\n", " | ")})");
         True(lines[0].Contains("Isola") && lines[0].Contains("reads"), "the first line: " + lines[0]);

@@ -127,5 +127,6 @@ public static class TextRecognition
         return o;
     }
 
-    static string Join(OcrResult r) => r == null ? "" : string.Join("\n", r.Lines.Select(l => l.Text)).Trim();
+    /// <summary>With Windows' line breaks: pasted into an older text box, a bare \n runs the lines together.</summary>
+    static string Join(OcrResult r) => r == null ? "" : string.Join("\r\n", r.Lines.Select(l => l.Text)).Trim();
 }
