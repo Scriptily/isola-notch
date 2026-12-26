@@ -120,10 +120,23 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         : m.Alone == ExclusiveScreen.Answer.Unsure ? "a game may have the screen to itself"
         : m.Drawn ? "the game in front draws past everything else" : null;
 
-    /// <summary>The keys that open it, as set; none at all with the panel turned off, so Win+V and Win+. stay Windows'.</summary>
-    internal static (string Clip, string Emoji, bool WinV, bool WinDot) KeysFor(Config c) =>
+    /// <summary>
+    /// The keys that open it; none at all with the panel turned off, so Win+V and Win+. stay Windows'. Each half has one:
+    /// its own shortcut, or Windows' in place of it.
+    /// </summary>
+    /// <param name="refused">Windows doesn't let Win+V be picked out: the shortcuts work then, or nothing would open it</param>
+    internal static (string Clip, string Emoji, bool WinV, bool WinDot) KeysFor(Config c, bool refused = false) =>
         !c.ClipboardPanel ? ("", "", false, false)
-        : (c.Clipboard ? c.ClipboardHotkey : "", c.EmojiHotkey, c.Clipboard && c.ClipboardWinV, c.EmojiWinDot);
+        : (c.Clipboard && (!c.ClipboardWinV || refused) ? c.ClipboardHotkey : "", !c.EmojiWinDot || refused ? c.EmojiHotkey : "", c.Clipboard && c.ClipboardWinV, c.EmojiWinDot);
+
+    /// <summary>
+    /// What it opens at: the text cursor on whichever screen that is; where there's none, the bottom right corner of the
+    /// pointer's screen, where Windows' own opens; or the pointer, if that was chosen.
+    /// </summary>
+    /// <param name="work">the free area of the pointer's screen</param>
+    internal static RECT OpensAt(string choice, RECT? caret, POINT pointer, RECT work) =>
+        choice == "pointer" ? new RECT(pointer.X, pointer.Y, pointer.X, pointer.Y)
+        : caret ?? new RECT(work.Right, work.Bottom, work.Right, work.Bottom);
 
     public Action<int> SetTone = _ => { };
 
@@ -135,12 +148,14 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         nint front = Win32.GetForegroundWindow();
         var m = Moment(front);
         if (Refuses(m) is { } why) { Log.I("clip", "the panel stays closed: " + why); return; }
-        RECT at;
         Win32.GetCursorPos(out var p);
         lastPointer = p;
-        at = new RECT(p.X, p.Y, p.X, p.Y);
-        if (cfg().ClipboardAtCaret && TextCursor.Find(front) is { } caret) at = caret;
-        nint mon = Win32.MonitorFromPoint(new POINT(at.Left, at.Top), Win32.MONITOR_DEFAULTTONEAREST);
+        nint mon = Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST);
+        // a game has no text cursor Windows knows of, and is left in peace
+        RECT? caret = cfg().ClipboardAt == "pointer" || m.Game ? null : TextCursor.Find(front);
+        var at = OpensAt(cfg().ClipboardAt, caret, p, Win32.MonitorRect(mon, work: true));
+        if (caret != null) mon = Win32.MonitorFromPoint(new POINT(at.Left, at.Top), Win32.MONITOR_DEFAULTTONEAREST);
+        Log.D("clip", "opens at the " + (cfg().ClipboardAt == "pointer" ? "pointer" : caret != null ? "text cursor" : "corner: no text cursor"));
         ShowAt(tab, front, m, at, Win32.MonitorRect(mon, work: true), Win32.GetDpiForMonitor(mon, 0, out uint dpi, out _) == 0 ? dpi : 96);
     }
 
@@ -522,7 +537,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
     }
 }
 
-/// <summary>Where the text cursor is on screen, for the panel to open at it.</summary>
+/// <summary>Where the text cursor is on screen, for the panel to open at it. Null when nothing is being typed in.</summary>
 public static unsafe partial class TextCursor
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -530,13 +545,14 @@ public static unsafe partial class TextCursor
 
     /// <summary>
     /// The caret Windows itself keeps, or the one the app describes to screen readers (browsers and Office draw their
-    /// own). Null where neither says. An app that doesn't answer isn't waited for.
+    /// own), or failing both, what UI Automation says. Null where none does. An app that doesn't answer isn't waited for.
     /// </summary>
     public static RECT? Find(nint front)
     {
         try
         {
-            uint thread = Win32.GetWindowThreadProcessId(front, out _);
+            uint thread = Win32.GetWindowThreadProcessId(front, out uint pid);
+            if (pid == Environment.ProcessId) return null;   // Isola's own windows would have to answer on this thread, which waits here
             var g = new GUITHREADINFO { cbSize = sizeof(GUITHREADINFO) };
             if (!GetGUIThreadInfo(thread, &g)) return null;
             if (g.caret != 0 && g.rcCaret.Bottom > g.rcCaret.Top)
@@ -545,25 +561,35 @@ public static unsafe partial class TextCursor
                 Win32.ClientToScreen(g.caret, ref a); Win32.ClientToScreen(g.caret, ref b);
                 // an app that doesn't know about this screen's scale answers in its own pixels
                 LogicalToPhysicalPointForPerMonitorDPI(g.caret, ref a); LogicalToPhysicalPointForPerMonitorDPI(g.caret, ref b);
-                return OnScreen(new RECT(a.X, a.Y, b.X, b.Y));
+                return Seen(new RECT(a.X, a.Y, b.X, b.Y), g.caret);
             }
             nint focus = g.focus != 0 ? g.focus : front;
+            string kind = Win32.ClassName(front);
             RECT? got = null;
-            var t = new Thread(() => { try { got = Described(focus); } catch { } }) { IsBackground = true };
+            var t = new Thread(() =>
+            {
+                CoInitializeEx(0, 0);
+                try { got = Described(focus) is { } d && Seen(d, focus) != null ? d : CaretReader.Asks(kind) ? CaretReader.Read() : null; }
+                catch (Exception ex) { Log.D("clip", "no text cursor: " + ex.Message); }
+                finally { CoUninitialize(); }
+            }) { IsBackground = true, Name = "text cursor" };
             t.Start();
-            return t.Join(120) && got is { } r ? OnScreen(r) : null;
+            return t.Join(250) && got is { } r ? Seen(r, front) : null;
         }
         catch (Exception ex) { Log.D("clip", "no text cursor: " + ex.Message); return null; }
     }
 
-    static RECT? OnScreen(RECT r) => r.Height is > 0 and < 400 && MonitorFromPointNull(new POINT(r.Left, r.Top)) != 0 ? r : null;
+    /// <summary>Only one that can be seen: on a screen, and in its window (scrolled out of sight, it's still told of, above or below).</summary>
+    static RECT? Seen(RECT r, nint window) =>
+        Win32.GetWindowRect(Win32.GetAncestor(window, 2 /*GA_ROOT*/), out var w) && Sensible(r, w) && MonitorFromPointNull(new POINT(r.Left, r.Top)) != 0 ? r : null;
+    internal static bool Sensible(RECT caret, RECT window) =>
+        caret.Height is > 0 and < 400 && caret.Left >= window.Left && caret.Left <= window.Right && caret.Bottom > window.Top && caret.Top < window.Bottom;
     static nint MonitorFromPointNull(POINT p) => Win32.MonitorFromPoint(p, 0);
 
     [StructLayout(LayoutKind.Sequential)] struct Variant { public ushort Type, R1, R2, R3; public nint Value, Rest; }
 
     static RECT? Described(nint window)
     {
-        CoInitializeEx(0, 0);
         nint acc = 0;
         try
         {
@@ -573,7 +599,7 @@ public static unsafe partial class TextCursor
             if (((delegate* unmanaged<nint, int*, int*, int*, int*, Variant*, int>)(*(void***)acc)[22])(acc, &x, &y, &w, &h, &self) != 0 || h <= 0) return null;
             return new RECT(x, y, x + Math.Max(1, w), y + h);
         }
-        finally { if (acc != 0) Marshal.Release(acc); CoUninitialize(); }
+        finally { if (acc != 0) Marshal.Release(acc); }
     }
 
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetGUIThreadInfo(uint thread, GUITHREADINFO* info);

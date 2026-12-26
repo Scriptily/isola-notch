@@ -58,20 +58,20 @@ public sealed class Config
     /// <summary>Opens the island with the keyboard on it, to use it without the mouse.</summary>
     public string IslandHotkey { get; set; } = "Win+Alt+I";
     public bool ReleaseHotkeysInFullscreen { get; set; } = true;
-    /// <summary>The panel at the pointer with the clipboard history, emoji and symbols. Off: no shortcut, and Win+V and Win+. stay Windows'.</summary>
+    /// <summary>The panel with the clipboard history, emoji and symbols. Off: no shortcut, and Win+V and Win+. stay Windows'.</summary>
     public bool ClipboardPanel { get; set; } = true;
-    /// <summary>Opens the clipboard list at the pointer, in games too (see ClipPanel).</summary>
+    /// <summary>Opens the clipboard list, in games too (see ClipPanel). Not while Win+V does.</summary>
     public string ClipboardHotkey { get; set; } = "Win+Alt+V";
     /// <summary>Win+V opens Isola's list instead of Windows' own.</summary>
     public bool ClipboardWinV { get; set; } = false;
-    /// <summary>Opens the same panel on its emoji, kaomoji and symbols.</summary>
+    /// <summary>Opens the same panel on its emoji, kaomoji and symbols. Not while Win+. does.</summary>
     public string EmojiHotkey { get; set; } = "Win+Alt+.";
     /// <summary>Win+. opens Isola's emoji instead of Windows' own.</summary>
     public bool EmojiWinDot { get; set; } = false;
     /// <summary>The skin tone of the panel's hands and people: 0 none, 1 light to 5 dark.</summary>
     public int EmojiTone { get; set; } = 0;
-    /// <summary>The list opens at the text cursor when there is one, instead of at the pointer.</summary>
-    public bool ClipboardAtCaret { get; set; } = false;
+    /// <summary>Where the list opens: at the "caret", or in the bottom right corner when you aren't typing anywhere, as Windows' does; or always at the "pointer".</summary>
+    public string ClipboardAt { get; set; } = "caret";
 
     /// <summary>Alt+Tab opens Isola's window switcher instead of Windows' own (see WindowSwitcher).</summary>
     public bool AltTab { get; set; } = false;
@@ -440,7 +440,7 @@ public sealed class Config
         PrompterWpm = Math.Clamp(PrompterWpm / 10 * 10, Isola.Island.DashboardPage.WpmMin, Isola.Island.DashboardPage.WpmMax);
         // a hand-edited null is an empty one
         SearchHotkey ??= ""; ToggleHotkey ??= ""; IslandHotkey ??= ""; StripHotkey ??= ""; MuteHotkey ??= "";
-        CaptureHotkey ??= ""; RecordHotkey ??= ""; TextHotkey ??= ""; ColorHotkey ??= ""; ClipboardHotkey ??= ""; EmojiHotkey ??= ""; EmojiTone = Math.Clamp(EmojiTone, 0, 5);
+        CaptureHotkey ??= ""; RecordHotkey ??= ""; TextHotkey ??= ""; ColorHotkey ??= ""; ClipboardHotkey ??= ""; EmojiHotkey ??= ""; ClipboardAt = ClipboardAt == "pointer" ? "pointer" : "caret"; EmojiTone = Math.Clamp(EmojiTone, 0, 5);
         AltTabScreen = AltTabScreen == "main" ? "main" : "pointer"; AltTabWindows = AltTabWindows == "screen" ? "screen" : "all";
         City ??= ""; WeatherEntity ??= ""; ShowOn ??= "laptop"; GlowColors ??= "auto";
         HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();

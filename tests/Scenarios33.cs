@@ -23,8 +23,8 @@ public static partial class Scenarios
         new("Live waveform", "Bars that move with the actual sound", "Media", "Live Activities", "wave"),
         new("Open the launcher", "e.g. Alt+Space", "Shortcuts", "Search & Keys", "hks"),
         new("Use Alt+Tab", "Isola's own window switcher instead of Windows'", "Window switcher", "Search & Keys", "alttab"),
-        new("Clipboard history", "Win+V opens it too", "Clipboard and emoji", "Search & Keys", "hkclip"),
-        new("Use Win+V", "Opens Isola's clipboard history instead of Windows' own", "Clipboard and emoji", "Search & Keys", "clipwinv"),
+        new("Clipboard history", "Win+V opens it", "Clipboard and emoji", "Search & Keys", "hkclip"),
+        new("Use Win+V", "Opens Isola's clipboard history instead of Windows' own, in place of the shortcut above", "Clipboard and emoji", "Search & Keys", "clipwinv"),
     };
 
     static string Top(string q) => SettingsSearch.Rank(q, SampleSettings).FirstOrDefault()?.Tag as string;

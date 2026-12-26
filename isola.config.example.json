@@ -43,7 +43,7 @@
   "EmojiHotkey": "Win\u002BAlt\u002B.",
   "EmojiWinDot": false,
   "EmojiTone": 0,
-  "ClipboardAtCaret": false,
+  "ClipboardAt": "caret",
   "AltTab": false,
   "AltTabScreen": "pointer",
   "AltTabWindows": "all",

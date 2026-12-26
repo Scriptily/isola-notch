@@ -1979,17 +1979,20 @@ public sealed unsafe partial class SettingsWindow
         using (When("alttabapp", work.AltTab))
             Toggle(L, "alttabapp", "Alt+` for one app", "Goes through the windows of the app you're in", work.AltTabSameApp, v => work.AltTabSameApp = v);
         L.Header("Clipboard and emoji");
-        Toggle(L, "clippanel", "Clipboard and emoji panel", work.ClipboardPanel ? "What you copied, emoji and symbols, at the pointer in any app or game" : "Off: Win+V and Win+. are Windows' own. The island's Clipboard tab still works", work.ClipboardPanel, v => work.ClipboardPanel = v);
-        using (When("hkclip", work.ClipboardPanel && work.Clipboard))
-            KeyRow(L, "hkclip", "Clipboard history", work.ClipboardWinV && work.ClipboardHotkey.Length > 0 ? "Win+V opens it too" : "Enter pastes, typing searches", work.ClipboardHotkey, v => work.ClipboardHotkey = v);
-        using (When("hkemoji", work.ClipboardPanel))
-            KeyRow(L, "hkemoji", "Emoji and symbols", work.EmojiWinDot && work.EmojiHotkey.Length > 0 ? "Win+. opens them too" : "Typed where you are", work.EmojiHotkey, v => work.EmojiHotkey = v);
+        Toggle(L, "clippanel", "Clipboard and emoji panel", work.ClipboardPanel ? "What you copied, emoji and symbols, in any app or game" : "Off: Win+V and Win+. are Windows' own. The island's Clipboard tab still works", work.ClipboardPanel, v => work.ClipboardPanel = v);
+        // Win+V stands in for the shortcut, which then shows it, dimmed: one way in, not two
+        using (When("hkclip", work.ClipboardPanel && work.Clipboard && !work.ClipboardWinV))
+            KeyRow(L, "hkclip", "Clipboard history", work.ClipboardWinV ? "Win+V opens it" : "Enter pastes, typing searches", work.ClipboardWinV ? "Win+V" : work.ClipboardHotkey, v => work.ClipboardHotkey = v);
         using (When("clipwinv", work.ClipboardPanel && work.Clipboard))
-            Toggle(L, "clipwinv", "Use Win+V", "Opens Isola's clipboard history instead of Windows' own", work.ClipboardWinV, v => work.ClipboardWinV = v);
+            Toggle(L, "clipwinv", "Use Win+V", "Opens Isola's clipboard history instead of Windows' own, in place of the shortcut above", work.ClipboardWinV,
+                v => { work.ClipboardWinV = v; if (!v) work.ClipboardHotkey = Back(work, "hkclip", work.ClipboardHotkey); });
+        using (When("hkemoji", work.ClipboardPanel && !work.EmojiWinDot))
+            KeyRow(L, "hkemoji", "Emoji and symbols", work.EmojiWinDot ? "Win+. opens them" : "Typed where you are", work.EmojiWinDot ? "Win+." : work.EmojiHotkey, v => work.EmojiHotkey = v);
         using (When("emojidot", work.ClipboardPanel))
-            Toggle(L, "emojidot", "Use Win+.", "Opens Isola's emoji instead of Windows' own", work.EmojiWinDot, v => work.EmojiWinDot = v);
+            Toggle(L, "emojidot", "Use Win+.", "Opens Isola's emoji instead of Windows' own, in place of the shortcut above", work.EmojiWinDot,
+                v => { work.EmojiWinDot = v; if (!v) work.EmojiHotkey = Back(work, "hkemoji", work.EmojiHotkey); });
         using (When("clipat", work.ClipboardPanel))
-            Seg(L, "clipat", "Opens at", work.ClipboardAtCaret ? "Where you're typing, or the pointer in apps that don't say" : null, new[] { "Pointer", "Text cursor" }, new[] { "pointer", "caret" }, work.ClipboardAtCaret ? "caret" : "pointer", v => work.ClipboardAtCaret = v == "caret");
+            Seg(L, "clipat", "Opens at", work.ClipboardAt == "pointer" ? null : "In the corner of the screen when you aren't typing anywhere", new[] { "Text cursor", "Pointer" }, new[] { "caret", "pointer" }, work.ClipboardAt, v => work.ClipboardAt = v);
         L.End();
     }
 

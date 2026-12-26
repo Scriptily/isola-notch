@@ -430,6 +430,16 @@ public static partial class Scenarios
         True(ClipPanel.Place(w, new RECT(1000, 1079, 1000, 1079), 1, 380, 420).Bottom <= 1040, "opened from the taskbar, it's above it");
         Eq(1800, ClipPanel.Place(w, new RECT(1800, 300, 1800, 300), 1, 380, 420).Right, "to its left near the right edge");
         Eq(new RECT(500, 328, 880, 748), ClipPanel.Place(w, new RECT(500, 300, 502, 320), 1, 380, 420), "at a text cursor, under its line");
+        // the text cursor, wherever the pointer is; with none, the bottom right corner of the pointer's screen; or the pointer
+        POINT p0 = new(700, 200); RECT line = new(3000, 400, 3002, 420);
+        Eq(line, ClipPanel.OpensAt("caret", line, p0, w), "typing on another screen than the pointer's"); Eq(new RECT(700, 200, 700, 200), ClipPanel.OpensAt("pointer", null, p0, w), "the pointer, if that's chosen");
+        foreach (var (work, k) in new[] { (w, 1f), (new RECT(-3840, -200, 0, 1912), 3f), (new RECT(2560, 0, 4480, 1040), 1.25f), (new RECT(0, 40, 1366, 768), 1f), (new RECT(0, 0, 1280, 672), 2f) })
+        {
+            var c1 = ClipPanel.Place(work, ClipPanel.OpensAt("caret", null, new POINT(work.Left + 9, work.Top + 9), work), k, ClipView.Width, ClipView.Height); int gap = (int)MathF.Round(8 * k);
+            Eq((work.Right - gap, work.Bottom - gap), (c1.Right, c1.Bottom), $"no text cursor: the bottom right corner of {work.Width}x{work.Height}"); True(c1.Left >= work.Left && c1.Top >= work.Top, "and all of it there");
+        }
+        var win = new RECT(100, 100, 900, 700); True(TextCursor.Sensible(new RECT(200, 300, 202, 320), win), "in its window");
+        foreach (var gone in new[] { new RECT(200, 60, 202, 80), new RECT(200, 700, 202, 720), new RECT(40, 300, 42, 320), new RECT(950, 300, 952, 320), new RECT(200, 300, 202, 300), new RECT(0, 0, 0, 0) }) False(TextCursor.Sensible(gone, win), $"scrolled out of sight, or nothing: {gone}");
     }
 
     [Scenario("the clipboard panel stays shut where a game has the screen to itself, or draws past it, and opens everywhere else")]

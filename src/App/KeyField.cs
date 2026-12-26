@@ -22,7 +22,8 @@ public sealed unsafe partial class SettingsWindow
     static readonly (string id, string name, Func<Config, string> get)[] Shortcuts =
     {
         ("hks", "Open the launcher", c => c.SearchHotkey), ("hkt", "Show / hide the island", c => c.ToggleHotkey), ("hkopen", "Open the island", c => c.IslandHotkey), ("hkmute", "Mute the microphone", c => c.MuteHotkey),
-        ("hkclip", "Clipboard history", c => c.ClipboardHotkey), ("hkemoji", "Emoji and symbols", c => c.EmojiHotkey),
+        // (Win+V or Win+. in its place: its keys are free for another one)
+        ("hkclip", "Clipboard history", c => c.ClipboardWinV ? "" : c.ClipboardHotkey), ("hkemoji", "Emoji and symbols", c => c.EmojiWinDot ? "" : c.EmojiHotkey),
         ("hkstrip", "Show or hide the strip", c => c.StripHotkey), ("hkcap", "Capture", c => c.CaptureHotkey), ("hkrec", "Record the screen", c => c.RecordHotkey),
         ("hktext", "Copy text from the screen", c => c.TextHotkey), ("hkcolor", "Pick a color", c => c.ColorHotkey),
     };
@@ -62,6 +63,10 @@ public sealed unsafe partial class SettingsWindow
         }
         ux.Add("key:" + id, fb, () => ListenForKeys(id, set), 8);
     }
+
+    /// <summary>A shortcut that comes back to work after Win+V or Win+. stood in for it: with no keys, if another one took its own meanwhile.</summary>
+    internal static string Back(Config c, string id, string combo) =>
+        Shortcuts.Any(s => s.id != id && Hotkey.Same(s.get(c), combo)) ? "" : combo;
 
     void ListenForKeys(string id, Action<string> set)
     {
@@ -137,7 +142,7 @@ public sealed unsafe partial class SettingsWindow
         string combo = Hotkey.Format(held, (uint)vk);
         if (combo == null) { KeyNo("That key can't be in a shortcut"); return; }
         if (!Hotkey.TryParse(combo, out _, out _)) { KeyNo("Add Ctrl, Alt, Shift or Win to it"); return; }
-        var other = Shortcuts.FirstOrDefault(s => s.id != keyField && string.Equals(s.get(work), combo, StringComparison.OrdinalIgnoreCase));
+        var other = Shortcuts.FirstOrDefault(s => s.id != keyField && Hotkey.Same(s.get(work), combo));
         if (other.id != null) { KeyNo($"{combo} is already \u201c{other.name}\u201d"); return; }
         TakeKeys(combo);
     }

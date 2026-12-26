@@ -1135,7 +1135,8 @@ public sealed unsafe partial class App
         Win32.UnregisterHotKey(host.Input, HK_STRIP);
         if (!Claim(HK_STRIP, cfg.StripHotkey))
             gameKeyProblem = (gameKeyProblem.Length > 0 ? gameKeyProblem + "; " : "") + $"{cfg.StripHotkey} is already used by another app";
-        var panel = ClipPanel.KeysFor(cfg);
+        if (clip != null) { var (_, _, winV, winDot) = ClipPanel.KeysFor(cfg); clip.Keys.WinV = winV; clip.Keys.WinDot = winDot; }
+        var panel = ClipPanel.KeysFor(cfg, clip?.Keys.Refused == true);
         // the capture keys stay too: a screenshot of a game is one of the main things they're for
         foreach (var (id, key) in new[] { (HK_CAPTURE, cfg.CaptureHotkey), (HK_RECORD, cfg.RecordHotkey), (HK_TEXT, cfg.TextHotkey), (HK_COLOR, cfg.ColorHotkey), (HK_CLIP, panel.Clip), (HK_EMOJI, panel.Emoji) })
         {
@@ -1146,9 +1147,7 @@ public sealed unsafe partial class App
         if (gameKeyProblem.Length > 0) Log.W("keys", gameKeyProblem);
         if (clip != null)
         {
-            clip.Keys.Shortcuts = new[] { cfg.ClipboardHotkey, cfg.EmojiHotkey }.Select(s => Hotkey.TryParse(s, out uint m, out uint k) ? (m, k) : default).ToArray();
-            clip.Keys.WinV = panel.WinV;
-            clip.Keys.WinDot = panel.WinDot;
+            clip.Keys.Shortcuts = new[] { panel.Clip, panel.Emoji }.Select(s => Hotkey.TryParse(s, out uint m, out uint k) ? (m, k) : default).ToArray();
             if (cfg.ClipboardPanel) Glyphs.Warm(); else clip.Close("turned off");
             if (!cfg.AltTab) switcher?.Mended();
             bool alt = cfg.AltTab && !Showcasing && switcher?.Broken != true;
@@ -2717,10 +2716,10 @@ public static class Hotkey
     public static string[] Names(uint mods, uint vk)
     {
         var l = new List<string>();
+        if ((mods & Win32.MOD_WIN) != 0) l.Add("Win");
         if ((mods & Win32.MOD_CONTROL) != 0) l.Add("Ctrl");
         if ((mods & Win32.MOD_ALT) != 0) l.Add("Alt");
         if ((mods & Win32.MOD_SHIFT) != 0) l.Add("Shift");
-        if ((mods & Win32.MOD_WIN) != 0) l.Add("Win");
         if (vk == 0) return l.ToArray();
         string key = vk is >= 'A' and <= 'Z' or >= '0' and <= '9' ? ((char)vk).ToString()
             : vk is >= 0x70 and <= 0x87 ? "F" + (vk - 0x6F)
@@ -2732,6 +2731,9 @@ public static class Hotkey
 
     /// <summary>"Ctrl+Alt+F1" for those keys, or null for a key with no name here.</summary>
     public static string Format(uint mods, uint vk) => Names(mods, vk) is { } n ? string.Join("+", n) : null;
+
+    /// <summary>The same keys, however they're written: Win+Alt+V is Alt+Win+V.</summary>
+    public static bool Same(string a, string b) => TryParse(a, out uint m, out uint k) && TryParse(b, out uint n, out uint l) && m == n && k == l;
 
     /// <summary>"Ctrl+Alt+Space" → modifiers + virtual key.</summary>
     public static bool TryParse(string s, out uint mods, out uint vk)

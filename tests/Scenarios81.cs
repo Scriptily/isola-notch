@@ -112,15 +112,24 @@ public static partial class Scenarios
     {
         var c = new Config(); True(c.ClipboardPanel, "the panel is there as Isola comes"); False(c.ClipboardKeep, "nothing is saved as Isola comes");
         Eq(("Win+Alt+V", "Win+Alt+.", false, false), ClipPanel.KeysFor(c), "its keys");
-        c.ClipboardWinV = c.EmojiWinDot = true; Eq((true, true), (ClipPanel.KeysFor(c).WinV, ClipPanel.KeysFor(c).WinDot), "Windows' too when asked");
+        c.ClipboardWinV = true; Eq(("", "Win+Alt+.", true, false), ClipPanel.KeysFor(c), "Win+V in place of the shortcut, the emoji's as it was");
+        c.EmojiWinDot = true; Eq(("", "", true, true), ClipPanel.KeysFor(c), "and Win+. in place of the emoji's"); Eq(("Win+Alt+V", "Win+Alt+."), (c.ClipboardHotkey, c.EmojiHotkey), "which are kept for when they're wanted back");
+        Eq(("Win+Alt+V", "Win+Alt+.", true, true), ClipPanel.KeysFor(c, refused: true), "Windows won't let Win+V be picked out: the shortcuts, or nothing would open it");
         c.ClipboardPanel = false; Eq(("", "", false, false), ClipPanel.KeysFor(c), "off: none of them");
-        c.ClipboardPanel = true; c.Clipboard = false; Eq(("", "Win+Alt+.", false, true), ClipPanel.KeysFor(c), "no history: the emoji only");
+        c.ClipboardPanel = true; c.Clipboard = false; Eq(("", "", false, true), ClipPanel.KeysFor(c), "no history: the emoji only");
 
         using var rig = KeySettings(); var ux = rig.W.UxForTest;
         // found by typing, and Enter lands on it
         void Go(string words, string id) { rig.W.TypeForTest(words); rig.Frames(25); rig.Shot("clip-search-" + id[2..]); Press(rig, Enter, frames: 60); Eq(id, ux.Focused, words + " leads to it"); }
         Go("clipboard panel", "t:clippanel"); rig.Shot("clip-panel-on");
         True(Pressable(ux).Contains("t:clipwinv") && Pressable(ux).Contains("t:emojidot") && Pressable(ux).Contains("key:hkclip"), "its rows work");
+        // Win+V instead of the shortcut, which is dimmed while it is
+        void Flip(string id) { ux.FocusOn(id); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); rig.Frames(10); }
+        Flip("t:clipwinv"); True(rig.Cfg.ClipboardWinV, "Win+V"); False(Pressable(ux).Contains("key:hkclip"), "the shortcut is dimmed"); True(Pressable(ux).Contains("key:hkemoji"), "the emoji's isn't"); rig.Shot("clip-winv-on");
+        Flip("t:emojidot"); False(Pressable(ux).Contains("key:hkemoji"), "with Win+. it is too"); rig.Shot("clip-both-on");
+        Flip("t:clipwinv"); Flip("t:emojidot"); True(Pressable(ux).Contains("key:hkclip") && Pressable(ux).Contains("key:hkemoji"), "back again"); Eq(("Win+Alt+V", "Win+Alt+."), (rig.Cfg.ClipboardHotkey, rig.Cfg.EmojiHotkey), "with the same keys");
+        Flip("t:clipwinv"); ux.FocusOn("key:hkmute"); Press(rig, Enter); Eq("hkmute", rig.W.KeyFieldForTest, "listening"); rig.W.KeyMessageForTest(0x104, 'V', 0x8 | 0x1 /*Win and Alt*/); rig.Frames(5); Eq("Win+Alt+V", rig.Cfg.MuteHotkey, "its keys are free for another"); Flip("t:clipwinv"); Eq("", rig.Cfg.ClipboardHotkey, "one that took its keys meanwhile keeps them: never the same keys twice");
+        ux.FocusOn("t:clippanel");
         Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); False(rig.Cfg.ClipboardPanel, "turned off"); rig.Shot("clip-panel-off");
         foreach (var id in new[] { "key:hkclip", "key:hkemoji", "t:clipwinv", "t:emojidot" }) False(Pressable(ux).Contains(id), id + " is dimmed");
         True(rig.Cfg.Clipboard, "the tab isn't touched");
