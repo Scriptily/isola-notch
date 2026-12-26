@@ -68,6 +68,8 @@ notes.
   clipboard history saves text and pictures on this PC, encrypted to your
   Windows account, and brings them back after a restart, a crash or a power
   cut. It's off unless you turn it on, because what you copy is often private.
+  Clips are deleted 30 days after you last copied them, or after 3, 7 or 14 days
+  or never, as you choose. Pinned ones stay.
   Deleting a clip deletes it from the disk, and turning the setting off deletes
   them all.
 

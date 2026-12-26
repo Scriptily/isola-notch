@@ -739,12 +739,32 @@ public sealed class ClipboardHistory
     public bool Loaded { get; private set; }
 
     ClipKept kept; bool reading;
+
+    int keepDays; long pruneTimer;
+    internal Func<DateTime> Today = () => DateTime.Now;
+    /// <summary>
+    /// While the history is kept, clips last copied longer ago than this many days go, from the disk too; 0 for never.
+    /// Pinned clips are kept apart from it, and Windows' own history is left alone.
+    /// </summary>
+    public int KeepDays { get => keepDays; set { if (keepDays == value) return; keepDays = value; Prune(); } }
+
+    bool Old(ClipItem i) => kept != null && keepDays > 0 && i.At < Today().AddDays(-keepDays);
+
+    /// <summary>Deletes what's too old by now, and looks again in an hour.</summary>
+    void Prune()
+    {
+        Ui.Cancel(ref pruneTimer);
+        if (kept == null || keepDays == 0) return;
+        if (Items.Any(Old)) Note();
+        pruneTimer = Ui.After(3600, () => { pruneTimer = 0; Prune(); });
+    }
+
     /// <summary>
     /// Kept through a restart from here on, with what was kept before put back; or no longer, and off the disk.
     /// </summary>
     public void Keep(ClipKept on)
     {
-        if (on == null) { kept?.Wipe(); kept = null; reading = false; return; }
+        if (on == null) { kept?.Wipe(); kept = null; reading = false; Prune(); return; }
         if (kept != null) return;
         kept = on; reading = true;
         Task.Run(() =>
@@ -756,7 +776,7 @@ public sealed class ClipboardHistory
                 reading = false;
                 Items = Merge(Items, before, null);
                 Log.I("clip", $"{before.Count} clip(s) kept from before");
-                Note();
+                Note(); Prune();
                 Refresh();   // what was deleted from Windows' list while Isola was closed goes here too
             });
         });
@@ -765,7 +785,13 @@ public sealed class ClipboardHistory
     public bool FlushKept(int milliseconds = 3000) => kept?.Flush(milliseconds) ?? true;
 
     /// <summary>The list changed: shown, and kept if it's to be (not before what was kept is back in it, or that would be lost).</summary>
-    void Note() { if (!reading) kept?.Save(Items); Changed?.Invoke(); }
+    void Note()
+    {
+        // (a list of its own when some go: the old one may be being drawn or written)
+        if (Items.Any(Old)) { int n = Items.Count; Items = Items.Where(i => !Old(i)).ToList(); Log.I("clip", $"{n - Items.Count} clip(s) older than {keepDays} days deleted"); }
+        if (!reading) kept?.Save(Items);
+        Changed?.Invoke();
+    }
 
     /// <summary>
     /// What Windows has now, with what was kept from before among it by age, each clip once. One Windows had in this
@@ -842,8 +868,13 @@ public sealed class ClipboardHistory
             var list = new List<ClipItem>();
             foreach (var it in r.Items.Take(Max))
             {
-                if (known.TryGetValue(it.Id, out var have)) { have.Source = it; have.WindowsHad = true; list.Add(have); continue; }
+                if (known.TryGetValue(it.Id, out var have)) {
+                    have.Source = it; have.WindowsHad = true; list.Add(have);
+                    if (it.Timestamp.LocalDateTime is var again && again > have.At) have.At = again;   // copied again: its age starts over
+                    continue;
+                }
                 var ci = new ClipItem { Id = it.Id, At = it.Timestamp.LocalDateTime, Source = it, WindowsHad = true };
+                if (Old(ci)) continue;   // Windows still has it: not read again at every copy only to be dropped
                 var c = it.Content;
                 try
                 {
@@ -932,7 +963,7 @@ public sealed class ClipboardHistory
         try { s = Reader(); } catch { }
         if (string.IsNullOrWhiteSpace(s) || s.Length > 20000) return;
         Items.RemoveAll(i => i.Kind == "text" && i.Text == s);
-        Items.Insert(0, new ClipItem { Id = Guid.NewGuid().ToString(), Kind = "text", Text = s, At = DateTime.Now });
+        Items.Insert(0, new ClipItem { Id = Guid.NewGuid().ToString(), Kind = "text", Text = s, At = Today() });
         if (Items.Count > Max) Items.RemoveRange(Max, Items.Count - Max);
         Note();
     }
@@ -952,7 +983,7 @@ public sealed class ClipboardHistory
         byte[] whole = null;
         try { if (i.Whole is { } read) { var t = Task.Run(read); if (t.Wait(3000)) whole = t.Result; } } catch { }
         if (!Own(ClipPins.Copy(new PinnedClip { Kind = "image", Image = whole ?? i.Image }, null, ImageAgain))) return false;
-        i.At = DateTime.Now; Items.Remove(i); Items.Insert(0, i); Note();
+        i.At = Today(); Items.Remove(i); Items.Insert(0, i); Note();
         return true;
     }
 

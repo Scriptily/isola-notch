@@ -1225,6 +1225,7 @@ public sealed unsafe partial class App
     void KeepClips()
     {
         if (Showcasing || Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_CLIPBOARD") is { Length: > 0 }) return;
+        svc.Clipboard.KeepDays = cfg.ClipboardKeepDays;
         if (cfg.Clipboard && cfg.ClipboardKeep) { if (!svc.Clipboard.Kept) svc.Clipboard.Keep(new ClipKept(Paths.ClipKept)); }
         else if (svc.Clipboard.Kept) svc.Clipboard.Keep(null);
         else if (Directory.Exists(Paths.ClipKept)) new ClipKept(Paths.ClipKept).Wipe();

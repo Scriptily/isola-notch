@@ -169,7 +169,8 @@ same panel on emoji, kaomoji and symbols.
 Isola can use `Win+V` and `Win+.` for these instead, and you can have the panel
 open at the pointer or turn it off (Settings -> Search & Keys). It opens over borderless games
 and stays out of exclusive fullscreen ones. The history is gone after a restart
-unless you turn on "Keep the clipboard history", which saves it encrypted.
+unless you turn on "Keep the clipboard history", which saves it encrypted for 30
+days, or as long as you choose.
 
 ### Window switcher
 

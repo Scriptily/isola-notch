@@ -69,6 +69,40 @@ public static partial class Scenarios
         finally { Ui.Clock = was; try { Directory.Delete(dir, true); } catch { } }
     }
 
+    [Scenario("clipboard history kept for so many days: older clips go at the start, as time passes and as fewer are chosen, from the disk too; one copied again counts anew; never, or not kept at all, nothing goes")]
+    public static void ClipKeptDays()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-kept-" + Guid.NewGuid().ToString("N"));
+        var was = Ui.Clock; Ui.Clock = new FakeClock(); var now = DateTime.Now; var made = new List<ClipboardHistory>();
+        ClipItem Ago(string s, double days) => new() { Id = s, Kind = "text", Text = s, At = now.AddDays(-days) };
+        ClipboardHistory Isola(int days) { var h = new ClipboardHistory { Max = 20, KeepDays = days, Today = () => now, TextWriter = _ => true, ImageAgain = (_, _) => true }; made.Add(h); h.Keep(new ClipKept(dir)); bool done = false; h.Changed += () => done = true; Until(() => done, "what was kept is read"); return h; }
+        string List(ClipboardHistory h) => string.Join(",", Texts(h));
+        string Disk(ClipboardHistory h) { True(h.FlushKept(5000), "written"); return string.Join(",", new ClipKept(dir).Read().Select(i => i.Text)); }
+        void Later(double seconds) { ((FakeClock)Ui.Clock).Advance(seconds); Ui.RunTimers(); Ui.Drain(); }
+        try
+        {
+            var pic = new ClipItem { Id = "pic", Kind = "image", Text = "Image", At = now.AddDays(-20) }; var bmp = Screenshot(900, 500, 40); ClipboardHistory.Slim(pic, bmp, () => Task.FromResult(bmp));
+            var store = new ClipKept(dir); store.Save(new[] { Ago("hour", 0.04), Ago("two", 2.9), Ago("week", 6.9), Ago("ten", 10), pic, Ago("month", 29.9), Ago("older", 31) }); True(store.Flush(5000), "a history of a month and a day");
+            var never = Isola(0); Eq("hour,two,week,ten,Image,month,older", List(never), "never: all of it"); never.Keep(null); Until(() => !Directory.Exists(dir), "(off the disk)");
+            store.Save(never.Items); True(store.Flush(5000), "put back");
+
+            var a = Isola(30); Eq("hour,two,week,ten,Image,month", List(a), "30 days, at the start"); Eq(List(a), Disk(a), "and on the disk");
+            // Isola is left running: no copy, no restart, only time
+            now = now.AddDays(0.2); Later(1800); Eq("hour,two,week,ten,Image,month", List(a), "not looked at every minute"); Later(1900); Eq("hour,two,week,ten,Image", List(a), "gone within the hour"); Eq(List(a), Disk(a), "from the disk too");
+            now = now.AddDays(3); Later(3700); Eq(5, a.Items.Count, "and it goes on looking");
+            // copied again: it's as new as any
+            var again = a.Items.First(i => i.Kind == "image"); True(a.Copy(again), "the picture again"); Eq("Image", a.Items[0].Text, "it's the latest");
+            a.KeepDays = 14; Eq("Image,hour,two,week,ten", List(a), "two weeks: the picture stays"); a.KeepDays = 7; Eq("Image,hour,two", List(a), "a week, at once"); Eq(List(a), Disk(a), "from the disk too");
+            a.KeepDays = 0; now = now.AddDays(400); Later(4000); Eq("Image,hour,two", List(a), "never: a year later they're there");
+            a.KeepDays = 3; Eq(0, a.Items.Count, "3 days: nothing's left"); Eq("", Disk(a), "nor on the disk"); False(Directory.GetFiles(dir, "*.pic").Any(), "nor the picture's file");
+            // not kept: Windows' and Isola's list as they are, however old
+            var m = new ClipboardHistory { Max = 20, KeepDays = 3, Today = () => now }; m.Items.Add(Ago("old", 90)); Later(8000); m.KeepDays = 7; m.Delete(new ClipItem { Id = "x" }); Eq("old", List(m), "a list that isn't kept isn't cut");
+            // a number that isn't one of these deletes nothing
+            foreach (var (given, want) in new[] { (30, 30), (3, 3), (0, 0), (60, 0), (-5, 0) }) { var c = new Config { ClipboardKeepDays = given }; c.Normalize(); Eq(want, c.ClipboardKeepDays, given + " in the file"); }
+        }
+        finally { foreach (var h in made) h.FlushKept(5000); Ui.Clock = was; try { Directory.Delete(dir, true); } catch { } }
+    }
+
     [Scenario("clipboard history kept: cleared while the saved one is still being read, it stays cleared; a damaged file starts empty; one too long or not a clip isn't kept")]
     public static void ClipKeptEdges()
     {
@@ -134,6 +168,8 @@ public static partial class Scenarios
         foreach (var id in new[] { "key:hkclip", "key:hkemoji", "t:clipwinv", "t:emojidot" }) False(Pressable(ux).Contains(id), id + " is dimmed");
         True(rig.Cfg.Clipboard, "the tab isn't touched");
         Go("keep clipboard", "t:clipkeep"); rig.Shot("clip-keep-off"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); True(rig.Cfg.ClipboardKeep, "kept"); rig.Shot("clip-keep-on");
+        Eq(30, rig.Cfg.ClipboardKeepDays, "for a month, unless told otherwise"); True(Pressable(ux).Contains("ch:clipdays"), "how long can be chosen"); ux.FocusOn("ch:clipdays"); Press(rig, Enter, frames: 25); rig.Shot("clip-days"); Press(rig, 0x28, frames: 5); Press(rig, Enter, frames: 25); Eq(0, rig.Cfg.ClipboardKeepDays, "never"); rig.Shot("clip-days-never");
+        ux.FocusOn("t:clipkeep"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); False(Pressable(ux).Contains("ch:clipdays"), "not kept: there's nothing to delete"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" ");
         ux.FocusOn("t:clip"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); False(Pressable(ux).Contains("t:clipkeep"), "nothing to keep without a history");
     }
     [Scenario("a title with line breaks (a whole post given as its video's title) is one line: nothing of it shows above or below in the pill, the card or a notice")]

@@ -23,7 +23,8 @@ anywhere:
   you pin there. The history is kept in memory and gone after a restart. With
   Settings -> Widgets -> Keep the clipboard history on (it's off by default),
   the text and pictures in it are also saved in Isola's folder, encrypted, until
-  you delete them or turn the setting off. What an app marks as private, as
+  you delete them, turn the setting off, or 30 days have passed since you last
+  copied them (you can choose 3, 7 or 14 days, or never). What an app marks as private, as
   password managers do, is never kept
 - The keys you press while the clipboard and emoji panel is open, so it can be
   worked without taking the focus from the app you're in. With Win+V or Win+.

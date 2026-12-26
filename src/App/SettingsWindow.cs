@@ -1925,6 +1925,10 @@ public sealed unsafe partial class SettingsWindow
         using (When("clipkeep", work.Clipboard))
             Toggle(L, "clipkeep", "Keep the clipboard history", work.ClipboardKeep ? "Saved on this PC, encrypted, and back after a restart. Turning this off deletes it" : "Off: only what you pin stays after a restart. On: all of it does, saved on this PC, encrypted",
                 work.ClipboardKeep, v => work.ClipboardKeep = v, "Text and pictures you copy are saved as you copy them, readable only from your Windows account, and what you delete from the history is deleted from the disk too. What an app marks as private, as password managers do, is never saved. Something private copied from an app that doesn't mark it would be.");
+        using (When("clipdays", work.Clipboard && work.ClipboardKeep))
+            Choice(L, "clipdays", "Delete kept clips after", work.ClipboardKeepDays == 0 ? "They stay until newer ones take their place" : "Counted from when you last copied them. Pinned clips stay",
+                new[] { ("3 days", "3", true, ""), ("7 days", "7", true, ""), ("14 days", "14", true, ""), ("30 days", "30", true, ""), ("Never", "0", true, "") },
+                work.ClipboardKeepDays.ToString(), v => work.ClipboardKeepDays = int.Parse(v));
         Toggle(L, "timer", "Timer", "A countdown of any length; also \"timer 10m\" in search. Its sound is under Sounds", work.Timer, v => work.Timer = v);
         // greyed out while Windows keeps apps from the camera: a switch that can't work isn't offered
         string camBlocked = CameraPrivacy.Blocked(Ui.Clock.Now);

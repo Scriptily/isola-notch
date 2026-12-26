@@ -153,6 +153,7 @@
   "Clipboard": true,
   "ClipboardHistory": 24,
   "ClipboardKeep": false,
+  "ClipboardKeepDays": 30,
   "Timer": true,
   "Mirror": false,
   "PrompterWpm": 130,

@@ -240,6 +240,8 @@ public sealed class Config
     public int ClipboardHistory { get; set; } = 24;
     /// <summary>The history is saved (encrypted) and comes back after a restart. Off as it comes: what's copied is often private.</summary>
     public bool ClipboardKeep { get; set; } = false;
+    /// <summary>Kept clips are deleted this many days after they were last copied: 3, 7, 14 or 30, or 0 for never.</summary>
+    public int ClipboardKeepDays { get; set; } = 30;
     public bool Timer { get; set; } = true;
     /// <summary>A Mirror tab with the camera's picture (the camera on only while that tab is open).</summary>
     public bool Mirror { get; set; } = false;
@@ -429,6 +431,7 @@ public sealed class Config
         NotificationClick = NotificationClick == "dismiss" ? "dismiss" : "open";
         LowBatteryPercent = Math.Clamp(LowBatteryPercent, 5, 50);
         ClipboardHistory = Math.Clamp(ClipboardHistory, 0, 100);
+        if (ClipboardKeepDays is not (3 or 7 or 14 or 30)) ClipboardKeepDays = 0;   // not understood: nothing is deleted
         SearchResults = Math.Clamp(SearchResults, 3, 12);
         HaRefreshSeconds = Math.Clamp(HaRefreshSeconds, 3, 300);
         HaBaseUrl = (HaBaseUrl ?? "").Trim().TrimEnd('/');
