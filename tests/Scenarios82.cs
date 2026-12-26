@@ -112,7 +112,7 @@ public static partial class Scenarios
         // where its letters begin and end, in pixels
         static (int from, int to) Letters(SwitchRig r, int i, float k)
         {
-            var p = r.View.PictureOf(r.Panel, r.Windows[i]); int w = (int)((r.W + 48) * k), top = (int)((p.Y - 21) * k), bottom = (int)((p.Y - 5) * k); var px = r.Off.Pixels(bottom);
+            var p = r.View.PictureOf(r.Panel, r.Windows[i]); int w = (int)(((int)r.W + 48) * k), top = (int)((p.Y - 21) * k), bottom = (int)((p.Y - 5) * k); var px = r.Off.Pixels(bottom);
             var lit = Enumerable.Range((int)((p.X + 25) * k), (int)((p.W - 48) * k)).Select(x => (x, v: Enumerable.Range(top, bottom - top).Max(y => px[(y * w + x) * 4]))).ToList();
             int half = lit.Min(l => l.v) + (lit.Max(l => l.v) - lit.Min(l => l.v)) * 3 / 10; var on = lit.Where(l => l.v > half).ToList();
             return (on[0].x, on[^1].x);
