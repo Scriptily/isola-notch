@@ -55,13 +55,25 @@ public static class TextRecognition
         catch (Exception ex) { Log.E("ocr", "reading text from a file failed", ex); return null; }
     }
 
+    /// <summary>The text in an image file's bytes (a picture on the clipboard), with a failure logged and read as null.</summary>
+    public static async Task<string> TryReadPictureAsync(byte[] file)
+    {
+        try { using var ms = new MemoryStream(file); return await ReadAsync(ms).ConfigureAwait(false); }
+        catch (Exception ex) { Log.E("ocr", "reading text from a picture failed", ex); return null; }
+    }
+
     /// <summary>The text in an image file (a PNG or JPEG kept on the shelf).</summary>
     public static async Task<string> ReadFileAsync(string path)
     {
+        using var fs = File.OpenRead(path);
+        return await ReadAsync(fs).ConfigureAwait(false);
+    }
+
+    static async Task<string> ReadAsync(Stream file)
+    {
         var engine = Engine();
         if (engine == null) return null;
-        using var fs = File.OpenRead(path);
-        using var ras = fs.AsRandomAccessStream();
+        using var ras = file.AsRandomAccessStream();
         var dec = await BitmapDecoder.CreateAsync(ras);
         using var bmp = await dec.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
         int w = bmp.PixelWidth, h = bmp.PixelHeight;

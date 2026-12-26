@@ -66,7 +66,7 @@ public sealed partial class ClipView
     public void Show(string to)
     {
         if (to == tab || Tabs.All(t => t.id != to)) return;
-        tab = to; kind = ClipRows.All; look = help = false; sel = 0; selId = null; moved = false; top = 0; lookedAt = -1;
+        tab = to; kind = ClipRows.All; look = help = other = false; marks.Clear(); sel = 0; selId = null; moved = false; top = 0; lookedAt = -1;
         Ux.Forget("scroll"); Ux.Forget("chip:");
         List(); Redraw();
     }
@@ -105,7 +105,7 @@ public sealed partial class ClipView
     public void Open(string on = Clip)
     {
         openedAt = clock.Now; tab = Tabs.Any(t => t.id == on) ? on : Glyphs.Emoji; layout = null; lookedAt = -1;
-        kind = ClipRows.All; look = help = ctrl = EmojiSeen = false; said = null; gone.Clear(); views.Clear(); lines.Clear();
+        kind = ClipRows.All; look = help = ctrl = other = reading = EmojiSeen = false; said = null; gone.Clear(); marks.Clear(); views.Clear(); lines.Clear();
         box.Set(""); Ux.Forget(""); Ux.ClearZones(); Ux.MouseInside = false;
         sel = 0; selId = null; moved = false; top = 0;
         List();
@@ -133,6 +133,7 @@ public sealed partial class ClipView
         if (kinds.Count == 2) kinds.RemoveAt(1);   // everything is of one kind: nothing to filter
         if (kinds.All(k => k.kind != kind)) kind = ClipRows.All;
         rows = ClipRows.Of(History, Pins, box.Text, views, true, kind, Gone);
+        if (marks.Count > 0) marks.RemoveAll(m => all.All(r => r.Item?.Id != m.item.Id));   // deleted, or fallen off the end
         var items = Items();
         if (moved && selId != null && items.FindIndex(r => r.Item.Id == selId) is >= 0 and var at) sel = at;
         sel = Math.Clamp(sel, 0, Math.Max(0, items.Count - 1));
@@ -187,14 +188,17 @@ public sealed partial class ClipView
         if (help) { help = false; if (k.Vk is 0x70 or 0x1B or 0x25) return; }
         if (k.Ctrl && (k.Vk is 0x09 or 0x21 or 0x22)) { NextTab(k.Vk == 0x21 || k.Vk == 0x09 && k.Shift ? -1 : 1); return; }
         if (tab != Clip) { GlyphKey(k); return; }
+        if (other && FormKey(k)) return;
         if (k.Ctrl)
         {
             int n = k.Vk is >= '1' and <= '9' ? k.Vk - '1' : k.Vk is >= 0x61 and <= 0x69 ? k.Vk - 0x61 : -1;
             if (n >= 0) { Use(Row(n), k.Shift ? ClipUse.Plain : ClipUse.Paste); return; }
             switch (k.Vk)
             {
-                case 'C': case 0x2D: Use(Row(sel), ClipUse.Copy); return;
-                case 'V': Use(Row(sel), k.Shift ? ClipUse.Plain : ClipUse.Paste); return;
+                case 'C': case 0x2D: UseHere(ClipUse.Copy); return;
+                case 'E': PasteAs(); return;
+                case 0x20: ToggleMark(Row(sel)); return;
+                case 'V': UseHere(k.Shift ? ClipUse.Plain : ClipUse.Paste); return;
                 case 'P': Pin(Row(sel)); return;
                 case 'J': Select(sel + 1); return;
                 case 'K': Select(sel - 1); return;
@@ -208,10 +212,12 @@ public sealed partial class ClipView
         {
             case 0x70: help = true; return;
             case 0x1B:
-                if (look) look = false; else if (box.Text.Length > 0) box.Set(""); else Closed();
+                if (look) look = false; else if (box.Text.Length > 0) box.Set(""); else if (marks.Count > 0) marks.Clear(); else Closed();
                 return;
-            case 0x0D: Use(Row(sel), k.Ctrl ? ClipUse.Copy : k.Shift ? ClipUse.Plain : ClipUse.Paste); return;
-            case 0x2D when k.Shift: Use(Row(sel), ClipUse.Paste); return;
+            case 0x0D: UseHere(k.Ctrl ? ClipUse.Copy : k.Shift ? ClipUse.Plain : ClipUse.Paste); return;
+            case 0x2D when k.Shift: UseHere(ClipUse.Paste); return;
+            case 0x26 when k.Shift && !look: Extend(-1); return;
+            case 0x28 when k.Shift && !look: Extend(1); return;
             case 0x26: Select(sel == 0 ? count - 1 : sel - 1); return;
             case 0x28: Select(sel == count - 1 ? 0 : sel + 1); return;
             case 0x21: if (look) LookBy(-lookH * 0.85f); else Select(sel - page); return;
@@ -223,7 +229,7 @@ public sealed partial class ClipView
             case 0x25 when look: look = false; return;
             case 0x27 when look: return;
             case 0x27 when !k.Shift && !k.Ctrl && CaretAtEnd: if (count > 0) { look = true; lookTop = 0; } return;
-            case 0x2E when look || CaretAtEnd: Delete(Row(sel)); return;
+            case 0x2E when look || CaretAtEnd: if (marks.Count > 0 && !look) DeleteMarked(); else Delete(Row(sel)); return;
         }
         if (k.Text != null) { look = false; foreach (char ch in k.Text) box.Char(ch, now); }
         else if (!look && (k.Ctrl || k.Vk is 0x08 or 0x2E or >= 0x23 and <= 0x27)) box.Key(k.Vk, k.Ctrl, k.Shift, now);
@@ -329,12 +335,13 @@ public sealed partial class ClipView
         c.Stroke(b.Inset(0.5f), Col.White.A(0.12f), Radius - 0.5f, 1);
         Ux.Add("panel", b, () => { }, Radius, CursorKind.Arrow).Backing = true;
         // the whole of one item slides over the list from the right, and back
-        float t = Page("look", look), hp = Page("help", help);
-        float under = Math.Max(t, hp);
+        float t = Page("look", look), hp = Page("help", help), op = Page("other", other);
+        float under = Math.Max(t, Math.Max(hp, op));
         var foot = new Box(b.X, b.Bottom - FootH, b.W, FootH);
         var body = new Box(b.X, b.Y, b.W, b.H - FootH);
         if (under < 0.99f) Layer(c, body, -26 * under, 1 - under, under < 0.5f, () => ListPage(c, body));
         if (t > 0.01f) Layer(c, body, 26 * (1 - t), t, look && !help, () => LookPage(c, body));
+        if (op > 0.01f) Layer(c, body, 26 * (1 - op), op, other && !help, () => OtherPage(c, body));
         if (hp > 0.01f) Layer(c, body, 26 * (1 - hp), hp, help, () => HelpPage(c, body));
         Foot(c, foot);
         Tiles?.End(clock.Now - openedAt < 0.1);
@@ -490,10 +497,13 @@ public sealed partial class ClipView
         var hit = new Box(b.X, Math.Max(b.Y, list.Y), b.W, Math.Min(b.Bottom, list.Bottom) - Math.Max(b.Y, list.Y));
         if (hit.H > 4)
         {
-            var z = Ux.Add(id, hit, () => Use(r, PlainClick() ? ClipUse.Plain : CopyClick() ? ClipUse.Copy : ClipUse.Paste), Radius - Pad);
+            // Ctrl marks it, as in any list; with some marked, so does a click
+            var z = Ux.Add(id, hit, () => { if (CopyClick() || marks.Count > 0) ToggleMark(r); else Use(r, PlainClick() ? ClipUse.Plain : ClipUse.Paste); }, Radius - Pad);
             z.Hold = () => { Select(n); look = true; lookTop = 0; Redraw(); };   // a finger: everything there is to do with it, in words
         }
         Surface(c, b, on);
+        float mt = Math.Clamp(Ux.Anim("marking", marks.Count > 0 ? 1 : 0, SpringSpec.Snappy), 0, 1);
+        if (mt > 0.01f) { MarkRing(c, r, id, b, mt); b = new Box(b.X + 26 * mt, b.Y, b.W - 26 * mt, b.H); }
         bool link = it.Kind == "text" && ClipRows.IsLink(it.Text), color = ClipRows.IsColor(it, out var swatch);
         float ix = b.X + 20, tx = b.X + 14;
         const float side = 74;
@@ -608,6 +618,11 @@ public sealed partial class ClipView
         Ux.IconButton("back", b.X + 24, b.Y + 25, 28, Glyph.Back, () => { look = false; Redraw(); }, null, 12);
         string title = ClipRows.KindOf(it) switch { ClipRows.Image => "Image", ClipRows.Link => "Link", ClipRows.Files => "Files", _ => "Text" };
         c.Text(title, new Box(b.X + 46, b.Y + 8, b.W - 60, 18), 13, Col.White, FontWeight.SemiBold);
+        if (it.Kind is "text" or "image")
+        {
+            string l = CopyOnly ? "Copy as" : "Paste as"; float w = Ux.PillWidth(l, false, 12) - 4;
+            Ux.Pill("do:as", new Box(b.Right - 12 - w, b.Y + 11, w, 28), l, () => { PasteAs(); Redraw(); }, Col.White, '\0', false, 12);
+        }
         c.Text(Details(it, DateTime.Now, Hour24()), new Box(b.X + 46, b.Y + 25, b.W - 60, 16), 11, Col.White.A(0.5f), FontWeight.Medium);
         const float bar = 40;
         var v = new Box(b.X + 16, b.Y + 50, b.W - 32, b.H - 50 - bar);
@@ -659,6 +674,7 @@ public sealed partial class ClipView
     {
         (new[] { "Enter" }, "Paste"), (new[] { "Shift", "Enter" }, "Paste as plain text"), (new[] { "Ctrl", "Enter" }, "Copy, without pasting"),
         (new[] { "Ctrl", "1-9" }, "Paste one of the first nine"), (new[] { "Tab" }, "Next kind: text, links, images"), (new[] { "Right" }, "See all of it"),
+        (new[] { "Ctrl", "E" }, "Paste it another way"), (new[] { "Shift", "\u2191\u2193" }, "Mark several, to paste together"),
         (new[] { "Ctrl", "P" }, "Pin or unpin"), (new[] { "Delete" }, "Delete"), (new[] { "Ctrl", "Z" }, "Bring back what you deleted"), (new[] { "Ctrl", "Tab" }, "Next tab: emoji, symbols"), (new[] { "Esc" }, "Clear the search, then close"),
     };
 
@@ -715,13 +731,19 @@ public sealed partial class ClipView
         var it = Row(sel)?.Item;
         if (help) Hint("Esc", "Back");
         else if (tab != Clip) GlyphFoot(c, b, Hint);
+        else if (other) { Hint("Enter", CopyOnly ? "Copy" : "Paste"); Hint("\u2190", "Back"); }
+        else if (marks.Count > 0 && !look)
+        {
+            float from = x; Hint("Enter", $"{(CopyOnly ? "Copy" : "Paste")} {marks.Count}"); Ux.Add("together", new Box(from - 4, b.Y + 3, x - from, b.H - 6), () => UseHere(CopyOnly ? ClipUse.Copy : ClipUse.Paste), 8);
+            from = x; Hint("Ctrl E", "Paste as"); Ux.Add("as", new Box(from - 4, b.Y + 3, x - from, b.H - 6), () => { PasteAs(); Redraw(); }, 8);
+        }
         else if (it != null)
         {
             if (CopyOnly) Hint("Enter", "Copy, then press Ctrl+V");
             else
             {
                 Hint("Enter", "Paste");
-                if (it.Kind == "text") Hint("Shift Enter", "Plain");
+                if (look && it.Kind is "text" or "image") Hint("Ctrl E", "Paste as"); else if (it.Kind == "text") Hint("Shift Enter", "Plain");
                 if (!look) Hint("\u2192", "See all"); else Hint("\u2190", "Back");
             }
         }

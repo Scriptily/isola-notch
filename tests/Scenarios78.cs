@@ -41,7 +41,7 @@ public static partial class Scenarios
             Glyph = new RecentGlyphs(Path.Combine(dir, "recent.dat")); View.Recent = Glyph;
             View.Tone = () => Tone; View.SetTone = t => Tone = t; View.Insert = (t, how, stay) => Put.Add((t, how, stay));
             Off0 = dir;
-            View.Chosen = (i, p, how) => Chosen.Add((i.Id, how));
+            View.Chosen = (i, p, how) => Chosen.Add((i.Id, how)); View.ChosenText = (t, how) => Chosen.Add((t, how));
             Tiles = new EmojiTiles(fresh ? dir : Cache); View.Tiles = Tiles; EmojiTiles.AtOnce = atOnce;
             Off = new Offscreen((int)ClipView.Width + 48, (int)ClipView.Height + 48, scale); Off.Canvas.TextPicsKept = 260;
             Open();
@@ -125,6 +125,55 @@ public static partial class Scenarios
         Eq(1, one.View.KindsForTest.Count, "one kind only: nothing to filter"); one.Shot("one"); one.Key(0x09); Eq("a", one.Sel, "and Tab does nothing");
     }
 
+    [Scenario("several clips pasted as one: Shift and the arrows mark them and unmark on the way back, pictures and files are passed over, Ctrl+Space marks one, Enter pastes them in the order they're numbered, Delete deletes them at once, Esc unmarks")]
+    public static void ClipPanelTogether()
+    {
+        using var r = new ClipRig();
+        r.Key(0x28, shift: true); Eq("t1,l1", r.View.MarksForTest, "this one and the next"); r.Step(0.4); r.Shot("together");
+        r.Key(0x28, shift: true); Eq("t1,l1", r.View.MarksForTest, "not a picture"); Eq("i1", r.Sel, "passed over"); Eq(null, r.View.SaidForTest, "without a word"); r.Key(0x28, shift: true); Eq("t1,l1,c1", r.View.MarksForTest, "the one after it"); r.Step(0.4); r.Shot("together-three");
+        r.Key(0x26, shift: true); r.Key(0x26, shift: true); Eq("t1,l1,c1", r.View.MarksForTest, "back over the picture"); r.Key(0x28, shift: true); r.Key(0x28, shift: true); r.Key(0x26, shift: true); r.Key(0x26, shift: true); r.Key(0x26, shift: true); r.Key(0x1B); Eq("", r.View.MarksForTest, "Esc takes them off"); Eq(0, r.Closed, "and stays open");
+        r.Key(0x24); r.Key(0x28, shift: true); r.Key(0x26, shift: true); Eq("t1", r.View.MarksForTest, "back over one takes it off again"); r.Key(0x1B);
+        r.Key(0x23); r.Key(0x20, ctrl: true); Eq("t6", r.View.MarksForTest, "Ctrl+Space"); r.Type("maple"); r.Key(0x20, ctrl: true); Eq("t6,t4", r.View.MarksForTest, "one found by typing joins them"); r.Key(0x1B); Eq("t6,t4", r.View.MarksForTest, "clearing the search keeps them");
+        r.Key(0x0D); Eq(("two soups, one bread\r\n12 Maple Street", ClipUse.Paste), r.Chosen[^1], "Enter: in the order they were marked, a line each"); r.Key(0x0D, ctrl: true); Eq(ClipUse.Copy, r.Chosen[^1].how, "Ctrl+Enter only copies them");
+        string sel = r.Sel; r.Key(0x20, ctrl: true); False(r.View.MarksForTest.Split(',').Contains(sel) && sel is "t6" or "t4", "and off again"); r.Key(0x1B); Eq("", r.View.MarksForTest, "none");
+        r.Key(0x24); r.Key(0x28, shift: true); r.Key(0x2E); Eq("2 deleted", r.View.SaidForTest, "Delete: all of them"); False(r.View.RowsForTest.Any(x => x.Item?.Id is "t1" or "l1"), "gone"); Eq("", r.View.MarksForTest, "with their marks"); r.Key('Z', ctrl: true); True(r.View.RowsForTest.Any(x => x.Item?.Id == "t1") && r.View.RowsForTest.Any(x => x.Item?.Id == "l1"), "and one Ctrl+Z brings both back");
+        r.Key(0x24); r.Key(0x28, shift: true); r.History.Items.RemoveAll(i => i.Id == "t1"); r.Step(0.1); Eq("l1", r.View.MarksForTest, "one that's gone from the history isn't pasted");
+        r.Open(); Eq("", r.View.MarksForTest, "opened again, nothing is marked");
+        r.Key(0x28); r.Key(0x20, ctrl: true); Eq("Only text can be pasted together", r.View.SaidForTest, "a picture says why not");
+    }
+
+    [Scenario("Paste as, from the keyboard: Ctrl+E lists the other forms of what's selected, numbers and arrows choose, Esc goes back, a picture's words are read, and a late answer changes nothing")]
+    public static void ClipPanelPasteAs()
+    {
+        using var r = new ClipRig(ClipRig.Some().Append(new ClipItem { Id = "u", Kind = "text", Text = "https://www.example.com/a?id=7&utm_source=news&fbclid=abc#top", At = DateTime.Now.AddHours(-9) }));
+        r.Key('E', ctrl: true); True(r.View.OtherForTest, "Ctrl+E"); Eq("UPPERCASE,lowercase,Title Case", r.View.FormsForTest, "a sentence"); r.Step(0.5); r.Shot("as-text"); r.Key('2'); Eq((ClipRig.Some()[0].Text.ToLower(), ClipUse.Paste), r.Chosen[^1], "2 pastes the second");
+        r.Key(0x28); r.Key(0x0D, ctrl: true); Eq((ClipRig.Some()[0].Text.ToLower(), ClipUse.Copy), r.Chosen[^1], "Ctrl+Enter copies the one the arrows are on"); r.Key(0x26); r.Key(0x26); Eq(2, r.View.FormForTest, "round from the first to the last"); r.Key(0x1B); False(r.View.OtherForTest, "Esc goes back"); Eq(0, r.Closed, "without closing");
+        r.Key(0x23); r.Key('E', ctrl: true); Eq("Without tracking,Markdown link", r.View.FormsForTest, "a link"); r.Step(0.5); r.Shot("as-link"); r.Key(0x0D); Eq("https://www.example.com/a?id=7#top", r.Chosen[^1].id, "what it needs stays"); r.Type("maple"); False(r.View.OtherForTest, "typing searches"); Eq("t4", r.Sel, "and finds"); r.Key(0x1B);
+        r.Type("#14"); r.Key('E', ctrl: true); Eq("RGB,HSL,OKLCH", r.View.FormsForTest, "a color"); r.Step(0.5); r.Shot("as-color"); r.Key(0x25); r.Type("d"); r.Key(0x1B);
+        r.Key(0x24); r.Key(0x28, shift: true); r.Key('E', ctrl: true); True(r.View.FormsForTest.StartsWith("One line,Bulleted list"), "two together: " + r.View.FormsForTest); r.Step(0.5); r.Shot("as-two"); r.Key('1'); Eq(ClipRig.Some()[0].Text + " " + ClipRig.Some()[1].Text, r.Chosen[^1].id, "both, on one line"); r.Key(0x1B); r.Key(0x1B);
+        Action<string> read = null; r.View.ReadPicture = (_, done) => read = done; r.Key(0x24); r.Key(0x28); r.Key(0x28); Eq("i1", r.Sel, "a picture"); r.Key('E', ctrl: true); r.Step(0.4); r.Shot("as-reading"); int n = r.Chosen.Count; r.Key(0x0D); Eq(n, r.Chosen.Count, "Enter waits for it to be read");
+        read("Room 12\r\nTen o'clock"); r.Step(0.3); r.Shot("as-image"); True(r.View.FormsForTest.StartsWith("Text in the image,One line"), r.View.FormsForTest); r.Key(0x0D); Eq("Room 12\r\nTen o'clock", r.Chosen[^1].id, "its words");
+        r.Key(0x1B); r.Key('E', ctrl: true); var late = read; r.Key(0x1B); late("too late"); False(r.View.OtherForTest, "an answer after going back changes nothing"); r.Key('E', ctrl: true); read(""); False(r.View.OtherForTest, "none in it"); Eq("No text in this image", r.View.SaidForTest, "and says so");
+        r.Key('E', ctrl: true); read(null); Eq("Couldn't read this image", r.View.SaidForTest, "or that it couldn't");
+        r.Type("report"); r.Key('E', ctrl: true); False(r.View.OtherForTest, "files have no other form"); r.Key(0x1B); r.Key(0x24); r.Key(0x27); r.Step(0.5); True(r.View.Ux.Find("do:as") != null, "a button for the mouse"); r.Shot("look-as");
+    }
+
+    [Scenario("the other forms of a text: only ones that change it, never more than the panel shows, JSON's numbers and a link's own parts untouched, colors that agree with each other")]
+    public static void ClipFormsMade()
+    {
+        void Same(string want, string got, string what = "what was asked for") => Eq(want, got, what);
+        string F(string t, string name) => ClipForms.Of(t).FirstOrDefault(f => f.Name == name)?.Text; string All(string t) => string.Join(",", ClipForms.Of(t).Select(f => f.Name));
+        Same("", All("   \r\n "), "nothing"); Same("", All("2041"), "a number has no other form"); Same("Trimmed", All("  2041 ")); Same("UPPERCASE,Title Case", All("already lower"), "not the one it already is");
+        Same("if (a)\r\n{\r\n    b();\r\n}", F("\r\n        if (a)\r\n        {\r\n            b();\r\n        }\r\n", "Without indentation"), "moved left together"); Same("if (a)\n{\n    b();\n}", F("if (a)\n        {\n            b();\n        }", "Without indentation"), "copied from the middle of its first line");
+        Same("b\na\nb".Replace("\n", " "), F("b\na\nb", "One line")); Same("a\nb\nb", F("b\na\nb", "Sorted A to Z")); Same("b\na", F("b\na\nb", "No repeated lines")); Same("- b\n- a", F("* b\n\n\u2022 a", "Bulleted list"), "bullets there already aren't doubled"); True(ClipForms.Of("  b x\n  A y\n  b x").Count <= ClipForms.Most, "no more than fit");
+        Same("{\r\n  \"id\": 12345678901234567890,\r\n  \"n\": 1.50,\r\n  \"s\": \"caf\u00e9 <b>\"\r\n}", F("{\"id\":12345678901234567890,\"n\":1.50,\"s\":\"caf\u00e9 <b>\"}", "Tidy JSON"), "JSON"); Same("{\"a\":[1,2]}", F("{ \"a\": [ 1, 2, ] }", "JSON on one line")); False(All("{ not json }").Contains("JSON"), "braces alone aren't"); False(All("{ \"a\": 1 /* why */ }").Contains("JSON"), "nor with a note that would be lost");
+        foreach (var (from, to) in new[] { ("https://youtu.be/abc?si=XyZ&t=42", "https://youtu.be/abc?t=42"), ("https://x.com/a/status/1?s=20&t=abc", "https://x.com/a/status/1"), ("https://a.example.com/?q=utm&UTM_Medium=x", "https://a.example.com/?q=utm"), ("https://example.com/p?s=2&t=9", null), ("https://example.com/#a?utm_source=b", null) })
+            Same(to, F(from, "Without tracking"), from);
+        Same("[example.com](https://www.example.com/a_%28b%29)", F("www.example.com/a_(b)", "Markdown link"));
+        Same("rgb(255, 0, 0)|hsl(0, 100%, 50%)|oklch(62.8% 0.258 29.2)", string.Join("|", ClipForms.Of("#f00").Skip(1).Select(f => f.Text)), "red"); Same("#8B5CF6", F("rgb(139, 92, 246)", "Hex")); Same("hsl(258, 90%, 66%)", F("#8B5CF6", "HSL")); Same("oklch(100% 0 0)", F("#fff", "OKLCH"), "white has no hue"); Same("", All("rgba(1, 2, 3, 0.5)"), "see-through ones are left alone");
+        Same("a\r\nb", ClipForms.Together(new[] { "a\r\n", "\nb" })); Eq(0, ClipForms.Of(new string('a', ClipForms.Longest + 1)).Count, "a file's worth is left alone");
+    }
+
     [Scenario("the clipboard panel deletes, takes it back and pins from the keyboard: Delete hides it at once and removes it only once the panel closes, Ctrl+Z brings it back, Ctrl+P pins and unpins, what can't be pinned says so")]
     public static void ClipPanelDeleteAndPin()
     {
@@ -160,7 +209,7 @@ public static partial class Scenarios
         Eq(("example.com", "/docs/a?b=1"), ClipView.Site("https://www.example.com/docs/a?b=1"), "a link's site first");
     }
 
-    [Scenario("the clipboard panel by mouse and finger: a still pointer selects nothing, moving selects, a click pastes, Shift plain, Ctrl copies, a held finger shows everything there is to do")]
+    [Scenario("the clipboard panel by mouse and finger: a still pointer selects nothing, moving selects, a click pastes, Shift plain, Ctrl marks it, a held finger shows everything there is to do")]
     public static void ClipPanelMouse()
     {
         using var r = new ClipRig();
@@ -175,7 +224,8 @@ public static partial class Scenarios
         void Click(float x, float y) { r.View.Ux.Down(x, y); r.View.Ux.Up(x, y); r.Step(0.02); }
         Click(b.CX, b.CY); Eq(("l1", ClipUse.Paste), r.Chosen[^1], "a click pastes");
         r.View.PlainClick = () => true; Click(b.CX, b.CY); Eq(("l1", ClipUse.Plain), r.Chosen[^1], "Shift, plain"); r.View.PlainClick = () => false;
-        r.View.CopyClick = () => true; Click(b.CX, b.CY); Eq(("l1", ClipUse.Copy), r.Chosen[^1], "Ctrl, copied"); r.View.CopyClick = () => false;
+        int said = r.Chosen.Count; r.View.CopyClick = () => true; Click(b.CX, b.CY); Eq("l1", r.View.MarksForTest, "Ctrl marks it"); r.View.CopyClick = () => false; r.Step(0.3); var first = r.View.Ux.Find("row:0").Box; Click(first.CX, first.CY); Eq("l1,t1", r.View.MarksForTest, "and then a click does"); r.Step(0.3);
+        Click(b.CX, b.CY); Eq("t1", r.View.MarksForTest, "again, no longer"); Eq(said, r.Chosen.Count, "nothing pasted yet"); var go = r.View.Ux.Find("together").Box; Click(go.CX, go.CY); Eq(ClipUse.Paste, r.Chosen[^1].how, "the foot pastes them"); Click(first.CX, first.CY); r.Step(0.3); r.View.PointerMoved(b.CX, b.CY); r.Step(0.1);
         var more = r.View.Ux.Find("row:1:more").Box; int n = r.Chosen.Count; Click(more.CX, more.CY); Eq(n, r.Chosen.Count, "its buttons don't paste it too"); True(r.View.LookForTest, "it opens"); r.Step(0.6); var del = r.View.Ux.Find("do:del").Box; Click(del.CX, del.CY); False(r.View.RowsForTest.Any(x => x.Item?.Id == "l1"), "where it can be deleted"); r.Key(0x1B); r.Step(0.6);
         r.View.Ux.Find("row:0").Hold(); r.Step(0.6); True(r.View.LookForTest && r.View.Ux.Find("do:pin") != null && r.View.Ux.Find("do:del") != null, "a finger held on one gets them as words");
     }

@@ -69,7 +69,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         {
             History = history, Pins = pins, Accent = () => Accent(), Hour24 = () => cfg().Use24Hour, Redraw = () => dirty = true,
             Recent = recent, Tiles = tiles, HasClipboard = () => cfg().Clipboard, Tone = () => cfg().EmojiTone, SetTone = t => SetTone(t), Insert = Insert,
-            Closed = () => Close("Esc"), Chosen = Choose, WantsKeyboard = TakeKeyboard,
+            Closed = () => Close("Esc"), Chosen = Choose, ChosenText = ChooseText, ReadPicture = Read, WantsKeyboard = TakeKeyboard,
             WindowsSettings = () => { Close("settings"); Services.Shell.Open("ms-settings:clipboard"); },
         };
         Keys.Pressed = key => { if (open) View.Key(key); };
@@ -290,7 +290,23 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         uint before = Win32.GetClipboardSequenceNumber();
         bool ok = how == ClipUse.Plain && item.Kind == "text" ? history.CopyPlain(item.Text)
             : pin != null ? ClipPins.Copy(pin, history.CopyText, history.ImageWriter) : history.Copy(item);
-        if (!ok) { View.Say(item.Kind is "text" or "image" ? "Couldn't copy it. Try again" : "Windows can't put this one back", 3); return; }
+        Copied(ok, item.Kind is "text" or "image" ? "Couldn't copy it. Try again" : "Windows can't put this one back", before, how);
+    }
+
+    /// <summary>The words in a picture, off the island's thread; from the whole of it when only a small copy is kept here.</summary>
+    static void Read(ClipItem i, Action<string> done) => ClipForms.WordsIn(i).ContinueWith(t => Ui.Post(() => done(t.Result)));
+
+    /// <summary>Several clips together, or one in another form: words nobody copied, so neither history keeps them.</summary>
+    void ChooseText(string text, ClipUse how)
+    {
+        if (!open) return;
+        uint before = Win32.GetClipboardSequenceNumber();
+        Copied(history.CopyPlain(text), "Couldn't copy it. Try again", before, how);
+    }
+
+    void Copied(bool ok, string not, uint before, ClipUse how)
+    {
+        if (!ok) { View.Say(not, 3); return; }
         if (how == ClipUse.Copy || View.CopyOnly)
         {
             // its keys are everyone's again at once: Ctrl+V right after is the paste, not the panel's
