@@ -1974,6 +1974,8 @@ public sealed unsafe partial class SettingsWindow
             Seg(L, "alttabon", "Opens on", work.AltTabScreen == "pointer" ? "Win+Alt+Tab opens on the main screen" : "Win+Alt+Tab opens on the pointer's screen", new[] { "Pointer's screen", "Main screen" }, new[] { "pointer", "main" }, work.AltTabScreen, v => work.AltTabScreen = v);
         using (When("alttabwin", work.AltTab))
             Seg(L, "alttabwin", "Shows", null, new[] { "All windows", "That screen's" }, new[] { "all", "screen" }, work.AltTabWindows, v => work.AltTabWindows = v);
+        using (When("alttabapp", work.AltTab))
+            Toggle(L, "alttabapp", "Alt+` for one app", "Goes through the windows of the app you're in", work.AltTabSameApp, v => work.AltTabSameApp = v);
         L.Header("Clipboard and emoji");
         Toggle(L, "clippanel", "Clipboard and emoji panel", work.ClipboardPanel ? "What you copied, emoji and symbols, at the pointer in any app or game" : "Off: Win+V and Win+. are Windows' own. The island's Clipboard tab still works", work.ClipboardPanel, v => work.ClipboardPanel = v);
         using (When("hkclip", work.ClipboardPanel && work.Clipboard))

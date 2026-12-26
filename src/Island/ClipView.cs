@@ -678,7 +678,7 @@ public sealed partial class ClipView
     }
 
     /// <summary>One key, drawn as a key; returns where it ends (or, from the right, where it starts).</summary>
-    static float Cap(Canvas c, string key, float x, float cy, float a, bool right = false, bool over = false)
+    internal static float Cap(Canvas c, string key, float x, float cy, float a, bool right = false, bool over = false)
     {
         float w = Math.Max(20, c.Measure(key, 10.5f, FontWeight.SemiBold).w + 11);
         if (right) x -= w;

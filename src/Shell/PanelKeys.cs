@@ -110,7 +110,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
     {
         if (extra == Win32.OwnButton) return false;   // the paste Isola sends itself
         if (Seen != null && ForNotices(vk, down)) Post(() => Seen(vk, !down));
-        if ((Switch.On || Switch.Up || Switch.Holding) && Switch.OnKey(vk, down, IsDown(0x11), IsDown(0x10), IsDown(0x12), IsDown(0x5B) || IsDown(0x5C), taken,
+        if ((Switch.On || Switch.Up || Switch.Holding) && Switch.OnKey(vk, scan, down, IsDown(0x11), IsDown(0x10), IsDown(0x12), IsDown(0x5B) || IsDown(0x5C), taken,
             waitingSince is var s && s != 0 ? now - s : 0, a => Tell(a, now), Mask)) return true;
         if (!down) { if (open && vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(false), now); return taken.Remove(vk); }
         bool ctrl = IsDown(0x11), shift = IsDown(0x10), alt = IsDown(0x12), win = IsDown(0x5B) || IsDown(0x5C);

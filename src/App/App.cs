@@ -1152,6 +1152,7 @@ public sealed unsafe partial class App
             if (cfg.ClipboardPanel) Glyphs.Warm(); else clip.Close("turned off");
             bool alt = cfg.AltTab && !Showcasing;
             if (alt && !clip.Keys.Switch.On) JudgeFront();
+            clip.Keys.Switch.AppKey = cfg.AltTabSameApp;
             clip.Keys.Switch.On = alt;
             if (!alt) switcher?.Close("turned off", now: true);
         }

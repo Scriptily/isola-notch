@@ -30,12 +30,13 @@ public static partial class Scenarios
             Keys.Post = a => { if (Late) waiting.Add(a); else a(); };
             // (without a real hook: the field, not the setting)
             typeof(SwitchKeys).GetField("on", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(Keys.Switch, on);
-            Keys.Switch.Began = a => { Asked = a; Told.Add("began" + (a.Back ? " back" : "") + (a.Other ? " other" : "") + (a.Stays ? " stays" : "")); };
+            Keys.Switch.Began = a => { Asked = a; Told.Add("began" + (a.Back ? " back" : "") + (a.Other ? " other" : "") + (a.Stays ? " stays" : "") + (a.App ? " app" : "")); };
+            Keys.Switch.Spaced = again => Told.Add("space" + (again ? " held" : "")); Keys.Switch.Apped = (b, again) => Told.Add("app" + (b ? " back" : "") + (again ? " held" : ""));
             Keys.Switch.Stepped = (b, again) => Told.Add("step" + (b ? " back" : "") + (again ? " held" : ""));
             Keys.Switch.Released = () => Told.Add("released"); Keys.Switch.Cancelled = () => Told.Add("esc");
         }
         /// <summary>True when the key was kept.</summary>
-        public bool Press(int vk) { Now += 5; bool k = Keys.OnKey(vk, 0, true, 0, Now); if (!k || vk is 0xA4 or 0xA0 or 0xA2 or 0x5B) Down.Add(vk); return k; }
+        public bool Press(int vk, int scan = 0) { Now += 5; bool k = Keys.OnKey(vk, scan, true, 0, Now); if (!k || vk is 0xA4 or 0xA0 or 0xA2 or 0x5B) Down.Add(vk); return k; }
         public bool Release(int vk) { Now += 5; bool k = Keys.OnKey(vk, 0, false, 0, Now); Down.Remove(vk); return k; }
         public void Answer() { foreach (var a in waiting.ToList()) a(); waiting.Clear(); }
         public string Take() { string s = string.Join(", ", Told); Told.Clear(); return s; }
@@ -145,7 +146,9 @@ public static partial class Scenarios
             View = new SwitchView(Clock)
             {
                 Chosen = w => Did.Add("go " + w.App), CloseIt = w => Did.Add("close " + w.App), GoTo = d => Did.Add("desk " + d.Name), NewDesktop = () => Did.Add("new desk"), Cancelled = () => Did.Add("cancel"),
-                Move = (w, by) => Did.Add($"move {w.App} {by}"), Screens = () => Screens, Icon = Icon,
+                Move = (w, by) => Did.Add($"move {w.App} {by}"), Together = (l, mine) => Did.Add($"together {string.Join('+', l.Select(w => w.App))} on {mine?.App}"),
+                KeepOnTop = w => { Did.Add((w.OnTop ? "let go of " : "top ") + w.App); return !w.OnTop; }, PutAway = w => { Did.Add((w.Minimized ? "back " : "away ") + w.App); return !w.Minimized; },
+                Resize = () => { (W, H) = View.Size(roomW, roomH); Panel = new Box(24, 24, W, H); Off.Dispose(); Off = new Offscreen((int)W + 48, (int)H + 48, scale); }, Screens = () => Screens, Icon = Icon,
             };
             View.Open(Windows, Desks, front ?? (Windows.Count > 0 ? Windows[0].Hwnd : 0), stays, back, only);
             (W, H) = View.Size(roomW, roomH);
@@ -182,6 +185,72 @@ public static partial class Scenarios
         public string Last { get { string s = Did.LastOrDefault(); Did.Clear(); return s; } }
         public void Shot(string name) { if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } s) { Step(0.3); Off.SavePng(Path.Combine(s, "switch-" + name + ".png")); } }
         public void Dispose() => Off.Dispose();
+    }
+
+    [Scenario("while Alt is held Space and the key over Tab are the switcher's, before any shortcut of theirs (Alt+Space opens the launcher); that key opens it on one app, unless it's turned off, or it turns Japanese on and off, or nobody holds Alt")]
+    public static void SwitchKeysMore()
+    {
+        const int space = 0x20, tick = 0xC0, over = 0x29;
+        var r = new AltTabRig(); r.Press(kAlt); False(r.Press(space), "Alt+Space by itself is its shortcut's"); r.Release(space);
+        r.Press(kTab); r.Release(kTab); r.Take(); True(r.Press(space), "with the switcher open it's kept"); Eq("space", r.Take(), "a mark"); True(r.Press(space), "held"); Eq("space held", r.Take(), "says so"); True(r.Release(space), "its release too");
+        False(r.Press(tick, over), "the key over Tab isn't taken while that's off"); r.Release(tick); r.Take();
+        r.Keys.Switch.AppKey = true; True(r.Press(tick, over), "on: one app's windows"); Eq("app", r.Take(), "in the open switcher"); True(r.Release(tick), "and its release"); False(r.Press(space + 1), "other keys go to its window"); r.Release(space + 1);
+        r.Release(kAlt); r.Take(); False(r.Press(space), "closed: Space is anyone's"); r.Release(space); False(r.Press(tick, over), "and so is the key over Tab"); r.Release(tick); Eq("", r.Take(), "nothing heard");
+        int masks = r.Masks; r.Press(kAlt); True(r.Press(tick, over), "Alt and it"); Eq("began app", r.Take(), "opens on one app"); Eq(masks + 1, r.Masks, "no menu opens"); r.Release(tick); True(r.Press(tick, over), "again"); Eq("app", r.Take(), "goes on"); r.Release(tick);
+        r.Press(kShift); r.Press(tick, over); Eq("app back", r.Take(), "back with Shift"); Eq(masks + 2, r.Masks, "without changing the keyboard's language"); r.Release(tick); r.Release(kShift); r.Release(kAlt); Eq("released", r.Take(), "and goes");
+        r.Press(kAlt); True(r.Press(0xDC, over), "whatever it types there (a German keyboard's ^)"); r.Release(0xDC); r.Release(kAlt); r.Take();
+        r.Press(kAlt); False(r.Press(0xF3, over), "not a Japanese keyboard's own key there"); r.Release(0xF3); False(r.Press(tick, 0x2B), "nor a ` in another place"); r.Release(tick);
+        r.Press(kCtrl); False(r.Press(tick, over), "nor with Ctrl"); r.Release(tick); r.Release(kCtrl);
+        r.Keys.Switch.AppKeyTaken = () => true; False(r.Press(tick, over), "nor where it turns Japanese on"); r.Release(tick); r.Release(kAlt); Eq("", r.Take(), "nothing opened");
+        r.Keys.Switch.AppKeyTaken = () => false; r.Keys.Switch.Theirs = () => true; r.Press(kAlt); False(r.Press(tick, over), "nor over a game with the screen to itself"); r.Release(tick); r.Release(kAlt);
+    }
+
+    [Scenario("windows side by side from the switcher: Space marks, letting go shares the screen between them and the one you're on, one mark goes beside the window you were in, Esc takes the marks off, and what a key does it does to all of them")]
+    public static void SwitchViewTogether()
+    {
+        using var r = new SwitchRig(6); void Space() { r.View.Space(false); r.Step(0.02); }
+        Space(); Eq("Notes,Browser", string.Join(",", r.View.Group().Select(w => w.App)), "Alt+Tab, Space: beside the one you're in"); r.Shot("together"); r.View.Go(); Eq("together Notes+Browser on Browser", r.Last, "let go");
+        r.View.Space(true); Eq(1, r.View.Marked.Count, "held, it doesn't flicker"); Space(); Eq(0, r.View.Marked.Count, "pressed again: taken off"); r.View.Go(); Eq("go Browser", r.Last, "and one window is a switch");
+        Space(); r.View.Step(false, false); r.View.Go(); Eq("together Browser+Files on Files", r.Last, "one marked and another one: those two");
+        r.View.Step(false, false); Space(); r.Shot("together-three"); r.View.Go(); Eq("together Browser+Editor on Editor", r.Last, "in the order they were marked"); r.View.Step(false, false); r.View.Go(); Eq("together Browser+Editor+Player on Player", r.Last, "three");
+        r.Key(0x26, shift: true); Eq("top Browser|top Editor", string.Join("|", r.Did), "kept on top, the marked ones"); r.Did.Clear(); r.Shot("on-top"); r.Key(0x26, shift: true); Eq("let go of Browser|let go of Editor", string.Join("|", r.Did), "and no more"); r.Did.Clear();
+        r.Key(0x28, shift: true); Eq("away Browser|away Editor", string.Join("|", r.Did), "put away"); r.Did.Clear(); r.Key(0x28, shift: true); Eq("back Browser|back Editor", string.Join("|", r.Did), "and back"); r.Did.Clear();
+        r.Key(0x1B); Eq(0, r.View.Marked.Count, "Esc takes the marks off"); Eq(null, r.Last, "and stays"); r.Key(0x24); r.Key(0x27);
+        r.Key(0x28, shift: true); Eq("away Browser", r.Last, "one put away"); Eq("Files", r.Sel, "and the next is the one you'd go to"); r.Key(0x25); r.Key(0x28, shift: true); Eq("back Browser", r.Last, "back again"); Eq("Browser", r.Sel, "and stays on it");
+        Space(); r.Key(0x27); Space(); r.Key(0x2E); Eq("close Browser|close Files", string.Join("|", r.Did), "Delete closes the marked ones"); r.Did.Clear();
+        r.Windows.RemoveAll(w => w.App is "Browser" or "Files"); r.View.Refresh(w => r.Windows.Contains(w)); Eq(0, r.View.Marked.Count, "and their marks go with them");
+        r.Type("no"); r.View.Space(false); Eq("no ", r.View.Typed, "in a name it's a space"); r.Key(0x1B);
+        r.Key('3'); Eq("go Player", r.Last, "3 goes to the third"); r.Key('9'); Eq(null, r.Last, "there's no ninth"); r.Key('9', text: "9"); Eq("9", r.View.Typed, "so it's typed"); r.Key(0x1B); r.Type("p3"); Eq("p3", r.View.Typed, "and in a name a number is a number");
+        // not across desktops: Windows lets no app put another's window on a different one
+        var w2 = Enumerable.Range(0, 4).Select(i => SwitchRig.Win(i, i == 2 ? SwitchRig.B : default)).ToList(); using var d = new SwitchRig(0, SwitchRig.Three(), windows: w2);
+        d.View.Space(false); d.Type("files"); Eq("Files", d.Sel, "one on another desktop, found by its name"); d.View.Go(); Eq("together Notes+Browser on Files", d.Last ?? "", "stays there");
+        using var many = new SwitchRig(12); for (int i = 0; i < 9; i++) { many.View.Space(false); many.View.Step(false, false); } Eq(SwitchView.Most, many.View.Marked.Count, "no more than can be read"); many.Shot("together-six");
+    }
+
+    [Scenario("one app's windows in the switcher, and its page of keys, which makes the panel as big as it needs and gives the size back")]
+    public static void SwitchViewApp()
+    {
+        var w = Enumerable.Range(0, 8).Select(i => SwitchRig.Win(i % 3)).Select((x, i) => { x.Hwnd = 500 + i; x.Title += " " + i; return x; }).ToList();
+        using var r = new SwitchRig(0, windows: w); int all = r.View.Shown.Count; r.View.OneApp(false, false); r.Step(0.02); True(r.View.Shown.All(x => x.App == "Browser") && r.View.Shown.Count == 3, "the key over Tab: the windows of the one you're on"); Eq("Browser", r.Sel, "still on it"); r.Shot("one-app");
+        nint at = r.View.Selected.Hwnd; r.View.OneApp(false, false); True(r.View.Selected.Hwnd != at, "again: the next of them"); r.View.OneApp(true, false); Eq(at, r.View.Selected.Hwnd, "back with Shift"); Eq(8, all, "of eight");
+        r.View.Open(w, SwitchRig.One(), w[0].Hwnd, false, false, null, true); Eq(3, r.View.Shown.Count, "opened with it: the app you're in"); True(r.View.Shown.All(x => x.App == "Notes"), "only it"); Eq(w[3].Hwnd, r.View.Selected.Hwnd, "on the one before");
+        r.View.Open(w, SwitchRig.One(), 0, false, false, null, true); Eq("Notes", r.Sel, "on the desktop: the app you were in last");
+        using var h = new SwitchRig(1); float was = h.H; h.Key(0x70); True(h.View.Helping && h.W > 600 && h.H > was, "F1: the keys, with room for them"); Eq(0, h.View.Previews(h.Panel, new RECT(0, 0, 1920, 1080), 1).Count, "and no picture over them"); h.Shot("keys"); h.Key(0x1B); True(!h.View.Helping && h.H == was, "Esc: back as it was"); Eq(null, h.Last, "and still open");
+    }
+
+    [Scenario("a screen shared between windows: every part of it used once, the first window with the biggest part, and a tall screen shared from top to bottom")]
+    public static void SwitchShares()
+    {
+        RECT wide = new(-2560, 200, 0, 1592), tall = new(1920, -400, 3000, 1472);
+        foreach (var work in new[] { wide, tall })
+            for (int n = 1; n <= SwitchView.Most; n++)
+            {
+                var c = OpenWindows.Shared(work, n); Eq(n, c.Length, "one each"); Eq((long)work.Width * work.Height, c.Sum(x => (long)x.Width * x.Height), $"{n}: all of it used");
+                True(c.All(x => x.Left >= work.Left && x.Top >= work.Top && x.Right <= work.Right && x.Bottom <= work.Bottom), "on the screen"); True(Enumerable.Range(0, n).All(i => Enumerable.Range(0, i).All(j => !c[i].Intersects(c[j]))), "none over another");
+                True(c.All(x => (long)c[0].Width * c[0].Height >= (long)x.Width * x.Height - work.Width - work.Height), "the first has the most");
+            }
+        var two = OpenWindows.Shared(wide, 2); Eq(new RECT(-2560, 200, -1280, 1592), two[0], "the left half"); Eq(new RECT(-1280, 200, 0, 1592), two[1], "the right half");
+        Eq(new RECT(1920, -400, 3000, 536), OpenWindows.Shared(tall, 2)[0], "the top half of a tall one"); Eq(new RECT(-1280, 896, 0, 1592), OpenWindows.Shared(wide, 3)[2], "three: a half and two quarters");
     }
 
     [Scenario("the window switcher by keyboard: it opens on the window before this one, Tab and the arrows move, a held Tab stops at the end, Enter and Alt let go go there, Delete closes, numbers choose, Esc clears the search first")]

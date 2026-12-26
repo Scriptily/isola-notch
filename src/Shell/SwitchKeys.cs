@@ -4,8 +4,9 @@ namespace Isola.Shell;
 /// <param name="Back">with Shift: from the other end</param>
 /// <param name="Other">Win+Alt+Tab: on the other of the pointer's screen and the main one</param>
 /// <param name="Stays">Ctrl+Alt+Tab: it stays open without the keys held</param>
+/// <param name="App">Alt and the key over Tab: only the windows of the app in front</param>
 /// <param name="Round">which press this was, for <see cref="SwitchKeys.Ended"/></param>
-public readonly record struct SwitchAsk(bool Back, bool Other, bool Stays, int Round = 0);
+public readonly record struct SwitchAsk(bool Back, bool Other, bool Stays, int Round = 0, bool App = false);
 
 /// <summary>
 /// Alt+Tab for Isola's window switcher. Windows keeps Alt+Tab for itself and refuses it to every app, so it's picked out
@@ -26,6 +27,13 @@ public sealed class SwitchKeys
 
     /// <summary>Whether Windows' own switcher should answer this press. Asked on the hook's thread, so it has to be quick.</summary>
     public Func<bool> Theirs = () => false;
+    /// <summary>Alt and the key over Tab (` on most keyboards) goes through the windows of the app in front.</summary>
+    public volatile bool AppKey;
+    /// <summary>Whether that key is something else's for the window in front (it turns Japanese typing on and off). On the hook's thread.</summary>
+    public Func<bool> AppKeyTaken = () => false;
+    /// <summary>Space, and the key over Tab, while Alt is held: Alt+Space may be a shortcut of its own, Isola's launcher's to begin with.</summary>
+    public Action<bool> Spaced = _ => { };
+    public Action<bool, bool> Apped = (_, _) => { };
     /// <summary>All on the UI thread.</summary>
     public Action<SwitchAsk> Began = _ => { };
     /// <summary>Tab again: backwards with Shift; and whether it's the key held down, repeating.</summary>
@@ -49,15 +57,16 @@ public sealed class SwitchKeys
     /// <summary>How long Isola may leave a press unanswered before the next ones are Windows' again.</summary>
     internal const long Answers = 400;
 
-    const int Tab = 0x09, Esc = 0x1B;
+    const int Tab = 0x09, Esc = 0x1B, Space = 0x20, OverTab = 0x29 /*its place on the keyboard*/;
     static bool Alt(int vk) => vk is 0x12 or 0xA4 or 0xA5;
 
     /// <summary>A key as the hook sees it; true keeps it from everyone else.</summary>
+    /// <param name="scan">where it is on the keyboard, whatever it types there</param>
     /// <param name="taken">keys whose press was kept: their release is too</param>
     /// <param name="unanswered">how long Isola's UI thread has left something waiting, in ms</param>
     /// <param name="tell">hands something to the UI thread, in order</param>
     /// <param name="mask">a key that does nothing, sent so the Alt let go under it opens no menu and Isola may come forward</param>
-    internal bool OnKey(int vk, bool down, bool ctrl, bool shift, bool alt, bool win, HashSet<int> taken, long unanswered, Action<Action> tell, Action mask)
+    internal bool OnKey(int vk, int scan, bool down, bool ctrl, bool shift, bool alt, bool win, HashSet<int> taken, long unanswered, Action<Action> tell, Action mask)
     {
         if (!on && !holding && !up) return false;
         if (!down)
@@ -73,15 +82,25 @@ public sealed class SwitchKeys
             taken.Add(vk); tell(() => Cancelled());
             return true;
         }
-        if (vk != Tab) return false;
+        if (vk == Space && holding) { bool held = !taken.Add(vk); tell(() => Spaced(held)); return true; }
+        // (a Japanese keyboard has a key of its own there, and it doesn't type a character)
+        bool app = AppKey && scan == OverTab && vk is >= 0xBA and <= 0xE2 && !ctrl && !win;
+        if (app && holding)
+        {
+            bool held = !taken.Add(vk); if (shift) mask();
+            tell(() => Apped(shift, held));
+            return true;
+        }
+        if (vk != Tab && !(app && !up)) return false;
         bool again = taken.Contains(vk);
         if (!holding && !up)
         {
             if (again) return true;   // held down from one that has closed since, or that stays open and is on its way
             if (!on) return false;
+            if (app && AppKeyTaken()) return false;
             if (unanswered > Answers || Theirs()) { Interlocked.Exchange(ref leftAt, Environment.TickCount64); return false; }
             round++; holding = !ctrl;
-            var ask = new SwitchAsk(shift, win, ctrl, round);
+            var ask = new SwitchAsk(shift, win, ctrl, round, app);
             taken.Add(vk); mask(); tell(() => Began(ask));
             return true;
         }

@@ -57,6 +57,20 @@ public sealed class SwitchView
     internal OpenWindow Selected => onDesks ? null : shown.ElementAtOrDefault(sel);
     internal IReadOnlyList<OpenWindow> Shown => shown;
     internal string Typed => typed;
+    internal IReadOnlyList<nint> Marked => marks;
+    internal bool Helping => help;
+    /// <summary>Which app a window is of, the same for all of its windows.</summary>
+    public Func<OpenWindow, string> AppOf = w => w.App;
+    /// <summary>Several windows, to share the screen; the keyboard goes to the second.</summary>
+    public Action<List<OpenWindow>, OpenWindow> Together = (_, _) => { };
+    /// <summary>Kept on top or no more, and put away or brought back: each says how it is after.</summary>
+    public Func<OpenWindow, bool> KeepOnTop = w => w.OnTop, PutAway = w => w.Minimized;
+    /// <summary>It needs another size (the page of keys).</summary>
+    public Action Resize = () => { };
+    readonly List<nint> marks = new();     // to go side by side, in this order
+    string only;                           // one app's windows
+    bool help;
+
     internal bool OnDesktops => onDesks;
     internal DesktopInfo Desktop => desktops.ElementAtOrDefault(desk);
     /// <summary>The row of desktops: with one desktop there's nothing to go to, and room only for making another while it stays open.</summary>
@@ -67,10 +81,13 @@ public sealed class SwitchView
     /// one with Shift; the first when you're in none of them (the desktop).
     /// </summary>
     /// <param name="onScreen">which windows are this screen's, when only those are wanted (null: all of them)</param>
-    public void Open(List<OpenWindow> windows, List<DesktopInfo> desktops, nint front, bool stays, bool back, Func<OpenWindow, bool> onScreen = null)
+    public void Open(List<OpenWindow> windows, List<DesktopInfo> desktops, nint front, bool stays, bool back, Func<OpenWindow, bool> onScreen = null, bool app = false)
     {
         all = windows.ToList(); this.desktops = desktops; this.front = front; this.stays = stays; here = onScreen ?? (_ => true);
         hereLabel = onScreen != null ? "This screen" : null;
+        marks.Clear(); help = false; only = null;
+        // the app you're in; or on the desktop, the one you were in last
+        if (app && (all.Find(w => w.Hwnd == front) ?? all.FirstOrDefault()) is { } mine) only = AppOf(mine);
         desk = Math.Max(0, desktops.FindIndex(d => d.Current)); onDesks = false; ctrl = false;
         typed = keys = ""; closing.Clear(); top = 0; fit = null;
         Ux.Forget(""); Ux.ClearZones(); Ux.MouseInside = false;
@@ -82,13 +99,15 @@ public sealed class SwitchView
 
     bool OnDesk(OpenWindow w, int d) => desktops.Count < 2 || (w.Desktop == Guid.Empty ? desktops[d].Current : w.Desktop == desktops[d].Id);
 
+    bool Mine(OpenWindow w) => only == null || AppOf(w) == only;
+
     void List()
     {
-        shown = all.Where(w => here(w) && OnDesk(w, desk)).ToList();
+        shown = all.Where(w => here(w) && OnDesk(w, desk) && Mine(w)).ToList();
         if (typed.Length > 0)
         {
             // what's typed is looked for on every desktop, and the ones that start with it come first
-            shown = all.Where(w => here(w)).Select(w => (w, s: Score(w, typed, keys))).Where(x => x.s > 0).OrderByDescending(x => x.s).Select(x => x.w).ToList();
+            shown = all.Where(w => here(w) && Mine(w)).Select(w => (w, s: Score(w, typed, keys))).Where(x => x.s > 0).OrderByDescending(x => x.s).Select(x => x.w).ToList();
         }
         sel = Math.Clamp(sel, 0, Math.Max(0, shown.Count - 1));
     }
@@ -124,6 +143,7 @@ public sealed class SwitchView
         var was = shown.ElementAtOrDefault(sel);
         int n = all.Count;
         all.RemoveAll(w => !still(w));
+        marks.RemoveAll(h => all.All(w => w.Hwnd != h));
         // one that was asked to close and is still here a while later is asking something itself
         foreach (var h in closing.Where(k => clock.Now - k.Value > 1.5).Select(k => k.Key).ToList()) { closing.Remove(h); Redraw(); }
         if (all.Count == n) return n > 0;
@@ -150,12 +170,72 @@ public sealed class SwitchView
     /// <summary>Alt let go, or Enter: goes to what's selected.</summary>
     public void Go()
     {
+        if (!onDesks && Group() is { Count: > 1 } group) { Together(group, Selected); return; }
         if (onDesks) { if (desk >= desktops.Count) NewDesktop(); else if (desktops[desk].Current) Cancelled(); else GoTo(desktops[desk]); return; }
         if (Selected is { } w) Chosen(w); else if (DeskRow && typed.Length == 0 && desk < desktops.Count && !desktops[desk].Current) GoTo(desktops[desk]); else Cancelled();
     }
 
-    /// <summary>Esc: what was typed first, then the switcher.</summary>
-    public void Back() { if (typed.Length > 0) Type("", ""); else Cancelled(); }
+    /// <summary>
+    /// The windows that would share the screen now: the marked ones and the one you're on. With only that one, it goes
+    /// beside the window you were in, which is what's wanted most: Alt+Tab, Space, let go.
+    /// </summary>
+    internal List<OpenWindow> Group()
+    {
+        if (marks.Count == 0) return [];
+        var l = marks.Select(h => all.Find(w => w.Hwnd == h)).Where(w => w != null).ToList();
+        if (Selected is { } s && !l.Contains(s) && l.Count < Most && (l.Count == 0 || l[0].Desktop == s.Desktop)) l.Add(s);
+        if (l.Count == 1 && l[0].Hwnd != front && all.Find(w => w.Hwnd == front) is { } mine && mine.Desktop == l[0].Desktop) l.Insert(0, mine);
+        return l;
+    }
+    internal const int Most = 6;   // more than that and nothing on them can be read
+
+    /// <summary>Space: marks the window, or takes the mark off. While something is typed it's a space.</summary>
+    public void Space(bool repeats)
+    {
+        if (typed.Length > 0) { Key(new PanelKey(0x20, false, false, " ")); return; }
+        if (!repeats && !onDesks) Mark(Selected);
+    }
+
+    void Mark(OpenWindow w)
+    {
+        if (w == null || marks.Remove(w.Hwnd)) { Redraw(); return; }
+        // side by side on one desktop: Windows lets no app move another's window to a different one
+        if (marks.Count < Most && (marks.Count == 0 || all.Find(x => x.Hwnd == marks[0])?.Desktop == w.Desktop)) marks.Add(w.Hwnd);
+        Redraw();
+    }
+
+    /// <summary>The key over Tab: only the windows of the app you're on, and through them from then on.</summary>
+    public void OneApp(bool back, bool repeats)
+    {
+        if (only != null || Selected is not { } w) { Step(back, repeats); return; }
+        only = AppOf(w); typed = keys = ""; onDesks = false; top = 0;
+        List(); sel = Math.Max(0, shown.IndexOf(w));
+        Relay(); Redraw();
+    }
+
+    /// <summary>What a key is for: the marked windows, or the one you're on.</summary>
+    List<OpenWindow> Meant() => marks.Count > 0 ? marks.Select(h => all.Find(w => w.Hwnd == h)).Where(w => w != null).ToList() : Selected is { } s ? [s] : [];
+
+    void Away()
+    {
+        var l = Meant(); if (l.Count == 0) return;
+        bool some = l.Any(w => !w.Minimized);   // all of them the same way
+        foreach (var w in l) if (w.Minimized != some) w.Minimized = PutAway(w);
+        // let go now, you'd want the next one, not this one back
+        if (some && marks.Count == 0 && sel + 1 < shown.Count) Select(sel + 1);
+        Redraw();
+    }
+
+    void Help(bool on) { if (help == on) return; help = on; Resize(); Redraw(); }
+
+    /// <summary>Esc: the page of keys, then what was typed, then the marks, then the switcher.</summary>
+    public void Back()
+    {
+        if (help) Help(false);
+        else if (typed.Length > 0) Type("", "");
+        else if (marks.Count > 0) { marks.Clear(); Redraw(); }
+        else Cancelled();
+    }
 
     void Type(string text, string latin)
     {
@@ -173,15 +253,20 @@ public sealed class SwitchView
         {
             case 0x09: Step(k.Shift, false); return;
             case 0x1B: Back(); return;
+            case 0x70: Help(!help); return;
+            case 0x20 when k.Text == null && typed.Length == 0: Space(false); return;
+            case >= '1' and <= '9' when k.Text == null && !k.Ctrl && !k.Shift && typed.Length == 0 && k.Vk - '1' < shown.Count: Select(k.Vk - '1'); Go(); return;
+            case 0x26 when k.Shift && !onDesks: if (Meant() is { Count: > 0 } l) { bool on = l.Any(w => !w.OnTop); foreach (var w in l) if (w.OnTop != on) w.OnTop = KeepOnTop(w); Redraw(); } return;
+            case 0x28 when k.Shift && !onDesks: Away(); return;
             case 0x0D: Go(); return;
             case 0x25 or 0x27 when k.Ctrl: ToDesk(desk + (k.Vk == 0x25 ? -1 : 1), onDesks); return;
-            case 0x25 or 0x27 when k.Shift && Screens() > 1: if (Selected is { } w) Move(w, k.Vk == 0x25 ? -1 : 1); return;
+            case 0x25 or 0x27 when k.Shift && Screens() > 1: foreach (var w in Meant()) Move(w, k.Vk == 0x25 ? -1 : 1); return;
             case 0x25 or 0x27 when onDesks: ToDesk(desk + (k.Vk == 0x25 ? -1 : 1), true); return;
             case 0x25 or 0x27: Step(k.Vk == 0x25, false); return;
             case 0x26 or 0x28: Vertical(k.Vk == 0x28 ? 1 : -1); return;
             case 0x24: Select(0); return;
             case 0x23: Select(shown.Count - 1); return;
-            case 0x2E: AskToClose(Selected); return;
+            case 0x2E: foreach (var w in Meant()) AskToClose(w); return;
             case 0x08: if (typed.Length > 0) Type(k.Ctrl ? "" : typed[..^1], k.Ctrl || keys.Length == 0 ? "" : keys[..^1]); return;
         }
         if (k.Ctrl) { if (k.Vk is >= '1' and <= '9' && k.Vk - '1' < shown.Count) { Select(k.Vk - '1'); Go(); } return; }
@@ -277,6 +362,7 @@ public sealed class SwitchView
             var f = Fit(l.Select(x => x.Aspect).ToList(), inW, inH, picMax);
             w = Math.Max(w, f.W); h = one ? f.H : Math.Max(h, f.H); one = false;
         }
+        if (help) { w = Math.Max(w, 620); h = Math.Max(h, HelpRows * 30 + 6); }
         if (DeskRow) w = Math.Max(w, Math.Min(inW, (desktops.Count + (stays ? 1 : 0)) * (DeskW + Gap) - Gap));
         wide = Math.Clamp(w, 360, inW); listH = Math.Min(h, inH);
         Relay();
@@ -341,6 +427,7 @@ public sealed class SwitchView
     public List<Preview> Previews(Box b, RECT screen, float alpha)
     {
         var l = new List<Preview>();
+        if (help) return l;
         if (screen.Width > 0 && DeskRow)
             foreach (var (d, n, _, pic) in DeskCards(b))
             {
@@ -361,13 +448,14 @@ public sealed class SwitchView
     static Color4 Panel(bool glass) => Col.Hex(0x1c1c20, glass ? 0.62f : 1);
 
     /// <summary>What the lower layer depends on: drawn again only when it changes.</summary>
-    public string UnderKey(Box b, bool glass, float a) => $"{b} {glass} {a:0.00} {top:0.0} {desk} {pictures} {string.Join(',', shown.Select(w => w.Hwnd))} {fit?.Pic} {all.Count}";
+    public string UnderKey(Box b, bool glass, float a) => $"{b} {glass} {a:0.00} {top:0.0} {desk} {pictures} {help} {string.Join(',', shown.Select(w => w.Hwnd))} {fit?.Pic} {all.Count}";
     int pictures;   // goes up as an icon or wallpaper arrives
 
     /// <summary>Under the live pictures: the panel, the cards, and each app's icon where a picture may not come.</summary>
     public void DrawUnder(Canvas c, Box b, bool glass)
     {
         c.Fill(b, Panel(glass), Radius);
+        if (help) return;
         foreach (var (d, _, card, pic) in DeskCards(b))
         {
             c.Fill(card, Card, TileRadius);
@@ -398,6 +486,7 @@ public sealed class SwitchView
         Ux.Add("panel", b, () => { }, Radius, CursorKind.Arrow).Backing = true;
         c.Stroke(b.Inset(0.5f), Col.White.A(0.12f), Radius - 0.5f, 1);
         TopBar(c, new Box(b.X + Pad, b.Y + Pad, b.W - 2 * Pad, Bar));
+        if (help) { HelpPage(c, new Box(b.X + Pad, b.Y + Pad + Bar, b.W - 2 * Pad, b.H - 2 * Pad - Bar)); Ux.EndFrame(); return; }
         foreach (var (d, n, card, pic) in DeskCards(b)) DeskCard(c, d, n, card, pic);
 
         var list = ListIn(b);
@@ -430,6 +519,12 @@ public sealed class SwitchView
     {
         // typing is always looked for: the field says so, and takes no click to start
         bool any = typed.Length > 0;
+        if (help)
+        {
+            c.Text("Keys", new Box(b.X + 8, b.Y, 200, 26), 14, Col.White, FontWeight.SemiBold);
+            Ux.IconButton("nohelp", b.Right - 15, b.Y + 13, 26, Glyph.Close, () => Help(false), null, 10);
+            return;
+        }
         c.Icon(Glyph.Search, b.X + 14, b.Y + 13, 12.5f, Col.White.A(any ? 0.8f : 0.45f));
         var words = new Box(b.X + 32, b.Y, b.W - 140, 26);
         if (any)
@@ -442,7 +537,22 @@ public sealed class SwitchView
         else c.Text("Type to find a window", words, 13.5f, Col.White.A(0.45f));
         float right = b.Right - 6;
         if (stays) { Ux.IconButton("close", right - 9, b.Y + 13, 26, Glyph.Close, () => Cancelled(), null, 10); right -= 34; }
-        if (hereLabel != null) c.Text(hereLabel, new Box(right - 120, b.Y, 120, 26), 12, Col.White.A(0.55f), FontWeight.SemiBold, HAlign.Right);
+        // what it would do now, or which windows these are; and otherwise the keys nobody would guess
+        string label = Group().Count is > 1 and var n ? $"{n} side by side" : only != null ? "One app's windows" : hereLabel;
+        float left = b.X + 32 + (any ? c.Measure(typed.Replace(' ', '\u00a0'), 13.5f).w : 134) + 20;   // where the field's words end
+        void Hint(string key, string what, Action act)
+        {
+            float w = c.Measure(what, 11.5f, FontWeight.Medium).w, cap = Math.Max(20, c.Measure(key, 10.5f, FontWeight.SemiBold).w + 11), all = w + 6 + cap;
+            if (right - all < left) return;
+            if (act != null) Ux.Add("hint:" + key, new Box(right - all - 5, b.Y, all + 10, 26), act, 8);
+            float hv = act != null ? Ux.HoverT("hint:" + key) : 0;
+            c.Text(what, new Box(right - w, b.Y, w + 4, 26), 11.5f, Col.White.A(0.55f + 0.35f * hv), FontWeight.Medium);
+            ClipView.Cap(c, key, right - w - 6, b.Y + 13, 0.9f, right: true);
+            right -= all + 14;
+        }
+        Hint("F1", "Keys", () => Help(true));
+        if (label != null) c.Text(label, new Box(Math.Max(left, right - 160), b.Y, right - Math.Max(left, right - 160), 26), 12, Col.White.A(marks.Count > 0 ? 0.95f : 0.6f), FontWeight.SemiBold, HAlign.Right);
+        else if (!any) Hint("Space", "Side by side", null);
     }
 
     /// <summary>Rounds a live picture's corners: Windows draws it square, so the card is drawn back over them.</summary>
@@ -484,18 +594,52 @@ public sealed class SwitchView
         string id = "win:" + w.Hwnd;
         bool on = n == sel && !onDesks, going = closing.ContainsKey(w.Hwnd);
         var hit = new Box(t.X, Math.Max(t.Y, list.Y), t.W, Math.Min(t.Bottom, list.Bottom) - Math.Max(t.Y, list.Y));
-        if (hit.H > 4) Ux.Add(id, hit, () => Chosen(w), TileRadius);
+        if (hit.H > 4) Ux.Add(id, hit, () => { if (ctrl) Mark(w); else if (marks.Count > 0) { Select(n); Go(); } else Chosen(w); }, TileRadius);
         float hv = Ux.HoverT(id), a = going ? 0.4f : 1;
         Corners(c, pic, PicRadius);
         float x = t.X + In + 3, cy = t.Y + Head / 2 + 1;
         if (Icon(c, w, 16) is { } icon) c.Image(icon, Box.Centered(x + 8, cy, 16, 16), a, 0, true);
         bool x2 = (on || hv > 0.3f) && !going && hit.H > Head;
-        var title = new Box(x + 23, t.Y + 1, t.Right - In - (x + 23) - (x2 ? 24 : 2), Head);
+        bool number = !x2 && n < 9 && typed.Length == 0;
+        float end = t.Right - In - (x2 ? 24 : number ? 18 : 2);
+        if (number) c.Text((n + 1).ToString(), new Box(t.Right - In - 16, t.Y + 1, 12, Head), 11, Col.White.A(0.34f), FontWeight.SemiBold, HAlign.Right);
+        if (w.OnTop) { c.Icon(Glyph.Pin, end - 8, cy, 11, Col.White.A(0.8f * a)); end -= 18; }
+        var title = new Box(x + 23, t.Y + 1, end - (x + 23), Head);
         c.Text(w.Name, title, 12.5f, Col.White.A((on ? 1 : 0.72f + 0.2f * hv) * a), on ? FontWeight.SemiBold : FontWeight.Normal);
         if (x2) Ux.IconButton(id + ":x", t.Right - In - 10, cy, 22, Glyph.Close, () => AskToClose(w), null, 9);
         if (ctrl && n < 9) Number(c, n + 1, pic);
+        if (marks.Count > 0 && Group().FindIndex(g => g.Hwnd == w.Hwnd) is >= 0 and var m)
+        {
+            // which place it takes, where it can't be missed over any picture; hollow for one that only comes along
+            bool marked = marks.Contains(w.Hwnd);
+            var b = new Box(pic.Right - 33, pic.Y + 7, 26, 26);
+            c.Fill(b.Inset(-2), Col.Hex(0x1c1c20, marked ? 0.55f : 0.92f), 15);
+            if (marked) c.Fill(b, Col.White, 13); else c.Stroke(b.Inset(0.75f), Col.White.A(0.75f), 12.25f, 1.5f);
+            c.Text((m + 1).ToString(), b, 13, marked ? Col.Hex(0x1c1c20) : Col.White, FontWeight.Bold, HAlign.Center);
+        }
         if (on) c.Stroke(t.Inset(1), Col.White.A(0.95f), TileRadius - 1, 2);
         else c.Stroke(t.Inset(0.5f), Col.White.A(0.06f + 0.16f * hv), TileRadius - 0.5f, 1);
+    }
+
+    internal static readonly (string[] keys, string what)[] Keys =
+    {
+        (["Tab"], "Next, with Shift back"), (["1-9"], "Go to one of the first nine"), (["Space"], "Mark it, to go side by side"), (["`"], "Only this app's windows"),
+        (["Delete"], "Close it"), (["Esc"], "Never mind"), (["A-Z"], "Find a window"),
+        (["Shift", "\u2191"], "Keep it on top"), (["Shift", "\u2193"], "Put it away, or bring it back"), (["Shift", "\u2190\u2192"], "To the next screen"), (["Ctrl", "\u2190\u2192"], "Another desktop"),
+        (["\u2191"], "Up to the desktops"), (["Ctrl", "Alt", "Tab"], "Stays open, nothing held"), (["Win", "Alt", "Tab"], "Opens on the other screen"),
+    };
+    static int HelpRows => (Keys.Length + 1) / 2;
+
+    void HelpPage(Canvas c, Box b)
+    {
+        float step = Math.Min(30, b.H / HelpRows), col = b.W / 2;
+        for (int i = 0; i < Keys.Length; i++)
+        {
+            float x = b.X + 8 + (i / HelpRows) * col, y = b.Y + (i % HelpRows) * step;
+            float at = x;
+            foreach (var k in Keys[i].keys) at = ClipView.Cap(c, k, at, y + step / 2, 1) + 4;
+            c.Text(Keys[i].what, new Box(x + (i < HelpRows ? 62 : 112), y, col - (i < HelpRows ? 70 : 120), step), 12.5f, Col.White.A(0.85f));
+        }
     }
 
     static void Number(Canvas c, int n, Box pic)

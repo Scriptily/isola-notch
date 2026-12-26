@@ -79,6 +79,8 @@ public sealed class Config
     public string AltTabScreen { get; set; } = "pointer";
     /// <summary>What it shows: "all" windows or only those of the "screen" it opens on.</summary>
     public string AltTabWindows { get; set; } = "all";
+    /// <summary>With it, Alt and the key over Tab goes through the windows of the app in front.</summary>
+    public bool AltTabSameApp { get; set; } = true;
 
     // ---- live activities --------------------------------------------------
     public bool Media { get; set; } = true;

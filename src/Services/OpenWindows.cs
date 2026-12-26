@@ -13,6 +13,7 @@ public sealed class OpenWindow
     public string Exe;                       // null when Windows won't say (it runs as administrator)
     public RECT Rect;                        // where it is when it isn't minimized
     public bool Minimized;
+    public bool OnTop;                       // kept over the others
     /// <summary>The border around it nobody sees, to its left and over it, in pixels: Windows counts a picture of the window from its outside.</summary>
     public int BorderX, BorderY;
     public Guid Desktop;                     // empty: the one you're on
@@ -92,7 +93,7 @@ public sealed unsafe partial class OpenWindows
             if (!Listed(facts)) continue;
             string title = Win32.WindowText(h).Replace('\r', ' ').Replace('\n', ' ').Trim();
             string exe = Win32.ProcessPath(pid);
-            var w = new OpenWindow { Hwnd = h, Pid = pid, Title = title, Exe = exe, App = exe == null ? "" : Path.GetFileNameWithoutExtension(exe), Minimized = Win32.IsIconic(h), Rect = Placed(h) };
+            var w = new OpenWindow { Hwnd = h, Pid = pid, Title = title, Exe = exe, App = exe == null ? "" : Path.GetFileNameWithoutExtension(exe), Minimized = Win32.IsIconic(h), Rect = Placed(h), OnTop = (facts.Ex & Win32.WS_EX_TOPMOST) != 0 };
             (w.BorderX, w.BorderY) = Border(h);
             if (cloaked == WindowFacts.ByShell)
             {
@@ -185,6 +186,81 @@ public sealed unsafe partial class OpenWindows
         }
         return ok;
     }
+
+    /// <summary>
+    /// The same for every window of one app: the name a Store app or a web app in Chrome goes by, or else its program.
+    /// Null when Windows won't say.
+    /// </summary>
+    public static string AppOf(OpenWindow w)
+    {
+        string id = null; try { id = WindowIcons.AppId(w.Hwnd); } catch { }
+        return id is { Length: > 0 } ? id : w.Exe?.ToLowerInvariant();
+    }
+
+    /// <summary>Over every other window, or no more. <paramref name="under"/>: one of Isola's it stays below meanwhile.</summary>
+    public static bool KeepOnTop(nint h, bool on, nint under) =>
+        Win32.SetWindowPos(h, on ? under != 0 ? under : Win32.HWND_TOPMOST : Win32.HWND_NOTOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Async);
+
+    /// <summary>To the taskbar, or back from it, without the keyboard going anywhere.</summary>
+    public static void PutAway(nint h, bool away) => ShowWindowAsync(h, away ? 7 /*SW_SHOWMINNOACTIVE*/ : 4 /*SW_SHOWNOACTIVATE*/);
+
+    /// <summary>
+    /// A screen shared out: two halves, a half and two quarters, four quarters, and from five on rows. A tall screen is
+    /// shared from top to bottom.
+    /// </summary>
+    internal static RECT[] Shared(RECT work, int n)
+    {
+        bool tall = work.Height > work.Width;
+        int length = tall ? work.Height : work.Width, depth = tall ? work.Width : work.Height;
+        // by columns along the longer side, each with its number of windows
+        int cols = n <= 3 ? Math.Min(n, 2) : (int)MathF.Ceiling(MathF.Sqrt(n));
+        var cells = new List<RECT>();
+        for (int c = 0; c < cols; c++)
+        {
+            int rows = n / cols + (c >= cols - n % cols ? 1 : 0);   // the first ones get the bigger share
+            int a = length * c / cols, b = length * (c + 1) / cols;
+            for (int r = 0; r < rows; r++)
+            {
+                int t = depth * r / rows, u = depth * (r + 1) / rows;
+                cells.Add(tall ? new RECT(work.Left + t, work.Top + a, work.Left + u, work.Top + b) : new RECT(work.Left + a, work.Top + t, work.Left + b, work.Top + u));
+            }
+        }
+        return cells.ToArray();
+    }
+
+    /// <summary>
+    /// One step of putting a window where <paramref name="cell"/> is: false when there's nothing left to do. A maximized or
+    /// put-away one has to come back first, and one going to a screen with another scale sizes itself once it lands, so
+    /// it's called again until the window is there.
+    /// </summary>
+    public static bool Settle(nint h, RECT cell)
+    {
+        if (!Win32.IsWindow(h)) return false;
+        var p = new WINDOWPLACEMENT { length = (uint)sizeof(WINDOWPLACEMENT) };
+        if (!GetWindowPlacement(h, ref p)) return false;
+        if (p.showCmd is 2 or 3 || Win32.IsIconic(h))
+        {
+            p.showCmd = 4; p.flags = 4 /*WPF_ASYNCWINDOWPLACEMENT*/; p.rcNormalPosition = cell;
+            return SetWindowPlacement(h, ref p);
+        }
+        var at = Placed(h);
+        bool sizes = ((long)Win32.GetWindowLongPtr(h, -16) & 0x40000 /*WS_THICKFRAME*/) != 0;
+        if (!sizes)
+        {
+            // it has the size it has: in the middle of its share, and one that fills its screen (a game) stays as it is
+            if (at.Width >= cell.Width && at.Height >= cell.Height) return false;
+            cell = new RECT(cell.Left + (cell.Width - at.Width) / 2, cell.Top + (cell.Height - at.Height) / 2, cell.Left + (cell.Width + at.Width) / 2, cell.Top + (cell.Height + at.Height) / 2);
+        }
+        if (Math.Abs(at.Left - cell.Left) <= 1 && Math.Abs(at.Top - cell.Top) <= 1 && Math.Abs(at.Right - cell.Right) <= 1 && Math.Abs(at.Bottom - cell.Bottom) <= 1) return false;
+        // the borders nobody sees go over the edge, so what's seen meets in the middle
+        if (!Win32.GetWindowRect(h, out var r)) return false;
+        int x = cell.Left - (at.Left - r.Left), y = cell.Top - (at.Top - r.Top), right = cell.Right + (r.Right - at.Right), bottom = cell.Bottom + (r.Bottom - at.Bottom);
+        return Win32.SetWindowPos(h, 0, x, y, right - x, bottom - y, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Async);
+    }
+
+    /// <summary>Over the other windows, without the keyboard. Only the program in front may.</summary>
+    public static void ToFront(nint h) => Win32.SetWindowPos(h, 0 /*HWND_TOP*/, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Async);
+    const uint Async = 0x4000;   // SWP_ASYNCWINDOWPOS: one that doesn't answer isn't waited for
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct WINDOWPLACEMENT { public uint length, flags, showCmd; public POINT ptMin, ptMax; public RECT rcNormalPosition; }

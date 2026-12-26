@@ -120,6 +120,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             Redraw = () => dirty = true, Icon = (c, w, _) => icons.Of(c, w), Wallpaper = (c, path) => Paint.Small(c, path ?? Desktops.Wallpaper()),
             Chosen = w => GoTo(w), CloseIt = w => { Log.D("switch", "asked a window to close"); OpenWindows.Close(w.Hwnd); },
             GoTo = GoTo, NewDesktop = NewDesktop, Cancelled = () => Close("cancelled"), Move = MoveIt, Screens = () => Monitors().Count,
+            AppOf = w => apps.TryGetValue(w.Hwnd, out var id) ? id : apps[w.Hwnd] = OpenWindows.AppOf(w), Together = Together, Resize = () => { if (open && over != 0) Show(); },
+            KeepOnTop = w => { OpenWindows.KeepOnTop(w.Hwnd, !w.OnTop, under); return !w.OnTop; },
+            PutAway = w => { OpenWindows.PutAway(w.Hwnd, !w.Minimized); return !w.Minimized; },
         };
         icons.Came = View.PictureCame;
         Alt.Theirs = IsTheirs;
@@ -127,6 +130,10 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         Alt.Stepped = (back, repeats) => { if (open) View.Step(back, repeats); };
         Alt.Released = () => { if (open && !stays) View.Go(); };
         Alt.Cancelled = () => { if (open) View.Back(); };
+        Alt.Spaced = held => { if (open) View.Space(held); };
+        Alt.Apped = (back, held) => { if (open) View.OneApp(back, held); };
+        // with a composing keyboard on, Alt+` is how Japanese is turned on and off
+        Alt.AppKeyTaken = () => ((long)Win32.GetKeyboardLayout(Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out _)) & 0x3FF) == 0x11;
     }
 
     // ---- opening -----------------------------------------------------------------------------------------------
@@ -144,10 +151,10 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         if (Win32.IsWindow(from)) Windows.Came(from);
         var windows = Windows.List();
         desktops = Desktops.List();
-        icons.Refresh(windows);
+        icons.Refresh(windows); apps.Clear();
         bool only = cfg().AltTabWindows == "screen";
         nint here = monitor;
-        View.Open(windows, desktops, OpenWindows.Root(from), stays, ask.Back, only ? w => Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST) == here : null);
+        View.Open(windows, desktops, OpenWindows.Root(from), stays, ask.Back, only ? w => Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST) == here : null, ask.App);
         Alt.Up = stays;
         Log.D("switch", $"{windows.Count} windows on {desktops.Count} desktops, ready in {(clock.Now - t0) * 1000:0} ms" + (focused ? "" : "; Windows kept the keyboard"));
         for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before aren't clicks beside it
@@ -419,6 +426,29 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         Ui.After(0.05, () => PanelKeys.Send([(0x5B, false), (0x11, false), (0x44, false), (0x44, true), (0x11, true), (0x5B, true)]));
     }
 
+    readonly Dictionary<nint, string> apps = new();   // which app each window is of, as asked
+
+    /// <summary>The windows share the screen it's on, all of them in sight, with <paramref name="mine"/> in front and with the keyboard.</summary>
+    void Together(List<OpenWindow> l, OpenWindow mine)
+    {
+        if (!open) return;
+        if (mine == null || !l.Contains(mine)) mine = l[^1];
+        var cells = OpenWindows.Shared(Win32.MonitorRect(monitor, work: true), l.Count);
+        End();
+        Destroy();   // at once: the windows move under where it was
+        for (int i = 0; i < l.Count; i++) Settle(l[i].Hwnd, cells[i], 0);
+        // all of them over the rest, this one last
+        foreach (var w in l) if (w != mine) { Windows.Came(w.Hwnd); if (!w.OnTop) OpenWindows.ToFront(w.Hwnd); }
+        Bring(mine.Hwnd);
+        Windows.Came(mine.Hwnd);
+        Log.D("switch", $"{l.Count} windows side by side {(clock.Now - began) * 1000:0} ms after the press");
+    }
+
+    void Settle(nint h, RECT cell, int tries)
+    {
+        if (OpenWindows.Settle(h, cell) && tries < 5) Ui.After(0.06, () => Settle(h, cell, tries + 1));
+    }
+
     /// <summary>The window goes to the next screen that way, and stays selected.</summary>
     void MoveIt(OpenWindow w, int by)
     {
@@ -556,6 +586,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             case Win32.WM_KEYDOWN or 0x104 /*WM_SYSKEYDOWN*/:
                 lastVk = (int)w;
                 if (!open) return 0;
+                if (w == 0x20 && ((long)l & 0x40000000) != 0) return 0;   // held: one mark, not a flicker of them
                 if (w == 0x11) { if (((long)l & 0x40000000) == 0) View.ControlHeld(true); return 0; }
                 if (w is 0x09 && !stays || w == 0x73 || w is 0x12 or 0x10 or 0x5B or 0x5C) return 0;   // Tab comes from the hook while Alt is held; Alt+F4 isn't for this
                 View.Key(new PanelKey((int)w, Win32.GetKeyState(0x11) < 0, Win32.GetKeyState(0x10) < 0, null));
