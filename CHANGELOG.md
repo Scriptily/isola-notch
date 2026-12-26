@@ -22,6 +22,11 @@ notes.
   without formatting, `Ctrl+P` to pin, Delete to remove and `Ctrl+Z` to bring it
   back; F1 lists the rest. The app you're in keeps the focus, so nothing loses
   its place.
+- Paste several clips at once. Mark them with Shift and the arrows, or
+  Ctrl+click, and Enter pastes them together in the order they're numbered.
+- Paste a clip another way with `Ctrl+E`: a link without its tracking, text on
+  one line or as a list, JSON laid out, a color as RGB, HSL or OKLCH, or the
+  text inside a picture, read on this PC.
 - The same panel has emoji, kaomoji and symbols, on `Win+Alt+.`. Search finds
   them by what people call them ("lol", "ship it", "shrug"), the ones you used
   last come first, and `Ctrl+T` changes the skin tone.

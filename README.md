@@ -161,7 +161,10 @@ browser.
 `Win+Alt+V` opens your clipboard history beside the pointer, on any screen and
 over any app. Pick with the arrows, press Enter, and it's pasted where you were
 typing. Type to search, `Ctrl+1` to `Ctrl+9` for the first nine, `Ctrl+P` to
-pin. `Win+Alt+.` opens the same panel on emoji, kaomoji and symbols.
+pin. Mark several with Shift and the arrows to paste them together. `Ctrl+E`
+pastes one another way: a link without its tracking, text on one line, tidy JSON,
+a color in another format, or the text inside a picture. `Win+Alt+.` opens the
+same panel on emoji, kaomoji and symbols.
 
 Isola can answer `Win+V` and `Win+.` too, or leave them to Windows, and you can
 turn the panel off (Settings -> Search & Keys). It opens over borderless games
