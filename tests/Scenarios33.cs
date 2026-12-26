@@ -22,6 +22,9 @@ public static partial class Scenarios
         new("Island sounds", "Its own chimes and ringtone", "Chimes and ringtone", "Sounds", "snd"),
         new("Live waveform", "Bars that move with the actual sound", "Media", "Live Activities", "wave"),
         new("Open the launcher", "e.g. Alt+Space", "Shortcuts", "Search & Keys", "hks"),
+        new("Use Alt+Tab", "Isola's own window switcher instead of Windows'", "Window switcher", "Search & Keys", "alttab"),
+        new("Clipboard history", "Win+V opens it too", "Clipboard and emoji", "Search & Keys", "hkclip"),
+        new("Use Win+V", "Opens Isola's clipboard history instead of Windows' own", "Clipboard and emoji", "Search & Keys", "clipwinv"),
     };
 
     static string Top(string q) => SettingsSearch.Rank(q, SampleSettings).FirstOrDefault()?.Tag as string;
@@ -42,6 +45,8 @@ public static partial class Scenarios
         Eq("snd", Top("chime"), "a chime: the island's sounds");
         Eq("wave", Top("visualizer"), "the visualizer: the waveform");
         Eq("scale", Top("make it bigger"), "bigger: the size");
+        foreach (var q in new[] { "alttab", "alt tab", "alt+tab", "window switcher", "switcher", "virtual desktops" }) Eq("alttab", Top(q), q + ": the window switcher");
+        foreach (var q in new[] { "winv", "win+v", "win v" }) Eq("clipwinv", Top(q), q + ": Win+V"); Eq("hkclip", Top("clipboard"), "the clipboard");
         Eq(0, SettingsSearch.Rank("zzzqqq", SampleSettings).Count, "gibberish: nothing");
         Eq(0, SettingsSearch.Rank("   ", SampleSettings).Count, "nothing typed: nothing");
         True(SettingsSearch.Rank("game", SampleSettings).Count >= 3, "a broad word: several, best first");
