@@ -15,7 +15,7 @@ namespace Isola.Tests;
 /// <summary>
 /// The frames of the README's clipboard and emoji animation: an email being written over a made-up desktop, with the real
 /// panel opened, driven by its own keys and drawn by its own code, off screen. Nothing is shown and no input is sent.
-/// tools/readme-media/panel.py draws the desktop and the pointer, and makes the WebP.
+/// tools/readme-media/panel.py draws the desktop and makes the WebP.
 /// </summary>
 static class PanelReel
 {
@@ -27,7 +27,6 @@ static class PanelReel
         int W = (int)j["W"]!, H = (int)j["H"]!; float k = (int)j["Dpi"]! / 96f;
         bool dark = (bool)j["Dark"]!;
         float bx = (float)j["Body"]![0]!, by = (float)j["Body"]![1]!;
-        int px = (int)j["Pointer"]![0]!, py = (int)j["Pointer"]![1]!;
         Directory.CreateDirectory(dir);
         foreach (var f in Directory.GetFiles(dir, "f*.png")) File.Delete(f);
 
@@ -50,10 +49,15 @@ static class PanelReel
         var panel = new ClipPanel(history, new ClipPins(Path.Combine(dir, "pins.json")), recent, () => new Config(), clock);
         var leaving = typeof(ClipPanel).GetField("leaving", BindingFlags.NonPublic | BindingFlags.Instance)!;
         var corner = typeof(ClipPanel).GetField("from", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        // where the panel itself would go for this pointer on this screen
-        var at = ClipPanel.Place(new RECT(0, 0, W, H), new RECT(px, py, px, py), k, ClipView.Width, ClipView.Height);
-        var box = new Box(at.Left / k, at.Top / k, at.Width / k, at.Height / k);
-        corner.SetValue(panel, new Vector2(px / k, Math.Clamp(py / k, box.Y, box.Bottom)));
+        RECT at = default; Box box = default; var caret = new Vector2(bx, by);
+        // where the panel itself goes for a text cursor there on this screen
+        void AtCaret()
+        {
+            int px = (int)(caret.X * k), top = (int)(caret.Y * k), bottom = (int)((caret.Y + 19) * k);
+            at = ClipPanel.Place(new RECT(0, 0, W, H), new RECT(px, top, px + 1, bottom), k, ClipView.Width, ClipView.Height);
+            box = new Box(at.Left / k, at.Top / k, at.Width / k, at.Height / k);
+            corner.SetValue(panel, new Vector2(px / k, Math.Clamp(bottom / k, box.Y, box.Bottom)));
+        }
 
         string body = (string)j["Typed"]!; bool shown = false; double typedAt = 0, t = 0;
         string[] keys = null; double keysAt = -9, keysFor = 1.1;
@@ -61,7 +65,7 @@ static class PanelReel
         panel.View.Chosen = (i, _, _) => { body += i.Text; typedAt = t; Out(); };
         panel.View.Insert = (s, _, _) => { body += s; typedAt = t; Out(); };
         void Hud(double lasts, params string[] caps) { keys = caps; keysAt = t; keysFor = lasts; }
-        void Open(string tab) { panel.View.Open(tab); panel.View.Ux.Forget("panel:"); leaving.SetValue(panel, false); shown = true; }
+        void Open(string tab) { AtCaret(); panel.View.Open(tab); panel.View.Ux.Forget("panel:"); leaving.SetValue(panel, false); shown = true; }
         void Key(int vk) => panel.View.Key(new PanelKey(vk, false, false, null));
 
         var steps = new List<(double at, Action go)>
@@ -99,8 +103,9 @@ static class PanelReel
                     if (url) c.Fill(new Box(bx, y + 22, lw, 1), link.A(0.6f), 0);
                     x = bx + lw; y += 28;
                 }
+                caret = new Vector2(x + 1, y - 28 + 4);
                 if (((t - typedAt) % 1.06) < 0.53) c.Fill(new Box(x + 1, y - 28 + 4, 1.5f, 19), ink, 0);
-                if (keys != null) Caps(c, keys, bx, H / k - 88, Ease(t - keysAt, keysFor), dark);
+                if (keys != null) Caps(c, keys, W / k - bx - 34, H / k - 88, Ease(t - keysAt, keysFor), dark);
                 if (shown) panel.Render(c, box);
             });
             off.SavePng(Path.Combine(dir, $"f{frame:D4}.png"));
@@ -114,14 +119,16 @@ static class PanelReel
     /// <summary>In over 0.12 s, held, out over 0.2 s.</summary>
     static float Ease(double t, double lasts) => (float)Math.Clamp(Math.Min(t / 0.12, (lasts - t) / 0.2), 0, 1);
 
-    /// <summary>The keys being pressed, as caps in a row.</summary>
-    static void Caps(Canvas c, string[] keys, float x, float y, float a, bool dark)
+    /// <summary>The keys being pressed, as caps in a row that ends at <paramref name="right"/>.</summary>
+    static void Caps(Canvas c, string[] keys, float right, float y, float a, bool dark)
     {
         if (a <= 0) return;
         var ink = dark ? Col.White : Col.Black;
+        float Wide(string s) => Math.Max(34, c.Measure(s, 14, FontWeight.SemiBold).w + 22);
+        float x = right + 6 - keys.Sum(s => Wide(s) + 6);
         foreach (var k in keys)
         {
-            float w = Math.Max(34, c.Measure(k, 14, FontWeight.SemiBold).w + 22);
+            float w = Wide(k);
             var b = new Box(x, y, w, 34);
             c.Fill(b, ink.A(0.09f * a), 8); c.Stroke(b.Inset(0.5f), ink.A(0.16f * a), 7.5f, 1);
             c.Text(k, b, 14, ink.A(0.88f * a), FontWeight.SemiBold, HAlign.Center);

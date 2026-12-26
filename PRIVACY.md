@@ -28,8 +28,9 @@ anywhere:
 - The keys you press while the clipboard and emoji panel is open, so it can be
   worked without taking the focus from the app you're in. With Win+V or Win+.
   set to open it, Isola also watches the keyboard for those two shortcuts the
-  rest of the time. No key is saved or logged. The emoji you used last are saved,
-  encrypted, to list them first
+  rest of the time. No key is saved or logged. When the panel opens, Isola asks
+  Windows where the text cursor is, to open there. The emoji you used last are
+  saved, encrypted, to list them first
 - The names, icons and pictures of your open windows, and your desktops, while the
   window switcher is open, if you turned it on (it's off by default). Isola
   watches the keyboard for Alt+Tab then, and reads what you type only while the

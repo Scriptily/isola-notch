@@ -29,7 +29,7 @@ python tools\readme-media\themes.py               # the six themes side by side,
 | `sample_data.py` | Writes the sample data folder into `.work/` (ignored by git) |
 | `stub_ha.py` | A stand-in Home Assistant serving the sample devices on `127.0.0.1:8125` |
 | `capture.py` | The capture-mode animation. Capture mode freezes what's on screen, so it draws a made-up desktop, has the tests' runner drive a real capture overlay over it (`--capture-reel`: its own mouse handlers, clicks on its bars, drags and typing, never shown), then adds Windows' own cursors, click rings, the shutter flash and the recording's frame and bar |
-| `panel.py` | The clipboard and emoji animation. Draws an email being written on a made-up desktop, and the tests' runner opens the real panel over it off screen (`--panel-reel`: its own keys, a made-up clipboard, never shown), then adds the pointer |
+| `panel.py` | The clipboard and emoji animation. Draws an email being written on a made-up desktop, and the tests' runner opens the real panel over it off screen (`--panel-reel`: its own keys, a made-up clipboard, never shown) at the text cursor |
 | `themes.py` | The themes picture: the theme picker's own pictures (`assets/themes`, drawn by the island's renderer; make them again with the tests' `--theme-previews` command), named, on each page color |
 | `logos.py` | The icon with the name, with and without the tagline, and the name alone |
 | `social.py` | The repository's social preview (1280x640) from the Store's hero art; upload it in Settings -> General -> Social preview |

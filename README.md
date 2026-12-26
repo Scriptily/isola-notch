@@ -156,18 +156,18 @@ browser.
 
 ### Clipboard and emoji
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/panel-dark.webp"><img src="assets/readme/panel-light.webp" alt="Writing an email: Win+Alt+V opens the clipboard history beside the pointer and a link is pasted from it, then Win+Alt+. opens the emoji and typing party finds the one that's inserted"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/panel-dark.webp"><img src="assets/readme/panel-light.webp" alt="Writing an email: Win+Alt+V opens the clipboard history at the text cursor and a link is pasted from it, then Win+Alt+. opens the emoji and typing party finds the one that's inserted"></picture></p>
 
-`Win+Alt+V` opens your clipboard history beside the pointer, on any screen and
-over any app. Pick with the arrows, press Enter, and it's pasted where you were
+`Win+Alt+V` opens your clipboard history where you're typing, on any screen and
+over any app, or in the corner of the screen when you aren't typing. Pick with the arrows, press Enter, and it's pasted where you were
 typing. Type to search, `Ctrl+1` to `Ctrl+9` for the first nine, `Ctrl+P` to
 pin. Mark several with Shift and the arrows to paste them together. `Ctrl+E`
 pastes one another way: a link without its tracking, text on one line, tidy JSON,
 a color in another format, or the text inside a picture. `Win+Alt+.` opens the
 same panel on emoji, kaomoji and symbols.
 
-Isola can answer `Win+V` and `Win+.` too, or leave them to Windows, and you can
-turn the panel off (Settings -> Search & Keys). It opens over borderless games
+Isola can use `Win+V` and `Win+.` for these instead, and you can have the panel
+open at the pointer or turn it off (Settings -> Search & Keys). It opens over borderless games
 and stays out of exclusive fullscreen ones. The history is gone after a restart
 unless you turn on "Keep the clipboard history", which saves it encrypted.
 
@@ -176,9 +176,10 @@ unless you turn on "Keep the clipboard history", which saves it encrypted.
 Isola can take over `Alt+Tab` (Settings -> Search & Keys -> Use Alt+Tab; it's
 off at first). It opens on the screen your pointer is on, with your windows live
 and your desktops above them, the last one you used first. `Win+Alt+Tab` lists
-only the windows on that screen. In Settings you can swap the two shortcuts, or
-have the switcher always open on your main screen. Hold Ctrl as well and it stays open when you let go. Click a
-window to go to it, or point at it and click its X to close it.
+only the windows on that screen, and `Ctrl+Alt+Tab` stays open when you let go.
+Click a window to go to it, or point at it and click its X to close it. In
+Settings you can swap which shortcut does which, or have the switcher always open
+on your main screen.
 
 Keep holding Alt to do more:
 

@@ -32,9 +32,10 @@ notes.
 - When a game has the screen to itself, or runs next to an anti-cheat, Alt+Tab
   stays Windows' own. It also goes back to Windows if Isola's switcher ever stops
   working on your PC.
-- A clipboard history that opens where you're working. `Win+Alt+V` shows what
-  you've copied beside the pointer, on whichever screen it's on, and Enter
-  pastes the one you pick into the app you were in. Each clip is a card of its
+- A clipboard history that opens where you're typing. `Win+Alt+V` shows what
+  you've copied at the text cursor, or in the bottom right corner of the screen
+  when you aren't typing anywhere, and Enter pastes the one you pick into the app
+  you were in. It can open at the pointer instead. Each clip is a card of its
   own: text, links, colors, pictures and files. Type to search, Tab to filter,
   `Ctrl+1` to `Ctrl+9` to paste one of the first nine, Shift+Enter to paste
   without formatting, `Ctrl+P` to pin, Delete to remove and `Ctrl+Z` to bring it
@@ -49,9 +50,9 @@ notes.
   them by what people call them ("lol", "ship it", "shrug"), the ones you used
   last come first, and `Ctrl+T` changes the skin tone.
 - Isola can take over `Win+V` and `Win+.` from Windows, each with its own
-  switch, and open the panel at the text cursor instead of the pointer. Or turn
-  the panel off and keep Windows' own; the island's Clipboard tab works either
-  way. All of it is under Settings -> Search & Keys -> Clipboard and emoji.
+  switch. They then replace Isola's own shortcuts for the panel. Or turn the
+  panel off and keep Windows' own; the island's Clipboard tab works either way.
+  All of it is under Settings -> Search & Keys -> Clipboard and emoji.
 - The panel opens over games in a window or borderless fullscreen. It stays
   closed when a game has the screen to itself, since opening a window there
   would throw you out of the game. Next to an anti-cheat it copies instead of
