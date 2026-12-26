@@ -155,7 +155,7 @@ public static partial class Scenarios
         public static List<DesktopInfo> Three() => new() { new(A, "Desktop 1", null, true), new(B, "Work", null, false), new(C, "Desktop 3", null, false) };
 
         readonly Dictionary<(string, int), ID2D1Bitmap1> icons = new();
-        public SwitchRig(int count, List<DesktopInfo> desks = null, bool stays = false, bool back = false, nint? front = null, float scale = 1.5f, float roomW = 1280, float roomH = 760, Func<OpenWindow, bool> only = null, IEnumerable<OpenWindow> windows = null)
+        public SwitchRig(int count, List<DesktopInfo> desks = null, bool stays = false, bool back = false, nint? front = null, float scale = 1.5f, float roomW = 1280, float roomH = 760, Func<OpenWindow, bool> only = null, IEnumerable<OpenWindow> windows = null, string screen = "This screen")
         {
             this.scale = scale; Windows = windows?.ToList() ?? Enumerable.Range(0, count).Select(i => Win(i)).ToList(); Desks = desks ?? One();
             View = new SwitchView(Clock)
@@ -165,7 +165,7 @@ public static partial class Scenarios
                 KeepOnTop = w => { Did.Add((w.OnTop ? "let go of " : "top ") + w.App); return !w.OnTop; }, PutAway = w => { Did.Add((w.Minimized ? "back " : "away ") + w.App); return !w.Minimized; },
                 Resize = () => { (W, H) = View.Size(roomW, roomH); Panel = new Box(24, 24, W, H); Off.Dispose(); Off = new Offscreen((int)W + 48, (int)H + 48, scale); }, Screens = () => Screens, Icon = Icon,
             };
-            View.Open(Windows, Desks, front ?? (Windows.Count > 0 ? Windows[0].Hwnd : 0), stays, back, only);
+            View.Open(Windows, Desks, front ?? (Windows.Count > 0 ? Windows[0].Hwnd : 0), stays, back, only, screen: screen);
             (W, H) = View.Size(roomW, roomH);
             Panel = new Box(24, 24, W, H); Off = new Offscreen((int)W + 48, (int)H + 48, scale);
             Step(0.4);
@@ -399,7 +399,8 @@ public static partial class Scenarios
         r.Shot("onescreen"); r.View.Go(); Eq("go Files", r.Last, "a quick press goes to it"); r.View.Step(true, false); Eq("Mail", r.Sel, "round the ends of those only");
         r.Windows.RemoveAll(w => w.App == "Mail"); r.View.Refresh(w => r.Windows.Contains(w)); Eq("Files,Player", string.Join(",", r.View.Shown.Select(w => w.App).Order()), "one that closes leaves the others");
         r.Key(0x70); r.Shot("onescreen-keys"); r.Key(0x70);
-        using var none = new SwitchRig(4, only: _ => false); none.Shot("onescreen-none"); none.View.Go(); Eq("cancel", none.Last, "nothing there: nothing happens");
+        using var small = new SwitchRig(4, only: w => w.App == "Player", screen: "Pointer's screen"); small.Shot("onescreen-small");
+        using var none = new SwitchRig(4, only: _ => false, screen: "Pointer's screen"); none.Shot("onescreen-none"); none.View.Go(); Eq("cancel", none.Last, "nothing there: nothing happens");
     }
 
     [Scenario("a window sent to another screen keeps its place and size there, whole and in sight, on a smaller or a bigger one")]

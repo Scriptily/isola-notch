@@ -492,7 +492,7 @@ public sealed class SwitchView
 
         var list = ListIn(b);
         if (shown.Count == 0)
-            c.Text(typed.Length > 0 ? "No window by that name" : hereLabel != null ? "Nothing open on " + char.ToLowerInvariant(hereLabel[0]) + hereLabel[1..] : DeskRow ? "Nothing open on this desktop" : "Nothing open", list, 14, Col.White.A(0.55f), FontWeight.Normal, HAlign.Center);
+            c.Text(typed.Length > 0 ? "No window by that name" : hereLabel != null ? hereLabel == "This screen" ? "Nothing open on this screen" : "Nothing open on the pointer's screen" : DeskRow ? "Nothing open on this desktop" : "Nothing open", list, 14, Col.White.A(0.55f), FontWeight.Normal, HAlign.Center);
         var z = Ux.Add("list", list, null, 0, CursorKind.Arrow);
         float max = Math.Max(0, totalH - listH);
         z.ScrollPx = 90; z.Wheel = (d, _) => { top = Math.Clamp(top - d / 120f * 90, 0, max); Redraw(); };

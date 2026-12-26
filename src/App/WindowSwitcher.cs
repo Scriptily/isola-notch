@@ -186,7 +186,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         bool one = OneScreen(cfg().AltTabWindows, ask.Other, ask.App, Monitors().Count);
         var there = one ? windows.Where(w => Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST) == pointers).Select(w => w.Hwnd).ToHashSet() : null;
         View.WinShows = cfg().AltTabWindows == "screen" ? "Windows on every screen" : "Only the pointer's screen";
-        View.Open(windows, desktops, OpenWindows.Root(from), stays, ask.Back, one ? w => there.Contains(w.Hwnd) : null, ask.App, pointers == monitor ? "This screen" : "The pointer's screen");
+        View.Open(windows, desktops, OpenWindows.Root(from), stays, ask.Back, one ? w => there.Contains(w.Hwnd) : null, ask.App, pointers == monitor ? "This screen" : "Pointer's screen");
         Alt.Up = stays;
         Log.D("switch", $"{windows.Count} windows on {desktops.Count} desktops, ready in {(clock.Now - t0) * 1000:0} ms" + (focused ? "" : "; Windows kept the keyboard"));
         for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before aren't clicks beside it
