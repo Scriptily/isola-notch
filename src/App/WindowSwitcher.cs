@@ -137,7 +137,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         double t0 = clock.Now;
         nint front = Win32.GetForegroundWindow();
         from = front == stage ? from : front;
-        round = ask.Round; stays = ask.Stays; began = t0; open = true; leaving = false; lastVk = 0;
+        round = ask.Round; stays = ask.Stays; began = t0; open = true; leaving = false; lastVk = 0; asked = 0;
         Win32.GetCursorPos(out lastPointer);
         monitor = cfg().AltTabScreen == "main" ? Win32.MonitorFromPoint(default, 1 /*the main one*/) : Win32.MonitorFromPoint(lastPointer, Win32.MONITOR_DEFAULTTONEAREST);
         TakeKeyboard();
@@ -165,9 +165,25 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             ImmAssociateContext(stage, 0);   // looking for a window needs letters, not a composing window that has nowhere to show
             Window(stage, true);
         }
-        focused = Win32.SetForegroundWindow(stage) && Win32.GetForegroundWindow() == stage;
-        if (focused) Win32.SetFocus(stage);
+        Ask();
     }
+
+    /// <summary>
+    /// Windows gives the keyboard only to the program behind the last key or click. That's Isola right after Alt+Tab (it
+    /// sent a key that does nothing), but not once the keys are let go, and on a busy computer that can come first. So,
+    /// refused, it sends that key again and asks again. Without the keyboard, what's typed would land in the window behind.
+    /// </summary>
+    void Ask()
+    {
+        for (int i = 0; ; i++)
+        {
+            focused = Win32.SetForegroundWindow(stage) && Win32.GetForegroundWindow() == stage;
+            if (focused) { Win32.SetFocus(stage); return; }
+            if (i == 2) return;
+            keys.Mask();
+        }
+    }
+    int asked;
 
     static bool registered; static WindowSwitcher current;
     const string Class = "Isola.Switcher";
@@ -231,6 +247,11 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             nint fg = Win32.GetForegroundWindow();
             // (0: Windows is between two windows)
             if (fg != stage && fg != 0 && (focused || fg != from)) { Close("another window came forward", back: false); return; }
+            if (!focused && stage != 0)
+            {
+                if (asked < 10) { asked++; Ask(); if (focused) Log.D("switch", $"has the keyboard after {asked} more tries"); }
+                else if (stays) { Close("Windows kept the keyboard"); return; }   // open and deaf, with the keys going to the window behind
+            }
             // let go where the hook couldn't see it
             if (!stays && clock.Now - began > 0.06 && Win32.GetAsyncKeyState(0x12) >= 0) { Log.D("switch", "Alt was let go unseen"); View.Go(); return; }
             for (int b = 1; b <= 6; b++)
