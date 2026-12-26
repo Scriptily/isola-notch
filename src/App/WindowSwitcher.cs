@@ -163,7 +163,8 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     }
 
     /// <summary>The screen it opens on: the pointer's or the main one, and with Win held the other of the two.</summary>
-    internal static nint ScreenFor(string choice, bool other, POINT pointer) => choice == "main" != other
+    internal static bool OnMain(string choice, bool other) => choice == "main" != other;
+    internal static nint ScreenFor(string choice, bool other, POINT pointer) => OnMain(choice, other)
         ? Win32.MonitorFromPoint(default, 1 /*the main one: it has the point 0,0*/)
         : Win32.MonitorFromPoint(pointer, Win32.MONITOR_DEFAULTTONEAREST);
 

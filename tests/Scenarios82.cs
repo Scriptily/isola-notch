@@ -233,6 +233,7 @@ public static partial class Scenarios
         var w = Enumerable.Range(0, 8).Select(i => SwitchRig.Win(i % 3)).Select((x, i) => { x.Hwnd = 500 + i; x.Title += " " + i; return x; }).ToList();
         using var r = new SwitchRig(0, windows: w); int all = r.View.Shown.Count; r.View.OneApp(false, false); r.Step(0.02); True(r.View.Shown.All(x => x.App == "Browser") && r.View.Shown.Count == 3, "the key over Tab: the windows of the one you're on"); Eq("Browser", r.Sel, "still on it"); r.Shot("one-app");
         nint at = r.View.Selected.Hwnd; r.View.OneApp(false, false); True(r.View.Selected.Hwnd != at, "again: the next of them"); r.View.OneApp(true, false); Eq(at, r.View.Selected.Hwnd, "back with Shift"); Eq(8, all, "of eight");
+        r.View.Open(w, SwitchRig.One(), w[0].Hwnd, false, false, null); r.Key(0x23); r.Key(0x25); nint third = r.View.Selected.Hwnd; Eq(w[6].Hwnd, third, "on the last of an app's three"); r.View.OneApp(false, false); Eq(third, r.View.Selected.Hwnd, "narrowed to them, it stays on it");
         r.View.Open(w, SwitchRig.One(), w[0].Hwnd, false, false, null, true); Eq(3, r.View.Shown.Count, "opened with it: the app you're in"); True(r.View.Shown.All(x => x.App == "Notes"), "only it"); Eq(w[3].Hwnd, r.View.Selected.Hwnd, "on the one before");
         r.View.Open(w, SwitchRig.One(), 0, false, false, null, true); Eq("Notes", r.Sel, "on the desktop: the app you were in last");
         using var h = new SwitchRig(1); float was = h.H; h.Key(0x70); True(h.View.Helping && h.W > 600 && h.H > was, "F1: the keys, with room for them"); Eq(0, h.View.Previews(h.Panel, new RECT(0, 0, 1920, 1080), 1).Count, "and no picture over them"); h.Shot("keys"); h.Key(0x1B); True(!h.View.Helping && h.H == was, "Esc: back as it was"); Eq(null, h.Last, "and still open");
@@ -358,6 +359,7 @@ public static partial class Scenarios
     [Scenario("a window sent to another screen keeps its place and size there, whole and in sight, on a smaller or a bigger one")]
     public static void SwitchMoves()
     {
+        Eq("False,True,True,False", string.Join(",", WindowSwitcher.OnMain("pointer", false), WindowSwitcher.OnMain("pointer", true), WindowSwitcher.OnMain("main", false), WindowSwitcher.OnMain("main", true)), "the pointer's or the main screen, and Win is always the other");
         RECT laptop = new(0, 0, 1920, 1140), tv = new(1920, -200, 1920 + 3840, 1900), small = new(-1280, 0, 0, 680);
         Eq(new RECT(1920, -200, 1920 + 800, 400), OpenWindows.Moved(new RECT(0, 0, 800, 600), laptop, tv, 1), "from corner to corner"); Eq(new RECT(5760 - 800, 1300, 5760, 1900), OpenWindows.Moved(new RECT(1120, 540, 1920, 1140), laptop, tv, 1), "the other corner");
         var s = OpenWindows.Moved(new RECT(100, 50, 1800, 1100), laptop, small, 1); True(s.Left >= small.Left && s.Right <= small.Right && s.Top >= small.Top && s.Bottom <= small.Bottom, $"too big for it: made to fit ({s})");
