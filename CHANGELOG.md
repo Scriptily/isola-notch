@@ -17,9 +17,9 @@ notes.
 - A window switcher to use in place of Windows' `Alt+Tab`, if you want it
   (Settings -> Search & Keys -> Use Alt+Tab). It opens on the screen your
   pointer is on, with a live picture of every window, and your desktops in a row
-  above them. Hold Ctrl as well and it stays open when you let go. Click a window
-  to go to it, or point at it and click its X to close it. It's off until you turn
-  it on.
+  above them if you have more than one. Hold Ctrl as well and it stays open when
+  you let go. Click a window to go to it, or point at it and click its X to close
+  it. It's off until you turn it on.
 - With several screens, `Alt+Tab` lists the windows on all of them and
   `Win+Alt+Tab` only those on the screen your pointer is on. You can swap the two,
   have the switcher always open on your main screen, and choose whether it's

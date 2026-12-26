@@ -173,13 +173,15 @@ unless you turn on "Keep the clipboard history", which saves it encrypted.
 
 ### Window switcher
 
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/switcher-dark.webp"><img src="assets/readme/switcher-light.webp" alt="Alt+Tab opens the switcher with a live picture of every window and the desktops above them: Tab goes on to a playing video, typing kyo finds a travel page, and Space puts it side by side with the trip plan"></picture></p>
+
 Isola can take over `Alt+Tab` (Settings -> Search & Keys -> Use Alt+Tab; it's
-off at first). It opens on the screen your pointer is on, with your windows live
-and your desktops above them, the last one you used first. `Win+Alt+Tab` lists
-only the windows on that screen, and `Ctrl+Alt+Tab` stays open when you let go.
-Click a window to go to it, or point at it and click its X to close it. In
-Settings you can swap which shortcut does which, or have the switcher always open
-on your main screen.
+off at first). It opens on the screen your pointer is on, with your windows live,
+the last one you used first, and your desktops above them if you have more than
+one. `Win+Alt+Tab` lists only the windows on that screen, and `Ctrl+Alt+Tab`
+stays open when you let go. Click a window to go to it, or point at it and click
+its X to close it. In Settings you can swap which shortcut does which, or have
+the switcher always open on your main screen.
 
 Keep holding Alt to do more:
 

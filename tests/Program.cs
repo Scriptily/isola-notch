@@ -212,6 +212,8 @@ public static class Program
         if (args.Length == 3 && args[0] == "--capture-reel") { CaptureShots.Reel(args[1], args[2]); return 0; }
         // and of its clipboard and emoji animation (tools/readme-media/panel.py)
         if (args.Length == 3 && args[0] == "--panel-reel") return PanelReel.Run(args[1], args[2]);
+        // and of its window switcher animation (tools/readme-media/switcher.py)
+        if (args.Length == 3 && args[0] == "--switch-reel") return SwitchReel.Run(args[1], args[2]);
         // screen recording for real with Isola's FFmpeg: every way this PC has, the fallback, a GIF, a discard, and
         // a window left out of captures missing from the recording
         // what the clipboard and emoji panel costs to draw: --panel-perf [scale] [warp]
