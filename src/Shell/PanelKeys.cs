@@ -92,10 +92,24 @@ public sealed unsafe partial class PanelKeys : IDisposable
     internal Action Mask = () => Send(stackalloc (ushort, bool)[] { (0xE8, false), (0xE8, true) });
     internal Action<Action> Post = Ui.Post;
 
+    /// <summary>
+    /// Caps Lock and the keys that change the keyboard's language, for their notices (whether it was let go). While the
+    /// hook is there they come from it, and not from raw input: Windows doesn't call the hook of a program that listens
+    /// to raw input while one of its own windows is in front (seen on Windows 11), and with Settings or the window
+    /// switcher in front, Win+V and Alt+Tab were Windows' again.
+    /// </summary>
+    public Action<int, bool> Seen;
+    /// <summary>The hook is there or isn't any more (on the UI thread).</summary>
+    public Action RunningChanged;
+    public bool Running => thread != null;
+
+    static bool ForNotices(int vk, bool down) => down ? vk == 0x14 : vk is 0x20 or 0x10 or 0xA0 or 0xA1 or 0x12 or 0xA4 or 0xA5 or 0x5B or 0x5C;
+
     /// <summary>True keeps the key from everyone else.</summary>
     internal bool OnKey(int vk, int scan, bool down, nint extra, long now)
     {
         if (extra == Win32.OwnButton) return false;   // the paste Isola sends itself
+        if (Seen != null && ForNotices(vk, down)) Post(() => Seen(vk, !down));
         if ((Switch.On || Switch.Up || Switch.Holding) && Switch.OnKey(vk, down, IsDown(0x11), IsDown(0x10), IsDown(0x12), IsDown(0x5B) || IsDown(0x5C), taken,
             waitingSince is var s && s != 0 ? now - s : 0, a => Tell(a, now), Mask)) return true;
         if (!down) { if (open && vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(false), now); return taken.Remove(vk); }
@@ -179,6 +193,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
                 thread.Start();
                 ready.Wait(250);
                 started = null;
+                RunningChanged?.Invoke();
             }
             else if (thread != null) PostThreadMessageW(threadId, WM_LOOK, 0, 0);
         }
@@ -213,6 +228,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
                 if (hook != 0) UnhookWindowsHookEx(hook);
                 hook = 0; taken.Clear(); closing = 0; thread = null;
                 if (timer != 0) KillTimer(0, timer);
+                Post(() => RunningChanged?.Invoke());
                 return;
             }
         }

@@ -13,7 +13,7 @@ namespace Isola.Island;
 
 /// <summary>Where a window's live picture goes. Windows draws it, between the switcher's two layers.</summary>
 /// <param name="Clip">the part of the panel it may show in (scrolled half out, only half of it shows)</param>
-public readonly record struct Preview(string Key, nint Hwnd, Box At, Box Clip, float Alpha);
+public readonly record struct Preview(string Key, OpenWindow Of, Box At, Box Clip, float Alpha);
 
 /// <summary>
 /// What the window switcher shows and what its keys do: every open window as a live picture, the desktops above them when
@@ -308,7 +308,7 @@ public sealed class SwitchView
     {
         if (fit == null) yield break;
         var list = ListIn(b);
-        float x = list.X + (list.W - fit.W) / 2, y = list.Y + Math.Max(0, (listH - totalH) / 2) - top;
+        float x = list.X + (list.W - fit.W) / 2, y = list.Y - top;
         for (int i = 0; i < fit.Tiles.Count && i < shown.Count; i++)
         {
             var t = fit.Tiles[i].Offset(x, y);
@@ -341,17 +341,17 @@ public sealed class SwitchView
     public List<Preview> Previews(Box b, RECT screen, float alpha)
     {
         var l = new List<Preview>();
-        if (screen.Width > 0 && desktops.Count > 1)
+        if (screen.Width > 0 && DeskRow)
             foreach (var (d, n, _, pic) in DeskCards(b))
             {
                 if (d == null) continue;
                 float k = Math.Max(pic.W / screen.Width, pic.H / screen.Height);
                 float ox = pic.CX - screen.Width * k / 2, oy = pic.CY - screen.Height * k / 2;
                 foreach (var w in all.Where(w => !w.Minimized && OnDesk(w, n) && w.Rect.Intersects(screen)).Take(8).Reverse())
-                    l.Add(new Preview($"d{n}:{w.Hwnd}", w.Hwnd, new Box(ox + (w.Rect.Left - screen.Left) * k, oy + (w.Rect.Top - screen.Top) * k, w.Rect.Width * k, w.Rect.Height * k), pic, alpha));
+                    l.Add(new Preview($"d{n}:{w.Hwnd}", w, new Box(ox + (w.Rect.Left - screen.Left) * k, oy + (w.Rect.Top - screen.Top) * k, w.Rect.Width * k, w.Rect.Height * k), pic, alpha));
             }
         var list = ListIn(b);
-        foreach (var (w, _, _, pic) in Cards(b)) l.Add(new Preview("w:" + w.Hwnd, w.Hwnd, pic, list, alpha * (closing.ContainsKey(w.Hwnd) ? 0.35f : 1)));
+        foreach (var (w, _, _, pic) in Cards(b)) l.Add(new Preview("w:" + w.Hwnd, w, pic, list, alpha * (closing.ContainsKey(w.Hwnd) ? 0.35f : 1)));
         return l;
     }
 

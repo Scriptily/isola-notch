@@ -13,6 +13,8 @@ public sealed class OpenWindow
     public string Exe;                       // null when Windows won't say (it runs as administrator)
     public RECT Rect;                        // where it is when it isn't minimized
     public bool Minimized;
+    /// <summary>The border around it nobody sees, to its left and over it, in pixels: Windows counts a picture of the window from its outside.</summary>
+    public int BorderX, BorderY;
     public Guid Desktop;                     // empty: the one you're on
     /// <summary>The window's shape, as its picture will have it.</summary>
     public float Aspect => Rect.Width > 0 && Rect.Height > 0 ? (float)Rect.Width / Rect.Height : 1.6f;
@@ -91,6 +93,7 @@ public sealed unsafe partial class OpenWindows
             string title = Win32.WindowText(h).Replace('\r', ' ').Replace('\n', ' ').Trim();
             string exe = Win32.ProcessPath(pid);
             var w = new OpenWindow { Hwnd = h, Pid = pid, Title = title, Exe = exe, App = exe == null ? "" : Path.GetFileNameWithoutExtension(exe), Minimized = Win32.IsIconic(h), Rect = Placed(h) };
+            (w.BorderX, w.BorderY) = Border(h);
             if (cloaked == WindowFacts.ByShell)
             {
                 w.Desktop = Desktops.Of(h);
@@ -100,6 +103,13 @@ public sealed unsafe partial class OpenWindows
             found.Add(w);
         }
         return InOrder(found, recent, w => w.Hwnd, w => w.Minimized);
+    }
+
+    static (int x, int y) Border(nint h)
+    {
+        RECT f;
+        if (!Win32.GetWindowRect(h, out var r) || Win32.DwmGetWindowAttribute(h, Win32.DWMWA_EXTENDED_FRAME_BOUNDS, &f, (uint)sizeof(RECT)) != 0) return default;
+        return (Math.Clamp(f.Left - r.Left, 0, 64), Math.Clamp(f.Top - r.Top, 0, 64));
     }
 
     /// <summary>Where a window is, without the borders nobody sees; a minimized one, where it comes back to.</summary>
@@ -115,7 +125,9 @@ public sealed unsafe partial class OpenWindows
         if (!GetWindowPlacement(h, ref p)) return r;
         if ((p.flags & 2 /*WPF_RESTORETOMAXIMIZED*/) != 0)
             return Win32.MonitorRect(Win32.MonitorFromRect(ref p.rcNormalPosition, Win32.MONITOR_DEFAULTTONEAREST), work: true);
-        return p.rcNormalPosition;
+        r = p.rcNormalPosition;
+        int b = Border(h).x;   // the same at its sides and under it, none at its top
+        return new RECT(r.Left + b, r.Top, r.Right - b, r.Bottom - b);
     }
 
     [UnmanagedCallersOnly]

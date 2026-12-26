@@ -1208,6 +1208,8 @@ public sealed unsafe partial class App
             Accent = () => Paint.Accent(island),
             SetTone = t => { cfg.EmojiTone = t; SaveConfig(); },
         };
+        clip.Keys.Seen = (vk, up) => { if (NoticesWanted) KeySeen(vk, up); };
+        clip.Keys.RunningChanged = UpdateRawInput;
         clip.Keys.Asked = emoji =>
         {
             if (!presses.Real(emoji ? HK_EMOJI : HK_CLIP, Environment.TickCount)) return;
@@ -1657,6 +1659,8 @@ public sealed unsafe partial class App
         island.Hud(HudKind.Mic, muted ? 1 : 0);
     }
 
+    bool NoticesWanted => (cfg.CapsLockHud || cfg.KeyboardLayoutHud) && !(island?.Fullscreen ?? false) && games.Front == 0;
+
     void UpdateRawInput()
     {
         // Caps Lock / layout HUDs need to see keystrokes. Raw input is async
@@ -1664,7 +1668,8 @@ public sealed unsafe partial class App
         // entirely while a fullscreen app is in front.
         // off while the island's own screen has a fullscreen app or a game is in front; a video fullscreen on another
         // screen (the TV) doesn't stop it: Caps Lock pressed there still shows (it showed only on the island's screen)
-        bool want = (cfg.CapsLockHud || cfg.KeyboardLayoutHud) && !(island?.Fullscreen ?? false) && games.Front == 0;
+        // (while the keyboard's hook is there, the keys come from it instead: see PanelKeys.Seen)
+        bool want = NoticesWanted && clip?.Keys.Running != true;
         if (want == rawOn) return;
         var dev = new RAWINPUTDEVICE { usUsagePage = 1, usUsage = 6, dwFlags = want ? Win32.RIDEV_INPUTSINK : Win32.RIDEV_REMOVE, hwndTarget = want ? host.Input : 0 };
         if (Win32.RegisterRawInputDevices(&dev, 1, (uint)sizeof(RAWINPUTDEVICE))) rawOn = want;
@@ -1680,13 +1685,17 @@ public sealed unsafe partial class App
         var hdr = (RAWINPUTHEADER*)buf;
         if (hdr->dwType != Win32.RIM_TYPEKEYBOARD) return;
         var kb = (RAWKEYBOARD*)(buf + sizeof(RAWINPUTHEADER));
-        bool up = (kb->Flags & 1) != 0;
-        if (kb->VKey == 0x14 && !up && cfg.CapsLockHud)
+        KeySeen(kb->VKey, (kb->Flags & 1) != 0);
+    }
+
+    void KeySeen(int vk, bool up)
+    {
+        if (vk == 0x14 && !up && cfg.CapsLockHud)
         {
             // the toggle state flips after the key is processed
             Ui.After(0.05, () => island.Hud(HudKind.CapsLock, (Win32.GetKeyState(0x14) & 1) != 0 ? 1 : 0));
         }
-        if (up && cfg.KeyboardLayoutHud && (kb->VKey is 0x20 or 0x10 or 0xA0 or 0xA1 or 0x12 or 0x5B or 0x5C)) Ui.After(0.25, CheckLayout);
+        if (up && cfg.KeyboardLayoutHud && (vk is 0x20 or 0x10 or 0xA0 or 0xA1 or 0x12 or 0xA4 or 0xA5 or 0x5B or 0x5C)) Ui.After(0.25, CheckLayout);
     }
 
     void CheckLayout()

@@ -98,7 +98,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     nint under, over;                    // the two layers
     Surface low, high; readonly Canvas lowCanvas = new(), highCanvas = new();
     SeaGlass glass; bool glassFailed;
-    readonly Dictionary<string, (nint thumb, nint of)> live = new();
+    readonly Dictionary<string, nint> live = new();
     readonly TouchInput touch; uint touchId;
     float k = 1; Box panel; RECT screen; nint monitor;
     bool open, leaving, dirty, vsync, stays, focused; int round;
@@ -256,6 +256,8 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         {
             Log.D("switch", "closed: " + why);
             End();
+            if (over != 0 && back && TakesTheScreen(from)) now = true;
+            if (now) Destroy();   // before the window comes back, not after
             if (back && focused && Win32.GetForegroundWindow() == stage && Win32.IsWindow(from)) Win32.SetForegroundWindow(from);
         }
         Leave(now);
@@ -283,7 +285,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     {
         Ui.Cancel(ref leave); Ui.Cancel(ref showing);
         leaving = false;
-        foreach (var (t, _) in live.Values) DwmUnregisterThumbnail(t);
+        foreach (nint t in live.Values) DwmUnregisterThumbnail(t);
         live.Clear();
         glass?.Dispose(); glass = null;
         high?.Dispose(); low?.Dispose(); high = low = null;
@@ -305,10 +307,24 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         if (!open) return;
         double t = clock.Now;
         End();
+        bool alone = TakesTheScreen(w.Hwnd);
+        if (alone) Destroy();
         Bring(w.Hwnd);
         Windows.Came(w.Hwnd);
         Log.D("switch", $"to {Win32.ClassName(w.Hwnd)} (pid {w.Pid}) {(t - began) * 1000:0} ms after the press");
         Leave(false);
+    }
+
+    /// <summary>
+    /// A window that fills its screen may be a game about to have it to itself, and one put away may come back as that:
+    /// a window of Isola's still fading out over it would throw the game out again (as the strip once did to Siege). So
+    /// the switcher is gone before such a window comes forward.
+    /// </summary>
+    static bool TakesTheScreen(nint h)
+    {
+        if (Win32.IsIconic(h)) return true;
+        var s = Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST));
+        return Win32.GetWindowRect(h, out var r) && r.Left <= s.Left && r.Top <= s.Top && r.Right >= s.Right && r.Bottom >= s.Bottom;
     }
 
     /// <summary>
@@ -435,20 +451,22 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             had.Remove(p.Key);
             if (!live.TryGetValue(p.Key, out var t))
             {
-                if (DwmRegisterThumbnail(under, p.Hwnd, out nint made) != 0) made = 0;   // closed meanwhile
-                live[p.Key] = t = (made, p.Hwnd);
+                if (DwmRegisterThumbnail(under, p.Of.Hwnd, out nint made) != 0) made = 0;   // closed meanwhile
+                live[p.Key] = t = made;
             }
-            if (t.thumb == 0) continue;
-            if (DwmQueryThumbnailSourceSize(t.thumb, out SIZE size) != 0 || size.cx <= 0 || size.cy <= 0) continue;
+            if (t == 0) continue;
+            if (DwmQueryThumbnailSourceSize(t, out SIZE size) != 0 || size.cx <= 0 || size.cy <= 0) continue;
             var (dest, source) = Cut(p.At, p.Clip, size.cx, size.cy, k);
+            int bx = p.Of.BorderX, by = p.Of.BorderY;
+            source = new RECT(source.Left + bx, source.Top + by, source.Right + bx, source.Bottom + by);
             var set = new THUMBNAIL
             {
                 flags = 1 | 2 | 4 | 8, dest = dest, source = source, opacity = (byte)Math.Clamp(MathF.Round(p.Alpha * 255), 0, 255),
                 visible = dest.Width > 0 && dest.Height > 0 ? 1 : 0,
             };
-            DwmUpdateThumbnailProperties(t.thumb, &set);
+            DwmUpdateThumbnailProperties(t, &set);
         }
-        foreach (var gone in had) { DwmUnregisterThumbnail(live[gone].thumb); live.Remove(gone); }
+        foreach (var gone in had) { DwmUnregisterThumbnail(live[gone]); live.Remove(gone); }
     }
 
     /// <summary>The part of a picture that shows, where it goes in the window's pixels and which part of the window that is.</summary>
