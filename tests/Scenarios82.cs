@@ -252,6 +252,7 @@ public static partial class Scenarios
                 string at = $"{n} on {rw}x{rh}";
                 True(r.W <= rw && r.H <= rh, $"{at}: inside the screen ({r.W}x{r.H})");
                 var f = r.View.FitForTest; Eq(n, f.Tiles.Count, at);
+                True(f.H <= r.H - 2 * SwitchView.Pad - SwitchView.Bar + 1 || f.Pic < SwitchView.Least + 4, $"{at}: all of them in sight at once, unless they're already as small as can be read ({f.H} of {r.H}, pictures {f.Pic})");
                 for (int i = 0; i < n; i++) { var t = f.Tiles[i]; True(t.X >= -0.01f && t.Right <= f.W + 0.01f, $"{at}: card {i} inside"); if (i > 0) True(t.Y > f.Tiles[i - 1].Y || t.X >= f.Tiles[i - 1].Right, $"{at}: no two over each other"); }
                 for (int i = 0; i < n; i++)
                 {

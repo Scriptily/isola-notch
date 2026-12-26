@@ -222,7 +222,7 @@ public sealed class SwitchView
     // ---- where things go ---------------------------------------------------------------------------------------
 
     public const float Radius = 26, Pad = 12, TileRadius = Radius - Pad, In = 6, PicRadius = TileRadius - In, Gap = 8;
-    const float Bar = 34, Head = 28, DeskW = 148, DeskPic = 78, DeskH = DeskPic + 2 * In + 20, DeskGap = 16, Least = 84;
+    internal const float Bar = 34, Head = 28, DeskW = 148, DeskPic = 78, DeskH = DeskPic + 2 * In + 20, DeskGap = 16, Least = 84;
 
     /// <summary>Every card's place, from the top left of the list, and how tall their pictures came out.</summary>
     internal sealed record Fitted(List<Box> Tiles, float Pic, float W, float H);
