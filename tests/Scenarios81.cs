@@ -50,6 +50,7 @@ public static partial class Scenarios
             (int, int) size = default; b.ImageAgain = (s, png) => { size = (s.W, s.H); seq++; return true; };
             var back = b.Items.First(i => i.Kind == "image"); True(b.Copy(back), "the picture can be copied again"); Eq((900, 500), size, "whole");
             True(ReferenceEquals(back, b.Items[0]), "and it's the latest now"); Eq(4, b.Items.Count, "once in the list");
+            True(b.FlushKept(5000), "that's written too, so nothing in the folder is on its way");
             foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
             {
                 var bytes = File.ReadAllBytes(f);
