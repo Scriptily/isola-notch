@@ -14,6 +14,19 @@ notes.
 
 ### Added
 
+- A window switcher to use in place of Windows' `Alt+Tab`, if you want it
+  (Settings -> Search & Keys -> Use Alt+Tab). It opens on the screen your
+  pointer is on, with a live picture of every window, and your desktops in a row
+  above them. `Win+Alt+Tab` opens it on the main screen, and `Ctrl+Alt+Tab` keeps
+  it open with nothing held. It's off until you turn it on.
+- Do more from the window switcher while you hold Alt. Type to find a window, or
+  press 1 to 9 to go straight to one. Space puts windows side by side, up to six
+  of them. Shift and the arrows keep a window on top, put it away or move it to
+  another screen. Delete closes it. F1 lists all the keys.
+- Alt and the key above Tab go through the windows of the app you're in.
+- When a game has the screen to itself, or runs next to an anti-cheat, Alt+Tab
+  stays Windows' own. It also goes back to Windows if Isola's switcher ever stops
+  working on your PC.
 - A clipboard history that opens where you're working. `Win+Alt+V` shows what
   you've copied beside the pointer, on whichever screen it's on, and Enter
   pastes the one you pick into the app you were in. Each clip is a card of its

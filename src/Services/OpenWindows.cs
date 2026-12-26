@@ -188,6 +188,26 @@ public sealed unsafe partial class OpenWindows
     }
 
     /// <summary>
+    /// Makes a window that just landed on a screen fit there. Windows itself resizes one that knows nothing of a screen's
+    /// scale, after it was put in its place, and going to a smaller screen it hung off the bottom.
+    /// </summary>
+    public static bool Fit(nint h, nint monitor)
+    {
+        if (Win32.IsIconic(h) || Win32.IsZoomed(h)) return false;
+        if (Fitting(Placed(h), Win32.MonitorRect(monitor, work: true)) is not { } r || !Win32.GetWindowRect(h, out var whole)) return false;
+        var seen = Placed(h);   // what's seen of it is smaller than what Windows moves: an invisible edge all around
+        return Win32.SetWindowPos(h, 0, r.Left - (seen.Left - whole.Left), r.Top - (seen.Top - whole.Top), r.Width + whole.Width - seen.Width, r.Height + whole.Height - seen.Height, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | 0x4000 /*SWP_ASYNCWINDOWPOS*/);
+    }
+    /// <summary>Where a window has to go to be wholly on a screen, or null when it is.</summary>
+    internal static RECT? Fitting(RECT w, RECT work)
+    {
+        if (w.Left >= work.Left && w.Top >= work.Top && w.Right <= work.Right && w.Bottom <= work.Bottom) return null;
+        int cx = Math.Min(w.Width, work.Width), cy = Math.Min(w.Height, work.Height);
+        int x = Math.Clamp(w.Left, work.Left, work.Right - cx), y = Math.Clamp(w.Top, work.Top, work.Bottom - cy);
+        return new RECT(x, y, x + cx, y + cy);
+    }
+
+    /// <summary>
     /// The same for every window of one app: the name a Store app or a web app in Chrome goes by, or else its program.
     /// Null when Windows won't say.
     /// </summary>

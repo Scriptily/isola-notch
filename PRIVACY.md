@@ -30,6 +30,10 @@ anywhere:
   set to open it, Isola also watches the keyboard for those two shortcuts the
   rest of the time. No key is saved or logged. The emoji you used last are saved,
   encrypted, to list them first
+- The names, icons and pictures of your open windows, and your desktops, while the
+  window switcher is open, if you turned it on (it's off by default). Isola
+  watches the keyboard for Alt+Tab then, and reads what you type only while the
+  switcher is open. Nothing of it is saved. The pictures are drawn by Windows
 - Bluetooth devices and battery levels, including AirPods
 - The files you drop on the shelf (a copy is kept in Isola's own folder when
   the original sits in a temporary folder or comes from a web page or an email,

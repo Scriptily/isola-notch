@@ -376,6 +376,7 @@ public static partial class Scenarios
         RECT laptop = new(0, 0, 1920, 1140), tv = new(1920, -200, 1920 + 3840, 1900), small = new(-1280, 0, 0, 680);
         Eq(new RECT(1920, -200, 1920 + 800, 400), OpenWindows.Moved(new RECT(0, 0, 800, 600), laptop, tv, 1), "from corner to corner"); Eq(new RECT(5760 - 800, 1300, 5760, 1900), OpenWindows.Moved(new RECT(1120, 540, 1920, 1140), laptop, tv, 1), "the other corner");
         var s = OpenWindows.Moved(new RECT(100, 50, 1800, 1100), laptop, small, 1); True(s.Left >= small.Left && s.Right <= small.Right && s.Top >= small.Top && s.Bottom <= small.Bottom, $"too big for it: made to fit ({s})");
+        Eq(null, OpenWindows.Fitting(new RECT(small.Left, small.Top, small.Right, small.Bottom), small), "one that fits stays as it landed"); Eq(new RECT(small.Left + 7, small.Top, small.Left + 507, small.Bottom), OpenWindows.Fitting(new RECT(small.Left + 7, small.Top, small.Left + 507, small.Bottom + 258), small), "one that Windows made taller than the screen isn't left hanging off it");
         var half = OpenWindows.Moved(new RECT(-300, -50, 500, 550), laptop, small, 1); True(half.Left >= small.Left && half.Top >= small.Top, $"half off its screen: whole on the next ({half})");
         // the screen it opens on: the pointer's, and the main one with Win held; or the other way around
         nint main = Win32.MonitorFromPoint(default, 1);

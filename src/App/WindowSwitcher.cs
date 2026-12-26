@@ -486,7 +486,14 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         if (at < 0 || to < 0 || to >= m.Count) return;
         if (!OpenWindows.MoveTo(w.Hwnd, m[to].Handle)) { Log.I("switch", "Windows didn't let a window be moved"); return; }
         w.Minimized = false;
-        Ui.After(0.12, () => { if (!open || !Win32.IsWindow(w.Hwnd)) return; w.Rect = OpenWindows.Placed(w.Hwnd); View.Reshaped(); });
+        nint there = m[to].Handle;
+        void Landed(int tries)
+        {
+            if (!Win32.IsWindow(w.Hwnd)) return;
+            if (OpenWindows.Fit(w.Hwnd, there) && tries < 3) Ui.After(0.08, () => Landed(tries + 1));
+            if (open) { w.Rect = OpenWindows.Placed(w.Hwnd); View.Reshaped(); }
+        }
+        Ui.After(0.12, () => Landed(0));
     }
 
     // ---- frames ------------------------------------------------------------------------------------------------

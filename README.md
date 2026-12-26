@@ -171,6 +171,30 @@ turn the panel off (Settings -> Search & Keys). It opens over borderless games
 and stays out of exclusive fullscreen ones. The history is gone after a restart
 unless you turn on "Keep the clipboard history", which saves it encrypted.
 
+### Window switcher
+
+Isola can take over `Alt+Tab` (Settings -> Search & Keys -> Use Alt+Tab; it's
+off at first). It opens on the screen your pointer is on, with your windows live
+and your desktops above them, the last one you used first. `Win+Alt+Tab` opens it
+on the main screen.
+
+Keep holding Alt to do more:
+
+| Keys | |
+| --- | --- |
+| Letters | Find a window by its name or app |
+| `1` to `9` | Go straight to one |
+| `Space` | Put it side by side with the one you're in, or mark up to six |
+| `Shift+Up`, `Shift+Down` | Keep it on top, or put it away |
+| `Shift+Left`, `Shift+Right` | Move it to another screen |
+| `Ctrl+Left`, `Ctrl+Right` | Look at another desktop |
+| `Delete` | Close it |
+| `F1` | All the keys |
+
+Alt and the key above Tab go through the windows of the app you're in. In an
+exclusive fullscreen game, or next to an anti-cheat, Alt+Tab stays Windows' own.
+It's also Windows' own while a program running as administrator is in front.
+
 ### Screenshots, recordings, text and colors
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/capture-dark.webp"><img src="assets/readme/capture-light.webp" alt="Capture mode over a window: an area dragged out, a box and a note drawn on it, an email address pixelated, the box moved and recolored, then the screenshot taken; then copying a paragraph's text, picking a color from a chart, and recording part of the window with its red frame and Stop bar"></picture></p>
