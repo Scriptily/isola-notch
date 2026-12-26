@@ -107,6 +107,33 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     POINT lastPointer; int lastVk;
     List<DesktopInfo> desktops = new();
 
+    /// <summary>
+    /// It failed several times in a row (a Windows update may have changed something it's built on): Alt+Tab is Windows'
+    /// again, until the setting is turned on anew. A key this important can't be left with something that doesn't work.
+    /// </summary>
+    public bool Broken { get; private set; }
+    public Action GaveUp = () => { };
+    internal const int Enough = 3;
+    int failures; bool failed;
+
+    /// <summary>The setting was turned off: turned on again, it gets another try.</summary>
+    public void Mended() { Broken = failed = false; failures = 0; }
+
+    internal void Failed(string what, Exception ex = null)
+    {
+        if (ex != null) Log.E("switch", what + " failed", ex); else Log.W("switch", what + " failed");
+        if (!failed) { failed = true; failures++; }
+        if (failures < Enough || Broken) return;
+        Broken = true;
+        Log.W("switch", $"failed {failures} times in a row: Alt+Tab is Windows' again");
+        GaveUp();
+    }
+    void Try(string what, Action a)
+    {
+        try { a(); }
+        catch (Exception ex) { Failed(what, ex); try { Close("failed", now: true); } catch (Exception again) { Log.E("switch", "closing failed", again); open = false; Alt.Up = false; Alt.Ended(round); } }
+    }
+
     public bool Open => open;
     public bool Alive => over != 0;
     public nint Hwnd => over;
@@ -126,12 +153,12 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         };
         icons.Came = View.PictureCame;
         Alt.Theirs = IsTheirs;
-        Alt.Began = Begin;
-        Alt.Stepped = (back, repeats) => { if (open) View.Step(back, repeats); };
-        Alt.Released = () => { if (open && !stays) View.Go(); };
-        Alt.Cancelled = () => { if (open) View.Back(); };
-        Alt.Spaced = held => { if (open) View.Space(held); };
-        Alt.Apped = (back, held) => { if (open) View.OneApp(back, held); };
+        Alt.Began = ask => { if (!failed) failures = 0; failed = false; Try("opening the switcher", () => Begin(ask)); };
+        Alt.Stepped = (back, repeats) => Try("a step", () => { if (open) View.Step(back, repeats); });
+        Alt.Released = () => Try("switching", () => { if (open && !stays) View.Go(); });
+        Alt.Cancelled = () => Try("Esc", () => { if (open) View.Back(); });
+        Alt.Spaced = held => Try("marking", () => { if (open) View.Space(held); });
+        Alt.Apped = (back, held) => Try("one app's windows", () => { if (open) View.OneApp(back, held); });
         // with a composing keyboard on, Alt+` is how Japanese is turned on and off
         Alt.AppKeyTaken = () => ((long)Win32.GetKeyboardLayout(Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out _)) & 0x3FF) == 0x11;
     }
@@ -158,7 +185,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         Alt.Up = stays;
         Log.D("switch", $"{windows.Count} windows on {desktops.Count} desktops, ready in {(clock.Now - t0) * 1000:0} ms" + (focused ? "" : "; Windows kept the keyboard"));
         for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before aren't clicks beside it
-        if (stays) Show(); else showing = Ui.After(Shows, () => { showing = 0; if (open) Show(); });
+        if (stays) Show(); else showing = Ui.After(Shows, () => { showing = 0; Try("showing the switcher", () => { if (open) Show(); }); });
         Watch();
     }
 
@@ -240,7 +267,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         const uint ex = Win32.WS_EX_NOREDIRECTIONBITMAP | Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE;
         under = Make("Isola window switcher", ex, 0);
         over = under == 0 ? 0 : Make("Isola window switcher", ex, under);
-        if (over == 0) { Destroy(); return; }   // the keys still work: Tab and Alt go on without a picture
+        if (over == 0) { Failed("making the switcher's window"); Destroy(); return; }   // the keys still work: Tab and Alt go on without a picture
         // window titles are private: like the island, it's left out of shared screens and recordings where that's chosen
         if (cfg().HideFromSharing) foreach (nint l in new[] { under, over }) Win32.SetWindowDisplayAffinity(l, RecordingControls.WDA_EXCLUDEFROMCAPTURE);
         Window(under, true); Window(over, true);
@@ -512,7 +539,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         c.Begin(s.Begin());
         c.Mono = cfg().Theme == "ink";
         try { draw(c); }
-        catch (Exception ex) { Log.E("switch", "drawing the switcher failed", ex); }
+        catch (Exception ex) { Failed("drawing the switcher", ex); }
         finally { s.End(); }
     }
 

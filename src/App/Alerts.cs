@@ -283,6 +283,13 @@ public static class Alerts
         Accent = Col.Hex(0xff453a), Seconds = 2.5,
     };
 
+    /// <summary>The window switcher kept failing, so Alt+Tab went back to Windows.</summary>
+    public static Alert SwitcherOff() => new()
+    {
+        Key = "switcher-off", Next = true, Kind = "error", Title = "Alt+Tab is Windows' again", Subtitle = "Isola's window switcher stopped working", Glyph = Glyph.Warning,
+        Accent = Col.Hex(0xff9f0a), Seconds = 8, Sound = Sounds.Notice,
+    };
+
     /// <summary>The app didn't take a reply typed on the island; it opens, and the words are on the clipboard.</summary>
     public static Alert ReplyNotSent(string app) => new()
     {

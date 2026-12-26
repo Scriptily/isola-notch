@@ -239,6 +239,19 @@ public static partial class Scenarios
         using var h = new SwitchRig(1); float was = h.H; h.Key(0x70); True(h.View.Helping && h.W > 600 && h.H > was, "F1: the keys, with room for them"); Eq(0, h.View.Previews(h.Panel, new RECT(0, 0, 1920, 1080), 1).Count, "and no picture over them"); h.Shot("keys"); h.Key(0x1B); True(!h.View.Helping && h.H == was, "Esc: back as it was"); Eq(null, h.Last, "and still open");
     }
 
+    [Scenario("a window switcher that keeps failing hands Alt+Tab back to Windows after a few tries in a row, and never leaves its keys held; one that fails now and then goes on")]
+    public static void SwitchGivesUp()
+    {
+        var keys = new PanelKeys(); keys.Switch.On = true; bool bad = true; int gave = 0;
+        using var s = new WindowSwitcher(keys, () => bad ? throw new InvalidOperationException("as if Windows changed") : new Config(), new FakeClock()) { GaveUp = () => { gave++; keys.Switch.On = false; } };
+        void Press() { keys.Switch.Began(new SwitchAsk(false, false, false, 1)); }
+        Press(); False(s.Open, "a failed one isn't left open, holding the keyboard's keys"); Press(); Eq(0, gave, "twice may be chance");
+        Press(); Eq(1, gave, "three times isn't"); True(s.Broken && !keys.Switch.On, "Windows' own answers"); Press(); Eq(1, gave, "said once");
+        s.Mended(); False(s.Broken, "turned off and on again, it's tried anew"); Press(); Press(); Eq(1, gave, "from the start");
+        for (int i = 0; i < 6; i++) { s.Mended(); Press(); Press(); s.Failed("drawing"); s.Failed("drawing again"); } Eq(1, gave, "every frame of one opening counts once");
+        Eq("Alt+Tab is Windows' again", Alerts.SwitcherOff().Title, "and it says so");
+    }
+
     [Scenario("a screen shared between windows: every part of it used once, the first window with the biggest part, and a tall screen shared from top to bottom")]
     public static void SwitchShares()
     {

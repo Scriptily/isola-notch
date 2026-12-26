@@ -1150,7 +1150,8 @@ public sealed unsafe partial class App
             clip.Keys.WinV = panel.WinV;
             clip.Keys.WinDot = panel.WinDot;
             if (cfg.ClipboardPanel) Glyphs.Warm(); else clip.Close("turned off");
-            bool alt = cfg.AltTab && !Showcasing;
+            if (!cfg.AltTab) switcher?.Mended();
+            bool alt = cfg.AltTab && !Showcasing && switcher?.Broken != true;
             if (alt && !clip.Keys.Switch.On) JudgeFront();
             clip.Keys.Switch.AppKey = cfg.AltTabSameApp;
             clip.Keys.Switch.On = alt;
@@ -1168,6 +1169,7 @@ public sealed unsafe partial class App
         {
             ScreenState = () => exclusive.State(), ScreenTaken = () => exclusive.State() == 3, Monitors = () => displays?.Monitors ?? [],
             Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
+            GaveUp = () => { clip.Keys.Switch.On = false; Ui.Post(() => { switcher.Close("it doesn't work here", now: true); island.Alert(Alerts.SwitcherOff()); }); },
         };
     }
 
