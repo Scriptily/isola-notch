@@ -477,8 +477,8 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         if (OpenWindows.Settle(h, cell) && tries < 5) Ui.After(0.06, () => Settle(h, cell, tries + 1));
     }
 
-    /// <summary>The window goes to the next screen that way, and stays selected.</summary>
     readonly Dictionary<nint, (nint to, int move)> moving = new(); int moves;
+    /// <summary>The window goes to the next screen that way, and stays selected.</summary>
     void MoveIt(OpenWindow w, int by)
     {
         var m = Monitors().OrderBy(x => x.Bounds.Left).ThenBy(x => x.Bounds.Top).ToList();
