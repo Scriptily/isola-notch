@@ -1971,9 +1971,9 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Window switcher");
         Toggle(L, "alttab", "Use Alt+Tab", work.AltTab ? "Your windows and desktops, live. Hold Alt and type to find one" : "Isola's own window switcher instead of Windows'", work.AltTab, v => work.AltTab = v);
         using (When("alttabon", work.AltTab))
-            Seg(L, "alttabon", "Opens on", null, new[] { "Pointer's screen", "Main screen" }, new[] { "pointer", "main" }, work.AltTabScreen, v => work.AltTabScreen = v);
+            Seg(L, "alttabon", "Opens on", work.AltTabScreen == "pointer" ? "Win+Alt+Tab opens on the main screen" : "Win+Alt+Tab opens on the pointer's screen", new[] { "Pointer's screen", "Main screen" }, new[] { "pointer", "main" }, work.AltTabScreen, v => work.AltTabScreen = v);
         using (When("alttabwin", work.AltTab))
-            Seg(L, "alttabwin", "Shows", work.AltTabWindows == "all" ? "Win+Alt+Tab shows only that screen's" : "Win+Alt+Tab shows them all", new[] { "All windows", "That screen's" }, new[] { "all", "screen" }, work.AltTabWindows, v => work.AltTabWindows = v);
+            Seg(L, "alttabwin", "Shows", null, new[] { "All windows", "That screen's" }, new[] { "all", "screen" }, work.AltTabWindows, v => work.AltTabWindows = v);
         L.Header("Clipboard and emoji");
         Toggle(L, "clippanel", "Clipboard and emoji panel", work.ClipboardPanel ? "What you copied, emoji and symbols, at the pointer in any app or game" : "Off: Win+V and Win+. are Windows' own. The island's Clipboard tab still works", work.ClipboardPanel, v => work.ClipboardPanel = v);
         using (When("hkclip", work.ClipboardPanel && work.Clipboard))

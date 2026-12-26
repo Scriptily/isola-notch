@@ -293,6 +293,27 @@ public static partial class Scenarios
         Eq(new RECT(1920, -200, 1920 + 800, 400), OpenWindows.Moved(new RECT(0, 0, 800, 600), laptop, tv, 1), "from corner to corner"); Eq(new RECT(5760 - 800, 1300, 5760, 1900), OpenWindows.Moved(new RECT(1120, 540, 1920, 1140), laptop, tv, 1), "the other corner");
         var s = OpenWindows.Moved(new RECT(100, 50, 1800, 1100), laptop, small, 1); True(s.Left >= small.Left && s.Right <= small.Right && s.Top >= small.Top && s.Bottom <= small.Bottom, $"too big for it: made to fit ({s})");
         var half = OpenWindows.Moved(new RECT(-300, -50, 500, 550), laptop, small, 1); True(half.Left >= small.Left && half.Top >= small.Top, $"half off its screen: whole on the next ({half})");
+        // the screen it opens on: the pointer's, and the main one with Win held; or the other way around
+        nint main = Win32.MonitorFromPoint(default, 1);
+        foreach (var at in Win32.GetCursorPos(out var p) ? new[] { p, default, new POINT(-30000, -30000), new POINT(30000, 30000) } : new[] { default(POINT) })
+        {
+            nint there = Win32.MonitorFromPoint(at, Win32.MONITOR_DEFAULTTONEAREST);
+            Eq(there, WindowSwitcher.ScreenFor("pointer", false, at), "Alt+Tab: the pointer's"); Eq(main, WindowSwitcher.ScreenFor("pointer", true, at), "Win+Alt+Tab: the main one");
+            Eq(main, WindowSwitcher.ScreenFor("main", false, at), "main chosen"); Eq(there, WindowSwitcher.ScreenFor("main", true, at), "then Win is the pointer's");
+        }
+        // whole and centered on any screen, whatever its size, scale and place
+        foreach (var work in new[] { laptop, tv, small, new RECT(-1080, -400, 0, 1470), new RECT(5760, 0, 5760 + 5120, 1392), new RECT(-1366, 1080, 0, 1808) })
+            foreach (float k in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f, 2.25f, 3f })
+                foreach (int n in new[] { 1, 7, 40 })
+                {
+                    if (work.Width / k < 640 || work.Height / k < 400) continue;   // Windows offers no such scale there
+                    var view = new SwitchView(new FakeClock());
+                    view.Open(Enumerable.Range(0, n).Select(i => SwitchRig.Win(i)).ToList(), n == 7 ? SwitchRig.Three() : SwitchRig.One(), 100, false, false, null);
+                    var (w, h) = view.Size(work.Width / k, work.Height / k);
+                    var at = WindowSwitcher.Place(work, k, w, h); string what = $"{n} windows on {work.Width}x{work.Height} at {k:0.##}x: {at}";
+                    True(at.Left >= work.Left && at.Right <= work.Right && at.Top >= work.Top && at.Bottom <= work.Bottom, "whole: " + what);
+                    Near(work.Left + work.Right, at.Left + at.Right, 2, "centered across: " + what); Near(work.Top + work.Bottom, at.Top + at.Bottom, 2, "and down: " + what);
+                }
         // Windows' own list of its desktops
         var ids = Desktops.Ids(SwitchRig.A.ToByteArray().Concat(SwitchRig.B.ToByteArray()).Concat(new byte[] { 1, 2 }).ToArray()); Eq(2, ids.Count, "two desktops"); Eq(SwitchRig.B, ids[1], "in order"); Eq(0, Desktops.Ids(null).Count, "none said");
         Eq("Desktop 2", Desktops.NameOf(null, 1), "without a name"); Eq("Work", Desktops.NameOf(" Work ", 1), "with one"); True(Desktops.List().Count >= 1 && Desktops.List().Any(d => d.Current), "and on this computer there's always one you're on");

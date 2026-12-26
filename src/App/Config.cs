@@ -75,9 +75,9 @@ public sealed class Config
 
     /// <summary>Alt+Tab opens Isola's window switcher instead of Windows' own (see WindowSwitcher).</summary>
     public bool AltTab { get; set; } = false;
-    /// <summary>The screen it shows on: "pointer" or "main".</summary>
+    /// <summary>The screen it shows on: the "pointer"'s or the "main" one. Win+Alt+Tab opens on the other.</summary>
     public string AltTabScreen { get; set; } = "pointer";
-    /// <summary>What it shows: "all" windows or only that "screen"'s. Win+Alt+Tab is the other one.</summary>
+    /// <summary>What it shows: "all" windows or only those of the "screen" it opens on.</summary>
     public string AltTabWindows { get; set; } = "all";
 
     // ---- live activities --------------------------------------------------

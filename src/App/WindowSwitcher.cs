@@ -101,7 +101,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     readonly Dictionary<string, nint> live = new();
     readonly TouchInput touch; uint touchId;
     float k = 1; Box panel; RECT screen; nint monitor;
-    bool open, leaving, dirty, vsync, stays, focused; int round;
+    bool open, leaving, dirty, vsync, stays, focused, other; int round;
     nint from;                           // the window you were in
     double began, lastStep, lastLook; long poll, showing, leave; string underKey;
     POINT lastPointer; int lastVk;
@@ -137,15 +137,15 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         double t0 = clock.Now;
         nint front = Win32.GetForegroundWindow();
         from = front == stage ? from : front;
-        round = ask.Round; stays = ask.Stays; began = t0; open = true; leaving = false; lastVk = 0; asked = 0;
+        round = ask.Round; stays = ask.Stays; other = ask.Other; began = t0; open = true; leaving = false; lastVk = 0; asked = 0;
         Win32.GetCursorPos(out lastPointer);
-        monitor = cfg().AltTabScreen == "main" ? Win32.MonitorFromPoint(default, 1 /*the main one*/) : Win32.MonitorFromPoint(lastPointer, Win32.MONITOR_DEFAULTTONEAREST);
+        monitor = ScreenFor(cfg().AltTabScreen, ask.Other, lastPointer);
         TakeKeyboard();
         if (Win32.IsWindow(from)) Windows.Came(from);
         var windows = Windows.List();
         desktops = Desktops.List();
         icons.Refresh(windows);
-        bool only = (cfg().AltTabWindows == "screen") != ask.Other;
+        bool only = cfg().AltTabWindows == "screen";
         nint here = monitor;
         View.Open(windows, desktops, OpenWindows.Root(from), stays, ask.Back, only ? w => Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST) == here : null);
         Alt.Up = stays;
@@ -153,6 +153,19 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before aren't clicks beside it
         if (stays) Show(); else showing = Ui.After(Shows, () => { showing = 0; if (open) Show(); });
         Watch();
+    }
+
+    /// <summary>The screen it opens on: the pointer's or the main one, and with Win held the other of the two.</summary>
+    internal static nint ScreenFor(string choice, bool other, POINT pointer) => choice == "main" != other
+        ? Win32.MonitorFromPoint(default, 1 /*the main one: it has the point 0,0*/)
+        : Win32.MonitorFromPoint(pointer, Win32.MONITOR_DEFAULTTONEAREST);
+
+    /// <summary>Where its window goes, in pixels: centered in the room a screen has beside its taskbar. <paramref name="w"/> and <paramref name="h"/> are the panel's, in DIPs.</summary>
+    internal static RECT Place(RECT work, float k, float w, float h)
+    {
+        int edge = (int)MathF.Round(Margin * k), pw = (int)MathF.Round(w * k) + 2 * edge, ph = (int)MathF.Round(h * k) + 2 * edge;
+        int x = work.Left + (work.Width - pw) / 2, y = work.Top + (work.Height - ph) / 2;
+        return new RECT(x, y, x + pw, y + ph);
     }
 
     /// <summary>The window that has the keyboard while it's open. It's never shown, and stays for the next time.</summary>
@@ -214,8 +227,8 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         if (work.Width <= 0) { Close("no screen to show on"); return; }
         k = Math.Max(0.5f, (Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi : 96) / 96f);
         var (w, h) = View.Size(work.Width / k, work.Height / k);
-        int edge = (int)MathF.Round(Margin * k), pw = (int)MathF.Round(w * k) + 2 * edge, ph = (int)MathF.Round(h * k) + 2 * edge;
-        int x = work.Left + (work.Width - pw) / 2, y = work.Top + (work.Height - ph) / 2;
+        var at = Place(work, k, w, h);
+        int x = at.Left, y = at.Top, pw = at.Width, ph = at.Height, edge = (int)MathF.Round(Margin * k);
         const uint ex = Win32.WS_EX_NOREDIRECTIONBITMAP | Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE;
         under = Make("Isola window switcher", ex, 0);
         over = under == 0 ? 0 : Make("Isola window switcher", ex, under);
@@ -230,7 +243,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         View.Ux.Forget("in"); underKey = null; lastStep = clock.Now;
         Draw();   // drawn before it shows, so nothing empty flashes
         Win32.ShowWindow(under, 4 /*SW_SHOWNOACTIVATE*/); Win32.ShowWindow(over, 4);
-        Log.D("switch", $"shown {(clock.Now - began) * 1000:0} ms after the press, {pw}x{ph} at {dpi} dpi, {live.Count} live pictures");
+        Log.D("switch", $"shown {(clock.Now - began) * 1000:0} ms after the press, {pw}x{ph} at {x},{y}, {dpi} dpi, on {screen.Width}x{screen.Height}, {live.Count} live pictures");
     }
 
     // ---- while it's open ---------------------------------------------------------------------------------------
@@ -244,6 +257,14 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             poll = 0;
             if (!open) return;
             if (ScreenTaken()) { Close("a game took the screen", now: true); return; }
+            if (over != 0 && Win32.MonitorRect(monitor) is var now && (now.Left != screen.Left || now.Top != screen.Top || now.Width != screen.Width || now.Height != screen.Height))
+            {
+                // unplugged, or another resolution or place: shown anew where it belongs now
+                Log.D("switch", $"the screen it's on went or changed ({now.Width}x{now.Height})");
+                monitor = ScreenFor(cfg().AltTabScreen, other, lastPointer);
+                Show();
+                if (!open) return;
+            }
             nint fg = Win32.GetForegroundWindow();
             // (0: Windows is between two windows)
             if (fg != stage && fg != 0 && (focused || fg != from)) { Close("another window came forward", back: false); return; }

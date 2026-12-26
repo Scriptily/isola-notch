@@ -2,7 +2,7 @@ namespace Isola.Shell;
 
 /// <summary>How the window switcher was asked for.</summary>
 /// <param name="Back">with Shift: from the other end</param>
-/// <param name="Other">Win+Alt+Tab: the other of "every window" and "this screen's"</param>
+/// <param name="Other">Win+Alt+Tab: on the other of the pointer's screen and the main one</param>
 /// <param name="Stays">Ctrl+Alt+Tab: it stays open without the keys held</param>
 /// <param name="Round">which press this was, for <see cref="SwitchKeys.Ended"/></param>
 public readonly record struct SwitchAsk(bool Back, bool Other, bool Stays, int Round = 0);
