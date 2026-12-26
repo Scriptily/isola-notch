@@ -1154,6 +1154,7 @@ public sealed unsafe partial class App
             bool alt = cfg.AltTab && !Showcasing && switcher?.Broken != true;
             if (alt && !clip.Keys.Switch.On) JudgeFront();
             clip.Keys.Switch.AppKey = cfg.AltTabSameApp;
+            clip.Keys.Switch.Stay = cfg.AltTabStays;
             clip.Keys.Switch.On = alt;
             if (!alt) switcher?.Close("turned off", now: true);
         }

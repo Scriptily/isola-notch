@@ -65,7 +65,7 @@ public static partial class Scenarios
 
         r.Press(kShift); r.Press(kAlt); r.Press(kTab); Eq("began back", r.Take(), "Alt+Shift+Tab starts from the end"); r.Release(kTab); r.Release(kAlt); r.Release(kShift); r.Take();
         r.Press(kWin); r.Press(kAlt); r.Press(kTab); Eq("began other", r.Take(), "Win+Alt+Tab"); r.Release(kTab); r.Release(kAlt); r.Release(kWin); r.Take();
-        r.Press(kCtrl); r.Press(kAlt); r.Press(kTab); r.Press(kTab); Eq("began stays", r.Take(), "Ctrl+Alt+Tab, once however long it's held"); r.SetUp(true);
+        r.Press(kCtrl); r.Press(kAlt); r.Press(kTab); r.Press(kTab); Eq("began stays, step held", r.Take(), "Ctrl+Alt+Tab, once however long it's held"); r.SetUp(true);
         r.Release(kTab); r.Release(kAlt); r.Release(kCtrl); Eq("", r.Take(), "letting go goes nowhere");
         False(r.Press(kTab), "open with nothing held, its keys come to its own window"); r.Release(kTab);
         r.Press(kAlt); True(r.Press(kTab), "Alt+Tab over it"); Eq("step", r.Take(), "steps"); r.Release(kTab); r.Release(kAlt); Eq("", r.Take(), "and it still stays");
@@ -84,6 +84,49 @@ public static partial class Scenarios
         Open(); r.Press(kCtrl); r.Press(0x27); r.Release(0x27); r.Release(kAlt); r.Answer(); Eq("released", r.Take(), "Ctrl and an arrow was another desktop: letting go goes there"); r.Release(kCtrl); Closed();
         Open(); r.Press(kCtrl); r.Release(kCtrl); r.Release(kAlt); r.Answer(); Eq("released", r.Take(), "Ctrl let go before Alt"); Closed();
         r.Press(kAlt); r.Press(kTab); r.Answer(); Eq("began", r.Take(), "and the next one is a new one");
+    }
+
+    [Scenario("the window switcher with Alt+Tab staying open: letting go goes nowhere and Tab goes on in the same one, Ctrl+Alt+Tab is the one held, Alt+` is held either way, and swapped back it's all as before")]
+    public static void SwitchKeysSwapped()
+    {
+        var r = new AltTabRig { Late = true }; r.Keys.Switch.Stay = true; r.Keys.Switch.AppKey = true;
+        void Closed() { r.SetUp(false); r.Keys.Switch.Ended(r.Asked.Round); r.Answer(); r.Take(); }
+        r.Press(kAlt); True(r.Press(kTab), "Alt+Tab"); r.Release(kTab); True(r.Press(kTab), "another before Isola got to it"); r.Release(kTab);
+        True(r.Press(0x20), "Space with Alt still held marks: it isn't the launcher's"); r.Release(0x20); True(r.Press(0xC0, 0x29), "and ` is one app's windows"); r.Release(0xC0);
+        False(r.Release(kAlt), "Alt goes on"); r.Answer(); Eq("began stays, step, space, app", r.Take(), "all in the one that opened, and letting go goes nowhere");
+        False(r.Press(0x20), "with nothing held its keys come to its own window"); r.Release(0x20); Closed();
+        foreach (int first in new[] { kCtrl, kAlt })
+        {
+            r.Press(kCtrl); r.Press(kAlt); r.Press(kTab); r.Release(kTab); r.Press(kTab); r.Release(kTab); r.Release(first); r.Release(first == kCtrl ? kAlt : kCtrl); r.Answer();
+            Eq("began, step, released", r.Take(), "Ctrl+Alt+Tab goes through them and there, whichever is let go first"); Closed();
+        }
+        r.Press(kCtrl); r.Press(kAlt); r.Press(kTab); r.Release(kTab); r.Release(kCtrl); r.Press(kCtrl); r.Release(kAlt); r.Release(kCtrl); r.Answer(); Eq("began, released", r.Take(), "Ctrl pressed anew in it doesn't keep it"); Closed();
+        r.Press(kWin); r.Press(kAlt); r.Press(kTab); r.Release(kTab); r.Release(kAlt); r.Release(kWin); r.Answer(); Eq("began other stays", r.Take(), "Win+Alt+Tab as Alt+Tab"); Closed();
+        r.Press(kAlt); r.Press(0xC0, 0x29); r.Release(0xC0); r.Release(kAlt); r.Answer(); Eq("began app, released", r.Take(), "Alt+` is held"); Closed();
+        r.Keys.Switch.Stay = false; r.Press(kAlt); r.Press(kTab); r.Release(kTab); r.Release(kAlt); r.Answer(); Eq("began, released", r.Take(), "off: as in Windows");
+    }
+
+    [Scenario("a window's name in the switcher stays where it is and as wide when it's selected or pointed at, also one too long for its place")]
+    public static void SwitchNamesStill()
+    {
+        // where its letters begin and end, in pixels
+        static (int from, int to) Letters(SwitchRig r, int i, float k)
+        {
+            var p = r.View.PictureOf(r.Panel, r.Windows[i]); int w = (int)((r.W + 48) * k), top = (int)((p.Y - 21) * k), bottom = (int)((p.Y - 5) * k); var px = r.Off.Pixels(bottom);
+            var lit = Enumerable.Range((int)((p.X + 25) * k), (int)((p.W - 48) * k)).Select(x => (x, v: Enumerable.Range(top, bottom - top).Max(y => px[(y * w + x) * 4]))).ToList();
+            int half = lit.Min(l => l.v) + (lit.Max(l => l.v) - lit.Min(l => l.v)) * 3 / 10; var on = lit.Where(l => l.v > half).ToList();
+            return (on[0].x, on[^1].x);
+        }
+        foreach (float k in new[] { 1f, 1.5f })
+        {
+            using var r = new SwitchRig(6, scale: k);
+            foreach (int i in new[] { 0, 1, 2, 3 })
+            {
+                void To(int n) { for (int g = 0; r.View.Selected != r.Windows[n] && g < 20; g++) r.View.Step(false, false); r.Step(0.5); }
+                To(5); var plain = Letters(r, i, k); To(i); var chosen = Letters(r, i, k);
+                True(plain.to - plain.from > 20, $"{r.Windows[i].Title} is there: {plain}"); True(Math.Abs(chosen.from - plain.from) <= 1 && Math.Abs(chosen.to - plain.to) <= 1, $"{r.Windows[i].Title} at {k}: {plain}, and {chosen} selected");
+            }
+        }
     }
 
     [Scenario("Alt+Tab is left to Windows when it should be: turned off, a game with the screen to itself or one nobody has looked at, an anti-cheat, an Isola that doesn't answer; and a press isn't lost when Alt was let go unseen")]

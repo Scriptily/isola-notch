@@ -1974,6 +1974,8 @@ public sealed unsafe partial class SettingsWindow
             Seg(L, "alttabon", "Opens on", "Alt+Tab and Win+Alt+Tab both open there", new[] { "Pointer's screen", "Main screen" }, new[] { "pointer", "main" }, work.AltTabScreen, v => work.AltTabScreen = v);
         using (When("alttabwin", work.AltTab))
             Seg(L, "alttabwin", "Alt+Tab shows", work.AltTabWindows == "screen" ? "Win+Alt+Tab shows them all" : "Win+Alt+Tab shows only the pointer's screen", new[] { "All windows", "Pointer's screen" }, new[] { "all", "screen" }, work.AltTabWindows, v => work.AltTabWindows = v);
+        using (When("alttabstay", work.AltTab))
+            Toggle(L, "alttabstay", "Alt+Tab stays open", work.AltTabStays ? "Enter or a click picks a window. Ctrl+Alt+Tab goes to it when you let go" : "Off: it goes to the window when you let go, and Ctrl+Alt+Tab stays open", work.AltTabStays, v => work.AltTabStays = v);
         using (When("alttabapp", work.AltTab))
             Toggle(L, "alttabapp", "Alt+` for one app", "Goes through the windows of the app you're in", work.AltTabSameApp, v => work.AltTabSameApp = v);
         L.Header("Clipboard and emoji");

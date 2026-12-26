@@ -22,7 +22,8 @@ notes.
   it on.
 - With several screens, `Alt+Tab` lists the windows on all of them and
   `Win+Alt+Tab` only those on the screen your pointer is on. You can swap the two,
-  and have the switcher always open on your main screen.
+  have the switcher always open on your main screen, and choose whether it's
+  `Alt+Tab` or `Ctrl+Alt+Tab` that stays open when you let go.
 - Do more from the window switcher while you hold Alt. Type to find a window, or
   press 1 to 9 to go straight to one. Space puts windows side by side, up to six
   of them. Shift and the arrows keep a window on top, put it away or move it to

@@ -79,6 +79,8 @@ public sealed class Config
     public string AltTabScreen { get; set; } = "pointer";
     /// <summary>What Alt+Tab shows: "all" windows or only those on the pointer's "screen". Win+Alt+Tab shows the other of the two.</summary>
     public string AltTabWindows { get; set; } = "all";
+    /// <summary>Alt+Tab stays open when its keys are let go, and Ctrl+Alt+Tab goes to the window then; off, it's the other way around, as in Windows.</summary>
+    public bool AltTabStays { get; set; } = false;
     /// <summary>With it, Alt and the key over Tab goes through the windows of the app in front.</summary>
     public bool AltTabSameApp { get; set; } = true;
 

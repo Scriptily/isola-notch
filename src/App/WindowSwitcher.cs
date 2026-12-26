@@ -101,7 +101,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     readonly Dictionary<string, nint> live = new();
     readonly TouchInput touch; uint touchId;
     float k = 1; Box panel; RECT screen; nint monitor;
-    bool open, leaving, dirty, vsync, stays, focused; int round;
+    bool open, leaving, dirty, vsync, stays, focused, ctrlOpened; int round;
     nint from;                           // the window you were in
     double began, lastStep, lastLook; long poll, showing, leave; string underKey;
     POINT lastPointer; int lastVk;
@@ -153,7 +153,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         };
         icons.Came = View.PictureCame;
         Alt.Theirs = IsTheirs;
-        Alt.Began = ask => { if (!failed) failures = 0; failed = false; Try("opening the switcher", () => Begin(ask)); };
+        Alt.Began = ask => { if (!failed) failures = 0; failed = false; Try("opening the switcher", () => Begin(ask)); if (!open) { Alt.Up = false; Alt.Ended(ask.Round); } };
         Alt.Stepped = (back, repeats) => Try("a step", () => { if (open) View.Step(back, repeats); });
         Alt.Released = () => Try("switching", () => { if (open && !stays) View.Go(); });
         Alt.Kept = () => Try("staying open", Keep);
@@ -172,6 +172,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         double t0 = clock.Now;
         nint front = Win32.GetForegroundWindow();
         from = front == stage ? from : front;
+        ctrlOpened = Win32.GetAsyncKeyState(0x11) < 0;
         round = ask.Round; stays = ask.Stays; began = t0; open = true; leaving = false; lastVk = 0; asked = 0;
         Win32.GetCursorPos(out lastPointer);
         monitor = ScreenFor(cfg().AltTabScreen, lastPointer);
@@ -185,6 +186,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         nint pointers = Win32.MonitorFromPoint(lastPointer, Win32.MONITOR_DEFAULTTONEAREST);
         bool one = OneScreen(cfg().AltTabWindows, ask.Other, ask.App, Monitors().Count);
         var there = one ? windows.Where(w => Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST) == pointers).Select(w => w.Hwnd).ToHashSet() : null;
+        View.CtrlDoes = cfg().AltTabStays ? "Goes when you let go" : "Stays open, nothing held";
         View.WinShows = cfg().AltTabWindows == "screen" ? "Windows on every screen" : "Only the pointer's screen";
         View.Open(windows, desktops, OpenWindows.Root(from), stays, ask.Back, one ? w => there.Contains(w.Hwnd) : null, ask.App, pointers == monitor ? "This screen" : "Pointer's screen");
         Alt.Up = stays;
@@ -636,6 +638,13 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         View.Ux.Down(x, y); dirty = true;
     }
 
+    /// <summary>Ctrl is held for something in the switcher: not when it's still down from the Ctrl+Alt+Tab that opened it, or a click would mark a window and an arrow change the desktop.</summary>
+    bool Ctrl()
+    {
+        if (ctrlOpened && Win32.GetAsyncKeyState(0x11) >= 0) ctrlOpened = false;
+        return !ctrlOpened && Win32.GetKeyState(0x11) < 0;
+    }
+
     /// <summary>The keyboard's: typing, the arrows, and Alt held or not (then the same keys come as Windows' "system" ones).</summary>
     nint? Typed(uint m, nint w, nint l)
     {
@@ -645,9 +654,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
                 lastVk = (int)w;
                 if (!open) return 0;
                 if (w == 0x20 && ((long)l & 0x40000000) != 0) return 0;   // held: one mark, not a flicker of them
-                if (w == 0x11) { if (((long)l & 0x40000000) == 0) View.ControlHeld(true); return 0; }
+                if (w == 0x11) { if (((long)l & 0x40000000) == 0) { ctrlOpened = false; View.ControlHeld(true); } return 0; }
                 if (w is 0x09 && !stays || w == 0x73 || w is 0x12 or 0x10 or 0x5B or 0x5C) return 0;   // Tab comes from the hook while Alt is held; Alt+F4 isn't for this
-                View.Key(new PanelKey((int)w, Win32.GetKeyState(0x11) < 0, Win32.GetKeyState(0x10) < 0, null));
+                View.Key(new PanelKey((int)w, Ctrl(), Win32.GetKeyState(0x10) < 0, null));
                 return 0;
             case Win32.WM_KEYUP or 0x105 /*WM_SYSKEYUP*/: if (w == 0x11) View.ControlHeld(false); return 0;
             case Win32.WM_CHAR or 0x106 /*WM_SYSCHAR*/:

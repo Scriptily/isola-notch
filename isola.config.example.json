@@ -47,6 +47,7 @@
   "AltTab": false,
   "AltTabScreen": "pointer",
   "AltTabWindows": "all",
+  "AltTabStays": false,
   "AltTabSameApp": true,
   "Media": true,
   "MediaWaveform": true,

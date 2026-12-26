@@ -602,11 +602,12 @@ public sealed class SwitchView
         if (Icon(c, w, 16) is { } icon) c.Image(icon, Box.Centered(x + 8, cy, 16, 16), a, 0, true);
         bool x2 = (on || hv > 0.3f) && !going && hit.H > Head;
         bool number = !x2 && n < 9 && typed.Length == 0;
-        float end = t.Right - In - (x2 ? 24 : number ? 18 : 2);
+        // the same room and weight whether it's selected or not: its name would shift, or be cut elsewhere, as the selection passes
+        float end = t.Right - In - 24;
         if (number) c.Text((n + 1).ToString(), new Box(t.Right - In - 16, t.Y + 1, 12, Head), 11, Col.White.A(0.34f), FontWeight.SemiBold, HAlign.Right);
         if (w.OnTop) { c.Icon(Glyph.Pin, end - 8, cy, 11, Col.White.A(0.8f * a)); end -= 18; }
         var title = new Box(x + 23, t.Y + 1, end - (x + 23), Head);
-        c.Text(w.Name, title, 12.5f, Col.White.A((on ? 1 : 0.72f + 0.2f * hv) * a), on ? FontWeight.SemiBold : FontWeight.Normal);
+        c.Text(w.Name, title, 12.5f, Col.White.A((on ? 1 : 0.66f + 0.26f * hv) * a), FontWeight.Medium);
         if (x2) Ux.IconButton(id + ":x", t.Right - In - 10, cy, 22, Glyph.Close, () => AskToClose(w), null, 9);
         if (ctrl && n < 9) Number(c, n + 1, pic);
         if (marks.Count > 0 && Group().FindIndex(g => g.Hwnd == w.Hwnd) is >= 0 and var m)
@@ -627,10 +628,12 @@ public sealed class SwitchView
         (["Tab"], "Next, with Shift back"), (["1-9"], "Go to one of the first nine"), (["Space"], "Mark it, to go side by side"), (["`"], "Only this app's windows"),
         (["Delete"], "Close it"), (["Esc"], "Never mind"), (["A-Z"], "Find a window"),
         (["Shift", "\u2191"], "Keep it on top"), (["Shift", "\u2193"], "Put it away, or bring it back"), (["Shift", "\u2190\u2192"], "To the next screen"), (["Ctrl", "\u2190\u2192"], "Another desktop"),
-        (["\u2191"], "Up to the desktops"), (["Ctrl", "Alt", "Tab"], "Stays open, nothing held"), (["Win", "Alt", "Tab"], null),
+        (["\u2191"], "Up to the desktops"), (["Ctrl", "Alt", "Tab"], null), (["Win", "Alt", "Tab"], null),
     };
     /// <summary>What Win+Alt+Tab lists, for the page of keys.</summary>
     public string WinShows = "Only the pointer's screen";
+    /// <summary>What Ctrl+Alt+Tab does, there too.</summary>
+    public string CtrlDoes = "Stays open, nothing held";
     static int HelpRows => (Keys.Length + 1) / 2;
 
     void HelpPage(Canvas c, Box b)
@@ -641,7 +644,7 @@ public sealed class SwitchView
             float x = b.X + 8 + (i / HelpRows) * col, y = b.Y + (i % HelpRows) * step;
             float at = x;
             foreach (var k in Keys[i].keys) at = ClipView.Cap(c, k, at, y + step / 2, 1) + 4;
-            c.Text(Keys[i].what ?? WinShows, new Box(x + (i < HelpRows ? 62 : 112), y, col - (i < HelpRows ? 70 : 120), step), 12.5f, Col.White.A(0.85f));
+            c.Text(Keys[i].what ?? (Keys[i].keys[0] == "Win" ? WinShows : CtrlDoes), new Box(x + (i < HelpRows ? 62 : 112), y, col - (i < HelpRows ? 70 : 120), step), 12.5f, Col.White.A(0.85f));
         }
     }
 
