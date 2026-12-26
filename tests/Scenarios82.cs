@@ -113,17 +113,19 @@ public static partial class Scenarios
         static (int from, int to) Letters(SwitchRig r, int i, float k)
         {
             var p = r.View.PictureOf(r.Panel, r.Windows[i]); int w = (int)(((int)r.W + 48) * k), top = (int)((p.Y - 21) * k), bottom = (int)((p.Y - 5) * k); var px = r.Off.Pixels(bottom);
-            var lit = Enumerable.Range((int)((p.X + 25) * k), (int)((p.W - 48) * k)).Select(x => (x, v: Enumerable.Range(top, bottom - top).Max(y => px[(y * w + x) * 4]))).ToList();
+            float x0 = Math.Min(p.X, p.CX - 64);   // (a narrow window's picture is narrower than its tile)
+            var lit = Enumerable.Range((int)((x0 + 25) * k), (int)((2 * (p.CX - x0) - 47) * k)).Select(x => (x, v: Enumerable.Range(top, bottom - top).Max(y => px[(y * w + x) * 4]))).ToList();
             int half = lit.Min(l => l.v) + (lit.Max(l => l.v) - lit.Min(l => l.v)) * 3 / 10; var on = lit.Where(l => l.v > half).ToList();
             return (on[0].x, on[^1].x);
         }
         foreach (float k in new[] { 1f, 1.5f })
         {
-            using var r = new SwitchRig(6, scale: k);
-            foreach (int i in new[] { 0, 1, 2, 3 })
+            var list = Enumerable.Range(0, 7).Select(i => SwitchRig.Win(i)).ToList(); list[4].Title = "A song with quite a long name, live from somewhere far away";
+            using var r = new SwitchRig(7, scale: k, windows: list);
+            foreach (int i in new[] { 0, 1, 2, 3, 4 })
             {
                 void To(int n) { for (int g = 0; r.View.Selected != r.Windows[n] && g < 20; g++) r.View.Step(false, false); r.Step(0.5); }
-                To(5); var plain = Letters(r, i, k); To(i); var chosen = Letters(r, i, k);
+                To(6); var plain = Letters(r, i, k); To(i); var chosen = Letters(r, i, k);
                 True(plain.to - plain.from > 20, $"{r.Windows[i].Title} is there: {plain}"); True(Math.Abs(chosen.from - plain.from) <= 1 && Math.Abs(chosen.to - plain.to) <= 1, $"{r.Windows[i].Title} at {k}: {plain}, and {chosen} selected");
             }
         }
