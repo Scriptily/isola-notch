@@ -324,8 +324,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     {
         if (Win32.IsIconic(h)) return true;
         var s = Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST));
-        return Win32.GetWindowRect(h, out var r) && r.Left <= s.Left && r.Top <= s.Top && r.Right >= s.Right && r.Bottom >= s.Bottom;
+        return Win32.GetWindowRect(h, out var r) && Fills(r, s);
     }
+    internal static bool Fills(RECT r, RECT screen) => r.Left <= screen.Left && r.Top <= screen.Top && r.Right >= screen.Right && r.Bottom >= screen.Bottom;
 
     /// <summary>
     /// Forward, and looked at again: Windows may still have said no, and then nothing would have the keyboard. An app
@@ -456,9 +457,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             }
             if (t == 0) continue;
             if (DwmQueryThumbnailSourceSize(t, out SIZE size) != 0 || size.cx <= 0 || size.cy <= 0) continue;
-            var (dest, source) = Cut(p.At, p.Clip, size.cx, size.cy, k);
-            int bx = p.Of.BorderX, by = p.Of.BorderY;
-            source = new RECT(source.Left + bx, source.Top + by, source.Right + bx, source.Bottom + by);
+            var (dest, source) = Cut(p.At, p.Clip, size.cx, size.cy, k, p.Of.BorderX, p.Of.BorderY);
             var set = new THUMBNAIL
             {
                 flags = 1 | 2 | 4 | 8, dest = dest, source = source, opacity = (byte)Math.Clamp(MathF.Round(p.Alpha * 255), 0, 255),
@@ -469,14 +468,17 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         foreach (var gone in had) { DwmUnregisterThumbnail(live[gone]); live.Remove(gone); }
     }
 
-    /// <summary>The part of a picture that shows, where it goes in the window's pixels and which part of the window that is.</summary>
-    internal static (RECT dest, RECT source) Cut(Box at, Box clip, int width, int height, float k)
+    /// <summary>
+    /// The part of a picture that shows, where it goes in the window's pixels and which part of the window that is.
+    /// Windows gives the size of what's seen of a window, but counts the part from its invisible outer edge.
+    /// </summary>
+    internal static (RECT dest, RECT source) Cut(Box at, Box clip, int width, int height, float k, int borderX = 0, int borderY = 0)
     {
         float l = Math.Max(at.X, clip.X), t = Math.Max(at.Y, clip.Y), r = Math.Min(at.Right, clip.Right), b = Math.Min(at.Bottom, clip.Bottom);
         if (r <= l || b <= t || at.W <= 0 || at.H <= 0) return default;
         int P(float v) => (int)MathF.Round(v * k);
         int S(float v, float start, float size, int full) => Math.Clamp((int)MathF.Round((v - start) / size * full), 0, full);
-        return (new RECT(P(l), P(t), P(r), P(b)), new RECT(S(l, at.X, at.W, width), S(t, at.Y, at.H, height), S(r, at.X, at.W, width), S(b, at.Y, at.H, height)));
+        return (new RECT(P(l), P(t), P(r), P(b)), new RECT(S(l, at.X, at.W, width) + borderX, S(t, at.Y, at.H, height) + borderY, S(r, at.X, at.W, width) + borderX, S(b, at.Y, at.H, height) + borderY));
     }
 
     // ---- its windows -------------------------------------------------------------------------------------------

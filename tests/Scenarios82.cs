@@ -293,4 +293,41 @@ public static partial class Scenarios
         var ids = Desktops.Ids(SwitchRig.A.ToByteArray().Concat(SwitchRig.B.ToByteArray()).Concat(new byte[] { 1, 2 }).ToArray()); Eq(2, ids.Count, "two desktops"); Eq(SwitchRig.B, ids[1], "in order"); Eq(0, Desktops.Ids(null).Count, "none said");
         Eq("Desktop 2", Desktops.NameOf(null, 1), "without a name"); Eq("Work", Desktops.NameOf(" Work ", 1), "with one"); True(Desktops.List().Count >= 1 && Desktops.List().Any(d => d.Current), "and on this computer there's always one you're on");
     }
+
+    [Scenario("Caps Lock and the language keys reach their notices from the keyboard's hook, which is there instead of raw input: with both, Windows doesn't call the hook while a window of Isola's is in front")]
+    public static void SwitchKeysSeen()
+    {
+        var r = new AltTabRig(); var seen = new List<string>(); r.Keys.Seen = (vk, up) => seen.Add($"{vk:X}{(up ? " up" : "")}");
+        False(r.Press(0x14), "Caps Lock goes on to everyone"); r.Release(0x14); Eq("14", string.Join(",", seen), "and is seen once, as it goes down"); seen.Clear();
+        r.Press(kAlt); r.Press(kShift); r.Release(kShift); r.Release(kAlt); Eq("A0 up,A4 up", string.Join(",", seen), "Alt+Shift as it's let go"); seen.Clear();
+        r.Press('A'); r.Release('A'); r.Press(kTab); r.Release(kTab); Eq("", string.Join(",", seen), "nothing of what's typed");
+        r.Keys.OnKey(0x14, 0, true, Win32.OwnButton, r.Now); Eq("", string.Join(",", seen), "nor a key Isola sends itself");
+        r.Press(kAlt); r.Press(kTab); r.Release(kTab); r.Release(kAlt); Eq("A4 up", string.Join(",", seen), "a switch in between changes nothing"); Eq("began, released", r.Take(), "and it still switches");
+    }
+
+    [Scenario("a window's picture is all of it and nothing beside it: its invisible border left out, the same size put away as open")]
+    public static unsafe void SwitchPictures()
+    {
+        // the picture's part of the window, counted from the border
+        var (dest, source) = WindowSwitcher.Cut(new Box(10, 20, 200, 100), new Box(0, 0, 1000, 1000), 800, 400, 1.5f, 11, 0);
+        Eq(new RECT(15, 30, 315, 180), dest, "where it goes, in pixels"); Eq(new RECT(11, 0, 811, 400), source, "all of it, from inside its border");
+        (dest, source) = WindowSwitcher.Cut(new Box(10, 20, 200, 100), new Box(0, 70, 1000, 1000), 800, 400, 1, 11, 2);
+        Eq(new RECT(10, 70, 210, 120), dest, "its lower half in a scrolled list"); Eq(new RECT(11, 202, 811, 402), source, "is the window's lower half");
+        // a real one, open and put away
+        nint was = Win32.SetThreadDpiAwarenessContext(-4);   // real pixels, as Isola itself runs
+        nint h = Win32.CreateWindowExW(Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE, "Static", "picture", 0x00CF0000, 60, 60, 640, 420, 0, 0, 0, 0);
+        try
+        {
+            Win32.ShowWindow(h, 4 /*as it is, without the keyboard*/);
+            RECT seen; if (Win32.DwmGetWindowAttribute(h, Win32.DWMWA_EXTENDED_FRAME_BOUNDS, &seen, (uint)sizeof(RECT)) != 0) return;
+            var open = OpenWindows.Placed(h); Eq(seen, open, "open: what's seen of it");
+            Win32.ShowWindow(h, 7 /*put away, without the keyboard*/); True(Win32.IsIconic(h), "put away");
+            var away = OpenWindows.Placed(h); Near(open.Width, away.Width, 2, "as wide put away"); Near(open.Height, away.Height, 2, "and as tall");
+        }
+        finally { Win32.DestroyWindow(h); Win32.SetThreadDpiAwarenessContext(was); }
+        // the switcher is gone at once, with no fade, before one that fills its screen comes forward
+        RECT screen = new(1920, 0, 3840, 1080);
+        True(WindowSwitcher.Fills(new RECT(1920, 0, 3840, 1080), screen), "a borderless game"); True(WindowSwitcher.Fills(new RECT(1912, -8, 3848, 1088), screen), "a bit over it");
+        False(WindowSwitcher.Fills(new RECT(1912, -8, 3848, 1040), screen), "a maximized window leaves the taskbar"); False(WindowSwitcher.Fills(new RECT(0, 0, 1920, 1080), screen), "one on another screen");
+    }
 }
