@@ -238,6 +238,9 @@ public static partial class Scenarios
         r.Key(0x26); r.View.Go(); Eq("cancel", r.Last, "the one you're on: stays");
         using var one = new SwitchRig(5); one.Key(0x26); one.Key(0x26); False(one.View.OnDesktops, "one desktop: no row of them"); True(one.H < r.H, "and no room for it");
         using var stays = new SwitchRig(5, stays: true); stays.Shot("stays"); stays.Key(0x26); stays.Key(0x26); True(stays.View.OnDesktops, "one that stays open has it"); stays.Key(0x27); Eq(null, stays.View.Desktop, "for a new desktop"); stays.Shot("stays-new"); stays.View.Go(); Eq("new desk", stays.Last, "made"); stays.Key(0x28); Eq("Desktop 1", stays.View.Desktop.Name, "and down from it, back here");
+        // Windows lists no desktop until a second one is made: "New desktop" is there for that first time too, unless the list couldn't be read
+        using var first = new SwitchRig(5, new() { new(Guid.Empty, "Desktop 1", null, true) }, stays: true); first.Key(0x26); first.Key(0x26); True(first.View.OnDesktops, "none ever made: the row is there"); first.Key(0x27); first.View.Go(); Eq("new desk", first.Last, "and makes the first");
+        using var unsure = new SwitchRig(5, new() { new(Guid.Empty, null, null, true) }, stays: true); unsure.Key(0x26); unsure.Key(0x26); False(unsure.View.OnDesktops, "which desktop this is isn't known: no row");
         r.Screens = 2; r.Key(0x24); r.Key(0x27); string sel = r.Sel; r.Key(0x27, shift: true); Eq($"move {sel} 1", r.Last, "Shift+Right sends a window to the next screen"); Eq(sel, r.Sel, "and stays on it");
         r.Screens = 1; r.Key(0x27, shift: true); Eq(null, r.Last, "with one screen, it only moves");
     }

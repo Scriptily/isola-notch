@@ -60,7 +60,7 @@ public sealed class SwitchView
     internal bool OnDesktops => onDesks;
     internal DesktopInfo Desktop => desktops.ElementAtOrDefault(desk);
     /// <summary>The row of desktops: with one desktop there's nothing to go to, and room only for making another while it stays open.</summary>
-    bool DeskRow => desktops.Count > 1 || stays && desktops.Count == 1 && desktops[0].Id != Guid.Empty;
+    bool DeskRow => desktops.Count > 1 || stays && desktops.Count == 1 && desktops[0].Name != null;
 
     /// <summary>
     /// Opens anew. The first window is the one you're in, so the next is selected, as Alt+Tab has always done; the last

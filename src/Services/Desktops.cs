@@ -70,7 +70,7 @@ public static unsafe partial class Desktops
     /// <summary>The desktops in their order. One (with no id) when Windows has only that, or won't say.</summary>
     public static List<DesktopInfo> List()
     {
-        var list = new List<DesktopInfo>();
+        var list = new List<DesktopInfo>(); bool sure = true;
         try
         {
             using var k = Registry.CurrentUser.OpenSubKey(Key);
@@ -82,10 +82,11 @@ public static unsafe partial class Desktops
                 list.Add(new DesktopInfo(ids[i], NameOf(d?.GetValue("Name") as string, i), d?.GetValue("Wallpaper") as string, ids[i] == now));
             }
             // none of them marked: better no row of desktops than one that says you're somewhere you're not
-            if (list.Count > 1 && list.All(d => !d.Current)) list.Clear();
+            if (list.Count > 1 && list.All(d => !d.Current)) { list.Clear(); sure = false; }
         }
-        catch (Exception ex) { Log.D("desktops", "the list: " + ex.Message); list.Clear(); }
-        if (list.Count == 0) list.Add(new DesktopInfo(Guid.Empty, "Desktop 1", null, true));
+        catch (Exception ex) { Log.D("desktops", "the list: " + ex.Message); list.Clear(); sure = false; }
+        // Windows lists none until a second one has been made: there's one, and it can still have company
+        if (list.Count == 0) list.Add(new DesktopInfo(Guid.Empty, sure ? "Desktop 1" : null, null, true));
         return list;
     }
 
