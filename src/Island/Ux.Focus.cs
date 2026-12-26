@@ -287,7 +287,10 @@ public sealed partial class Ux
                     if (aside <= 60 && z.Group == null && !inside && !around && gap + aside * 2 < cornerScore) { corner = z; cornerScore = gap + aside * 2; }
                     continue;
                 }
-                if (leaves) { gap += 2000; aside = 0; if (z.First) gap -= 1000; else off = Part(z) < part ? off : (z.Box.Y < (Page?.view.Y ?? 0) ? 900 : z.Box.Y); }
+                // back to the sidebar is to the section that's open; into the page is to its first row, not to what happens to be
+                // chosen in it or to start further left
+                if (leaves && Part(z) < part) { gap += z.First ? 1000 : 2000; aside = 0; }
+                else if (leaves) { gap = 2000 + gap * 0.001f; aside = 0; off = z.Box.Y < (Page?.view.Y ?? 0) ? 9000 : z.Box.Y; }
             }
             // (a slider that ends short of the switches over it is still the next row down)
             float score = gap + aside + off * 0.08f;

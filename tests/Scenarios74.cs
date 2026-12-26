@@ -78,7 +78,7 @@ public static partial class Scenarios
         for (int i = 0; i < 2; i++) { r.Circle(3.2); Eq(Feeling.Dizzy, r.Face.Now, "again"); r.Away(); r.Wait(4.5); if (i == 0) False(r.Face.Now == Feeling.Grumpy, "twice is still play"); }
         Eq(Feeling.Grumpy, r.Face.Now, "three times: enough");
         r.At(120, 20); r.Wait(0.3); r.Shot("grumpy");
-        r.Stroke(1.2); Eq(Feeling.Petted, r.Face.Now, "petted"); r.Away(); r.Wait(4); Eq(Feeling.Calm, r.Face.Now, "friends again");
+        r.Stroke(1.2); Eq(Feeling.Petted, r.Face.Now, "petted"); r.Away(); r.Wait(4); True(r.Face.Now is not (Feeling.Grumpy or Feeling.Petted), "friends again (" + r.Face.Now + ")");   // (calm, or up to something of its own: a wink)
         r.Circle(3.2); r.Away(); r.Wait(2.25); Eq(Feeling.Shake, r.Face.Now, "and forgiven: dizzy once more is only play");
     }
 

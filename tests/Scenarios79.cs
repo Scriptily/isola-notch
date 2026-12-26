@@ -202,6 +202,8 @@ public static partial class Scenarios
                 if (want.Count == 0) { Console.WriteLine($"    {name}: nothing on it here"); Eq("sec:" + s, ux.Focused, name + ": nowhere to go"); Press(rig, Down); continue; }
                 if (ux.Focused == "sec:" + s) report.Add($"{name}: Right doesn't go into the page");
                 Look(arrows, "Right");
+                float top = Pressable(ux).Where(id => !id.StartsWith("sec:") && id is not ("quit" or "f:search")).Select(id => ux.Find(id).Box).Where(b => b.Y >= 0).Min(b => b.Bottom);
+                if (ux.Find(ux.Focused).Box.Y > top) report.Add($"{name}: Right goes to {ux.Focused}, not to the top of the page");
                 var along = new HashSet<string>();
                 void Row()
                 {
