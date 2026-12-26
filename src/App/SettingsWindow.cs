@@ -1971,9 +1971,9 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Window switcher");
         Toggle(L, "alttab", "Use Alt+Tab", work.AltTab ? "Your windows and desktops, live. Hold Alt and type to find one" : "Isola's own window switcher instead of Windows'", work.AltTab, v => work.AltTab = v);
         using (When("alttabon", work.AltTab))
-            Seg(L, "alttabon", "Opens on", work.AltTabScreen == "pointer" ? "Win+Alt+Tab opens on the main screen" : "Win+Alt+Tab opens on the pointer's screen", new[] { "Pointer's screen", "Main screen" }, new[] { "pointer", "main" }, work.AltTabScreen, v => work.AltTabScreen = v);
+            Seg(L, "alttabon", "Opens on", "Alt+Tab and Win+Alt+Tab both open there", new[] { "Pointer's screen", "Main screen" }, new[] { "pointer", "main" }, work.AltTabScreen, v => work.AltTabScreen = v);
         using (When("alttabwin", work.AltTab))
-            Seg(L, "alttabwin", "Shows", null, new[] { "All windows", "That screen's" }, new[] { "all", "screen" }, work.AltTabWindows, v => work.AltTabWindows = v);
+            Seg(L, "alttabwin", "Alt+Tab shows", work.AltTabWindows == "screen" ? "Win+Alt+Tab shows them all" : "Win+Alt+Tab shows only the pointer's screen", new[] { "All windows", "Pointer's screen" }, new[] { "all", "screen" }, work.AltTabWindows, v => work.AltTabWindows = v);
         using (When("alttabapp", work.AltTab))
             Toggle(L, "alttabapp", "Alt+` for one app", "Goes through the windows of the app you're in", work.AltTabSameApp, v => work.AltTabSameApp = v);
         L.Header("Clipboard and emoji");

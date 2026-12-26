@@ -175,8 +175,9 @@ unless you turn on "Keep the clipboard history", which saves it encrypted.
 
 Isola can take over `Alt+Tab` (Settings -> Search & Keys -> Use Alt+Tab; it's
 off at first). It opens on the screen your pointer is on, with your windows live
-and your desktops above them, the last one you used first. `Win+Alt+Tab` opens it
-on the main screen. Hold Ctrl as well and it stays open when you let go. Click a
+and your desktops above them, the last one you used first. `Win+Alt+Tab` lists
+only the windows on that screen. In Settings you can swap the two shortcuts, or
+have the switcher always open on your main screen. Hold Ctrl as well and it stays open when you let go. Click a
 window to go to it, or point at it and click its X to close it.
 
 Keep holding Alt to do more:

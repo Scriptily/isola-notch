@@ -384,22 +384,38 @@ public static partial class Scenarios
         many.View.Ux.WheelAt(b.CX, b.CY, 12000, false, many.Clock.Now); many.Step(0.3); Near(y0, many.View.PictureOf(b, many.View.Shown[0]).Y, 0.5, "and stops at the top");
     }
 
+    [Scenario("what Alt+Tab and Win+Alt+Tab list: all windows and the pointer's screen's, or swapped; one app's windows are always all of them, and with one screen there's nothing to leave out")]
+    public static void SwitchLists()
+    {
+        foreach (int screens in new[] { 2, 3 })
+        {
+            False(WindowSwitcher.OneScreen("all", false, false, screens), "Alt+Tab: all of them"); True(WindowSwitcher.OneScreen("all", true, false, screens), "Win+Alt+Tab: the pointer's screen's");
+            True(WindowSwitcher.OneScreen("screen", false, false, screens), "swapped: the pointer's screen's"); False(WindowSwitcher.OneScreen("screen", true, false, screens), "and Win+Alt+Tab all of them");
+            False(WindowSwitcher.OneScreen("screen", false, true, screens), "Alt+` is about the app, wherever its windows are");
+        }
+        foreach (var choice in new[] { "all", "screen" }) foreach (bool win in new[] { false, true }) False(WindowSwitcher.OneScreen(choice, win, false, 1), "one screen: all of them");
+        // the window you're in is on another screen: the last one used on this one is next, not the one before it
+        using var r = new SwitchRig(6, only: w => w.App is "Files" or "Mail" or "Player"); Eq("Files", r.Sel, "the last one used there");
+        r.Shot("onescreen"); r.View.Go(); Eq("go Files", r.Last, "a quick press goes to it"); r.View.Step(true, false); Eq("Mail", r.Sel, "round the ends of those only");
+        r.Windows.RemoveAll(w => w.App == "Mail"); r.View.Refresh(w => r.Windows.Contains(w)); Eq("Files,Player", string.Join(",", r.View.Shown.Select(w => w.App).Order()), "one that closes leaves the others");
+        r.Key(0x70); r.Shot("onescreen-keys"); r.Key(0x70);
+        using var none = new SwitchRig(4, only: _ => false); none.Shot("onescreen-none"); none.View.Go(); Eq("cancel", none.Last, "nothing there: nothing happens");
+    }
+
     [Scenario("a window sent to another screen keeps its place and size there, whole and in sight, on a smaller or a bigger one")]
     public static void SwitchMoves()
     {
-        Eq("False,True,True,False", string.Join(",", WindowSwitcher.OnMain("pointer", false), WindowSwitcher.OnMain("pointer", true), WindowSwitcher.OnMain("main", false), WindowSwitcher.OnMain("main", true)), "the pointer's or the main screen, and Win is always the other");
         RECT laptop = new(0, 0, 1920, 1140), tv = new(1920, -200, 1920 + 3840, 1900), small = new(-1280, 0, 0, 680);
         Eq(new RECT(1920, -200, 1920 + 800, 400), OpenWindows.Moved(new RECT(0, 0, 800, 600), laptop, tv, 1), "from corner to corner"); Eq(new RECT(5760 - 800, 1300, 5760, 1900), OpenWindows.Moved(new RECT(1120, 540, 1920, 1140), laptop, tv, 1), "the other corner");
         var s = OpenWindows.Moved(new RECT(100, 50, 1800, 1100), laptop, small, 1); True(s.Left >= small.Left && s.Right <= small.Right && s.Top >= small.Top && s.Bottom <= small.Bottom, $"too big for it: made to fit ({s})");
         Eq(null, OpenWindows.Fitting(new RECT(small.Left, small.Top, small.Right, small.Bottom), small), "one that fits stays as it landed"); Eq(new RECT(small.Left + 7, small.Top, small.Left + 507, small.Bottom), OpenWindows.Fitting(new RECT(small.Left + 7, small.Top, small.Left + 507, small.Bottom + 258), small), "one that Windows made taller than the screen isn't left hanging off it");
         var half = OpenWindows.Moved(new RECT(-300, -50, 500, 550), laptop, small, 1); True(half.Left >= small.Left && half.Top >= small.Top, $"half off its screen: whole on the next ({half})");
-        // the screen it opens on: the pointer's, and the main one with Win held; or the other way around
+        // the screen it opens on
         nint main = Win32.MonitorFromPoint(default, 1);
         foreach (var at in Win32.GetCursorPos(out var p) ? new[] { p, default, new POINT(-30000, -30000), new POINT(30000, 30000) } : new[] { default(POINT) })
         {
             nint there = Win32.MonitorFromPoint(at, Win32.MONITOR_DEFAULTTONEAREST);
-            Eq(there, WindowSwitcher.ScreenFor("pointer", false, at), "Alt+Tab: the pointer's"); Eq(main, WindowSwitcher.ScreenFor("pointer", true, at), "Win+Alt+Tab: the main one");
-            Eq(main, WindowSwitcher.ScreenFor("main", false, at), "main chosen"); Eq(there, WindowSwitcher.ScreenFor("main", true, at), "then Win is the pointer's");
+            Eq(there, WindowSwitcher.ScreenFor("pointer", at), "the pointer's"); Eq(main, WindowSwitcher.ScreenFor("main", at), "the main one");
         }
         // whole and centered on any screen, whatever its size, scale and place
         foreach (var work in new[] { laptop, tv, small, new RECT(-1080, -400, 0, 1470), new RECT(5760, 0, 5760 + 5120, 1392), new RECT(-1366, 1080, 0, 1808) })

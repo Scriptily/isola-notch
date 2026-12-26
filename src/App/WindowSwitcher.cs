@@ -101,7 +101,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     readonly Dictionary<string, nint> live = new();
     readonly TouchInput touch; uint touchId;
     float k = 1; Box panel; RECT screen; nint monitor;
-    bool open, leaving, dirty, vsync, stays, focused, other; int round;
+    bool open, leaving, dirty, vsync, stays, focused; int round;
     nint from;                           // the window you were in
     double began, lastStep, lastLook; long poll, showing, leave; string underKey;
     POINT lastPointer; int lastVk;
@@ -172,17 +172,21 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         double t0 = clock.Now;
         nint front = Win32.GetForegroundWindow();
         from = front == stage ? from : front;
-        round = ask.Round; stays = ask.Stays; other = ask.Other; began = t0; open = true; leaving = false; lastVk = 0; asked = 0;
+        round = ask.Round; stays = ask.Stays; began = t0; open = true; leaving = false; lastVk = 0; asked = 0;
         Win32.GetCursorPos(out lastPointer);
-        monitor = ScreenFor(cfg().AltTabScreen, ask.Other, lastPointer);
+        monitor = ScreenFor(cfg().AltTabScreen, lastPointer);
         TakeKeyboard();
         if (Win32.IsWindow(from)) Windows.Came(from);
         var windows = Windows.List();
         desktops = Desktops.List();
         icons.Refresh(windows); apps.Clear();
-        bool only = cfg().AltTabWindows == "screen";
-        nint here = monitor;
-        View.Open(windows, desktops, OpenWindows.Root(from), stays, ask.Back, only ? w => Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST) == here : null, ask.App);
+        // the pointer's screen's, wherever the switcher itself opens. Decided once: a window sent to another screen from
+        // here, or a screen that goes away, takes nothing out of the list
+        nint pointers = Win32.MonitorFromPoint(lastPointer, Win32.MONITOR_DEFAULTTONEAREST);
+        bool one = OneScreen(cfg().AltTabWindows, ask.Other, ask.App, Monitors().Count);
+        var there = one ? windows.Where(w => Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST) == pointers).Select(w => w.Hwnd).ToHashSet() : null;
+        View.WinShows = cfg().AltTabWindows == "screen" ? "Windows on every screen" : "Only the pointer's screen";
+        View.Open(windows, desktops, OpenWindows.Root(from), stays, ask.Back, one ? w => there.Contains(w.Hwnd) : null, ask.App, pointers == monitor ? "This screen" : "The pointer's screen");
         Alt.Up = stays;
         Log.D("switch", $"{windows.Count} windows on {desktops.Count} desktops, ready in {(clock.Now - t0) * 1000:0} ms" + (focused ? "" : "; Windows kept the keyboard"));
         for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before aren't clicks beside it
@@ -202,9 +206,11 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         if (over == 0 || View.Size(work.Width / k, work.Height / k) is var (w, h) && (w != panel.W || h != panel.H)) Show();
     }
 
-    /// <summary>The screen it opens on: the pointer's or the main one, and with Win held the other of the two.</summary>
-    internal static bool OnMain(string choice, bool other) => choice == "main" != other;
-    internal static nint ScreenFor(string choice, bool other, POINT pointer) => OnMain(choice, other)
+    /// <summary>Whether it lists only the pointer's screen: as chosen for Alt+Tab, and the other way around with Win. One app's windows are all of them.</summary>
+    internal static bool OneScreen(string choice, bool win, bool app, int screens) => !app && screens > 1 && choice == "screen" != win;
+
+    /// <summary>The screen it opens on, with or without Win: the pointer's or the main one.</summary>
+    internal static nint ScreenFor(string choice, POINT pointer) => choice == "main"
         ? Win32.MonitorFromPoint(default, 1 /*the main one: it has the point 0,0*/)
         : Win32.MonitorFromPoint(pointer, Win32.MONITOR_DEFAULTTONEAREST);
 
@@ -309,7 +315,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             {
                 // unplugged, or another resolution or place: shown anew where it belongs now
                 Log.D("switch", $"the screen it's on went or changed ({now.Width}x{now.Height})");
-                monitor = ScreenFor(cfg().AltTabScreen, other, lastPointer);
+                monitor = ScreenFor(cfg().AltTabScreen, lastPointer);
                 Show();
                 if (!open) return;
             }

@@ -2,7 +2,7 @@ namespace Isola.Shell;
 
 /// <summary>How the window switcher was asked for.</summary>
 /// <param name="Back">with Shift: from the other end</param>
-/// <param name="Other">Win+Alt+Tab: on the other of the pointer's screen and the main one</param>
+/// <param name="Other">Win+Alt+Tab: the other of the two lists, all windows and the pointer's screen's</param>
 /// <param name="Stays">Ctrl+Alt+Tab: it stays open without the keys held</param>
 /// <param name="App">Alt and the key over Tab: only the windows of the app in front</param>
 /// <param name="Round">which press this was, for <see cref="SwitchKeys.Ended"/></param>

@@ -80,11 +80,12 @@ public sealed class SwitchView
     /// Opens anew. The first window is the one you're in, so the next is selected, as Alt+Tab has always done; the last
     /// one with Shift; the first when you're in none of them (the desktop).
     /// </summary>
-    /// <param name="onScreen">which windows are this screen's, when only those are wanted (null: all of them)</param>
-    public void Open(List<OpenWindow> windows, List<DesktopInfo> desktops, nint front, bool stays, bool back, Func<OpenWindow, bool> onScreen = null, bool app = false)
+    /// <param name="onScreen">which windows are one screen's, when only those are wanted (null: all of them)</param>
+    /// <param name="screen">what that screen is called</param>
+    public void Open(List<OpenWindow> windows, List<DesktopInfo> desktops, nint front, bool stays, bool back, Func<OpenWindow, bool> onScreen = null, bool app = false, string screen = "This screen")
     {
         all = windows.ToList(); this.desktops = desktops; this.front = front; this.stays = stays; here = onScreen ?? (_ => true);
-        hereLabel = onScreen != null ? "This screen" : null;
+        hereLabel = onScreen != null ? screen : null;
         marks.Clear(); help = false; only = null;
         // the app you're in; or on the desktop, the one you were in last
         if (app && (all.Find(w => w.Hwnd == front) ?? all.FirstOrDefault()) is { } mine) only = AppOf(mine);
@@ -491,7 +492,7 @@ public sealed class SwitchView
 
         var list = ListIn(b);
         if (shown.Count == 0)
-            c.Text(typed.Length > 0 ? "No window by that name" : DeskRow ? "Nothing open on this desktop" : "Nothing open", list, 14, Col.White.A(0.55f), FontWeight.Normal, HAlign.Center);
+            c.Text(typed.Length > 0 ? "No window by that name" : hereLabel != null ? "Nothing open on " + char.ToLowerInvariant(hereLabel[0]) + hereLabel[1..] : DeskRow ? "Nothing open on this desktop" : "Nothing open", list, 14, Col.White.A(0.55f), FontWeight.Normal, HAlign.Center);
         var z = Ux.Add("list", list, null, 0, CursorKind.Arrow);
         float max = Math.Max(0, totalH - listH);
         z.ScrollPx = 90; z.Wheel = (d, _) => { top = Math.Clamp(top - d / 120f * 90, 0, max); Redraw(); };
@@ -626,8 +627,10 @@ public sealed class SwitchView
         (["Tab"], "Next, with Shift back"), (["1-9"], "Go to one of the first nine"), (["Space"], "Mark it, to go side by side"), (["`"], "Only this app's windows"),
         (["Delete"], "Close it"), (["Esc"], "Never mind"), (["A-Z"], "Find a window"),
         (["Shift", "\u2191"], "Keep it on top"), (["Shift", "\u2193"], "Put it away, or bring it back"), (["Shift", "\u2190\u2192"], "To the next screen"), (["Ctrl", "\u2190\u2192"], "Another desktop"),
-        (["\u2191"], "Up to the desktops"), (["Ctrl", "Alt", "Tab"], "Stays open, nothing held"), (["Win", "Alt", "Tab"], "Opens on the other screen"),
+        (["\u2191"], "Up to the desktops"), (["Ctrl", "Alt", "Tab"], "Stays open, nothing held"), (["Win", "Alt", "Tab"], null),
     };
+    /// <summary>What Win+Alt+Tab lists, for the page of keys.</summary>
+    public string WinShows = "Only the pointer's screen";
     static int HelpRows => (Keys.Length + 1) / 2;
 
     void HelpPage(Canvas c, Box b)
@@ -638,7 +641,7 @@ public sealed class SwitchView
             float x = b.X + 8 + (i / HelpRows) * col, y = b.Y + (i % HelpRows) * step;
             float at = x;
             foreach (var k in Keys[i].keys) at = ClipView.Cap(c, k, at, y + step / 2, 1) + 4;
-            c.Text(Keys[i].what, new Box(x + (i < HelpRows ? 62 : 112), y, col - (i < HelpRows ? 70 : 120), step), 12.5f, Col.White.A(0.85f));
+            c.Text(Keys[i].what ?? WinShows, new Box(x + (i < HelpRows ? 62 : 112), y, col - (i < HelpRows ? 70 : 120), step), 12.5f, Col.White.A(0.85f));
         }
     }
 
