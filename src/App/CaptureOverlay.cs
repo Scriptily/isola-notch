@@ -141,7 +141,7 @@ public sealed unsafe partial class CaptureOverlay
         // left out of every other capture: a stream or recording in OBS keeps showing what's under it
         Win32.SetWindowDisplayAffinity(hwnd, 0x11 /*WDA_EXCLUDEFROMCAPTURE*/);
         Draw();   // drawn before it shows: the frozen screen appears in place of the live one, nothing flashes
-        cameFrom = Win32.GetForegroundWindow();
+        cameFrom = Shell.Overlays.Behind(Win32.GetForegroundWindow());
         Win32.ShowWindow(hwnd, 5 /*SW_SHOW*/);
         Win32.SetForegroundWindow(hwnd);
         // the pointer stays on this screen until the capture is done, as in ShareX; a game that was holding it to

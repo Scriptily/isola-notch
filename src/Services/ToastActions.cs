@@ -342,7 +342,7 @@ public static partial class ToastActions
     /// center, where the real one still is); <paramref name="refused"/> when the app's handler didn't start or
     /// wouldn't have it (off the UI thread), before the app itself is opened instead. Returns how it went, for the log.
     /// </summary>
-    public static ToastRoute Run(ToastInfo t, ToastButton button, string aumid, Action dismiss, Action whenLive, IReadOnlyDictionary<string, string> inputs = null, Action refused = null)
+    public static ToastRoute Run(ToastInfo t, ToastButton button, string aumid, Action dismiss, Action whenLive, IReadOnlyDictionary<string, string> inputs = null, Action refused = null, bool cleared = false)
     {
         string activation = button?.Activation ?? t?.Activation ?? "foreground";
         string args = button?.Arguments ?? t?.Launch ?? "";
@@ -352,6 +352,9 @@ public static partial class ToastActions
         if (route == ToastRoute.OpenApp && button == null && Ready && LiveOnly(t, aumid, activator)) route = ToastRoute.Live;
         // shortcuts not read yet: a handler may still be there, so it isn't given up on as live-only
         if (route == ToastRoute.Live && !Ready) route = ToastRoute.OpenApp;
+        // cleared from Windows since, and clicked in Recent: there's no real one left to press (it opened an empty
+        // notification center), so its app opens
+        if (route == ToastRoute.Live && cleared) route = ToastRoute.OpenApp;
         Log.I("toast", $"{(button == null ? "notification" : "button")} clicked: {route}");
         // what it opens may come to the front (a click on the island is what asked for it)
         Win32.AllowSetForegroundWindow(-1);
@@ -364,7 +367,7 @@ public static partial class ToastActions
             case ToastRoute.Activator: OnComThread(() => { if (CallActivator(activator!.Value, aumid, args, inputs)) { done?.Invoke(); return; } if (refused == null) done?.Invoke(); refused?.Invoke(); Launch(aumid); }); break;
             case ToastRoute.Packaged: OnComThread(() => { if (!StartPackaged(aumid, args)) OpenApp(aumid); done?.Invoke(); }); break;
             case ToastRoute.Live: whenLive?.Invoke(); break;
-            case ToastRoute.OpenApp: OpenApp(aumid); done?.Invoke(); break;
+            case ToastRoute.OpenApp: Launch(aumid); done?.Invoke(); break;
         }
         return route;
     }

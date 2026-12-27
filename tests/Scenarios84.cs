@@ -1,3 +1,4 @@
+using System.Reflection;
 using Vortice.DirectWrite;
 using Isola.App;
 using Isola.Shell;
@@ -204,5 +205,43 @@ public static partial class Scenarios
         r.Type("notes"); var z = r.View.Ux.Find("search"); True(z != null, "it can be clicked"); z.Drag(z.Box.Right, z.Box.CY, false); z.Drag(z.Box.X, z.Box.CY, true); r.Step(0.02); r.Type("m"); Eq("m", V(), "dragged over, it's all selected");
         // another alphabet: the same keys as Latin letters, kept with the text
         K('A', true); foreach (var (vk, ch) in new[] { ('N', "\u0442"), ('O', "\u0449"), ('T', "\u0435") }) r.Key(vk, text: ch); Eq("Notes", r.Sel, "its keys find it"); K(0x08); Eq("Notes", r.Sel, "after Backspace"); r.Key('T', text: "\u0435"); K(0x24, true); r.Key('X', text: "\u0447"); K(0x08); Eq("Notes", r.Sel, "and after an edit in the middle");
+    }
+
+    [Scenario("the clipboard panel over a switcher left open: the keys are the panel's alone (Ctrl numbered both, and Alt and a letter was typed underneath), but what it pastes arrives; Alt+Esc closes the panel only, Alt+Tab goes back to the windows, and a click counts as beside the switcher only when it is")]
+    public static void PanelOverSwitcher()
+    {
+        const int down = 0x100, up = 0x101, chr = 0x102, sys = 0x104, syschr = 0x106; var keys = new PanelKeys(); bool panel = true; var did = new List<string>();
+        using var s = new WindowSwitcher(keys, () => new Config(), new FakeClock()) { Covered = () => panel, KeysTaken = () => panel, Uncover = (why, _) => { if (panel) did.Add(why); panel = false; } };
+        void Field(string name, object v) => typeof(WindowSwitcher).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(s, v);
+        bool Numbers() => (bool)typeof(SwitchView).GetField("ctrl", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(s.View);
+        s.View.Open(Enumerable.Range(0, 5).Select(i => SwitchRig.Win(i)).ToList(), SwitchRig.One(), 100, true, false); Field("open", true); Field("stays", true); string on = s.View.Selected.App;
+        s.Typed(down, 0x11, 0); False(Numbers(), "Ctrl numbers the panel's rows, not its windows"); s.Typed(up, 0x11, 0); s.Typed(sys, 'N', 0); s.Typed(syschr, 'n', 0); Eq("", s.View.Typed, "nor is Alt and a letter typed there"); s.Typed(down, 0x27, 0); Eq(on, s.View.Selected.App, "nor an arrow");
+        s.Typed(down, 0xE7, 0, Win32.OwnButton); s.Typed(chr, 0xD83D, 0); s.Typed(chr, 0xDE00, 0); Eq("\U0001F600", s.View.Typed, "an emoji put in with the panel staying open arrives"); s.Typed(down, 0x11, 0, Win32.OwnButton); False(Numbers(), "and the Ctrl of the paste shows nothing"); s.View.Back(); Eq("", s.View.Typed, "cleared");
+        keys.Switch.Cancelled(); Eq("Esc", string.Join(",", did), "Alt+Esc: the panel closes"); True(s.Open, "the switcher stays"); keys.Switch.Cancelled(); False(s.Open, "and then it goes"); did.Clear();
+        s.View.Open(Enumerable.Range(0, 5).Select(i => SwitchRig.Win(i)).ToList(), SwitchRig.One(), 100, true, false); Field("open", true); Field("stays", true); panel = true; on = s.View.Selected.App;
+        keys.Switch.Stepped(false, false); False(panel, "Alt+Tab: back to the windows"); True(s.View.Selected.App != on, "and on to the next"); s.Typed(down, 0x11, 0); True(Numbers(), "Ctrl is its own again"); s.Typed(up, 0x11, 0);
+        Field("over", (nint)7001); Field("under", (nint)7002); s.ClickedAt(7001); s.ClickedAt(7002); True(s.Open, "a click on it that closed the panel leaves it"); Field("over", (nint)0); Field("under", (nint)0); panel = true; did.Clear(); s.ClickedAt(7003); False(s.Open, "one beside both closes both"); Eq("the switcher closed", string.Join(",", did), "the panel with it");
+    }
+
+    [Scenario("a notification cleared from Windows still opens from Recent: its link, or its app when only the real one could have taken the click (it opened an empty notification center)")]
+    public static void RecentOpensClearedNotification()
+    {
+        var feed = new NotificationFeed(new FakeClock()); var n = new NotificationItem { Id = 5, App = "Example", Title = "Update", At = DateTime.Now }; feed.Apply(new()); feed.Apply(new() { n }); True(feed.Has(5), "in Windows"); feed.Apply(new()); False(feed.Has(5), "cleared there");
+        var git = ToastActions.Parse("""<toast launch="open"><visual/><actions><action content="Yes" arguments="0"/></actions></toast>"""); var was = ToastActions.Launch; string opened = null; int live = 0; ToastActions.WarmShortcuts(); for (int i = 0; i < 500 && !ToastActions.Ready; i++) Thread.Sleep(10); True(ToastActions.Ready, "handlers known");
+        try
+        {
+            ToastActions.Launch = a => opened = a; ToastActions.Run(git, null, "Example.Updater", null, () => live++); Eq(1, live, "there: pressed on Windows' own"); True(opened == null, "nothing else opened");
+            ToastActions.Run(git, null, "Example.Updater", null, () => live++, cleared: true); Eq(1, live, "cleared: no looking for it"); Eq("Example.Updater", opened, "its app opens");
+        }
+        finally { ToastActions.Launch = was; }
+    }
+
+    [Scenario("what opens over the switcher or the clipboard panel gives the keyboard back to the window behind them, not to one of them that's gone by then")]
+    public static void KeyboardBackBehindOverlays()
+    {
+        const int app = 1, stage = 2, panel = 3; Eq(app, (int)Overlays.Through(app, (panel, stage), (stage, app)), "any other window is itself"); Eq(app, (int)Overlays.Through(stage, (0, 0), (stage, app)), "the switcher's");
+        Eq(app, (int)Overlays.Through(panel, (panel, app), (stage, 9)), "the panel's"); Eq(app, (int)Overlays.Through(panel, (panel, stage), (stage, app)), "the panel over the switcher"); Eq(app, (int)Overlays.Through(panel, (stage, app), (panel, stage)), "in either order");
+        const int island = 4; Eq(app, (int)Overlays.Through(island, (panel, 0), (stage, 0), (island, app)), "the open island's"); Eq(app, (int)Overlays.Through(panel, (panel, stage), (stage, island), (island, app)), "all three, one over the other");
+        Eq(0, (int)Overlays.Through(0, (0, 5), (0, 6)), "none is none"); Overlays.Through(stage, (panel, stage), (stage, panel)); // never forever
     }
 }

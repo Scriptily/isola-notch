@@ -121,6 +121,8 @@ notes.
   now fades in at the top while the others make room.
 - The shake that says "not like that", for a reminder in the past, a timer
   that isn't a time or a link that can't be downloaded, was too small to see.
+- Clicking a notification in Recent after clearing it in Windows could open an
+  empty notification center. It now opens the notification's app.
 - In any of Isola's text boxes, `Ctrl+Z` right after deleting everything you'd just
   typed didn't bring it back.
 - With Windows' clipboard history off, Isola read the clipboard the moment it

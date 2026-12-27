@@ -747,7 +747,7 @@ public sealed unsafe partial class App
                 for (int i = 0; i < 8; i++) { Thread.Sleep(250); if (PhoneLink.PressToast(n.Title, label)) return; }
                 Log.W("toast", $"couldn't find \"{label ?? n.Title}\" on Windows' notification: left the notification center open");
             }),
-            inputs: ToastActions.Inputs(n.Toast, button?.InputId, typed),
+            inputs: ToastActions.Inputs(n.Toast, button?.InputId, typed), cleared: !svc.Notifications.Has(n.Id),
             // a reply the app didn't take: its words aren't lost with the notice
             refused: typed == null ? null : () => Ui.Post(() => { Win32.SetClipboardText(typed); island.Alert(Alerts.ReplyNotSent(n.App)); }));
 
@@ -1184,9 +1184,11 @@ public sealed unsafe partial class App
 
     void MakeSwitcher()
     {
+        Overlays.Behind = h => Overlays.Through(h, (clip?.Hwnd ?? 0, clip?.Target ?? 0), (switcher?.Stage ?? 0, switcher?.From ?? 0), (host.Input, host.prevForeground));
         switcher = new WindowSwitcher(clip.Keys, () => cfg, clock)
         {
-            ScreenState = () => exclusive.State(), ScreenTaken = () => exclusive.State() == 3, Monitors = () => displays?.Monitors ?? [], Accent = () => Paint.Accent(island),
+            ScreenState = () => exclusive.State(), ScreenTaken = () => exclusive.State() == 3, Monitors = () => displays?.Monitors ?? [],
+            Covered = () => clip.Open, KeysTaken = () => clip.Keys.Open, Uncover = (why, now) => { if (clip.Open) clip.Close(why, now); }, Accent = () => Paint.Accent(island),
             Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
             GaveUp = () => { clip.Keys.Switch.On = false; Ui.Post(() => { switcher.Close("it doesn't work here", now: true); island.Alert(Alerts.SwitcherOff()); }); },
         };
@@ -1227,7 +1229,7 @@ public sealed unsafe partial class App
         {
             Hold = () => games.Front != 0, Moment = PanelMomentOf, ScreenTaken = () => exclusive.State() == 3,
             Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
-            Accent = () => Paint.Accent(island),
+            Accent = () => Paint.Accent(island), KeepsKeyboard = h => h == host.Input || h == switcher?.Stage, Beside = at => switcher?.ClickedAt(at),
             SetTone = t => { cfg.EmojiTone = t; SaveConfig(); },
         };
         clip.Keys.Seen = (vk, up) => { if (NoticesWanted) KeySeen(vk, up); };

@@ -56,6 +56,8 @@ public sealed partial class NotificationFeed
     /// <summary>Tests: Windows' part of <see cref="Remove"/>.</summary>
     internal Action<uint> TakeAway;
     readonly Dictionary<uint, NotificationItem> seen = new();
+    /// <summary>Still in Windows' notification center, as of the last look.</summary>
+    public bool Has(uint id) => seen.ContainsKey(id);
     readonly Dictionary<string, byte[]> icons = new();
     public readonly List<NotificationItem> Recent = new();
     public event Action<NotificationItem> Arrived;     // UI thread

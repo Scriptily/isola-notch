@@ -58,6 +58,15 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
     public bool Open => open;
     public bool Alive => hwnd != 0;
     public nint Hwnd => hwnd;
+    /// <summary>The window it was opened from, which gets the paste.</summary>
+    public nint Target => target;
+    /// <summary>
+    /// A window of Isola's that closes when the keyboard leaves it (the switcher, the open island). The keys picked out for the panel
+    /// do there, also after a click in its search field: taking the keyboard closed what the paste was for.
+    /// </summary>
+    public Func<nint, bool> KeepsKeyboard = _ => false;
+    /// <summary>A click beside it closed it: the window that was under the pointer.</summary>
+    public Action<nint> Beside = _ => { };
 
     public ClipPanel(ClipboardHistory history, ClipPins pins, RecentGlyphs recent, Func<Config> cfg, IClock clock)
     {
@@ -211,7 +220,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
 
     void TakeKeyboard()
     {
-        if (!open || focused || game) return;
+        if (!open || focused || game || KeepsKeyboard(target) && !Keys.Refused) return;
         Win32.SetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE, Win32.GetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE) & ~(nint)Win32.WS_EX_NOACTIVATE);
         Win32.SetForegroundWindow(hwnd);
         Win32.SetFocus(hwnd);
@@ -241,7 +250,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
             {
                 if (b == 3 || Win32.GetAsyncKeyState(b) == 0) continue;
                 Win32.GetCursorPos(out var p);
-                if (Win32.WindowFromPoint(p) != hwnd) { Close("a click beside it"); return; }
+                if (Win32.WindowFromPoint(p) is var at && at != hwnd) { Close("a click beside it"); Beside(at); return; }
             }
             if (game && ScreenTaken()) { Close("the game took the screen"); return; }
             // a game or another always-on-top window put itself over it

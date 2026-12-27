@@ -107,6 +107,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     float k = 1; Box panel, rest; RECT screen; nint monitor;
     bool open, shown, leaving, dirty, vsync, stays, focused, ctrlOpened; int round;
     nint from;                           // the window you were in
+    nint found;                          // what had the keyboard: that window, or something of Isola's over it
     double began, lastStep, lastLook; long poll, showing, making, leave; string underKey;
     POINT lastPointer; int lastVk;
     List<DesktopInfo> desktops = new();
@@ -142,6 +143,24 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     public bool Open => open;
     public bool Alive => over != 0;
     public nint Hwnd => over;
+    /// <summary>What has the keyboard while it's open, and the window it was opened from.</summary>
+    public nint Stage => stage;
+    public nint From => from;
+
+    /// <summary>
+    /// The clipboard panel is open over it (left open, it's a window like any other to it). The keys and clicks are the
+    /// panel's then: both of them answered, so Ctrl numbered the rows of the one and the windows of the other, and a
+    /// click in the panel was a click beside the switcher.
+    /// </summary>
+    public Func<bool> Covered = () => false;
+    /// <summary>The keys are being picked out for that panel (not any more while it says "Copied").</summary>
+    public Func<bool> KeysTaken = () => false;
+    /// <summary>Closes that panel, wherever it's open.</summary>
+    public Action<string, bool> Uncover = (_, _) => { };
+    bool covered;   // at the last look
+
+    /// <summary>A click beside the panel that's over it: beside the switcher too?</summary>
+    public void ClickedAt(nint at) { if (open && at != over && at != under) Close("a click beside it"); }
 
     public WindowSwitcher(PanelKeys keys, Func<Config> cfg, IClock clock)
     {
@@ -160,12 +179,12 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         Alt.Theirs = IsTheirs;
         Alt.Began = ask => { if (!failed) failures = 0; failed = false; Try("opening the switcher", () => Begin(ask)); if (!open) { Alt.Up = false; Alt.Ended(ask.Round); } };
         Alt.Left = waited => Log.D("switch", "a press left to Windows" + (waited > SwitchKeys.Answers ? $": Isola hadn't answered for {waited} ms" : ""));
-        Alt.Stepped = (back, repeats) => Try("a step", () => { if (open) View.Step(back, repeats); });
+        Alt.Stepped = (back, repeats) => Try("a step", () => { if (open) { Uncover("Alt+Tab", false); View.Step(back, repeats); } });
         Alt.Released = () => Try("switching", () => { if (open && !stays) View.Go(); });
         Alt.Kept = () => Try("staying open", Keep);
-        Alt.Cancelled = () => Try("Esc", () => { if (open) View.Back(); });
-        Alt.Spaced = held => Try("marking", () => { if (open) View.Space(held); });
-        Alt.Apped = (back, held) => Try("one app's windows", () => { if (open) View.OneApp(back, held); });
+        Alt.Cancelled = () => Try("Esc", () => { if (!open) return; if (Covered()) Uncover("Esc", false); else View.Back(); });
+        Alt.Spaced = held => Try("marking", () => { if (open) { Uncover("Alt+Space", false); View.Space(held); } });
+        Alt.Apped = (back, held) => Try("one app's windows", () => { if (open) { Uncover("Alt and the key over Tab", false); View.OneApp(back, held); } });
         // with a composing keyboard on, Alt+` is how Japanese is turned on and off
         Alt.AppKeyTaken = () => ((long)Win32.GetKeyboardLayout(Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out _)) & 0x3FF) == 0x11;
     }
@@ -176,7 +195,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     {
         if (open) Close("asked for again", now: true); else if (over != 0) Destroy();
         double t0 = clock.Now, late = Late(ask.At, Environment.TickCount64);
-        nint front = Win32.GetForegroundWindow();
+        Uncover("Alt+Tab", false);   // it's for the window you're leaving
+        found = Win32.GetForegroundWindow();
+        nint front = Overlays.Behind(found);
         from = front == stage ? from : front;
         ctrlOpened = Win32.GetAsyncKeyState(0x11) < 0;
         round = ask.Round; stays = ask.Stays; began = t0 - late; open = true; leaving = false; lastVk = 0; asked = 0;
@@ -194,7 +215,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         var there = one ? windows.Where(w => Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST) == pointers).Select(w => w.Hwnd).ToHashSet() : null;
         View.CtrlDoes = cfg().AltTabStays ? "Goes when you let go" : "Stays open, nothing held";
         View.WinShows = cfg().AltTabWindows == "screen" ? "Windows on every screen" : "Only the pointer's screen";
-        View.Open(windows, desktops, OpenWindows.Root(from), stays, ask.Back, one ? w => there.Contains(w.Hwnd) : null, ask.App, pointers == monitor ? "This screen" : "Pointer's screen");
+        View.Open(windows, desktops, Here(found, from), stays, ask.Back, one ? w => there.Contains(w.Hwnd) : null, ask.App, pointers == monitor ? "This screen" : "Pointer's screen");
         Alt.Up = stays;
         Log.D("switch", $"{windows.Count} windows on {desktops.Count} desktops, ready in {(clock.Now - t0) * 1000:0} ms, {late * 1000:0} ms after the press" + (focused ? "" : "; Windows kept the keyboard"));
         for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before aren't clicks beside it
@@ -207,6 +228,12 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         }
         Watch();
     }
+
+    /// <summary>
+    /// The window the list starts from. From the open island it's none of them: the first is the one under the island,
+    /// and that's where Alt+Tab goes.
+    /// </summary>
+    static nint Here(nint found, nint from) => Win32.ClassName(found) == "Isola.Input" ? 0 : OpenWindows.Root(from);
 
     /// <summary>
     /// How long ago the key went down, in seconds. Isola may only get to it a while later (its memory is given back while
@@ -375,7 +402,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             }
             nint fg = Win32.GetForegroundWindow();
             // (0: Windows is between two windows)
-            if (fg != stage && fg != 0 && (focused || fg != from)) { Close("another window came forward", back: false); return; }
+            if (fg != stage && fg != 0 && (focused || fg != from && fg != found)) { Close("another window came forward", back: false); return; }
             if (!focused && stage != 0)
             {
                 if (asked < 10) { asked++; Ask(); if (focused) Log.D("switch", $"has the keyboard after {asked} more tries"); }
@@ -383,9 +410,12 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             }
             // let go where the hook couldn't see it
             if (!stays && !Alt.Up && clock.Now - began > 0.06 && Win32.GetAsyncKeyState(0x12) >= 0) { Log.D("switch", "Alt was let go unseen"); View.Go(); return; }
-            for (int b = 1; b <= 6; b++)
+            // the panel over it looks for clicks itself, and says when one was beside both (Windows tells of a quick click
+            // only once, to the first of them that asks). The one that chose something there isn't beside anything
+            bool above = Covered(), justGone = covered && !above; covered = above;
+            for (int b = 1; b <= 6 && !above; b++)
             {
-                if (b == 3 || Win32.GetAsyncKeyState(b) == 0 || !shown) continue;
+                if (b == 3 || Win32.GetAsyncKeyState(b) == 0 || !shown || justGone) continue;
                 Win32.GetCursorPos(out var p);
                 nint at = Win32.WindowFromPoint(p);
                 if (at != over && at != under) { Close("a click beside it"); return; }
@@ -405,17 +435,18 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         if (open)
         {
             Log.D("switch", "closed: " + why);
-            End();
             if (over != 0 && back && TakesTheScreen(from)) now = true;
+            End(now);
             if (now) Destroy();   // before the window comes back, not after
             if (back && focused && Win32.GetForegroundWindow() == stage && Win32.IsWindow(from)) Win32.SetForegroundWindow(from);
         }
         Leave(now);
     }
 
-    void End()
+    void End(bool now)
     {
-        open = false; Alt.Up = false; Alt.Ended(round);
+        Uncover("the switcher closed", now);
+        open = false; covered = false; Alt.Up = false; Alt.Ended(round);
         Ui.Cancel(ref poll); Ui.Cancel(ref showing); Ui.Cancel(ref making);
         View.Ux.CancelPress();
     }
@@ -456,8 +487,8 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     {
         if (!open) return;
         double t = clock.Now;
-        End();
         bool alone = TakesTheScreen(w.Hwnd);
+        End(alone);
         if (alone) Destroy();
         Bring(w.Hwnd);
         Windows.Came(w.Hwnd);
@@ -502,7 +533,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         if (!open) return;
         var there = View.On(d).FirstOrDefault(w => !w.Minimized);
         if (there != null) { GoTo(there); return; }
-        End();
+        End(false);
         nint h = Make("Isola", Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_LAYERED, 0);
         if (h != 0)
         {
@@ -535,7 +566,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         if (!open) return;
         if (mine == null || !l.Contains(mine)) mine = l[^1];
         var cells = OpenWindows.Shared(Win32.MonitorRect(monitor, work: true), l.Count);
-        End();
+        End(false);
         Destroy();   // at once: the windows move under where it was
         for (int i = 0; i < l.Count; i++) Settle(l[i].Hwnd, cells[i], 0);
         // all of them over the rest, this one last
@@ -707,16 +738,22 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         return !ctrlOpened && Win32.GetKeyState(0x11) < 0;
     }
 
+    bool sent;   // the last key down was one of Isola's own
+
     /// <summary>The keyboard's: typing, the arrows, and Alt held or not (then the same keys come as Windows' "system" ones).</summary>
-    nint? Typed(uint m, nint w, nint l)
+    internal nint? Typed(uint m, nint w, nint l, nint extra = 0)
     {
+        // with the panel over it, all that's typed here is what the panel puts in (an emoji, a paste): the rest that
+        // comes by, Alt and a letter or the Ctrl of Ctrl+1, was the panel's
+        if (m is Win32.WM_KEYDOWN or 0x104) sent = extra == Win32.OwnButton;
+        if (m is Win32.WM_KEYDOWN or 0x104 or Win32.WM_CHAR or 0x106 && !sent && KeysTaken()) return 0;
         switch (m)
         {
             case Win32.WM_KEYDOWN or 0x104 /*WM_SYSKEYDOWN*/:
                 lastVk = (int)w;
                 if (!open) return 0;
                 if (w == 0x20 && ((long)l & 0x40000000) != 0) return 0;   // held: one mark, not a flicker of them
-                if (w == 0x11) { if (((long)l & 0x40000000) == 0) { ctrlOpened = false; View.ControlHeld(true); } return 0; }
+                if (w == 0x11) { if (((long)l & 0x40000000) == 0) { ctrlOpened = false; if (!sent) View.ControlHeld(true); } return 0; }
                 if (w is 0x09 && !stays || w == 0x73 || w is 0x12 or 0x10 or 0x5B or 0x5C) return 0;   // Tab comes from the hook while Alt is held; Alt+F4 isn't for this
                 View.Key(new PanelKey((int)w, Ctrl(), Win32.GetKeyState(0x10) < 0, null));
                 return 0;
@@ -731,7 +768,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
 
     nint? Handle(nint h, uint m, nint w, nint l)
     {
-        if (h == stage) return Typed(m, w, l);
+        if (h == stage) return Typed(m, w, l, m is Win32.WM_KEYDOWN or 0x104 ? Win32.GetMessageExtraInfo() : 0);
         if (h != over && h != under) return null;
         float X() => Win32.LoWord(l) / k;
         float Y() => Win32.HiWord(l) / k;

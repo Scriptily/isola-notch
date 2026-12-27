@@ -357,7 +357,7 @@ public sealed unsafe partial class Host : IIslandHost
         {
             focusReturn.Cancel();   // taken again before the last keys were let go: nothing goes back
             // drop NOACTIVATE so the window can hold the keyboard, then take it
-            var fg = Win32.GetForegroundWindow();
+            var fg = Overlays.Behind(Win32.GetForegroundWindow());
             if (fg != Input) prevForeground = fg;
             Win32.SetWindowLongPtr(Input, Win32.GWL_EXSTYLE, (nint)(origEx & ~(long)Win32.WS_EX_NOACTIVATE));
             Win32.AllowSetForegroundWindow(-1);
