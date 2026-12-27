@@ -24,6 +24,8 @@ public sealed class Dust
     internal const double Between = 0.045, Most = 0.24;
     /// <summary>The rows under it wait for it to come apart, then close up.</summary>
     internal const double Hold = 0.1, Close = 0.28;
+    /// <summary>And the island, where it fits its list, keeps its size this long before it follows the rows.</summary>
+    internal const double HoldRoom = 0.2;
     /// <summary>Grains in all; more rows make them bigger, not more. Fewer without a graphics card.</summary>
     const int Grains = 14000, GrainsInSoftware = 2500;
 
@@ -43,7 +45,15 @@ public sealed class Dust
 
     public Dust(Ux ux) => this.ux = ux;
 
-    public bool Alive => clouds.Count > 0 || gaps.Count > 0;
+    public bool Alive => clouds.Count > 0 || gaps.Count > 0 || KeepsRoom;
+    double since = double.PositiveInfinity;
+    /// <summary>What was just deleted is still coming apart: what's under it waits.</summary>
+    internal bool Waits => since < Hold;
+    /// <summary>The same for the room it took.</summary>
+    internal bool KeepsRoom => since < HoldRoom + lastStarts;
+    double lastStarts;   // several go one after another: counted from the last
+    /// <summary>How many times something was deleted.</summary>
+    internal int Blows { get; private set; }
     internal int CloudsForTest => clouds.Count;
     internal int GrainsDrawnForTest;
 
@@ -79,6 +89,7 @@ public sealed class Dust
             if (s.List != null && s.Height > 0) gaps.Add(new Gap { List = s.List, At = s.At, Height = s.Height, Age = 0 });
         }
         seen.Clear();
+        since = 0; lastStarts = (go.Count - 1) * step; Blows++;
         ux.RequestFrame();
     }
 
@@ -86,7 +97,7 @@ public sealed class Dust
     public void Drop()
     {
         foreach (var c in clouds) c.Picture?.Dispose();
-        clouds.Clear(); gaps.Clear();
+        clouds.Clear(); gaps.Clear(); since = double.PositiveInfinity;
     }
 
     /// <summary>How much of what takes the rows' place shows: a list's "nothing here" comes as the last of the dust goes.</summary>
@@ -119,6 +130,7 @@ public sealed class Dust
     internal bool Step(double dt)
     {
         if (!Alive) return false;
+        since += dt;
         foreach (var c in clouds) c.Age += dt;
         foreach (var g in gaps) g.Age += dt;
         gaps.RemoveAll(g => g.Age > Hold + Close);

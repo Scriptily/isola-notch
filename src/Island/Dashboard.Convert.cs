@@ -133,6 +133,7 @@ public sealed partial class DashboardPage
         var accent = Paint.Accent(isl);
         if (jobs.Count == 0)
         {
+            p = new Box(p.X, p.Y, p.W, p.H - spare);
             // nothing yet: the whole tab is the place to drop, with the other ways in under it
             var zone = new Box(p.X, p.Y, p.W, p.H - 48);
             c.Fill(zone, Col.White.A((0.035f + 0.03f * ux.HoverT("conv:zone")) * t), 16);
@@ -219,7 +220,7 @@ public sealed partial class DashboardPage
 
         // the files, a row each
         int rows = Math.Min(StagedRows, staged.Count);
-        var list = new Box(p.X, p.Y + 26, p.W, rows * StagedRowH - 4);
+        var list = new Box(p.X, p.Y + 26, p.W, rows * StagedRowH - 4 + spare);
         float content = staged.Count * StagedRowH - 4;
         float sc = Scrolled(ux, "conv", content, list.H);
         if (staged.Count > rows)
@@ -228,8 +229,10 @@ public sealed partial class DashboardPage
             cs.Wheel = (d, h) => { scroll["conv"] = Math.Clamp(scroll.GetValueOrDefault("conv") - d / 120f * StagedRowH, 0, Math.Max(0, content - list.H)); isl.Host.RequestFrame(); };
             Bar(c, ux, "conv", list, sc, content, t);
             list = new Box(list.X, list.Y, list.W - Paint.ScrollLane, list.H);
-            c.FadeScroll(list, sc, content - list.H);
         }
+        // (cut as rows close up too: the last one, coming up from below, would pass over the choices under the list)
+        bool cut = staged.Count > rows || ux.Dust.Alive;
+        if (cut) c.FadeScroll(list, sc, content - list.H);
         for (int i = 0; i < staged.Count; i++)
         {
             float at = i * StagedRowH;
@@ -256,7 +259,7 @@ public sealed partial class DashboardPage
             }
             }, "staged", at, StagedRowH);
         }
-        if (staged.Count > rows) c.Unfade();
+        if (cut) c.Unfade();
 
         // what they can become: the likeliest first and picked; one row of chips
         var opts = Convertible.OptionsFor(staged);

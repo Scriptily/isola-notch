@@ -367,7 +367,7 @@ public sealed unsafe partial class SettingsWindow
                 var tme = new TRACKMOUSEEVENT { cbSize = (uint)sizeof(TRACKMOUSEEVENT), dwFlags = Win32.TME_LEAVE, hwndTrack = hwnd };
                 Win32.TrackMouseEvent(ref tme);
                 ux.Move(X(), Y()); dirty = true;
-                if (!Searching && Sections[section].name == "Sounds" && work.Sounds) Sounds.Expect(6);   // a preview may be a click away
+                MayPreview();
                 Win32.SetCursor(Win32.LoadCursorW(0, ux.CursorAt(X(), Y()) switch { CursorKind.Hand => Win32.IDC_HAND, CursorKind.IBeam => Win32.IDC_IBEAM, _ => Win32.IDC_ARROW }));
                 return 0;
             }
@@ -499,12 +499,15 @@ public sealed unsafe partial class SettingsWindow
         eatChar = false;
         bool typing = focusField != null;
         bool did = Key(vk, ctrl, shift, again);
+        MayPreview();
         // the letter that comes after the press belongs to it: Space on a text box wrote one in it
         if (did && !typing && vk is 0x20 or 0x0D) eatChar = true;
         if (did) dirty = true;
         return did;
     }
     bool eatChar;
+    /// <summary>A sound's preview may be a click or a key away, on its page or among what a search found: the output wakes for it.</summary>
+    void MayPreview() { if (work.Sounds && (Searching || Sections[section].name == "Sounds")) Sounds.Expect(12); }
 
     bool PopupOpen => helpOpen != null || choiceOpen != null || notesOpen || colorOpen >= 0 || resetOpen;
 

@@ -106,6 +106,13 @@ notes.
 - Copying text from the screen or a picture on the shelf kept its lines apart
   only in some apps. In others, like older text boxes, they ran together. They
   now paste as separate lines everywhere.
+- Removing a finished download from the list played the notification sound
+  each time, as if it had just finished again.
+- On Bluetooth headphones, the first sound that answers something you do in the
+  island, like pasting on the shelf with nothing copied, came almost half a
+  second late. The headphones now wake as you use a tab that can answer that
+  way. Previews in Settings -> Sounds no longer wait when you use the keyboard
+  or come from a search.
 - The words in the empty search box of Settings, and in the reply box of a
   notification, moved a little when you clicked it.
 - With Windows' clipboard history off, Isola read the clipboard the moment it

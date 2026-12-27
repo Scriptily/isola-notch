@@ -526,6 +526,7 @@ public sealed unsafe partial class App
         sounds.Silenced = () => island.StripInGame;
         island.SoundOn = sounds.On;
         island.SoundOff = sounds.Off;
+        island.SoundNear = sounds.Near;
         if (FeedWanted(cfg)) _ = svc.Notifications.StartAsync();
     }
 

@@ -25,6 +25,14 @@ internal sealed class AlertSounds
     /// <summary>The island plays no sound at all now (a game is in front with the strip): no chime, no ringtone.</summary>
     public Func<bool> Silenced;
 
+    internal Action<double> Expect = Sounds.Expect;
+    /// <summary>A notice may answer what's being done any moment: the output wakes for it, if it would be heard.</summary>
+    public void Near()
+    {
+        var c = cfg();
+        if (c.Sounds && c.NoticeSound && App.SoundVolumeOf(c) > 0 && Silenced?.Invoke() != true) Expect(6);
+    }
+
     public void On(Alert a)
     {
         var c = cfg();

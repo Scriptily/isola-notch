@@ -1180,6 +1180,29 @@ public sealed partial class Island : ITouchTarget
     public Action PreviewPopups;
     /// <summary>An alert came on screen / left it: the app plays its sound, and stops a looping one.</summary>
     public Action<Alert> SoundOn, SoundOff;
+    /// <summary>What's being done here may be answered with a sound any moment.</summary>
+    public Action SoundNear;
+    /// <summary>
+    /// The open island is in use, on a tab that may answer with a sound: the output is woken now. Bluetooth headphones
+    /// take 0.4 s to wake, and the first "Nothing to add" came that much after the click; the next, with them awake, at
+    /// once. Kept up for a minute after the last move or key, as the pointer can rest on a button before it's pressed.
+    /// Not just for being open: a stream holds AirPods on this PC.
+    /// </summary>
+    void MayAnswer()
+    {
+        if (Mode != Mode.Expanded || SoundNear == null || !P.Dashboard.MayAnswer) return;
+        answerUntil = Clock.Now + AnswerWithin;
+        if (answerTimer == 0) StayNear();
+    }
+    void StayNear()
+    {
+        answerTimer = 0;
+        if (Mode != Mode.Expanded || !(Hovering || KeyboardTaken || DragHover) || !P.Dashboard.MayAnswer || Clock.Now > answerUntil) return;
+        SoundNear();
+        answerTimer = Ui.After(4, StayNear);
+    }
+    internal const double AnswerWithin = 60;
+    double answerUntil; long answerTimer;
 
     // ---- a notice while the island is open: a row at its bottom -------------------------------
     // It dropped in over the top of the island, on whatever you were doing there; and a timer's alarm or a call
@@ -1899,7 +1922,7 @@ public sealed partial class Island : ITouchTarget
         Ui.Cancel(ref hoverTimer);
         if (Mode != Mode.Alert) { if (Mode == Mode.Hidden) Reveal("opened with keys"); Expand(); if (Mode != Mode.Expanded) return; }
         KeepKeys();
-        Ux.StartFocus();
+        Ux.StartFocus(); MayAnswer();
     }
     /// <summary>The keys are being used to find the way around, not to type in one box: they stay when the box is left.</summary>
     internal void KeepKeys()
@@ -2039,6 +2062,7 @@ public sealed partial class Island : ITouchTarget
         Hovering = true;
         if (!wasHover || x != ptrX || y != ptrY) pointerUsedAt = Clock.Now;   // Windows repeats a move when something changes under a still pointer
         ptrX = x; ptrY = y;
+        if (pointerUsedAt == Clock.Now) MayAnswer();
         Ux.Move(x, y);
         Host.SetCursor(Ux.CursorAt(x, y));
         Ui.Cancel(ref collapseTimer);
@@ -2147,7 +2171,7 @@ public sealed partial class Island : ITouchTarget
 
     public void MouseDown(float x, float y)
     {
-        MarkActive(); pointerUsedAt = Clock.Now;
+        MarkActive(); pointerUsedAt = Clock.Now; MayAnswer();
         Ui.Cancel(ref hoverTimer);
         // a click anywhere but a text box takes the caret out of the one that has it (it stayed, and typing went on
         // into a box no longer looked at); a button that goes on typing (the reminder chip's x) puts it back
@@ -2354,7 +2378,7 @@ public sealed partial class Island : ITouchTarget
     {
         bool was = inKey; inKey = true; eatChar = false;
         try { return Key(vk, ctrl, shift, again); }
-        finally { inKey = was; }
+        finally { inKey = was; MayAnswer(); }
     }
 
     bool Key(int vk, bool ctrl, bool shift, bool again)
@@ -2429,6 +2453,7 @@ public sealed partial class Island : ITouchTarget
         DragHover = true; DragFiles = files; MarkActive();
         if (Mode == Mode.Hidden) Reveal("file drag");
         Expand(P.Dashboard.TabIndex(tab));
+        MayAnswer();
     }
     /// <summary>The drag moved: the Shelf lights the side it's over.</summary>
     public void DragOver() { if (DragHover) Host.RequestFrame(); }

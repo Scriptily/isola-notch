@@ -140,7 +140,9 @@ public sealed partial class DashboardPage
         else if (j.State == "done")
         {
             // it comes in out of a heavy blur, growing a touch, so the finish resolves into focus instead of popping in
-            float d = ux.AnimFrom(id + ":done", 0, 1, SpringSpec.Content);
+            // (only then: one scrolled into view finished long ago, and has its check)
+            bool fresh = j.Finished is not DateTime at || Math.Abs((DateTime.Now - at).TotalSeconds) < 5;
+            float d = ux.AnimFrom(id + ":done", fresh ? 0 : 1, 1, SpringSpec.Content);
             c.Blurred(10 * Math.Clamp(1 - d, 0, 1), () =>
             {
                 c.Circle(cx, cy, 11 * (0.8f + 0.2f * d), Green.A(t));
@@ -216,7 +218,7 @@ public sealed partial class DashboardPage
         var rest = new Box(p.X, p.Y + 50, p.W, p.H - 50);
         if (jobs.Count == 0)
         {
-            Empty(c, rest.Offset(0, -6), Glyph.Download, "Nothing downloaded yet", "Paste a link from YouTube or most other video sites, choose Video or Audio, and press Enter.", t);
+            Empty(c, new Box(rest.X, rest.Y - 6, rest.W, rest.H - spare), Glyph.Download, "Nothing downloaded yet", "Paste a link from YouTube or most other video sites, choose Video or Audio, and press Enter.", t);
             return;
         }
         int running = jobs.Count(j => j.Active);
@@ -270,7 +272,7 @@ public sealed partial class DashboardPage
         c.FadeScroll(list, sc, content - list.H);
         for (int i = 0; i < jobs.Count; i++)
         {
-            var row = new Box(list.X, list.Y + ux.Anim("job:" + jobs[i].Id + ":at", i, SpringSpec.Smooth, 0.005) * rh - sc, list.W, rh - 6);
+            var row = new Box(list.X, list.Y + ux.Place("job:" + jobs[i].Id + ":at", i, SpringSpec.Smooth, 0.005) * rh - sc, list.W, rh - 6);
             if (row.Bottom < list.Y || row.Y > list.Bottom) continue;
             var job = jobs[i];
             ux.Dust.Row("job:" + job.Id, row, list, () => JobRow(c, ux, job, row, t));

@@ -135,6 +135,8 @@ public sealed partial class DashboardPage : Page
     }
     internal IReadOnlyList<string> TabIds => Tabs().Select(t => t.Id).ToList();
     public string CurrentTabId => CurrentId;
+    /// <summary>What's done on the open tab may be answered at once by a notice with a sound (nothing to paste, a file that can't be converted, a device let go of).</summary>
+    internal bool MayAnswer => prompt == null && CurrentId is "shelf" or "clipboard" or "downloads" or "convert" or "devices";
     internal string CurrentIdForTest => CurrentId;
     string CurrentId => Tabs().ElementAtOrDefault(Math.Clamp(isl.Tab, 0, Math.Max(0, tabs.Count - 1)))?.Id ?? "media";
 
@@ -193,9 +195,17 @@ public sealed partial class DashboardPage : Page
         h += isl.InlineRoom;   // a notice came in: a row for it at the bottom (and its buttons' rows)
         if (Paint.StatusRowOn(isl)) h += Paint.StatusRowH + StatusGap;   // the time and battery along the top
         if (t[isl.Tab].Id == "weather" && wxDetail >= 0) h += WxDetailH - 94;   // an hour or day opened into its details
+        // something was just deleted: the island keeps its size while that comes apart, then follows the rows. Made for
+        // what was left at once, it cut the bottom row off, dust and all, and the rows closing up under the others
+        settledH = h;
+        if (isl.Ux.Dust.Blows != blows) { blows = isl.Ux.Dust.Blows; closingOn = CurrentId; closingFrom = isl.CurrentHeight; }
+        if (closingOn == CurrentId && isl.Ux.Dust.KeepsRoom) h = Math.Max(h, closingFrom);
         // never wider than its screen (a small screen at a large scale is narrower than 620)
         return (Math.Min(620, isl.Host.WindowWidth - 24), h, 40);
     }
+    int blows; string closingOn; float closingFrom, settledH;
+    /// <summary>The room the open tab has beyond its own size, as the island closes up after a deletion.</summary>
+    float spare;
 
     /// <summary>Rows the Home grid needs, counting climate tiles as two cells.</summary>
     int HaRows()
@@ -589,6 +599,15 @@ public sealed partial class DashboardPage : Page
         var panel = new Box(a.X + 22, stripY + stripH + 14, a.W - 44, a.Bottom - (stripY + stripH + 14) - 18);
         // a download, timer or update running: listed at the bottom, whatever the tab
         var extras = Extras(tl[isl.Tab].Id);
+        if (closingOn != null || ux.Dust.Blows != blows) Size(isl);   // as it is now: something may have been deleted since the last frame
+        // closing up after a deletion, the tab reaches down to the island's edge as it is now
+        spare = 0;
+        if (closingOn != null)
+        {
+            if (closingOn == CurrentId) spare = Math.Max(0, Math.Max(a.H, isl.CurrentHeight) - settledH);
+            if (spare < 0.5f && !ux.Dust.KeepsRoom) { closingOn = null; spare = 0; }
+            else panel = new Box(panel.X, panel.Y, panel.W, panel.H + settledH - a.H + spare);
+        }
         // a notice in the open island takes the bottom row (Island draws it there)
         if (isl.InlineAlert != null) panel = new Box(panel.X, panel.Y, panel.W, panel.H - isl.InlineRoom);
         if (extras.Count > 0)
@@ -784,7 +803,7 @@ public sealed partial class DashboardPage : Page
     /// left it scrolled beyond what remained, showing nothing until the wheel was turned.
     /// </summary>
     float ScrollTo(string key, float content, float view) => Math.Clamp(scroll.GetValueOrDefault(key), 0, Math.Max(0, content - view));
-    float Scrolled(Ux ux, string key, float content, float view) => ux.Anim("scroll:" + key, ScrollTo(key, content, view), ScrollSpring, 0.05);
+    float Scrolled(Ux ux, string key, float content, float view) => ux.Place("scroll:" + key, ScrollTo(key, content, view), ScrollSpring, 0.05);
 
     void Bar(Canvas c, Ux ux, string key, Box view, float sc, float content, float t) =>
         Paint.ScrollBar(c, ux, key, view, sc, ScrollTo(key, content, view.H), content, t,
@@ -2129,6 +2148,7 @@ public sealed partial class DashboardPage : Page
         bool convertible = isl.Cfg.Downloads && isl.Svc?.Downloads != null;
         if (shelf.Items.Count == 0)
         {
+            p = new Box(p.X, p.Y, p.W, p.H - spare);
             var msg = new Box(p.X, p.Y, p.W, p.H - 46);
             Empty(c, msg, Glyph.Folder, isl.DragHover ? "Drop to keep it here" : "Your shelf is empty",
                 "Drag files, text, links or pictures onto the island to keep them here while you work. They stay until you remove them.", t);
@@ -2161,7 +2181,7 @@ public sealed partial class DashboardPage : Page
             var it = shelf.Items[i];
             string id = TileId(it);
             // where one was taken away the others glide up into its place
-            var cell = new Box(grid.X + ux.Anim(id + ":col", i % ShelfCols, SpringSpec.Smooth, 0.005) * cw, grid.Y + ux.Anim(id + ":line", i / ShelfCols, SpringSpec.Smooth, 0.005) * ShelfRowH - sc, cw - 8, ShelfRowH - 8);
+            var cell = new Box(grid.X + ux.Place(id + ":col", i % ShelfCols, SpringSpec.Smooth, 0.005) * cw, grid.Y + ux.Place(id + ":line", i / ShelfCols, SpringSpec.Smooth, 0.005) * ShelfRowH - sc, cw - 8, ShelfRowH - 8);
             if (cell.Bottom < grid.Y || cell.Y > grid.Bottom) continue;
             ux.Dust.Row(id, cell, grid, () => ShelfTile(c, ux, it, id, cell, t));
         }

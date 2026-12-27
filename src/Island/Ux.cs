@@ -206,6 +206,9 @@ public sealed partial class Ux
         if (s.Target != target || s.Spec != spec) s.To(target, spec);
         return (float)s.Value;
     }
+    /// <summary>A place in a list: like <see cref="Anim"/>, but it waits for what was just deleted to come apart first.</summary>
+    public float Place(string key, double target, SpringSpec spec, double eps = 0.002) =>
+        Anim(key, Dust.Waits && springs.TryGetValue(key, out var s) ? s.Target : target, spec, eps);
     /// <summary>Starts at <paramref name="from"/> the first time it is seen (entrance animations).</summary>
     public float AnimFrom(string key, double from, double target, SpringSpec spec)
     {

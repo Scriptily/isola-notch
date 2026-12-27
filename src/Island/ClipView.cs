@@ -432,7 +432,7 @@ public sealed partial class ClipView
     {
         float max = Math.Max(0, total - list.H);
         top = Math.Clamp(top, 0, max);
-        float sc = Ux.Anim("scroll", top, SpringSpec.Snappy, 0.05);
+        float sc = Ux.Place("scroll", top, SpringSpec.Snappy, 0.05);
         var z = Ux.Add("list", list, null, 0, CursorKind.Arrow);
         z.ScrollPx = 54; z.Wheel = (d, _) => { top = Math.Clamp(top - d / 120f * 54, 0, max); Redraw(); };
         Paint.ScrollBar(c, Ux, "list", new Box(list.X, list.Y, list.W + 5, list.H), sc, top, total, 1, v => { top = v; Redraw(); }, "scroll");

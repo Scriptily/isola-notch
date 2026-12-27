@@ -474,10 +474,12 @@ public sealed class Downloads
 
     public void Remove(DownloadJob job)
     {
-        Stop(job);
+        bool going = Stop(job);
         lock (gate) Jobs.Remove(job);
         Task.Run(() => Clear(WorkOf(job)));
-        Save(); Pump(); Settled(job);
+        Save(); Pump();
+        // the last one its group was waiting for; one that was through has had its notice (it came again, with its sound)
+        if (going) Settled(job);
     }
 
     /// <summary>Forgets finished jobs: all, or only downloads ("download") or only conversions ("convert"), as each
