@@ -51,6 +51,8 @@ public sealed unsafe partial class Host : IIslandHost
     nint arrow, hand, ibeam;
     bool tracking;
     bool keyboard;
+    /// <summary>The island has the keyboard: it was opened by a key, or something is typed in it.</summary>
+    public bool HasKeyboard => keyboard;
     long origEx;
     // touch / pen
     uint pointerId; TouchInput touch; Island.Island touchFor; nint lastMoveL;
@@ -367,9 +369,12 @@ public sealed unsafe partial class Host : IIslandHost
             ok = Win32.GetForegroundWindow() == Input;
             Log.D("host", ok ? "keyboard taken" : "Windows kept the keyboard");
             if (!ok) ClickForKeyboard(5);
+            // an open capture covers its screen, the island too: opened by a key, it had the keyboard and couldn't be seen
+            if (App.CaptureOverlay.Window != 0) Reassert();
         }
         else
         {
+            UnderCapture();
             Win32.SetWindowLongPtr(Input, Win32.GWL_EXSTYLE, (nint)origEx);
             // give focus back to whatever had it, so typing carries on where it was: once Escape and Enter are let
             // go, or the window behind gets the rest of the press that closed the island (FocusReturn)
@@ -379,6 +384,23 @@ public sealed unsafe partial class Host : IIslandHost
                 prevForeground = 0;
             });
         }
+    }
+    /// <summary>Back under a capture that's open, once the island has closed.</summary>
+    void UnderCapture()
+    {
+        if (App.CaptureOverlay.Window != 0) Ui.After(0.35, () => { if (!keyboard) App.CaptureOverlay.BackOver(Input, Visual); });
+    }
+    /// <summary>After a menu, which needs the input window in front: the keyboard back where it was, unless something else has it by now.</summary>
+    public void ReturnKeyboard() { if (!keyboard) focusReturn.When(() => { if (!keyboard) Front(); }); }
+
+    /// <summary>The window in front; with a menu of the island's open, the one behind it, in front again.</summary>
+    public nint Front()
+    {
+        nint fg = Win32.GetForegroundWindow();
+        if (fg != Input || keyboard || prevForeground == 0 || !Win32.IsWindow(prevForeground)) return fg;
+        fg = prevForeground; prevForeground = 0;
+        Win32.SetForegroundWindow(fg);
+        return Win32.GetForegroundWindow();
     }
     readonly FocusReturn focusReturn = new(() => Win32.GetAsyncKeyState(0x1B) < 0 || Win32.GetAsyncKeyState(0x0D) < 0);
     public nint prevForeground;
@@ -598,13 +620,15 @@ public sealed unsafe partial class Host : IIslandHost
                 if (isl != null && isl.CharIn((char)w)) return 0;
                 return null;
             case Win32.WM_ACTIVATE:
-                if ((w & 0xFFFF) == 0 && keyboard) { keyboard = false; Win32.SetWindowLongPtr(Input, Win32.GWL_EXSTYLE, (nint)origEx); isl?.KeyboardLost(); }
+                if ((w & 0xFFFF) == 0 && keyboard) { keyboard = false; Win32.SetWindowLongPtr(Input, Win32.GWL_EXSTYLE, (nint)origEx); isl?.KeyboardLost(); UnderCapture(); }
                 return null;
             case Win32.WM_CAPTURECHANGED:
                 return null;
             case Win32.WM_CLOSE:
                 return 0;   // only Quit ends the island; stray WM_CLOSEs (e.g. from window managers) are ignored
             case Ui.WM_WAKE:
+            case Win32.WM_TIMER when w == Ui.ModalTimer:
+                Ui.InModal();
                 return 0;
         }
         if (SystemMessage != null && m != Win32.WM_NCHITTEST)

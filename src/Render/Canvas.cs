@@ -26,6 +26,8 @@ public readonly record struct Box(float X, float Y, float W, float H)
     public Box Offset(float dx, float dy) => new(X + dx, Y + dy, W, H);
     public Box Scale(float s) => new(CX - W * s / 2, CY - H * s / 2, W * s, H * s);
     public RawRectF Raw => new(X, Y, X + W, Y + H);
+    /// <summary>Where it is once drawn through a transform (none that turns it).</summary>
+    public Box Through(Matrix3x2 t) { var a = Vector2.Transform(new(X, Y), t); var b = Vector2.Transform(new(Right, Bottom), t); return new(a.X, a.Y, b.X - a.X, b.Y - a.Y); }
     public static Box Centered(float cx, float cy, float w, float h) => new(cx - w / 2, cy - h / 2, w, h);
     public static Box Lerp(Box a, Box b, float t) => new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.W + (b.W - a.W) * t, a.H + (b.H - a.H) * t);
 }
@@ -220,6 +222,9 @@ public sealed class Canvas
         if (askAgain) askedForFont = false;
     }
 
+    /// <summary>Where the text cursor was drawn in this frame, in the window's DIPs; null when nothing is typed in.</summary>
+    public Box? Caret;
+
     public void Begin(ID2D1DeviceContext ctx)
     {
         Frame++;
@@ -231,7 +236,7 @@ public sealed class Canvas
             C = ctx; brushGen = Gfx.Generation;
             brush = C.CreateSolidColorBrush(new Color4(1, 1, 1, 1));
         }
-        C.Transform = Matrix3x2.Identity;
+        C.Transform = Matrix3x2.Identity; Caret = null;
         Array.Clear(blurUsed); Array.Clear(shadowUsed);
         if ((Frame & 255) == 0) TrimLayouts();
     }

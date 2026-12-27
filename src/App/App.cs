@@ -1185,8 +1185,22 @@ public sealed unsafe partial class App
     void MakeSwitcher()
     {
         Overlays.Behind = h => Overlays.Through(h, (clip?.Hwnd ?? 0, clip?.Target ?? 0), (switcher?.Stage ?? 0, switcher?.From ?? 0), (host.Input, host.prevForeground));
+        // the three over each other, and over a capture: one thing answers a key or a click, the topmost
+        CaptureOverlay.Covered = () => clip.Open || switcher.Open || host.HasKeyboard;
+        CaptureOverlay.Uncover = why =>
+        {
+            if (clip.Open) clip.Close(why);
+            else if (switcher.Open) switcher.Close(why);
+            else island.CloseToRest(why);
+        };
+        CaptureOverlay.KeysTaken = () => clip.Keys.Open;
+        CaptureOverlay.PanelFrom = () => clip.OpenedFrom;
+        TextCursor.Own = h => h == CaptureOverlay.Window ? CaptureOverlay.Caret
+            : h == host.Input ? canvas.Caret is { } b ? TextCursor.OnScreen(host.Visual, b, host.Scale) : null
+            : h == settings?.Window ? settings.Caret : null;
         switcher = new WindowSwitcher(clip.Keys, () => cfg, clock)
         {
+            Beneath = () => CaptureOverlay.Window,
             ScreenState = () => exclusive.State(), ScreenTaken = () => exclusive.State() == 3, Monitors = () => displays?.Monitors ?? [],
             Covered = () => clip.Open, KeysTaken = () => clip.Keys.Open, Uncover = (why, now) => { if (clip.Open) clip.Close(why, now); }, Accent = () => Paint.Accent(island),
             Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
@@ -1203,6 +1217,8 @@ public sealed unsafe partial class App
     {
         if (switcher == null || !cfg.AltTab || displays == null) return;
         nint fg = Win32.GetForegroundWindow();
+        // (a capture fills its screen as a game does, and is only Isola's)
+        if (fg != 0 && fg == CaptureOverlay.Window) { switcher.Judge(fg, null); return; }
         if (fg == 0 || fullscreen.Ours.Contains(fg) || FullscreenDetector.Switching(Win32.ClassName(fg))) return;
         uint pid = Pid(fg);
         bool full = fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
@@ -1227,7 +1243,7 @@ public sealed unsafe partial class App
     {
         clip = new ClipPanel(svc.Clipboard, svc.ClipPins, new RecentGlyphs(Paths.RecentGlyphs), () => cfg, clock)
         {
-            Hold = () => games.Front != 0, Moment = PanelMomentOf, ScreenTaken = () => exclusive.State() == 3,
+            Under = () => CaptureOverlay.Window, Front = host.Front, HandedBack = w => w == host.Input && !host.HasKeyboard, Hold = () => games.Front != 0, Moment = PanelMomentOf, ScreenTaken = () => exclusive.State() == 3,
             Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
             Accent = () => Paint.Accent(island), KeepsKeyboard = h => h == host.Input || h == switcher?.Stage, Beside = at => switcher?.ClickedAt(at),
             SetTone = t => { cfg.EmojiTone = t; SaveConfig(); },
@@ -1256,6 +1272,7 @@ public sealed unsafe partial class App
     {
         LookForExclusive();
         uint pid = Pid(front);
+        if (pid == Environment.ProcessId) return new PanelMoment(alone, false, false, false, false);   // a capture fills its screen as a game does
         var on = Win32.MonitorRect(Win32.MonitorFromWindow(front, Win32.MONITOR_DEFAULTTONEAREST));
         bool full = fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
         bool known = games.Front != 0 && games.Front == pid;
@@ -1949,9 +1966,12 @@ public sealed unsafe partial class App
         Win32.AppendMenuW(m, 0, 6, "Open log");
         Win32.AppendMenuW(m, 0, 7, "Restart");
         Win32.AppendMenuW(m, 0, 8, "Quit");
+        nint before = Shell.Overlays.Behind(Win32.GetForegroundWindow());
+        if (before != 0 && before != host.Input) host.prevForeground = before;   // Alt+Tab from the menu, given up, goes back there
         Win32.SetForegroundWindow(host.Input);
-        int cmd = Win32.TrackPopupMenuEx(m, 0x100 | 0x2, x, y, host.Input, 0);
+        int cmd = Ui.Modal(() => Win32.TrackPopupMenuEx(m, 0x100 | 0x2, x, y, host.Input, 0));
         Win32.DestroyMenu(m);
+        host.ReturnKeyboard();   // closed with Esc, it left the keyboard with a window nobody can see
         switch (cmd)
         {
             case 1: island.Toggle(); break;
@@ -2365,6 +2385,7 @@ public sealed unsafe partial class App
 
     void Loop()
     {
+        Ui.Turn = Turn;
         lastFrame = clock.Now;
         while (!quit)
         {
@@ -2481,6 +2502,20 @@ public sealed unsafe partial class App
             uint ms = double.IsInfinity(wait) ? Win32.INFINITE : (uint)Math.Clamp(wait * 1000, 0, 60_000);
             Win32.MsgWaitForMultipleObjectsEx(0, null, ms, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
         }
+    }
+
+    /// <summary>What a pass of the loop does, for when Windows runs one of its own (see <see cref="Ui.Turn"/>).</summary>
+    void Turn()
+    {
+        Ui.Drain();
+        Ui.RunTimers();
+        settings?.Tick();
+        clip?.Tick();
+        switcher?.Tick();
+        if (!host.Shown || !(host.FrameRequested || island.NeedsContinuousFrames || AnythingMoving())) return;
+        if (island.ClicksPassThrough && !island.Transitioning && clock.Now - lastGameFrame < 0.5) return;
+        Frame();
+        lastIslandFrame = lastGameFrame = clock.Now;
     }
 
     bool AnythingMoving() => island.Step(0) || false;

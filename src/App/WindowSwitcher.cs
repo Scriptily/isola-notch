@@ -202,6 +202,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         ctrlOpened = Win32.GetAsyncKeyState(0x11) < 0;
         round = ask.Round; stays = ask.Stays; began = t0 - late; open = true; leaving = false; lastVk = 0; asked = 0;
         Win32.GetCursorPos(out lastPointer);
+        Win32.EndMenu();   // Isola's own: another app's is gone with the Alt
         monitor = ScreenFor(cfg().AltTabScreen, lastPointer);
         TakeKeyboard();
         if (Win32.IsWindow(from)) Windows.Came(from);
@@ -218,7 +219,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         View.Open(windows, desktops, Here(found, from), stays, ask.Back, one ? w => there.Contains(w.Hwnd) : null, ask.App, pointers == monitor ? "This screen" : "Pointer's screen");
         Alt.Up = stays;
         Log.D("switch", $"{windows.Count} windows on {desktops.Count} desktops, ready in {(clock.Now - t0) * 1000:0} ms, {late * 1000:0} ms after the press" + (focused ? "" : "; Windows kept the keyboard"));
-        for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before aren't clicks beside it
+        buttons.Start();
         if (stays) Show();
         else
         {
@@ -298,6 +299,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         }
     }
     int asked;
+    readonly ButtonWatch buttons = new();
+    /// <summary>The capture's window, which sees to a click beside the switcher itself; 0 when none is open.</summary>
+    public Func<nint> Beneath = () => 0;
 
     static bool registered; static WindowSwitcher current;
     const string Class = "Isola.Switcher";
@@ -413,12 +417,12 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             // the panel over it looks for clicks itself, and says when one was beside both (Windows tells of a quick click
             // only once, to the first of them that asks). The one that chose something there isn't beside anything
             bool above = Covered(), justGone = covered && !above; covered = above;
-            for (int b = 1; b <= 6 && !above; b++)
+            if (!above && buttons.Pressed() && shown && !justGone)
             {
-                if (b == 3 || Win32.GetAsyncKeyState(b) == 0 || !shown || justGone) continue;
                 Win32.GetCursorPos(out var p);
                 nint at = Win32.WindowFromPoint(p);
-                if (at != over && at != under) { Close("a click beside it"); return; }
+                // (an open capture closes it itself with the press it gets, and does nothing else with that one)
+                if (at != over && at != under && at != Beneath()) { Close("a click beside it"); return; }
             }
             if (clock.Now - lastLook > 0.15)
             {

@@ -102,5 +102,35 @@ public static class Ui
         catch (Exception ex) { Log.E("ui", $"{what} failed", ex); }
     }
 
-    public static void Reset() { timers.Clear(); while (queue.TryDequeue(out _)) { } }
+    // ---- while Windows runs a loop of its own ---------------------------------------------------------------------
+    // A drag out of the shelf, a menu, a folder window or Settings being moved: until they end, Windows takes the messages
+    // and the app's own loop doesn't turn. Everything stood still meanwhile, and Win+V and Alt+Tab, whose keys had already
+    // been taken, did nothing.
+
+    /// <summary>One turn of the app's loop, without its messages.</summary>
+    public static Action Turn = () => { };
+    public const nint ModalTimer = 71;
+    static int modal; static bool turning;
+
+    public static void EnterModal()
+    {
+        turning = false;   // (this one may have been opened by something in a turn of the last)
+        if (modal++ == 0 && wakeHwnd != 0) Win32.SetTimer(wakeHwnd, (nuint)ModalTimer, 10, 0);
+    }
+    public static void LeaveModal()
+    {
+        if (modal == 0) return;
+        if (--modal == 0 && wakeHwnd != 0) Win32.KillTimer(wakeHwnd, (nuint)ModalTimer);
+    }
+    public static T Modal<T>(Func<T> loop) { bool was = turning; EnterModal(); try { return loop(); } finally { LeaveModal(); turning = was; } }
+
+    /// <summary>The timer, or something posted, arrived in such a loop. In the app's own it does nothing: that one turns by itself.</summary>
+    public static void InModal()
+    {
+        if (modal == 0 || turning) return;
+        turning = true;
+        try { Guard("a turn", Turn); } finally { turning = false; }
+    }
+
+    public static void Reset() { modal = 0; turning = false; timers.Clear(); while (queue.TryDequeue(out _)) { } }
 }

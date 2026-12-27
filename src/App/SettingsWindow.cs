@@ -282,6 +282,8 @@ public sealed unsafe partial class SettingsWindow
     /// scroll got a frame every one or two refreshes, unevenly: choppy.
     /// </summary>
     public nint Window => hwnd;
+    /// <summary>Where the text cursor is on the screen, null when nothing is typed in.</summary>
+    public RECT? Caret => hwnd != 0 && canvas.Caret is { } b ? TextCursor.OnScreen(hwnd, b, scale) : null;
     public nint FrameWait => Alive && Win32.IsWindowVisible(hwnd) && (dirty || ux.Step(0)) ? surface.FrameWaitHandle : 0;
     /// <summary>Its Present waits for the refresh itself (see Surface.PresentWaits): draw now, Present keeps the time.</summary>
     public bool PresentWaits => surface.PresentWaits;
@@ -351,6 +353,8 @@ public sealed unsafe partial class SettingsWindow
     {
         float X() => Win32.LoWord(l) / scale;
         float Y() => Win32.HiWord(l) / scale - GlassCaption.H;   // the page sits below the title bar
+        // moved, sized or with its menu open, by Windows' own loop
+        if (m is 0x231 /*WM_ENTERSIZEMOVE*/ or 0x211 /*WM_ENTERMENULOOP*/) Ui.EnterModal(); else if (m is 0x232 /*WM_EXITSIZEMOVE*/ or 0x212 /*WM_EXITMENULOOP*/) Ui.LeaveModal();
         if (caption?.Handle(m, w, l) is nint byCaption) return byCaption;   // the title bar's own messages
         switch (m)
         {
@@ -1367,7 +1371,7 @@ public sealed unsafe partial class SettingsWindow
             pathTyped = default; focusField = null;
             string at = folder;
             while (at != null && !Directory.Exists(at)) at = Path.GetDirectoryName(at);
-            if (PickFolder(hwnd, pick, at) is { } got) Take(got);
+            if (Ui.Modal(() => PickFolder(hwnd, pick, at)) is { } got) Take(got);
         }, null, 13, fg: Col.White.A(0.8f), tooltip: "Browse");
     }
     internal bool CheckingPathForTest => pathChecking.id != null;

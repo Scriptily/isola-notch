@@ -142,7 +142,7 @@ public static unsafe partial class Shell
                 try
                 {
                     var ci = new CMINVOKECOMMANDINFO { cbSize = sizeof(CMINVOKECOMMANDINFO), hwnd = hwnd, lpVerb = v, nShow = 1, fMask = 0x400 /*CMIC_MASK_FLAG_NO_UI*/ };
-                    int hr = m.InvokeCommand((nint)(&ci));
+                    nint how = (nint)(&ci); int hr = App.Ui.Modal(() => m.InvokeCommand(how));
                     Log.I("shell", $"verb '{verb}' on {Log.Private(path)} -> 0x{hr:X8}");
                     return hr >= 0;
                 }
@@ -165,11 +165,11 @@ public static unsafe partial class Shell
             {
                 m.QueryContextMenu(hm, 0, 1, 0x7FFF, 0x100 | 0x0 /*CMF_NORMAL|EXTENDEDVERBS*/);
                 Win32.SetForegroundWindow(hwnd);
-                int cmd = Win32.TrackPopupMenuEx(hm, 0x100 /*TPM_RETURNCMD*/ | 0x2 /*TPM_RIGHTBUTTON*/, x, y, hwnd, 0);
+                int cmd = App.Ui.Modal(() => Win32.TrackPopupMenuEx(hm, 0x100 /*TPM_RETURNCMD*/ | 0x2 /*TPM_RIGHTBUTTON*/, x, y, hwnd, 0));
                 if (cmd > 0)
                 {
                     var ci = new CMINVOKECOMMANDINFO { cbSize = sizeof(CMINVOKECOMMANDINFO), hwnd = hwnd, lpVerb = cmd - 1, nShow = 1 };
-                    int hr = m.InvokeCommand((nint)(&ci));
+                    nint how = (nint)(&ci); int hr = App.Ui.Modal(() => m.InvokeCommand(how));
                     Log.I("shell", $"context command {cmd} on {Log.Private(path)} -> 0x{hr:X8}");
                 }
             }

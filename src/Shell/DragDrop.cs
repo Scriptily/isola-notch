@@ -303,7 +303,7 @@ public static unsafe class DragOut
             var src2 = new DropSource();
             nint unk = cw.GetOrCreateComInterfaceForObject(src2, CreateComInterfaceFlags.None);
             Marshal.QueryInterface(unk, typeof(IDropSource).GUID, out nint ds);
-            try { int hr = Win32.SHDoDragDrop(Window, data, ds, 1, out uint eff); Log.I("shelf", $"drag out text -> 0x{hr:X8}"); }
+            try { int hr = App.Ui.Modal(() => Win32.SHDoDragDrop(Window, data, ds, 1, out _)); Log.I("shelf", $"drag out text -> 0x{hr:X8}"); }
             finally { Marshal.Release(ds); Marshal.Release(unk); Marshal.Release(data); }
         }
         catch (Exception ex) { Log.W("shelf", "drag out text failed: " + ex.Message); }
@@ -322,7 +322,8 @@ public static unsafe class DragOut
             Marshal.QueryInterface(unk, typeof(IDropSource).GUID, out nint ds);
             try
             {
-                int hr = Win32.SHDoDragDrop(Window, data, ds, 1 | 4, out uint eff);
+                uint eff = 0;
+                int hr = App.Ui.Modal(() => Win32.SHDoDragDrop(Window, data, ds, 1 | 4, out eff));
                 Log.I("shelf", $"drag out {paths.Count} item(s) -> 0x{hr:X8} effect {eff}");
             }
             finally { Marshal.Release(ds); Marshal.Release(unk); Marshal.Release(data); }

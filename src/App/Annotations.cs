@@ -58,6 +58,9 @@ public sealed class Annotations
             }
         }
 
+        /// <summary>How wide a text gets before it goes on in a new line, in pixels.</summary>
+        public float Wrap = 4000;
+
         /// <summary>Set by whoever measures the text (the overlay, with DirectWrite).</summary>
         public float TextWidth, TextHeight;
     }
@@ -114,7 +117,23 @@ public sealed class Annotations
     /// <summary>The mark being drawn, null between drags.</summary>
     public Mark Drawing { get; private set; }
     /// <summary>The text mark being typed into, null when none.</summary>
-    public Mark Typing { get; private set; }
+    public Mark Typing
+    {
+        get => typing;
+        private set
+        {
+            typing = value; Box = null;
+            if (value == null) return;
+            Box = new Island.TextBox { Multiline = true };
+            Box.Set(value.Text);
+            var box = Box; Box.Changed = () => value.Text = box.Text;
+        }
+    }
+    Mark typing;
+    /// <summary>The text being typed as a text box: its caret, what's selected, and all the keys of one. Null when none is.</summary>
+    public Island.TextBox Box { get; private set; }
+    /// <summary>The right edge of the screen, where a text goes on in a new line instead of off it; 0 for none.</summary>
+    public float Edge;
 
     public bool Draws => Current != Tool.Region;
 
@@ -123,19 +142,23 @@ public sealed class Annotations
         if (Typing != null) CommitText();
         if (Current == Tool.Region) return;
         Selected = null;
-        if (Current == Tool.Text)
-        {
-            Typing = new Mark { Kind = Tool.Text, Color = Color, Size = NewSize(Tool.Text), Points = { p } };
-            typingBefore = null;
-            Marks.Add(Typing);
-            return;
-        }
+        if (Current == Tool.Text) { BeginText(p); return; }
         Drawing = new Mark
         {
             Kind = Current, Color = Color, Points = Current == Tool.Pen ? new() { p } : new() { p, p },
             Size = NewSize(Current), Filled = FillShapes && Mark.Fillable(Current),
         };
         Marks.Add(Drawing);
+    }
+
+    /// <summary>A new text at a point, typed into at once.</summary>
+    public void BeginText(Vector2 p)
+    {
+        CommitText();
+        Selected = null; typingBefore = null;
+        float size = NewSize(Tool.Text);
+        Typing = new Mark { Kind = Tool.Text, Color = Color, Size = size, Points = { p }, Wrap = Edge > 0 ? Math.Max(8 * size, Edge - p.X - 12 * Scale) : 4000 };
+        Marks.Add(Typing);
     }
 
     public void Move(Vector2 p, bool shift)
@@ -181,9 +204,9 @@ public sealed class Annotations
     public void Char(char ch, bool shift)
     {
         if (Typing == null) return;
-        if (ch == '\r') { if (shift) Typing.Text += "\n"; else CommitText(); return; }
-        if (ch == '\b') { var at = System.Globalization.StringInfo.ParseCombiningCharacters(Typing.Text); if (at.Length > 0) Typing.Text = Typing.Text[..at[^1]]; return; }
-        if (ch >= ' ') Typing.Text += ch;
+        if (ch == '\r' && !shift) { CommitText(); return; }
+        double now = Ui.Clock.Now;
+        if (ch is '\r' or '\b') Box.Key(ch == '\r' ? 0x0D : 0x08, false, false, now); else Box.Char(ch, now);
     }
 
     /// <summary>Ends typing; an empty text mark is dropped. Text that was already there and was changed is one change to undo.</summary>

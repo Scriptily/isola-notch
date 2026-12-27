@@ -67,6 +67,15 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
     public Func<nint, bool> KeepsKeyboard = _ => false;
     /// <summary>A click beside it closed it: the window that was under the pointer.</summary>
     public Action<nint> Beside = _ => { };
+    /// <summary>The capture's window, which sees to a click beside the panel itself; 0 when none is open.</summary>
+    public Func<nint> Under = () => 0;
+    /// <summary>The window it opens over: the one in front.</summary>
+    public Func<nint> Front = Win32.GetForegroundWindow;
+    /// <summary>Whether this window, the island's, has given the keyboard back to the one it had it from.</summary>
+    public Func<nint, bool> HandedBack = _ => false;
+    /// <summary>Where the pointer was when it opened.</summary>
+    public POINT OpenedFrom { get; private set; }
+    readonly ButtonWatch buttons = new();
 
     public ClipPanel(ClipboardHistory history, ClipPins pins, RecentGlyphs recent, Func<Config> cfg, IClock clock)
     {
@@ -154,11 +163,12 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
     {
         if (open && View.Tab != tab) { View.Show(tab); return; }
         if (open) { Close("the shortcut again"); return; }
-        nint front = Win32.GetForegroundWindow();
+        Win32.EndMenu();   // Isola's own, whose keys would be the panel's now
+        nint front = Front();
         var m = Moment(front);
         if (Refuses(m) is { } why) { Log.I("clip", "the panel stays closed: " + why); return; }
         Win32.GetCursorPos(out var p);
-        lastPointer = p;
+        lastPointer = OpenedFrom = p;
         nint mon = Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST);
         // a game has no text cursor Windows knows of, and is left in peace
         RECT? caret = cfg().ClipboardAt == "pointer" || m.Game ? null : TextCursor.Find(front);
@@ -189,7 +199,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         Window(hwnd, true);
         Draw();   // drawn before it shows, so nothing empty flashes
         Win32.ShowWindow(hwnd, 4 /*SW_SHOWNOACTIVATE*/);
-        for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before it opened aren't clicks beside it
+        buttons.Start();
         Keys.Open = true;
         if (!game && (m.Raised || Keys.Refused || Composes(front))) TakeKeyboard();
         Log.D("clip", $"{tab} panel over {Win32.ClassName(front)} at {dpi} dpi" + (View.CopyOnly ? ", copying only" : "") + (focused ? ", with the keyboard" : ""));
@@ -233,6 +243,19 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
     const double Every = 0.03;
 
     /// <summary>
+    /// Whether the window in front is still the one it's open over. The island may close under it and give the keyboard
+    /// back to your window (a drag out of its shelf does that): the panel goes on there, and types there.
+    /// </summary>
+    internal static bool StillOver(nint fg, nint own, bool focused, ref nint target, Func<nint, bool> handedBack)
+    {
+        if (focused) return fg == own;
+        if (fg == 0 || fg == own || fg == target) return true;
+        if (!handedBack(target)) return false;
+        target = fg;
+        return true;
+    }
+
+    /// <summary>
     /// Closes it when you've moved on: a click beside it, another window in front. Windows tells a window that never has
     /// the focus of neither, so it's looked at, only while the panel is open.
     /// </summary>
@@ -245,12 +268,12 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
             poll = 0;
             if (!open) return;
             nint fg = Win32.GetForegroundWindow();
-            if (focused ? fg != hwnd : fg != target && fg != hwnd && fg != 0) { Close("another window came forward"); return; }
-            for (int b = 1; b <= 6; b++)
+            if (!StillOver(fg, hwnd, focused, ref target, HandedBack)) { Close("another window came forward"); return; }
+            if (buttons.Pressed())
             {
-                if (b == 3 || Win32.GetAsyncKeyState(b) == 0) continue;
                 Win32.GetCursorPos(out var p);
-                if (Win32.WindowFromPoint(p) is var at && at != hwnd) { Close("a click beside it"); Beside(at); return; }
+                // (an open capture closes it itself with the press it gets, and does nothing else with that one)
+                if (Win32.WindowFromPoint(p) is var at && at != hwnd && at != Under()) { Close("a click beside it"); Beside(at); return; }
             }
             if (game && ScreenTaken()) { Close("the game took the screen"); return; }
             // a game or another always-on-top window put itself over it
@@ -561,7 +584,6 @@ public static unsafe partial class TextCursor
         try
         {
             uint thread = Win32.GetWindowThreadProcessId(front, out uint pid);
-            if (pid == Environment.ProcessId) return null;   // Isola's own windows would have to answer on this thread, which waits here
             var g = new GUITHREADINFO { cbSize = sizeof(GUITHREADINFO) };
             if (!GetGUIThreadInfo(thread, &g)) return null;
             if (g.caret != 0 && g.rcCaret.Bottom > g.rcCaret.Top)
@@ -572,6 +594,8 @@ public static unsafe partial class TextCursor
                 LogicalToPhysicalPointForPerMonitorDPI(g.caret, ref a); LogicalToPhysicalPointForPerMonitorDPI(g.caret, ref b);
                 return Seen(new RECT(a.X, a.Y, b.X, b.Y), g.caret);
             }
+            // Isola's own draw theirs too (its folder window doesn't); asked as the others are, they'd have to answer on this thread, which waits
+            if (pid == Environment.ProcessId) return Own(front);
             nint focus = g.focus != 0 ? g.focus : front;
             string kind = Win32.ClassName(front);
             RECT? got = null;
@@ -586,6 +610,18 @@ public static unsafe partial class TextCursor
             return t.Join(250) && got is { } r ? Seen(r, front) : null;
         }
         catch (Exception ex) { Log.D("clip", "no text cursor: " + ex.Message); return null; }
+    }
+
+    /// <summary>The text cursor in one of Isola's own windows, null where there's none.</summary>
+    public static Func<nint, RECT?> Own = _ => null;
+
+    /// <summary>A place in a window's own drawing, on the screen.</summary>
+    /// <param name="b">in DIPs, from the window's top left</param>
+    public static RECT OnScreen(nint window, Box b, float scale)
+    {
+        POINT o = default; Win32.ClientToScreen(window, ref o);
+        int x = o.X + (int)MathF.Round(b.X * scale), y = o.Y + (int)MathF.Round(b.Y * scale);
+        return new RECT(x, y, x + 1, y + Math.Max(1, (int)MathF.Round(b.H * scale)));
     }
 
     /// <summary>Only one that can be seen: on a screen, and in its window (scrolled out of sight, it's still told of, above or below).</summary>

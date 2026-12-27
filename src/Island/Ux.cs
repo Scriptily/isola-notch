@@ -803,6 +803,11 @@ public sealed class TextBox
 
     internal void InsertForTest(string s, double now = 0) => Replace(s, now);
 
+    /// <summary>Text put in at the caret from elsewhere (a paste): a step of its own to undo.</summary>
+    public void Insert(string s, double now) { apart = true; Replace(s, now); }
+    /// <summary>What's selected, from and to; the same twice when nothing is.</summary>
+    public (int From, int To) Selection => Sel;
+
     /// <summary>Tab types a tab here (no box does today: in search it switches to the actions).</summary>
     public bool AcceptsTab;
 
@@ -986,6 +991,7 @@ public sealed class TextBox
             var hm = layout.HitTestTextPosition((uint)(empty ? 0 : Caret), false, out Vector2 cp);
             float blink = (float)(0.5 + 0.5 * Math.Cos((now - lastTypeTime) * Math.PI * 2 / 1.06));
             if (Steady || now - lastTypeTime < 0.5) blink = 1;
+            c.Caret = new Box(b.X + cp.X - scroll, y + hm.Top, 1.6f, hm.Height).Through(c.Transform);
             c.Fill(new Box(b.X + cp.X - scroll, y + hm.Top + 1, 1.6f, Math.Max(size, hm.Height) - 2), caretColor.A(0.3f + 0.7f * blink), 0.8f);
         }
         c.Unclip();

@@ -98,6 +98,16 @@ public sealed unsafe partial class PanelKeys : IDisposable
     /// <summary>Which keys are down now, and what one types (tests have their own).</summary>
     internal Func<int, bool> IsDown = vk => (Win32.GetAsyncKeyState(vk) & 0x8000) != 0;
     internal Func<int, int, bool, bool, bool, string> TextOf = Typed;
+    /// <summary>
+    /// Whether these keys are a shortcut someone has registered with Windows, Isola or another app: Windows sets those
+    /// off whatever has the keyboard, and so they work over the panel too. (Asked for and let go of at once.)
+    /// </summary>
+    internal Func<uint, uint, bool> Registered = (mods, vk) =>
+    {
+        if (!Win32.RegisterHotKey(0, 1, mods | Win32.MOD_NOREPEAT, vk)) return true;
+        Win32.UnregisterHotKey(0, 1);
+        return false;
+    };
     internal Action Mask = () => Send(stackalloc (ushort, bool)[] { (0xE8, false), (0xE8, true) });
     internal Action<Action> Post = Ui.Post;
 
@@ -146,6 +156,8 @@ public sealed unsafe partial class PanelKeys : IDisposable
         if (vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(true), now);
         var (goes, key) = Decide(vk, ctrl, shift, alt, win, Shortcuts, () => TextOf(vk, scan, shift, ctrl, alt));
         if (goes == Goes.Through) return false;
+        // where Ctrl and Alt write letters, Ctrl+Alt+I would search for one and the island's shortcut do nothing
+        if ((ctrl || alt) && !taken.Contains(vk) && Registered((ctrl ? Win32.MOD_CONTROL : 0) | (alt ? Win32.MOD_ALT : 0) | (shift ? Win32.MOD_SHIFT : 0), (uint)vk)) return false;
         taken.Add(vk);
         Tell(() => Pressed?.Invoke(key), now);
         return true;

@@ -252,6 +252,7 @@ public static unsafe partial class Win32
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint LoadImageW(nint inst, string name, uint type, int cx, int cy, uint flags);
     [LibraryImport("user32.dll")] public static partial nint CreatePopupMenu();
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool AppendMenuW(nint m, uint flags, nuint id, string text);
+    [LibraryImport("user32.dll")] public static partial int EndMenu();
     [LibraryImport("user32.dll")] public static partial int TrackPopupMenuEx(nint m, uint flags, int x, int y, nint h, nint tpm);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool DestroyMenu(nint m);
     [LibraryImport("user32.dll")] public static partial int GetSystemMetrics(int idx);

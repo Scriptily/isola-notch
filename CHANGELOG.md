@@ -68,6 +68,11 @@ notes.
   outline on the open tab. The arrows and Tab reach every control, Enter presses
   it, `Ctrl+Tab` changes tabs and Esc closes. If a notice is showing, the
   shortcut goes to that first, so you can answer a message without the mouse.
+- Text you add to a screenshot is a real text box. Click to place the cursor, drag or
+  double-click to select, and copy, paste and undo as usual. Long lines wrap at the
+  edge of the screen. `Ctrl+V` with no text open puts what you copied on the
+  screenshot as new text, and `Win+V` and `Win+.` work there too, so you can add an
+  emoji in color.
 - Settings and the setup window work from the keyboard too. Start typing in
   Settings to search it, and Enter takes you to the setting itself. `Ctrl+Up`
   and `Ctrl+Down` reorder tabs and tiles.
@@ -100,6 +105,11 @@ notes.
 
 ### Fixed
 
+- Isola stood still while its tray menu or a folder window was open, while you
+  dragged something out of the shelf and while you moved Settings. It now carries
+  on.
+- The island or the launcher, opened with its shortcut during a screenshot, was
+  hidden behind it but still took what you typed. It now opens on top.
 - Some sites give a whole post as the title of its video. The pill showed the
   lines above and below the title cut off at its edges. A title with line
   breaks is now one line everywhere.
@@ -123,6 +133,10 @@ notes.
   that isn't a time or a link that can't be downloaded, was too small to see.
 - Clicking a notification in Recent after clearing it in Windows could open an
   empty notification center. It now opens the notification's app.
+- Holding Enter a little long to finish a text on a screenshot also took the
+  screenshot.
+- After you closed the tray menu with Esc, the window you were in didn't get the
+  keyboard back.
 - In any of Isola's text boxes, `Ctrl+Z` right after deleting everything you'd just
   typed didn't bring it back.
 - With Windows' clipboard history off, Isola read the clipboard the moment it

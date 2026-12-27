@@ -90,10 +90,70 @@ public sealed unsafe partial class CaptureOverlay
     readonly List<(Box box, string id, string tip, Action act)> buttons = new();
     string hoverButton;
 
+    // ---- with the clipboard panel, the switcher or the open island over it -------------------------------------
+
+    /// <summary>One of them is open over the capture.</summary>
+    public static Func<bool> Covered = () => false;
+    /// <summary>Closes them.</summary>
+    public static Action<string> Uncover = _ => { };
+    /// <summary>The clipboard panel picks the keys out: one that still comes by here was meant for it.</summary>
+    public static Func<bool> KeysTaken = () => false;
+    /// <summary>Where the pointer was when the panel opened: what's chosen there goes there, not to where it was chosen.</summary>
+    public static Func<POINT?> PanelFrom = () => null;
+
+    /// <summary>Its window while it can be used, 0 otherwise.</summary>
+    public static nint Window => current is { closed: false, ending: false } o ? o.hwnd : 0;
+
+    /// <summary>Where the text being typed on the picture has its caret, on the screen; null when none is.</summary>
+    public static RECT? Caret => current?.CaretAt();
+    internal RECT? CaretAt()
+    {
+        if (marks.Typing is not { } m) return null;
+        using var l = LayoutOf(m);
+        var h = l.HitTestTextPosition((uint)marks.Box.Caret, false, out Vector2 at);
+        int x = (int)(m.A.X + at.X), y = (int)(m.A.Y + h.Top);
+        return new RECT(x, y, x + 1, y + (int)Math.Max(1, h.Height));
+    }
+
+    /// <summary>Over the island again, which had come above it to be used with the keyboard; the clipboard panel stays above both.</summary>
+    public static void BackOver(params ReadOnlySpan<nint> island)
+    {
+        if (Window is not (not 0 and var h)) return;
+        foreach (nint w in island) Win32.SetWindowPos(w, h, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
+    }
+
+    bool swallowed;   // the press that's down closed something over the capture, and is nothing more
+
+    /// <summary>
+    /// A press beside the panel, the switcher or the open island closes them, as anywhere, and that's all it does: it
+    /// picked the color under it, or began an area. True when it was one.
+    /// </summary>
+    bool ClosesWhatsOver()
+    {
+        bool over = Covered();
+        if (over) Uncover("a click beside it, on the capture");
+        swallowed = over || closing; closing = false;
+        return swallowed;
+    }
+    /// <summary>
+    /// A press is about to give the capture the keyboard back. The switcher and the island close when they lose it, which
+    /// is before the press itself arrives: that one closed them all the same.
+    /// </summary>
+    void Activating() { if (Covered()) { closing = true; Uncover("a click beside it, on the capture"); } }
+    bool closing;
+
+    /// <summary>The pointer is held to this screen, but not while something else has the keyboard: the switcher may be on another one.</summary>
+    void HoldPointer(bool on)
+    {
+        if (!holds || closed || ending) return;
+        if (on) { var c = mon; ClipCursor(&c); } else ClipCursor(null);
+    }
+    bool holds;
+
     CaptureOverlay(Kind k, Monitor m, Shot desk, List<RECT> windows, Action<Result> done)
     {
         kind = k; screen = m; mon = m.Bounds; this.k = Math.Max(1, m.Dpi / 96f); this.desk = desk; view = desk; this.windows = windows; this.done = done;
-        marks.Scale = this.k;
+        marks.Scale = this.k; marks.Edge = mon.Right;
         ed = new RegionEditor(mon, new[] { mon }, Target) { Grip = (int)(7 * this.k), Slop = (int)(4 * this.k) };   // as big to the hand on every screen
     }
 
@@ -149,8 +209,8 @@ public sealed unsafe partial class CaptureOverlay
         RECT before;
         hadClip = GetClipCursor(&before) && !(before.Left <= virt.Left && before.Top <= virt.Top && before.Right >= virt.Right && before.Bottom >= virt.Bottom);
         priorClip = before;
-        var clip = mon;
-        ClipCursor(&clip);
+        holds = true;
+        HoldPointer(true);
     }
     nint cameFrom;
     bool hadClip;
@@ -323,6 +383,7 @@ public sealed unsafe partial class CaptureOverlay
     /// </summary>
     void LetGo()
     {
+        SelectText(ed.Cursor, true);
         var m = marks.Editing ?? marks.Drawing;
         if (marks.Editing != null) marks.EndEdit(); else if (marks.Drawing != null) marks.Up();
         ed.LetGo();
@@ -349,6 +410,12 @@ public sealed unsafe partial class CaptureOverlay
     // ---- drawing the marks: the same code for the overlay and for the picture taken ---------------------------
 
     static ID2D1StrokeStyle round, dashes;
+
+    static IDWriteTextLayout LayoutOf(Annotations.Mark m)
+    {
+        using var fmt = Gfx.DWrite.CreateTextFormat("Segoe UI", null, FontWeight.SemiBold, Vortice.DirectWrite.FontStyle.Normal, FontStretch.Normal, m.Size);
+        return Gfx.DWrite.CreateTextLayout(m.Text.Length > 0 ? m.Text : " ", fmt, m.Wrap, 4000);
+    }
 
     static void PaintMarks(ID2D1DeviceContext ctx, Annotations a, bool editing)
     {
@@ -427,8 +494,7 @@ public sealed unsafe partial class CaptureOverlay
                 }
                 case Tool.Text:
                 {
-                    using var fmt = Gfx.DWrite.CreateTextFormat("Segoe UI", null, FontWeight.SemiBold, Vortice.DirectWrite.FontStyle.Normal, FontStretch.Normal, m.Size);
-                    using var layout = Gfx.DWrite.CreateTextLayout(m.Text.Length > 0 ? m.Text : " ", fmt, 4000, 4000);
+                    using var layout = LayoutOf(m);
                     var mt = layout.Metrics;
                     m.TextWidth = m.Text.Length > 0 ? mt.WidthIncludingTrailingWhitespace : 0;
                     m.TextHeight = mt.Height;
@@ -436,22 +502,25 @@ public sealed unsafe partial class CaptureOverlay
                     float lum = 0.2126f * m.Color.R + 0.7152f * m.Color.G + 0.0722f * m.Color.B;
                     using var shade = ctx.CreateSolidColorBrush(lum > 0.5f ? new Color4(0, 0, 0, 0.55f) : new Color4(1, 1, 1, 0.55f));
                     float o = Math.Max(1, m.Size / 18);
-                    ctx.DrawTextLayout(m.A + new Vector2(o, o), layout, shade);
-                    ctx.DrawTextLayout(m.A, layout, brush);
-                    if (editing && m == a.Typing)
+                    bool typed = editing && m == a.Typing;
+                    if (typed && a.Box.Selection is var (from, to) && to > from)
                     {
-                        // where typing goes: a caret after the text, in a dashed frame
+                        using var sel = ctx.CreateSolidColorBrush(Accent.A(0.55f));
+                        for (int i = from; i < to; i++)
+                        {
+                            var ch = layout.HitTestTextPosition((uint)i, false, out Vector2 at);
+                            ctx.FillRectangle(new Box(m.A.X + at.X, m.A.Y + ch.Top, Math.Max(m.Size / 5, ch.Width), ch.Height).Raw, sel);
+                        }
+                    }
+                    ctx.DrawTextLayout(m.A + new Vector2(o, o), layout, shade);
+                    ctx.DrawTextLayout(m.A, layout, brush, DrawTextOptions.EnableColorFont);
+                    if (typed)
+                    {
+                        // where typing goes: a caret, in a dashed frame around the text
                         dashes ??= Gfx.D2DFactory.CreateStrokeStyle(new StrokeStyleProperties { DashStyle = DashStyle.Dash });
                         using var white = ctx.CreateSolidColorBrush(new Color4(1, 1, 1, 0.9f));
-                        float cx = m.A.X + m.TextWidth + 2;
-                        var lines = m.Text.Split('\n');
-                        float lineH = mt.Height / Math.Max(1, lines.Length);
-                        if (lines.Length > 1)
-                        {
-                            using var last = Gfx.DWrite.CreateTextLayout(lines[^1].Length > 0 ? lines[^1] : " ", fmt, 4000, 4000);
-                            cx = m.A.X + (lines[^1].Length > 0 ? last.Metrics.WidthIncludingTrailingWhitespace : 0) + 2;
-                        }
-                        float cy = m.A.Y + lineH * (lines.Length - 1);
+                        var hit = layout.HitTestTextPosition((uint)a.Box.Caret, false, out Vector2 car);
+                        float cx = m.A.X + car.X + 1, cy = m.A.Y + hit.Top, lineH = hit.Height;
                         ctx.DrawLine(new Vector2(cx, cy + lineH * 0.15f), new Vector2(cx, cy + lineH * 0.85f), brush, Math.Max(1.5f, m.Size / 14));
                         var fb = new Box(m.A.X - 6, m.A.Y - 4, Math.Max(m.Size, m.TextWidth) + 14, mt.Height + 8);
                         ctx.DrawRectangle(fb.Raw, white, 1, dashes);
@@ -585,7 +654,7 @@ public sealed unsafe partial class CaptureOverlay
             }
 
             buttons.Clear();
-            float barsBottom = ModeBar(c, full);
+            barsBottom = ModeBar(c, full);
             barsBottom = kind == Kind.Screenshot ? Toolbar(c, full, barsBottom) : ActionBar(c, full, barsBottom, true);
             float cx = cur.X - ox + 0.5f, cy = cur.Y - oy + 0.5f;
             bool onBar = hoverButton != null;
@@ -918,9 +987,20 @@ public sealed unsafe partial class CaptureOverlay
         ed.Key(ed.Region != null ? 0x0D : 0x20, false, false, false);
     }
 
+    float barsBottom;   // how far down the bars reach, in pixels from the screen's top
+
+    /// <summary>Something to know, in the hint's place for a moment.</summary>
+    void Say(string what)
+    {
+        said = what; saidUntil = Ui.Clock.Now + 2.6;
+        if (hwnd != 0) Ui.After(2.65, Redraw);
+    }
+    string said; double saidUntil;
+    internal string Said => said != null && Ui.Clock.Now < saidUntil ? said : null;
+
     void Hint(Canvas c, Box full, float cx, float cy, float barsBottom)
     {
-        string text = hoverButton != null ? buttons.FirstOrDefault(b => b.id == hoverButton).tip ?? "" : kind switch
+        string text = Said ?? (hoverButton != null ? buttons.FirstOrDefault(b => b.id == hoverButton).tip ?? "" : kind switch
         {
             Kind.Color => "Click to copy a color   ·   Arrow keys move a pixel   ·   Tab for another mode   ·   Esc to cancel",
             Kind.Video or Kind.Gif when ed.Region != null => (kind == Kind.Gif ? "Double-click the area to start the GIF" : "Double-click the area to start recording") + "   ·   Drag to move or resize   ·   Right-click to clear",
@@ -933,7 +1013,7 @@ public sealed unsafe partial class CaptureOverlay
             _ when marks.Draws => "Draw on the picture   ·   Click a drawing to change it   ·   Right-click it to remove it   ·   Double-click the area to capture",
             _ when ed.Region != null => "Double-click the area to capture it   ·   Drag to move or resize   ·   Right-click to clear",
             _ => "Drag an area   ·   Click a window   ·   Space for the whole screen   ·   Tab for another mode   ·   Esc to cancel",
-        };
+        });
         if (text.Length == 0) return;
         var (tw, _) = c.Measure(text, 12.5f * k, FontWeight.Medium);
         // at the bottom, out of the bars' way; under the bars when the pointer is down there
@@ -999,6 +1079,7 @@ public sealed unsafe partial class CaptureOverlay
     internal void Moved(POINT p, bool shift)
     {
         ed.MoveTo(p, shift);
+        if (selecting) { SelectText(ed.Cursor, false); hoverButton = null; return; }
         if (marks.Editing != null) marks.Drag(V(ed.Cursor), shift);
         else if (marks.Drawing != null) marks.Move(V(ed.Cursor), shift);
         hoverButton = marks.Drawing == null && marks.Editing == null && !ed.Dragging ? ButtonAt(ed.Cursor) : null;
@@ -1015,8 +1096,12 @@ public sealed unsafe partial class CaptureOverlay
         var v = V(ed.Cursor);
         if (kind == Kind.Screenshot)
         {
-            // a click in the text being typed carries on typing; anywhere else ends it first
-            if (marks.Typing != null) { if (marks.At(v) == marks.Typing) return; marks.CommitText(); }
+            // a press in the text being typed puts the caret there, and a drag selects; anywhere else ends it first
+            if (marks.Typing != null)
+            {
+                if (marks.At(v) == marks.Typing) { selecting = true; SelectText(ed.Cursor, false); return; }
+                marks.CommitText();
+            }
             // what's drawn comes before drawing more, as in ShareX: a handle of the selected drawing resizes it, a
             // drawing picks it up to move (and selects it)
             int h = marks.HandleAt(v, (byFinger ? 18 : 7) * k);
@@ -1031,6 +1116,7 @@ public sealed unsafe partial class CaptureOverlay
     internal void LeftUp(POINT p)
     {
         if (kind == Kind.Color) return;
+        if (selecting) { SelectText(p, true); return; }
         if (marks.Editing != null)
         {
             var m = marks.EndEdit();
@@ -1045,13 +1131,63 @@ public sealed unsafe partial class CaptureOverlay
         else if (!Drawing) ed.Up(p);
     }
 
+    bool selecting;   // the button is down in the text being typed
+
+    /// <summary>The mouse in the text being typed, from the press to its release (<paramref name="done"/>).</summary>
+    void SelectText(POINT p, bool done)
+    {
+        if (!selecting) return;
+        if (done) selecting = false;
+        if (marks.Typing is { } m) marks.Box.Mouse(IndexIn(m, V(p)), done, HeldKey(0x10), Ui.Clock.Now);
+    }
+
+    static int IndexIn(Annotations.Mark m, Vector2 p)
+    {
+        if (m.Text.Length == 0) return 0;
+        using var l = LayoutOf(m);
+        var hit = l.HitTestPoint(p.X - m.A.X, p.Y - m.A.Y, out var trailing, out _);
+        return (int)hit.TextPosition + (trailing ? (int)hit.Length : 0);
+    }
+
+    /// <summary>
+    /// Text put on the picture: into the one being typed, or a new one to go on typing in. That goes where the pointer is
+    /// (from the clipboard panel, where it was when the panel opened), or in the middle where it would be out of the
+    /// picture or under the bars, and up from the screen's bottom as far as it needs.
+    /// </summary>
+    internal void Put(string text, bool fromPanel)
+    {
+        if (kind != Kind.Screenshot) { Say("Text can only be added to a screenshot"); return; }
+        text = text?.Replace("\0", "");
+        if (string.IsNullOrEmpty(text)) { Say("There's no text to paste"); return; }
+        LetGo();
+        if (marks.Typing == null)
+        {
+            text = text.Trim('\r', '\n');
+            if (text.Trim().Length == 0) { Say("There's no text to paste"); return; }
+            var at = fromPanel && PanelFrom() is { } was ? was : ed.Cursor;
+            var pic = ed.Region ?? mon;
+            if (!In(pic, at) || at.Y - mon.Top < barsBottom) at = new POINT(pic.Left + pic.Width / 3, pic.Top + pic.Height / 2);
+            marks.BeginText(V(at));
+        }
+        marks.Box.Insert(text, Ui.Clock.Now);
+        var m = marks.Typing;
+        using var l = LayoutOf(m);
+        float over = m.A.Y + l.Metrics.Height + 8 * k - mon.Bottom;
+        if (over > 0) m.Points[0] = new(m.A.X, Math.Max(mon.Top + 8 * k, m.A.Y - over));
+    }
+
+    /// <summary>Ctrl+V or Shift+Insert, the user's or the clipboard panel's.</summary>
+    void Paste(bool fromPanel) => Put(Copied(), fromPanel);
+    /// <summary>The words on the clipboard (tests replace it).</summary>
+    internal Func<string> Copied = Win32.GetClipboardText;
+
     internal void DoubleClicked(POINT p)
     {
         // two quick clicks on a button are two clicks (Undo pressed fast undid every other one)
         if (ButtonAt(p) != null) { LeftDown(p); return; }
         if (kind == Kind.Color || NeedNow != null) return;
         // a text on the picture: typed into again, not the area taken
-        if (kind == Kind.Screenshot && marks.At(V(p)) is { Kind: Tool.Text } t) { marks.EditText(t); return; }
+        if (kind == Kind.Screenshot && marks.At(V(p)) is { Kind: Tool.Text } t) { if (t == marks.Typing) marks.Box.SelectWordAt(IndexIn(t, V(p))); else marks.EditText(t); return; }
         // drawing, with no area here to take: the second of two quick strokes is a stroke (it was lost)
         if (Drawing && ed.EdgesAt(p) < 0) { LeftDown(p); return; }
         marks.CommitText();
@@ -1112,7 +1248,7 @@ public sealed unsafe partial class CaptureOverlay
     [UnmanagedCallersOnly]
     static nint Proc(nint h, uint m, nint w, nint l)
     {
-        try { if (current is { } o && o.hwnd == h && o.Handle(m, w) is nint r) return r; }
+        try { if (current is { } o && o.hwnd == h && o.Handle(m, w, l, m is Win32.WM_KEYDOWN or Win32.WM_SYSKEYDOWN ? Win32.GetMessageExtraInfo() : 0) is nint r) return r; }
         catch (Exception ex) { Log.E("capture", $"message 0x{m:X}", ex); current?.Finish(null); }
         return Win32.DefWindowProcW(h, m, w, l);
     }
@@ -1134,7 +1270,7 @@ public sealed unsafe partial class CaptureOverlay
             id = (mh % 4) switch { 0 => IDC_SIZENWSE, 1 => IDC_SIZENS, 2 => IDC_SIZENESW, _ => IDC_SIZEWE };
         else if (mh >= 0 || marks.Editing != null) id = IDC_SIZEALL;
         else if (kind == Kind.Screenshot && marks.Typing == null && marks.Drawing == null && marks.At(V(ed.Cursor)) != null) id = IDC_SIZEALL;
-        else if (Drawing && marks.Current == Tool.Text) id = Win32.IDC_IBEAM;
+        else if (Drawing && marks.Current == Tool.Text || marks.Typing != null && marks.At(V(ed.Cursor)) == marks.Typing) id = Win32.IDC_IBEAM;
         else if (kind == Kind.Color || Drawing || ed.Creating) id = IDC_CROSS;
         else id = ed.EdgesAt(ed.Cursor) switch
         {
@@ -1215,6 +1351,7 @@ public sealed unsafe partial class CaptureOverlay
                 if (contact != 0) return;
                 contact = id; contactFrom = p; wandered = false; aiming = false; endKey = 0;
                 Hand(!pen);
+                if (ClosesWhatsOver()) return;
                 if (barrel) { RightDown(p); break; }
                 // a color is under the fingertip: it's aimed with the magnifier, and taken when the finger lifts
                 if (kind == Kind.Color && !pen && ButtonAt(p) == null) { aiming = true; Moved(p, false); break; }
@@ -1225,12 +1362,13 @@ public sealed unsafe partial class CaptureOverlay
                 break;
             case Touch.Move:
                 if (contact == 0 && pen) { Hand(false); Moved(p, Held(0x10)); break; }   // a pen over the screen points like a mouse
-                if (id != contact) return;
+                if (id != contact || swallowed) return;
                 if (Vector2.Distance(V(p), V(contactFrom)) > ed.Slop) wandered = true;
                 Moved(p, Held(0x10));
                 break;
             case Touch.Up:
                 contact = 0;
+                if (swallowed) { swallowed = false; return; }
                 if (hwnd != 0) Win32.ReleaseCapture();
                 if (aiming) { aiming = false; LeftDown(p); break; }
                 if (!wandered) { tapTime = now; tapAt = p; }
@@ -1239,7 +1377,7 @@ public sealed unsafe partial class CaptureOverlay
                 if (hwnd != 0) Shell.TouchKeyboard.Want(hwnd, marks.Typing != null);
                 break;
             case Touch.Lost:
-                contact = 0; aiming = false;
+                contact = 0; aiming = swallowed = false;
                 if (hwnd != 0) Win32.ReleaseCapture();
                 LetGo();
                 break;
@@ -1247,7 +1385,12 @@ public sealed unsafe partial class CaptureOverlay
         if (!closed && !ending) Settle();
     }
 
-    nint? Handle(uint m, nint w)
+    bool sent;   // the last key down was one of Isola's own (the clipboard panel's paste, an emoji it types)
+    /// <summary>The pointer, and whether a key is held (tests replace them).</summary>
+    internal Func<POINT> PointerAt = Pointer;
+    internal Func<int, bool> HeldKey = Held;
+
+    internal nint? Handle(uint m, nint w, nint l = 0, nint extra = 0)
     {
         if (closed) return null;
         if (ending)
@@ -1259,6 +1402,8 @@ public sealed unsafe partial class CaptureOverlay
             if (m == Win32.WM_SETCURSOR) { Win32.SetCursor(Win32.LoadCursorW(0, Win32.IDC_ARROW)); return 1; }
             return null;
         }
+        if (m is Win32.WM_KEYDOWN or Win32.WM_SYSKEYDOWN) sent = extra == Win32.OwnButton;
+        if (m is Win32.WM_KEYDOWN or Win32.WM_SYSKEYDOWN or Win32.WM_CHAR && !sent && KeysTaken()) return 0;
         switch (m)
         {
             // a finger or pen held still is about to draw or drag: not Windows' press and hold, which ends as a
@@ -1277,64 +1422,79 @@ public sealed unsafe partial class CaptureOverlay
             }
             case Win32.WM_MOUSEMOVE:
             {
-                var p = Pointer();
+                var p = PointerAt();
                 // (Windows also says so when nothing moved, a window having changed under the pointer: after a finger,
                 // that put the pointer back where the mouse was last left)
                 if (contact != 0 || p.X == ed.Cursor.X && p.Y == ed.Cursor.Y || p.X == mouseAt.X && p.Y == mouseAt.Y) return 0;
                 mouseAt = p;
                 Hand(false);
-                Moved(p, Held(0x10));
+                Moved(p, HeldKey(0x10));
                 Settle();
                 return 0;
             }
             case Win32.WM_LBUTTONDOWN:
                 endKey = 0;
                 Hand(false);
-                LeftDown(Pointer());
+                if (ClosesWhatsOver()) return 0;
+                LeftDown(PointerAt());
                 if (!closed && !ending) Settle();
                 return 0;
             case Win32.WM_LBUTTONUP:
                 Win32.ReleaseCapture();
-                LeftUp(Pointer());
+                if (swallowed) return 0;
+                LeftUp(PointerAt());
                 if (!closed && !ending) Settle();
                 return 0;
             case Win32.WM_LBUTTONDBLCLK:
-                DoubleClicked(Pointer());
+                // (the click before it only closed what was over the capture: this one is the first here)
+                bool first = swallowed;
+                if (ClosesWhatsOver()) return 0;
+                if (first) LeftDown(PointerAt()); else DoubleClicked(PointerAt());
                 if (!closed && !ending) Settle();
                 return 0;
             case Win32.WM_RBUTTONDOWN:
                 endKey = 0;
+                if (ClosesWhatsOver()) return 0;
                 Win32.ReleaseCapture();
-                RightDown(Pointer());
+                RightDown(PointerAt());
                 if (!closed && !ending) Settle();
                 return 0;
+            case 0x207 /*WM_MBUTTONDOWN*/ or 0x20B /*WM_XBUTTONDOWN*/: ClosesWhatsOver(); return 0;
             case Win32.WM_MOUSEWHEEL:
-                Wheel((short)((long)w >> 16), Held(0x11));
+                Wheel((short)((long)w >> 16), HeldKey(0x11));
                 Settle();
                 return 0;
             case Win32.WM_CHAR:
-                if (marks.Typing != null) { marks.Char((char)w, Held(0x10)); Settle(); }
+                // Enter, Backspace and the rest that isn't a letter come as keys
+                if (w < 32 || w == 0x7f || HeldKey(0x11) && !HeldKey(0x12)) return 0;
+                if (marks.Typing != null) { marks.Char((char)w, false); Settle(); }
+                else if (sent && NeedNow == null) { Put(((char)w).ToString(), true); Settle(); }   // an emoji from the clipboard panel
                 return 0;
             case Win32.WM_KEYDOWN:
             case Win32.WM_SYSKEYDOWN:
             {
                 int vk = (int)w;
+                if (vk is 0x0D or 0x1B && (l >> 30 & 1) != 0) return 0;   // held since it ended a text: it would take the picture, or close
+                if (vk == 0xE7) return 0;   // a character on its way (WM_CHAR), not a key
                 endKey = vk;   // if this key ends it, its release is held back too
-                if (vk == 0x09 && marks.Typing == null) { NextMode(Held(0x10) ? -1 : 1); Settle(); return 0; }
+                if (vk == 0x09 && marks.Typing == null) { NextMode(HeldKey(0x10) ? -1 : 1); Settle(); return 0; }
+                bool ctrl = HeldKey(0x11), alt = HeldKey(0x12), shift = HeldKey(0x10);
+                if ((ctrl && !alt && vk == 'V' || shift && !ctrl && !alt && vk == 0x2D /*Insert*/) && NeedNow == null) { Paste(sent); Settle(); return 0; }
                 if (kind == Kind.Color)
                 {
                     if (vk == 0x1B) { Finish(null); return 0; }
                     if (vk == 0x0D) { Finish(new Result { Kind = kind, Color = desk.At(ed.Cursor.X, ed.Cursor.Y) }); return 0; }
-                    if (vk is >= 0x25 and <= 0x28) { ed.Key(vk, Held(0x10), false, false); Settle(); }
+                    if (vk is >= 0x25 and <= 0x28) { ed.Key(vk, shift, false, false); Settle(); }
                     return 0;
                 }
                 if (marks.Typing != null)
                 {
-                    // typing: Esc ends the text (not the capture); the characters come as WM_CHAR
-                    if (vk == 0x1B) { marks.CommitText(); Settle(); }
+                    // typing: Enter and Esc end the text (not the capture); the characters come as WM_CHAR
+                    if (vk == 0x1B || vk == 0x0D && !shift) marks.CommitText();
+                    else if (vk != 0x09 && !(ctrl && alt)) marks.Box.Key(vk, ctrl && vk != 0x0D, shift, Ui.Clock.Now);
+                    Settle();
                     return 0;
                 }
-                bool ctrl = Held(0x11), alt = Held(0x12);
                 // a mode that can't be used yet: Enter gets what it needs, Esc closes, nothing picks an area
                 // Ctrl+C: copy it, as everywhere (the area, or the whole screen)
                 if (ctrl && vk == 'C' && NeedNow == null) { Take(); Settle(); return 0; }
@@ -1345,19 +1505,21 @@ public sealed unsafe partial class CaptureOverlay
                     Settle();
                     return 0;
                 }
-                if (kind == Kind.Screenshot && marks.Selected is { } sel && SelectionKey(sel, vk, Held(0x10), ctrl, alt)) { Settle(); return 0; }
+                if (kind == Kind.Screenshot && marks.Selected is { } sel && SelectionKey(sel, vk, shift, ctrl, alt)) { Settle(); return 0; }
                 if (kind == Kind.Screenshot)
                 {
                     // Ctrl+Z undoes; Ctrl+Y and Ctrl+Shift+Z redo, as in every editor
-                    if (ctrl && vk == 'Z' && !Held(0x10)) { UndoRedo(false); Settle(); return 0; }
+                    if (ctrl && vk == 'Z' && !shift) { UndoRedo(false); Settle(); return 0; }
                     if (ctrl && (vk == 'Y' || vk == 'Z')) { UndoRedo(true); Settle(); return 0; }
                     if (!ctrl && !alt && Tools.FirstOrDefault(t => t.key[0] == vk) is { name: not null } pick) { Pick(pick.tool); Settle(); return 0; }
                     if (!ctrl && !alt && vk == 'F' && marks.Typing == null) { ToggleFill(); Settle(); return 0; }
                 }
-                ed.Key(vk, Held(0x10), ctrl, alt);
+                ed.Key(vk, shift, ctrl, alt);
                 Settle();
                 return 0;
             }
+            case Win32.WM_MOUSEACTIVATE or 0x24B /*WM_POINTERACTIVATE*/: Activating(); return null;
+            case Win32.WM_ACTIVATE: HoldPointer((w & 0xFFFF) != 0); return null;
             case Win32.WM_ACTIVATEAPP:
                 // another app took the foreground (Alt+Tab, a notification clicked): the frozen screen is stale now
                 // at once: the press that took it away belongs to that app, and an invisible window waiting for its
