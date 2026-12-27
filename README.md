@@ -156,18 +156,22 @@ browser.
 
 ### Clipboard and emoji
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/panel-dark.webp"><img src="assets/readme/panel-light.webp" alt="Writing an email: Win+Alt+V opens the clipboard history at the text cursor and a link is pasted from it, then Win+Alt+. opens the emoji and typing party finds the one that's inserted"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/panel-dark.webp"><img src="assets/readme/panel-light.webp" alt="Writing an email: Win+V opens Isola's clipboard history at the text cursor and a link is pasted from it, then Win+. opens the emoji and typing party finds the one that's inserted"></picture></p>
 
-`Win+Alt+V` opens your clipboard history where you're typing, on any screen and
+`Win+V` opens your clipboard history where you're typing, on any screen and
 over any app, or in the corner of the screen when you aren't typing. Pick with the arrows, press Enter, and it's pasted where you were
 typing. Type to search, `Ctrl+1` to `Ctrl+9` for the first nine, `Ctrl+P` to
 pin. Mark several with Shift and the arrows to paste them together. `Ctrl+E`
 pastes one another way: a link without its tracking, text on one line, tidy JSON,
-a color in another format, or the text inside a picture. `Win+Alt+.` opens the
+a color in another format, or the text inside a picture. `Win+.` opens the
 same panel on emoji, kaomoji and symbols.
 
-Isola can use `Win+V` and `Win+.` for these instead, and you can have the panel
-open at the pointer or turn it off (Settings -> Clipboard & Emoji). It opens over borderless games
+Copied passwords, tokens and card numbers are blurred until you rest the pointer
+on them for a second.
+
+Prefer Windows' own `Win+V` and `Win+.`? Give either one back and Isola's panel
+opens with `Win+Alt+V` and `Win+Alt+.`. You can also have it open at the pointer,
+or turn it off (Settings -> Clipboard & Emoji). It opens over borderless games
 and stays out of exclusive fullscreen ones. The history is gone after a restart
 unless you turn on "Save the clipboard history", which saves it encrypted for 30
 days, or as long as you choose.

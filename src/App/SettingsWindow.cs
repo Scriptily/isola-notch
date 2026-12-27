@@ -729,6 +729,7 @@ public sealed unsafe partial class SettingsWindow
                 break;
             case "Feedback": FeedbackSection(L); break;
         }
+        ux.Dust.Paint(c);
         // the same 32 below the last card as at the sides. The fade above used
         // the height measured last frame: if this frame measured another (a page
         // just opened), draw once more so the edges match this page
@@ -1123,12 +1124,14 @@ public sealed unsafe partial class SettingsWindow
     internal static string HoverChoice(Config c) => !c.HoverToExpand ? "off"
         : new[] { 250, 450, 700 }.OrderBy(d => Math.Abs(d - c.HoverDelayMs)).First().ToString();
 
+    int gatesOff;   // inside a part that's off now
     sealed class Gate : IDisposable
     {
         readonly SettingsWindow w; readonly bool on, layer; readonly int mark;
         public Gate(SettingsWindow w, string id, bool on)
         {
             this.w = w; this.on = on; mark = w.ux.ZoneCount;
+            if (!on) w.gatesOff++;
             float a = w.ux.Anim("gate:" + id, on ? 1 : 0.38f, SpringSpec.Snappy);
             layer = a < 0.995f;
             if (layer) w.canvas.Push(null, a);
@@ -1136,7 +1139,7 @@ public sealed unsafe partial class SettingsWindow
         public void Dispose()
         {
             if (layer) w.canvas.Pop();
-            if (!on) w.ux.Inert(mark);
+            if (!on) { w.ux.Inert(mark); w.gatesOff--; }
         }
     }
 
@@ -1225,9 +1228,9 @@ public sealed unsafe partial class SettingsWindow
         canvas.Pop();
     }
 
-    void Toggle(Layout L, string id, string title, string sub, bool value, Action<bool> set, string help = null, bool asks = false)
+    void Toggle(Layout L, string id, string title, string sub, bool value, Action<bool> set, string help = null, bool asks = false, string find = "")
     {
-        var b = LabeledRow(L, id, title, sub, 90, 48, help);
+        var b = LabeledRow(L, id, title, sub, 90, 48, help, find);
         ux.Switch("t:" + id, b.Right - 60, b.CY, value, () => { set(!value); if (!asks) Changed(); }, Col.Hex(0x0a84ff));   // asks: it may be asked about first, and says itself when it changed
     }
 
@@ -1985,20 +1988,24 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Isola's clipboard panel");
         Toggle(L, "clippanel", "Isola's clipboard panel", work.ClipboardPanel ? "Isola's own list of what you copied, with emoji and symbols, over the app you're in" : "Off, and its emoji too. Windows' own still open with Win+V and Win+.",
             work.ClipboardPanel, v => SetClipboard(c => c.ClipboardPanel = v), asks: true);
+        using (When("clipwinv", work.ClipboardPanel))
+            Toggle(L, "clipwinv", "Open Isola's panel with Win+V", "In place of Windows' clipboard history", work.ClipboardWinV, v => work.ClipboardWinV = v);
         // the shortcut stays as it was chosen, dimmed while Win+V does its job
         using (When("hkclip", work.ClipboardPanel && !work.ClipboardWinV))
             KeyRow(L, "hkclip", "Clipboard shortcut", work.ClipboardPanel && work.ClipboardWinV ? "Win+V is used instead" : "Opens Isola's panel on what you copied", work.ClipboardHotkey, v => work.ClipboardHotkey = v);
-        using (When("clipwinv", work.ClipboardPanel))
-            Toggle(L, "clipwinv", "Open Isola's panel with Win+V", "In place of Windows' clipboard history", work.ClipboardWinV, v => work.ClipboardWinV = v);
-        using (When("hkemoji", work.ClipboardPanel && !work.EmojiWinDot))
-            KeyRow(L, "hkemoji", "Emoji shortcut", work.ClipboardPanel && work.EmojiWinDot ? "Win+. is used instead" : "Opens Isola's panel on emoji and symbols", work.EmojiHotkey, v => work.EmojiHotkey = v);
         using (When("emojidot", work.ClipboardPanel))
             Toggle(L, "emojidot", "Open Isola's emoji with Win+.", "In place of Windows' emoji picker", work.EmojiWinDot, v => work.EmojiWinDot = v);
+        using (When("hkemoji", work.ClipboardPanel && !work.EmojiWinDot))
+            KeyRow(L, "hkemoji", "Emoji shortcut", work.ClipboardPanel && work.EmojiWinDot ? "Win+. is used instead" : "Opens Isola's panel on emoji and symbols", work.EmojiHotkey, v => work.EmojiHotkey = v);
         using (When("clipat", work.ClipboardPanel))
             Seg(L, "clipat", "Panel opens at", work.ClipboardAt == "pointer" ? "Wherever the mouse pointer is" : "In the corner of the screen when you aren't typing anywhere", new[] { "Text cursor", "Pointer" }, new[] { "caret", "pointer" }, work.ClipboardAt, v => work.ClipboardAt = v);
         L.Header("Clipboard tab");
         Toggle(L, "clip", "Clipboard tab in the island", "The same history as a tab when you open the island", work.ClipboardTab,
             v => SetClipboard(c => { c.Clipboard = v; if (v) c.HiddenTabs.Remove("clipboard"); }), asks: true);
+        L.Header("Private items");
+        using (When("blur", work.ClipboardOn || work.Shelf))
+            Toggle(L, "blur", "Blur passwords and keys", work.BlurSensitive ? "In the clipboard panel, its tab and the shelf. Rest the pointer on one for a second to see it" : "Off: what you copied can be read by anyone who sees your screen",
+                work.BlurSensitive, v => work.BlurSensitive = v, "Copied text that looks like a password, an access token or key, a card number or a recovery phrase is drawn out of focus, and again as soon as the pointer leaves it. Isola tells them by their shape, on this PC, so now and then it blurs something harmless or misses one. Pictures aren't checked.", find: "sensitive, private, hide, hidden, secret, token, credit card, api key, censor, privacy");
         L.Header("Saved history");
         using (When("clipkeep", work.ClipboardOn))
             Toggle(L, "clipkeep", "Save the clipboard history", !work.ClipboardOn ? "Nothing you copy is listed while the clipboard panel and tab are both off"
@@ -2006,7 +2013,7 @@ public sealed unsafe partial class SettingsWindow
                 work.ClipboardKeep, v => SetClipboard(c => c.ClipboardKeep = v), "Text and pictures you copy are saved as you copy them, readable only from your Windows account, and what you delete from the history is deleted from the disk too. What an app marks as private, as password managers do, is never saved. Something private copied from an app that doesn't mark it would be.", asks: true);
         using (When("clipdays", work.ClipboardOn && work.ClipboardKeep))
             Choice(L, "clipdays", "Delete saved items after", work.ClipboardKeepDays == 0 ? "They stay until newer ones take their place" : "Counted from when you last copied them. Pinned items stay",
-                new[] { ("3 days", "3", true, ""), ("7 days", "7", true, ""), ("14 days", "14", true, ""), ("30 days", "30", true, ""), ("Never", "0", true, "") },
+                new[] { ("1 day", "1", true, ""), ("7 days", "7", true, ""), ("14 days", "14", true, ""), ("30 days", "30", true, ""), ("Never", "0", true, "") },
                 work.ClipboardKeepDays.ToString(), v => work.ClipboardKeepDays = int.Parse(v));
         L.End();
     }
@@ -2150,7 +2157,12 @@ public sealed unsafe partial class SettingsWindow
             haList.Drag = null;
             return;
         }
-        GripRows(L, haList, ids, (id, b, lift) => HaChosenRow(ha, id, b, lift));
+        bool live = !OffScreen;
+        GripRows(L, haList, ids, (id, b, lift) =>
+        {
+            if (live && lift < 0.01f) ux.Dust.Row("ha:" + id, b, new Box(0, 0, 10_000, pageH), () => HaChosenRow(ha, id, b, lift), "ha", b.Y - haList.Top, HaRowH + HaGap); else HaChosenRow(ha, id, b, lift);
+        });
+        L.Y += live ? ux.Dust.Under("ha", ids.Count * (HaRowH + HaGap)) : 0;   // what's under the list follows it up
     }
 
     void HaChosenRow(HomeAssistant ha, string id, Box b, float lift)
@@ -2170,7 +2182,7 @@ public sealed unsafe partial class SettingsWindow
         canvas.Text(e.Name, new Box(rb.X + 58, rb.Y + 8, textW, 19), 13.5f, Col.White.A(0.95f), FontWeight.Medium);
         canvas.Text(id, new Box(rb.X + 58, rb.Y + 27, textW, 16), 11, Col.White.A(0.42f));
         canvas.Text(Isola.Island.HaText.State(e, false, DateTime.Now), new Box(rb.Right - 250, rb.Y, 150, rb.H), 11.5f, Col.White.A(0.5f), FontWeight.Medium, HAlign.Right);
-        if (lift < 0.01f) ux.IconButton("harm:" + id, rb.Right - 74, rb.CY, 28, Glyph.Close, () => { work.HaEntities.Remove(id); Changed(); }, null, 10, fg: Col.White.A(0.7f), tooltip: "Remove from the island");
+        if (lift < 0.01f) ux.IconButton("harm:" + id, rb.Right - 74, rb.CY, 28, Glyph.Close, () => { ux.Dust.Blow("ha:" + id); work.HaEntities.Remove(id); Changed(); }, null, 10, fg: Col.White.A(0.7f), tooltip: "Remove from the island");
         Grip(haList, work.HaEntities, id, rb, b.Y, lift);
     }
 

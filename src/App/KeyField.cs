@@ -28,6 +28,20 @@ public sealed unsafe partial class SettingsWindow
         ("hktext", "Copy text from the screen", c => c.TextHotkey), ("hkcolor", "Pick a color", c => c.ColorHotkey),
     };
 
+    /// <summary>
+    /// Why keys can't be a shortcut: someone else's already. Isola's own aside, that's Windows' and every app's own
+    /// (copying, closing), then those a program registered, then those of programs that watch the keyboard themselves.
+    /// </summary>
+    string UsedBy(uint mods, uint vk)
+    {
+        if (work.ClipboardPanel && mods == Win32.MOD_WIN && (vk == 'V' && work.ClipboardWinV || vk is 0xBE or 0xBA && work.EmojiWinDot)) return $"{Hotkey.Format(mods, vk)} already opens Isola's {(vk == 'V' ? "clipboard panel" : "emoji")}";
+        if (work.AltTab && work.AltTabSameApp && mods is Win32.MOD_ALT or (Win32.MOD_ALT | Win32.MOD_SHIFT) && vk == 0xC0) return $"{Hotkey.Format(mods, vk)} is Isola's window switcher's";
+        if (OtherKeys.Windows(mods, vk) is { } w) return w;
+        if (KeysUsed?.Invoke(mods, vk) == true) return $"{Hotkey.Format(mods, vk)} is already used by another app";
+        return OtherKeys.Whose(mods, vk, 300) is { } who ? $"{who} uses {Hotkey.Format(mods, vk)}" : null;
+    }
+    internal Func<uint, uint, bool> KeysUsed;
+
     internal string KeyFieldForTest => keyField;
     internal string KeySaysForTest => keySays;
     /// <summary>The keys each shortcut's box was last drawn with.</summary>
@@ -38,15 +52,26 @@ public sealed unsafe partial class SettingsWindow
     {
         bool on = keyField == id;
         KeysShownForTest[id] = value;
-        string taken = !on && value.Length > 0 && app?.KeysTaken(value) == true ? $"{value} is already used by another app" : null;
-        string line = keySaysFor == id && keySays != null ? keySays : on ? "Press the keys, or Esc for none" : taken ?? sub;
+        // one that's already set, and someone else has too
+        string taken = null;
+        if (!on && gatesOff == 0 && value.Length > 0 && app != null)
+        {
+            OtherKeys.Look(20, () => Ui.Post(() => dirty = true));
+            taken = app.KeysTaken(value) ? $"{value} is already used by another app" : Hotkey.TryParse(value, out uint tm, out uint tk) && OtherKeys.Whose(tm, tk) is { } who ? $"{who} uses {value} too" : null;
+        }
+        bool no = keySaysFor == id && keySays != null, red = no || taken != null;
+        string line = no ? keySays : on ? "Press the keys, or Esc for none" : taken ?? sub;
         var b = LabeledRow(L, id, title, line, 240, 52);
-        float shake = ux.Anim("key:shake:" + id, 0, SpringSpec.Wobbly) * 6;
+        float shake = no && !ux.ReduceMotion ? Shake(Ui.Clock.Now - keyNoAt) : 0;
+        if (no && Ui.Clock.Now - keyNoAt < ShakeFor) dirty = true;
         var fb = new Box(b.Right - 220 + shake, b.CY - 17, 200, 34);
         float h = ux.HoverT("key:" + id);
         canvas.Fill(fb, Col.Black.A(on ? 0.45f : 0.3f - 0.08f * h), 8);
-        canvas.Stroke(fb, on ? Col.Hex(0x0a84ff) : taken != null ? Col.Hex(0xff9f0a).A(0.7f) : Col.White.A(0.12f + 0.1f * h), 8, on ? 1.5f : 1);
-        var caps = on ? Hotkey.Names(keyHeld, 0) : value.Length == 0 ? Array.Empty<string>() : value.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        // red for keys it can't have: they stay in the box with it, so it's seen which
+        float bad = ux.Anim("key:no:" + id, red ? 1 : 0, SpringSpec.Snappy);
+        if (bad > 0.01f) canvas.Fill(fb, Red.A(0.14f * bad), 8);
+        canvas.Stroke(fb, Col.Mix(on ? Col.Hex(0x0a84ff) : Col.White.A(0.12f + 0.1f * h), Red, Math.Clamp(bad, 0, 1)), 8, on || red ? 1.5f : 1);
+        var caps = no && keyTried != null ? keyTried.Split('+') : on ? Hotkey.Names(keyHeld, 0) : value.Length == 0 ? Array.Empty<string>() : value.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (caps.Length == 0)
             canvas.Text(on ? "Press the keys" : "None", fb, 12.5f, Col.White.A(on ? 0.65f : 0.4f), FontWeight.Medium, HAlign.Center);
         else
@@ -67,10 +92,23 @@ public sealed unsafe partial class SettingsWindow
         ux.Add("key:" + id, fb, () => ListenForKeys(id, set), 8);
     }
 
+    static readonly Color4 Red = Col.Hex(0xff453a);
+    string keyTried; double keyNoAt = -10;
+    /// <summary>A box shaking its head: from side to side, dying out, over about a third of a second.</summary>
+    internal const double ShakeFor = 0.36;
+    static readonly float[] ShakeTo = { 0, -10, 10, -6, 6, -3, 0 };
+    internal static float Shake(double t)
+    {
+        if (t <= 0 || t >= ShakeFor) return 0;
+        double at = t / ShakeFor * (ShakeTo.Length - 1); int i = (int)at;
+        return (float)Ease.Lerp(ShakeTo[i], ShakeTo[i + 1], Ease.Smooth(at - i));
+    }
+
     void ListenForKeys(string id, Action<string> set)
     {
+        if (app != null) { KeysUsed = app.KeysUsed; OtherKeys.Look(2); }
         keyField = id; keySet = set; keyHeld = 0; keyDown.Clear(); keySays = null; keySaysFor = null; focusField = null;
-        app?.PauseHotkeys(true);   // Isola's own shortcuts would act on the keys instead of arriving here
+        app?.PauseHotkeys(true, KeyCaught, hwnd);   // Isola's own shortcuts would act on the keys instead of arriving here
         dirty = true;
     }
 
@@ -92,11 +130,18 @@ public sealed unsafe partial class SettingsWindow
         Changed();
     }
 
-    void KeyNo(string why)
+    void KeyNo(string why, string keys = null)
     {
-        keySays = why; keySaysFor = keyField;
-        ux.Kick("key:shake:" + keyField, 1);
+        keySays = why; keySaysFor = keyField; keyTried = keys; keyNoAt = Ui.Clock.Now;
         dirty = true;
+    }
+
+    /// <summary>Keys pressed while it listens, picked out before anyone else had them.</summary>
+    internal void KeyCaught(uint held, int vk)
+    {
+        if (keyField == null) return;
+        dirty = true; keyHeld = held;
+        if (vk == 0x1B && held == 0) TakeKeys(""); else Offer(held, vk);
     }
 
     /// <summary>The window's keyboard messages while a shortcut listens; true when it took the message.</summary>
@@ -128,7 +173,7 @@ public sealed unsafe partial class SettingsWindow
                 if (!keyDown.Remove(vk))
                 {
                     if (vk == 0x2C) Offer(held, vk);
-                    else if (held != 0 && Hotkey.Format(held, (uint)vk) is { } theirs) KeyNo($"{theirs} is already used by another app");
+                    else if (held != 0 && Hotkey.Format(held, (uint)vk) is { } theirs) KeyNo(OtherKeys.Windows(held, (uint)vk) ?? $"{theirs} is already used by another app", theirs);
                 }
                 return true;
             }
@@ -140,9 +185,10 @@ public sealed unsafe partial class SettingsWindow
     {
         string combo = Hotkey.Format(held, (uint)vk);
         if (combo == null) { KeyNo("That key can't be in a shortcut"); return; }
-        if (!Hotkey.TryParse(combo, out _, out _)) { KeyNo("Add Ctrl, Alt, Shift or Win to it"); return; }
+        if (!Hotkey.TryParse(combo, out _, out _)) { KeyNo("Add Ctrl, Alt or Win to it", combo); return; }
         var other = Shortcuts.FirstOrDefault(s => s.id != keyField && Hotkey.Same(s.get(work), combo));
-        if (other.id != null) { KeyNo($"{combo} is already \u201c{other.name}\u201d"); return; }
+        if (other.id != null) { KeyNo($"{combo} is already \u201c{other.name}\u201d", combo); return; }
+        if (UsedBy(held, (uint)vk) is { } theirs) { KeyNo(theirs, combo); return; }
         TakeKeys(combo);
     }
 

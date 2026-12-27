@@ -55,6 +55,8 @@ public sealed partial class ClipView
     void DeleteMarked()
     {
         var l = marks.ToList(); marks.Clear();
+        var ids = l.Select(m => "row:" + m.item.Id).ToHashSet();
+        Ux.Dust.Blow(ids.Contains);
         gone.Add(l); moved = false;
         Say($"{l.Count} deleted", 4); undo = true;
         List();
@@ -63,7 +65,7 @@ public sealed partial class ClipView
 
     // ---- paste as ----------------------------------------------------------------------------------------------
 
-    bool other, reading; int form, asked; string formOf = ""; List<ClipForm> forms = new();
+    bool other, reading, formsCovered; int form, asked; string formOf = ""; List<ClipForm> forms = new();
     internal bool OtherForTest => other;
     internal string FormsForTest => string.Join(",", forms.Select(f => f.Name));
     internal int FormForTest => form;
@@ -71,6 +73,7 @@ public sealed partial class ClipView
     void PasteAs()
     {
         var it = Row(sel)?.Item; int ask = ++asked;
+        formsCovered = Covers() && Words is { } w && Sensitive.Is(w);
         formOf = marks.Count > 1 && !look ? $"{marks.Count} items together" : it == null ? "" : ClipRows.KindOf(it) switch { ClipRows.Image => "Image", ClipRows.Link => "Link", _ => ClipRows.IsColor(it, out _) ? "Color" : "Text" };
         if (Words is { } s) { forms = ClipForms.Of(s); reading = false; }
         else if (it?.Kind == "image")
@@ -81,6 +84,7 @@ public sealed partial class ClipView
                 if (ask != asked || !other) return;
                 reading = false; Redraw();
                 if (string.IsNullOrWhiteSpace(t)) { other = false; Say(t == null ? "Couldn't read this image" : "No text in this image", 3); return; }
+                formsCovered = Covers() && Sensitive.Is(t);
                 forms = ClipForms.Of(t); forms.Insert(0, new("Text in the image", t));
                 if (forms.Count > ClipForms.Most) forms.RemoveRange(ClipForms.Most, forms.Count - ClipForms.Most);
             });
@@ -128,7 +132,9 @@ public sealed partial class ClipView
             Ux.Add(id, r, () => UseForm(at, CopyClick() ? ClipUse.Copy : ClipUse.Paste), Radius - Pad);
             Surface(c, r, on, Ux.HoverT(id));
             c.Text(f.Name, new Box(r.X + 14, r.Y + 5, r.W - 60, 17), 12.5f, Col.White.A(on ? 1 : 0.9f), FontWeight.SemiBold);
-            c.Text(Line(f), new Box(r.X + 14, r.Y + 22, r.W - 60, 16), 12, Col.White.A(on ? 0.7f : 0.5f));
+            void Words() => c.Text(Line(f), new Box(r.X + 14, r.Y + 22, r.W - 60, 16), 12, Col.White.A(on ? 0.7f : 0.5f));
+            // (on the form's own name, so what it does to the text is still told)
+            if (formsCovered) Ux.Covered("coverform:" + n, Ux.Over(id), new Box(r.X + 8, r.Y + 22, r.W - 50, r.H - 24), Words); else Words();
             Cap(c, (n + 1).ToString(), r.Right - 12, r.CY, 1, right: true);
         }
     }

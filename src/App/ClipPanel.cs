@@ -68,7 +68,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         View = new ClipView(clock)
         {
             History = history, Pins = pins, Accent = () => Accent(), Hour24 = () => cfg().Use24Hour, Redraw = () => dirty = true,
-            Recent = recent, Tiles = tiles, Tone = () => cfg().EmojiTone, SetTone = t => SetTone(t), Insert = Insert,
+            Covers = () => cfg().BlurSensitive, Recent = recent, Tiles = tiles, Tone = () => cfg().EmojiTone, SetTone = t => SetTone(t), Insert = Insert,
             Closed = () => Close("Esc"), Chosen = Choose, ChosenText = ChooseText, ReadPicture = Read, WantsKeyboard = TakeKeyboard,
             WindowsSettings = () => { Close("settings"); Services.Shell.Open("ms-settings:clipboard"); },
         };

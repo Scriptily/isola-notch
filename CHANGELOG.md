@@ -32,7 +32,7 @@ notes.
 - When a game has the screen to itself, or runs next to an anti-cheat, Alt+Tab
   stays Windows' own. It also goes back to Windows if Isola's switcher ever stops
   working on your PC.
-- A clipboard history that opens where you're typing. `Win+Alt+V` shows what
+- A clipboard history that opens where you're typing. `Win+V` shows what
   you've copied at the text cursor, or in the bottom right corner of the screen
   when you aren't typing anywhere, and Enter pastes the one you pick into the app
   you were in. It can open at the pointer instead. Each copied item is a
@@ -46,13 +46,20 @@ notes.
 - Paste an item another way with `Ctrl+E`: a link without its tracking, text on
   one line or as a list, JSON laid out, a color as RGB, HSL or OKLCH, or the
   text inside a picture, read on this PC.
-- The same panel has emoji, kaomoji and symbols, on `Win+Alt+.`. Search finds
+- The same panel has emoji, kaomoji and symbols, on `Win+.`. Search finds
   them by what people call them ("lol", "ship it", "shrug"), the ones you used
   last come first, and `Ctrl+T` changes the skin tone.
-- Isola can take over `Win+V` and `Win+.` from Windows, each with its own
-  switch, instead of the panel's own shortcuts. Or turn the panel off and keep
-  Windows' own; the island's Clipboard tab works either way. The panel, the tab
-  and the saved history each have their place under Settings -> Clipboard & Emoji.
+- `Win+V` and `Win+.` open Isola's panel in place of Windows' from the start.
+  Each has a switch that gives it back to Windows, and then the panel opens with
+  its own shortcuts, `Win+Alt+V` and `Win+Alt+.`. Or turn the panel off; the
+  island's Clipboard tab works either way. The panel, the tab and the saved history
+  each have their place under Settings -> Clipboard & Emoji.
+- Passwords, access tokens and keys, card numbers and recovery phrases you've
+  copied are blurred in the clipboard panel, its tab and on the shelf. Rest the
+  pointer on one for a second to read it; it blurs again when you move away. Isola
+  recognizes them by their shape, on this PC, so it can miss one or blur something
+  harmless, and it doesn't check pictures. Settings -> Clipboard & Emoji -> Blur
+  passwords and keys turns it off.
 - The panel opens over games in a window or borderless fullscreen. It stays
   closed when a game has the screen to itself, since opening a window there
   would throw you out of the game. Next to an anti-cheat it copies instead of
@@ -68,12 +75,19 @@ notes.
   Save the clipboard history keeps text and pictures on this PC, encrypted to your
   Windows account, and brings them back after a restart, a crash or a power
   cut. It's off unless you turn it on, because what you copy is often private.
-  Items are deleted 30 days after you last copied them, or after 3, 7 or 14 days
+  Items are deleted 30 days after you last copied them, or after 1, 7 or 14 days
   or never, as you choose. Pinned ones stay. Deleting an item deletes it from the
   disk, and turning the setting off deletes them all, after asking you.
 
 ### Changed
 
+- What you delete crumbles to dust and the rest closes up over it: clipboard
+  items, notes, shelf items, downloads, files to convert, the Recent list and Home
+  Assistant entities in Settings.
+- A shortcut box no longer takes keys that something else uses. It turns red,
+  shakes and says whose they are: another of Isola's shortcuts, Windows, an app, a
+  running AutoHotkey script or PowerToys. The keys you try there don't set anything
+  off. An app that watches the keyboard by itself can't be recognized.
 - Tab on the island goes from one control to the next. `Ctrl+Tab` changes tabs.
 - The stopwatch has a watch face instead of a ring that filled up every minute as
   if it were about to end. In the pill it's a stopwatch icon.

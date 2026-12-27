@@ -103,7 +103,11 @@ public sealed partial class Ux
     public Action RequestFrame = () => { };
     public Func<double> Now = () => 0;
 
-    public void BeginFrame(Canvas c) { C = c; building.Clear(); }
+    public Ux() => Dust = new(this);
+    /// <summary>What's deleted from a list crumbles.</summary>
+    public readonly Dust Dust;
+
+    public void BeginFrame(Canvas c) { C = c; building.Clear(); Dust.Begin(); }
 
     /// <summary>
     /// Forget the last frame's click targets right now - called the moment a
@@ -158,6 +162,9 @@ public sealed partial class Ux
         // from here on, not from the next frame's start: one asked for just before a frame begins (the clipboard panel's
         // own way in) was forgotten once it settled, and at the next frame the panel faded in all over again
         touched.Clear();
+        // not drawn any more (scrolled away, another tab): covered again when it's back
+        foreach (var (id, r) in rests) if (r.frame != framesEnded) rests.Remove(id);
+        framesEnded++;
         RecomputeHot();
     }
 
@@ -206,14 +213,61 @@ public sealed partial class Ux
         return Anim(key, target, spec);
     }
     public void Kick(string key, double v) { if (springs.TryGetValue(key, out var s)) s.Kick(v); RequestFrame(); }
-    public void Forget(string prefix) { foreach (var k in springs.Keys.Where(k => k.StartsWith(prefix)).ToList()) springs.Remove(k); }
+    public void Forget(string prefix) { foreach (var k in rests.Keys.Where(k => k.StartsWith(prefix)).ToList()) rests.Remove(k); foreach (var k in springs.Keys.Where(k => k.StartsWith(prefix)).ToList()) springs.Remove(k); }
 
     public bool Step(double dt)
     {
         bool moving = false;
         foreach (var s in springs.Values) moving |= s.Step(dt);
-        return moving;
+        return moving | Dust.Step(dt) | Resting(dt);
     }
+
+    // ---- what's kept covered -----------------------------------------------------------------------------------
+
+    /// <summary>How long the pointer rests on something covered before it shows.</summary>
+    internal const double RestFor = 1;
+    readonly Dictionary<string, (double rested, bool on, long frame)> rests = new();
+    long framesEnded;
+
+    /// <summary>
+    /// Something not everyone around should read (a password, a key): drawn out of focus until it has been rested on for a
+    /// second, and out of focus again as soon as it's left. Returns how far the rest has come, 0 to 1.
+    /// </summary>
+    /// <param name="on">it's rested on: the pointer is there, or the keyboard</param>
+    /// <param name="room">what's covered stays inside; the blur of it runs out past that, or its sides would be cut off sharp</param>
+    /// <param name="asked">it was asked for in so many words: at once</param>
+    public float Covered(string id, bool on, Box room, Action draw, bool asked = false)
+    {
+        double rested = asked ? RestFor : on && rests.TryGetValue(id, out var r) && r.on ? r.rested : 0;
+        rests[id] = (rested, on || asked, framesEnded);
+        float seen = Math.Clamp(Anim("covered:" + id, rested >= RestFor ? 1 : 0, SpringSpec.Snappy), 0, 1);
+        if (seen > 0.995f) draw();
+        else C.Blurred(6.5f * (1 - seen), () => { C.ClipRect(room); draw(); C.Unclip(); });
+        return (float)Math.Clamp(rested / RestFor, 0, 1);
+    }
+
+    /// <summary>The pointer or the keyboard is on it, or on one of its own buttons.</summary>
+    public bool Over(string id) => Lit(id) || Hot != null && (Hot == id || Hot.StartsWith(id + ":", StringComparison.Ordinal));
+    internal bool UncoveredForTest(string id) => rests.TryGetValue(id, out var r) && r.rested >= RestFor;
+
+    /// <summary>The lock beside it, with a ring that fills while it's rested on.</summary>
+    public void CoverLock(float cx, float cy, float rest, float a)
+    {
+        float open = rest >= 1 ? 1 : 0;
+        C.Icon(open > 0 ? Glyph.Eye : Glyph.Lock, cx, cy, 12.5f, Col.White.A((0.6f + 0.3f * rest) * a));
+        if (rest > 0.02f && rest < 1) C.Arc(cx, cy, 12, 0, MathF.PI * 2 * rest, Col.White.A(0.75f * a), 1.6f);
+    }
+
+    bool Resting(double dt)
+    {
+        bool any = false;
+        foreach (var (id, r) in rests)
+            if (r.on && r.rested < RestFor) { any = true; if (dt > 0) resting.Add((id, r.rested + dt)); }
+        foreach (var (id, t) in resting) rests[id] = (t, true, rests[id].frame);
+        resting.Clear();
+        return any;
+    }
+    readonly List<(string id, double t)> resting = new();
 
     internal bool IsMoving(string key) => springs.TryGetValue(key, out var s) && !s.Settled;
     public string MovingKeys() => string.Join(",", springs.Where(kv => !kv.Value.Settled).Select(kv => kv.Key + "=" + kv.Value).Take(6));

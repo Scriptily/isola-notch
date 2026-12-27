@@ -61,7 +61,7 @@ public sealed partial class DashboardPage
         if (cb.Items.Count == 0 && pinCount == 0)
         {
             Empty(c, p, Glyph.Clipboard, "Clipboard history is empty", cb.WindowsHistory ? "Things you copy show up here - the same list as Win+V." : "Things you copy show up here. Turn on Windows' clipboard history to see its Win+V list too.", t);
-            if (!cb.WindowsHistory) ux.Pill("clip:enable", Box.Centered(p.CX, p.Bottom - 18, 190, 30), "Clipboard settings", () => Services.Shell.Open("ms-settings:clipboard"), Col.White, Glyph.Settings);
+            if (!cb.WindowsHistory) Appears(c, () => ux.Pill("clip:enable", Box.Centered(p.CX, p.Bottom - 18, 190, 30), "Clipboard settings", () => Services.Shell.Open("ms-settings:clipboard"), Col.White, Glyph.Settings));
             return;
         }
 
@@ -78,7 +78,7 @@ public sealed partial class DashboardPage
         if (cb.Items.Count > 0)
         {
             // clearing empties Windows' own history too, for good: a click further away than a button that sat beside the search
-            More(ux, "clip:more", p.Right - 13, field.CY, () => new List<MenuItem> { new("Clear the history", Glyph.Delete, cb.Clear, true) }, note: pinCount > 0 ? () => "What you pinned stays" : null);
+            More(ux, "clip:more", p.Right - 13, field.CY, () => new List<MenuItem> { new("Clear the history", Glyph.Delete, () => { ux.Dust.Blow(k => k.StartsWith("clip:")); cb.Clear(); }, true) }, note: pinCount > 0 ? () => "What you pinned stays" : null);
         }
 
         var rows = ClipRowList();
@@ -95,16 +95,21 @@ public sealed partial class DashboardPage
         Bar(c, ux, "clip", list, sc, total, t);
         if (Paint.Scrolls(total, list.H)) list = new Box(list.X, list.Y, list.W - Paint.ScrollLane, list.H);
         c.FadeScroll(list, sc, total - list.H);
-        float y = list.Y - sc;
+        float at = 0;
         foreach (var r in rows)
         {
-            float rh = RowH(r);
+            float rh = RowH(r), y = list.Y - sc + at + ux.Dust.Under("clips", at);
             if (y + rh >= list.Y && y <= list.Bottom)
             {
                 if (r.Label != null) c.Text(r.Label, new Box(list.X + 4, y, 200, 18), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
-                else ClipRow(c, ux, r.Item, r.Pin, new Box(list.X, y, list.W, rh - 4), t);
+                else
+                {
+                    var row = new Box(list.X, y, list.W, rh - 4);
+                    // (a pin isn't cleared with the history)
+                    ux.Dust.Row((r.Pin != null ? "pinned:" : "clip:") + r.Item.Id, row, list, () => ClipRow(c, ux, r.Item, r.Pin, row, t), "clips", at, rh);
+                }
             }
-            y += rh;
+            at += rh;
         }
         c.Unfade();
     }
@@ -116,7 +121,8 @@ public sealed partial class DashboardPage
         float h = ux.HoverT(id);
         c.Fill(row, Col.White.A((0.05f + 0.06f * h) * t), 10);
         char g = item.Kind switch { "image" => '', "files" => Glyph.Folder, "text" => Glyph.Note, _ => Glyph.Clipboard };
-        c.Icon(g, row.X + 18, row.Y + 20, 13, Col.White.A(0.5f * t));
+        bool hidden = isl.Cfg.BlurSensitive && item.Kind == "text" && Sensitive.Is(item.Text);
+        if (!hidden) c.Icon(g, row.X + 18, row.Y + 20, 13, Col.White.A(0.5f * t));
         if (item.Kind == "image")
         {
             var img = item.Image == null ? null : Paint.Small(c, "clip:" + item.Id, item.Image);
@@ -124,7 +130,9 @@ public sealed partial class DashboardPage
         }
         else
         {
-            c.Text(item.Line, new Box(row.X + 36, row.Y, row.W - 110, row.H), 12.5f, Col.White.A(0.88f * t), FontWeight.Normal);
+            void Words() => c.Text(item.Line, new Box(row.X + 36, row.Y, row.W - 110, row.H), 12.5f, Col.White.A(0.88f * t), FontWeight.Normal);
+            if (hidden) ux.CoverLock(row.X + 18, row.Y + 20, ux.Covered("cover:" + id, ux.Over(id), new Box(row.X + 32, row.Y + 1, row.W - 102, row.H - 2), Words, ShownNow(id)), t);
+            else Words();
         }
         // how long ago at rest; with the pointer on it, its two buttons in the same place
         bool flash = copiedFlash == item.Id && isl.Clock.Now - copiedAt < 1.2;
@@ -142,7 +150,8 @@ public sealed partial class DashboardPage
             {
                 var m = new List<MenuItem>();
                 if (pins != null && (cp != null || ClipPins.CanPin(ci))) m.Add(new(cp != null ? "Unpin" : "Pin to the top", cp != null ? Glyph.Unpin : Glyph.Pin, () => { if (cp != null) pins.Remove(cp); else pins.Toggle(ci); }));
-                if (cp == null) m.Add(new("Delete", Glyph.Delete, () => cb.Delete(ci), true));
+                if (hidden) m.Add(new("Show it", Glyph.Eye, () => ShowCovered(id)));
+                if (cp == null) m.Add(new("Delete", Glyph.Delete, () => { ux.Dust.Blow(id); cb.Delete(ci); }, true));
                 isl.OpenMenuHere(id, m, On(cp != null ? "Pinned" : "Copied", ci.At, DateTime.Now, isl.Cfg.Use24Hour));
             };
         }
@@ -154,7 +163,7 @@ public sealed partial class DashboardPage
             ux.IconButton(id + ":pin", row.Right - 20 - ux.Apart(30), row.Y + 20, 26, pin != null ? Glyph.Unpin : Glyph.Pin, () => { if (cp != null) pins.Remove(cp); else pins.Toggle(ci); isl.Host.RequestFrame(); }, pin != null ? Paint.Accent(isl) : null, 11);
             if (ux.Find(id + ":pin") is { } z) z.Tooltip = pin != null ? "Unpin" : "Pin to the top";
         }
-        if (pin == null) ux.IconButton(id + ":del", row.Right - 20, row.Y + 20, 26, Glyph.Delete, () => cb.Delete(ci), null, 11, tooltip: "Delete");
+        if (pin == null) ux.IconButton(id + ":del", row.Right - 20, row.Y + 20, 26, Glyph.Delete, () => { ux.Dust.Blow(id); cb.Delete(ci); }, null, 11, tooltip: "Delete");
         c.Pop();
     }
 }

@@ -244,7 +244,7 @@ public sealed partial class DashboardPage
             m.Add(new("Convert or compress", Glyph.Convert, () => isl.ShowConvert(new[] { j.Output })));
         }
         if (!j.IsConversion && Downloads.IsLink(j.Source)) m.Add(new("Copy the link", Glyph.Link, () => CopyWords(j.Source)));
-        m.Add(new("Remove from the list", Glyph.Delete, () => isl.Svc.Downloads.Remove(j), true));
+        m.Add(new("Remove from the list", Glyph.Delete, () => { isl.Ux.Dust.Blow("job:" + j.Id); isl.Svc.Downloads.Remove(j); }, true));
         return m;
     }
 
@@ -253,7 +253,7 @@ public sealed partial class DashboardPage
     {
         var dl = isl.Svc.Downloads;
         float x = rest.Right;
-        if (jobs.Any(j => !j.Active)) { More(ux, id + ":more", x - 13, rest.Y + 7, () => new List<MenuItem> { new("Clear the list", Glyph.Delete, () => { dl.ClearHistory(kind); scroll[key] = 0; }, true) }, note: () => "The files stay"); x -= 36; }
+        if (jobs.Any(j => !j.Active)) { More(ux, id + ":more", x - 13, rest.Y + 7, () => new List<MenuItem> { new("Clear the list", Glyph.Delete, () => { var gone = jobs.Where(j => !j.Active).Select(j => "job:" + j.Id).ToHashSet(); ux.Dust.Blow(gone.Contains); dl.ClearHistory(kind); scroll[key] = 0; }, true) }, note: () => "The files stay"); x -= 36; }
         if (jobs.Count(j => j.Active && j.Kind != "browser") > 1) ux.Pill(id + ":cancel-all", new Box(x - 80, rest.Y - 4, 80, 22), "Cancel all", () => dl.CancelAll(kind == "convert"), Col.White, '\0', false, 11);
     }
 
@@ -272,7 +272,8 @@ public sealed partial class DashboardPage
         {
             var row = new Box(list.X, list.Y + ux.Anim("job:" + jobs[i].Id + ":at", i, SpringSpec.Smooth, 0.005) * rh - sc, list.W, rh - 6);
             if (row.Bottom < list.Y || row.Y > list.Bottom) continue;
-            JobRow(c, ux, jobs[i], row, t);
+            var job = jobs[i];
+            ux.Dust.Row("job:" + job.Id, row, list, () => JobRow(c, ux, job, row, t));
         }
         c.Unfade();
     }

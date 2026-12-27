@@ -94,11 +94,11 @@ public static partial class Scenarios
             var again = a.Items.First(i => i.Kind == "image"); True(a.Copy(again), "the picture again"); Eq("Image", a.Items[0].Text, "it's the latest");
             a.KeepDays = 14; Eq("Image,hour,two,week,ten", List(a), "two weeks: the picture stays"); a.KeepDays = 7; Eq("Image,hour,two", List(a), "a week, at once"); Eq(List(a), Disk(a), "from the disk too");
             a.KeepDays = 0; now = now.AddDays(400); Later(4000); Eq("Image,hour,two", List(a), "never: a year later they're there");
-            a.KeepDays = 3; Eq(0, a.Items.Count, "3 days: nothing's left"); Eq("", Disk(a), "nor on the disk"); False(Directory.GetFiles(dir, "*.pic").Any(), "nor the picture's file");
+            a.KeepDays = 1; Eq(0, a.Items.Count, "1 day: nothing's left"); Eq("", Disk(a), "nor on the disk"); False(Directory.GetFiles(dir, "*.pic").Any(), "nor the picture's file");
             // not kept: Windows' and Isola's list as they are, however old
             var m = new ClipboardHistory { Max = 20, KeepDays = 3, Today = () => now }; m.Items.Add(Ago("old", 90)); Later(8000); m.KeepDays = 7; m.Delete(new ClipItem { Id = "x" }); Eq("old", List(m), "a list that isn't kept isn't cut");
             // a number that isn't one of these deletes nothing
-            foreach (var (given, want) in new[] { (30, 30), (3, 3), (0, 0), (60, 0), (-5, 0) }) { var c = new Config { ClipboardKeepDays = given }; c.Normalize(); Eq(want, c.ClipboardKeepDays, given + " in the file"); }
+            foreach (var (given, want) in new[] { (30, 30), (1, 1), (3, 7), (7, 7), (14, 14), (0, 0), (60, 0), (-5, 0) }) { var c = new Config { ClipboardKeepDays = given }; c.Normalize(); Eq(want, c.ClipboardKeepDays, given + " in the file"); }
         }
         finally { foreach (var h in made) h.FlushKept(5000); Ui.Clock = was; try { Directory.Delete(dir, true); } catch { } }
     }
@@ -145,7 +145,8 @@ public static partial class Scenarios
     public static void ClipSettings()
     {
         var c = new Config(); True(c.ClipboardPanel && c.ClipboardTab, "panel and tab are there as Isola comes"); False(c.ClipboardKeep, "nothing is saved as Isola comes");
-        Eq(("Win+Alt+V", "Win+Alt+.", false, false), ClipPanel.KeysFor(c), "its keys");
+        Eq(("", "", true, true), ClipPanel.KeysFor(c), "Win+V and Win+. open them as Isola comes, in place of the shortcuts");
+        c.ClipboardWinV = c.EmojiWinDot = false; Eq(("Win+Alt+V", "Win+Alt+.", false, false), ClipPanel.KeysFor(c), "both off: its own keys");
         c.ClipboardWinV = true; Eq(("", "Win+Alt+.", true, false), ClipPanel.KeysFor(c), "Win+V in place of the shortcut, the emoji's as it was");
         c.EmojiWinDot = true; Eq(("", "", true, true), ClipPanel.KeysFor(c), "and Win+. in place of the emoji's");
         Eq(("Win+Alt+V", "Win+Alt+.", true, true), ClipPanel.KeysFor(c, refused: true), "Windows won't let Win+V be picked out: the shortcuts, or nothing would open it");
@@ -159,7 +160,9 @@ public static partial class Scenarios
         void Flip(string id) { ux.FocusOn(id); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); rig.Frames(10); }
         bool Can(string id) => Pressable(ux).Contains(id);
         Go("clipboard panel", "t:clippanel"); rig.Shot("clip-panel-on");
-        True(Can("t:clipwinv") && Can("t:emojidot") && Can("key:hkclip") && Can("key:hkemoji") && Can("t:clip") && Can("t:clipkeep"), "one page has it all"); False(Can("ch:clipdays"), "nothing saved, nothing to delete");
+        True(Can("t:clipwinv") && Can("t:emojidot") && Can("t:blur") && Can("t:clip") && Can("t:clipkeep"), "one page has it all"); False(Can("ch:clipdays"), "nothing saved, nothing to delete");
+        // as it comes Win+V and Win+. do it, and their shortcuts are dimmed
+        True(rig.Cfg.ClipboardWinV && rig.Cfg.EmojiWinDot, "on as Isola comes"); Flip("t:clipwinv"); Flip("t:emojidot");
         // Win+V instead of the shortcut, which is dimmed and says what it said
         Flip("t:clipwinv"); True(rig.Cfg.ClipboardWinV, "Win+V"); False(Can("key:hkclip"), "the shortcut is dimmed"); Eq("Win+Alt+V", rig.W.KeysShownForTest["hkclip"], "with the same keys in it"); True(Can("key:hkemoji"), "the emoji's isn't"); rig.Shot("clip-winv-on");
         Flip("t:emojidot"); False(Can("key:hkemoji"), "with Win+. it is too"); Eq("Win+Alt+.", rig.W.KeysShownForTest["hkemoji"], "and the same"); rig.Shot("clip-both-on");
@@ -209,7 +212,7 @@ public static partial class Scenarios
         hub.Clipboard = had;
 
         // a reset says the history stays, and can be put back
-        var r = Config.Reset(new Config { ClipboardKeep = true, ClipboardKeepDays = 7, ClipboardWinV = true }); Eq((true, 7, false), (r.ClipboardKeep, r.ClipboardKeepDays, r.ClipboardWinV), "a reset leaves what's saved");
+        var r = Config.Reset(new Config { ClipboardKeep = true, ClipboardKeepDays = 7, ClipboardWinV = false }); Eq((true, 7, true), (r.ClipboardKeep, r.ClipboardKeepDays, r.ClipboardWinV), "a reset leaves what's saved");
         // turned off before the panel there was: nothing copied was listed, and still isn't
         var file = Path.Combine(Path.GetTempPath(), "isola-clip-" + Guid.NewGuid().ToString("N") + ".json");
         try

@@ -207,7 +207,7 @@ public sealed partial class DashboardPage
         c.Text(bytes > 0 ? $"{what} · {Size(bytes)}" : what, new Box(p.X + 2, p.Y - 2, p.W - 160, 18), 11, Col.White.A(0.5f * t), FontWeight.SemiBold);
         // more, from anywhere, and start over
         float bx = p.Right - 12;
-        ux.IconButton("conv:restart", bx, p.Y + 7, 26, Glyph.Close, () => { staged.Clear(); convChoice = null; isl.Host.RequestFrame(); }, null, 10, tooltip: "Start over");
+        ux.IconButton("conv:restart", bx, p.Y + 7, 26, Glyph.Close, () => { ux.Dust.Blow(k => k.StartsWith("conv:f:")); staged.Clear(); convChoice = null; isl.Host.RequestFrame(); }, null, 10, tooltip: "Start over");
         bx -= ux.Apart(30);
         float ax = bx;
         ux.IconButton("conv:more", ax, p.Y + 7, 26, Glyph.Add, () =>
@@ -232,9 +232,12 @@ public sealed partial class DashboardPage
         }
         for (int i = 0; i < staged.Count; i++)
         {
-            var row = new Box(list.X, list.Y + i * StagedRowH - (staged.Count > rows ? sc : 0), list.W, StagedRowH - 4);
+            float at = i * StagedRowH;
+            var row = new Box(list.X, list.Y + at + ux.Dust.Under("staged", at) - (staged.Count > rows ? sc : 0), list.W, StagedRowH - 4);
             if (row.Bottom < list.Y || row.Y > list.Bottom) continue;
             string f = staged[i], id = "conv:f:" + f;
+            ux.Dust.Row(id, row, list, () =>
+            {
             var z = ux.Add(id, row, () => { }, 10, CursorKind.Arrow);
             z.Tooltip = f; z.Keyed = true;
             float h = ux.HoverT(id);
@@ -249,8 +252,9 @@ public sealed partial class DashboardPage
             if (h > 0.3f || ux.TouchMode)
             {
                 string ff = f;
-                ux.IconButton(id + ":x", row.Right - 18, row.CY, 22, Glyph.Close, () => staged.Remove(ff), null, 9, tooltip: "Remove");
+                ux.IconButton(id + ":x", row.Right - 18, row.CY, 22, Glyph.Close, () => { ux.Dust.Blow(id); staged.Remove(ff); }, null, 9, tooltip: "Remove");
             }
+            }, "staged", at, StagedRowH);
         }
         if (staged.Count > rows) c.Unfade();
 

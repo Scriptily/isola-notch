@@ -1066,10 +1066,27 @@ public sealed unsafe partial class App
         return false;
     }
 
-    bool hotkeysPaused;
-    /// <summary>While Settings waits for a shortcut's keys, none of Isola's act on them.</summary>
-    public void PauseHotkeys(bool on)
+    const int HK_TRY = 99;
+    /// <summary>
+    /// Whether a program has registered these keys with Windows. They're asked for and let go of at once: Windows says no
+    /// when someone has them, and nothing is pressed or set off. (Isola's own are to be let go of first.)
+    /// </summary>
+    public bool KeysUsed(uint mods, uint vk)
     {
+        if (!Win32.RegisterHotKey(host.Input, HK_TRY, mods | Win32.MOD_NOREPEAT, vk)) return true;
+        Win32.UnregisterHotKey(host.Input, HK_TRY);
+        return false;
+    }
+
+    bool hotkeysPaused;
+    /// <summary>
+    /// While Settings waits for a shortcut's keys, none of Isola's act on them, and nobody else's do either: the keys are
+    /// picked out before they reach anyone (<see cref="PanelKeys.Catch"/>), so trying Win+E opens no folder.
+    /// </summary>
+    /// <param name="caught">a key pressed, with the modifiers held</param>
+    public void PauseHotkeys(bool on, Action<uint, int> caught = null, nint window = 0)
+    {
+        if (clip != null) { clip.Keys.CatchFor = window; clip.Keys.Catch = on ? caught : null; }
         if (hotkeysPaused == on) return;
         hotkeysPaused = on;
         if (!on) { ReloadHotkeys(); return; }
@@ -2739,6 +2756,11 @@ public static class Hotkey
     /// <summary>The same keys, however they're written: Win+Alt+V is Alt+Win+V.</summary>
     public static bool Same(string a, string b) => TryParse(a, out uint m, out uint k) && TryParse(b, out uint n, out uint l) && m == n && k == l;
 
+    /// <summary>One key by its name ("f5", "space", "j"), or 0.</summary>
+    internal static uint KeyOf(string p) => p.Length == 1 && char.IsAsciiLetterOrDigit(p[0]) ? char.ToUpperInvariant(p[0])
+        : p.Length >= 2 && p[0] is 'f' or 'F' && int.TryParse(p[1..], out int f) && f is >= 1 and <= 24 ? (uint)(0x6F + f)
+        : Named.FirstOrDefault(n => n.name.Equals(p, StringComparison.OrdinalIgnoreCase) || n.also.Contains(p)) is { name: not null } k ? k.vk : 0;
+
     /// <summary>"Ctrl+Alt+Space" → modifiers + virtual key.</summary>
     public static bool TryParse(string s, out uint mods, out uint vk)
     {
@@ -2754,9 +2776,7 @@ public static class Hotkey
                 case "shift": mods |= Win32.MOD_SHIFT; continue;
                 case "win": case "windows": mods |= Win32.MOD_WIN; continue;
             }
-            vk = p.Length == 1 && char.IsAsciiLetterOrDigit(p[0]) ? char.ToUpperInvariant(p[0])
-                : p.Length >= 2 && p[0] == 'f' && int.TryParse(p[1..], out int f) && f is >= 1 and <= 24 ? (uint)(0x6F + f)
-                : Named.FirstOrDefault(n => n.name.Equals(p, StringComparison.OrdinalIgnoreCase) || n.also.Contains(p)) is { name: not null } k ? k.vk : 0;
+            vk = KeyOf(p);
             if (vk == 0) return false;
         }
         return vk != 0 && (mods != 0 || Alone(vk));

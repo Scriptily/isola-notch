@@ -24,14 +24,19 @@ anywhere:
   Settings -> Clipboard & Emoji -> Save the clipboard history on (it's off by default),
   the text and pictures in it are also saved in Isola's folder, encrypted, until
   you delete them, turn the setting (or both the panel and the tab) off, or 30 days have passed since you last
-  copied them (you can choose 3, 7 or 14 days, or never). What an app marks as private, as
-  password managers do, is never kept
+  copied them (you can choose 1, 7 or 14 days, or never). What an app marks as private, as
+  password managers and Chrome's Incognito windows do, is never kept. To blur passwords and keys in
+  these lists and on the shelf, Isola looks at the copied text on this PC; what it
+  recognizes isn't saved or sent
 - The keys you press while the clipboard and emoji panel is open, so it can be
   worked without taking the focus from the app you're in. With Win+V or Win+.
-  set to open it, Isola also watches the keyboard for those two shortcuts the
+  set to open it, as they are at first, Isola also watches the keyboard for those two shortcuts the
   rest of the time. No key is saved or logged. When the panel opens, Isola asks
   Windows where the text cursor is, to open there. The emoji you used last are
   saved, encrypted, to list them first
+- While you choose a shortcut in Settings: the keys you press, and which shortcuts a
+  running AutoHotkey script or PowerToys already uses, read from their own files
+  on this PC. Nothing of it is saved
 - The names, icons and pictures of your open windows, and your desktops, while the
   window switcher is open, if you turned it on (it's off by default). Isola
   watches the keyboard for Alt+Tab then, and reads what you type only while the

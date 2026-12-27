@@ -1174,6 +1174,62 @@ public sealed class Canvas
     }
     int snapGen;
 
+    /// <summary>Pixels to a DIP on what's being drawn to.</summary>
+    public float Scale => C.Dpi.Width / 96f;
+
+    /// <summary>
+    /// <paramref name="draw"/> into a picture of its own of so many pixels, with <paramref name="at"/> (in DIPs) at its
+    /// corner; null when it can't be made. The caller disposes it.
+    /// </summary>
+    public ID2D1Bitmap1 Picture(int w, int h, Vector2 at, Action draw)
+    {
+        if (w <= 0 || h <= 0 || w > 8192 || h > 8192) return null;
+        ID2D1Bitmap1 pic = null; var cull = Cull; Cull = null;
+        try
+        {
+            using var list = Record(() => { C.Transform = Matrix3x2.Identity; draw(); });
+            if (list == null) return null;
+            var dpi = C.Dpi;
+            pic = C.CreateBitmap(new SizeI(w, h), new BitmapProperties1(
+                new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), dpi.Width, dpi.Height, BitmapOptions.Target));
+            using var ctx = Gfx.D2DDevice.CreateDeviceContext(DeviceContextOptions.None);
+            ctx.Target = pic; ctx.Dpi = dpi; ctx.UnitMode = C.UnitMode;
+            ctx.BeginDraw(); ctx.Clear(new Color4(0, 0, 0, 0));
+            ctx.Transform = Matrix3x2.CreateTranslation(-at.X, -at.Y);
+            ctx.DrawImage(list, InterpolationMode.NearestNeighbor, CompositeMode.SourceOver);
+            var r = ctx.EndDraw(); ctx.Target = null;
+            if (r.Success) return pic;
+            Log.D("canvas", $"picture EndDraw 0x{r.Code:X8}");
+        }
+        catch (Exception ex) { Log.D("canvas", "picture failed: " + ex.Message); }
+        finally { Cull = cull; }
+        pic?.Dispose();
+        return null;
+    }
+
+    ID2D1SpriteBatch grains; int grainsGen;
+    /// <summary>
+    /// Many small parts of a few pictures, each at its own place and strength, in one go (a sprite batch). False where
+    /// Windows can't.
+    /// </summary>
+    public bool Grains(RawRectF[] to, RawRect[] of, Color4[] ink, int count, List<(ID2D1Bitmap picture, int from, int count)> parts)
+    {
+        try
+        {
+            using var c3 = C.QueryInterfaceOrNull<ID2D1DeviceContext3>();
+            if (c3 == null) return false;
+            if (grains == null || grainsGen != Gfx.Generation) { grains?.Dispose(); grains = c3.CreateSpriteBatch(); grainsGen = Gfx.Generation; }
+            grains.Clear();
+            unsafe { grains.AddSprites((uint)count, to, of, ink, null, (uint)sizeof(RawRectF), (uint)sizeof(RawRect), (uint)sizeof(Color4), 0); }
+            var was = C.AntialiasMode;
+            C.AntialiasMode = AntialiasMode.Aliased;   // the only way they're drawn
+            try { foreach (var (pic, from, n) in parts) c3.DrawSpriteBatch(grains, (uint)from, (uint)n, pic, Vortice.Direct2D1.BitmapInterpolationMode.Linear, SpriteOptions.ClampToSourceRectangle); }
+            finally { C.AntialiasMode = was; }
+            return true;
+        }
+        catch (Exception ex) { Log.D("canvas", "grains failed: " + ex.Message); return false; }
+    }
+
     public void DrawBitmapAtOrigin(ID2D1Bitmap1 b)
     {
         var old = C.Transform; C.Transform = Matrix3x2.Identity;

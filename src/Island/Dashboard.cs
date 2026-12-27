@@ -661,6 +661,7 @@ public sealed partial class DashboardPage : Page
     void DrawPanel(string id, Canvas c, Ux ux, Box p, float t)
     {
         if (t <= 0.004f) return;
+        cleared = ux.Dust.After;
         switch (id)
         {
             case "media": Media(c, ux, p, t); break;
@@ -680,6 +681,7 @@ public sealed partial class DashboardPage : Page
             case "devices": Devices(c, ux, p, t); break;
             case "recent": Recent(c, ux, p, t); break;
         }
+        ux.Dust.Paint(c);
     }
 
     // ==== Recent: every notification, call and notice the island showed since Isola started ==========
@@ -688,7 +690,7 @@ public sealed partial class DashboardPage : Page
         var h = isl.History;
         if (h.Count == 0) { Empty(c, p, Glyph.Bell, "Nothing yet", "Notifications, calls and notices that show on the island are listed here until Isola closes.", t); return; }
         c.Text($"{h.Count} since Isola started · newest first", new Box(p.X, p.Y - 2, p.W - 90, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
-        ux.Pill("recent:clear", new Box(p.Right - 70, p.Y - 4, 70, 22), "Clear", () => { h.Clear(); scroll["recent"] = 0; isl.Host.RequestFrame(); }, Col.White, '\0', false, 11);
+        ux.Pill("recent:clear", new Box(p.Right - 70, p.Y - 4, 70, 22), "Clear", () => { ux.Dust.Blow(k => k.StartsWith("recent:row:")); h.Clear(); scroll["recent"] = 0; isl.Host.RequestFrame(); }, Col.White, '\0', false, 11);
         var list = new Box(p.X, p.Y + 26, p.W, p.H - 26);
         // each row as tall as its message, up to three lines (they were one line each, cut off); longer ones
         // scroll up inside the row while it's hovered, so a long list isn't all moving at once
@@ -713,7 +715,9 @@ public sealed partial class DashboardPage : Page
             var row = new Box(list.X, y, list.W, heights[i] - 6);
             y += heights[i];
             if (row.Bottom < list.Y || row.Y > list.Bottom) continue;
-            string rid = "recent:row:" + i;
+            string rid = "recent:row:" + i; int nth = i;
+            ux.Dust.Row(rid, row, list, () =>
+            {
             // a notification opens what it's about, as it does in Windows' own list. The rest answer with nothing, but
             // still hover (a long message scrolls in it, and its full time shows)
             var opens = al.Kind == "notification" ? al.Opens : null;
@@ -746,18 +750,19 @@ public sealed partial class DashboardPage : Page
             c.Text(Ago(at, DateTime.Now), new Box(row.Right - 66, row.Y + 8, 56, 18), 11, Col.White.A(0.45f * t), FontWeight.SemiBold, HAlign.Right);
             // a notification's reply box and buttons come along, as on its notice: still usable after it has gone
             float uy = row.Y + RecentRowH(c, al, tw) - 6;
-            if (RecentUnder(al, uw) > 0) ux.Strip("recent:strip:" + i, new Box(row.X, uy - 4, row.W, row.Bottom - uy + 4));
+            if (RecentUnder(al, uw) > 0) ux.Strip("recent:strip:" + nth, new Box(row.X, uy - 4, row.W, row.Bottom - uy + 4));
             if (al.Reply != null && !al.Gone)
             {
-                AlertPage.DrawReply(isl, c, ux, al, new Box(tx, uy, uw, 30), t, "recent:reply:" + i);
+                AlertPage.DrawReply(isl, c, ux, al, new Box(tx, uy, uw, 30), t, "recent:reply:" + nth);
                 uy += RecentReplyH;
             }
             if (al.ButtonRow && al.Actions.Count > 0 && !al.Gone)
             {
                 var rows = AlertPage.ButtonRows(al.Actions, uw);
                 AlertPage.DrawButtonRows(c, ux, al, rows, new Box(tx, uy, uw, AlertPage.RowH * (rows.Count - 1) + 32), t,
-                    act => Ui.Guard("recent action", act.Run), "recent:btn:" + i);
+                    act => Ui.Guard("recent action", act.Run), "recent:btn:" + nth);
             }
+            });
         }
         c.Unfade();
     }
@@ -785,8 +790,16 @@ public sealed partial class DashboardPage : Page
         Paint.ScrollBar(c, ux, key, view, sc, ScrollTo(key, content, view.H), content, t,
             v => { scroll[key] = v; isl.Host.RequestFrame(); }, "scroll:" + key);
 
+    /// <summary>1, or less while what was here still crumbles: what a list says when it's empty comes in behind it.</summary>
+    static float cleared = 1;
+    /// <summary>The buttons of an empty page, coming in with its words.</summary>
+    static void Appears(Canvas c, Action draw)
+    {
+        if (cleared < 0.995f) { c.Push(null, cleared); draw(); c.Pop(); } else draw();
+    }
     static void Empty(Canvas c, Box p, char glyph, string title, string sub, float t)
     {
+        t *= cleared;
         c.Icon(glyph, p.CX, p.CY - 26, 30, Col.White.A(0.35f * t));
         c.Text(title, new Box(p.X, p.CY - 2, p.W, 22), 14.5f, Col.White.A(0.8f * t), FontWeight.SemiBold, HAlign.Center);
         c.Text(sub, new Box(p.X + 20, p.CY + 20, p.W - 40, 36), 12, Col.White.A(0.5f * t), FontWeight.Normal, HAlign.Center, VAlign.Top, true);
@@ -1633,23 +1646,23 @@ public sealed partial class DashboardPage : Page
         else if (timesT > 0.02f && noteTimes) NoteTimes(c, ux, under, timesT * t, Focus);
         else if (pending != null) NoteChip(c, ux, under, pending, t);
         else c.Text(notes.Items.Count == 0 ? "" : $"{done}/{notes.Items.Count} done", new Box(p.X + 4, p.Y + 44, 200, 16), 11, Col.White.A(0.45f * t), FontWeight.SemiBold);
-        if (done > 0 && !noteTimes) ux.Pill("notes:clear", new Box(p.Right - 92, p.Y + 42, 92, 22), "Clear done", notes.ClearDone, Col.White, '\0', false, 11);
+        if (done > 0 && !noteTimes) ux.Pill("notes:clear", new Box(p.Right - 92, p.Y + 42, 92, 22), "Clear done", () => { var gone = notes.Items.Where(n => n.Done).Select(n => "note:" + n.Created.Ticks).ToHashSet(); ux.Dust.Blow(gone.Contains); notes.ClearDone(); }, Col.White, '\0', false, 11);
         var list = new Box(p.X, p.Y + 70, p.W, p.H - 70);
         float sc = Scrolled(ux, "notes", notes.Items.Count * 38, list.H);
         var notesScroll = ux.Add("notes:scroll", list, null, 0, CursorKind.Arrow); notesScroll.ScrollPx = 40; notesScroll.Wheel = (d, h) => { scroll["notes"] = Math.Clamp(scroll.GetValueOrDefault("notes") - d / 120f * 40, 0, Math.Max(0, notes.Items.Count * 38 - list.H)); isl.Host.RequestFrame(); };
-        if (notes.Items.Count == 0) { c.Text("Nothing here yet. Type above and press Enter.", list.Inset(0, 30), 12, Col.White.A(0.4f * t), FontWeight.Normal, HAlign.Center, VAlign.Top); return; }
+        if (notes.Items.Count == 0) { c.Text("Nothing here yet. Type above and press Enter.", list.Inset(0, 30), 12, Col.White.A(0.4f * t * cleared), FontWeight.Normal, HAlign.Center, VAlign.Top); return; }
         Bar(c, ux, "notes", list, sc, notes.Items.Count * 38, t);
         if (Paint.Scrolls(notes.Items.Count * 38, list.H)) list = new Box(list.X, list.Y, list.W - Paint.ScrollLane, list.H);
         c.FadeScroll(list, sc, notes.Items.Count * 38 - list.H);
-        float y = list.Y - sc;
         float added = ux.Anim("notes:added", 0, SpringSpec.Wobbly);
         for (int i = 0; i < notes.Items.Count; i++)
         {
-            var n = notes.Items[i];
-            var row = new Box(list.X, y, list.W, 34);
-            if (row.Bottom >= list.Y && row.Y <= list.Bottom)
+            var n = notes.Items[i]; bool first = i == 0; float at = i * 38;
+            var row = new Box(list.X, list.Y - sc + at + ux.Dust.Under("notes", at), list.W, 34);
+            if (row.Bottom < list.Y || row.Y > list.Bottom) continue;
+            string rid = "note:" + n.Created.Ticks;
+            ux.Dust.Row(rid, row, list, () =>
             {
-                string rid = "note:" + n.Created.Ticks;
                 float h = ux.HoverT(rid);
                 if (h > 0.01f) c.Fill(row, Col.White.A(0.06f * h * t), 10);
                 var check = Box.Centered(row.X + 16, row.CY, 18, 18);
@@ -1683,12 +1696,11 @@ public sealed partial class DashboardPage : Page
                 }
                 else if (!ux.TouchMode && h < 0.95f)
                     c.Text(Ago(n.Created, DateTime.Now), new Box(row.Right - 44, row.Y, 34, row.H), 11, Col.White.A(0.4f * (1 - h) * t), FontWeight.SemiBold, HAlign.Right);
-                float slide = i == 0 ? added * 14 : 0;
+                float slide = first ? added * 14 : 0;
                 c.Text(n.Text, new Box(row.X + 34 - slide, row.Y, textW, row.H), 13, Col.White.A((n.Done ? 0.4f : 0.92f) * t), FontWeight.Normal);
                 if (n.Done) c.Line(row.X + 34, row.CY + 1, row.X + 34 + Math.Min(textW, c.Measure(n.Text, 13).w) * dt, row.CY + 1, Col.White.A(0.4f * t), 1.2f);
-                if (h > 0.05f || ux.TouchMode) ux.IconButton(rid + ":del", row.Right - 18, row.CY, 26, Glyph.Delete, () => notes.Remove(nn), null, 11);
-            }
-            y += 38;
+                if (h > 0.05f || ux.TouchMode) ux.IconButton(rid + ":del", row.Right - 18, row.CY, 26, Glyph.Delete, () => { ux.Dust.Blow(rid); notes.Remove(nn); }, null, 11);
+            }, "notes", at, 38);
         }
         c.Unfade();
     }
@@ -1789,8 +1801,8 @@ public sealed partial class DashboardPage : Page
         {
             case 0x41 when ctrl && shelf.Items.Count > 0: foreach (var it in shelf.Items) shelfSel.Add(it); return true;
             case 0x43 when ctrl && picked.Count > 0: string said = CopyShelf(picked); foreach (var it in picked) Flash(TileId(it), said); shelfSel.Clear(); return true;
-            case 0x2E when picked.Count > 0: shelf.Remove(picked); shelfSel.Clear(); return true;
-            case 0x5A when ctrl && shelf.Gone.Count > 0: shelf.Undo(); return true;
+            case 0x2E when picked.Count > 0: OffShelf(picked); shelfSel.Clear(); return true;
+            case 0x5A when ctrl && shelf.Gone.Count > 0: isl.Ux.Dust.Drop(); shelf.Undo(); return true;
             case 0x1B when picked.Count > 0: shelfSel.Clear(); return true;
         }
         return false;
@@ -1865,7 +1877,7 @@ public sealed partial class DashboardPage : Page
             // the two that are wanted most in words; take off the shelf, and leave, as icons
             void Icon(string id, char g, Action run, string tip) { c.Push(null, bar); ux.IconButton("shelf:sel:" + id, x - 13, p.Y + 9, 26, g, run, null, 11, tooltip: tip); c.Pop(); x -= ux.Apart(30); }
             Icon("done", Glyph.Close, Done, "Done");
-            Icon("remove", Glyph.Delete, () => { shelf.Remove(picked); Done(); }, picked.Count > 1 ? "Remove them from the shelf" : "Remove it from the shelf");
+            Icon("remove", Glyph.Delete, () => { OffShelf(picked); Done(); }, picked.Count > 1 ? "Remove them from the shelf" : "Remove it from the shelf");
             x -= 4;
             Act("copy", "Copy", () => { string said = CopyShelf(picked); foreach (var i in picked) Flash(TileId(i), said); Done(); });
             var files = picked.Where(i => i.Kind is "file" or "image" && i.Exists).Select(i => i.Path).ToList();
@@ -1875,7 +1887,7 @@ public sealed partial class DashboardPage : Page
         if (shelf.Gone.Count > 0)
         {
             float tw = Math.Min(200, c.Measure(says, 11, FontWeight.SemiBold).w) + 12;
-            ux.Pill("shelf:undo", new Box(p.X + 2 + tw, p.Y - 4, ux.PillWidth("Undo", false, 11.5f), 26), "Undo", () => { shelf.Undo(); isl.Host.RequestFrame(); }, Paint.Accent(isl), '\0', false, 11.5f);
+            ux.Pill("shelf:undo", new Box(p.X + 2 + tw, p.Y - 4, ux.PillWidth("Undo", false, 11.5f), 26), "Undo", () => { ux.Dust.Drop(); shelf.Undo(); isl.Host.RequestFrame(); }, Paint.Accent(isl), '\0', false, 11.5f);
         }
         if (n == 0) return;
         float hx = p.Right - 12, step = ux.Apart(30);
@@ -1883,7 +1895,7 @@ public sealed partial class DashboardPage : Page
         {
             new("Paste onto the shelf", Glyph.Clipboard, PasteToShelf),
             new("Select everything", '\uE762', () => { foreach (var i in shelf.Items) shelfSel.Add(i); }),
-            new("Clear the shelf", Glyph.Delete, shelf.Clear, true),
+            new("Clear the shelf", Glyph.Delete, () => OffShelf(shelf.Items.ToList()), true),
         });
         ux.IconButton("shelf:capture", hx - step, p.Y + 6, 26, Recording ? Glyph.Stop : '\uE722', Capture, null, 11, tooltip: Recording ? "Stop recording" : "Capture the screen");
     }
@@ -1904,11 +1916,31 @@ public sealed partial class DashboardPage : Page
         m.Add(new("Copy", Glyph.Copy, () => Flash(id, CopyShelf(new() { it }))));
         if (it.Kind is "file" or "image") m.Add(new("Show in folder", Glyph.Folder, () => shelf.Secondary(it)));
         if (shelf.Items.Count > 1) m.Add(new("Select", '\uE762', () => PickShelf(it)));
-        m.Add(new("Remove", Glyph.Delete, () => shelf.Remove(it), true));
+        if (isl.Ux.TouchMode && ShelfCovered(it)) m.Add(new("Show it", Glyph.Eye, () => ShowCovered(id)));
+        m.Add(new("Remove", Glyph.Delete, () => OffShelf(new() { it }), true));
         return m;
     }
     static string Short(ShelfItem i) => i.Kind switch { "text" => "a note", "link" => "a link", "image" => "a picture", _ => i.Name.Length > 24 ? App.Alerts.Cut(i.Name, 23) + "…" : i.Name };
     static string TileId(ShelfItem it) => it.TileId;
+    void OffShelf(List<ShelfItem> which)
+    {
+        var ids = which.Select(TileId).ToHashSet();
+        isl.Ux.Dust.Blow(ids.Contains);
+        isl.Svc.Shelf.Remove(which);
+    }
+
+    // ---- passwords and keys, covered until they're rested on ----
+    bool ShelfCovered(ShelfItem it) => isl.Cfg.BlurSensitive && (it.Kind is "text" or "link") && Services.Sensitive.Is(it.Text);
+    string shownCovered; double shownCoveredAt;
+    /// <summary>A finger can't rest on something: its menu shows it, for a few seconds.</summary>
+    void ShowCovered(string id) { shownCovered = id; shownCoveredAt = isl.Clock.Now; isl.Host.RequestFrame(); }
+    bool ShownNow(string id)
+    {
+        if (shownCovered != id) return false;
+        if (isl.Clock.Now - shownCoveredAt > 6) { shownCovered = null; return false; }
+        isl.Host.RequestFrame();
+        return true;
+    }
     /// <summary>Text, or a text file, can be read out in the teleprompter.</summary>
     static bool Readable(ShelfItem i) => i.Kind == "text" ? i.Text.Contains(' ') : i.Kind == "file" && IsScriptFile(i.Path) && i.Exists;
 
@@ -2103,8 +2135,11 @@ public sealed partial class DashboardPage : Page
             string capLabel = Recording ? "Stop recording" : "Capture the screen";
             float pw = ux.PillWidth("Paste", true), cw0 = ux.PillWidth(capLabel, true);
             float x0 = p.CX - (pw + 8 + cw0) / 2;
-            ux.Pill("shelf:paste", new Box(x0, p.Bottom - 37, pw, 30), "Paste", PasteToShelf, Col.White, Glyph.Clipboard);
-            ux.Pill("shelf:capture", new Box(x0 + pw + 8, p.Bottom - 37, cw0, 30), capLabel, Capture, Col.White, Recording ? Glyph.Stop : '');
+            Appears(c, () =>
+            {
+                ux.Pill("shelf:paste", new Box(x0, p.Bottom - 37, pw, 30), "Paste", PasteToShelf, Col.White, Glyph.Clipboard);
+                ux.Pill("shelf:capture", new Box(x0 + pw + 8, p.Bottom - 37, cw0, 30), capLabel, Capture, Col.White, Recording ? Glyph.Stop : '');
+            });
             ux.Find("shelf:paste").Tooltip = "Add what's on the clipboard";
             ShelfHeader(c, ux, p, t, convertible);
             ShelfDrop(c, ux, p, t, convertible);
@@ -2124,71 +2159,78 @@ public sealed partial class DashboardPage : Page
         for (int i = 0; i < n; i++)
         {
             var it = shelf.Items[i];
-            var cell = new Box(grid.X + (i % ShelfCols) * cw, grid.Y + (i / ShelfCols) * ShelfRowH - sc, cw - 8, ShelfRowH - 8);
-            if (cell.Bottom < grid.Y || cell.Y > grid.Bottom) continue;
             string id = TileId(it);
-            float h = ux.HoverT(id), pr = ux.PressT(id);
-            // a new item fades in from 97%: grown from far smaller, it looked cartoonish
-            float appear = ux.AnimFrom(id + ":in", 0, 1, SpringSpec.Content);
-            var cb = cell.Scale((0.97f + 0.03f * appear) * (1 - 0.03f * pr));
-            if (appear < 0.999f) c.Push(null, appear);
-            c.Fill(cb, Col.White.A((0.055f + 0.05f * h) * t), 14);
-            // the preview fills the top, inset 6 (its corners 14 - 6 = 8); the name and a line under it
-            var pv = new Box(cb.X + 6, cb.Y + 6, cb.W - 12, cb.H - 48);
-            ShelfPreview(c, it, pv, h, t);
-            float alive = it.Exists || it.Kind is "text" or "link" ? 1 : 0.45f;
-            c.Text(it.Kind == "text" ? "Note" : it.Kind == "image" ? "Picture" : it.Name, new Box(cb.X + 9, cb.Bottom - 40, cb.W - 18, 17), 11.5f, Col.White.A(0.92f * alive * t), FontWeight.SemiBold);
-            c.Text(TileLine(it), new Box(cb.X + 9, cb.Bottom - 23, cb.W - 18, 15), 10.5f, Col.White.A(0.5f * alive * t), FontWeight.Medium);
-            if (keptItem == it)
-            {
-                // just kept from a notice: an accent ring that fades, so the eye lands on it
-                double age = isl.Clock.Now - keptAt;
-                if (age < 1.6)
-                {
-                    float k = (float)Math.Min(1, (1.6 - age) / 0.5);
-                    c.Stroke(cb.Inset(1), Paint.Accent(isl).A(0.9f * k * t), 13, 2);
-                    isl.Host.RequestFrame();
-                }
-                else keptItem = null;
-            }
-            if (shelfFlashId == id && isl.Clock.Now - shelfFlashAt < 1.2)
-            {
-                c.Fill(cb, Col.Black.A(0.6f * t), 14);
-                c.Text(shelfFlash, cb, 12, Col.Hex(0x34c759).A(t), FontWeight.SemiBold, HAlign.Center);
-                isl.Host.RequestFrame();
-            }
-            if (appear < 0.999f) c.Pop();
-            var ii = it; string iid = id;
-            // picked: ringed in the accent, its check drawn in the corner; while picking, the others show an empty one
-            float pick = ux.Anim(id + ":pick", shelfSel.Contains(it) ? 1 : 0, SpringSpec.Snappy);
-            if (pick > 0.01f) { c.Fill(cb, Paint.Accent(isl).A(0.14f * pick * t), 14); c.Stroke(cb.Inset(0.8f), Paint.Accent(isl).A(0.9f * pick * t), 13.2f, 1.6f); }   // inside the tile: half of it fell outside the list, cut off along the first row and column
-            if (pick > 0.01f || shelfSel.Count > 0)
-            {
-                float cx = pv.Right - 14, cy = pv.Y + 14;
-                c.Circle(cx, cy, 11, Col.Black.A((it.Kind == "text" ? 0.8f : 0.45f) * t));
-                c.Ring(cx, cy, 9, Col.White.A(0.55f * (1 - pick) * t), 1.4f);
-                if (pick > 0.01f) { c.Circle(cx, cy, 9 * (0.8f + 0.2f * pick), Paint.Accent(isl).A(pick * t)); c.DrawnCheck(cx, cy, 10, pick, Col.InkOn(Paint.Accent(isl), t), 1.8f); }
-            }
-            var z = ux.Add(id, cb, () => PressShelf(ii, iid), 14);
-            // everything else it can do is in its menu: the "..." on hover, or a finger held on it. While picking,
-            // holding picks too
-            string about = Details(ii, DateTime.Now, isl.Cfg.Use24Hour).Split('\n')[^1];
-            void Menu() { if (shelfSel.Count > 0) PickShelf(ii); else isl.OpenMenuHere(iid, ShelfMenu(ii, iid), about); }
-            z.Hold = Menu; z.Delete = () => isl.Svc.Shelf.Remove(new List<ShelfItem> { ii });
-            // the tile says what it is; its whole name only when it's cut short
-            if (it.Kind == "file" && c.Measure(it.Name, 11.5f, FontWeight.SemiBold).w > cb.W - 18) z.Tooltip = it.Name;
-            z.Drag = (x, y, fin) =>
-            {
-                if (fin || !ii.Exists) return;
-                ux.CancelPress();
-                DragShelf(ii);
-            };
-            // (under a finger there's no hover, and a small button on a tile it means to open is in the way: it holds)
-            if (h <= 0.4f && isl.MenuFor != id + ":more" || ux.TouchMode || shelfSel.Count > 0) continue;
-            More(ux, id + ":more", pv.Right - 14, pv.Y + 14, () => ShelfMenu(ii, iid), Col.Black, () => about);
+            // where one was taken away the others glide up into its place
+            var cell = new Box(grid.X + ux.Anim(id + ":col", i % ShelfCols, SpringSpec.Smooth, 0.005) * cw, grid.Y + ux.Anim(id + ":line", i / ShelfCols, SpringSpec.Smooth, 0.005) * ShelfRowH - sc, cw - 8, ShelfRowH - 8);
+            if (cell.Bottom < grid.Y || cell.Y > grid.Bottom) continue;
+            ux.Dust.Row(id, cell, grid, () => ShelfTile(c, ux, it, id, cell, t));
         }
         c.Unfade();
         ShelfDrop(c, ux, p, t, convertible);
+    }
+
+    void ShelfTile(Canvas c, Ux ux, ShelfItem it, string id, Box cell, float t)
+    {
+        float h = ux.HoverT(id), pr = ux.PressT(id);
+        // a new item fades in from 97%: grown from far smaller, it looked cartoonish
+        float appear = ux.AnimFrom(id + ":in", 0, 1, SpringSpec.Content);
+        var cb = cell.Scale((0.97f + 0.03f * appear) * (1 - 0.03f * pr));
+        if (appear < 0.999f) c.Push(null, appear);
+        c.Fill(cb, Col.White.A((0.055f + 0.05f * h) * t), 14);
+        // the preview fills the top, inset 6 (its corners 14 - 6 = 8); the name and a line under it
+        var pv = new Box(cb.X + 6, cb.Y + 6, cb.W - 12, cb.H - 48);
+        ShelfPreview(c, it, pv, h, t, id);
+        float alive = it.Exists || it.Kind is "text" or "link" ? 1 : 0.45f;
+        bool hidden = ShelfCovered(it);
+        c.Text(it.Kind == "text" ? "Note" : it.Kind == "image" ? "Picture" : hidden ? "Link" : it.Name, new Box(cb.X + 9, cb.Bottom - 40, cb.W - 18, 17), 11.5f, Col.White.A(0.92f * alive * t), FontWeight.SemiBold);
+        c.Text(TileLine(it), new Box(cb.X + 9, cb.Bottom - 23, cb.W - 18, 15), 10.5f, Col.White.A(0.5f * alive * t), FontWeight.Medium);
+        if (keptItem == it)
+        {
+            // just kept from a notice: an accent ring that fades, so the eye lands on it
+            double age = isl.Clock.Now - keptAt;
+            if (age < 1.6)
+            {
+                float k = (float)Math.Min(1, (1.6 - age) / 0.5);
+                c.Stroke(cb.Inset(1), Paint.Accent(isl).A(0.9f * k * t), 13, 2);
+                isl.Host.RequestFrame();
+            }
+            else keptItem = null;
+        }
+        if (shelfFlashId == id && isl.Clock.Now - shelfFlashAt < 1.2)
+        {
+            c.Fill(cb, Col.Black.A(0.6f * t), 14);
+            c.Text(shelfFlash, cb, 12, Col.Hex(0x34c759).A(t), FontWeight.SemiBold, HAlign.Center);
+            isl.Host.RequestFrame();
+        }
+        if (appear < 0.999f) c.Pop();
+        var ii = it; string iid = id;
+        // picked: ringed in the accent, its check drawn in the corner; while picking, the others show an empty one
+        float pick = ux.Anim(id + ":pick", shelfSel.Contains(it) ? 1 : 0, SpringSpec.Snappy);
+        if (pick > 0.01f) { c.Fill(cb, Paint.Accent(isl).A(0.14f * pick * t), 14); c.Stroke(cb.Inset(0.8f), Paint.Accent(isl).A(0.9f * pick * t), 13.2f, 1.6f); }   // inside the tile: half of it fell outside the list, cut off along the first row and column
+        if (pick > 0.01f || shelfSel.Count > 0)
+        {
+            float cx = pv.Right - 14, cy = pv.Y + 14;
+            c.Circle(cx, cy, 11, Col.Black.A((it.Kind == "text" ? 0.8f : 0.45f) * t));
+            c.Ring(cx, cy, 9, Col.White.A(0.55f * (1 - pick) * t), 1.4f);
+            if (pick > 0.01f) { c.Circle(cx, cy, 9 * (0.8f + 0.2f * pick), Paint.Accent(isl).A(pick * t)); c.DrawnCheck(cx, cy, 10, pick, Col.InkOn(Paint.Accent(isl), t), 1.8f); }
+        }
+        var z = ux.Add(id, cb, () => PressShelf(ii, iid), 14);
+        // everything else it can do is in its menu: the "..." on hover, or a finger held on it. While picking,
+        // holding picks too
+        string about = Details(ii, DateTime.Now, isl.Cfg.Use24Hour).Split('\n')[^1];
+        void Menu() { if (shelfSel.Count > 0) PickShelf(ii); else isl.OpenMenuHere(iid, ShelfMenu(ii, iid), about); }
+        z.Hold = Menu; z.Delete = () => OffShelf(new() { ii });
+        // the tile says what it is; its whole name only when it's cut short
+        if (it.Kind == "file" && c.Measure(it.Name, 11.5f, FontWeight.SemiBold).w > cb.W - 18) z.Tooltip = it.Name;
+        z.Drag = (x, y, fin) =>
+        {
+            if (fin || !ii.Exists) return;
+            ux.CancelPress();
+            DragShelf(ii);
+        };
+        // (under a finger there's no hover, and a small button on a tile it means to open is in the way: it holds)
+        if (h <= 0.4f && isl.MenuFor != id + ":more" || ux.TouchMode || shelfSel.Count > 0) return;
+        More(ux, id + ":more", pv.Right - 14, pv.Y + 14, () => ShelfMenu(ii, iid), Col.Black, () => about);
     }
 
     static string FirstLine(string s)
@@ -2199,7 +2241,7 @@ public sealed partial class DashboardPage : Page
     }
 
     /// <summary>A tile's preview: a picture's own, a note's words, a link's site, a file's icon.</summary>
-    void ShelfPreview(Canvas c, ShelfItem it, Box pv, float h, float t)
+    void ShelfPreview(Canvas c, ShelfItem it, Box pv, float h, float t, string id)
     {
         c.Fill(pv, Col.White.A(0.05f * t), 8);
         switch (it.Kind)
@@ -2207,8 +2249,12 @@ public sealed partial class DashboardPage : Page
             case "text":
                 // clear of the check in the corner while picking
                 var words = pv.Inset(9, 7); if (shelfSel.Count > 0) words = new Box(words.X, words.Y, words.W - 20, words.H);
-                c.Text(it.Start, words, 10.5f, Col.White.A(0.78f * t), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+                void Words() => c.Text(it.Kind == "link" ? it.Text : it.Start, words, 10.5f, Col.White.A(0.78f * t), FontWeight.Normal, HAlign.Left, VAlign.Top, true);
+                if (!ShelfCovered(it)) { Words(); break; }
+                float rest = isl.Ux.Covered("cover:" + id, isl.Ux.Over(id), pv, Words, ShownNow(id));
+                if (rest < 1) isl.Ux.CoverLock(pv.CX, pv.CY, rest, t);
                 break;
+            case "link" when ShelfCovered(it): goto case "text";
             case "link":
                 c.Circle(pv.CX, pv.CY, 17, Col.Hex(0x64d2ff).A(0.16f * t));
                 c.Icon(Glyph.Globe, pv.CX, pv.CY, 16, Col.Hex(0x64d2ff).A(t));

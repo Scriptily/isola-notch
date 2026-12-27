@@ -76,6 +76,12 @@ public sealed partial class ClipView
 
     // ---- what's listed -----------------------------------------------------------------------------------------
 
+    /// <summary>Passwords and keys are covered until they're rested on.</summary>
+    public Func<bool> Covers = () => true;
+    string shownId;       // the one asked to be shown, while the whole of it is open
+    bool byKeys;          // the last move was the keyboard's: what it's on is what's rested on, wherever the pointer lies
+    bool Covered(ClipItem i) => i.Kind == "text" && Covers() && Sensitive.Is(i.Text);
+
     string kind = ClipRows.All;
     int sel; string selId; bool moved;
     float top;              // how far the list is scrolled
@@ -181,6 +187,7 @@ public sealed partial class ClipView
     public void Key(PanelKey k)
     {
         double now = clock.Now;
+        byKeys = true;
         List();
         Redraw();
         if (help) { help = false; if (k.Vk is 0x70 or 0x1B or 0x25) return; }
@@ -225,7 +232,7 @@ public sealed partial class ClipView
             case 0x09: Filter(k.Shift ? -1 : 1); return;
             case 0x5D: if (count > 0) { look = !look; lookTop = 0; } return;
             case 0x25 when look: look = false; return;
-            case 0x27 when look: return;
+            case 0x27 when look: shownId = Row(sel)?.Item.Id; return;   // again: what's covered in it
             case 0x27 when !k.Shift && !k.Ctrl && CaretAtEnd: if (count > 0) { look = true; lookTop = 0; } return;
             case 0x2E when look || CaretAtEnd: if (marks.Count > 0 && !look) DeleteMarked(); else Delete(Row(sel)); return;
         }
@@ -266,6 +273,7 @@ public sealed partial class ClipView
     void Delete(ClipRow r)
     {
         if (r?.Item == null) return;
+        Ux.Dust.Blow(look ? "look" : "row:" + r.Item.Id);
         gone.Add(new() { (r.Item, r.Pin) });
         moved = false;   // the next one takes its place under the selection
         Say(r.Pin != null ? "Unpinned" : "Deleted", 4); undo = true;
@@ -279,6 +287,8 @@ public sealed partial class ClipView
         List();
         var all = (History?.Items ?? new()).Where(i => !Gone(i) && Pins?.IsPinned(i) != true).Select(i => (i, (PinnedClip)null)).ToList();
         if (all.Count == 0) return;
+        var ids = all.Select(a => "row:" + a.i.Id).ToHashSet();
+        Ux.Dust.Blow(ids.Contains);
         gone.Add(all);
         look = false; moved = false; top = 0;
         Say("Cleared", 5); undo = true;
@@ -288,6 +298,7 @@ public sealed partial class ClipView
     void Restore()
     {
         if (gone.Count == 0) return;
+        Ux.Dust.Drop();
         var item = gone[^1][0].item; gone.RemoveAt(gone.Count - 1);
         selId = item.Id; moved = true; said = null;
         List(); Reveal(); Redraw();
@@ -299,6 +310,7 @@ public sealed partial class ClipView
     public void PointerMoved(float x, float y)
     {
         Ux.Move(x, y);
+        byKeys = false;
         if (tab != Clip) GlyphHover();
         else if (Ux.Hot is { } h && h.StartsWith("row:") && int.TryParse(h.Split(':')[1], out int i) && i != sel && !look) Select(i, reveal: false);
         Redraw();
@@ -339,8 +351,10 @@ public sealed partial class ClipView
         var body = new Box(b.X, b.Y, b.W, b.H - FootH);
         if (under < 0.99f) Layer(c, body, -26 * under, 1 - under, under < 0.5f, () => ListPage(c, body));
         if (t > 0.01f) Layer(c, body, 26 * (1 - t), t, look && !help, () => LookPage(c, body));
+        if (!look) shownId = null;
         if (op > 0.01f) Layer(c, body, 26 * (1 - op), op, other && !help, () => OtherPage(c, body));
         if (hp > 0.01f) Layer(c, body, 26 * (1 - hp), hp, help, () => HelpPage(c, body));
+        if (Ux.Dust.Alive) { c.ClipRect(body.Inset(1)); Ux.Dust.Paint(c); c.Unclip(); }
         Foot(c, foot);
         Tiles?.End(clock.Now - openedAt < 0.1);
         if (Tiles?.Fading == true) Redraw();
@@ -386,20 +400,29 @@ public sealed partial class ClipView
         listH = list.H;
         if (tab != Clip) { GlyphPage(c, under, list, accent); return; }
         ClipHeader(c, under);
-        if (rows.Count == 0) { Nothing(c, list); return; }
+        if (rows.Count == 0)
+        {
+            float after = Ux.Dust.After;
+            if (after < 0.999f) { c.Push(null, after); Nothing(c, list); c.Pop(); } else Nothing(c, list);
+            return;
+        }
         float total = Total, max = Math.Max(0, total - list.H);
         float sc = Scroll(c, list, total);
-        float y = list.Y + 1 - sc; int n = -1;
+        float at = 0; int n = -1;
         foreach (var r in rows)
         {
-            float h = RowH(r);
+            float h = RowH(r), y = list.Y + 1 - sc + at + Ux.Dust.Under("clips", at);
             if (r.Item != null) n++;
             if (y + h >= list.Y && y <= list.Bottom)
             {
                 if (r.Label != null) c.Text(r.Label, new Box(list.X + 4, y + 2, 200, h - 6), 12, Col.White.A(0.55f), FontWeight.SemiBold);
-                else Card(c, r, n, new Box(list.X + 1, y, list.W - 9, h - Gap), list, accent);
+                else
+                {
+                    var card = new Box(list.X + 1, y, list.W - 9, h - Gap); int k = n;
+                    Ux.Dust.Row("row:" + r.Item.Id, card, list, () => Card(c, r, k, card, list, accent), "clips", at, h);
+                }
             }
-            y += h;
+            at += h;
         }
         c.Unfade();
     }
@@ -503,7 +526,7 @@ public sealed partial class ClipView
         float mt = Math.Clamp(Ux.Anim("marking", marks.Count > 0 ? 1 : 0, SpringSpec.Snappy), 0, 1);
         if (mt > 0.01f) { MarkRing(c, r, id, b, mt); b = new Box(b.X + 26 * mt, b.Y, b.W - 26 * mt, b.H); }
         bool link = it.Kind == "text" && ClipRows.IsLink(it.Text), color = ClipRows.IsColor(it, out var swatch);
-        float ix = b.X + 20, tx = b.X + 14;
+        float ix = b.X + 20, tx = b.X + 14; bool hidden = false;
         const float side = 74;
         if (it.Kind == "image")
         {
@@ -526,10 +549,19 @@ public sealed partial class ClipView
                 var s = Box.Centered(ix + 2, b.CY, 18, 18); tx = b.X + 42;
                 c.Fill(s, swatch, 5); c.Stroke(s.Inset(0.5f), Col.White.A(0.22f), 4.5f, 1);
             }
+            else if (Covered(it)) { hidden = true; tx = b.X + 38; }
             else if (link || it.Kind != "text") { c.Icon(link ? Glyph.Link : Glyph.Folder, ix + 1, b.CY, 13, Col.White.A(0.6f)); tx = b.X + 38; }
             var (l1, l2) = LinesOf(it);
             var tb = new Box(tx, b.Y, b.Right - tx - side, b.H);
             var ink = Col.White.A(on ? 1 : 0.9f);
+            if (hidden)
+            {
+                float rest = Ux.Covered("cover:" + it.Id, byKeys ? on && moved : Ux.Over(id), new Box(tb.X - 4, b.Y + 1, tb.W + 8, b.H - 2), Words);
+                Ux.CoverLock(ix + 1, b.CY, rest, 1);
+            }
+            else Words();
+            void Words()
+            {
             if (link)
             {
                 // the site reads first, the rest of the address after it
@@ -545,6 +577,7 @@ public sealed partial class ClipView
             }
             else if (Long(l1)) c.Text(l1, new Box(tb.X, b.CY - 18, tb.W, 36), 13, ink, wrap: true);
             else c.Text(l1, tb, 13, ink);
+            }
         }
 
         // on the right: how long ago, its number while Ctrl is held, or on the selected one its two buttons
@@ -647,9 +680,29 @@ public sealed partial class ClipView
             float sc = Ux.Anim("look:scroll", lookTop, SpringSpec.Snappy, 0.05);
             var z = Ux.Add("look:list", v, null, 0, CursorKind.Arrow); z.ScrollPx = 54; z.Wheel = (d, _) => LookBy(-d / 120f * 54);
             Paint.ScrollBar(c, Ux, "look", new Box(v.X, v.Y, v.W + 13, v.H), sc, lookTop, h + 8, 1, y => { lookTop = y; Redraw(); }, "look:scroll");
-            c.FadeScroll(v, sc, lookMax);
-            c.Text(s, new Box(v.X, v.Y + 2 - sc, v.W, h + 20), 13, Col.White.A(0.92f), FontWeight.Normal, HAlign.Left, VAlign.Top, true, moving: true);
+            string cover = "coverlook:" + it.Id; bool hidden = Covered(it);
+            float seen = Ux.AnimValue("covered:" + cover) is var got && !float.IsNaN(got) ? Math.Clamp(got, 0, 1) : 0;
+            // while it's blurred, with the room the blur runs out into
+            c.FadeScroll(hidden && seen < 0.995f ? new Box(v.X - 16, v.Y - 10, v.W + 32, v.H + 20) : v, sc, lookMax);
+            void Words() => c.Text(s, new Box(v.X, v.Y + 2 - sc, v.W, h + 20), 13, Col.White.A(0.92f * Ux.Dust.After), FontWeight.Normal, HAlign.Left, VAlign.Top, true, moving: true);
+            float rest = 1;
+            Ux.Dust.Row("look", v, v, () =>
+            {
+                if (hidden) rest = Ux.Covered(cover, Ux.Over("look:words"), v, Words, asked: shownId == it.Id);
+                else Words();
+            });
             c.Unfade();
+            if (hidden)
+            {
+                // it can be shown at once too: a click on it, Right again, or this, for a finger
+                Ux.Add("look:words", v, () => { shownId = it.Id; Redraw(); }, 8, CursorKind.Arrow);
+                float a = 1 - seen;
+                if (a > 0.02f)
+                {
+                    float w = Ux.PillWidth("Show", true, 12);
+                    c.Push(null, a); Ux.Pill("look:words:show", Box.Centered(v.CX, v.CY, w, 30), "Show", () => { shownId = it.Id; Redraw(); }, Col.White, Glyph.Eye, false, 12); c.Pop();
+                }
+            }
         }
         // everything there is to do with it, for a mouse or a finger
         float x = b.X + 12, y0 = b.Bottom - bar / 2 + 2;

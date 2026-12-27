@@ -62,11 +62,11 @@ public sealed class Config
     /// <summary>Opens the clipboard list, in games too (see ClipPanel). Not while Win+V does.</summary>
     public string ClipboardHotkey { get; set; } = "Win+Alt+V";
     /// <summary>Win+V opens Isola's list instead of Windows' own.</summary>
-    public bool ClipboardWinV { get; set; } = false;
+    public bool ClipboardWinV { get; set; } = true;
     /// <summary>Opens the same panel on its emoji, kaomoji and symbols. Not while Win+. does.</summary>
     public string EmojiHotkey { get; set; } = "Win+Alt+.";
     /// <summary>Win+. opens Isola's emoji instead of Windows' own.</summary>
-    public bool EmojiWinDot { get; set; } = false;
+    public bool EmojiWinDot { get; set; } = true;
     /// <summary>The skin tone of the panel's hands and people: 0 none, 1 light to 5 dark.</summary>
     public int EmojiTone { get; set; } = 0;
     /// <summary>Where the list opens: at the "caret", or in the bottom right corner when you aren't typing anywhere, as Windows' does; or always at the "pointer".</summary>
@@ -246,8 +246,10 @@ public sealed class Config
     public int ClipboardHistory { get; set; } = 24;
     /// <summary>The history is saved (encrypted) and comes back after a restart. Off as it comes: what's copied is often private.</summary>
     public bool ClipboardKeep { get; set; } = false;
-    /// <summary>Kept clips are deleted this many days after they were last copied: 3, 7, 14 or 30, or 0 for never.</summary>
+    /// <summary>Kept clips are deleted this many days after they were last copied: 1, 7, 14 or 30, or 0 for never.</summary>
     public int ClipboardKeepDays { get; set; } = 30;
+    /// <summary>Copied text that looks like a password, key or card number is out of focus in the clipboard panel, its tab and the shelf until it's rested on (see Sensitive).</summary>
+    public bool BlurSensitive { get; set; } = true;
     public bool Timer { get; set; } = true;
     /// <summary>A Mirror tab with the camera's picture (the camera on only while that tab is open).</summary>
     public bool Mirror { get; set; } = false;
@@ -443,7 +445,8 @@ public sealed class Config
         NotificationClick = NotificationClick == "dismiss" ? "dismiss" : "open";
         LowBatteryPercent = Math.Clamp(LowBatteryPercent, 5, 50);
         ClipboardHistory = Math.Clamp(ClipboardHistory, 0, 100);
-        if (ClipboardKeepDays is not (3 or 7 or 14 or 30)) ClipboardKeepDays = 0;   // not understood: nothing is deleted
+        // one of those Settings offers, up to it: never sooner than was asked. Not understood: nothing is deleted
+        ClipboardKeepDays = ClipboardKeepDays switch { < 1 or > 30 => 0, 1 => 1, <= 7 => 7, <= 14 => 14, _ => 30 };
         SearchResults = Math.Clamp(SearchResults, 3, 12);
         HaRefreshSeconds = Math.Clamp(HaRefreshSeconds, 3, 300);
         HaBaseUrl = (HaBaseUrl ?? "").Trim().TrimEnd('/');

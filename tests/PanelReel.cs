@@ -70,13 +70,13 @@ static class PanelReel
 
         var steps = new List<(double at, Action go)>
         {
-            (0.70, () => Hud(1.3, "Win", "Alt", "V")), (0.90, () => Open(ClipView.Clip)),
+            (0.70, () => Hud(1.3, "Win", "V")), (0.90, () => Open(ClipView.Clip)),
             (2.10, () => { Hud(0.9, "\u2193"); Key(0x28); }), (2.50, () => { keysAt = t - 0.2; Key(0x28); }),
             (3.20, () => { Hud(0.9, "Enter"); Key(0x0D); }),
         };
         double w = 4.1;
         foreach (char ch in "\nSee you Friday ") { char c1 = ch; steps.Add((w, () => { body += c1; typedAt = t; })); w += ch == ' ' ? 0.09 : 0.06; }
-        steps.Add((w + 0.35, () => Hud(1.3, "Win", "Alt", "."))); steps.Add((w + 0.55, () => Open("emoji")));
+        steps.Add((w + 0.35, () => Hud(1.3, "Win", "."))); steps.Add((w + 0.55, () => Open("emoji")));
         w += 1.75;
         foreach (char ch in "party") { char c1 = ch; steps.Add((w, () => panel.View.Key(new PanelKey(0, false, false, c1.ToString())))); w += 0.13; }
         steps.Add((w + 0.75, () => { Hud(0.9, "Enter"); Key(0x0D); }));

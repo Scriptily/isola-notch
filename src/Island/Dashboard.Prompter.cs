@@ -101,7 +101,7 @@ public sealed partial class DashboardPage
         var byKey = new Dictionary<string, ShelfItem>();
         foreach (var i in items) byKey.TryAdd(i.Kind == "text" ? "text:" + i.TileId : i.Path, i);
         PickList(c, ux, new Box(view.X, view.Y + 26, view.W, view.H - 26), "promptpick",
-            byKey.Select(kv => (kv.Key, kv.Value.Kind == "text" ? FirstLine(kv.Value.Start) : kv.Value.Name, Line(kv.Value), (bool?)null)).ToList(),
+            byKey.Select(kv => (kv.Key, kv.Value.Kind == "text" ? ShelfCovered(kv.Value) ? "Private note" : FirstLine(kv.Value.Start) : kv.Value.Name, Line(kv.Value), (bool?)null)).ToList(),
             key => ScriptFromShelf(byKey[key]), t, key => key.StartsWith("text:") ? Glyph.Note : Glyph.File);
     }
 

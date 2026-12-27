@@ -46,6 +46,15 @@ public sealed unsafe partial class PanelKeys : IDisposable
     public readonly SwitchKeys Switch = new();
     public PanelKeys() { Switch.Changed = Sync; }
 
+    /// <summary>
+    /// Settings waits for a shortcut to be pressed: every key but the modifiers goes to it and to nobody else, while its
+    /// window (<see cref="CatchFor"/>) is the one in front. On the UI thread.
+    /// </summary>
+    public Action<uint, int> Catch { get => caught; set { if (caught == value) return; caught = value; Sync(); } }
+    volatile Action<uint, int> caught;
+    public nint CatchFor;
+    internal Func<nint> Front = Win32.GetForegroundWindow;
+
     // ---- deciding ----------------------------------------------------------------------------------------------
 
     static bool Modifier(int vk) => vk is >= 0x10 and <= 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C or 0x14 or 0x90 or 0x91;
@@ -114,6 +123,12 @@ public sealed unsafe partial class PanelKeys : IDisposable
             waitingSince is var s && s != 0 ? now - s : 0, a => Tell(a, now), Mask)) return true;
         if (!down) { if (open && vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(false), now); return taken.Remove(vk); }
         bool ctrl = IsDown(0x11), shift = IsDown(0x10), alt = IsDown(0x12), win = IsDown(0x5B) || IsDown(0x5C);
+        if (caught is { } to && !Modifier(vk) && Front() == CatchFor)
+        {
+            // (the Windows key or Alt let go after a key nobody saw would open Start, or the window's menu)
+            if (taken.Add(vk)) { if (win || alt) Mask(); Tell(() => to((ctrl ? Win32.MOD_CONTROL : 0) | (alt ? Win32.MOD_ALT : 0) | (shift ? Win32.MOD_SHIFT : 0) | (win ? Win32.MOD_WIN : 0), vk), now); }
+            return true;
+        }
         if (win && !ctrl && !shift && !alt && (winV && vk == 'V' || winDot && (vk is 0xBE or 0xBA)))
         {
             if (taken.Add(vk))
@@ -177,7 +192,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
     public bool Refused => refused;
     volatile bool refused;
 
-    bool Wanted => open || winV || winDot || Switch.On || Switch.Up || Switch.Holding;
+    bool Wanted => open || caught != null || winV || winDot || Switch.On || Switch.Up || Switch.Holding;
 
     void Sync()
     {
