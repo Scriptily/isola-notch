@@ -1588,7 +1588,7 @@ public sealed partial class AlertPage
         c.Fill(field, Col.White.A((mine ? 0.14f : 0.08f) * t), field.H / 2);
         if (mine) c.Stroke(field, Col.Hex(0x0a84ff).A(0.7f * t), field.H / 2, 1.2f);
         if (mine || isl.ReplyText(al).Length > 0) isl.ReplyBox.Draw(c, field.Inset(14, 0), 13, mine, isl.Clock.Now, Col.Hex(0x0a84ff));
-        else c.Text(al.Reply.Placeholder, field.Inset(14, 0), 13, Col.White.A(0.4f * t), FontWeight.Normal);
+        else TextBox.DrawHint(c, al.Reply.Placeholder, field.Inset(14, 0), 13, t);
         ux.Add(ids + ":box", field, () => isl.FocusReply(al), field.H / 2, CursorKind.IBeam);
         var sb = new Box(field.Right + 8, row.Y, bw, row.H);
         bool can = isl.ReplyText(al).Trim().Length > 0;

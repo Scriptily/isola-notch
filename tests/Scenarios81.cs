@@ -222,6 +222,42 @@ public static partial class Scenarios
         finally { foreach (var f in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(file) + "*")) File.Delete(f); }
     }
 
+    /// <summary>How far, in whole pixels, <paramref name="b"/>'s letters are from <paramref name="a"/>'s, and how much of them then still differs (0 to 1).</summary>
+    static (int dx, int dy, float off) Moved(float[,] a, float[,] b)
+    {
+        int h = a.GetLength(0), w = a.GetLength(1); const int m = 4;
+        // the letters alone: the field's own fill changes with focus
+        static float[,] Ink(float[,] s) { float bg = s.Cast<float>().OrderBy(v => v).ElementAt(s.Length / 2); var o = new float[s.GetLength(0), s.GetLength(1)]; for (int y = 0; y < o.GetLength(0); y++) for (int x = 0; x < o.GetLength(1); x++) o[y, x] = Math.Max(0, s[y, x] - bg); return o; }
+        a = Ink(a); b = Ink(b); (int, int, float) best = (0, 0, float.MaxValue);
+        for (int dy = -m; dy <= m; dy++) for (int dx = -m; dx <= m; dx++)
+        {
+            float d = 0, all = 0;
+            for (int y = m; y < h - m; y++) for (int x = m; x < w - m; x++) { d += Math.Abs(a[y, x] - b[y + dy, x + dx]); all += a[y, x]; }
+            True(all > 100, "there are letters to compare"); if (d / all < best.Item3) best = (dx, dy, d / all);
+        }
+        return best;
+    }
+
+    [Scenario("a field's hint stays exactly where it is when the field is clicked and left: the search box of Settings and a notice's reply box")]
+    public static void HintsStayPut()
+    {
+        using (var rig = KeySettings())
+        {
+            rig.Frames(40); var f = rig.W.UxForTest.Find("f:search").Box; var part = new Box(f.X + 34, f.Y + 32 + 4, 120, f.H - 8);   // past the caret (and under the title bar, which boxes leave out)
+            var idle = rig.Off.Luma(part); rig.W.FocusSearchForTest(); rig.Frames(40); var on = rig.Off.Luma(part); rig.Shot("hint-search"); True(on[0, 0] > idle[0, 0] + 3, "this is the box: it lights up");
+            var (dx, dy, off) = Moved(idle, on); True((dx, dy) == (0, 0) && off < 0.15f, $"Settings' search: moved by {dx}, {dy}, {off:0.00} of it different");
+            rig.W.KeyForTest(0x1B); rig.Frames(40); (dx, dy, off) = Moved(idle, rig.Off.Luma(part)); True((dx, dy) == (0, 0) && off < 0.02f, $"and left: {dx}, {dy}, {off:0.00}");
+        }
+        {
+            var (isl, _, clock) = NewIsland(new Config { Glow = false }); using var o = new Offscreen(1000, 420);
+            void Step(double s) { for (double k = 0; k < s; k += 1 / 60.0) { clock.Advance(1 / 60.0, isl); o.Draw(c => isl.Render(c)); } }
+            var a = Alerts.Notification("3", "Example Chat", "Sam", "Are we still on?", null, 60); a.Reply = new ReplySpec { Placeholder = "Type a reply", Send = _ => { } };
+            isl.Alert(a); Step(2); var f = isl.Ux.Find("alert:reply:box").Box; var part = new Box(MathF.Round(f.X) + 18, MathF.Round(f.Y) + 4, 90, f.H - 8);
+            var idle = o.Luma(part); isl.FocusReply(a); Step(1); var (dx, dy, off) = Moved(idle, o.Luma(part)); True(o.Luma(part)[0, 0] > idle[0, 0] + 3, "this is the box: it lights up"); if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } dir) o.SavePng(Path.Combine(dir, "hint-reply.png"));
+            True((dx, dy) == (0, 0) && off < 0.15f, $"a reply: moved by {dx}, {dy}, {off:0.00} of it different");
+        }
+    }
+
     [Scenario("a title with line breaks (a whole post given as its video's title) is one line: nothing of it shows above or below in the pill, the card or a notice")]
     public static void TitlesAreOneLine()
     {

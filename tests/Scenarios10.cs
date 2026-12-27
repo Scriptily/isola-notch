@@ -76,6 +76,22 @@ public static partial class Scenarios
             finally { read.Unmap(); }
         }
         /// <summary>One pixel's color (premultiplied, 0..255 each).</summary>
+        /// <summary>How bright each pixel of a part of it is, row by row.</summary>
+        public float[,] Luma(Box part)
+        {
+            using var read = Ctx.CreateBitmap(new SizeI(w, h), IntPtr.Zero, 0,
+                new BitmapProperties1(new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, BitmapOptions.CpuRead | BitmapOptions.CannotDraw));
+            read.CopyFromBitmap(Target);
+            var m = read.Map(MapOptions.Read);
+            try
+            {
+                var got = new float[(int)part.H, (int)part.W];
+                for (int y = 0; y < got.GetLength(0); y++) for (int x = 0; x < got.GetLength(1); x++)
+                { nint p = m.Bits + ((int)part.Y + y) * (int)m.Pitch + ((int)part.X + x) * 4; got[y, x] = (Marshal.ReadByte(p, 2) + Marshal.ReadByte(p, 1) + Marshal.ReadByte(p, 0)) / 3f; }
+                return got;
+            }
+            finally { read.Unmap(); }
+        }
         public (int r, int g, int b) Pixel(int x, int y)
         {
             using var read = Ctx.CreateBitmap(new SizeI(w, h), IntPtr.Zero, 0,

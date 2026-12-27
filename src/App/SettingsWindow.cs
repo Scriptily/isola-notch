@@ -3295,9 +3295,9 @@ public sealed unsafe partial class SettingsWindow
         if (focused) c.Stroke(b, accent, 8, 1.5f);
         c.Icon(Glyph.Search, b.X + 16, b.CY, 12, Col.White.A(0.55f));
         var tb = new Box(b.X + 30, b.Y, b.W - 30 - (Searching ? 28 : 10), b.H);
-        // drawn while its words fade too: Enter clears it as it goes to a page, and that fade plays then, not on the next click
-        if (searchBox.Text.Length > 0 || focused || searchBox.Dissolving != null) searchBox.Draw(c, tb, 13, focused, Ui.Clock.Now, accent);
-        else c.Text("Search settings", tb, 13, Col.White.A(0.4f));
+        // always by the box itself: its hint stays where it is when it's clicked, and Enter, which clears it as it goes
+        // to a page, plays its fade then, not on the next click
+        searchBox.Draw(c, tb, 13, focused, Ui.Clock.Now, accent);
         FieldZone("search", searchBox, b, 8);
         if (Searching)
         {

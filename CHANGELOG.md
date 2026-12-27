@@ -92,6 +92,8 @@ notes.
 - Copying text from the screen or a picture on the shelf kept its lines apart
   only in some apps. In others, like older text boxes, they ran together. They
   now paste as separate lines everywhere.
+- The words in the empty search box of Settings, and in the reply box of a
+  notification, moved a little when you clicked it.
 - With Windows' clipboard history off, Isola read the clipboard the moment it
   changed, which could make another program's copy or paste fail. It now waits
   until that program is done.

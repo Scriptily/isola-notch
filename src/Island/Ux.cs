@@ -840,6 +840,16 @@ public sealed class TextBox
     }
 
     /// <summary>Draws the field; returns the text layout's index hit test for clicks.</summary>
+    /// <summary>A field's hint, exactly where <see cref="Draw"/> has it: for a box someone else's text is in for now. (Drawn as a label, it moved when the field was clicked.)</summary>
+    public static void DrawHint(Canvas c, string hint, Box b, float size, float alpha = 1)
+    {
+        var fmt = c.Format(size, FontWeight.Normal, null, false, HAlign.Left, false, false);
+        var layout = c.Layout(hint, fmt, 100000, 1000);
+        c.ClipRect(b.Inset(-2, -2));
+        c.DrawLayout(hint, fmt, layout, new Vector2(b.X + Clear, b.CY - layout.Metrics.Height / 2), Col.White.A(0.38f * alpha));
+        c.Unclip();
+    }
+
     public void Draw(Canvas c, Box b, float size, bool focused, double now, Color4 caretColor)
     {
         var fmt = c.Format(size, FontWeight.Normal, null, false, HAlign.Left, Multiline, false);
