@@ -122,6 +122,30 @@ public static partial class Scenarios
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 
+    [Scenario("a covered password moves exactly with its row while the list scrolls and closes up, and isn't readable for a single frame while the panel opens, the island opens and closes, or its tabs change")]
+    public static void CoversHoldInMotion()
+    {
+        static ClipItem[] Many() => Enumerable.Range(0, 20).Select(i => new ClipItem { Id = "s" + i, Kind = "text", Text = $"Tr0ub4{i:00}dor&3", At = DateTime.Now.AddMinutes(-i) }).ToArray();
+        // where the ink is in a row, from its own top
+        static float Middle(float[,] l) { float all = 0, at = 0; for (int y = 0; y < l.GetLength(0); y++) for (int x = 0; x < l.GetLength(1); x++) { float v = Math.Max(0, l[y, x] - 44); all += v; at += v * y; } return all > 0 ? at / all : -1; }
+        float worst = 0, away = 0, plain = 0; int frames = 0;
+        foreach (bool covers in new[] { false, true })
+        {
+            using var r = new ClipRig(Many()); r.View.Covers = () => covers; var ux = r.View.Ux;
+            Box Part(Box b) => new((b.X + 42) * 2, (b.Y + 4) * 2, 150, (b.H - 8) * 2);
+            r.Step(0.3); float rest = Middle(r.Off.Luma(Part(ux.Find("row:2").Box))); True(rest > 0, "ink in the row");
+            void Look(int n) { for (int i = 0; i < n; i++) { r.Step(0.001); foreach (var z in ux.LiveForTest.Where(z => z.Id.StartsWith("row:") && z.Id.Count(c => c == ':') == 1 && z.Box.Y > r.Panel.Y + 140 && z.Box.Bottom < r.Panel.Bottom - 60).ToList())
+            { if (ux.Dust.Alive && z.Id == "row:0") continue; /* the dust drifts over it */ float s = Sharp(r.Off, new Box(z.Box.X + 44, z.Box.Y + 6, 60, z.Box.H - 12)); if (covers) { worst = Math.Max(worst, s); away = Math.Max(away, Math.Abs(Middle(r.Off.Luma(Part(z.Box))) - rest)); frames++; } else plain = Math.Max(plain, s); } } }
+            r.View.Open(); Look(20); r.View.Key(new PanelKey(0x23, false, false, null)); Look(25); r.View.Key(new PanelKey(0x24, false, false, null)); Look(25); r.View.Key(new PanelKey(0x2E, false, false, null)); Look(30);
+        }
+        True(frames > 200, $"looked at {frames}"); True(plain > 60 && worst < plain * 0.35f, $"never readable: {plain:0} uncovered, {worst:0} at most"); True(away < 2.5f, $"always in the same place in its row: {away / 2:0.00} px off at most");
+
+        var (isl, host, clock) = NewIsland(); isl.Cfg.Glow = false; isl.Svc.Clipboard = new ClipboardHistory(); isl.Svc.Clipboard.Showcase(Many());
+        using var off = new Offscreen(1000, 700, 2); float most = 0;
+        float Read(bool covers) { isl.Cfg.BlurSensitive = covers; most = 0; int tab = isl.P.Dashboard.TabIndex("clipboard"), timer = isl.P.Dashboard.TabIndex("timer"); void F(int n) { for (int i = 0; i < n; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); if (isl.Ux.Find("clip:s1") is { } z) most = Math.Max(most, Sharp(off, new Box(z.Box.X + 44, z.Box.Y + 4, 60, z.Box.H * 2))); } } isl.Expand(tab); F(30); isl.Expand(timer); F(20); isl.Expand(tab); F(30); isl.CloseToRest("test"); F(20); F(20); return most; }
+        float bare = Read(false), kept = Read(true); True(bare > 60 && kept < bare * 0.35f, $"nor in the island: {bare:0} uncovered, {kept:0} at most");
+    }
+
     // ---- dust --------------------------------------------------------------------------------------------------
 
     [Scenario("Clear all in the clipboard panel: everything is gone at once and its rows crumble to dust from the top down, under a second, then nothing is drawn any more; Ctrl+Z brings the list back whole; with motion reduced there's no dust")]
