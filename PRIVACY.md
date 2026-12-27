@@ -159,8 +159,9 @@ chime for each app, so each notification appears once. This is on by default;
 the first time, a notice on the island says so, with a button to have Windows'
 popups back. Nothing changes until Windows lets Isola read notifications. It saves the original
 settings first and puts them back when it stops showing notifications, when it
-quits, when you sign out, if it crashes, and when you uninstall it. You can turn
-this off in Settings -> Notifications -> Hide Windows' own popups and chime.
+quits, when you sign out, if it crashes, and when you uninstall it. To have
+Windows show them again, turn off Settings -> Notifications -> Show
+notifications in the island.
 
 While one of Isola's sounds plays over music or a video, it turns that app's
 own volume down for a moment and back up after, the way a phone does. Windows'

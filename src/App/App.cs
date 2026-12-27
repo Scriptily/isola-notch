@@ -455,7 +455,7 @@ public sealed unsafe partial class App
                 if (cfg.Introduce.Count == 0) return;
                 Ui.After(30, Introduce);
                 if (Introductions.Tick(island, cfg, clock.Wall, svc.Notifications.Reading, WeatherService.SetUp(cfg, svc.Ha?.Configured == true),
-                    () => { cfg.HideWindowsBanners = false; cfg.Notifications = false; SaveConfig(); island.ApplyConfig(cfg); if (!FeedWanted(cfg)) svc.Notifications.Stop(); },
+                    () => { cfg.Notifications = false; SaveConfig(); island.ApplyConfig(cfg); if (!FeedWanted(cfg)) svc.Notifications.Stop(); },
                     () => { OpenSettings("Widgets"); settings?.EditCity(); })) SaveConfig();
             }
             Ui.After(25, Introduce);   // after its hello
@@ -579,7 +579,7 @@ public sealed unsafe partial class App
     // that turns that off), so Settings sends people to Windows' own page instead.
     // Only once Windows lets Isola read notifications: they're on by default, and someone who says no to Windows'
     // question would otherwise have had no popups at all.
-    internal static bool BannersWanted(Config c, bool islandCanShow, bool reading) => c.Notifications && c.HideWindowsBanners && islandCanShow && reading;
+    internal static bool BannersWanted(Config c, bool islandCanShow, bool reading) => c.Notifications && islandCanShow && reading;
 
     /// <summary>
     /// Every second: banners off only while the island can show notifications.

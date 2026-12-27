@@ -43,7 +43,7 @@ def write(style="notch", hello=False, media=False, focus=False, calendar=False, 
         "ShowOnTrackChange": False,
         "BluetoothAlerts": True, "AirPods": False, "DisplayAlerts": False, "BatteryAlerts": False,
         "VolumeHud": False, "CapsLockHud": False, "KeyboardLayoutHud": False,
-        "Notifications": False, "Calls": False, "HideWindowsBanners": False, "Sounds": False,
+        "Notifications": False, "Calls": False, "Sounds": False,
         "AutoUpdate": False, "Clipboard": True, "Shelf": True,
         # the palette's quick answers (only what's typed in the take goes out); lyrics for the songs shown
         "WebAnswers": True, "Lyrics": True, "HoldWhileFocused": focus,

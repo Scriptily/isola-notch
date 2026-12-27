@@ -16,7 +16,7 @@ public static partial class Scenarios
         new("In the strip", "Frames per second, CPU and GPU use and temperature, memory, network speed and the time", "Performance strip", "Games", "stripitems"),
         new("Show the strip in recordings and screenshots", "For other apps, while you play. Off, they leave the strip out", "Performance strip", "Games", "stripcap"),
         new("Show or hide the strip", "Works in fullscreen games too", "Performance strip", "Games", "hkstrip"),
-        new("Show notifications in the island", "Including iPhone messages through Phone Link", "Windows notifications", "Notifications", "notif"),
+        new("Show notifications in the island", "In place of Windows' own popups, iPhone messages through Phone Link included", "Windows notifications", "Notifications", "notif"),
         new("Calls in apps", "Discord, Teams, Zoom or a meeting in your browser", "Calls", "Notifications", "appcalls"),
         new("Mute the microphone", "In every app at once, in games too", "Shortcuts", "Search & Keys", "hkmute"),
         new("Island sounds", "Its own chimes and ringtone", "Chimes and ringtone", "Sounds", "snd"),

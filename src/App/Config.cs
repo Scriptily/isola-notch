@@ -105,10 +105,9 @@ public sealed class Config
     public bool ScrollVolume { get; set; } = true;
     public bool CapsLockHud { get; set; } = true;
     public bool KeyboardLayoutHud { get; set; } = true;
+    /// <summary>The island shows notifications in place of Windows, whose own banners are off meanwhile: each one appears once, never twice.</summary>
     public bool Notifications { get; set; } = true;
     public bool NotificationPreviews { get; set; } = true;
-    /// <summary>While the island shows notifications, Windows' own banners are off (each one appears once).</summary>
-    public bool HideWindowsBanners { get; set; } = true;
     /// <summary>The island's own sounds: master switch and level (0..1).</summary>
     public bool Sounds { get; set; } = true;
     /// <summary>How loud Isola's sounds are, as a multiple of the level they were tuned at: 0.5 to 1.5.</summary>

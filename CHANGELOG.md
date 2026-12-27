@@ -94,11 +94,17 @@ notes.
   running AutoHotkey script or PowerToys. The keys you try there don't set anything
   off. An app that watches the keyboard by itself can't be recognized.
 - Tab on the island goes from one control to the next. `Ctrl+Tab` changes tabs.
+- "Hide from screen sharing" is now "Hide the island from recordings", in
+  Settings -> Behavior. Among the notification settings it looked as if it hid
+  only those. It hides the whole island, like before.
 - The stopwatch has a watch face instead of a ring that filled up every minute as
   if it were about to end. In the pill it's a stopwatch icon.
 
 ### Removed
 
+- The switch that kept Windows' own popups next to the island's, so every
+  notification showed twice. The island shows them, or Windows does when
+  notifications are off in Isola.
 - The setting that let go of the launcher's and the island's shortcuts in
   fullscreen. They now always do, so a fullscreen game or video gets those keys.
   Every other shortcut keeps working there.

@@ -285,7 +285,7 @@ search (`Ctrl+F`). Scroll over the island to change the volume. Right-click it
 or press `Ctrl+Alt+I` to hide it. Prefer the keyboard? `Win+Alt+I` opens the
 island, and the arrows, Tab, Enter and Esc work everything on it, in Settings
 too. It steps aside for fullscreen videos and games, and Settings ->
-Notifications -> Privacy keeps it out of screen shares and recordings.
+Behavior can keep it out of screen shares and recordings.
 
 The resting eyes are good company. They watch the pointer, smile when you
 stroke them, get dizzy when you circle them, and react to what happens on
@@ -388,8 +388,8 @@ off.
 * While Isola shows notifications, it turns off Windows' own banner and chime
   for each app, and puts them back when it stops, quits, crashes or is
   uninstalled. This is on from the start, and the island says so once, with a
-  button to undo it. Settings -> Notifications -> Hide Windows' own popups
-  turns it off too.
+  button to undo it. Turning off Settings -> Notifications -> Show
+  notifications in the island brings Windows' popups back too.
 * "Start with Windows" adds a sign-in task for your account.
 * Frames a second need no permission in most games. If Windows hides a game's
   frames, Settings -> Games offers "Count frames in every game", which adds your

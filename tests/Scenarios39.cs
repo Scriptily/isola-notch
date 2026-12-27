@@ -75,6 +75,12 @@ public static partial class Scenarios
         Eq("Feedback", SettingsWindow.Sections[SettingsWindow.SearchPages("feedback")[0]].name, "\"feedback\" offers its page");
         Eq("Feedback", SettingsWindow.Sections[SettingsWindow.SearchPages("bug")[0]].name, "as does \"bug\"");
         True(SettingsWindow.SearchPages("logs").Select(i => SettingsWindow.Sections[i].name).Contains("About"), "\"logs\" offers About, where the log is");
+        Eq("notif", Hits("hide windows popups").FirstOrDefault(), "Windows' popups go with the island's notifications, on one switch");
+        rig.Frames(40); rig.Shot("search-popups");
+        Eq("sharehide", Hits("hide from screen sharing").FirstOrDefault(), "hiding the island from recordings is found by its old name");
+        rig.Frames(40); rig.Shot("search-sharing");
+        rig.Cfg.HideFromSharing = true; rig.W.OpenForTest();
+        True(Hits("strip in recordings").Contains("stripcap"), "the strip's own setting is still listed with the island hidden"); rig.Frames(40); rig.Shot("search-strip-hidden");
         Hits("feedback"); rig.Shot("search-feedback");
         True(rig.Has("page:" + Array.FindIndex(SettingsWindow.Sections, s => s.name == "Feedback")), "the page is a link in the results");
     }

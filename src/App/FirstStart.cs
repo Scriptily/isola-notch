@@ -70,7 +70,7 @@ public static class Introductions
         if (isl.Mode is not (Mode.Rest or Mode.Hidden) || isl.Focused || !isl.CanShowAlerts || isl.StripInGame) return false;
         if (c.Introduce.Contains(Notifications))
         {
-            if (!c.Notifications || !c.HideWindowsBanners) { c.Introduce.Remove(Notifications); return true; }   // chosen otherwise already
+            if (!c.Notifications) { c.Introduce.Remove(Notifications); return true; }   // chosen otherwise already
             if (!notificationsOn) return false;   // Windows is still asking, or said no: nothing to say yet
             c.Introduce.Remove(Notifications);
             isl.Alert(Alerts.NotificationsHere(windowsPopups));

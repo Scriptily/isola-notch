@@ -224,7 +224,7 @@ public static partial class Scenarios
             string file = Path.Combine(dir, "isola.config.json");
             var c = Config.Load(file);
             True(c.Use24Hour && !c.Fahrenheit, "France: 24 hours, Celsius");
-            True(c.Notifications && c.HideWindowsBanners && c.Calls, "notifications and calls on the island, Windows' popups hidden");
+            True(c.Notifications && c.Calls, "notifications and calls on the island, Windows' popups hidden");
             Eq("fps cpu gpu ram time", string.Join(" ", c.StripItems), "a short strip");
             Eq(5.0, c.AutoHideMinutes, "5 minutes");
             False(c.HiddenTabs.Contains("clipboard") || c.HiddenTabs.Contains("controls"), "every tab on");

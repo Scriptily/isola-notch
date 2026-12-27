@@ -311,14 +311,17 @@ public static partial class Scenarios
     [Scenario("banners stay on whenever the island can't show notifications: setting off, screen off, fullscreen")]
     public static void BannersOnlyWhileIslandCanShow()
     {
-        var c = new Config { Notifications = true, HideWindowsBanners = true };
+        var c = new Config { Notifications = true };
         Eq(true, Isola.App.App.BannersWanted(c, true, true), "on and able: off in Windows");
         Eq(false, Isola.App.App.BannersWanted(c, true, false), "Windows doesn't let Isola read them: its own popups stay");
         Eq(false, Isola.App.App.BannersWanted(c, false, true), "island can't show: Windows shows them");
-        Eq(false, Isola.App.App.BannersWanted(new Config { Notifications = false, HideWindowsBanners = true }, true, true), "island notifications off");
+        Eq(false, Isola.App.App.BannersWanted(new Config { Notifications = false }, true, true), "island notifications off");
         try { Packaging.Override = true; Eq(true, Isola.App.App.BannersWanted(c, true, true), "the Store version too (through its copy outside the package)"); }
         finally { Packaging.Override = null; }
-        Eq(false, Isola.App.App.BannersWanted(new Config { Notifications = true, HideWindowsBanners = false }, true, true), "setting off");
+        // settings saved by an older version with Windows' popups kept beside the island's: once each now
+        string file = Path.Combine(Path.GetTempPath(), "isola-banners-" + Guid.NewGuid().ToString("N") + ".json");
+        try { File.WriteAllText(file, "{ \"Notifications\": true, \"HideWindowsBanners\": false }"); Eq(true, Isola.App.App.BannersWanted(Config.Load(file), true, true), "never on the island and in Windows' popup both"); }
+        finally { File.Delete(file); }
         var (isl, host, clock) = NewIsland(new Config { Notifications = true });
         Eq(true, isl.CanShowAlerts, "island up: can show");
         isl.SetLaptopPresent(false);

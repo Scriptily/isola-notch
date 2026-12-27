@@ -1681,6 +1681,10 @@ public sealed unsafe partial class SettingsWindow
             v => { work.HideInFullscreen = v != "stay"; work.AlertsOverFullscreen = v == "alerts"; });
         Toggle(L, "top", "Stay on top of other always-on-top windows", null, work.KeepOnTop, v => work.KeepOnTop = v);
         Toggle(L, "start", "Start with Windows", null, work.StartWithWindows, v => work.StartWithWindows = v);
+        // (it was among the notification settings, and read as if it hid only those)
+        L.Header("Recordings and screen sharing");
+        Toggle(L, "sharehide", "Hide the island from recordings", "And from screenshots and screen sharing, with Isola's clipboard panel and window switcher. Only you see them",
+            work.HideFromSharing, v => work.HideFromSharing = v, find: "hide from screen sharing, privacy, meeting, stream, OBS, Teams, Zoom, Discord, capture");
         L.End();
     }
 
@@ -1717,11 +1721,12 @@ public sealed unsafe partial class SettingsWindow
     void Notifications(Layout L)
     {
         L.Header("Windows notifications");
-        Toggle(L, "notif", "Show notifications in the island", "Including iPhone messages through Phone Link", work.Notifications, v => work.Notifications = v);
+        // one or the other, never both: there was a switch to keep Windows' popups beside the island's, and every
+        // notification then came twice
+        Toggle(L, "notif", "Show notifications in the island", "In place of Windows' own popups, iPhone messages through Phone Link included. Off, Windows shows them", work.Notifications, v => work.Notifications = v,
+            find: "hide Windows popups, chime, banners, duplicate, double, twice");
         using (When("prev", work.Notifications))
             Toggle(L, "prev", "Show message previews", null, work.NotificationPreviews, v => work.NotificationPreviews = v);
-        using (When("winbanners", work.Notifications))
-            Toggle(L, "winbanners", "Hide Windows' own popups and chime", "Changes each app's Windows notification setting while the island shows them, and puts it back when it stops", work.HideWindowsBanners, v => work.HideWindowsBanners = v);
         using (When("alertsec", work.Notifications))
             Slider(L, "alertsec", "Keep notifications on screen for", "A long one stays until it has scrolled through, up to 20 s", work.AlertSeconds, 2, 15, v => $"{v:0} s", v => work.AlertSeconds = (int)v, 1);
         using (When("notifclick", work.Notifications))
@@ -1751,8 +1756,6 @@ public sealed unsafe partial class SettingsWindow
         L.End();
         L.Note("Any other agent can call Isola.exe agent-event --agent Hermes --event done. With --event permission it waits for Allow or Deny.");
         L.Header("Privacy");
-        Toggle(L, "sharehide", "Hide from screen sharing", "Meetings, streams, recordings and screenshots leave the island out. You still see it",
-            work.HideFromSharing, v => work.HideFromSharing = v);
         Toggle(L, "devuse", "Show when the camera or microphone is used", "Names the app as it starts and stops. Apps that use them all day only show once in a while",
             work.DeviceUseNotices, v => work.DeviceUseNotices = v);
         L.End();
@@ -1788,8 +1791,8 @@ public sealed unsafe partial class SettingsWindow
         using (When("stripfull", work.GameStrip))
             Toggle(L, "stripfull", "Show over fullscreen Minecraft", "Minecraft Java and other OpenGL games. On, input delay goes up by 5 to 10 ms on a 120 Hz screen. Off, they cover the strip in fullscreen",
                 work.StripOverFullscreen, v => work.StripOverFullscreen = v);
-        using (When("stripcap", work.GameStrip))
-            Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "For other apps, while you play. Off, they leave the strip out. Isola's own captures never include it",
+        using (When("stripcap", work.GameStrip && !work.HideFromSharing))
+            Toggle(L, "stripcap", "Show the strip in recordings and screenshots", work.HideFromSharing ? "The whole island is hidden from recordings, in Settings -> Behavior" : "For other apps, while you play. Off, they leave the strip out. Isola's own captures never include it",
                 work.StripInCaptures, v => work.StripInCaptures = v);
         using (When("stripanim", work.GameStrip))
             Toggle(L, "stripanim", "Smooth transitions over games", "Off, the island changes in a single frame and long titles hold still while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",
