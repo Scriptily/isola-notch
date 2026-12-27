@@ -58,7 +58,7 @@ public static partial class Scenarios
                     True(isl.CurrentHeight < tall - 40, $"{what}: closed up, {tall:0} to {isl.CurrentHeight:0}"); Near(was[left[0]], which == 0 ? ux.Find(left[0]).Box.Y + 50 : ux.Find(left[0]).Box.Y, 0.6f, what + ": in place");
                 }
             // several: the last to come apart is whole until it's its turn
-            Fill("video", 4); var last = ux.Find("job:" + dl.Listed(false)[3].Id).Box; float lit = Lit(last); ux.Dust.Blow(k => k.StartsWith("job:")); dl.ClearHistory(); Step(0.25); True(Lit(last) > lit * 0.4f, $"cleared: the bottom row isn't cut off ({Lit(last):0.0} of {lit:0.0})"); Step(1.5); False(ux.Dust.Alive, "done");
+            Fill("video", 4); var last = ux.Find("job:" + dl.Listed(false)[3].Id).Box; float lit = Lit(last), full = isl.CurrentHeight; ux.Dust.Blow(k => k.StartsWith("job:")); dl.ClearHistory(); Step(0.25); Near(full, isl.CurrentHeight, 0.5f, "cleared: the island waits for the last of them"); True(Lit(last) > lit * 0.4f, $"cleared: the bottom row isn't cut off ({Lit(last):0.0} of {lit:0.0})"); Step(1.5); False(ux.Dust.Alive, "done");
             // files to convert: the choices under them
             var files = Enumerable.Range(0, 3).Select(i => DoneJob(home, i).Output).ToArray(); isl.ShowConvert(files); Step(1.5); float y0 = ux.Find("conv:to:zip").Box.Y; var x = ux.Find("conv:f:" + files[2]).Box; isl.MouseMove(x.Right - 18, x.CY); Step(0.5); ux.Find("conv:f:" + files[2] + ":x").Click();
             float at = y0, most = 0; for (int f = 0; f < 60; f++) { Step(1 / 60.0); float y = ux.Find("conv:to:zip").Box.Y; most = Math.Max(most, Math.Abs(y - at)); at = y; }
