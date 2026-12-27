@@ -1375,9 +1375,7 @@ public sealed unsafe partial class App
         settings?.SetGameRunning(games.Known.Count > 0);
         // the strip out of other apps' captures, and only the strip: the island on the desktop is in them as ever, though
         // a game still runs behind (it was left out of every capture until the game closed)
-        if (on) stripSeen = clock.Now;
-        else if (stripUp) Ui.After(StripLinger + 0.1, UpdateCaptureExclusion);
-        stripUp = on;
+        if (stripShown.Look(on, clock.Now)) Ui.After(StripShown.Linger + 0.1, UpdateCaptureExclusion);
         UpdateCaptureExclusion();
         svc.Perf.Counting = count && game != 0;
         bool sample = cfg.GameStrip && (on || games.Watching || games.Known.Count > 0) || on;
@@ -1417,15 +1415,21 @@ public sealed unsafe partial class App
     /// </summary>
     void UpdateCaptureExclusion() => host.ExcludeFromCapture(HideFromCaptures(
         CaptureOverlay.Active || capturing, recorder?.Recording == true || recorder?.Starting == true,
-        StripCounts(stripUp, clock.Now - stripSeen), cfg.StripInCaptures, cfg.HideFromSharing));
+        stripShown.Counts(clock.Now), cfg.StripInCaptures, cfg.HideFromSharing));
 
     /// <summary>
     /// The strip still counts as showing for a moment after it goes: a screenshot tool comes in front of the game to take
     /// its picture, which is still a picture of the game.
     /// </summary>
-    internal static bool StripCounts(bool up, double sinceUp) => up || sinceUp < StripLinger;
-    internal const double StripLinger = 1;
-    bool stripUp; double stripSeen = double.NegativeInfinity;
+    internal sealed class StripShown
+    {
+        public const double Linger = 1;
+        bool up; double seen = double.NegativeInfinity;
+        /// <returns>whether it has just gone (looks can be a second apart, so its moment starts here, not at the last look)</returns>
+        public bool Look(bool on, double now) { bool gone = up && !on; if (up || on) seen = now; up = on; return gone; }
+        public bool Counts(double now) => up || now - seen < Linger;
+    }
+    readonly StripShown stripShown = new();
 
     /// <summary>
     /// Whether Windows leaves the island out of every capture. While Isola itself is capturing or recording it always
