@@ -171,6 +171,10 @@ public static partial class Scenarios
         Eq(30, rig.Cfg.ClipboardKeepDays, "for a month, unless told otherwise"); True(Pressable(ux).Contains("ch:clipdays"), "how long can be chosen"); ux.FocusOn("ch:clipdays"); Press(rig, Enter, frames: 25); rig.Shot("clip-days"); Press(rig, 0x28, frames: 5); Press(rig, Enter, frames: 25); Eq(0, rig.Cfg.ClipboardKeepDays, "never"); rig.Shot("clip-days-never");
         ux.FocusOn("t:clipkeep"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); False(Pressable(ux).Contains("ch:clipdays"), "not kept: there's nothing to delete"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" ");
         ux.FocusOn("t:clip"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); False(Pressable(ux).Contains("t:clipkeep"), "nothing to keep without a history");
+        Flip("t:clippanel"); True(rig.Cfg.ClipboardPanel, "the panel is on again");
+        // all in one place, so it shows why the panel has nothing copied to show
+        False(Pressable(ux).Contains("t:clipwinv") || Pressable(ux).Contains("key:hkclip"), "nor to open"); True(Pressable(ux).Contains("t:clippanel") && Pressable(ux).Contains("t:emojidot"), "on the same page as the panel, which still has the emoji"); rig.Shot("clip-history-off");
+        rig.W.GoTo("Widgets"); rig.Frames(60); True(Pressable(ux).Contains("t:shelf"), "Widgets"); False(Pressable(ux).Any(i => i.StartsWith("t:clip")), "has none of it");
     }
     [Scenario("a title with line breaks (a whole post given as its video's title) is one line: nothing of it shows above or below in the pill, the card or a notice")]
     public static void TitlesAreOneLine()

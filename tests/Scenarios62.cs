@@ -57,7 +57,7 @@ public static partial class Scenarios
         Eq("Alt+J", rig.Cfg.SearchHotkey, "with Alt");
         rig.Shot("keys-search");
         // the same keys however they're written: Win+Alt+V as it comes is Alt+Win+V to someone pressing it
-        Click("hkmute"); Press(Win32.MOD_WIN | Win32.MOD_ALT, 'V'); True(rig.W.KeyFieldForTest == "hkmute" && rig.W.KeySaysForTest.Contains("Clipboard history"), $"the clipboard's: {rig.W.KeySaysForTest}"); Press(0, 0x1B);
+        Click("hkmute"); Press(Win32.MOD_WIN | Win32.MOD_ALT, 'V'); True(rig.W.KeyFieldForTest == "hkmute" && rig.W.KeySaysForTest.Contains("Open the clipboard history"), $"the clipboard's: {rig.W.KeySaysForTest}"); Press(0, 0x1B);
         True(Hotkey.Same("Win+Alt+V", "alt+win+v") && !Hotkey.Same("Win+Alt+V", "Ctrl+Alt+V") && !Hotkey.Same("", ""), "the same keys, and not"); Eq("Win+Ctrl+Alt+Shift+V", Hotkey.Format(15, 'V'), "Win first, as Windows writes them");
         // PrintScreen only ever says it was let go
         Click("hkmute");

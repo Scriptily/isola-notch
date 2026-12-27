@@ -1921,14 +1921,6 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Tools");
         Toggle(L, "notes", "Reminders", "To-dos, and a reminder when one has a time: \"call Sam at 5\"", work.Notes, v => work.Notes = v);
         Toggle(L, "shelf", "File shelf", "Drop files on the island to park them", work.Shelf, v => work.Shelf = v);
-        Toggle(L, "clip", "Clipboard history", "What you copy, in a tab with search and pins", work.Clipboard, v => work.Clipboard = v);
-        using (When("clipkeep", work.Clipboard))
-            Toggle(L, "clipkeep", "Keep the clipboard history", work.ClipboardKeep ? "Saved on this PC, encrypted, and back after a restart. Turning this off deletes it" : "Off: only what you pin stays after a restart. On: all of it does, saved on this PC, encrypted",
-                work.ClipboardKeep, v => work.ClipboardKeep = v, "Text and pictures you copy are saved as you copy them, readable only from your Windows account, and what you delete from the history is deleted from the disk too. What an app marks as private, as password managers do, is never saved. Something private copied from an app that doesn't mark it would be.");
-        using (When("clipdays", work.Clipboard && work.ClipboardKeep))
-            Choice(L, "clipdays", "Delete kept clips after", work.ClipboardKeepDays == 0 ? "They stay until newer ones take their place" : "Counted from when you last copied them. Pinned clips stay",
-                new[] { ("3 days", "3", true, ""), ("7 days", "7", true, ""), ("14 days", "14", true, ""), ("30 days", "30", true, ""), ("Never", "0", true, "") },
-                work.ClipboardKeepDays.ToString(), v => work.ClipboardKeepDays = int.Parse(v));
         Toggle(L, "timer", "Timer", "A countdown of any length; also \"timer 10m\" in search. Its sound is under Sounds", work.Timer, v => work.Timer = v);
         // greyed out while Windows keeps apps from the camera: a switch that can't work isn't offered
         string camBlocked = CameraPrivacy.Blocked(Ui.Clock.Now);
@@ -1983,15 +1975,23 @@ public sealed unsafe partial class SettingsWindow
         using (When("alttabapp", work.AltTab))
             Toggle(L, "alttabapp", "Alt+` for one app", "Goes through the windows of the app you're in", work.AltTabSameApp, v => work.AltTabSameApp = v);
         L.Header("Clipboard and emoji");
-        Toggle(L, "clippanel", "Clipboard and emoji panel", work.ClipboardPanel ? "What you copied, emoji and symbols, in any app or game" : "Off: Win+V and Win+. are Windows' own. The island's Clipboard tab still works", work.ClipboardPanel, v => work.ClipboardPanel = v);
+        Toggle(L, "clip", "Clipboard history", work.Clipboard ? "What you copy, in the panel and the island's Clipboard tab" : "Off: nothing you copy is listed, in the panel or the island's Clipboard tab", work.Clipboard, v => work.Clipboard = v);
+        using (When("clipkeep", work.Clipboard))
+            Toggle(L, "clipkeep", "Keep the clipboard history", work.ClipboardKeep ? "Saved on this PC, encrypted, and back after a restart. Turning this off deletes it" : "Off: only what you pin stays after a restart. On: all of it does, saved on this PC, encrypted",
+                work.ClipboardKeep, v => work.ClipboardKeep = v, "Text and pictures you copy are saved as you copy them, readable only from your Windows account, and what you delete from the history is deleted from the disk too. What an app marks as private, as password managers do, is never saved. Something private copied from an app that doesn't mark it would be.");
+        using (When("clipdays", work.Clipboard && work.ClipboardKeep))
+            Choice(L, "clipdays", "Delete kept clips after", work.ClipboardKeepDays == 0 ? "They stay until newer ones take their place" : "Counted from when you last copied them. Pinned clips stay",
+                new[] { ("3 days", "3", true, ""), ("7 days", "7", true, ""), ("14 days", "14", true, ""), ("30 days", "30", true, ""), ("Never", "0", true, "") },
+                work.ClipboardKeepDays.ToString(), v => work.ClipboardKeepDays = int.Parse(v));
+        Toggle(L, "clippanel", "Clipboard and emoji panel", work.ClipboardPanel ? work.Clipboard ? "What you copied, emoji and symbols, in any app or game" : "Emoji and symbols, in any app or game. What you copied needs Clipboard history on" : "Off: Win+V and Win+. are Windows' own." + (work.Clipboard ? " The island's Clipboard tab still works" : ""), work.ClipboardPanel, v => work.ClipboardPanel = v);
         // Win+V stands in for the shortcut, which then shows it, dimmed: one way in, not two
         using (When("hkclip", work.ClipboardPanel && work.Clipboard && !work.ClipboardWinV))
-            KeyRow(L, "hkclip", "Clipboard history", work.ClipboardWinV ? "Win+V opens it" : "Enter pastes, typing searches", work.ClipboardWinV ? "Win+V" : work.ClipboardHotkey, v => work.ClipboardHotkey = v);
+            KeyRow(L, "hkclip", "Open the clipboard history", work.ClipboardWinV ? "Win+V opens it" : "Enter pastes, typing searches", work.ClipboardWinV ? "Win+V" : work.ClipboardHotkey, v => work.ClipboardHotkey = v);
         using (When("clipwinv", work.ClipboardPanel && work.Clipboard))
             Toggle(L, "clipwinv", "Use Win+V", "Opens Isola's clipboard history instead of Windows', and replaces Isola's own shortcut", work.ClipboardWinV,
                 v => { work.ClipboardWinV = v; if (!v) work.ClipboardHotkey = Back(work, "hkclip", work.ClipboardHotkey); });
         using (When("hkemoji", work.ClipboardPanel && !work.EmojiWinDot))
-            KeyRow(L, "hkemoji", "Emoji and symbols", work.EmojiWinDot ? "Win+. opens them" : "Typed where you are", work.EmojiWinDot ? "Win+." : work.EmojiHotkey, v => work.EmojiHotkey = v);
+            KeyRow(L, "hkemoji", "Open emoji and symbols", work.EmojiWinDot ? "Win+. opens them" : "Typed where you are", work.EmojiWinDot ? "Win+." : work.EmojiHotkey, v => work.EmojiHotkey = v);
         using (When("emojidot", work.ClipboardPanel))
             Toggle(L, "emojidot", "Use Win+.", "Opens Isola's emoji instead of Windows', and replaces Isola's own shortcut", work.EmojiWinDot,
                 v => { work.EmojiWinDot = v; if (!v) work.EmojiHotkey = Back(work, "hkemoji", work.EmojiHotkey); });

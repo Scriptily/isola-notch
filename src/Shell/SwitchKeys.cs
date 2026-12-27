@@ -6,7 +6,8 @@ namespace Isola.Shell;
 /// <param name="Stays">it stays open without the keys held: Ctrl+Alt+Tab, or Alt+Tab with the two swapped</param>
 /// <param name="App">Alt and the key over Tab: only the windows of the app in front</param>
 /// <param name="Round">which press this was, for <see cref="SwitchKeys.Ended"/></param>
-public readonly record struct SwitchAsk(bool Back, bool Other, bool Stays, int Round = 0, bool App = false);
+/// <param name="At">when the key went down, by <see cref="Environment.TickCount64"/>; 0 if that isn't known</param>
+public readonly record struct SwitchAsk(bool Back, bool Other, bool Stays, int Round = 0, bool App = false, long At = 0);
 
 /// <summary>
 /// Alt+Tab for Isola's window switcher. Windows keeps Alt+Tab for itself and refuses it to every app, so it's picked out
@@ -59,6 +60,10 @@ public sealed class SwitchKeys
     /// <summary>When a press was last left to Windows, by <see cref="Environment.TickCount64"/>.</summary>
     public long LeftAt => Interlocked.Read(ref leftAt);
     long leftAt = -100000;
+    /// <summary>A press was left to Windows, with how long Isola had left something waiting. On the UI thread.</summary>
+    public Action<long> Left = _ => { };
+    /// <summary>When the key being looked at went down (the hook's thread only).</summary>
+    internal long At;
 
     /// <summary>How long Isola may leave a press unanswered before the next ones are Windows' again.</summary>
     internal const long Answers = 400;
@@ -107,12 +112,12 @@ public sealed class SwitchKeys
             if (again) return true;   // held down from one that has closed since, or that stays open and is on its way
             if (!on) return false;
             if (app && AppKeyTaken()) return false;
-            if (unanswered > Answers || Theirs()) { Interlocked.Exchange(ref leftAt, Environment.TickCount64); return false; }
+            if (unanswered > Answers || Theirs()) { Interlocked.Exchange(ref leftAt, Environment.TickCount64); tell(() => Left(unanswered)); return false; }
             // one app's windows are always held: that shortcut has no other to swap with
             bool stays = !app && ctrl != Stay;
             round++; holding = !stays; keeps = !ctrl; ctrlAlone = false;
             if (stays) up = true;   // at once, as in Keep
-            var ask = new SwitchAsk(shift, win, stays, round, app);
+            var ask = new SwitchAsk(shift, win, stays, round, app, At);
             taken.Add(vk); mask(); tell(() => Began(ask));
             return true;
         }

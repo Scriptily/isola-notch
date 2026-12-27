@@ -23,7 +23,7 @@ public sealed unsafe partial class SettingsWindow
     {
         ("hks", "Open the launcher", c => c.SearchHotkey), ("hkt", "Show / hide the island", c => c.ToggleHotkey), ("hkopen", "Open the island", c => c.IslandHotkey), ("hkmute", "Mute the microphone", c => c.MuteHotkey),
         // (Win+V or Win+. in its place: its keys are free for another one)
-        ("hkclip", "Clipboard history", c => c.ClipboardWinV ? "" : c.ClipboardHotkey), ("hkemoji", "Emoji and symbols", c => c.EmojiWinDot ? "" : c.EmojiHotkey),
+        ("hkclip", "Open the clipboard history", c => c.ClipboardWinV ? "" : c.ClipboardHotkey), ("hkemoji", "Open emoji and symbols", c => c.EmojiWinDot ? "" : c.EmojiHotkey),
         ("hkstrip", "Show or hide the strip", c => c.StripHotkey), ("hkcap", "Capture", c => c.CaptureHotkey), ("hkrec", "Record the screen", c => c.RecordHotkey),
         ("hktext", "Copy text from the screen", c => c.TextHotkey), ("hkcolor", "Pick a color", c => c.ColorHotkey),
     };

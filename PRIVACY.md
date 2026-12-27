@@ -21,7 +21,7 @@ anywhere:
   nothing is recorded, saved or sent
 - Your clipboard history (Win+V), if the Clipboard tab is on, and the clips
   you pin there. The history is kept in memory and gone after a restart. With
-  Settings -> Widgets -> Keep the clipboard history on (it's off by default),
+  Settings -> Search & Keys -> Keep the clipboard history on (it's off by default),
   the text and pictures in it are also saved in Isola's folder, encrypted, until
   you delete them, turn the setting off, or 30 days have passed since you last
   copied them (you can choose 3, 7 or 14 days, or never). What an app marks as private, as

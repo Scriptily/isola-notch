@@ -23,7 +23,7 @@ public static partial class Scenarios
         new("Live waveform", "Bars that move with the actual sound", "Media", "Live Activities", "wave"),
         new("Open the launcher", "e.g. Alt+Space", "Shortcuts", "Search & Keys", "hks"),
         new("Use Alt+Tab", "Isola's own window switcher instead of Windows'", "Window switcher", "Search & Keys", "alttab"),
-        new("Clipboard history", "Win+V opens it", "Clipboard and emoji", "Search & Keys", "hkclip"),
+        new("Open the clipboard history", "Win+V opens it", "Clipboard and emoji", "Search & Keys", "hkclip"),
         new("Use Win+V", "Opens Isola's clipboard history instead of Windows', and replaces Isola's own shortcut", "Clipboard and emoji", "Search & Keys", "clipwinv"),
     };
 

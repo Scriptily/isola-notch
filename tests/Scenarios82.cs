@@ -131,6 +131,15 @@ public static partial class Scenarios
         }
     }
 
+    [Scenario("the time until the switcher shows counts from the key, not from when Isola got to it: the first Alt+Tab after a rest shows as soon as any other")]
+    public static void SwitchCountsFromKey()
+    {
+        var r = new AltTabRig(); r.Keys.Switch.At = 4321; r.Press(kAlt); r.Press(kTab); Eq(4321L, r.Asked.At, "it's told when the key went down"); r.Release(kTab); r.Release(kAlt);
+        Eq(0.08, WindowSwitcher.Late(1000, 1080), "80 ms on the way"); Eq(0.0, WindowSwitcher.Late(1080, 1080), "none"); Eq(0.0, WindowSwitcher.Late(0, 99999), "not known");
+        Eq(1.0, WindowSwitcher.Late(1000, 99999), "never more than a second"); Eq(0.0, WindowSwitcher.Late(1090, 1080), "nor less than nothing");
+        long left = -1; var g = new AltTabRig(); g.Keys.Switch.Theirs = () => true; g.Keys.Switch.Left = ms => left = ms; g.Press(kAlt); g.Press(kTab); Eq(0L, left, "one left to Windows is said, for the log");
+    }
+
     [Scenario("Alt+Tab is left to Windows when it should be: turned off, a game with the screen to itself or one nobody has looked at, an anti-cheat, an Isola that doesn't answer; and a press isn't lost when Alt was let go unseen")]
     public static void SwitchKeysLeft()
     {

@@ -91,7 +91,11 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         keys.Again();
     }
 
-    /// <summary>How long Alt is held before it shows: a quick Alt+Tab goes straight to the last window, with nothing flashing by.</summary>
+    /// <summary>
+    /// How long Alt is held before it shows: a quick Alt+Tab goes straight to the last window, with nothing flashing by.
+    /// It's made meanwhile, out of sight. Made only then, it came later than this, and the first one after a rest (Isola's
+    /// memory is given back, the graphics card asleep) so late that Alt was often let go before there was anything to see.
+    /// </summary>
     internal const double Shows = 0.1;
 
     nint stage;                          // has the keyboard while it's open
@@ -101,9 +105,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     readonly Dictionary<string, nint> live = new();
     readonly TouchInput touch; uint touchId;
     float k = 1; Box panel; RECT screen; nint monitor;
-    bool open, leaving, dirty, vsync, stays, focused, ctrlOpened; int round;
+    bool open, shown, leaving, dirty, vsync, stays, focused, ctrlOpened; int round;
     nint from;                           // the window you were in
-    double began, lastStep, lastLook; long poll, showing, leave; string underKey;
+    double began, lastStep, lastLook; long poll, showing, making, leave; string underKey;
     POINT lastPointer; int lastVk;
     List<DesktopInfo> desktops = new();
 
@@ -147,13 +151,14 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             Redraw = () => dirty = true, Icon = (c, w, _) => icons.Of(c, w), Wallpaper = (c, path) => Paint.Small(c, path ?? Desktops.Wallpaper()),
             Chosen = w => GoTo(w), CloseIt = w => { Log.D("switch", "asked a window to close"); OpenWindows.Close(w.Hwnd); },
             GoTo = GoTo, NewDesktop = NewDesktop, Cancelled = () => Close("cancelled"), Move = MoveIt, Screens = () => Monitors().Count,
-            AppOf = w => apps.TryGetValue(w.Hwnd, out var id) ? id : apps[w.Hwnd] = OpenWindows.AppOf(w), Together = Together, Resize = () => { if (open && over != 0) Show(); },
+            AppOf = w => apps.TryGetValue(w.Hwnd, out var id) ? id : apps[w.Hwnd] = OpenWindows.AppOf(w), Together = Together, Resize = () => { if (!open) return; if (shown) Show(); else Destroy(); /* made anew, as big as it needs, when it's time */ },
             KeepOnTop = w => { OpenWindows.KeepOnTop(w.Hwnd, !w.OnTop, under); return !w.OnTop; },
             PutAway = w => { OpenWindows.PutAway(w.Hwnd, !w.Minimized); return !w.Minimized; },
         };
         icons.Came = View.PictureCame;
         Alt.Theirs = IsTheirs;
         Alt.Began = ask => { if (!failed) failures = 0; failed = false; Try("opening the switcher", () => Begin(ask)); if (!open) { Alt.Up = false; Alt.Ended(ask.Round); } };
+        Alt.Left = waited => Log.D("switch", "a press left to Windows" + (waited > SwitchKeys.Answers ? $": Isola hadn't answered for {waited} ms" : ""));
         Alt.Stepped = (back, repeats) => Try("a step", () => { if (open) View.Step(back, repeats); });
         Alt.Released = () => Try("switching", () => { if (open && !stays) View.Go(); });
         Alt.Kept = () => Try("staying open", Keep);
@@ -169,11 +174,11 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     void Begin(SwitchAsk ask)
     {
         if (open) Close("asked for again", now: true); else if (over != 0) Destroy();
-        double t0 = clock.Now;
+        double t0 = clock.Now, late = Late(ask.At, Environment.TickCount64);
         nint front = Win32.GetForegroundWindow();
         from = front == stage ? from : front;
         ctrlOpened = Win32.GetAsyncKeyState(0x11) < 0;
-        round = ask.Round; stays = ask.Stays; began = t0; open = true; leaving = false; lastVk = 0; asked = 0;
+        round = ask.Round; stays = ask.Stays; began = t0 - late; open = true; leaving = false; lastVk = 0; asked = 0;
         Win32.GetCursorPos(out lastPointer);
         monitor = ScreenFor(cfg().AltTabScreen, lastPointer);
         TakeKeyboard();
@@ -190,11 +195,23 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         View.WinShows = cfg().AltTabWindows == "screen" ? "Windows on every screen" : "Only the pointer's screen";
         View.Open(windows, desktops, OpenWindows.Root(from), stays, ask.Back, one ? w => there.Contains(w.Hwnd) : null, ask.App, pointers == monitor ? "This screen" : "Pointer's screen");
         Alt.Up = stays;
-        Log.D("switch", $"{windows.Count} windows on {desktops.Count} desktops, ready in {(clock.Now - t0) * 1000:0} ms" + (focused ? "" : "; Windows kept the keyboard"));
+        Log.D("switch", $"{windows.Count} windows on {desktops.Count} desktops, ready in {(clock.Now - t0) * 1000:0} ms, {late * 1000:0} ms after the press" + (focused ? "" : "; Windows kept the keyboard"));
         for (int b = 1; b <= 6; b++) Win32.GetAsyncKeyState(b);   // presses from before aren't clicks beside it
-        if (stays) Show(); else showing = Ui.After(Shows, () => { showing = 0; Try("showing the switcher", () => { if (open) Show(); }); });
+        if (stays) Show();
+        else
+        {
+            showing = Ui.After(Shows - (clock.Now - began), () => { showing = 0; Try("showing the switcher", () => { if (!open) return; if (over != 0) Reveal(); else Show(); }); });
+            // not right here: an Alt already let go is seen to first
+            making = Ui.After(0, () => { making = 0; Try("making the switcher", () => { if (open && over == 0) Prepare(); }); });
+        }
         Watch();
     }
+
+    /// <summary>
+    /// How long ago the key went down, in seconds. Isola may only get to it a while later (its memory is given back while
+    /// it rests, and the first press after that waits for it), and the time it takes to show counts from the key.
+    /// </summary>
+    internal static double Late(long at, long now) => at == 0 ? 0 : Math.Clamp((now - at) / 1000.0, 0, 1);
 
     /// <summary>It stays open with nothing held from here on, with what an open one has: the X, and room to make a desktop.</summary>
     void Keep()
@@ -203,9 +220,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         if (stays) return;
         stays = true; asked = 0; View.Stays = true;
         Log.D("switch", "Ctrl: it stays open");
-        Ui.Cancel(ref showing);
+        Ui.Cancel(ref showing); Ui.Cancel(ref making);
         var work = Win32.MonitorRect(monitor, work: true);
-        if (over == 0 || View.Size(work.Width / k, work.Height / k) is var (w, h) && (w != panel.W || h != panel.H)) Show();
+        if (over == 0 || View.Size(work.Width / k, work.Height / k) is var (w, h) && (w != panel.W || h != panel.H)) Show(); else if (!shown) Reveal();
     }
 
     /// <summary>Whether it lists only the pointer's screen: as chosen for Alt+Tab, and the other way around with Win. One app's windows are all of them.</summary>
@@ -275,7 +292,10 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     /// <summary>Room around the panel for its shadow, in DIPs.</summary>
     internal const float Margin = 26;
 
-    void Show()
+    void Show() { Prepare(); if (open && over != 0) Reveal(); }
+
+    /// <summary>Makes its windows and draws them, without showing them yet.</summary>
+    void Prepare()
     {
         if (over != 0) Destroy();
         screen = Win32.MonitorRect(monitor);
@@ -298,8 +318,36 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         high = new Surface(over, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main };
         View.Ux.Forget("in"); underKey = null; lastStep = clock.Now;
         Draw();   // drawn before it shows, so nothing empty flashes
+        Log.D("switch", $"made {(clock.Now - began) * 1000:0} ms after the press, {pw}x{ph} at {x},{y}, {dpi} dpi, on {screen.Width}x{screen.Height}");
+    }
+
+    bool rehearsed;
+    /// <summary>
+    /// Made once out of sight in a quiet moment, and thrown away: the very first one loads fonts, effects and icons, and
+    /// took half as long again to show.
+    /// </summary>
+    public void Rehearse()
+    {
+        if (rehearsed || !Alt.On || open || over != 0 || judged.Theirs) return;
+        rehearsed = true;
+        try
+        {
+            began = clock.Now;
+            Win32.GetCursorPos(out var p); monitor = ScreenFor(cfg().AltTabScreen, p);
+            var windows = Windows.List(); icons.Refresh(windows); desktops = Desktops.List();
+            View.Open(windows, desktops, 0, false, false);
+            Prepare();
+        }
+        catch (Exception ex) { Log.W("switch", "the rehearsal failed: " + ex.Message); }
+        finally { Destroy(); }
+    }
+
+    void Reveal()
+    {
+        if (dirty) Draw();   // Tab again meanwhile
+        shown = true; lastStep = clock.Now;
         Win32.ShowWindow(under, 4 /*SW_SHOWNOACTIVATE*/); Win32.ShowWindow(over, 4);
-        Log.D("switch", $"shown {(clock.Now - began) * 1000:0} ms after the press, {pw}x{ph} at {x},{y}, {dpi} dpi, on {screen.Width}x{screen.Height}, {live.Count} live pictures");
+        Log.D("switch", $"shown {(clock.Now - began) * 1000:0} ms after the press, {live.Count} live pictures");
     }
 
     // ---- while it's open ---------------------------------------------------------------------------------------
@@ -313,7 +361,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             poll = 0;
             if (!open) return;
             if (ScreenTaken()) { Close("a game took the screen", now: true); return; }
-            if (over != 0 && Win32.MonitorRect(monitor) is var now && (now.Left != screen.Left || now.Top != screen.Top || now.Width != screen.Width || now.Height != screen.Height))
+            if (shown && Win32.MonitorRect(monitor) is var now && (now.Left != screen.Left || now.Top != screen.Top || now.Width != screen.Width || now.Height != screen.Height))
             {
                 // unplugged, or another resolution or place: shown anew where it belongs now
                 Log.D("switch", $"the screen it's on went or changed ({now.Width}x{now.Height})");
@@ -333,7 +381,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             if (!stays && !Alt.Up && clock.Now - began > 0.06 && Win32.GetAsyncKeyState(0x12) >= 0) { Log.D("switch", "Alt was let go unseen"); View.Go(); return; }
             for (int b = 1; b <= 6; b++)
             {
-                if (b == 3 || Win32.GetAsyncKeyState(b) == 0 || over == 0) continue;
+                if (b == 3 || Win32.GetAsyncKeyState(b) == 0 || !shown) continue;
                 Win32.GetCursorPos(out var p);
                 nint at = Win32.WindowFromPoint(p);
                 if (at != over && at != under) { Close("a click beside it"); return; }
@@ -364,14 +412,14 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     void End()
     {
         open = false; Alt.Up = false; Alt.Ended(round);
-        Ui.Cancel(ref poll); Ui.Cancel(ref showing);
+        Ui.Cancel(ref poll); Ui.Cancel(ref showing); Ui.Cancel(ref making);
         View.Ux.CancelPress();
     }
 
     void Leave(bool now)
     {
         if (over == 0) { if (under != 0) Destroy(); return; }
-        if (now || !Animated) { Destroy(); return; }
+        if (now || !shown || !Animated) { Destroy(); return; }
         leaving = dirty = true;
         // clicks go through what's left of it at once
         foreach (nint h in new[] { under, over }) Win32.SetWindowLongPtr(h, Win32.GWL_EXSTYLE, Win32.GetWindowLongPtr(h, Win32.GWL_EXSTYLE) | (nint)(Win32.WS_EX_TRANSPARENT | Win32.WS_EX_LAYERED));
@@ -381,8 +429,8 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
 
     void Destroy()
     {
-        Ui.Cancel(ref leave); Ui.Cancel(ref showing);
-        leaving = false;
+        Ui.Cancel(ref leave);
+        leaving = shown = false;
         foreach (nint t in live.Values) DwmUnregisterThumbnail(t);
         live.Clear();
         glass?.Dispose(); glass = null;
@@ -523,14 +571,14 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
 
     // ---- frames ------------------------------------------------------------------------------------------------
 
-    bool Moving => over != 0 && (dirty || leaving || View.Ux.Step(0));
+    bool Moving => shown && (dirty || leaving || View.Ux.Step(0));
     public nint FrameWait => Moving && high != null ? high.FrameWaitHandle : 0;
     public void VsyncTaken() => vsync = true;
-    public double NextWake() => over == 0 ? double.PositiveInfinity : Moving ? 0.002 : double.PositiveInfinity;
+    public double NextWake() => !shown ? double.PositiveInfinity : Moving ? 0.002 : double.PositiveInfinity;
 
     public void Tick()
     {
-        if (over == 0) return;
+        if (!shown) return;
         double now = clock.Now;
         if (!Moving) { lastStep = now; return; }
         if (high.FrameWaitHandle != 0 && !vsync && Win32.WaitForSingleObject(high.FrameWaitHandle, 0) != 0) return;   // not this refresh yet
@@ -542,13 +590,13 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     }
 
     /// <summary>Hardly there: it's opened hundreds of times a day.</summary>
-    static readonly SpringSpec In = new(0.1, 1), Out = new(0.08, 1);
+    static readonly SpringSpec In = new(0.07, 1), Out = new(0.08, 1);
 
     void Draw()
     {
         dirty = false;
         bool anim = Animated;
-        float a = anim ? Math.Clamp(View.Ux.AnimFrom("in", 0.3f, leaving ? 0 : 1, leaving ? Out : In), 0, 1) : leaving ? 0 : 1;
+        float a = anim ? Math.Clamp(View.Ux.AnimFrom("in", 0.5f, leaving ? 0 : 1, leaving ? Out : In), 0, 1) : leaving ? 0 : 1;
         bool see = cfg().Theme == "glass" && SeaGlass.Effects() && !glassFailed;
         if (see && glass == null) { glass = SeaGlass.For(under); glassFailed = glass == null; see = glass != null; }
         string key = View.UnderKey(panel, see, a);

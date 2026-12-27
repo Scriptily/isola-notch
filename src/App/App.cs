@@ -2492,8 +2492,10 @@ public sealed unsafe partial class App
     /// </summary>
     void MaybeTrim(double now)
     {
+        if (switcher?.Open == true) lastActive = now;
         if (trimmed || now - lastActive < 4) return;
         trimmed = true;
+        switcher?.Rehearse();
         long before = Environment.WorkingSet;
         GC.Collect(2, GCCollectionMode.Aggressive, true, true);
         GC.WaitForPendingFinalizers();

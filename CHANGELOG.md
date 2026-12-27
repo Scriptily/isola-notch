@@ -64,7 +64,7 @@ notes.
 - Settings and the setup window work from the keyboard too. Start typing in
   Settings to search it, and Enter takes you to the setting itself. `Ctrl+Up`
   and `Ctrl+Down` reorder tabs and tiles.
-- The clipboard history can survive a restart. Settings -> Widgets -> Keep the
+- The clipboard history can survive a restart. Settings -> Search & Keys -> Keep the
   clipboard history saves text and pictures on this PC, encrypted to your
   Windows account, and brings them back after a restart, a crash or a power
   cut. It's off unless you turn it on, because what you copy is often private.

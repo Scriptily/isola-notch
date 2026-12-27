@@ -245,7 +245,9 @@ public sealed unsafe partial class PanelKeys : IDisposable
             try
             {
                 var k = (KBDLLHOOKSTRUCT*)l;
-                if (me.OnKey((int)k->vkCode, (int)k->scanCode, (k->flags & 0x80) == 0, k->extra, Environment.TickCount64)) return 1;
+                long now = Environment.TickCount64;
+                me.Switch.At = now - unchecked((uint)now - k->time);   // Windows stamps the key as it's pressed; the hook may be called later
+                if (me.OnKey((int)k->vkCode, (int)k->scanCode, (k->flags & 0x80) == 0, k->extra, now)) return 1;
             }
             catch { }   // whatever it was, the key goes on to where it was going
         }

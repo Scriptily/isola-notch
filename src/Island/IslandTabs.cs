@@ -51,7 +51,7 @@ public static class IslandTabs
         "notes" when !c.Notes => "Reminders are off below",
         "shelf" when !c.Shelf => "The shelf is off below",
         "downloads" or "convert" when !c.Downloads => "Downloads and conversion are off in Downloads",
-        "clipboard" when !c.Clipboard => "Clipboard history is off below",
+        "clipboard" when !c.Clipboard => "Clipboard history is off in Search & Keys",
         "timer" when !c.Timer => "The timer is off below",
         "mirror" when !c.Mirror => "The mirror is off below",
         "mirror" when Isola.Services.CameraPrivacy.Blocked(Ui.Clock.Now) is { } why => why,
