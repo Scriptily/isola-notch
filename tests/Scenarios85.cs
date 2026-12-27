@@ -68,6 +68,20 @@ public static partial class Scenarios
         r = new CaptureRig(); r.O.Marks.Current = Tool.Text; r.Click(300, 300); r.Type("a"); r.Key(0x1B); for (int i = 0; i < 5; i++) r.Key(0x1B, again: true); False(r.O.Over, "Esc, held, ends the text and not the capture"); Eq(1, r.O.Marks.Marks.Count, "which stays");
     }
 
+    [Scenario("capture mode: a text begun at the screen's edge stays on it, moving back as it grows, and so does its cursor (one past the edge opened the clipboard panel on the next screen)")]
+    public static void CaptureTextAtEdge()
+    {
+        var r = new CaptureRig(); r.O.Marks.Current = Tool.Text; r.Click(990, 690); r.Frame(); Eq(990f, r.O.Marks.Typing.A.X, "begins where it's clicked");
+        r.Type("words at the edge"); r.Frame(); var c = r.O.CaretAt().Value; var m = r.O.Marks.Typing;
+        True(m.A.X < 900 && m.A.X > 600, $"moved back by what it needs: {m.A.X}"); True(m.A.Y < 670, $"and up: {m.A.Y}");
+        True(c.Right <= 1000 && c.Bottom <= 700 && c.Left > m.A.X, $"its cursor in sight: {c.Left},{c.Top}"); Eq("words at the edge", m.Text, "nothing lost");
+        r.Key(0x0D, false, false, 0x10); r.Type("more"); r.Frame(); c = r.O.CaretAt().Value; True(c.Bottom <= 700, $"a new line too: {c.Bottom}");
+        // one put past the edge (a drawing can be dragged there): its cursor is still told as on this screen
+        m.Points[0] = new Vector2(1100, 400); c = r.O.CaretAt().Value; True(c.Left is >= 0 and < 1000, $"never another screen's: {c.Left}");
+        // away from the edges it stays where it's put
+        r = new CaptureRig(); r.O.Marks.Current = Tool.Text; r.Click(300, 300); r.Type("some words"); Eq(new Vector2(300, 300), r.O.Marks.Typing.A, "elsewhere it doesn't move");
+    }
+
     [Scenario("capture mode: the mouse in the text being typed puts the caret where it's clicked, selects with a drag, takes a word with a double-click; a click beside it ends it")]
     public static void CaptureTextMouse()
     {

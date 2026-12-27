@@ -111,7 +111,8 @@ public sealed unsafe partial class CaptureOverlay
         if (marks.Typing is not { } m) return null;
         using var l = LayoutOf(m);
         var h = l.HitTestTextPosition((uint)marks.Box.Caret, false, out Vector2 at);
-        int x = (int)(m.A.X + at.X), y = (int)(m.A.Y + h.Top);
+        // on this screen, whatever the text: a pixel past its edge is another one, and what opens at the cursor would open there
+        int x = Math.Clamp((int)(m.A.X + at.X), mon.Left, mon.Right - 1), y = Math.Clamp((int)(m.A.Y + h.Top), mon.Top, mon.Bottom - 1);
         return new RECT(x, y, x + 1, y + (int)Math.Max(1, h.Height));
     }
 
@@ -1170,10 +1171,17 @@ public sealed unsafe partial class CaptureOverlay
             marks.BeginText(V(at));
         }
         marks.Box.Insert(text, Ui.Clock.Now);
-        var m = marks.Typing;
+        KeepOnScreen();
+    }
+
+    /// <summary>A text that grows past the right or the bottom of the screen moves back onto it: what's past it isn't in the picture.</summary>
+    void KeepOnScreen()
+    {
+        if (marks.Typing is not { } m) return;
         using var l = LayoutOf(m);
-        float over = m.A.Y + l.Metrics.Height + 8 * k - mon.Bottom;
-        if (over > 0) m.Points[0] = new(m.A.X, Math.Max(mon.Top + 8 * k, m.A.Y - over));
+        var size = l.Metrics;
+        float wide = m.A.X + size.WidthIncludingTrailingWhitespace + 12 * k - mon.Right, over = m.A.Y + size.Height + 8 * k - mon.Bottom;
+        if (wide > 0 || over > 0) m.Points[0] = new(wide > 0 ? Math.Max(mon.Left + 12 * k, m.A.X - wide) : m.A.X, over > 0 ? Math.Max(mon.Top + 8 * k, m.A.Y - over) : m.A.Y);
     }
 
     /// <summary>Ctrl+V or Shift+Insert, the user's or the clipboard panel's.</summary>
@@ -1467,7 +1475,7 @@ public sealed unsafe partial class CaptureOverlay
             case Win32.WM_CHAR:
                 // Enter, Backspace and the rest that isn't a letter come as keys
                 if (w < 32 || w == 0x7f || HeldKey(0x11) && !HeldKey(0x12)) return 0;
-                if (marks.Typing != null) { marks.Char((char)w, false); Settle(); }
+                if (marks.Typing != null) { marks.Char((char)w, false); KeepOnScreen(); Settle(); }
                 else if (sent && NeedNow == null) { Put(((char)w).ToString(), true); Settle(); }   // an emoji from the clipboard panel
                 return 0;
             case Win32.WM_KEYDOWN:
@@ -1491,7 +1499,7 @@ public sealed unsafe partial class CaptureOverlay
                 {
                     // typing: Enter and Esc end the text (not the capture); the characters come as WM_CHAR
                     if (vk == 0x1B || vk == 0x0D && !shift) marks.CommitText();
-                    else if (vk != 0x09 && !(ctrl && alt)) marks.Box.Key(vk, ctrl && vk != 0x0D, shift, Ui.Clock.Now);
+                    else if (vk != 0x09 && !(ctrl && alt)) { marks.Box.Key(vk, ctrl && vk != 0x0D, shift, Ui.Clock.Now); KeepOnScreen(); }
                     Settle();
                     return 0;
                 }

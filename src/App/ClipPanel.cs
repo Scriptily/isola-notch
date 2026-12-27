@@ -173,7 +173,8 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         // a game has no text cursor Windows knows of, and is left in peace
         RECT? caret = cfg().ClipboardAt == "pointer" || m.Game ? null : TextCursor.Find(front);
         var at = OpensAt(cfg().ClipboardAt, caret, p, Win32.MonitorRect(mon, work: true));
-        if (caret != null) mon = Win32.MonitorFromPoint(new POINT(at.Left, at.Top), Win32.MONITOR_DEFAULTTONEAREST);
+        // (a pixel to its left: one at the very end of a line that fills its screen is the next screen's first)
+        if (caret != null) mon = Win32.MonitorFromPoint(new POINT(at.Left - 1, at.Top), Win32.MONITOR_DEFAULTTONEAREST);
         Log.D("clip", "opens at the " + (cfg().ClipboardAt == "pointer" ? "pointer" : caret != null ? "text cursor" : "corner: no text cursor"));
         ShowAt(tab, front, m, at, Win32.MonitorRect(mon, work: true), Win32.GetDpiForMonitor(mon, 0, out uint dpi, out _) == 0 ? dpi : 96);
     }
