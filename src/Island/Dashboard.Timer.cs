@@ -42,7 +42,7 @@ public sealed partial class DashboardPage
             isl.Svc?.Timer?.Start(secs);
             timerBox.Set(""); timerFocused = false; isl.DoneTyping();
         }
-        else { timerBadAt = isl.Clock.Now; isl.Ux.Kick("timer:shake", 1); }
+        else { timerBadAt = isl.Clock.Now; isl.Ux.Kick("timer:shake", 36); }
     }
 
     void Timer(Canvas c, Ux ux, Box p, float t)

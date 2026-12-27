@@ -115,6 +115,14 @@ notes.
   or come from a search.
 - The words in the empty search box of Settings, and in the reply box of a
   notification, moved a little when you clicked it.
+- The timer's digits jumped when its time went from minutes to hours or back.
+  They now roll and make room, like every other change.
+- A note's words shifted sideways for a moment as it joined the list. A new note
+  now fades in at the top while the others make room.
+- The shake that says "not like that", for a reminder in the past, a timer
+  that isn't a time or a link that can't be downloaded, was too small to see.
+- In any of Isola's text boxes, `Ctrl+Z` right after deleting everything you'd just
+  typed didn't bring it back.
 - With Windows' clipboard history off, Isola read the clipboard the moment it
   changed, which could make another program's copy or paste fail. It now waits
   until that program is done.

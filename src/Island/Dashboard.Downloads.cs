@@ -62,7 +62,7 @@ public sealed partial class DashboardPage
         catch (Exception ex) { Bad(ex.Message); return false; }
     }
 
-    void Bad(string why) { linkBadAt = isl.Clock.Now; linkBad = why; isl.Ux.Kick("link:shake", 14); isl.Host.RequestFrame(); }
+    void Bad(string why) { linkBadAt = isl.Clock.Now; linkBad = why; isl.Ux.Kick("link:shake", 220); isl.Host.RequestFrame(); }
 
     void LinkBar(Canvas c, Ux ux, Box b, float t)
     {
@@ -162,7 +162,7 @@ public sealed partial class DashboardPage
         }
         else if (j.State is "failed" or "cancelled")
         {
-            ux.Pill(id + ":retry", new Box(right - 84, cy - 13, 84, 26), "Try again", () => { if (!isl.Svc.Downloads.Retry(j).Active) { ux.Kick(id + ":shake", 14); isl.Host.RequestFrame(); } }, Col.White, '\0', false, 11.5f);
+            ux.Pill(id + ":retry", new Box(right - 84, cy - 13, 84, 26), "Try again", () => { if (!isl.Svc.Downloads.Retry(j).Active) { ux.Kick(id + ":shake", 220); isl.Host.RequestFrame(); } }, Col.White, '\0', false, 11.5f);
             right -= 90;
         }
         if (!j.Active && !ux.TouchMode && (h > 0.3f || isl.MenuFor == id + ":more")) { More(ux, id + ":more", right - 13, cy, () => JobMenu(j, file), note: () => when); right -= 32; }

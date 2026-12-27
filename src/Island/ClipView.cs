@@ -367,7 +367,9 @@ public sealed partial class ClipView
         return Ux.ReduceMotion ? on ? 1 : 0 : t;
     }
 
-    void Layer(Canvas c, Box b, float dx, float a, bool live, Action draw)
+    void Layer(Canvas c, Box b, float dx, float a, bool live, Action draw) => Layer(Ux, c, b, dx, a, live, draw);
+    /// <summary>A page on its way in or out: moved by <paramref name="dx"/>, faded, cut at the panel's edge, and not to be clicked unless it's the one coming.</summary>
+    internal static void Layer(Ux Ux, Canvas c, Box b, float dx, float a, bool live, Action draw)
     {
         if (a >= 0.999f && Math.Abs(dx) < 0.01f) { draw(); return; }
         int mark = Ux.ZoneCount;

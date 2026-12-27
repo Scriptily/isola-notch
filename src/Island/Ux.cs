@@ -577,36 +577,54 @@ public sealed partial class Ux
     /// <summary>The incoming icon's scale as a swap runs (0 to 1): from 0.9 up to its size.</summary>
     internal static float SwapInScale(float t) => 0.9f + 0.1f * Math.Clamp(t, 0, 1);
 
-    readonly Dictionary<string, (string now, string was, double at)> rolls = new();
+    readonly Dictionary<string, (string now, string was, double at, float size, float wasSize)> rolls = new();
     public const double RollStagger = 0.03, RollTime = 0.26;
 
     /// <summary>
     /// A number that changes rolls only the characters that changed: each old one slides up and blurs away as the new
     /// one comes up from below, left to right <see cref="RollStagger"/> apart; the ones that stay don't move. Centered
     /// in <paramref name="b"/>. (Isola's digits are tabular, so a changed digit never shifts its neighbors.)
+    /// A longer or shorter one (50:00 to 1:00:00) lines up from its right end, as numbers do: what both have glides to
+    /// its new place and size as the rest rolls in or out at the left. (It used to change in one frame.)
     /// </summary>
     public void RollingText(string id, string text, Box b, float size, Color4 color, FontWeight weight)
     {
         double now = Now();
-        if (!rolls.TryGetValue(id, out var r)) r = (text, text, double.NegativeInfinity);
-        if (r.now != text) r = (text, r.now, ReduceMotion ? double.NegativeInfinity : now);
+        if (!rolls.TryGetValue(id, out var r)) r = (text, text, double.NegativeInfinity, size, size);
+        if (r.now != text) r = (text, r.now, ReduceMotion ? double.NegativeInfinity : now, size, r.size);
         rolls[id] = r;
-        float total = C.Measure(text, size, weight).w, x0 = b.CX - total / 2;
-        // a different length (9:59 to 10:00) has nothing to line up against: the whole text swaps in place
-        if (r.was.Length != text.Length || double.IsNegativeInfinity(r.at)) { C.Text(text, b, size, color, weight, HAlign.Center); return; }
-        int order = 0; bool moving = false;
-        for (int i = 0; i < text.Length; i++)
+        if (r.was.Length == 0 || text.Length == 0 || double.IsNegativeInfinity(r.at)) { C.Text(text, b, size, color, weight, HAlign.Center); return; }
+        // each character's middle, from the middle of the box, and its width
+        (float mid, float w)[] Places(string s, float at)
         {
-            float left = x0 + (i == 0 ? 0 : C.Measure(text[..i], size, weight).w), cw = C.Measure(text[..(i + 1)], size, weight).w - (left - x0);
-            var cell = new Box(left - 2, b.Y, cw + 4, b.H);
-            if (text[i] == r.was[i]) { C.Text(text[i].ToString(), cell, size, color, weight, HAlign.Center); continue; }
+            var p = new (float, float)[s.Length]; float left = -C.Measure(s, at, weight).w / 2, x = 0;
+            for (int i = 0; i < s.Length; i++) { float to = C.Measure(s[..(i + 1)], at, weight).w; p[i] = (left + (x + to) / 2, to - x); x = to; }
+            return p;
+        }
+        int n = text.Length, m = r.was.Length;
+        var next = Places(text, size); var had = n == m && r.wasSize == size ? next : Places(r.was, r.wasSize);
+        float grown = r.wasSize / size, glide = ReferenceEquals(had, next) ? 1 : RollT(0, now - r.at);
+        // drawn at its new size and scaled from the old: text laid out at a new size each frame trembles
+        float scale = grown + (1 - grown) * glide;
+        var before = C.Transform;
+        if (scale != 1) C.Transform = Matrix3x2.CreateScale(scale, scale, new Vector2(b.CX, b.CY)) * before;
+        int order = 0; bool moving = glide < 1;
+        for (int fromRight = Math.Max(n, m) - 1; fromRight >= 0; fromRight--)
+        {
+            int i = n - 1 - fromRight, j = m - 1 - fromRight;
+            // one that only the new or the old has goes along with the first that both have
+            float z = i >= 0 ? next[i].mid : next[0].mid - (had[m - n].mid - had[j].mid) / grown;
+            float a = j >= 0 ? had[j].mid : had[0].mid - (next[n - m].mid - next[i].mid) * grown;
+            float w = i >= 0 ? next[i].w : had[j].w / grown;
+            var cell = Box.Centered(b.CX + (a + (z - a) * glide) / scale, b.CY, w + 4, b.H);
+            if (i >= 0 && j >= 0 && text[i] == r.was[j]) { C.Text(text[i].ToString(), cell, size, color, weight, HAlign.Center); continue; }
             float k = RollT(order++, now - r.at);
             moving |= k < 1;
             float dy = size * 0.55f;
-            string from = r.was[i].ToString(), to = text[i].ToString();
-            if (k < 0.995f) C.Blurred(3 * k, () => C.Text(from, cell.Offset(0, -dy * k), size, color, weight, HAlign.Center), 1 - k);
-            C.Blurred(3 * (1 - k), () => C.Text(to, cell.Offset(0, dy * (1 - k)), size, color, weight, HAlign.Center), k);
+            if (j >= 0 && k < 0.995f) { string from = r.was[j].ToString(); C.Blurred(3 * k, () => C.Text(from, cell.Offset(0, -dy * k), size, color, weight, HAlign.Center), 1 - k); }
+            if (i >= 0) { string to = text[i].ToString(); C.Blurred(3 * (1 - k), () => C.Text(to, cell.Offset(0, dy * (1 - k)), size, color, weight, HAlign.Center), k); }
         }
+        C.Transform = before;
         if (moving) RequestFrame();
     }
 
@@ -718,13 +736,15 @@ public sealed class TextBox
     public bool Multiline;
     public int MaxLength = 4000;
     public string Placeholder = "";
+    /// <summary>The caret doesn't blink: in a window that draws only when something changes.</summary>
+    public bool Steady;
     const float Clear = 2;   // the caret stands before the placeholder, not on its first letter
     public Action Changed;
     public Action Submit;
     public Action Escape;
     public Func<int, bool> SpecialKey;   // arrows etc. a view wants first (search list navigation)
     readonly Stack<(string, int)> undo = new(), redo = new();
-    double lastTypeTime;
+    double lastTypeTime; bool apart;   // apart: the next change is a step of its own to undo, however soon after typing
 
     public void Set(string s, bool select = false)
     {
@@ -757,10 +777,10 @@ public sealed class TextBox
     /// <summary>The caret at its end, nothing selected: where typing goes on from.</summary>
     public void ToEnd() { Caret = Anchor = Text.Length; }
 
-    bool HasSel => Anchor != Caret;
+    public bool HasSel => Anchor != Caret;
     (int a, int b) Sel => (Math.Min(Anchor, Caret), Math.Max(Anchor, Caret));
 
-    void Snapshot(double now) { redo.Clear(); if (now - lastTypeTime > 0.8 || undo.Count == 0) undo.Push((Text, Caret)); lastTypeTime = now; if (undo.Count > 200) { var keep = undo.Take(100).Reverse().ToList(); undo.Clear(); foreach (var k in keep) undo.Push(k); } }
+    void Snapshot(double now) { redo.Clear(); if (apart || now - lastTypeTime > 0.8 || undo.Count == 0) undo.Push((Text, Caret)); apart = false; lastTypeTime = now; if (undo.Count > 200) { var keep = undo.Take(100).Reverse().ToList(); undo.Clear(); foreach (var k in keep) undo.Push(k); } }
 
     void Replace(string ins, double now)
     {
@@ -817,7 +837,7 @@ public sealed class TextBox
     public bool Key(int vk, bool ctrl, bool shift, double now)
     {
         if (SpecialKey != null && SpecialKey(vk)) return true;
-        void MoveTo(int p) { Caret = Math.Clamp(p, 0, Text.Length); if (!shift) Anchor = Caret; }
+        void MoveTo(int p) { Caret = Math.Clamp(p, 0, Text.Length); if (!shift) Anchor = Caret; apart = true; }
         switch (vk)
         {
             case 0x25: // left
@@ -840,10 +860,10 @@ public sealed class TextBox
                 if (Multiline && !ctrl) { Replace("\n", now); return true; }
                 Submit?.Invoke(); return true;
             case 0x1B: Escape?.Invoke(); return true;
-            case 0x41 when ctrl: Anchor = 0; Caret = Text.Length; return true;                    // ctrl+A
+            case 0x41 when ctrl: Anchor = 0; Caret = Text.Length; apart = true; return true;                    // ctrl+A
             case 0x43 when ctrl: if (HasSel) Native.Win32.SetClipboardText(Text[Sel.a..Sel.b]); return true;
             case 0x58 when ctrl: if (HasSel) { Native.Win32.SetClipboardText(Text[Sel.a..Sel.b]); Replace("", now); } return true;
-            case 0x56 when ctrl: { var s = Native.Win32.GetClipboardText(); if (!string.IsNullOrEmpty(s)) Replace(s, now); } return true;
+            case 0x56 when ctrl: { var s = Native.Win32.GetClipboardText(); apart = true; if (!string.IsNullOrEmpty(s)) Replace(s, now); } return true;
             case 0x5A when ctrl && shift:
             case 0x59 when ctrl: Back(redo, undo); return true;
             case 0x5A when ctrl: Back(undo, redo); return true;
@@ -965,7 +985,7 @@ public sealed class TextBox
         {
             var hm = layout.HitTestTextPosition((uint)(empty ? 0 : Caret), false, out Vector2 cp);
             float blink = (float)(0.5 + 0.5 * Math.Cos((now - lastTypeTime) * Math.PI * 2 / 1.06));
-            if (now - lastTypeTime < 0.5) blink = 1;
+            if (Steady || now - lastTypeTime < 0.5) blink = 1;
             c.Fill(new Box(b.X + cp.X - scroll, y + hm.Top + 1, 1.6f, Math.Max(size, hm.Height) - 2), caretColor.A(0.3f + 0.7f * blink), 0.8f);
         }
         c.Unclip();

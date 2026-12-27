@@ -45,10 +45,11 @@ static class SwitchReel
             order.Add(w);
         }
 
-        var clock = new FakeClock(); double t = 0; bool open = false; RECT at = default; Box panel = default;
+        var clock = new FakeClock(); double t = 0; bool open = false; RECT at = default; Box panel = default, rest = default;
         void Front(OpenWindow w) { order.Remove(w); order.Insert(0, w); open = false; }
         var view = new SwitchView(clock)
         {
+            Pictured = _ => true,
             Icon = (_, w, _) => made[w.Hwnd].Icon, Wallpaper = (_, _) => desk, Chosen = Front,
             Together = (l, on) =>
             {
@@ -67,7 +68,7 @@ static class SwitchReel
             heldFrom = t; letGo = double.MaxValue; Press("Tab");
             view.Open(order, desktops, order[0].Hwnd, false, false);
             var (w, h) = view.Size(work.Width / k, work.Height / k);
-            at = WindowSwitcher.Place(work, k, w, h); panel = new Box(at.Left / k, at.Top / k, w, h);
+            at = WindowSwitcher.Place(work, k, w, h); panel = rest = new Box(at.Left / k, at.Top / k, w, h);
             open = true;
         }
         void Tab() { Press("Tab"); view.Step(false, false); }
@@ -104,7 +105,7 @@ static class SwitchReel
                 Caps(c, W / k / 2, (work.Bottom + H) / 2 / k);
                 if (!open) return;
                 c.DropShadow(12, Col.Black.A(0.55f), 6, () => c.Fill(panel, Col.Black, SwitchView.Radius));
-                view.DrawUnder(c, panel, false);
+                panel = view.Panel(rest, true); view.DrawUnder(c, panel, false);
                 // what Windows draws in the real one
                 foreach (var p in view.Previews(panel, screen, 1)) { c.ClipRect(p.Clip); c.Image(made[p.Of.Hwnd].At(t), p.At, p.Alpha, 0, true); c.Unclip(); }
                 view.DrawOver(c, panel, true);

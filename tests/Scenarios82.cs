@@ -191,7 +191,7 @@ public static partial class Scenarios
         public readonly List<string> Did = new();
         public List<OpenWindow> Windows; public List<DesktopInfo> Desks;
         public Offscreen Off; public Box Panel; public float W, H;
-        public int Screens = 1; public bool Glass;
+        public int Screens = 1; public bool Glass, Real = true; public Box Rest;
         readonly float scale;
         public static readonly Guid A = new("11111111-1111-1111-1111-111111111111"), B = new("22222222-2222-2222-2222-222222222222"), C = new("33333333-3333-3333-3333-333333333333");
         static readonly (string app, string title, int w, int h)[] Names =
@@ -217,11 +217,11 @@ public static partial class Scenarios
                 Chosen = w => Did.Add("go " + w.App), CloseIt = w => Did.Add("close " + w.App), GoTo = d => Did.Add("desk " + d.Name), NewDesktop = () => Did.Add("new desk"), Cancelled = () => Did.Add("cancel"),
                 Move = (w, by) => Did.Add($"move {w.App} {by}"), Together = (l, mine) => Did.Add($"together {string.Join('+', l.Select(w => w.App))} on {mine?.App}"),
                 KeepOnTop = w => { Did.Add((w.OnTop ? "let go of " : "top ") + w.App); return !w.OnTop; }, PutAway = w => { Did.Add((w.Minimized ? "back " : "away ") + w.App); return !w.Minimized; },
-                Resize = () => { (W, H) = View.Size(roomW, roomH); Panel = new Box(24, 24, W, H); Off.Dispose(); Off = new Offscreen((int)W + 48, (int)H + 48, scale); }, Screens = () => Screens, Icon = Icon,
+                Pictured = h => Real, Screens = () => Screens, Icon = Icon,
             };
             View.Open(Windows, Desks, front ?? (Windows.Count > 0 ? Windows[0].Hwnd : 0), stays, back, only, screen: screen);
             (W, H) = View.Size(roomW, roomH);
-            Panel = new Box(24, 24, W, H); Off = new Offscreen((int)W + 48, (int)H + 48, scale);
+            var (kw, kh) = View.KeysSize(W, H); Rest = Panel = new Box(24 + (kw - W) / 2, 24 + (kh - H) / 2, W, H); Off = new Offscreen((int)kw + 48, (int)kh + 48, scale);
             Step(0.4);
         }
         ID2D1Bitmap1 Icon(Canvas c, OpenWindow w, float dips)
@@ -237,6 +237,7 @@ public static partial class Scenarios
             for (double d = 0; d < t; d += 1 / 60.0)
             {
                 Clock.Advance(1 / 60.0); View.Ux.Step(1 / 60.0);
+                Panel = View.Panel(Rest, true); (W, H) = (Panel.W, Panel.H);
                 Off.Draw(c =>
                 {
                     c.Fill(new Box(0, 0, 4000, 4000), Col.Hex(0x3a4250), 0); View.DrawUnder(c, Panel, Glass);
@@ -305,7 +306,7 @@ public static partial class Scenarios
         r.View.Open(w, SwitchRig.One(), w[0].Hwnd, false, false, null); r.Key(0x23); r.Key(0x25); nint third = r.View.Selected.Hwnd; Eq(w[6].Hwnd, third, "on the last of an app's three"); r.View.OneApp(false, false); Eq(third, r.View.Selected.Hwnd, "narrowed to them, it stays on it");
         r.View.Open(w, SwitchRig.One(), w[0].Hwnd, false, false, null, true); Eq(3, r.View.Shown.Count, "opened with it: the app you're in"); True(r.View.Shown.All(x => x.App == "Notes"), "only it"); Eq(w[3].Hwnd, r.View.Selected.Hwnd, "on the one before");
         r.View.Open(w, SwitchRig.One(), 0, false, false, null, true); Eq("Notes", r.Sel, "on the desktop: the app you were in last");
-        using var h = new SwitchRig(1); float was = h.H; h.Key(0x70); True(h.View.Helping && h.W > 600 && h.H > was, "F1: the keys, with room for them"); Eq(0, h.View.Previews(h.Panel, new RECT(0, 0, 1920, 1080), 1).Count, "and no picture over them"); h.Shot("keys"); h.Key(0x1B); True(!h.View.Helping && h.H == was, "Esc: back as it was"); Eq(null, h.Last, "and still open");
+        using var h = new SwitchRig(1); float was = h.H; h.Key(0x70); h.Step(0.5); True(h.View.Helping && h.W > 600 && h.H > was, "F1: the keys, with room for them"); Eq(0, h.View.Previews(h.Panel, new RECT(0, 0, 1920, 1080), 1).Count, "and no picture over them"); h.Shot("keys"); h.Key(0x1B); h.Step(0.6); True(!h.View.Helping && Math.Abs(h.H - was) < 0.5f, "Esc: back as it was"); Eq(null, h.Last, "and still open");
     }
 
     [Scenario("a window switcher that keeps failing hands Alt+Tab back to Windows after a few tries in a row, and never leaves its keys held; one that fails now and then goes on")]

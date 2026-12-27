@@ -104,7 +104,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     SeaGlass glass; bool glassFailed;
     readonly Dictionary<string, nint> live = new();
     readonly TouchInput touch; uint touchId;
-    float k = 1; Box panel; RECT screen; nint monitor;
+    float k = 1; Box panel, rest; RECT screen; nint monitor;
     bool open, shown, leaving, dirty, vsync, stays, focused, ctrlOpened; int round;
     nint from;                           // the window you were in
     double began, lastStep, lastLook; long poll, showing, making, leave; string underKey;
@@ -138,6 +138,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         catch (Exception ex) { Failed(what, ex); try { Close("failed", now: true); } catch (Exception again) { Log.E("switch", "closing failed", again); open = false; Alt.Up = false; Alt.Ended(round); } }
     }
 
+    public Func<Color4> Accent = () => Col.Hex(0x7aa2ff);
     public bool Open => open;
     public bool Alive => over != 0;
     public nint Hwnd => over;
@@ -151,7 +152,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             Redraw = () => dirty = true, Icon = (c, w, _) => icons.Of(c, w), Wallpaper = (c, path) => Paint.Small(c, path ?? Desktops.Wallpaper()),
             Chosen = w => GoTo(w), CloseIt = w => { Log.D("switch", "asked a window to close"); OpenWindows.Close(w.Hwnd); },
             GoTo = GoTo, NewDesktop = NewDesktop, Cancelled = () => Close("cancelled"), Move = MoveIt, Screens = () => Monitors().Count,
-            AppOf = w => apps.TryGetValue(w.Hwnd, out var id) ? id : apps[w.Hwnd] = OpenWindows.AppOf(w), Together = Together, Resize = () => { if (!open) return; if (shown) Show(); else Destroy(); /* made anew, as big as it needs, when it's time */ },
+            AppOf = w => apps.TryGetValue(w.Hwnd, out var id) ? id : apps[w.Hwnd] = OpenWindows.AppOf(w), Together = Together, Pictured = pictured.Contains, Accent = () => Accent(), ShiftHeld = () => Win32.GetKeyState(0x10) < 0,
             KeepOnTop = w => { OpenWindows.KeepOnTop(w.Hwnd, !w.OnTop, under); return !w.OnTop; },
             PutAway = w => { OpenWindows.PutAway(w.Hwnd, !w.Minimized); return !w.Minimized; },
         };
@@ -222,7 +223,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         Log.D("switch", "Ctrl: it stays open");
         Ui.Cancel(ref showing); Ui.Cancel(ref making);
         var work = Win32.MonitorRect(monitor, work: true);
-        if (over == 0 || View.Size(work.Width / k, work.Height / k) is var (w, h) && (w != panel.W || h != panel.H)) Show(); else if (!shown) Reveal();
+        if (over == 0 || View.Size(work.Width / k, work.Height / k) is var (w, h) && (w != rest.W || h != rest.H)) Show(); else if (!shown) Reveal();
     }
 
     /// <summary>Whether it lists only the pointer's screen: as chosen for Alt+Tab, and the other way around with Win. One app's windows are all of them.</summary>
@@ -303,7 +304,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         if (work.Width <= 0) { Close("no screen to show on"); return; }
         k = Math.Max(0.5f, (Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi : 96) / 96f);
         var (w, h) = View.Size(work.Width / k, work.Height / k);
-        var at = Place(work, k, w, h);
+        // as big as its largest page, so that one can slide in; around the panel there's nothing to see
+        var (allW, allH) = View.KeysSize(w, h);
+        var at = Place(work, k, allW, allH);
         int x = at.Left, y = at.Top, pw = at.Width, ph = at.Height, edge = (int)MathF.Round(Margin * k);
         const uint ex = Win32.WS_EX_NOREDIRECTIONBITMAP | Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE;
         under = Make("Isola window switcher", ex, 0);
@@ -313,7 +316,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         if (cfg().HideFromSharing) foreach (nint l in new[] { under, over }) Win32.SetWindowDisplayAffinity(l, RecordingControls.WDA_EXCLUDEFROMCAPTURE);
         Window(under, true); Window(over, true);
         foreach (nint l in new[] { under, over }) Win32.SetWindowPos(l, Win32.HWND_TOPMOST, x, y, pw, ph, Win32.SWP_NOACTIVATE);
-        panel = new Box(edge / k, edge / k, w, h);
+        panel = rest = new Box((edge + MathF.Round((allW - w) / 2 * k)) / k, (edge + MathF.Round((allH - h) / 2 * k)) / k, w, h);   // on whole pixels, or its edges and text are soft
         low = new Surface(under, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main };
         high = new Surface(over, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main };
         View.Ux.Forget("in"); underKey = null; lastStep = clock.Now;
@@ -345,7 +348,8 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     void Reveal()
     {
         if (dirty) Draw();   // Tab again meanwhile
-        shown = true; lastStep = clock.Now;
+        shown = true; lastStep = shownAt = clock.Now;
+        Ui.Cancel(ref settles); settles = Ui.After(Settled + 0.02, () => { settles = 0; if (open) dirty = true; });
         Win32.ShowWindow(under, 4 /*SW_SHOWNOACTIVATE*/); Win32.ShowWindow(over, 4);
         Log.D("switch", $"shown {(clock.Now - began) * 1000:0} ms after the press, {live.Count} live pictures");
     }
@@ -592,6 +596,11 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     /// <summary>Hardly there: it's opened hundreds of times a day.</summary>
     static readonly SpringSpec In = new(0.07, 1), Out = new(0.08, 1);
 
+    /// <summary>By now every picture there's going to be is there, in seconds after it shows.</summary>
+    const double Settled = 0.6;
+    double shownAt; long settles;
+    readonly HashSet<nint> pictured = new();   // the windows Windows gave a picture of
+
     void Draw()
     {
         dirty = false;
@@ -599,6 +608,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         float a = anim ? Math.Clamp(View.Ux.AnimFrom("in", 0.5f, leaving ? 0 : 1, leaving ? Out : In), 0, 1) : leaving ? 0 : 1;
         bool see = cfg().Theme == "glass" && SeaGlass.Effects() && !glassFailed;
         if (see && glass == null) { glass = SeaGlass.For(under); glassFailed = glass == null; see = glass != null; }
+        panel = View.Panel(rest, anim);
+        Place(View.Previews(panel, screen, a));   // first: it says which cards have a picture
+        View.IconsUnder = shown && !leaving && a > 0.999f && clock.Now - shownAt >= Settled;
         string key = View.UnderKey(panel, see, a);
         if (key != underKey)
         {
@@ -609,7 +621,6 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             });
             underKey = key;
         }
-        Place(View.Previews(panel, screen, a));
         Layer(high, highCanvas, c => { c.Push(null, a); View.DrawOver(c, panel, anim); c.Pop(); });
         glass?.Place(panel.X * k + 0.5f, panel.Y * k + 0.5f, panel.W * k - 1, panel.H * k - 1, SwitchView.Radius * k - 0.5f, see ? a : 0);
     }
@@ -627,6 +638,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     void Place(List<Preview> wanted)
     {
         var had = live.Keys.ToHashSet();
+        pictured.Clear();
         foreach (var p in wanted)
         {
             had.Remove(p.Key);
@@ -638,10 +650,12 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             if (t == 0) continue;
             if (DwmQueryThumbnailSourceSize(t, out SIZE size) != 0 || size.cx <= 0 || size.cy <= 0) continue;
             var (dest, source) = Cut(p.At, p.Clip, size.cx, size.cy, k, p.Of.BorderX, p.Of.BorderY);
+            bool real = !Blank(p.Of.Minimized, size.cx, size.cy, p.Of.Rect);
+            if (real && p.Key[0] == 'w') pictured.Add(p.Of.Hwnd);
             var set = new THUMBNAIL
             {
                 flags = 1 | 2 | 4 | 8, dest = dest, source = source, opacity = (byte)Math.Clamp(MathF.Round(p.Alpha * 255), 0, 255),
-                visible = dest.Width > 0 && dest.Height > 0 && !Blank(p.Of.Minimized, size.cx, size.cy, p.Of.Rect) ? 1 : 0,
+                visible = dest.Width > 0 && dest.Height > 0 && real ? 1 : 0,
             };
             DwmUpdateThumbnailProperties(t, &set);
         }
@@ -731,7 +745,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             {
                 var tme = new TRACKMOUSEEVENT { cbSize = (uint)sizeof(TRACKMOUSEEVENT), dwFlags = Win32.TME_LEAVE, hwndTrack = h };
                 Win32.TrackMouseEvent(ref tme);
-                Win32.SetCursor(Win32.LoadCursorW(0, View.Ux.CursorAt(X(), Y()) == CursorKind.Hand ? Win32.IDC_HAND : Win32.IDC_ARROW));
+                Win32.SetCursor(Win32.LoadCursorW(0, View.Ux.CursorAt(X(), Y()) switch { CursorKind.Hand => Win32.IDC_HAND, CursorKind.IBeam => Win32.IDC_IBEAM, _ => Win32.IDC_ARROW }));
                 // a window appearing under a still pointer is told of a move too: that one points at nothing
                 Win32.GetCursorPos(out var p);
                 if (p.X == lastPointer.X && p.Y == lastPointer.Y) return 0;

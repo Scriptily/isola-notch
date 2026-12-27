@@ -87,11 +87,12 @@ public sealed partial class DashboardPage : Page
             var notes = isl.Svc?.Notes; if (notes == null) return;
             // a time in it makes it a reminder, said with "remind me" or not (the chip showed which time); "remind me"
             // without a time says what's missing rather than guess; a picked time with nothing typed waits for words
-            var r = NotePending();
+            var r = NotePending(); var top = notes.Items.FirstOrDefault();
             if (r is { What.Length: > 0 }) notes.AddReminder(r);
-            else if (noteWhen != null || !noteAsNote && Reminders.Asks(noteBox.Text)) { noteBadAt = isl.Clock.Now; isl.Ux.Kick("notes:shake", 1); return; }
+            else if (noteWhen != null || !noteAsNote && Reminders.Asks(noteBox.Text)) { noteBadAt = isl.Clock.Now; isl.Ux.Kick("notes:shake", 36); return; }
             else notes.Add(noteBox.Text);
-            noteBox.Set(""); sentFrom = noteBox; isl.Ux.Kick("notes:added", 1); noteBadAt = -10;
+            noteBox.Set(""); sentFrom = noteBox; noteBadAt = -10;
+            if (notes.Items.FirstOrDefault() is { } made && made != top) Arrives(made);
             noteWhen = null; noteAsNote = false; noteTimes = false;
         };
         noteBox.Changed = () => { if (draftFile == null) return; if (noteBox.Text.Length == 0) SaveDraft(); else if (draftTimer == 0) draftTimer = Ui.After(1, SaveDraft); };
@@ -1637,6 +1638,15 @@ public sealed partial class DashboardPage : Page
     }
 
     // ==== Notes ============================================================
+    /// <summary>Notes just added here, still coming in.</summary>
+    readonly HashSet<long> notesIn = new();
+    void Arrives(Note n)
+    {
+        scroll["notes"] = 0;   // it's at the top: seen, however far down the list was
+        if (isl.Ux.ReduceMotion) return;
+        notesIn.Add(n.Created.Ticks);
+        isl.Ux.AnimFrom("note:" + n.Created.Ticks + ":in", 0, 1, SpringSpec.Smooth);
+    }
     void Notes(Canvas c, Ux ux, Box p, float t)
     {
         var notes = isl.Svc?.Notes;
@@ -1673,16 +1683,22 @@ public sealed partial class DashboardPage : Page
         Bar(c, ux, "notes", list, sc, notes.Items.Count * 38, t);
         if (Paint.Scrolls(notes.Items.Count * 38, list.H)) list = new Box(list.X, list.Y, list.W - Paint.ScrollLane, list.H);
         c.FadeScroll(list, sc, notes.Items.Count * 38 - list.H);
-        float added = ux.Anim("notes:added", 0, SpringSpec.Wobbly);
+        float room = 0;   // what the notes coming in above haven't taken up yet
         for (int i = 0; i < notes.Items.Count; i++)
         {
-            var n = notes.Items[i]; bool first = i == 0; float at = i * 38;
-            var row = new Box(list.X, list.Y - sc + at + ux.Dust.Under("notes", at), list.W, 34);
+            var n = notes.Items[i]; float at = i * 38;
+            // a new one fades in as a whole where it belongs, coming down a little from the box, as the others make
+            // room (its words alone used to wobble sideways, and the others jumped down in one frame)
+            float come = notesIn.Contains(n.Created.Ticks) ? ux.Anim("note:" + n.Created.Ticks + ":in", 1, SpringSpec.Smooth) : 1;
+            if (come >= 0.999f) notesIn.Remove(n.Created.Ticks);
+            var row = new Box(list.X, list.Y - sc + at + ux.Dust.Under("notes", at) - room - (1 - come) * 10, list.W, 34);
+            room += (1 - come) * 38;
             if (row.Bottom < list.Y || row.Y > list.Bottom) continue;
             string rid = "note:" + n.Created.Ticks;
             ux.Dust.Row(rid, row, list, () =>
             {
                 float h = ux.HoverT(rid);
+                if (come < 0.999f) c.Push(null, Math.Clamp((come - 0.3f) / 0.7f, 0, 1));
                 if (h > 0.01f) c.Fill(row, Col.White.A(0.06f * h * t), 10);
                 var check = Box.Centered(row.X + 16, row.CY, 18, 18);
                 float dt = ux.Anim(rid + ":done", n.Done ? 1 : 0, SpringSpec.Press);
@@ -1715,10 +1731,10 @@ public sealed partial class DashboardPage : Page
                 }
                 else if (!ux.TouchMode && h < 0.95f)
                     c.Text(Ago(n.Created, DateTime.Now), new Box(row.Right - 44, row.Y, 34, row.H), 11, Col.White.A(0.4f * (1 - h) * t), FontWeight.SemiBold, HAlign.Right);
-                float slide = first ? added * 14 : 0;
-                c.Text(n.Text, new Box(row.X + 34 - slide, row.Y, textW, row.H), 13, Col.White.A((n.Done ? 0.4f : 0.92f) * t), FontWeight.Normal);
+                c.Text(n.Text, new Box(row.X + 34, row.Y, textW, row.H), 13, Col.White.A((n.Done ? 0.4f : 0.92f) * t), FontWeight.Normal);
                 if (n.Done) c.Line(row.X + 34, row.CY + 1, row.X + 34 + Math.Min(textW, c.Measure(n.Text, 13).w) * dt, row.CY + 1, Col.White.A(0.4f * t), 1.2f);
                 if (h > 0.05f || ux.TouchMode) ux.IconButton(rid + ":del", row.Right - 18, row.CY, 26, Glyph.Delete, () => { ux.Dust.Blow(rid); notes.Remove(nn); }, null, 11);
+                if (come < 0.999f) c.Pop();
             }, "notes", at, 38);
         }
         c.Unfade();
