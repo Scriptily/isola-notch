@@ -123,7 +123,7 @@ public static partial class Scenarios
         rig.W.GoTo("Search & Keys"); rig.Frames(30);
         True(rig.Has("t:learn"), "the switch");
         True(rig.Has("b:forget"), "and Forget, with something to forget");
-        rig.Shot("search-learn");
+        rig.Shot("search-learn"); rig.ScrollShot(420, "search-keys"); rig.W.ScrollForTest(0); rig.Frames(40);
         rig.W.UxForTest.Find("b:forget").Click(); rig.Frames(20);
         Eq("Forget what search has learned?", rig.W.ConfirmTitleForTest, "asked first, in the same popup as Reset");
         Eq(2, mem.Count, "nothing forgotten yet");

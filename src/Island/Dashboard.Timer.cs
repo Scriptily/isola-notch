@@ -79,11 +79,16 @@ public sealed partial class DashboardPage
     }
 
     /// <summary>The big ring on the left: its track, what's left of it, the time and a line under it.</summary>
-    void Dial(Canvas c, Ux ux, Box p, string digits, float left, bool running, Color4 col, string caption, float t, bool rolling = true)
+    void Dial(Canvas c, Ux ux, Box p, string digits, float left, bool running, Color4 col, string caption, float t)
     {
         float cx = p.X + 92, cy = p.CY;
         c.Ring(cx, cy, 70, (running ? col : Col.White).A((running ? 0.18f : 0.1f) * t), 8);
         if (running && left > 0) c.Arc(cx, cy, 70, 0, MathF.PI * 2 * Math.Max(0.001f, left), col.A(t), 8);
+        DialText(c, ux, cx, cy, digits, running, col, caption, t, true);
+    }
+
+    void DialText(Canvas c, Ux ux, float cx, float cy, string digits, bool running, Color4 col, string caption, float t, bool rolling)
+    {
         var db = Box.Centered(cx, cy - 4, 140, 40);
         float size = digits.Length > 6 ? 26 : 30;
         if (rolling) ux.RollingText("timer:digits", digits, db, size, Col.White.A((running ? 1 : 0.55f) * t), FontWeight.SemiBold);
@@ -198,6 +203,13 @@ public sealed partial class DashboardPage
 
     // ---- stopwatch -------------------------------------------------------------------------------------------
 
+    /// <summary>How lit a second's mark is: the one it's on, and a short tail fading behind it. Never more, however long it runs.</summary>
+    internal static float SecondLit(int mark, double elapsed)
+    {
+        double age = ((elapsed - mark) % 60 + 60) % 60;
+        return age > elapsed ? 0 : (float)Math.Pow(Math.Max(0, 1 - age / 8), 1.5);   // (before the first minute's end, no tail from a minute there wasn't)
+    }
+
     void StopwatchView(Canvas c, Ux ux, Box p, Box body, float x, float w, float t)
     {
         var sw = isl.Svc?.Stopwatch;
@@ -205,11 +217,20 @@ public sealed partial class DashboardPage
         double now = isl.Clock.Now, el = sw.Elapsed(now);
         bool on = sw.Running;
         var col = sw.Paused ? Col.White.A(0.55f) : StopwatchBlue;
-        // the ring goes round once a minute, like a second hand
-        float sweep = on ? (float)(el % 60 / 60) : 0;
         string caption = !on ? (ux.HoverT("timer:ring") > 0.5f ? "Start" : "Ready") : sw.Paused ? "Paused" : "Running";
-        Dial(c, ux, p, LapTimer.Format(el), sweep, on, col, caption, t, rolling: false);
-        if (!on) RingStarts(c, ux, p, StopwatchBlue, sw.Start, t);
+        // a watch's face, not the timer's ring: it counts up with no end, and a ring filling said there was one
+        float cx = p.X + 92, cy = p.CY;
+        if (!on) ux.Add("timer:ring", Box.Centered(cx, cy, 150, 150), sw.Start, 75);
+        float ready = on ? 0 : ux.HoverT("timer:ring");
+        for (int i = 0; i < 60; i++)
+        {
+            float lit = on ? SecondLit(i, el) : 0, inner = i % 5 == 0 ? 61 : 65;
+            var (sin, cos) = MathF.SinCos(i * MathF.PI / 30);
+            var rest = Col.Mix(Col.White.A(i % 5 == 0 ? 0.45f : 0.24f), StopwatchBlue.A(0.6f), ready);
+            var tick = Col.Mix(rest, col, lit);
+            c.Line(cx + sin * inner, cy - cos * inner, cx + sin * 74, cy - cos * 74, tick.A(tick.A * t), 2.6f);
+        }
+        DialText(c, ux, cx, cy, LapTimer.Format(el), on, col, caption, t, rolling: false);
 
         c.Text("Stopwatch", new Box(x, body.Y - 4, w, 24), 18, Col.White.A(t), FontWeight.SemiBold);
         // the last laps, newest first, each with its own length

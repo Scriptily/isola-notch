@@ -71,7 +71,7 @@ public sealed unsafe partial class SettingsWindow
     internal static readonly (string name, char glyph)[] Sections =
     {
         ("Appearance", ''), ("Behavior", ''), ("Live Activities", ''), ("Games", ''), ("Notifications", Glyph.Bell), ("Sounds", ''),
-        ("Widgets", ''), ("Capture", ''), ("Downloads", Glyph.Download), ("Search & Keys", Glyph.Keyboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About", ''), ("Feedback", Glyph.Message),
+        ("Widgets", ''), ("Capture", ''), ("Downloads", Glyph.Download), ("Search & Keys", Glyph.Keyboard), ("Clipboard & Emoji", Glyph.Clipboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About", ''), ("Feedback", Glyph.Message),
     };
 
     public SettingsWindow(App a, Hub s, Func<Config> cfg, Action<Config> onApply, Action<Config> onPreview = null)
@@ -1225,10 +1225,10 @@ public sealed unsafe partial class SettingsWindow
         canvas.Pop();
     }
 
-    void Toggle(Layout L, string id, string title, string sub, bool value, Action<bool> set, string help = null)
+    void Toggle(Layout L, string id, string title, string sub, bool value, Action<bool> set, string help = null, bool asks = false)
     {
         var b = LabeledRow(L, id, title, sub, 90, 48, help);
-        ux.Switch("t:" + id, b.Right - 60, b.CY, value, () => { set(!value); Changed(); }, Col.Hex(0x0a84ff));
+        ux.Switch("t:" + id, b.Right - 60, b.CY, value, () => { set(!value); if (!asks) Changed(); }, Col.Hex(0x0a84ff));   // asks: it may be asked about first, and says itself when it changed
     }
 
     void Seg(Layout L, string id, string title, string sub, string[] labels, string[] values, string value, Action<string> set, string help = null)
@@ -1959,13 +1959,12 @@ public sealed unsafe partial class SettingsWindow
             Toggle(L, "webans", "Web suggestions and answers", "Suggestions as you type, and definitions, translations and Wikipedia right in search. What you type is sent to Google, the dictionary and Wikipedia; file paths never are",
             work.WebAnswers, v => work.WebAnswers = v);
         L.Header("Shortcuts");
-        KeyRow(L, "hks", "Open the launcher", "From anywhere", work.SearchHotkey, v => work.SearchHotkey = v);
-        KeyRow(L, "hkopen", "Open the island", "To use it with the keyboard: arrows, Tab, Enter and Esc", work.IslandHotkey, v => work.IslandHotkey = v);
-        KeyRow(L, "hkt", "Show / hide the island", null, work.ToggleHotkey, v => work.ToggleHotkey = v);
+        KeyRow(L, "hks", "Open the launcher", "From anywhere, unless a game or video is fullscreen", work.SearchHotkey, v => work.SearchHotkey = v);
+        KeyRow(L, "hkopen", "Open the island", "To use it from the keyboard, unless a game or video is fullscreen", work.IslandHotkey, v => work.IslandHotkey = v);
+        KeyRow(L, "hkt", "Show / hide the island", "Unless a game or video is fullscreen", work.ToggleHotkey, v => work.ToggleHotkey = v);
         KeyRow(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => work.MuteHotkey = v);
-        Toggle(L, "release", "Free the first three in fullscreen", "While a game or video is fullscreen on any screen, these keys reach it instead. The others keep working", work.ReleaseHotkeysInFullscreen, v => work.ReleaseHotkeysInFullscreen = v);
-        L.Header("Window switcher");
-        Toggle(L, "alttab", "Use Alt+Tab", work.AltTab ? "Your windows and desktops, live. Hold Alt and type to find one" : "Isola's own window switcher instead of Windows'", work.AltTab, v => work.AltTab = v);
+        L.Header("Isola's window switcher");
+        Toggle(L, "alttab", "Isola's window switcher", work.AltTab ? "On Alt+Tab, in place of Windows' own. Hold Alt and type to find a window" : "A different Alt+Tab, made by Isola, in place of Windows' own", work.AltTab, v => work.AltTab = v);
         using (When("alttabon", work.AltTab))
             Seg(L, "alttabon", "Opens on", "Alt+Tab and Win+Alt+Tab both open there", new[] { "Pointer's screen", "Main screen" }, new[] { "pointer", "main" }, work.AltTabScreen, v => work.AltTabScreen = v);
         using (When("alttabwin", work.AltTab))
@@ -1974,30 +1973,54 @@ public sealed unsafe partial class SettingsWindow
             Toggle(L, "alttabstay", "Alt+Tab stays open", work.AltTabStays ? "Enter or a click picks a window. Ctrl+Alt+Tab goes to it when you let go" : "Off: it goes to the window when you let go, and Ctrl+Alt+Tab stays open", work.AltTabStays, v => work.AltTabStays = v);
         using (When("alttabapp", work.AltTab))
             Toggle(L, "alttabapp", "Alt+` for one app", "Goes through the windows of the app you're in", work.AltTabSameApp, v => work.AltTabSameApp = v);
-        L.Header("Clipboard and emoji");
-        Toggle(L, "clip", "Clipboard history", work.Clipboard ? "What you copy, in the panel and the island's Clipboard tab" : "Off: nothing you copy is listed, in the panel or the island's Clipboard tab", work.Clipboard, v => work.Clipboard = v);
-        using (When("clipkeep", work.Clipboard))
-            Toggle(L, "clipkeep", "Keep the clipboard history", work.ClipboardKeep ? "Saved on this PC, encrypted, and back after a restart. Turning this off deletes it" : "Off: only what you pin stays after a restart. On: all of it does, saved on this PC, encrypted",
-                work.ClipboardKeep, v => work.ClipboardKeep = v, "Text and pictures you copy are saved as you copy them, readable only from your Windows account, and what you delete from the history is deleted from the disk too. What an app marks as private, as password managers do, is never saved. Something private copied from an app that doesn't mark it would be.");
-        using (When("clipdays", work.Clipboard && work.ClipboardKeep))
-            Choice(L, "clipdays", "Delete kept clips after", work.ClipboardKeepDays == 0 ? "They stay until newer ones take their place" : "Counted from when you last copied them. Pinned clips stay",
+        L.End();
+    }
+
+    /// <summary>
+    /// The panel, the island's tab and what's saved, told apart: the first two are two ways into one history, which is
+    /// there while either is. Emoji are part of the panel, on and off with it.
+    /// </summary>
+    void ClipboardSection(Layout L)
+    {
+        L.Header("Isola's clipboard panel");
+        Toggle(L, "clippanel", "Isola's clipboard panel", work.ClipboardPanel ? "Isola's own list of what you copied, with emoji and symbols, over the app you're in" : "Off, and its emoji too. Windows' own still open with Win+V and Win+.",
+            work.ClipboardPanel, v => SetClipboard(c => c.ClipboardPanel = v), asks: true);
+        // the shortcut stays as it was chosen, dimmed while Win+V does its job
+        using (When("hkclip", work.ClipboardPanel && !work.ClipboardWinV))
+            KeyRow(L, "hkclip", "Clipboard shortcut", work.ClipboardPanel && work.ClipboardWinV ? "Win+V is used instead" : "Opens Isola's panel on what you copied", work.ClipboardHotkey, v => work.ClipboardHotkey = v);
+        using (When("clipwinv", work.ClipboardPanel))
+            Toggle(L, "clipwinv", "Open Isola's panel with Win+V", "In place of Windows' clipboard history", work.ClipboardWinV, v => work.ClipboardWinV = v);
+        using (When("hkemoji", work.ClipboardPanel && !work.EmojiWinDot))
+            KeyRow(L, "hkemoji", "Emoji shortcut", work.ClipboardPanel && work.EmojiWinDot ? "Win+. is used instead" : "Opens Isola's panel on emoji and symbols", work.EmojiHotkey, v => work.EmojiHotkey = v);
+        using (When("emojidot", work.ClipboardPanel))
+            Toggle(L, "emojidot", "Open Isola's emoji with Win+.", "In place of Windows' emoji picker", work.EmojiWinDot, v => work.EmojiWinDot = v);
+        using (When("clipat", work.ClipboardPanel))
+            Seg(L, "clipat", "Panel opens at", work.ClipboardAt == "pointer" ? "Wherever the mouse pointer is" : "In the corner of the screen when you aren't typing anywhere", new[] { "Text cursor", "Pointer" }, new[] { "caret", "pointer" }, work.ClipboardAt, v => work.ClipboardAt = v);
+        L.Header("Clipboard tab");
+        Toggle(L, "clip", "Clipboard tab in the island", "The same history as a tab when you open the island", work.ClipboardTab,
+            v => SetClipboard(c => { c.Clipboard = v; if (v) c.HiddenTabs.Remove("clipboard"); }), asks: true);
+        L.Header("Saved history");
+        using (When("clipkeep", work.ClipboardOn))
+            Toggle(L, "clipkeep", "Save the clipboard history", !work.ClipboardOn ? "Nothing you copy is listed while the clipboard panel and tab are both off"
+                : work.ClipboardKeep ? "Encrypted on this PC, and back after a restart" : "Off: it's only in memory, and gone after a restart. Pinned items stay",
+                work.ClipboardKeep, v => SetClipboard(c => c.ClipboardKeep = v), "Text and pictures you copy are saved as you copy them, readable only from your Windows account, and what you delete from the history is deleted from the disk too. What an app marks as private, as password managers do, is never saved. Something private copied from an app that doesn't mark it would be.", asks: true);
+        using (When("clipdays", work.ClipboardOn && work.ClipboardKeep))
+            Choice(L, "clipdays", "Delete saved items after", work.ClipboardKeepDays == 0 ? "They stay until newer ones take their place" : "Counted from when you last copied them. Pinned items stay",
                 new[] { ("3 days", "3", true, ""), ("7 days", "7", true, ""), ("14 days", "14", true, ""), ("30 days", "30", true, ""), ("Never", "0", true, "") },
                 work.ClipboardKeepDays.ToString(), v => work.ClipboardKeepDays = int.Parse(v));
-        Toggle(L, "clippanel", "Clipboard and emoji panel", work.ClipboardPanel ? work.Clipboard ? "What you copied, emoji and symbols, in any app or game" : "Emoji and symbols, in any app or game. What you copied needs Clipboard history on" : "Off: Win+V and Win+. are Windows' own." + (work.Clipboard ? " The island's Clipboard tab still works" : ""), work.ClipboardPanel, v => work.ClipboardPanel = v);
-        // Win+V stands in for the shortcut, which then shows it, dimmed: one way in, not two
-        using (When("hkclip", work.ClipboardPanel && work.Clipboard && !work.ClipboardWinV))
-            KeyRow(L, "hkclip", "Open the clipboard history", work.ClipboardWinV ? "Win+V opens it" : "Enter pastes, typing searches", work.ClipboardWinV ? "Win+V" : work.ClipboardHotkey, v => work.ClipboardHotkey = v);
-        using (When("clipwinv", work.ClipboardPanel && work.Clipboard))
-            Toggle(L, "clipwinv", "Use Win+V", "Opens Isola's clipboard history instead of Windows', and replaces Isola's own shortcut", work.ClipboardWinV,
-                v => { work.ClipboardWinV = v; if (!v) work.ClipboardHotkey = Back(work, "hkclip", work.ClipboardHotkey); });
-        using (When("hkemoji", work.ClipboardPanel && !work.EmojiWinDot))
-            KeyRow(L, "hkemoji", "Open emoji and symbols", work.EmojiWinDot ? "Win+. opens them" : "Typed where you are", work.EmojiWinDot ? "Win+." : work.EmojiHotkey, v => work.EmojiHotkey = v);
-        using (When("emojidot", work.ClipboardPanel))
-            Toggle(L, "emojidot", "Use Win+.", "Opens Isola's emoji instead of Windows', and replaces Isola's own shortcut", work.EmojiWinDot,
-                v => { work.EmojiWinDot = v; if (!v) work.EmojiHotkey = Back(work, "hkemoji", work.EmojiHotkey); });
-        using (When("clipat", work.ClipboardPanel))
-            Seg(L, "clipat", "Opens at", work.ClipboardAt == "pointer" ? null : "In the corner of the screen when you aren't typing anywhere", new[] { "Text cursor", "Pointer" }, new[] { "caret", "pointer" }, work.ClipboardAt, v => work.ClipboardAt = v);
         L.End();
+    }
+
+    /// <summary>One of the clipboard's switches, asked about first when it would delete what's saved on this PC.</summary>
+    void SetClipboard(Action<Config> set)
+    {
+        void Do() { set(work); Changed(); }
+        var then = work.Clone(); set(then);
+        int n = work.ClipboardSaves && !then.ClipboardSaves ? svc.Clipboard?.Items.Count(ClipKept.Keeps) ?? 0 : 0;
+        if (n == 0) { Do(); return; }
+        string items = n == 1 ? "The copied item saved on this PC will be" : $"The {n} copied items saved on this PC will be";
+        Ask("Delete the saved clipboard history?", (then.ClipboardOn ? "" : "With the clipboard panel and tab both off, what you copy isn't listed or saved. ") + items + " deleted, and this can't be undone. Pinned items stay.",
+            then.ClipboardOn ? "Delete" : "Turn off", Do);
     }
 
     void HomeAssistantSection(Layout L)
@@ -2175,7 +2198,7 @@ public sealed unsafe partial class SettingsWindow
         // the round check: the whole row up to the grip turns it on and off
         var hit = new Box(rb.X, rb.Y, rb.W - 52, rb.H);
         string cid = "tabcheck:" + id;
-        if (lift < 0.01f) ux.Add(cid, hit, () => { if (shown) work.HiddenTabs.Add(id); else work.HiddenTabs.Remove(id); Changed(); }, 8, CursorKind.Hand).Tooltip = shown ? "Hide from the island" : "Show on the island";
+        if (lift < 0.01f) ux.Add(cid, hit, () => { void Set(Config c) { if (shown) c.HiddenTabs.Add(id); else c.HiddenTabs.Remove(id); } if (id == "clipboard") SetClipboard(Set); else { Set(work); Changed(); } }, 8, CursorKind.Hand).Tooltip = shown ? "Hide from the island" : "Show on the island";
         float hv = ux.HoverT(cid);
         if (hv > 0.01f && lift < 0.01f) canvas.Fill(rb, Col.White.A(0.03f * hv), 8);   // the whole row lights, grip included: no seam where the check's hold ends
         var box = Box.Centered(rb.X + 30, rb.CY, 20, 20);
@@ -3321,6 +3344,7 @@ public sealed unsafe partial class SettingsWindow
             case "Capture": CaptureSection(L); break;
             case "Downloads": DownloadsSection(L); break;
             case "Search & Keys": Keys(L); break;
+            case "Clipboard & Emoji": ClipboardSection(L); break;
             case "Home Assistant": HomeAssistantSection(L); break;
             case "Spotify": SpotifySection(L); break;
             case "About": About(L); break;
@@ -3381,6 +3405,7 @@ public sealed unsafe partial class SettingsWindow
     {
         ["About"] = "log logs version updates sponsor credits data folder",
         ["Feedback"] = "report bug feature request",
+        ["Clipboard & Emoji"] = "copy paste win+v win+. kaomoji symbols",
     };
 
     /// <summary>The sections whose name (or what's on them) the search matches, best first (two at most).</summary>

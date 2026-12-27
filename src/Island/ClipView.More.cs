@@ -71,7 +71,7 @@ public sealed partial class ClipView
     void PasteAs()
     {
         var it = Row(sel)?.Item; int ask = ++asked;
-        formOf = marks.Count > 1 && !look ? $"{marks.Count} clips together" : it == null ? "" : ClipRows.KindOf(it) switch { ClipRows.Image => "Image", ClipRows.Link => "Link", _ => ClipRows.IsColor(it, out _) ? "Color" : "Text" };
+        formOf = marks.Count > 1 && !look ? $"{marks.Count} items together" : it == null ? "" : ClipRows.KindOf(it) switch { ClipRows.Image => "Image", ClipRows.Link => "Link", _ => ClipRows.IsColor(it, out _) ? "Color" : "Text" };
         if (Words is { } s) { forms = ClipForms.Of(s); reading = false; }
         else if (it?.Kind == "image")
         {

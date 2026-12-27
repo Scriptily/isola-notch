@@ -36,7 +36,6 @@
   "SearchHotkey": "Alt\u002BSpace",
   "ToggleHotkey": "Ctrl\u002BAlt\u002BI",
   "IslandHotkey": "Win\u002BAlt\u002BI",
-  "ReleaseHotkeysInFullscreen": true,
   "ClipboardPanel": true,
   "ClipboardHotkey": "Win\u002BAlt\u002BV",
   "ClipboardWinV": false,

@@ -793,14 +793,12 @@ public sealed class CompactPage : Page
         return l;
     }
 
-    /// <summary>The stopwatch as the pill's row: a dot going round once a minute, its time, pause and reset.</summary>
+    /// <summary>The stopwatch as the pill's row: its icon (there's no end for a ring to fill towards), its time, pause and reset.</summary>
     static void StopwatchRow(Island isl, Canvas c, Box a, float t, double now, Ux ux, Services.LapTimer sw)
     {
         double el = sw.Elapsed(now);
         var col = sw.Paused ? Col.White.A(0.55f) : Col.Hex(0x64d2ff);
-        c.Ring(a.X + 19, a.CY, 9, col.A(0.25f * t), 2.6f);
-        float ang = (float)(el % 60 / 60 * MathF.PI * 2) - MathF.PI / 2;
-        c.Circle(a.X + 19 + 9 * MathF.Cos(ang), a.CY + 9 * MathF.Sin(ang), 2.6f, col.A(t));
+        c.Icon(Glyph.Timer, a.X + 19, a.CY, 16, col.A(t));
         c.Text(sw.Paused ? "Paused" : "Stopwatch", new Box(a.X + 36, a.Y, 90, a.H), 12.5f, Col.White.A(0.75f * t), FontWeight.SemiBold);
         float timeRight = a.Right - 14;
         if (ux != null)

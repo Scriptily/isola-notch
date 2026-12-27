@@ -59,8 +59,8 @@ public static class SettingsSearch
         (new[] { "volume", "hud", "huds", "indicator", "indicators" }, new[] { "indicators" }),
         (new[] { "hover", "peek" }, new[] { "hover" }),
         (new[] { "focus", "dnd", "disturb" }, new[] { "while you're focused", "hold notifications" }),
-        (new[] { "alttab", "switcher", "switching", "taskview", "multitasking", "desktop", "desktops" }, new[] { "window switcher", "use alt tab" }),
-        (new[] { "winv", "paste", "copied" }, new[] { "use win v", "clipboard history", "clipboard" }),
+        (new[] { "alttab", "switcher", "switching", "taskview", "multitasking", "desktop", "desktops" }, new[] { "window switcher" }),
+        (new[] { "winv", "paste", "copied" }, new[] { "clipboard panel", "panel with win v", "clipboard" }),
         (new[] { "tab", "tabs", "reorder", "rearrange", "order" }, new[] { "a tab on the island" }),
     });
 

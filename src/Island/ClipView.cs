@@ -52,15 +52,13 @@ public sealed partial class ClipView
 
     public const string Clip = "clip";
     /// <summary>The clipboard's history is on (off, the panel is the emoji's alone).</summary>
-    public Func<bool> HasClipboard = () => true;
     string tab = Clip; double openedAt;
     public string Tab => tab;
     /// <summary>In the order Windows has them.</summary>
-    static readonly (string id, string name, char icon, string drawn)[] AllTabs =
+    static readonly (string id, string name, char icon, string drawn)[] Tabs =
     {
         (Glyphs.Emoji, "Emoji", '\ue76e', null), (Glyphs.Kaomoji, "Kaomoji", '\0', ";-)"), (Glyphs.Symbol, "Symbols", '\0', "\u03a9"), (Clip, "Clipboard", Glyph.Clipboard, null),
     };
-    (string id, string name, char icon, string drawn)[] Tabs => HasClipboard() ? AllTabs : AllTabs[..3];
 
     /// <summary>Another tab, with what was typed still in the search.</summary>
     public void Show(string to)

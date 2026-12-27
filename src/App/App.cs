@@ -309,7 +309,7 @@ public sealed unsafe partial class App
             catch (Exception ex) { Log.W("clip", "showcase clipboard unreadable: " + ex.Message); }
             svc.Clipboard.Showcase(items);
         }
-        else if (cfg.Clipboard) svc.Clipboard.Start();
+        else if (cfg.ClipboardOn) svc.Clipboard.Start();
         svc.Clipboard.Changed += () => host.RequestFrame();
         KeepClips();
         MakeClipPanel();
@@ -1086,7 +1086,8 @@ public sealed unsafe partial class App
     void UpdateHotkeys()
     {
         if (hotkeysPaused) return;
-        bool fsFg = cfg.ReleaseHotkeysInFullscreen && fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
+        // the launcher and the island have no place over a fullscreen game, and their keys (Alt+Space) may be the game's
+        bool fsFg = fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
         bool want = !fsFg;
         if (want == hotkeysOn) return;
         if (want)
@@ -1221,12 +1222,12 @@ public sealed unsafe partial class App
         if (cfg.ClipboardPanel) Glyphs.Warm();
     }
 
-    /// <summary>The clipboard history kept through a restart, or not (then what was kept goes, also after a reset or with the file edited by hand).</summary>
+    /// <summary>The clipboard history kept through a restart, or not (then what was kept goes, also with the file edited by hand).</summary>
     void KeepClips()
     {
         if (Showcasing || Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_CLIPBOARD") is { Length: > 0 }) return;
         svc.Clipboard.KeepDays = cfg.ClipboardKeepDays;
-        if (cfg.Clipboard && cfg.ClipboardKeep) { if (!svc.Clipboard.Kept) svc.Clipboard.Keep(new ClipKept(Paths.ClipKept)); }
+        if (cfg.ClipboardSaves) { if (!svc.Clipboard.Kept) svc.Clipboard.Keep(new ClipKept(Paths.ClipKept)); }
         else if (svc.Clipboard.Kept) svc.Clipboard.Keep(null);
         else if (Directory.Exists(Paths.ClipKept)) new ClipKept(Paths.ClipKept).Wipe();
     }
@@ -1790,7 +1791,7 @@ public sealed unsafe partial class App
                 OnRawInput(l);
                 break;
             case Win32.WM_CLIPBOARDUPDATE:
-                if (cfg.Clipboard) svc.Clipboard.OnUpdate();
+                if (cfg.ClipboardOn) svc.Clipboard.OnUpdate();
                 break;
             case WM_APPBAR:
                 if (w == (nint)Win32.ABN_FULLSCREENAPP) { Log.D("app", $"shell: fullscreen app {(l != 0 ? "opened" : "closed")}"); EvaluateFullscreen("shell notice"); }
@@ -2157,7 +2158,7 @@ public sealed unsafe partial class App
         svc.Clipboard.Max = cfg.ClipboardHistory;
         KeepClips();
         // turned on after a launch with it off, it never started until the next launch
-        if (cfg.Clipboard && Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_CLIPBOARD") is not { Length: > 0 }) svc.Clipboard.Start();
+        if (cfg.ClipboardOn && Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_CLIPBOARD") is not { Length: > 0 }) svc.Clipboard.Start();
         if (cfg.Media && !mediaWas) _ = ((MediaService)svc.Media).StartAsync();
         if (FeedWanted(cfg) && !feedWas) _ = svc.Notifications.StartAsync();
         if (!FeedWanted(cfg) && feedWas) svc.Notifications.Stop();

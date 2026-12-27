@@ -141,41 +141,87 @@ public static partial class Scenarios
         h.Max = 5; Eq(5, h.Merge(full, m, true).Count, "never more than asked for");
     }
 
-    [Scenario("settings: the clipboard panel off leaves no shortcut and Windows' own keys alone, dims what belongs to it, and the Clipboard tab stays; keeping the history is off until asked for")]
+    [Scenario("settings: the clipboard panel and its emoji go on and off together, its shortcuts stay as they were chosen (dimmed while Win+V or Win+. is used instead), and the island's tab and the saved history are their own")]
     public static void ClipSettings()
     {
-        var c = new Config(); True(c.ClipboardPanel, "the panel is there as Isola comes"); False(c.ClipboardKeep, "nothing is saved as Isola comes");
+        var c = new Config(); True(c.ClipboardPanel && c.ClipboardTab, "panel and tab are there as Isola comes"); False(c.ClipboardKeep, "nothing is saved as Isola comes");
         Eq(("Win+Alt+V", "Win+Alt+.", false, false), ClipPanel.KeysFor(c), "its keys");
         c.ClipboardWinV = true; Eq(("", "Win+Alt+.", true, false), ClipPanel.KeysFor(c), "Win+V in place of the shortcut, the emoji's as it was");
-        c.EmojiWinDot = true; Eq(("", "", true, true), ClipPanel.KeysFor(c), "and Win+. in place of the emoji's"); Eq(("Win+Alt+V", "Win+Alt+."), (c.ClipboardHotkey, c.EmojiHotkey), "which are kept for when they're wanted back");
+        c.EmojiWinDot = true; Eq(("", "", true, true), ClipPanel.KeysFor(c), "and Win+. in place of the emoji's");
         Eq(("Win+Alt+V", "Win+Alt+.", true, true), ClipPanel.KeysFor(c, refused: true), "Windows won't let Win+V be picked out: the shortcuts, or nothing would open it");
-        c.ClipboardPanel = false; Eq(("", "", false, false), ClipPanel.KeysFor(c), "off: none of them");
-        c.ClipboardPanel = true; c.Clipboard = false; Eq(("", "", false, true), ClipPanel.KeysFor(c), "no history: the emoji only");
+        c.ClipboardPanel = false; Eq(("", "", false, false), ClipPanel.KeysFor(c), "off: none of them, the emoji's neither"); True(c.ClipboardOn, "the tab still lists what's copied");
+        c.ClipboardPanel = true; c.Clipboard = false; Eq(("", "", true, true), ClipPanel.KeysFor(c), "without the tab the panel is all there"); True(c.ClipboardOn, "and lists what's copied");
+        c.ClipboardPanel = false; False(c.ClipboardOn, "neither: nothing is"); c.Clipboard = true; c.HiddenTabs.Add("clipboard"); False(c.ClipboardOn, "a tab hidden in the list of tabs is off too");
 
         using var rig = KeySettings(); var ux = rig.W.UxForTest;
         // found by typing, and Enter lands on it
         void Go(string words, string id) { rig.W.TypeForTest(words); rig.Frames(25); rig.Shot("clip-search-" + id[2..]); Press(rig, Enter, frames: 60); Eq(id, ux.Focused, words + " leads to it"); }
-        Go("clipboard panel", "t:clippanel"); rig.Shot("clip-panel-on");
-        True(Pressable(ux).Contains("t:clipwinv") && Pressable(ux).Contains("t:emojidot") && Pressable(ux).Contains("key:hkclip"), "its rows work");
-        // Win+V instead of the shortcut, which is dimmed while it is
         void Flip(string id) { ux.FocusOn(id); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); rig.Frames(10); }
-        Flip("t:clipwinv"); True(rig.Cfg.ClipboardWinV, "Win+V"); False(Pressable(ux).Contains("key:hkclip"), "the shortcut is dimmed"); True(Pressable(ux).Contains("key:hkemoji"), "the emoji's isn't"); rig.Shot("clip-winv-on");
-        Flip("t:emojidot"); False(Pressable(ux).Contains("key:hkemoji"), "with Win+. it is too"); rig.Shot("clip-both-on");
-        Flip("t:clipwinv"); Flip("t:emojidot"); True(Pressable(ux).Contains("key:hkclip") && Pressable(ux).Contains("key:hkemoji"), "back again"); Eq(("Win+Alt+V", "Win+Alt+."), (rig.Cfg.ClipboardHotkey, rig.Cfg.EmojiHotkey), "with the same keys");
-        Flip("t:clipwinv"); ux.FocusOn("key:hkmute"); Press(rig, Enter); Eq("hkmute", rig.W.KeyFieldForTest, "listening"); rig.W.KeyMessageForTest(0x104, 'V', 0x8 | 0x1 /*Win and Alt*/); rig.Frames(5); Eq("Win+Alt+V", rig.Cfg.MuteHotkey, "its keys are free for another"); Flip("t:clipwinv"); Eq("", rig.Cfg.ClipboardHotkey, "one that took its keys meanwhile keeps them: never the same keys twice");
-        ux.FocusOn("t:clippanel");
-        Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); False(rig.Cfg.ClipboardPanel, "turned off"); rig.Shot("clip-panel-off");
-        foreach (var id in new[] { "key:hkclip", "key:hkemoji", "t:clipwinv", "t:emojidot" }) False(Pressable(ux).Contains(id), id + " is dimmed");
-        True(rig.Cfg.Clipboard, "the tab isn't touched");
-        Go("keep clipboard", "t:clipkeep"); rig.Shot("clip-keep-off"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); True(rig.Cfg.ClipboardKeep, "kept"); rig.Shot("clip-keep-on");
-        Eq(30, rig.Cfg.ClipboardKeepDays, "for a month, unless told otherwise"); True(Pressable(ux).Contains("ch:clipdays"), "how long can be chosen"); ux.FocusOn("ch:clipdays"); Press(rig, Enter, frames: 25); rig.Shot("clip-days"); Press(rig, 0x28, frames: 5); Press(rig, Enter, frames: 25); Eq(0, rig.Cfg.ClipboardKeepDays, "never"); rig.Shot("clip-days-never");
-        ux.FocusOn("t:clipkeep"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); False(Pressable(ux).Contains("ch:clipdays"), "not kept: there's nothing to delete"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" ");
-        ux.FocusOn("t:clip"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); False(Pressable(ux).Contains("t:clipkeep"), "nothing to keep without a history");
-        Flip("t:clippanel"); True(rig.Cfg.ClipboardPanel, "the panel is on again");
-        // all in one place, so it shows why the panel has nothing copied to show
-        False(Pressable(ux).Contains("t:clipwinv") || Pressable(ux).Contains("key:hkclip"), "nor to open"); True(Pressable(ux).Contains("t:clippanel") && Pressable(ux).Contains("t:emojidot"), "on the same page as the panel, which still has the emoji"); rig.Shot("clip-history-off");
-        rig.W.GoTo("Widgets"); rig.Frames(60); True(Pressable(ux).Contains("t:shelf"), "Widgets"); False(Pressable(ux).Any(i => i.StartsWith("t:clip")), "has none of it");
+        bool Can(string id) => Pressable(ux).Contains(id);
+        Go("clipboard panel", "t:clippanel"); rig.Shot("clip-panel-on");
+        True(Can("t:clipwinv") && Can("t:emojidot") && Can("key:hkclip") && Can("key:hkemoji") && Can("t:clip") && Can("t:clipkeep"), "one page has it all"); False(Can("ch:clipdays"), "nothing saved, nothing to delete");
+        // Win+V instead of the shortcut, which is dimmed and says what it said
+        Flip("t:clipwinv"); True(rig.Cfg.ClipboardWinV, "Win+V"); False(Can("key:hkclip"), "the shortcut is dimmed"); Eq("Win+Alt+V", rig.W.KeysShownForTest["hkclip"], "with the same keys in it"); True(Can("key:hkemoji"), "the emoji's isn't"); rig.Shot("clip-winv-on");
+        Flip("t:emojidot"); False(Can("key:hkemoji"), "with Win+. it is too"); Eq("Win+Alt+.", rig.W.KeysShownForTest["hkemoji"], "and the same"); rig.Shot("clip-both-on");
+        rig.W.GoTo("Search & Keys"); rig.Frames(30); ux.FocusOn("key:hkmute"); Press(rig, Enter); Eq("hkmute", rig.W.KeyFieldForTest, "listening"); rig.W.KeyMessageForTest(0x104, 'V', 0x8 | 0x1 /*Win and Alt*/); rig.Frames(5);
+        True(rig.W.KeySaysForTest?.Contains("Clipboard shortcut") == true, $"its keys are still its own: {rig.W.KeySaysForTest}"); rig.W.KeyMessageForTest(0x100, 0x1B, 0); rig.Frames(5); False(Pressable(ux).Any(i => i.StartsWith("t:clip")), "nothing of the clipboard on this page");
+        rig.W.GoTo("Clipboard & Emoji"); rig.Frames(30); Flip("t:clipwinv"); Flip("t:emojidot"); True(Can("key:hkclip") && Can("key:hkemoji"), "back again"); Eq(("Win+Alt+V", "Win+Alt+."), (rig.Cfg.ClipboardHotkey, rig.Cfg.EmojiHotkey), "with the same keys");
+        // the panel is the parent: off, all of it is
+        Flip("t:clippanel"); False(rig.Cfg.ClipboardPanel, "turned off"); rig.Shot("clip-panel-off");
+        foreach (var id in new[] { "key:hkclip", "key:hkemoji", "t:clipwinv", "t:emojidot" }) False(Can(id), id + " is dimmed"); Eq("Win+Alt+V", rig.W.KeysShownForTest["hkclip"], "as it was");
+        True(rig.Cfg.Clipboard && Can("t:clip") && Can("t:clipkeep"), "the tab and what's saved are their own");
+        Flip("t:clip"); False(rig.Cfg.ClipboardOn, "neither"); False(Can("t:clipkeep"), "nothing to save"); rig.Shot("clip-all-off"); Flip("t:clippanel");
+        True(rig.Cfg.ClipboardPanel && Can("t:clipkeep"), "the panel alone is enough"); Flip("t:clip");
+        Go("save clipboard", "t:clipkeep"); rig.Shot("clip-keep-off"); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); True(rig.Cfg.ClipboardKeep, "saved"); rig.Shot("clip-keep-on");
+        Eq(30, rig.Cfg.ClipboardKeepDays, "for a month, unless told otherwise"); True(Can("ch:clipdays"), "how long can be chosen"); ux.FocusOn("ch:clipdays"); Press(rig, Enter, frames: 25); rig.Shot("clip-days"); Press(rig, 0x28, frames: 5); Press(rig, Enter, frames: 25); Eq(0, rig.Cfg.ClipboardKeepDays, "never"); rig.Shot("clip-days-never");
+        rig.W.GoTo("Widgets"); rig.Frames(60); True(Can("t:shelf"), "Widgets"); False(Pressable(ux).Any(i => i.StartsWith("t:clip")), "has none of it but the tab in its list");
     }
+
+    [Scenario("settings: turning off what would delete the saved clipboard history asks first, says how much there is, and does nothing until told; with nothing saved, or something left to show it, there's nothing to ask")]
+    public static void ClipSavedAsksFirst()
+    {
+        using var rig = KeySettings(); var ux = rig.W.UxForTest; var hub = rig.HubForTest;
+        void Flip(string id) { ux.FocusOn(id); Press(rig, Space, frames: 25); rig.W.TypeForTest(" "); rig.Frames(10); }
+        void Click(string id) { ux.Find(id).Click(); rig.Frames(30); }
+        rig.W.GoTo("Clipboard & Emoji"); rig.Frames(30);
+        var had = hub.Clipboard; hub.Clipboard = new ClipboardHistory();
+        Flip("t:clipkeep"); True(rig.Cfg.ClipboardKeep, "on, without a question"); Flip("t:clipkeep"); False(rig.Cfg.ClipboardKeep, "nothing copied yet: off without one"); Flip("t:clipkeep");
+        hub.Clipboard.Showcase(new List<ClipItem> { new() { Id = "a", Kind = "text", Text = "Meet at the station", At = DateTime.Now }, new() { Id = "b", Kind = "text", Text = "example.com/tickets", At = DateTime.Now } });
+        Flip("t:clipkeep"); Eq("Delete the saved clipboard history?", rig.W.ConfirmTitleForTest, "asked"); True(rig.Cfg.ClipboardKeep, "still on"); rig.Shot("clip-ask-keep");
+        Click("reset:cancel"); True(rig.W.ConfirmTitleForTest == null && rig.Cfg.ClipboardKeep, "Cancel: as it was");
+        Flip("t:clippanel"); True(rig.W.ConfirmTitleForTest == null && !rig.Cfg.ClipboardPanel, "the tab still shows it: nothing's deleted, nothing's asked");
+        Flip("t:clip"); Eq("Delete the saved clipboard history?", rig.W.ConfirmTitleForTest, "the last of the two is asked about"); True(rig.Cfg.Clipboard, "and still on"); rig.Shot("clip-ask-both"); Click("reset:cancel");
+        rig.W.GoTo("Widgets"); rig.Frames(40); Click("tabcheck:clipboard"); Eq("Delete the saved clipboard history?", rig.W.ConfirmTitleForTest, "hiding the tab in the list is the same"); False(rig.Cfg.HiddenTabs.Contains("clipboard"), "not yet"); Click("reset:cancel");
+        rig.W.GoTo("Clipboard & Emoji"); rig.Frames(30); Flip("t:clip"); Click("reset:yes"); True(!rig.Cfg.Clipboard && !rig.Cfg.ClipboardOn, "told to: off"); Flip("t:clip"); True(rig.Cfg.ClipboardTab, "on again, unasked");
+        Flip("t:clipkeep"); Click("reset:yes"); False(rig.Cfg.ClipboardKeep, "Delete: off");
+        // found by the search, from another page: the same switches ask in the same popup, over the results
+        Flip("t:clipkeep"); True(rig.Cfg.ClipboardKeep, "on again"); rig.W.GoTo("Sounds"); rig.Frames(20);
+        rig.W.TypeSearchForTest("save the clipboard history"); rig.Frames(30); True(rig.W.HitsForTest.Contains("clipkeep"), "the search finds it");
+        Click("t:clipkeep"); Eq("Delete the saved clipboard history?", rig.W.ConfirmTitleForTest, "asked there too"); True(rig.Cfg.ClipboardKeep, "nothing done yet"); rig.Frames(20); True(rig.W.BodyBlurForTest > 6, "the results blur behind it"); rig.Shot("clip-ask-search");
+        Click("reset:cancel"); True(rig.W.ConfirmTitleForTest == null && rig.Cfg.ClipboardKeep, "Cancel: as it was, the results still there"); True(rig.W.HitsForTest.Contains("clipkeep"), "with the row");
+        Click("t:clipkeep"); rig.W.KeyForTest(0x1B); rig.Frames(20); True(rig.W.ConfirmTitleForTest == null && rig.Cfg.ClipboardKeep, "Esc too");
+        Click("t:clipkeep"); rig.W.TypeSearchForTest("save the clipboard"); rig.Frames(5); Eq(null, rig.W.ConfirmTitleForTest, "another search takes the popup away"); rig.Frames(25);
+        Click("t:clipkeep"); Click("reset:yes"); False(rig.Cfg.ClipboardKeep, "Delete from the results: off"); rig.Shot("clip-asked-search");
+        // the tab's row in the list of tabs, and the tab's own switch
+        Click("t:clipkeep"); True(rig.Cfg.ClipboardKeep, "on, unasked"); rig.W.TypeSearchForTest("clipboard tab"); rig.Frames(30); rig.Shot("clip-search-tab");
+        Click("t:clip"); Eq("Delete the saved clipboard history?", rig.W.ConfirmTitleForTest, "the tab's switch asks from the results"); Click("reset:yes"); False(rig.Cfg.ClipboardOn, "off"); Click("t:clip"); True(rig.Cfg.ClipboardTab, "and on again");
+        True(rig.W.HitsForTest.Contains("tab:clipboard"), "its row in the list is found as well"); Click("tabcheck:clipboard"); Eq("Delete the saved clipboard history?", rig.W.ConfirmTitleForTest, "and asks"); Click("reset:cancel"); True(rig.Cfg.ClipboardTab, "still there");
+        hub.Clipboard = had;
+
+        // a reset says the history stays, and can be put back
+        var r = Config.Reset(new Config { ClipboardKeep = true, ClipboardKeepDays = 7, ClipboardWinV = true }); Eq((true, 7, false), (r.ClipboardKeep, r.ClipboardKeepDays, r.ClipboardWinV), "a reset leaves what's saved");
+        // turned off before the panel there was: nothing copied was listed, and still isn't
+        var file = Path.Combine(Path.GetTempPath(), "isola-clip-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            Config From(string json) { File.WriteAllText(file, json); return Config.Load(file); }
+            False(From("{\"Clipboard\":false}").ClipboardOn, "off in 1.22: off"); False(Config.Load(file).ClipboardOn, "and the next time, from the file Isola saved");
+            True(From("{\"Clipboard\":true}") is { ClipboardPanel: true, Clipboard: true }, "on in 1.22: the panel comes on");
+            True(From("{\"Clipboard\":false,\"ClipboardPanel\":true}").ClipboardPanel, "the tab off and the panel on, as chosen since: as it was");
+        }
+        finally { foreach (var f in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(file) + "*")) File.Delete(f); }
+    }
+
     [Scenario("a title with line breaks (a whole post given as its video's title) is one line: nothing of it shows above or below in the pill, the card or a notice")]
     public static void TitlesAreOneLine()
     {

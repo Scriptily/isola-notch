@@ -316,13 +316,12 @@ public static partial class Scenarios
         finally { Ui.Clock = was; }
     }
 
-    [Scenario("the panel's tabs, as in Windows: emoji, kaomoji, symbols and the clipboard; Ctrl+Tab goes round them with the search kept, and the clipboard's is gone when its history is off")]
+    [Scenario("the panel's tabs, as in Windows: emoji, kaomoji, symbols and the clipboard; Ctrl+Tab goes round them with the search kept")]
     public static void PanelTabs()
     {
         using var r = new ClipRig();
         foreach (var t in new[] { "emoji", "kaomoji", "symbol", "clip" }) { r.Key(0x09, ctrl: true); Eq(t, r.View.Tab, "Ctrl+Tab"); }
         r.Key(0x09, ctrl: true, shift: true); Eq("symbol", r.View.Tab, "and back with Shift"); r.Type("invoice"); r.Key(0x09, ctrl: true); Eq("t3", r.Sel, "what was typed searches the next one");
-        r.View.HasClipboard = () => false; r.Open(); Eq("emoji", r.View.Tab, "no clipboard history: the emoji"); True(r.View.Ux.Find("tab:clip") == null, "and no tab for it"); r.Shot("noclip");
     }
 
     [Scenario("clearing the clipboard from the panel: everything but the pins goes, Ctrl+Z brings it all back until the panel closes")]

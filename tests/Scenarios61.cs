@@ -290,10 +290,10 @@ public static partial class Scenarios
             Theme = "halo", Style = "pill", Scale = 1.3, Notifications = true, AutoHideMinutes = 9, HiddenTabs = new() { "notes" }, Downloads = false, Fahrenheit = true,
             HaBaseUrl = "http://home.example:8123", HaToken = "sample", HaEntities = new() { "light.desk" }, SpotifyClientId = "abc", Calendar = true,
             CalendarLinks = new() { "https://cal.example/a.ics" }, AgentNotices = true, WeatherEntity = "weather.home", City = "Springfield", Latitude = 10, Longitude = 20,
-            PinnedApps = new() { "Notepad|notepad.exe" }, LiveNotificationApps = new() { "git" },
+            PinnedApps = new() { "Notepad|notepad.exe" }, LiveNotificationApps = new() { "git" }, ClipboardKeep = true, ClipboardKeepDays = 7,
         };
         mine.Normalize();
-        var kept = new HashSet<string> { "HaBaseUrl", "HaToken", "HaEntities", "SpotifyClientId", "Calendar", "CalendarLinks", "AgentNotices", "WeatherEntity", "City", "Latitude", "Longitude", "PinnedApps", "LiveNotificationApps", "Revision", "Unknown", "LoadError", "FirstRun", "Introduce" };
+        var kept = new HashSet<string> { "HaBaseUrl", "HaToken", "HaEntities", "SpotifyClientId", "Calendar", "CalendarLinks", "AgentNotices", "WeatherEntity", "City", "Latitude", "Longitude", "PinnedApps", "LiveNotificationApps", "ClipboardKeep", "ClipboardKeepDays", "Revision", "Unknown", "LoadError", "FirstRun", "Introduce" };
         static string J(Config c) => System.Text.Json.JsonSerializer.Serialize(c, ConfigJson.Default.Config);
         static System.Text.Json.Nodes.JsonObject N(Config c) => System.Text.Json.Nodes.JsonNode.Parse(J(c))!.AsObject();
         var fresh = Config.FirstStart(); fresh.Normalize();

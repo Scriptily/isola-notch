@@ -19,11 +19,11 @@ anywhere:
 - How loud each playing media app is, so the waveform follows its own sound.
   Isola listens to the app's audio for that and keeps only its loudness:
   nothing is recorded, saved or sent
-- Your clipboard history (Win+V), if the Clipboard tab is on, and the clips
-  you pin there. The history is kept in memory and gone after a restart. With
-  Settings -> Search & Keys -> Keep the clipboard history on (it's off by default),
+- Your clipboard history (Win+V), while the clipboard panel or the Clipboard
+  tab is on, and what you pin there. The history is kept in memory and gone after a restart. With
+  Settings -> Clipboard & Emoji -> Save the clipboard history on (it's off by default),
   the text and pictures in it are also saved in Isola's folder, encrypted, until
-  you delete them, turn the setting off, or 30 days have passed since you last
+  you delete them, turn the setting (or both the panel and the tab) off, or 30 days have passed since you last
   copied them (you can choose 3, 7 or 14 days, or never). What an app marks as private, as
   password managers do, is never kept
 - The keys you press while the clipboard and emoji panel is open, so it can be

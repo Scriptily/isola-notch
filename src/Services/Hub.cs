@@ -775,7 +775,7 @@ public sealed class ClipboardHistory
                 if (kept != on || !reading) return;   // turned off again, or cleared, while it was read
                 reading = false;
                 Items = Merge(Items, before, null);
-                Log.I("clip", $"{before.Count} clip(s) kept from before");
+                Log.I("clip", $"{before.Count} item(s) kept from before");
                 Note(); Prune();
                 Refresh();   // what was deleted from Windows' list while Isola was closed goes here too
             });
@@ -788,7 +788,7 @@ public sealed class ClipboardHistory
     void Note()
     {
         // (a list of its own when some go: the old one may be being drawn or written)
-        if (Items.Any(Old)) { int n = Items.Count; Items = Items.Where(i => !Old(i)).ToList(); Log.I("clip", $"{n - Items.Count} clip(s) older than {keepDays} days deleted"); }
+        if (Items.Any(Old)) { int n = Items.Count; Items = Items.Where(i => !Old(i)).ToList(); Log.I("clip", $"{n - Items.Count} item(s) older than {keepDays} days deleted"); }
         if (!reading) kept?.Save(Items);
         Changed?.Invoke();
     }

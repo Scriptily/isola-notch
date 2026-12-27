@@ -326,6 +326,13 @@ public static partial class Scenarios
             Z("sw:lap").Click(); Step(3.0);
             Z("sw:lap").Click(); Step(0.5);
             Eq(2, sw.Laps.Count, "two laps");
+            // it counts with no end, so nothing fills: the lit seconds are a short tail at every moment, the same a minute on
+            foreach (double at in new[] { 0.5, 12.4, 30, 41, 59.9, 60.2, 95, 3599.5 })
+            {
+                var lit = Enumerable.Range(0, 60).Select(i => DashboardPage.SecondLit(i, at)).ToArray();
+                True(lit.Count(l => l > 0) <= 8 && lit.Max() == lit[(int)at % 60] && lit.Max() > 0.75f, $"{at} s: {lit.Count(l => l > 0)} lit, brightest where it is");
+            }
+            Eq(1, Enumerable.Range(0, 60).Count(i => DashboardPage.SecondLit(i, 0.5) > 0), "just started: one, with no tail from a minute there wasn't");
             Near(sw.Laps[0], 5.0, 0.2, "the first at 5 s");
             if (shots is { Length: > 0 }) off.SavePng(Path.Combine(shots, "timer-stopwatch.png"));
             Eq("0:08.0", LapTimer.Format(8.04), "tenths under an hour");

@@ -169,8 +169,8 @@ public static partial class Scenarios
     public static void SettingsKeys2() => WalkSettings(3, 6);
     [Scenario("keyboard: and the three after them")]
     public static void SettingsKeys3() => WalkSettings(6, 9);
-    [Scenario("keyboard: and the last five")]
-    public static void SettingsKeys4() => WalkSettings(9, 14);
+    [Scenario("keyboard: and the last six")]
+    public static void SettingsKeys4() => WalkSettings(9, SettingsWindow.Sections.Length);
 
     static void WalkSettings(int from, int to)
     {

@@ -57,7 +57,6 @@ public sealed class Config
     public string ToggleHotkey { get; set; } = "Ctrl+Alt+I";
     /// <summary>Opens the island with the keyboard on it, to use it without the mouse.</summary>
     public string IslandHotkey { get; set; } = "Win+Alt+I";
-    public bool ReleaseHotkeysInFullscreen { get; set; } = true;
     /// <summary>The panel with the clipboard history, emoji and symbols. Off: no shortcut, and Win+V and Win+. stay Windows'.</summary>
     public bool ClipboardPanel { get; set; } = true;
     /// <summary>Opens the clipboard list, in games too (see ClipPanel). Not while Win+V does.</summary>
@@ -236,7 +235,14 @@ public sealed class Config
     public bool StatusRow { get; set; } = true;
     public bool Notes { get; set; } = true;
     public bool Shelf { get; set; } = true;
+    /// <summary>The island's Clipboard tab.</summary>
     public bool Clipboard { get; set; } = true;
+    /// <summary>The tab is on, and not hidden in the list of tabs.</summary>
+    [JsonIgnore] public bool ClipboardTab => Clipboard && !HiddenTabs.Contains("clipboard");
+    /// <summary>What's copied is listed: there's a panel or a tab to show it.</summary>
+    [JsonIgnore] public bool ClipboardOn => ClipboardPanel || ClipboardTab;
+    /// <summary>And saved.</summary>
+    [JsonIgnore] public bool ClipboardSaves => ClipboardOn && ClipboardKeep;
     public int ClipboardHistory { get; set; } = 24;
     /// <summary>The history is saved (encrypted) and comes back after a restart. Off as it comes: what's copied is often private.</summary>
     public bool ClipboardKeep { get; set; } = false;
@@ -326,6 +332,8 @@ public sealed class Config
             Calendar = old.Calendar, CalendarLinks = old.CalendarLinks,
             AgentNotices = old.AgentNotices,
             WeatherEntity = old.WeatherEntity, Latitude = old.Latitude, Longitude = old.Longitude, City = old.City,
+            // (off, what's saved is deleted, and putting the settings back couldn't bring it back)
+            ClipboardKeep = old.ClipboardKeep, ClipboardKeepDays = old.ClipboardKeepDays,
             PinnedApps = old.PinnedApps, LiveNotificationApps = old.LiveNotificationApps,
             Revision = old.Revision, Unknown = old.Unknown,
         };
@@ -334,11 +342,12 @@ public sealed class Config
     public static Config Load(string file)
     {
         Config c;
-        string err = null;
+        string err = null, text = null;
         try
         {
             // sealed for this Windows user (see Vault); an older plain file still reads
-            c = Isola.Shared.Vault.ReadText(file) is { } text ? JsonSerializer.Deserialize(text, ConfigJson.Default.Config) ?? new Config() : null;
+            text = Isola.Shared.Vault.ReadText(file);
+            c = text != null ? JsonSerializer.Deserialize(text, ConfigJson.Default.Config) ?? new Config() : null;
             if (c == null)
             {
                 // no settings yet: the first start (the showcase and tests are nobody's first)
@@ -355,6 +364,9 @@ public sealed class Config
             c = FirstStart();   // the defaults, the clock and temperature as Windows has them
             try { File.Copy(file, file + ".broken", true); } catch { }
         }
+        // 1.23 brought the clipboard panel, on by default. Until then turning the clipboard off meant nothing copied was
+        // listed anywhere, and it still does for whoever did that.
+        if (text != null && !c.Clipboard && !text.Contains("\"" + nameof(ClipboardPanel) + "\"")) c.ClipboardPanel = false;
         c.LoadError = err;
         bool plain = File.Exists(file) && !Isola.Shared.Vault.IsSealed(file) || !string.IsNullOrWhiteSpace(c.HaToken) && !Secret.IsProtected(c.HaToken);
         c.HaToken = Secret.Unprotect(c.HaToken);   // stored encrypted (see Secret)

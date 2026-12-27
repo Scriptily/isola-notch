@@ -22,19 +22,22 @@ public sealed unsafe partial class SettingsWindow
     static readonly (string id, string name, Func<Config, string> get)[] Shortcuts =
     {
         ("hks", "Open the launcher", c => c.SearchHotkey), ("hkt", "Show / hide the island", c => c.ToggleHotkey), ("hkopen", "Open the island", c => c.IslandHotkey), ("hkmute", "Mute the microphone", c => c.MuteHotkey),
-        // (Win+V or Win+. in its place: its keys are free for another one)
-        ("hkclip", "Open the clipboard history", c => c.ClipboardWinV ? "" : c.ClipboardHotkey), ("hkemoji", "Open emoji and symbols", c => c.EmojiWinDot ? "" : c.EmojiHotkey),
+        // (theirs also while Win+V or Win+. is used instead: they're there again when that's turned off)
+        ("hkclip", "Clipboard shortcut", c => c.ClipboardHotkey), ("hkemoji", "Emoji shortcut", c => c.EmojiHotkey),
         ("hkstrip", "Show or hide the strip", c => c.StripHotkey), ("hkcap", "Capture", c => c.CaptureHotkey), ("hkrec", "Record the screen", c => c.RecordHotkey),
         ("hktext", "Copy text from the screen", c => c.TextHotkey), ("hkcolor", "Pick a color", c => c.ColorHotkey),
     };
 
     internal string KeyFieldForTest => keyField;
     internal string KeySaysForTest => keySays;
+    /// <summary>The keys each shortcut's box was last drawn with.</summary>
+    internal readonly Dictionary<string, string> KeysShownForTest = new();
     internal void KeyMessageForTest(uint m, int vk, uint mods) => KeyFieldMessage(m, vk, mods);
 
     void KeyRow(Layout L, string id, string title, string sub, string value, Action<string> set)
     {
         bool on = keyField == id;
+        KeysShownForTest[id] = value;
         string taken = !on && value.Length > 0 && app?.KeysTaken(value) == true ? $"{value} is already used by another app" : null;
         string line = keySaysFor == id && keySays != null ? keySays : on ? "Press the keys, or Esc for none" : taken ?? sub;
         var b = LabeledRow(L, id, title, line, 240, 52);
@@ -63,10 +66,6 @@ public sealed unsafe partial class SettingsWindow
         }
         ux.Add("key:" + id, fb, () => ListenForKeys(id, set), 8);
     }
-
-    /// <summary>A shortcut that comes back to work after Win+V or Win+. stood in for it: with no keys, if another one took its own meanwhile.</summary>
-    internal static string Back(Config c, string id, string combo) =>
-        Shortcuts.Any(s => s.id != id && Hotkey.Same(s.get(c), combo)) ? "" : combo;
 
     void ListenForKeys(string id, Action<string> set)
     {

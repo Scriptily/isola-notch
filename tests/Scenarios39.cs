@@ -15,6 +15,7 @@ public static partial class Scenarios
     sealed class SettingsRig : IDisposable
     {
         public readonly SettingsWindow W;
+        public readonly Hub HubForTest;
         public readonly Offscreen Off = new(920, 720);
         public readonly FakeClock Clock = new();
         public Config Cfg;
@@ -26,7 +27,7 @@ public static partial class Scenarios
         public float Width = 920;
         public SettingsRig(Hub hub, Config cfg = null)
         {
-            Ui.Reset(); Ui.Clock = Clock;
+            Ui.Reset(); Ui.Clock = Clock; HubForTest = hub;
             Cfg = cfg ?? new Config();
             W = new SettingsWindow(null, hub, () => Cfg, c => { Cfg = c; Shown = c; Applies++; }, c => { Shown = c; Previews++; });
             W.OpenForTest();

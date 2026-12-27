@@ -68,7 +68,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         View = new ClipView(clock)
         {
             History = history, Pins = pins, Accent = () => Accent(), Hour24 = () => cfg().Use24Hour, Redraw = () => dirty = true,
-            Recent = recent, Tiles = tiles, HasClipboard = () => cfg().Clipboard, Tone = () => cfg().EmojiTone, SetTone = t => SetTone(t), Insert = Insert,
+            Recent = recent, Tiles = tiles, Tone = () => cfg().EmojiTone, SetTone = t => SetTone(t), Insert = Insert,
             Closed = () => Close("Esc"), Chosen = Choose, ChosenText = ChooseText, ReadPicture = Read, WantsKeyboard = TakeKeyboard,
             WindowsSettings = () => { Close("settings"); Services.Shell.Open("ms-settings:clipboard"); },
         };
@@ -127,7 +127,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
     /// <param name="refused">Windows doesn't let Win+V be picked out: the shortcuts work then, or nothing would open it</param>
     internal static (string Clip, string Emoji, bool WinV, bool WinDot) KeysFor(Config c, bool refused = false) =>
         !c.ClipboardPanel ? ("", "", false, false)
-        : (c.Clipboard && (!c.ClipboardWinV || refused) ? c.ClipboardHotkey : "", !c.EmojiWinDot || refused ? c.EmojiHotkey : "", c.Clipboard && c.ClipboardWinV, c.EmojiWinDot);
+        : (!c.ClipboardWinV || refused ? c.ClipboardHotkey : "", !c.EmojiWinDot || refused ? c.EmojiHotkey : "", c.ClipboardWinV, c.EmojiWinDot);
 
     /// <summary>
     /// What it opens at: the text cursor on whichever screen that is; where there's none, the bottom right corner of the
