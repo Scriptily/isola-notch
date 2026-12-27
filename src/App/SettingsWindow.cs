@@ -1789,7 +1789,7 @@ public sealed unsafe partial class SettingsWindow
             Toggle(L, "stripfull", "Show over fullscreen Minecraft", "Minecraft Java and other OpenGL games. On, input delay goes up by 5 to 10 ms on a 120 Hz screen. Off, they cover the strip in fullscreen",
                 work.StripOverFullscreen, v => work.StripOverFullscreen = v);
         using (When("stripcap", work.GameStrip))
-            Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave the island out while a game is running. A capture card records the screen as it is",
+            Toggle(L, "stripcap", "Show the strip in recordings and screenshots", "For other apps, while you play. Off, they leave the strip out. Isola's own captures never include it",
                 work.StripInCaptures, v => work.StripInCaptures = v);
         using (When("stripanim", work.GameStrip))
             Toggle(L, "stripanim", "Smooth transitions over games", "Off, the island changes in a single frame and long titles hold still while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",

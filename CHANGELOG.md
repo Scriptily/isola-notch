@@ -110,6 +110,9 @@ notes.
   on.
 - The island or the launcher, opened with its shortcut during a screenshot, was
   hidden behind it but still took what you typed. It now opens on top.
+- While a game was running, other apps' screenshots and recordings left out the
+  whole island, even on the desktop. They now leave out only the strip, while
+  you play.
 - Some sites give a whole post as the title of its video. The pill showed the
   lines above and below the title cut off at its edges. A title with line
   breaks is now one line everywhere.

@@ -164,7 +164,7 @@ public sealed class Config
     public bool GameStrip { get; set; } = true;
     /// <summary>The strip draws the last minute of each number as a small graph behind it.</summary>
     public bool StripGraphs { get; set; } = true;
-    /// <summary>The strip shows in recordings and screenshots (off: screen captures leave it out).</summary>
+    /// <summary>The strip shows in other apps' recordings and screenshots (off: they leave it out while it shows; the island outside games is in them as ever).</summary>
     public bool StripInCaptures { get; set; } = false;
     /// <summary>The island left out of screen sharing, recordings and screenshots, always (you still see it).</summary>
     public bool HideFromSharing { get; set; } = false;

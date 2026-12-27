@@ -286,6 +286,8 @@ public static partial class Scenarios
         False(Isola.App.App.HideFromCaptures(false, false, stripUp: true, stripInCaptures: true), "playing, the setting on, Isola not capturing: OBS sees the strip");
         True(Isola.App.App.HideFromCaptures(false, false, stripUp: true, stripInCaptures: false), "playing, the setting off: hidden");
         False(Isola.App.App.HideFromCaptures(false, false, false, false), "no game, not capturing: the island is an ordinary window");
+        True(Isola.App.App.StripCounts(true, 0) && Isola.App.App.StripCounts(false, 0.5), "a screenshot tool coming in front of the game still takes the game without the strip");
+        False(Isola.App.App.StripCounts(false, 3) || Isola.App.App.StripCounts(false, double.PositiveInfinity), "on the desktop with a game behind, or none yet: the island is in screenshots as ever");
         True(Isola.App.App.HideFromCaptures(false, false, false, false, always: true), "hidden from screen sharing: out of every capture");
         True(Isola.App.App.HideFromCaptures(false, false, stripUp: true, stripInCaptures: true, always: true), "even with the strip asked for in recordings");
         Eq(false, new Config().HideFromSharing, "off by default");

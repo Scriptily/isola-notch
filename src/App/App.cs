@@ -1232,7 +1232,7 @@ public sealed unsafe partial class App
             guardedPid = pid; guardedAt = clock.Now;
             Task.Run(() => { bool g = AntiCheat.Running(); Ui.Post(() => { if (guardedPid == pid) { guarded = g; JudgeFront(); } }); });
         }
-        switcher.Judge(fg, WindowSwitcher.TheirsWhy(new PanelMoment(alone, drawn, true, guarded != false, false)));
+        switcher.Judge(fg, WindowSwitcher.TheirsWhy(new PanelMoment(alone, drawn, true, guarded == true, false)) ?? (guarded == null ? "looking whether an anti-cheat is running" : null));
     }
 
     // ---- the clipboard panel ------------------------------------------------------------------------------------
@@ -1373,7 +1373,11 @@ public sealed unsafe partial class App
         else { framesTriedFor = 0; if (FrameCounter.Running) FrameCounter.Stop(); if (countingFrames) FrameCounter.Stats.Clear(); }
         countingFrames = count;
         settings?.SetGameRunning(games.Known.Count > 0);
-        // out of screen captures while a game runs (not switched with every look away and back)
+        // the strip out of other apps' captures, and only the strip: the island on the desktop is in them as ever, though
+        // a game still runs behind (it was left out of every capture until the game closed)
+        if (on) stripSeen = clock.Now;
+        else if (stripUp) Ui.After(StripLinger + 0.1, UpdateCaptureExclusion);
+        stripUp = on;
         UpdateCaptureExclusion();
         svc.Perf.Counting = count && game != 0;
         bool sample = cfg.GameStrip && (on || games.Watching || games.Known.Count > 0) || on;
@@ -1408,17 +1412,25 @@ public sealed unsafe partial class App
 
     /// <summary>
     /// The island (and the strip) out of screen captures: always while Isola's own capture is open or recording,
-    /// whatever the strip's setting (that setting is about other apps' recordings of a game), and while a game
-    /// runs unless the strip is wanted in recordings. Windows applies it to the very next grab.
+    /// whatever the strip's setting (that setting is about other apps' recordings of a game), and while the strip
+    /// shows unless it's wanted in recordings. Windows applies it to the very next grab.
     /// </summary>
     void UpdateCaptureExclusion() => host.ExcludeFromCapture(HideFromCaptures(
         CaptureOverlay.Active || capturing, recorder?.Recording == true || recorder?.Starting == true,
-        cfg.GameStrip && games.Known.Count > 0, cfg.StripInCaptures, cfg.HideFromSharing));
+        StripCounts(stripUp, clock.Now - stripSeen), cfg.StripInCaptures, cfg.HideFromSharing));
+
+    /// <summary>
+    /// The strip still counts as showing for a moment after it goes: a screenshot tool comes in front of the game to take
+    /// its picture, which is still a picture of the game.
+    /// </summary>
+    internal static bool StripCounts(bool up, double sinceUp) => up || sinceUp < StripLinger;
+    internal const double StripLinger = 1;
+    bool stripUp; double stripSeen = double.NegativeInfinity;
 
     /// <summary>
     /// Whether Windows leaves the island out of every capture. While Isola itself is capturing or recording it always
     /// does: "Show the strip in recordings and screenshots" is about other apps' recordings of a game, and the island
-    /// was never meant to end up in its own pictures. Otherwise only over a game, unless that setting asks for the strip,
+    /// was never meant to end up in its own pictures. Otherwise only as the strip, unless that setting asks for it,
     /// or always when "Hide from screen sharing" is on (a meeting, a stream: you see the island, they don't).
     /// </summary>
     internal static bool HideFromCaptures(bool captureOpen, bool recording, bool stripUp, bool stripInCaptures, bool always = false) =>

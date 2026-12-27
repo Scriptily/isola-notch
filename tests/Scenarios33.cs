@@ -14,7 +14,7 @@ public static partial class Scenarios
         new("In fullscreen apps", "Videos and presentations on the island's own screen", "Fullscreen and stacking", "Behavior", "fs"),
         new("Performance strip in games", "FPS, CPU, GPU, memory and network in a slim strip while a game is in front", "Performance strip", "Games", "strip"),
         new("In the strip", "Frames per second, CPU and GPU use and temperature, memory, network speed and the time", "Performance strip", "Games", "stripitems"),
-        new("Show the strip in recordings and screenshots", "Off, screen recorders and screenshots leave the island out", "Performance strip", "Games", "stripcap"),
+        new("Show the strip in recordings and screenshots", "For other apps, while you play. Off, they leave the strip out", "Performance strip", "Games", "stripcap"),
         new("Show or hide the strip", "Works in fullscreen games too", "Performance strip", "Games", "hkstrip"),
         new("Show notifications in the island", "Including iPhone messages through Phone Link", "Windows notifications", "Notifications", "notif"),
         new("Calls in apps", "Discord, Teams, Zoom or a meeting in your browser", "Calls", "Notifications", "appcalls"),
