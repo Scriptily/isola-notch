@@ -98,8 +98,8 @@ public static partial class Wording
         switch (a.Kind)
         {
             case "call":
-                if (read == "app" || what.Length == 0 || what == "Unknown caller") return (main, p.CallSomeone);
-                if (!what.Any(char.IsLetter)) return (main, what.Any(char.IsAsciiDigit) ? p.CallNumber : p.CallSomeone);
+                if (string.IsNullOrWhiteSpace(a.What) || a.What == "Unknown caller" || !a.What.Any(char.IsLetter)) return (main, p.CallUnknown);
+                if (read == "app") return (main, p.CallSomeone);
                 // a name goes to a voice that knows its letters
                 if (what.Length > 40 || voices.FirstOrDefault(v => Sayable(what, v.Language)) is not { } voice) return (main, p.CallSomeone);
                 p = Phrases.In(voice.Language); string app = Clean(a.App, voice.Language);
