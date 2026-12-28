@@ -159,7 +159,7 @@ public static partial class Scenarios
         try { bad.Get(new[] { serena }); Settle(bad); False(bad.Has(serena), "a wrong file isn't used"); True(bad.Problem.Contains("match"), bad.Problem); False(File.Exists(Path.Combine(dir2, "run", "engine.dll")), "nor kept"); }
         finally { try { Directory.Delete(dir2, true); } catch { } }
         // the real list: every voice has its files, from the two places only
-        using var s = typeof(VoicePack).Assembly.GetManifestResourceStream("voices.txt"); var rows = new StreamReader(s).ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('\t')).ToList();
+        using var s = typeof(VoicePack).Assembly.GetManifestResourceStream("voices.txt"); var rows = new StreamReader(s).ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r').Split('\t')).ToList();
         foreach (var v in Voices.All) Eq(1, rows.Count(r => r[0] == v.Language + "/" + v.Key && r[1] == v.Key + ".npy"), v.Key);
         True(rows.All(r => r[2].StartsWith("https://files.pythonhosted.org/") || r[2].StartsWith("https://huggingface.co/KittenML/kitten-tts-2-nano/resolve/0843ae61")), "where they come from"); True(rows.All(r => r[6].Length == 64 && !r[1].Contains("..")), "each with its checksum");
     }
