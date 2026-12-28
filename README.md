@@ -199,10 +199,12 @@ Isola's window switcher can take the place of Windows' `Alt+Tab` (Settings ->
 Search & Keys -> Isola's window switcher; it's off at first). It opens on the
 screen your pointer is on, finds a window as you type, and arranges them without
 letting go of Alt. Your windows are shown live, the last one you used first, with
-your desktops above them if you have more than one. `Win+Alt+Tab` lists only the windows on that screen, and `Ctrl+Alt+Tab`
-stays open when you let go. Click a window to go to it, or point at it and click
-its X to close it. In Settings you can swap which shortcut does which, or have
-the switcher always open on your main screen.
+your desktops above them if you have more than one.
+
+`Win+Alt+Tab` lists only the windows on that screen, and `Ctrl+Alt+Tab` stays
+open when you let go. Click a window to go to it, or point at it and click its X
+to close it. In Settings you can swap which shortcut does which, or have the
+switcher always open on your main screen.
 
 Keep holding Alt to do more:
 
