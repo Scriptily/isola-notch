@@ -185,6 +185,14 @@ notes.
 - The shake that says "not like that", for a reminder in the past, a timer
   that isn't a time or a link that can't be downloaded, was too small to see.
 
+### VirusTotal
+
+1 of 70 security vendors flagged `IsolaSetup.exe` on 2026-12-28. [Full report](https://www.virustotal.com/gui/file/f23706e37977b4452926e4c5908bc39b6b15b6cc63d5c7c46b87cfb5bbd5b7d9)
+
+- Bkav: W32.Malware.4F337650
+
+The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
+
 ## [1.22] - 2026-12-24
 
 # **Merry Christmas, everyone!**
