@@ -1183,8 +1183,9 @@ public sealed unsafe partial class SettingsWindow
     }
 
     string choiceOpen; Box choiceAnchor; List<(string label, string value, bool ok, string why)> choiceItems = new(); string choiceValue; Action<string> choicePick; bool choiceHeard;
+    (bool below, float windowH)? choiceSide;   // where the open list hangs, settled as it opens
 
-    void Choice(Layout L, string id, string title, string sub, (string label, string value, bool ok, string why)[] items, string value, Action<string> set, string help = null, bool heard = false, string find = "")
+    Box Choice(Layout L, string id, string title, string sub, (string label, string value, bool ok, string why)[] items, string value, Action<string> set, string help = null, bool heard = false, string find = "")
     {
         var b = LabeledRow(L, id, title, sub, 216, 52, help, find);
         var pill = new Box(b.Right - 20 - 180, b.CY - 15, 180, 30);
@@ -1194,16 +1195,17 @@ public sealed unsafe partial class SettingsWindow
         ux.Add(zid, pill, () =>
         {
             if (choiceOpen == id) choiceOpen = null;   // the pill again closes it
-            else { choiceOpen = id; choiceAnchor = pill; choiceItems = list; choiceValue = value; choicePick = v => { set(v); Changed(); }; choiceHeard = heard; ux.Forget("choice:in"); }
+            else { choiceOpen = id; choiceAnchor = pill; choiceItems = list; choiceValue = value; choicePick = v => { set(v); Changed(); }; choiceHeard = heard; choiceSide = null; ux.Forget("choice:in"); }
             dirty = true;
         }, 15);
-        if (forcedChoice == id && choiceOpen == null && Shown(pill)) { forcedChoice = null; choiceOpen = id; choiceItems = list; choiceValue = value; choicePick = v => { }; choiceHeard = heard; }   // screenshots
+        if (forcedChoice == id && choiceOpen == null && Shown(pill)) { forcedChoice = null; choiceOpen = id; choiceItems = list; choiceValue = value; choicePick = v => { }; choiceHeard = heard; choiceSide = null; }   // screenshots
         if (choiceOpen == id && Shown(pill)) choiceAnchor = pill;   // follows the row if the page moves under it
         float h = ux.HoverT(zid), p = ux.PressT(zid);
         var pb = pill.Scale(1 - 0.03f * p);
         canvas.Fill(pb, Col.White.A(0.08f + 0.06f * h + (choiceOpen == id ? 0.06f : 0)), 15);
         canvas.Text(label, new Box(pb.X + 14, pb.Y, pb.W - 40, pb.H), 12.5f, Col.White.A(0.95f), FontWeight.SemiBold);
         canvas.Icon('\uE70D', pb.Right - 16, pb.CY, 10, Col.White.A(0.7f));   // a dropdown's chevron
+        return b;
     }
 
     void ChoiceMenu(float W, float H)
@@ -1214,13 +1216,15 @@ public sealed unsafe partial class SettingsWindow
         const float ItemH = 34, Pad = 6, R = 14;
         bool notes = choiceItems.Any(i => !i.ok && !string.IsNullOrEmpty(i.why));
         float w = Math.Max(choiceAnchor.W, notes ? 340 : choiceHeard ? 290 : 220), h = choiceItems.Count * ItemH + 2 * Pad;
-        // below the pill when it fits in the window, above it when not
-        float y = choiceAnchor.Bottom + 6 + h <= H - 8 ? choiceAnchor.Bottom + 6 : Math.Max(8, choiceAnchor.Y - 6 - h);
+        // below the pill when it fits in the window, above it when not. Settled once: a row that came or went above it
+        // while it was open threw the list from one side of its pill to the other, under the pointer
+        if (choiceSide?.windowH != H) choiceSide = (choiceAnchor.Bottom + 6 + h <= H - 8, H);
+        bool below = choiceSide.Value.below;
+        float y = below ? Math.Max(8, Math.Min(choiceAnchor.Bottom + 6, H - 8 - h)) : Math.Max(8, choiceAnchor.Y - 6 - h);
         float x = Math.Clamp(choiceAnchor.Right - w, 228, W - w - 8);
         // comes in from 97%, out of the pill that opened it: scaled about the pill's corner it hangs from (its right
         // end, the edge it's on), so it reads as coming out of the pill rather than appearing beside it
         float a = ux.AnimFrom("choice:in", 0, 1, SpringSpec.Content);
-        bool below = y >= choiceAnchor.Bottom;
         // all of it as one picture: with only the box scaled and the rows laid out in it, the names slid with its left
         // edge while the words at the right, by the corner that stays put, stood still and looked stuck
         var pb = new Box(x, y, w, h);
@@ -1806,25 +1810,11 @@ public sealed unsafe partial class SettingsWindow
         L.Header("Read out loud");
         var picked = Services.Voice.Voices.Picked(work.AnnounceVoices.Count > 0 ? work.AnnounceVoices : new List<string> { Services.Voice.Voices.First(Services.Voice.Voices.WindowsLanguage()) });
         using (When("announce", work.Notifications))
-            Toggle(L, "announce", "Announce notifications", "A voice reads them out after the chime. It's made on this PC" + (pack == null || picked.Any(pack.Has) ? " and never sent anywhere" : $", after a one-time download of {pack.Size(picked) / 1e6:0} MB"), work.Announce, v =>
+            Toggle(L, "announce", "Announce notifications", "A voice reads them out after the chime. It's made on this PC" + (work.Announce || pack == null || picked.Any(pack.Has) ? " and never sent anywhere" : $", after a one-time download of {pack.Size(picked) / 1e6:0} MB"), work.Announce, v =>
             {
                 work.Announce = v;
                 if (v && work.AnnounceVoices.Count == 0) work.AnnounceVoices.Add(Services.Voice.Voices.First(Services.Voice.Voices.WindowsLanguage()));
             }, find: "voice, speech, speak, read aloud, voiceover, text to speech, tts, narrator, siri");
-        // its files: on their way, or not here and why
-        if (on && pack != null && (pack.Busy || pack.Problem.Length > 0))
-        {
-            string mb = $"{Math.Min(pack.Got, pack.Total) / 1e6:0} of {pack.Total / 1e6:0} MB";
-            if (pack.Busy) Unlisted(() => LabeledRow(L, "voiceget", picked.Count > 1 ? "Downloading the voices" : "Downloading the voice", mb + ". Notifications only chime until it's here", 20, 52));
-            else Unlisted(() => Button(L, "voiceget", "The voice isn't here yet", pack.Problem, "Try again", () => { app.GetVoices(true); dirty = true; }));
-            if (pack.Busy)
-            {
-                var bar = new Box(L.X + 4, L.Y - 6, L.W - 8, 3);
-                canvas.Fill(bar, Col.White.A(0.08f), 1.5f);
-                canvas.Fill(new Box(bar.X, bar.Y, bar.W * ux.Anim("voiceget:bar", (float)Math.Max(0, pack.Progress), SpringSpec.Content), bar.H), Col.Hex(0x0a84ff), 1.5f);
-                L.Y += 4;
-            }
-        }
         using (When("annread", on))
             Seg(L, "annread", "What it reads", work.AnnounceRead switch { "app" => "\"Discord sent you a notification.\"", "message" => "The message too, when it's short and previews are on. One-time codes and passwords are never said", _ => "A long title is left out: you hear which app it was" },
                 new[] { "App", "App and title", "Message too" }, new[] { "app", "title", "message" }, work.AnnounceRead, v => work.AnnounceRead = v);
@@ -1834,13 +1824,30 @@ public sealed unsafe partial class SettingsWindow
             {
                 var items = Services.Voice.Voices.All.Where(x => x.Language == v.Language).Select(x => (x.Name, x.Key, true, x.About)).ToList();
                 if (picked.Count > 1) items.Add(("Don't read " + Services.Voice.Voices.In(v.Language).Name, "", true, ""));
-                Choice(L, "voice:" + v.Language, picked.Count > 1 ? Services.Voice.Voices.In(v.Language).Name : "Voice", v == picked[0] && picked.Count > 1 ? "Also used when a language can't be told" : picked.Count == 1 ? Services.Voice.Voices.In(v.Language).Name + ", " + v.About.ToLowerInvariant() : v.About,
+                // its download shows in its own row. A row of its own above this one pushed the list being picked from down
+                // the page, and back up once it was done
+                bool here = pack == null || pack.Has(v), coming = on && !here && pack.Busy;
+                float shown = ux.Anim("voiceget:" + v.Language, coming ? 1 : 0, SpringSpec.Content);
+                // said once it's taken a moment: another voice of a language that's here is a small file, and the words
+                // only flashed past. Its size is left out too when it would read "0 of 0 MB"
+                string size = pack?.Total >= 2_000_000 ? $", {Math.Min(pack.Got, pack.Total) / 1e6:0} of {pack.Total / 1e6:0} MB" : "";
+                var row = Choice(L, "voice:" + v.Language, picked.Count > 1 ? Services.Voice.Voices.In(v.Language).Name : "Voice", coming && shown > 0.5f ? "Downloading" + size : v == picked[0] && picked.Count > 1 ? "Also used when a language can't be told" : picked.Count == 1 ? Services.Voice.Voices.In(v.Language).Name + ", " + v.About.ToLowerInvariant() : v.About,
                     items.ToArray(), v.Key, key =>
                     {
                         work.AnnounceVoices = key.Length > 0 ? picked.Select(x => x.Language == v.Language ? key : x.Key).ToList() : picked.Where(x => x != v).Select(x => x.Key).ToList();
                         if (key.Length > 0) app?.HearVoice(key);
                     }, heard: true, find: "voice, language, speaker, " + Services.Voice.Voices.In(v.Language).Name);
+                if (coming && shown < 0.02f) ux.Forget("voiceget:bar:" + v.Language);   // from nothing, not back from the last one's full bar
+                float got = ux.Anim("voiceget:bar:" + v.Language, coming ? (float)Math.Max(0, pack.Progress) : here ? 1 : 0, SpringSpec.Content);
+                if (shown > 0.02f)
+                {
+                    var bar = new Box(row.X + 20, row.Bottom - 6, row.W - 20 - 216 - 16, 3);
+                    canvas.Fill(bar, Col.White.A(0.1f * shown), 1.5f);
+                    canvas.Fill(new Box(bar.X, bar.Y, bar.W * Math.Clamp(got, 0, 1), bar.H), Col.Hex(0x0a84ff).A(shown), 1.5f);
+                }
             }
+        // under the voices, so a list open on one of them stays where it is
+        if (on && pack is { Busy: false, Problem.Length: > 0 }) Unlisted(() => Button(L, "voiceget", "The voice isn't here yet", pack.Problem, "Try again", () => { app.GetVoices(true); dirty = true; }));
         var more = Services.Voice.Voices.Languages.Where(l => picked.All(v => v.Language != l.Id)).ToList();
         if (more.Count > 0)
             using (When("annlang", on))

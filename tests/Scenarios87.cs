@@ -2,6 +2,7 @@ using Isola.App;
 using Isola.Island;
 using Isola.Render;
 using Isola.Services;
+using Isola.Services.Voice;
 
 namespace Isola.Tests;
 
@@ -116,6 +117,32 @@ public static partial class Scenarios
         False(rig.Has("seg:annkind:0") || rig.W.UxForTest.Zones.Any(z => z.Id.Contains("annkind")), "off: nothing more to ask"); rig.W.UxForTest.Find("t:annhead").Click(); rig.Frames(40); rig.Shot("announce-headphones");
         var seg = rig.W.UxForTest.Zones.Where(z => z.Id.Contains("annkind")).ToList(); Eq(2, seg.Count, "headphones or speakers: " + string.Join(" ", seg.Select(z => z.Id))); seg[0].Click(); rig.Frames(3); Eq("headphones", rig.Cfg.OutputKinds.GetValueOrDefault("d"), "remembered for that output");
         rig.W.UxForTest.Zones.Where(z => z.Id.Contains("annkind")).ToList()[1].Click(); rig.Frames(3); Eq(0, rig.Cfg.OutputKinds.Count, "as Windows says: nothing to remember");
+    }
+
+    [Scenario("picking a voice that has to be downloaded leaves the open list where it is: before, during and after, and when it fails; an open list keeps to its side of its button")]
+    public static void VoiceListHoldsStill()
+    {
+        var (p, web, dir, _) = VoiceShop(); using var hold = new ManualResetEventSlim(true);
+        try
+        {
+            p.Get(new[] { Voices.Of("serena") }); Settle(p); web.Before = _ => hold.Wait(5000);
+            using var rig = new SettingsRig(new Hub { Voices = p }, new Config { Announce = true, AnnounceVoices = new() { "serena" } }); rig.W.GoTo("Notifications"); rig.Frames(40); rig.W.ScrollForTest(420); rig.Frames(90);
+            Box Pill() => rig.W.UxForTest.Find("ch:voice:en").Box; Box Item(int k) => rig.W.UxForTest.Find("choice:" + k).Box;
+            // the button where its list only just fits under it: any lower and it goes above
+            const float List = 10 * 34 + 12; float at = 420 + Pill().Bottom - (SetH - 8 - 6 - List - 20); rig.W.ScrollForTest(at); rig.Frames(90); Near(SetH - 8 - 6 - List - 20, Pill().Bottom, 1.5, "just room for it under its button");
+            rig.W.UxForTest.Find("ch:voice:en").Click(); rig.Frames(40); var pill = Pill(); var item = Item(1); True(item.Y > pill.Bottom, "it hangs under");
+            void Still(string when) { Near(pill.Y, Pill().Y, 0.01, when + ": the button hasn't moved"); Near(item.Y, Item(1).Y, 0.01, when + ": nor the list"); }
+            hold.Reset(); rig.W.UxForTest.Find("choice:1").Click(); p.Get(new[] { Voices.Of("grace") }); True(p.Busy, "on its way");
+            for (int i = 0; i < 40; i++) { rig.Frames(1); Still("downloading"); } rig.Shot("voice-downloading");
+            hold.Set(); Settle(p); True(p.Has(Voices.Of("grace")), "here"); for (int i = 0; i < 40; i++) { rig.Frames(1); Still("downloaded"); } rig.Shot("voice-downloaded");
+            // one that can't be downloaded: why and "Try again" come under the voices
+            p.Keep(new[] { Voices.Of("serena") }); web.Offline = true; p.Get(new[] { Voices.Of("grace") }); Settle(p); True(p.Problem.Length > 0, "it failed"); for (int i = 0; i < 40; i++) { rig.Frames(1); Still("failed"); }
+            rig.W.UxForTest.Find("choice:away").Click(); rig.Frames(5); True(rig.Has("b:voiceget"), "try again"); rig.Shot("voice-failed");
+            // whatever moves the page under an open list, it stays on its side
+            rig.W.UxForTest.Find("ch:voice:en").Click(); rig.Frames(30); rig.W.ScrollForTest(at - 60); rig.Frames(60); True(Pill().Y > pill.Y + 50, "the page moved"); True(Item(1).Y > Pill().Y, "still under"); True(Item(9).Bottom <= SetH, "inside the window");
+            rig.W.UxForTest.Find("choice:away").Click(); rig.Frames(5); rig.W.UxForTest.Find("ch:voice:en").Click(); rig.Frames(30); True(Item(1).Y < Pill().Y, "opened there, it goes above");
+        }
+        finally { hold.Set(); try { Directory.Delete(dir, true); } catch { } }
     }
 
     [Scenario("a settings list opens as one piece: the words at its right move with the names at its left")]
