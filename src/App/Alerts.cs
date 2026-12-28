@@ -21,7 +21,7 @@ public static class Alerts
     {
         "plugged" => new() { Key = "battery", Kind = "battery", Feel = Isola.Island.Feeling.Happy, Title = "Charging", Subtitle = $"{percent}%", Glyph = Glyph.Charging, Accent = Col.Hex(0x34c759), Seconds = 2.8, Sound = Sounds.Charge, Batteries = { ("", percent, true) } },
         "unplugged" => new() { Key = "battery", Kind = "battery", Title = "On battery", Subtitle = $"{percent}% remaining", Glyph = Glyph.Battery, Accent = Col.Gray(0.5f), Sound = Sounds.Notice, Seconds = 2.5, Batteries = { ("", percent, false) } },
-        "low" => new() { Key = "battery", Kind = "battery", Feel = Isola.Island.Feeling.Sad, Title = "Low battery", Subtitle = $"{percent}% remaining · plug in soon", Glyph = Glyph.Battery, Accent = Col.Hex(0xff453a), Seconds = 6, Priority = 1, Sound = Sounds.Low, Batteries = { ("", percent, false) } },
+        "low" => new() { Key = "battery", Kind = "battery", Feel = Isola.Island.Feeling.Sad, Title = "Low battery", Subtitle = $"{percent}% remaining · plug in soon", Glyph = Glyph.Battery, Accent = Col.Hex(0xff453a), Seconds = 6, Priority = 1, Sound = Sounds.Low, Says = new("battery", "", percent), Batteries = { ("", percent, false) } },
         _ => new() { Key = "battery", Kind = "battery", Feel = Isola.Island.Feeling.Happy, Title = "Fully charged", Subtitle = "100%", Glyph = Glyph.Battery, Accent = Col.Hex(0x34c759), Sound = Sounds.Notice, Seconds = 3, Batteries = { ("", 100, false) } },
     };
 
@@ -100,7 +100,7 @@ public static class Alerts
     {
         Key = "call:" + id, Kind = "call", Title = caller, Subtitle = "Incoming call · Phone Link", Glyph = Glyph.Phone, Image = icon,
         // outranks the timer; gives up after 75 s even if the call's end is never seen
-        Accent = Col.Hex(0x34c759), Priority = 3, Sticky = true, MaxSeconds = 75, Seconds = 30, Sound = Sounds.Call,
+        Accent = Col.Hex(0x34c759), Priority = 3, Sticky = true, MaxSeconds = 75, Seconds = 30, Sound = Sounds.Call, Says = new("call", caller),
         Actions =
         {
             new AlertAction { Label = "Decline", Glyph = Glyph.PhoneEnd, Tint = Col.Hex(0xff453a), Run = decline },
@@ -345,7 +345,7 @@ public static class Alerts
             // the alarm plays while the popup is on screen: a call interrupting it
             // silences it, and it rings again when the popup comes back
             Ended = ended, Shown = shown, Suspended = ended,
-            Sound = whileClosed ? null : Sounds.Timer,
+            Sound = whileClosed ? null : Sounds.Timer, Says = new("timer", "", length % 60 == 0 ? (int)(length / 60) : 0),
             Actions =
             {
                 new AlertAction { Label = "Again", Glyph = Glyph.Repeat, Tint = Col.Hex(0xff9f0a), Run = again },
@@ -366,7 +366,7 @@ public static class Alerts
             Title = n.Text,
             // missed on another day (the PC was off, Isola closed), the time alone would read as today's
             Subtitle = late ? due.Date == now.Date ? $"Missed at {at}" : due.Date == now.Date.AddDays(-1) ? $"Missed yesterday at {at}" : $"Missed {(due.Year == now.Year ? Dates.WithWeekday(due) : Dates.MonthDay(due, year: true))} at {at}" : n.Repeat switch { "daily" => "Every day", "weekdays" => "Every weekday", "weekly" => "Every " + due.ToString("dddd", System.Globalization.CultureInfo.InvariantCulture), _ => "Reminder" },
-            Sticky = true, MaxSeconds = 600, Seconds = 30, Sound = Sounds.Notice, Opens = open,
+            Sticky = true, MaxSeconds = 600, Seconds = 30, Sound = Sounds.Notice, Opens = open, Says = new("reminder", n.Text),
             Actions =
             {
                 new AlertAction { Label = "In 10 min", Glyph = Glyph.Timer, Tint = Col.White, Run = snooze },
@@ -383,7 +383,7 @@ public static class Alerts
         Key = "timer", Kind = "timer", Feel = Isola.Island.Feeling.Starry, Glyph = Glyph.Timer, Accent = BreakColor, Priority = 2, Seconds = 10,
         Title = round == 1 ? "1 focus session done" : $"{round} focus sessions done",
         Subtitle = $"Take {CountdownTimer.Describe(breakLength)}" + (CountdownTimer.LongBreakAfter(round) ? ", a longer break" : ""),
-        Sound = Sounds.Notice,
+        Sound = Sounds.Notice, Says = new("break"),
         Actions =
         {
             new AlertAction { Label = "Skip break", Glyph = Glyph.Next, Tint = FocusColor, Run = skip },
@@ -410,7 +410,7 @@ public static class Alerts
         Key = "timer", Kind = "timer", Feel = Isola.Island.Feeling.Happy, Glyph = Glyph.Timer, Accent = FocusColor, Priority = 2, Seconds = 30,
         Title = "Break's over",
         Subtitle = $"Ready for session {round + 1}?",
-        Sound = Sounds.Notice,
+        Sound = Sounds.Notice, Says = new("break-over"),
         Actions =
         {
             new AlertAction { Label = "Focus", Glyph = Glyph.Play, Tint = FocusColor, Primary = true, Run = next },
@@ -639,7 +639,7 @@ public static class Alerts
         {
             Key = "meeting:" + e.Key, Kind = "meeting", Glyph = Glyph.Calendar, Accent = col, Priority = 1,
             Title = starting ? e.Title + " is starting" : $"{e.Title} in {mins} min",
-            Subtitle = range + where, Seconds = starting ? 20 : 12, Sound = Sounds.Notice,
+            Subtitle = range + where, Seconds = starting ? 20 : 12, Sound = Sounds.Notice, Says = new("event", e.Title, starting ? 0 : mins),
         };
         if (join != null && e.Join != null) a.Actions.Add(new AlertAction { Label = "Join", Glyph = Glyph.Video, Tint = col, Primary = true, Run = join });
         return a;
@@ -666,7 +666,7 @@ public static class Alerts
         Title = e.Agent + " " + Asks(e),
         Subtitle = e.Detail ?? "",
         Detail = string.IsNullOrEmpty(e.Project) ? "" : "In " + e.Project,
-        Sticky = true, MaxSeconds = AgentChannel.AnswerWithin.TotalSeconds - 30, Seconds = 30, Sound = Sounds.Notice,
+        Sticky = true, MaxSeconds = AgentChannel.AnswerWithin.TotalSeconds - 30, Seconds = 30, Sound = Sounds.Notice, Says = new("agent-waits", e.Agent),
         Actions =
         {
             new AlertAction { Label = "Deny", Glyph = Glyph.Close, Tint = Col.White, Run = deny },
@@ -680,7 +680,7 @@ public static class Alerts
         Key = "agent-done:" + e.Agent + e.Session, Kind = "agent", Feel = Isola.Island.Feeling.Starry, Glyph = Glyph.Check, Accent = AgentHues[2],
         Title = e.Agent + " finished", Subtitle = string.IsNullOrEmpty(e.Project) ? e.Message ?? "" : e.Project,
         Detail = string.IsNullOrEmpty(e.Project) ? "" : e.Message ?? "",
-        Seconds = 8, Sound = Sounds.Notice,
+        Seconds = 8, Sound = Sounds.Notice, Says = new("agent-done", e.Agent),
     };
 
     /// <summary>An agent waiting on you in its own window (a question, or it's been idle at the prompt).</summary>
@@ -689,7 +689,7 @@ public static class Alerts
         Key = "agent-input:" + e.Agent + e.Session, Kind = "agent", Glyph = Glyph.Bell, Accent = AgentHues[3],
         Title = e.Agent + " needs you", Subtitle = e.Message ?? e.Project ?? "",
         Detail = e.Message != null && !string.IsNullOrEmpty(e.Project) ? "In " + e.Project : "",
-        Seconds = 10, Sound = Sounds.Notice,
+        Seconds = 10, Sound = Sounds.Notice, Says = new("agent-waits", e.Agent),
     };
 
     /// <summary>The computer struggling for a minute (Settings, off by default), in the System tab's words; opens the tab.</summary>
@@ -740,8 +740,7 @@ public static class Alerts
         {
             var a = list[i];
             a.Key = $"preview:{i}:{a.Key}"; a.Seconds = 3.5; a.Sticky = false; a.Priority = 0;
-            // read out like a real one, with Announce notifications on
-            if (a.Kind == "notification") a.Spoken = (a.Message ? "Messages" : a.Subtitle, a.Title, a.Detail);
+            a.Says = null;   // seen, not read out: they pass too quickly for the voice, which was cut off by each next one
             foreach (var act in a.Actions) act.Run = () => dismiss(a.Key);
             if (a.Reply != null) a.Reply.Send = _ => dismiss(a.Key);
         }

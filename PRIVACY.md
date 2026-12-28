@@ -16,7 +16,8 @@ anywhere:
   what Windows' banner would. Isola also watches that database's folder for
   changes, to know the moment one arrives
 - With Settings -> Notifications -> Announce notifications on (it's off by
-  default), the app, title and, if you chose it, the message, to say them out loud. The voice is
+  default), the app, title and, if you chose it, the message, to say them out loud,
+  and who's calling, your reminders and events, unless you turn those off. The voice is
   made on your PC by a helper of Isola's own. What it says is never sent, saved or
   written to the log. Codes and passwords it recognizes aren't said
 - What's playing in your media apps, and the cover art

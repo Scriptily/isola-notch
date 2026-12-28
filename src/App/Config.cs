@@ -113,6 +113,8 @@ public sealed class Config
     /// <summary>The voices picked (Voices.All's keys), one for each language it reads, the main one first; none yet: chosen as it's turned on.</summary>
     public List<string> AnnounceVoices { get; set; } = new();
     public string AnnounceRead { get; set; } = "title";       // "app", "title" (the app and the title) or "message" (all of it)
+    /// <summary>Calls, timers, reminders, events, a low battery and agents are said too, not only notifications.</summary>
+    public bool AnnounceMore { get; set; } = true;
     public bool AnnounceInGames { get; set; } = false;
     public bool AnnounceOnlyHeadphones { get; set; } = false;
     /// <summary>What an output really is, where Windows has it wrong: its id, and "headphones" or "speakers".</summary>

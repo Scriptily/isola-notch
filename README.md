@@ -71,7 +71,8 @@ get a Copy button. Bluetooth devices show their battery as they connect, AirPods
 per bud and case.
 
 Isola can also read notifications out loud after the chime, in one of 37 voices
-and eight languages (Settings -> Notifications -> Announce notifications). The
+and eight languages (Settings -> Notifications -> Announce notifications). It
+says who's calling, and speaks up for timers, reminders and events. The
 voice is made on your PC. It's off until you turn it on, then downloads about 31 MB.
 
 Calls in Discord, Teams, Zoom or a browser meeting show the app and how long

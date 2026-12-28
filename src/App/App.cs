@@ -708,6 +708,8 @@ public sealed unsafe partial class App
             ? Alerts.Text(n.Id.ToString(), n.Title, cfg.NotificationPreviews ? n.Body : "", cfg.AlertSeconds)
             : Alerts.Notification(n.Id.ToString(), n.Via.Length > 0 ? $"{n.App} · {n.Via}" : n.App, n.Title, cfg.NotificationPreviews ? n.Body : "", n.Icon, cfg.AlertSeconds);
         alert.Spoken = (PhoneLink.Is(n.AppId) && n.Bundle == null && n.Lines.Count >= 2 ? "Messages" : n.App, n.Title, cfg.NotificationPreviews ? n.Body : "");
+        if (NotificationFeed.Ringing(n) is { } ringing) alert.Says = new("call", ringing, 0, n.App);   // WhatsApp's or Teams' own call
+        else if (n.Toast?.Scenario is "reminder" or "alarm") alert.Says = new("plain");                 // a calendar's: its title is no sender
         // a click does what Windows' banner would, and its buttons come along (Dismiss, Stop reminders, Yes)
         alert.Opens = () => ActivateToast(n, null);
         Alerts.FromToast(alert, n.Toast, n.Avatar, ToastActions.CanReply(n.AppId),

@@ -66,22 +66,22 @@ public static partial class Scenarios
     {
         string W(string app, string title, string body, string read = "message") => Wording.Of(app, title, body, read, English).text;
         const string Sent = "Discord sent you a notification.";
-        Eq("Discord. Sam. On my way!", W("Discord", "Sam", "On my way!"), "all of it"); Eq("Discord. Sam.", W("Discord", "Sam", "On my way!", "title"), "app and title"); Eq(Sent, W("Discord", "Sam", "On my way!", "app"), "the app");
-        Eq("Discord. Sam.", W("Discord", "Sam", string.Concat(Enumerable.Repeat("and then we went home ", 20))), "a long message is left out");
+        Eq("Sam on Discord says: On my way!", W("Discord", "Sam", "On my way!"), "all of it"); Eq("Sam just messaged you on Discord.", W("Discord", "Sam", "On my way!", "title"), "app and title"); Eq(Sent, W("Discord", "Sam", "On my way!", "app"), "the app");
+        Eq("Sam just messaged you on Discord.", W("Discord", "Sam", string.Concat(Enumerable.Repeat("and then we went home ", 20))), "a long message is left out");
         Eq(Sent, W("Discord", string.Concat(Enumerable.Repeat("a very long title ", 9)), "hi"), "a long title too");
         Eq(Sent, W("Discord", string.Concat(Enumerable.Repeat("a very long title ", 9)), "", "title"), "whichever is read");
         True(W("Discord", "8472 9912 3345 1123 5542", "") == Sent, "numbers take longer to say than to write");
-        foreach (int n in new[] { 1, 40, 75, 76, 200, 5000 }) True(W("App", new string('a', 1) + string.Concat(Enumerable.Repeat(" word", n / 5)), new string('b', n)).Length <= Wording.Longest + 10, $"never long ({n})");
-        False(W("Bank", "Your code is 482913", "").Contains("482"), "a code in the title"); Eq("Bank. Sign in.", W("Bank", "Sign in", "Your verification code is 482913"), "one in the message: the rest is said");
+        foreach (int n in new[] { 1, 40, 75, 76, 200, 5000 }) True(W("App", new string('a', 1) + string.Concat(Enumerable.Repeat(" word", n / 5)), new string('b', n)).Length <= Wording.Longest + 25, $"never long ({n})");
+        False(W("Bank", "Your code is 482913", "").Contains("482"), "a code in the title"); Eq("From Bank: Sign in.", W("Bank", "Sign in", "Your verification code is 482913"), "one in the message: the rest is said");
         False(W("Notes", "Wi-Fi", "password: Tr0ub4dor&3").Contains("Tr0"), "a password");
         Eq("Discord sent a notification I can't read.", W("Discord", "Sam", "Je pakket wordt vandaag bezorgd tussen twee en vier uur."), "another language");
         Eq("An app sent a notification I can't read.", W("שלום", "שלום עולם", ""), "its app's name neither");
-        Eq("Slack. Party tonight.", W("Slack", "Party tonight 🎉🎉", "", "title"), "no emoji"); Eq("Slack. see link.", W("Slack", "see https://example.com/x?y=1", "", "title"), "no address spelled out");
-        Eq("Spotify. New release.", W("Spotify", "Spotify", "New release"), "the app's name once"); Eq("Mail. One. Two.", W("Mail", "One\nTwo", "", "title"), "lines are sentences"); Eq("Mail. Soooo good!", W("Mail", "Soooooooooo good!!!!!", "", "title").Replace("Sooo ", "Soooo "), "stretched words");
-        Eq("Discord. Sam.", W("Discord", "Sam", ""), "no previews: no message to say");
+        Eq("From Slack: Party tonight.", W("Slack", "Party tonight 🎉🎉", "", "title"), "no emoji"); Eq("From Slack: see link.", W("Slack", "see https://example.com/x?y=1", "", "title"), "no address spelled out");
+        Eq("From Spotify: New release.", W("Spotify", "Spotify", "New release"), "the app's name once"); Eq("From Mail: One. Two.", W("Mail", "One\nTwo", "", "title"), "lines are sentences"); Eq("From Mail: Soooo good!", W("Mail", "Soooooooooo good!!!!!", "", "title").Replace("Sooo ", "Soooo "), "stretched words");
+        Eq("Sam just messaged you on Discord.", W("Discord", "Sam", ""), "no previews: no message to say");
         var es = Wording.Of("Discord", "¿Dónde estás? ¡Ya llegué!", "", "title", new[] { Voices.Of("serena"), Voices.Of("elena") }); Eq("elena", es.voice.Key, "its own language's voice");
         Eq("serena", Wording.Of("Discord", "Привет! Как дела?", "", "title", new[] { Voices.Of("serena"), Voices.Of("elena") }).voice.Key, "one it can't read is told by the main one");
-        foreach (var l in Voices.Languages) { True(l.Sent.Contains("{0}") && l.Unreadable.Contains("{0}"), l.Id); True(Voices.All.Count(v => v.Language == l.Id) >= 3, l.Id + " has voices"); }
+        foreach (var l in Voices.Languages) { True(l.Unreadable.Contains("{0}"), l.Id); True(Voices.All.Count(v => v.Language == l.Id) >= 3, l.Id + " has voices"); }
         foreach (var v in Voices.All) True(VoiceSamples.Of(v.Key) is { Length: > 24000 } s && s.Max(x => Math.Abs((int)x)) > 3000, v.Key + " can be heard before it's downloaded");
         Eq(37, Voices.All.Length, "every voice there is");
     }
@@ -188,7 +188,7 @@ public static partial class Scenarios
             R = new SoundRig(Cfg); if (!media) R.Media.Current = null;
             var snd = new AlertSounds(() => Cfg, () => R.Media.Current is { Playing: true }, () => R.Heard, R.Ducker) { Play = (k, v, t) => R.Played.Add((k, v, R.Clock.Now)), Stop = () => R.Stops++, Length = (k, t) => 1, Over = (k, t) => 0.8, Silenced = () => Game };
             A = new Announcer(() => Cfg, _ => Here, S, () => R.Media.Current is { Playing: true } && R.Heard, R.Ducker)
-            { InGame = () => Game, InCall = () => Call, Locked = () => Lock, Headphones = () => Phones, Out = (pcm, v, lead) => Said.Add((R.Clock.Now, v)), Hush = () => Hushed++, Waking = () => 0 };
+            { Turns = 0, InGame = () => Game, InCall = () => Call, Locked = () => Lock, Headphones = () => Phones, Out = (pcm, v, lead) => Said.Add((R.Clock.Now, v)), Hush = () => Hushed++, Waking = () => 0 };
             R.Isl.SoundOn = a => A.On(a, snd.On); R.Isl.SoundOff = snd.Off; R.Isl.PutAway = A.Dismissed; R.Isl.ReadOut = A.Reads; T0 = R.Clock.Now;
         }
         public Alert Send(string key = "notif:1", string title = "Sam", string body = "hi there")
@@ -201,7 +201,7 @@ public static partial class Scenarios
     [Scenario("announcing: the chime first, then the voice, made meanwhile; with the chime or all sounds off the voice comes on its own; a slow PC says it when it's ready, and not at all when that's too late")]
     public static void ChimeThenVoice()
     {
-        var v = new VoiceRig(); v.Send(); Eq(1, v.S.Made.Count, "being made at once"); Eq("Discord. Sam. hi there.", v.S.Made[0], "what");
+        var v = new VoiceRig(); v.Send(); Eq(1, v.S.Made.Count, "being made at once"); Eq("Sam on Discord says: hi there.", v.S.Made[0], "what");
         v.Go(0.7); Eq(1, v.R.Played.Count, "the chime"); Eq(0, v.Said.Count, "ready, but the chime isn't over"); v.Go(0.4); Eq(1, v.Said.Count, "then the voice"); True(Near((float)(v.Said[0].at - v.T0), 0.9f, 0.05f), $"right after it ({v.Said[0].at - v.T0:0.00} s)");
         v.Go(5); False(v.A.Speaking, "over"); Eq(1, v.Said.Count, "said once");
         var off = new VoiceRig(new Config { NotificationSound = false }); off.Send(); off.Go(0.8); Eq(0, off.R.Played.Count, "no chime"); True(off.Said.Count == 1 && off.Said[0].at - off.T0 < 0.7, "the voice as soon as it's made");
@@ -258,7 +258,7 @@ public static partial class Scenarios
         // straight at the voice: four while it's on the first
         var m = new VoiceRig(); double Chimed(Alert x) { m.R.Played.Add(("x", 1, 0)); return 0.5; }
         for (int i = 0; i < 5; i++) { var x = SoundRig.Message("notif:" + i); x.Spoken = ("Mail", "Number " + "abcde"[i], ""); m.A.On(x, Chimed); }
-        Eq(1, m.R.Played.Count, "one chime, none over the voice"); m.Go(15); Eq("Mail. Number a. | 4 more notifications from Mail.", string.Join(" | ", m.S.Made), "the first, then the rest in one line"); False(m.A.Speaking, "done");
+        Eq(1, m.R.Played.Count, "one chime, none over the voice"); m.Go(15); Eq("From Mail: Number a. | 4 more notifications from Mail.", string.Join(" | ", m.S.Made), "the first, then the rest in one line"); False(m.A.Speaking, "done");
         var w = new VoiceRig(); for (int i = 0; i < 2; i++) { var x = SoundRig.Message("notif:" + i); x.Spoken = ("Mail", "Number " + "ab"[i], ""); w.A.On(x, _ => 0); } w.A.Dismissed("notif:1"); w.Go(6); Eq(1, w.S.Made.Count, "one waiting and dismissed isn't said");
         var x2 = new VoiceRig(); x2.A.On(x2.Send(), _ => 0); x2.Go(1); x2.A.Dismissed("notif:1"); var nx = SoundRig.Message("notif:5"); nx.Spoken = ("Mail", "Next", ""); x2.A.On(nx, _ => 0); x2.Go(0.2); Eq(1, x2.S.Made.Count, "while one fades out the next waits"); x2.Go(1.5); Eq(2, x2.S.Made.Count, "then it's said");
     }
@@ -274,7 +274,7 @@ public static partial class Scenarios
         var s = Five(1.5); Next(s, 0); s.Go(4.8); True(s.R.Isl.CurrentAlert != null, "a short one"); s.Go(0.6); True(s.R.Isl.CurrentAlert == null, "for its 5 s, no longer");
         var stuck = Five(2); stuck.R.Isl.ReadOut = _ => true; Next(stuck, 0); stuck.Go(5 + Isola.Island.Island.ForItsVoice + 1); True(stuck.R.Isl.CurrentAlert == null, "never for good");
         // one while it's speaking: the first makes way, the second is read in full after it
-        var two = Five(6); Next(two, 0); two.Go(1); Next(two, 1); two.Go(3); Eq("notif:1", two.R.Isl.CurrentAlert?.Key, "others waiting: it makes way"); two.Go(14); Eq("Mail. Number a. | Mail. Number b.", string.Join(" | ", two.S.Made), "both read");
+        var two = Five(6); Next(two, 0); two.Go(1); Next(two, 1); two.Go(3); Eq("notif:1", two.R.Isl.CurrentAlert?.Key, "others waiting: it makes way"); two.Go(14); Eq("From Mail: Number a. | From Mail: Number b.", string.Join(" | ", two.S.Made), "both read");
         // ten, a second apart
         var ten = Five(6); for (int i = 0; i < 10; i++) { Next(ten, i); ten.Go(1); } ten.Go(40);
         Eq(1, ten.R.Played.Count(p => p.at - ten.T0 < 6), "nothing chimes over the voice"); True(ten.S.Made.Count is >= 2 and <= 6, string.Join(" | ", ten.S.Made));
@@ -285,15 +285,76 @@ public static partial class Scenarios
         foreach (var l in Voices.Languages) { var one = Wording.Many(3, "Slack", new[] { Voices.First(l.Id) is var k ? Voices.Of(k) : null }).text; True(one.Contains('3') && one.Contains("Slack"), l.Id + ": " + one); }
     }
 
-    [Scenario("Preview popups: with Announce notifications on, the notifications among them are read out, each one to its end; off, none is")]
-    public static void PreviewIsReadOut()
+    [Scenario("Preview popups are seen and heard, not read out: with Announce notifications on, every one shows for its moment and none is said")]
+    public static void PreviewIsNotReadOut()
     {
-        VoiceRig Run(bool on) { var r = new VoiceRig(new Config { AlertSeconds = 5 }); r.Cfg.Announce = on; r.S.Seconds = 5; foreach (var a in Alerts.Samples(k => r.R.Isl.DismissAlert(k), null, Col.White)) r.R.Isl.Alert(a); return r; }
-        var v = Run(true); var seen = new HashSet<string>(); string cut = null;
-        for (int i = 0; i < 1800; i++) { v.Go(0.1); if (v.R.Isl.CurrentAlert is { } a) seen.Add(a.Key); if (v.Hushed > 0) cut ??= v.R.Isl.CurrentAlert?.Key ?? "?"; }
-        Eq(Alerts.Samples(_ => { }, null, Col.White).Count, seen.Count, "every popup is still shown"); var said = string.Join(" | ", v.S.Made);
-        Eq(5, v.S.Made.Count, "each notification, on its own: " + said); True(said.StartsWith("Messages. Sam. Are you still coming tonight?"), said); False(said.Contains("more notifications"), "none folded"); False(said.Contains("code"), "the one with a code says no code"); Eq(null, cut, "none cut off");
-        var off = Run(false); off.Go(120); Eq(0, off.S.Made.Count, "off: only the popups and their sounds");
+        var r = new VoiceRig(new Config { AlertSeconds = 5 }); r.S.Seconds = 5; foreach (var a in Alerts.Samples(k => r.R.Isl.DismissAlert(k), null, Col.White)) r.R.Isl.Alert(a);
+        var seen = new HashSet<string>(); for (int i = 0; i < 1200; i++) { r.Go(0.1); if (r.R.Isl.CurrentAlert is { } a) seen.Add(a.Key); }
+        Eq(Alerts.Samples(_ => { }, null, Col.White).Count, seen.Count, "every popup is shown"); True(r.R.Played.Count > 5, "with its sound"); Eq("", string.Join(" | ", r.S.Made), "and nothing said"); Eq(0, r.Hushed, "so nothing cut off");
+        r.Send(); r.Go(2); Eq(1, r.S.Made.Count, "a real one is said again after");
+    }
+
+    [Scenario("announcing: said as a person would, by the kind of app and never the same way twice running: who wrote and where, a text, an email, an app's news; a title that's no name isn't taken for one")]
+    public static void SaidLikeAPerson()
+    {
+        string W(string app, string title, int turn = 0, string body = "", bool again = false, bool plain = false) => Wording.Of(app, title, body, "message", English, turn, again, plain).text;
+        foreach (string app in new[] { "Discord", "Steam", "Outlook", "Messages" }) Eq(3, Enumerable.Range(0, 3).Select(i => W(app, "Sam Moore", i)).Distinct().Count(), app + ": put three ways");
+        Eq("New text from Sam.", W("Messages", "Sam"), "a text"); Eq("Sam says: On my way!", W("Messages", "Sam", 0, "On my way!"), "and what it says"); Eq("New email from Sam Moore. Lunch on Friday.", W("Gmail", "Sam Moore", 0, "Lunch on Friday"), "an email");
+        Eq("Sam wrote in general on Discord.", W("Discord", "Sam (#general, Book Club)"), "in a channel"); Eq("Sam wrote in Family on WhatsApp. hi.", W("WhatsApp", "Sam @ Family", 0, "hi"), "in a group"); Eq("Sam just messaged you on WhatsApp.", W("WhatsApp", "Sam (3 messages)"), "how many is left out");
+        Eq("Family just messaged you on WhatsApp. Sam: hi.", W("WhatsApp", "Family", 0, "Sam: hi"), "a group whose message names its writer"); Eq("Another message from Sam.", W("Discord", "Sam", 5, "", true), "the same one again");
+        Eq("From Steam: Download finished.", W("Steam", "Download finished"), "an app"); Eq("Steam has news: Download finished.", W("Steam", "Download finished", 2), "another way"); Eq("Steam Deck is on sale.", W("Steam", "Steam Deck is on sale", 1), "a title with the app in it: once");
+        foreach (var t in new[] { "New message in #design", "Sync failed", "You were mentioned", "3 new messages", "Party tonight", "Are you there?" }) Eq("From Slack: " + t.TrimEnd('?') + (t.EndsWith('?') ? "?" : "."), W("Slack", t, 1), "no name: " + t);
+        foreach (var t in new[] { "Sam", "Dr. Ana Lee", "José", "mom", "Ana de la Cruz", "Nova", "Sam M." }) True(Wording.Named(t), "a name: " + t);
+        Eq("From Outlook: Standup.", W("Outlook", "Standup", 0, "", false, true), "a calendar's reminder isn't an email from Standup");
+        foreach (var l in Voices.Languages)
+        {
+            var v = new[] { Voices.All.First(x => x.Language == l.Id) }; var p = Phrases.In(l.Id); string name = l.Id == "hi" ? "आन्या" : l.Id == "ru" ? "Анна" : "Anna"; Func<string, string[]> own = _ => new[] { l.Id };
+            var said = new List<string>(); for (int i = 0; i < 3; i++) { foreach (var app in new[] { "Discord", "Messages", "Gmail", "Steam" }) foreach (var body in new[] { "", name }) said.Add(Wording.Of(app, name, body, "message", v, own, i).text); said.Add(Wording.Of("Steam", name, "", "app", v, own, i).text); }
+            said.Add(Wording.Of("Discord", name + " (#abc)", "", "title", v, own).text); said.Add(Wording.Of("Discord", name, "", "title", v, own, 0, true).text);
+            foreach (var a in new Announcement[] { new("call", name), new("call", name, 0, "WhatsApp"), new("call", "555 0132"), new("call"), new("timer", "", 1), new("timer", "", 25), new("timer"), new("break"), new("break-over"), new("reminder", name), new("event", name, 5), new("event", name), new("battery", "", 15), new("agent-waits", "Claude"), new("agent-done", "Claude") }) for (int i = 0; i < 2; i++) said.Add(Wording.Own(a, "title", v, own, i).text);
+            foreach (var t in said) True(t.Length > 5 && !t.Contains('{') && !t.Contains("  "), l.Id + ": " + t);
+            True(new[] { p.Sent, p.Chat, p.Says, p.Text, p.TextSays, p.Mail, p.Plain, p.Reminder, p.Break }.All(w => w.Length >= 2 && w.Distinct().Count() == w.Length), l.Id + ": more than one way");
+        }
+        Eq("1 минуту, 3 минуты, 5 минут, 12 минут, 21 минуту", string.Join(", ", new[] { 1, 3, 5, 12, 21 }.Select(n => Phrases.In("ru").Lasting(n, "ru"))).Replace("одну", "1"), "Russian counts");
+    }
+
+    [Scenario("announcing calls and the like: a call rings, then the voice says who it is while it goes on ringing; answered, it stops; timers, reminders, events, a low battery and agents speak up too, none lost among other notifications; one switch turns them off")]
+    public static void CallsAreAnnounced()
+    {
+        string O(Announcement a, string read = "title", params string[] voices) => Wording.Own(a, read, voices.Length == 0 ? English : voices.Select(Voices.Of).ToArray()).text;
+        Eq("Sam is calling.", O(new("call", "Sam")), "who"); Eq("Sam is calling on WhatsApp.", O(new("call", "Sam", 0, "WhatsApp")), "and where"); Eq("A number you haven't saved is calling.", O(new("call", "+1 415 555 0132")), "a number isn't read out"); Eq("Someone's calling you.", O(new("call", "Unknown caller")), "nobody it says");
+        Eq("Someone's calling you.", O(new("call", "שלום")), "a name it can't read"); Eq("Someone's calling you.", O(new("call", "Sam"), "app"), "no names when only the app is read"); Eq("Вам звонит Анна.", O(new("call", "Анна"), "title", "serena", "olga"), "a name for another voice");
+        Eq("Time's up! Your 10 minute timer is done.", O(Alerts.Timer(600, false, null, null, null).Says), "a timer"); Eq("Time's up! Your timer is done.", O(Alerts.Timer(90, false, null, null, null).Says), "one of a minute and a half"); Eq("Your battery's at 15 percent. Time to plug in.", O(Alerts.Battery("low", 15).Says), "the battery"); Eq(null, Alerts.Battery("plugged", 15).Says, "plugging in needs no word");
+        Eq("Reminder: Water the plants.", O(new("reminder", "Water the plants")), "a reminder"); Eq("You have a reminder.", O(new("reminder", "Wi-Fi password: Tr0ub4dor&3")), "never a password"); Eq("You have a reminder.", O(new("reminder", "Water the plants"), "app"), "nor its text when only the app is read");
+        Eq("Standup starts in 5 minutes.", O(new("event", "Standup", 5)), "an event"); Eq("Standup is starting now.", O(new("event", "Standup")), "now"); Eq("Claude is waiting for you.", O(new("agent-waits", "Claude")), "an agent");
+        NotificationItem N(string app, string scenario, params string[] lines) => new() { App = app, Title = lines[0], Body = lines.Length > 1 ? lines[1] : "", Lines = lines.ToList(), Toast = scenario == null ? null : new ToastInfo { Scenario = scenario } };
+        Eq("Sam", NotificationFeed.Ringing(N("WhatsApp", null, "Sam", "Incoming voice call")), "WhatsApp's call"); Eq("Sam", NotificationFeed.Ringing(N("Teams", "incomingCall", "Sam", "Rings")), "marked as one"); Eq(null, NotificationFeed.Ringing(N("WhatsApp", null, "Sam", "call me")), "a message about one isn't");
+
+        Alert Call(string who = "Sam") => Alerts.Call("7", who, null, null, null, null);
+        var v = new VoiceRig(); v.R.Isl.Alert(Call()); Eq("Sam is calling.", v.S.Made.Single(), "made at once"); v.Go(0.7); Eq(1, v.R.Played.Count, "it rings"); Eq(0, v.Said.Count, "first"); v.Go(0.5); Eq(1, v.Said.Count, "then the voice"); Eq(0, v.R.Stops, "and it goes on ringing");
+        v.R.Isl.DismissAlert("call:7"); Eq(1, v.Hushed, "answered: the voice stops"); v.Go(3); Eq(1, v.S.Made.Count, "said once");
+        // while it's reading something: that makes way
+        var w = new VoiceRig(); w.Send(); w.Go(1.4); w.R.Isl.Alert(Call()); Eq(1, w.Hushed, "what it was saying stops"); w.Go(2.5); Eq("Sam is calling.", w.S.Made[^1], "for who's calling"); Eq(2, w.Said.Count, "heard");
+        var s = new VoiceRig(); var moving = Call(); s.R.Isl.Alert(moving); s.Go(4); s.A.On(moving, _ => 1); s.Go(3); Eq(1, s.S.Made.Count, "moving under a game's strip and back, it isn't said again");
+        int Calls(Action<VoiceRig> set) { var x = new VoiceRig(); set(x); x.R.Isl.Alert(Call()); x.Go(3); Eq(1, x.R.Played.Count(p => p.kind == Sounds.Call) + (x.Game ? 1 : 0), "it rings either way"); return x.Said.Count; }
+        Eq(0, Calls(x => x.Cfg.AnnounceMore = false), "switched off"); Eq(0, Calls(x => x.Call = true), "in another call"); Eq(0, Calls(x => x.Game = true), "in a game"); Eq(0, Calls(x => x.Cfg.Announce = false), "announcing is off"); Eq(1, Calls(_ => { }), "as usual");
+        // a reminder that comes while others wait is said itself, not counted
+        var m = new VoiceRig(); void On(Alert a) => m.A.On(a, _ => 0.5); for (int i = 0; i < 4; i++) { var x = SoundRig.Message("notif:" + i); x.Spoken = ("Mail", "Sync " + "abcd"[i], ""); On(x); if (i == 1) On(new Alert { Key = "reminder:1", Kind = "reminder", Sound = Sounds.Notice, Says = new("reminder", "Water the plants") }); }
+        m.Go(20); Eq("From Mail: Sync a. | Reminder: Water the plants. | 3 more notifications from Mail.", string.Join(" | ", m.S.Made), "in its own turn");
+        // the same one twice within a moment, then much later
+        var g = new VoiceRig(); g.Send("notif:1", "Sam", ""); g.Go(8); g.Send("notif:2", "Sam", ""); g.Go(120); g.Send("notif:3", "Sam", ""); g.Go(5); Eq("Sam just messaged you on Discord. | Another message from Sam. | You've got a message from Sam on Discord.", string.Join(" | ", g.S.Made), "another message");
+    }
+
+    [Scenario("a ringtone steps back while the voice speaks and comes back up after, smoothly; a chime isn't touched")]
+    public static void RingUnderTheVoice()
+    {
+        short[] ring = Enumerable.Repeat((short)16384, 9600).ToArray(); var o = new float[960 * 2];
+        float Level(SoundOut.Mixer m, out float jump) { float before = o[^2]; m.Fill(o); jump = 0; float p = before; for (int i = 0; i < o.Length; i += 2) { jump = Math.Max(jump, Math.Abs(o[i] - p)); p = o[i]; } return o[^2]; }
+        var m = new SoundOut.Mixer(); m.Play(ring, 1, 0, true); m.Fill(o); Eq(0.5f, o[^2], "it rings"); m.Speak(new short[48000], 1, 0); float worst = 0, at = 0;   // (a silent voice, so only the ringing is measured)
+        for (int k = 0; k < 20; k++) { at = Level(m, out float j); worst = Math.Max(worst, j); } Near(0.5 * Ducker.Depth, at, 0.001, "under the voice, as low as media goes under a chime");
+        for (int k = 0; k < 80; k++) { at = Level(m, out float j); worst = Math.Max(worst, j); } Near(0.5, at, 0.001, "back up after"); True(worst < 0.001f, $"no jump ({worst})");
+        m.Speak(new short[48000], 1, 0); for (int k = 0; k < 20; k++) m.Fill(o); m.Hush(); for (int k = 0; k < 60; k++) m.Fill(o); Near(0.5, o[^2], 0.001, "the voice cut short: back up as well");
+        var c = new SoundOut.Mixer(); c.Play(Enumerable.Repeat((short)16384, 96000).ToArray(), 1, 0, false); c.Speak(new short[48000], 1, 0); for (int k = 0; k < 20; k++) c.Fill(o); Eq(0.5f, o[^2], "a chime keeps its level");
     }
 
     [Scenario("announcing: a chime doesn't cut the voice, pieces join without a gap, and a dismissed one fades instead of clicking")]

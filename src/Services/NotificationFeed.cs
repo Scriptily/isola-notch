@@ -339,6 +339,14 @@ public sealed partial class NotificationFeed
             return lines.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l))?.Trim() ?? "Unknown caller";
         return null;
     }
+    /// <summary>Who's calling when an app of its own has a call come in (WhatsApp, Teams), here or relayed from the phone; "" when it doesn't say, null when it isn't one.</summary>
+    internal static string Ringing(NotificationItem it)
+    {
+        var lines = (it.Lines.Count > 0 ? it.Lines : new List<string> { it.Title, it.Body }).Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.Trim()).ToList();
+        if (it.Toast?.Scenario.Equals("incomingCall", StringComparison.OrdinalIgnoreCase) != true && !lines.Any(CallLine.IsMatch)) return null;
+        // a relayed one has its app's name among its lines
+        return lines.FirstOrDefault(l => !CallLine.IsMatch(l) && !l.Equals(it.App, StringComparison.OrdinalIgnoreCase)) ?? "";
+    }
     static readonly System.Text.RegularExpressions.Regex CallLine = new(@"^(incoming (voice |video |audio )?call|calling(…|\.\.\.)?)$",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 

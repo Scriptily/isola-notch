@@ -14,30 +14,109 @@ public static partial class Wording
 
     /// <param name="read">"app", "title" or "message": how much of it is read.</param>
     /// <param name="voices">The chosen voices, the main one first.</param>
-    public static (VoiceInfo voice, string text) Of(string app, string title, string body, string read, IReadOnlyList<VoiceInfo> voices) =>
-        Of(app, title, body, read, voices, TongueOf.Windows);
+    /// <param name="turn">Goes up by one each time: which of the ways to put it is used.</param>
+    /// <param name="again">The same one wrote a moment ago.</param>
+    /// <param name="plain">Its title is no sender's name, whatever the app (a calendar's reminder).</param>
+    public static (VoiceInfo voice, string text) Of(string app, string title, string body, string read, IReadOnlyList<VoiceInfo> voices, int turn = 0, bool again = false, bool plain = false) =>
+        Of(app, title, body, read, voices, TongueOf.Windows, turn, again, plain);
 
-    internal static (VoiceInfo voice, string text) Of(string app, string title, string body, string read, IReadOnlyList<VoiceInfo> voices, Func<string, string[]> detect)
+    internal static (VoiceInfo voice, string text) Of(string app, string title, string body, string read, IReadOnlyList<VoiceInfo> voices, Func<string, string[]> detect, int turn = 0, bool again = false, bool plain = false)
     {
         var main = voices[0];
         var languages = voices.Select(v => v.Language).ToList();
         app = Clean(app, main.Language); title = Clean(title, main.Language); body = Clean(body, main.Language);
         // a name in a language of its own is still a name; only its alphabet has to be one this voice reads
         string who = app.Length is > 0 and <= 40 && Sayable(app, main.Language) ? app : Voices.In(main.Language).AnApp;
-        (VoiceInfo, string) Simply(string line) => (main, string.Format(line, who));
+        (VoiceInfo, string) Simply() => (main, string.Format(Way(Phrases.In(main.Language).Sent, turn), who));
         if (string.Equals(title, app, StringComparison.OrdinalIgnoreCase)) title = "";
-        if (read == "app" || title.Length + body.Length == 0) return Simply(Voices.In(main.Language).Sent);
+        if (read == "app" || title.Length + body.Length == 0) return Simply();
         // a code to sign in with, a password: never out loud. The rest of the notification says what it is
-        if (Secret(title, body)) { body = ""; if (Secret(title, "")) return Simply(Voices.In(main.Language).Sent); }
-        if (title.Length == 0) { title = body; body = ""; }
+        if (Secret(title, body)) { body = ""; if (Secret(title, "")) return Simply(); }
+        if (title.Length == 0) { title = body; body = ""; plain = true; }
         if (read != "message") body = "";
-        if (Length(title) > LongestTitle) return Simply(Voices.In(main.Language).Sent);
+        if (Length(title) > LongestTitle) return Simply();
         if (Length(app) + Length(title) + Length(body) > Longest) body = "";
-        string all = body.Length > 0 ? title + ". " + body : title;
-        if (TongueOf.Pick(all, languages, detect) is not { } l) return Simply(Voices.In(main.Language).Unreadable);
-        var voice = voices.First(v => v.Language == l);
-        string name = Sayable(app, l) && app.Length <= 40 ? app : "";
-        return (voice, (name.Length > 0 ? End(name) + " " : "") + End(title) + (body.Length > 0 ? " " + End(body) : ""));
+        // a sender's name is in no language, only in an alphabet: it's what they wrote that says which voice
+        bool sender = !plain && From(app, title);
+        string l = !sender ? TongueOf.Pick(body.Length > 0 ? title + ". " + body : title, languages, detect)
+            : body.Length > 0 ? TongueOf.Pick(body, languages, detect) is { } b && Sayable(title, b) ? b : null : languages.FirstOrDefault(x => Sayable(title, x));
+        if (l == null) return (main, string.Format(Voices.In(main.Language).Unreadable, who));
+        return (voices.First(v => v.Language == l), Put(Phrases.In(l), Sayable(app, l) && app.Length <= 40 ? app : "", title, body, turn, again, plain));
+    }
+
+    static string Way(string[] ways, int turn) => ways[(int)((uint)turn % (uint)ways.Length)];
+
+    static bool From(string app, string title) => (app == Texts || Chats().IsMatch(app) || Mails().IsMatch(app)) && Count().Replace(title, "") is var t && (Named(t) || Place().Match(t) is { Success: true } m && Named(m.Groups["who"].Value));
+
+    /// <summary>
+    /// As a person would pass it on, by what kind of app it's from: someone wrote, an email came, or an app has
+    /// something to say. "Discord. Sam." was every one of them read off like a label.
+    /// </summary>
+    static string Put(Phrases p, string app, string title, string body, int turn, bool again, bool plain)
+    {
+        string rest = body.Length > 0 ? " " + End(body) : "";
+        bool text = app == Texts, chat = text || Chats().IsMatch(app);
+        if (!plain && (chat || Mails().IsMatch(app)))
+        {
+            title = Count().Replace(title, "");
+            if (Place().Match(title) is { Success: true } m && Named(m.Groups["who"].Value) && chat && !text)
+                return string.Format(p.Channel, m.Groups["who"].Value, m.Groups["in"].Value.Trim(), app) + rest;
+            if (Named(title))
+            {
+                if (!chat) return string.Format(Way(p.Mail, turn), title) + rest;
+                if (again) return string.Format(p.Again, title) + rest;
+                // a group's message names its writer itself ("Sam: hi"): "Family says: Sam, hi" would be odd
+                if (body.Length == 0 || Writer().IsMatch(body)) return (text ? string.Format(Way(p.Text, turn), title) : string.Format(Way(p.Chat, turn), title, app)) + rest;
+                return text ? string.Format(Way(p.TextSays, turn), title, End(body)) : string.Format(Way(p.Says, turn), title, app, End(body));
+            }
+            turn = 0;
+        }
+        // one that names its app already doesn't need it said twice
+        if (app.Length == 0 || title.Contains(app, StringComparison.OrdinalIgnoreCase)) return End(title) + rest;
+        return string.Format(Way(p.Plain, turn), app, End(title)) + rest;
+    }
+
+    /// <summary>The app a text from the phone is said to come from.</summary>
+    internal const string Texts = "Messages";
+
+    /// <summary>Reads like a person's or a group's name, not like a sentence ("New message in design", "Sync failed").</summary>
+    internal static bool Named(string s)
+    {
+        if (s.Length is 0 or > 40 || !char.IsLetter(s[0]) || Initial().Replace(s, "").IndexOfAny(new[] { '.', '!', '?', ':', ';', '/' }) >= 0) return false;
+        var words = s.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length > 5 || Telling().IsMatch(s)) return false;
+        return words.Length == 1 || words.All(w => !char.IsLower(w[0]) || w is "and" or "of" or "the" or "de" or "da" or "di" or "del" or "la" or "van" or "von" or "der" or "den" or "bin" or "al" or "el" or "y" or "e" or "und" or "et");
+    }
+
+    /// <summary>What's said for something that isn't a notification.</summary>
+    public static (VoiceInfo voice, string text) Own(Announcement a, string read, IReadOnlyList<VoiceInfo> voices, int turn = 0) => Own(a, read, voices, TongueOf.Windows, turn);
+
+    internal static (VoiceInfo voice, string text) Own(Announcement a, string read, IReadOnlyList<VoiceInfo> voices, Func<string, string[]> detect, int turn = 0)
+    {
+        var main = voices[0]; var p = Phrases.In(main.Language);
+        string what = Clean(a.What, main.Language);
+        switch (a.Kind)
+        {
+            case "call":
+                if (read == "app" || what.Length == 0 || what == "Unknown caller") return (main, p.CallSomeone);
+                if (!what.Any(char.IsLetter)) return (main, what.Any(char.IsAsciiDigit) ? p.CallNumber : p.CallSomeone);
+                // a name goes to a voice that knows its letters
+                if (what.Length > 40 || voices.FirstOrDefault(v => Sayable(what, v.Language)) is not { } voice) return (main, p.CallSomeone);
+                p = Phrases.In(voice.Language); string app = Clean(a.App, voice.Language);
+                return (voice, app.Length is > 0 and <= 40 && Sayable(app, voice.Language) ? string.Format(p.CallOn, what, app) : string.Format(p.Call, what));
+            case "timer": return (main, a.Number > 0 ? string.Format(p.TimerOf, a.Number, p.Lasting(a.Number, main.Language)) : p.TimerUp);
+            case "break": return (main, Way(p.Break, turn));
+            case "break-over": return (main, p.BreakOver);
+            case "battery": return (main, string.Format(p.Battery, a.Number));
+            case "agent-waits": return (main, string.Format(p.AgentWaits, what));
+            case "agent-done": return (main, string.Format(p.AgentDone, what));
+            case "reminder" or "event":
+                bool note = a.Kind == "reminder"; string bare = note ? p.ReminderBare : p.EventBare;
+                if (read == "app" || what.Length == 0 || Length(what) > Longest - 20 || Secret(what, "") || TongueOf.Pick(what, voices.Select(v => v.Language).ToList(), detect) is not { } l) return (main, bare);
+                p = Phrases.In(l);
+                return (voices.First(v => v.Language == l), note ? string.Format(Way(p.Reminder, turn), End(what)) : string.Format(a.Number > 0 ? p.EventIn : p.EventNow, what.TrimEnd('.'), p.Lasting(a.Number, l)));
+            default: throw new ArgumentException(a.Kind);
+        }
     }
 
     /// <summary>Several at once, in one line: how many, and whose when they're all <paramref name="app"/>'s (null for a mix).</summary>
@@ -83,4 +162,16 @@ public static partial class Wording
     [GeneratedRegex(@"([!?.,*_=~#-])[!?.,*_=~#-]{2,}")] private static partial Regex Signs();
     [GeneratedRegex(@"([.!?…।:,;])\s*(?:\.\s)+")] private static partial Regex Stops();
     [GeneratedRegex(@"\s{2,}")] private static partial Regex Spaces();
+
+    [GeneratedRegex(@"^(discord|whatsapp|telegram|signal|slack|(microsoft )?teams|messenger|instagram|snapchat|skype|viber|element|line|wechat|google chat|google messages|kakaotalk|threema)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Chats();
+    [GeneratedRegex(@"\b(g?mail|outlook|thunderbird|spark|e-?mail)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Mails();
+    /// <summary>"Sam (#general, Club)", "Sam @ Family".</summary>
+    [GeneratedRegex(@"^(?<who>.+?) (?:\(#(?<in>[^,)]+)(?:,[^)]*)?\)|@ (?<in>.+))$")] private static partial Regex Place();
+    /// <summary>"Sam (3 messages)", "Sam (2)".</summary>
+    [GeneratedRegex(@"\s*\(\d+[^)]*\)$")] private static partial Regex Count();
+    [GeneratedRegex(@"^[^:.!?]{1,30}: ")] private static partial Regex Writer();
+    /// <summary>"Dr.", "J. R.": stops that belong to a name.</summary>
+    [GeneratedRegex(@"\b(dr|mr|mrs|ms|mx|prof|st|jr|sr|\p{L})\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Initial();
+    /// <summary>Words that tell of something, in the languages it speaks: no name.</summary>
+    [GeneratedRegex(@"\b(new|missed|incoming|messages?|calls?|calling|voicemail|reacted|mentioned|replied|invited|sent|your?|update[ds]?|failed|error|notifications?|e-?mails?|nachricht(en)?|anruf|mensajes?|llamada|correos?|appel|messaggi[o]?|chiamata|mensage(m|ns)|chamada|нов(ое|ые|ый)|сообщени[ея]|звонок|письмо|संदेश|कॉल|नया)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Telling();
 }

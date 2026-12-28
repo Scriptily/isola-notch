@@ -1818,6 +1818,8 @@ public sealed unsafe partial class SettingsWindow
         using (When("annread", on))
             Seg(L, "annread", "What it reads", work.AnnounceRead switch { "app" => "\"Discord sent you a notification.\"", "message" => "The message too, when it's short and previews are on. One-time codes and passwords are never said", _ => "A long title is left out: you hear which app it was" },
                 new[] { "App", "App and title", "Message too" }, new[] { "app", "title", "message" }, work.AnnounceRead, v => work.AnnounceRead = v);
+        using (When("annmore", on))
+            Toggle(L, "annmore", "Calls, timers and reminders", "Also says who's calling, and speaks up for events, a low battery and AI agents", work.AnnounceMore, v => work.AnnounceMore = v, find: "caller, incoming call, alarm, calendar, meeting, focus, announce");
         // a voice for each language it reads. The first is the one it speaks as itself
         foreach (var v in picked)
             using (When("voice:" + v.Language, on))

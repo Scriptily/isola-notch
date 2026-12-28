@@ -65,11 +65,15 @@ notes.
   would throw you out of the game. Next to an anti-cheat it copies instead of
   typing into the game.
 - Isola can read your notifications out loud (Settings -> Notifications ->
-  Announce notifications). After the chime, a natural-sounding voice says the app and
-  the title, and the message too if you want it. There are 37 voices in English,
+  Announce notifications). After the chime, a natural-sounding voice tells you
+  about it in a sentence, like "Sam just messaged you on Discord", and reads the message
+  too if you want it. There are 37 voices in English,
   German, Spanish, French, Hindi, Italian, Portuguese and Russian, and you hear each one
   as you pick it. The voice is made on your PC, so nothing you receive is sent
   anywhere. It's off until you turn it on, and then downloads about 31 MB.
+- It says who's calling too, with the ringtone turned down while it speaks, and
+  speaks up for timers, reminders, calendar events, a low battery and AI agents
+  waiting for you. "Calls, timers and reminders" turns those off.
 - Announcements are short. A long message is left out, and for a long title you hear
   "Discord sent you a notification." One in a language you haven't added is
   "Discord sent a notification I can't read." When several come while it's speaking, it

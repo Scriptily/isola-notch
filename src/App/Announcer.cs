@@ -6,14 +6,15 @@ namespace Isola.App;
 /// <summary>
 /// Reads notifications out as they come on the island (Settings -> Notifications -> Announce notifications). The
 /// chime first, then the voice, which is being made while the chime plays: on most PCs there's no wait to hear. One
-/// at a time, short, and only when it's fine to talk: not in a call, on a locked PC or, unless asked for, over a game.
-/// A notification dismissed takes its voice along; one that only ran out of time is finished.
+/// at a time, short, never put the same way twice running, and only when it's fine to talk: not in a call, on a locked PC or, unless asked for, over a game.
+/// Calls, timers, reminders and the like speak up too, a ringing one quieter under the voice, and none is lost among
+/// "3 more notifications". A notification dismissed takes its voice along; one that only ran out of time is finished.
 /// </summary>
 internal sealed class Announcer
 {
     sealed class Talk
     {
-        public string Key; public VoiceInfo Voice; public string Text;
+        public string Key; public VoiceInfo Voice; public string Text; public bool Own;
         public string App; public int Count = 1; public double Asked; public List<string> Keys = new();   // several told as one
         public int Id; public double From, Ends; public bool Over, Started, Fading;
         public readonly Queue<short[]> Pieces = new();
@@ -35,6 +36,8 @@ internal sealed class Announcer
     Talk now; readonly List<Talk> next = new();
     /// <summary>The breath between a chime and the voice, and between one notification and the next.</summary>
     internal const double AfterChime = 0.1, Between = 0.45;
+    /// <summary>How long a call or a timer rings, at most, before the voice says what it is.</summary>
+    internal const double RingFirst = 2;
     /// <summary>A voice this late (a PC busy with something else) isn't about what's on screen any more.</summary>
     internal const double TooLate = 12;
 
@@ -46,12 +49,19 @@ internal sealed class Announcer
     public bool Speaking => now != null;
     List<VoiceInfo> Ready => Voices.Picked(cfg().AnnounceVoices).Where(has).ToList();
 
+    /// <summary>Which way of putting it comes next: a different one each time, and not the same first one at every start.</summary>
+    internal int Turns = Random.Shared.Next(1000);
+    /// <summary>The same sender within this long is "another message", not the whole introduction once more.</summary>
+    internal const double SoonAfter = 90;
+    (string app, string title, double at) last;
+
     float Volume() => App.SoundVolumeOf(cfg()) * App.WhilePlayingScale(cfg(), Sounds.Notification, media());
 
-    bool Free() => cfg() is { Announce: true } c && !Locked() && !InCall() && (c.AnnounceInGames || !InGame()) && (!c.AnnounceOnlyHeadphones || Headphones()) && Volume() > 0;
+    bool Free() => cfg() is { Announce: true, Notifications: true } c && !Locked() && !InCall() && (c.AnnounceInGames || !InGame()) && (!c.AnnounceOnlyHeadphones || Headphones()) && Volume() > 0;
 
     /// <summary>This notice will be read out (one the app itself wanted silent has no sound, and isn't).</summary>
-    public bool Takes(Alert a) => a is { Quiet: false, Sound: Sounds.Notification } && (a.Spoken != null || a.Key == "notif:summary" && a.Folded > 0) && Free() && Ready.Count > 0;
+    public bool Takes(Alert a) => a is { Quiet: false, Announced: false, Sound: not null } && (a.Spoken != null || a.Key == "notif:summary" ? a.Sound == Sounds.Notification && (a.Spoken != null || a.Folded > 0) : a.Says != null && cfg().AnnounceMore)
+        && Free() && Ready.Count > 0;
 
     /// <summary>This notification is being read out, or waits for its turn to be.</summary>
     public bool Reads(string key) => !string.IsNullOrEmpty(key) && (now is { Fading: false } && now.Keys.Contains(key) || next.Any(t => t.Key == key));
@@ -68,12 +78,26 @@ internal sealed class Announcer
     public void On(Alert a, Func<Alert, double> play)
     {
         // one that comes while the voice is still on the last waits its turn, without a chime over the words
-        double chime = Speaking && a.Sound == Sounds.Notification && Free() ? 0 : play(a);
-        if (a.Sound != null && Sounds.Loops(a.Sound)) { Quiet("something rings"); return; }
-        if (!Takes(a)) return;
+        bool rings = a.Sound != null && Sounds.Loops(a.Sound), takes = Takes(a);
+        double chime = Speaking && !rings && (a.Sound == Sounds.Notification || takes) && Free() ? 0 : play(a);
+        if (rings) Quiet("something rings");   // what it was saying can wait; who's calling can't
+        if (!takes) return;
         next.RemoveAll(t => t.Key == a.Key && a.Key != "");
+        a.Announced = true;
+        // something that rings is let ring first (once through, or so), then goes on under the voice
+        if (rings) chime = Math.Min(chime, RingFirst);
         var talk = new Talk { Key = a.Key, Asked = Ui.Clock.Now, From = Ui.Clock.Now + chime + (chime > 0 ? AfterChime : 0) };
-        if (a.Spoken is { } said) { talk.App = said.App; (talk.Voice, talk.Text) = Wording.Of(said.App, said.Title, said.Body, cfg().AnnounceRead, Ready); }
+        if (a.Says is { Kind: not "plain" } own)
+        {
+            talk.Own = true; talk.App = own.App;
+            (talk.Voice, talk.Text) = Wording.Own(own, cfg().AnnounceRead, Ready, Turns++);
+        }
+        else if (a.Spoken is { } said)
+        {
+            bool again = last.app == said.App && last.title == said.Title && Ui.Clock.Now - last.at < SoonAfter;
+            last = (said.App, said.Title, Ui.Clock.Now);
+            talk.App = said.App; (talk.Voice, talk.Text) = Wording.Of(said.App, said.Title, said.Body, cfg().AnnounceRead, Ready, Turns++, again, a.Says != null);
+        }
         else
         {
             // the island's own "3 more notifications": one that isn't shown each can't be read each either
@@ -91,6 +115,8 @@ internal sealed class Announcer
     /// </summary>
     Talk Turn()
     {
+        // a reminder or a call says what it is, in its own turn: "3 more notifications" would hide it
+        if (next.FirstOrDefault(n => n.Own) is { } own) { next.Remove(own); return own; }
         if (next.Count == 1 && Ui.Clock.Now - next[0].Asked > TooLate) next.Clear();
         if (next.Count == 0) return null;
         var t = next[0];

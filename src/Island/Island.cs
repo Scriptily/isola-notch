@@ -1189,10 +1189,10 @@ public sealed partial class Island : ITouchTarget
     internal const double ForItsVoice = 12;
     /// <summary>
     /// Its time is up, but it's still being read out: it stays until that's over, so there's something to dismiss to
-    /// stop the voice. Not when others wait: they'd come later and later (a preview's samples do take turns with it).
+    /// stop the voice. Not when others wait: they'd come later and later.
     /// </summary>
-    bool StillRead(Alert a, double shownAt) => a is { Kind: "notification" or "summary" } && ReadOut != null && Clock.Now - shownAt < a.Seconds + ForItsVoice
-        && (a.Key.StartsWith("preview:") || !alertQueue.Any(q => !q.Quiet)) && ReadOut(a.Key);
+    bool StillRead(Alert a, double shownAt) => ReadOut != null && Clock.Now - shownAt < a.Seconds + ForItsVoice
+        && !alertQueue.Any(q => !q.Quiet) && ReadOut(a.Key);
     void Away(Alert a, string why) { if (a != null && why != "timeout" && PutAway != null) Ui.Guard("put away", () => PutAway(a.Key)); }
     /// <summary>What's being done here may be answered with a sound any moment.</summary>
     public Action SoundNear;

@@ -42,6 +42,11 @@ public static unsafe partial class SoundOut
 
         public bool Speaking => speech.Count > 0;
 
+        // What rings on (a call, a timer) steps back while the voice speaks, as media does under a chime, and comes back
+        // up after. A chime doesn't: it's over by then
+        float under = 1;
+        internal const double DipDown = 0.18, DipUp = 0.5;
+
         /// <summary>More to say (mono, at the mixer's rate): after what's being said, or after <paramref name="lead"/> frames of silence.</summary>
         public void Speak(short[] pcm, float gain, int lead)
         {
@@ -101,7 +106,10 @@ public static unsafe partial class SoundOut
         public void Fill(Span<float> o)
         {
             o.Clear();
+            bool talking = speech.Count > 0 && speechWait < o.Length / 2 && hushLeft < 0;
             FillSpeech(o);
+            float from = under, step = talking ? -(1 - Ducker.Depth) / (float)(DipDown * Sounds.Rate) : (1 - Ducker.Depth) / (float)(DipUp * Sounds.Rate);
+            under = Math.Clamp(from + step * (o.Length / 2), Ducker.Depth, 1);
             foreach (var v in voices)
             {
                 int frames = v.Pcm.Length / 2, held = Math.Min(v.Hold, o.Length / 2);
@@ -111,6 +119,7 @@ public static unsafe partial class SoundOut
                     if (v.At < 0) continue;
                     if (v.At >= frames) { if (!v.Loop) break; v.At = 0; }
                     float g = v.Gain / 32768f;
+                    if (v.Loop) g *= Math.Clamp(from + step * (i / 2), Ducker.Depth, 1);
                     if (v.FadeLeft >= 0)
                     {
                         if (v.FadeLeft == 0) break;

@@ -72,6 +72,7 @@
   "Announce": false,
   "AnnounceVoices": [],
   "AnnounceRead": "title",
+  "AnnounceMore": true,
   "AnnounceInGames": false,
   "AnnounceOnlyHeadphones": false,
   "OutputKinds": {},

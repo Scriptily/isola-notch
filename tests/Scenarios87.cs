@@ -151,7 +151,7 @@ public static partial class Scenarios
         var (p, _, dir, _) = VoiceShop();
         try
         {
-            using var rig = new SettingsRig(new Hub { Voices = p }, new Config { Announce = true, AnnounceVoices = new() { "serena" } }); rig.W.GoTo("Notifications"); rig.Frames(40); rig.W.ScrollForTest(420); rig.Frames(60);
+            using var rig = new SettingsRig(new Hub { Voices = p }, new Config { Announce = true, AnnounceVoices = new() { "serena" } }); rig.W.GoTo("Notifications"); rig.Frames(40); rig.W.ScrollForTest(485); rig.Frames(60);
             rig.W.UxForTest.Find("ch:voice:en").Click(); rig.Frames(6);
             // the middle of the last row's ink, at its left (the name) and at its right (what it's like)
             (float name, float about) Rows() { var row = rig.W.UxForTest.Find("choice:9").Box; var px = rig.Off.Pixels(720); float Mid(float x0, float x1) { double sum = 0, at = 0; for (int y = (int)row.Y - 12; y < row.Bottom - 6; y++) for (int x = (int)x0; x < x1; x++) { int i = (y * rig.Off.PxW + x) * 4; int ink = Math.Max(0, px[i + 1] - Ground(px, rig.Off.PxW, (int)row.CX, y) - 3); sum += ink; at += ink * y; } return (float)(at / sum); } return (Mid(row.X + 10, row.X + 60), Mid(row.Right - 90, row.Right - 26)); }

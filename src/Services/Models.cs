@@ -105,6 +105,13 @@ public sealed class ReplySpec
     public Action<string> Send;
 }
 
+/// <summary>
+/// Something to say that isn't an app's notification. <paramref name="Kind"/>: call, timer, break, break-over,
+/// reminder, event, battery, agent-waits, agent-done; <paramref name="What"/>: who or what it's about;
+/// <paramref name="Number"/>: a timer's minutes, the minutes until an event (0: now), the battery's percent.
+/// </summary>
+public sealed record Announcement(string Kind, string What = "", int Number = 0, string App = "");
+
 /// <summary>A transient banner: Bluetooth connect, a display plugged in, a notification, a call.</summary>
 public sealed class Alert
 {
@@ -165,6 +172,10 @@ public sealed class Alert
     public Color4[] Palette;
     /// <summary>An app's notification: what of it may be read out (Announcer). The body only with previews on.</summary>
     public (string App, string Title, string Body)? Spoken;
+    /// <summary>A notice of Isola's own that's worth hearing across the room (a call, a timer): what's said for it.</summary>
+    public Announcement Says;
+    /// <summary>It's been said: a call that moves under a game's strip and back isn't announced each time.</summary>
+    public bool Announced;
     /// <summary>The island's sound for it (Sounds.*), played when it comes on screen; null for none.</summary>
     public string Sound;
     public double Created;
