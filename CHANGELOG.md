@@ -64,6 +64,19 @@ notes.
   closed when a game has the screen to itself, since opening a window there
   would throw you out of the game. Next to an anti-cheat it copies instead of
   typing into the game.
+- Isola can read your notifications out loud (Settings -> Notifications ->
+  Announce notifications). After the chime, a natural-sounding voice says the app and
+  the title, and the message too if you want it. There are 37 voices in English,
+  German, Spanish, French, Hindi, Italian, Portuguese and Russian, and you hear each one
+  as you pick it. The voice is made on your PC, so nothing you receive is sent
+  anywhere. It's off until you turn it on, and then downloads about 31 MB.
+- Announcements are short. A long message is left out, and for a long title you hear
+  "Discord sent you a notification." One in a language you haven't added is
+  "Discord sent a notification I can't read." Codes and passwords it recognizes are left out.
+  Dismiss the notification and the voice fades out. It keeps quiet in calls and while
+  the PC is locked, and over games unless you allow it. It follows your sound volume
+  and what you've chosen for sounds while media plays, and can speak only through
+  headphones.
 - All of Isola works from the keyboard. `Win+Alt+I` opens the island with an
   outline on the open tab. The arrows and Tab reach every control, Enter presses
   it, `Ctrl+Tab` changes tabs and Esc closes. If a notice is showing, the

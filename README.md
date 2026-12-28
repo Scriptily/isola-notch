@@ -70,6 +70,10 @@ notification). Texts and calls from your phone come through Phone Link. Codes
 get a Copy button. Bluetooth devices show their battery as they connect, AirPods
 per bud and case.
 
+Isola can also read notifications out loud after the chime, in one of 37 voices
+and eight languages (Settings -> Notifications -> Announce notifications). The
+voice is made on your PC. It's off until you turn it on, then downloads about 31 MB.
+
 Calls in Discord, Teams, Zoom or a browser meeting show the app and how long
 you've been on, with a microphone button. `Ctrl+Alt+M` mutes you in every app
 at once, even from a fullscreen game.
@@ -377,6 +381,7 @@ and notes are encrypted to your Windows account. It talks only to:
 | LRCLIB | for lyrics, once per song |
 | GitHub | update checks, the download tools, and What's new |
 | Google, Wikipedia, Free Dictionary | only with web answers on, for what you typed |
+| Hugging Face, PyPI | for the voices, if you turn on Announce notifications |
 | The site a link points to | when you download from it |
 | Isola's feedback service | when you send feedback or open its page |
 
@@ -433,3 +438,8 @@ Isola is free and always will be. If you'd like to say thanks, you can
 
 The emoji names and search words come from Unicode, under the
 [Unicode License](https://www.unicode.org/license.txt).
+
+The announcing voices are [Kitten TTS 2 Nano](https://huggingface.co/KittenML/kitten-tts-2-nano)
+(Apache-2.0). They run on [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) with
+[eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0) and the word lists of
+[misaki](https://github.com/hexgrad/misaki) (Apache-2.0).

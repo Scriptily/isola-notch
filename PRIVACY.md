@@ -15,6 +15,10 @@ anywhere:
   computer (read-only, just that notification), so a click in the island can do
   what Windows' banner would. Isola also watches that database's folder for
   changes, to know the moment one arrives
+- With Settings -> Notifications -> Announce notifications on (it's off by
+  default), the app, title and, if you chose it, the message, to say them out loud. The voice is
+  made on your PC by a helper of Isola's own. What it says is never sent, saved or
+  written to the log. Codes and passwords it recognizes aren't said
 - What's playing in your media apps, and the cover art
 - How loud each playing media app is, so the waveform follows its own sound.
   Isola listens to the app's audio for that and keeps only its loudness:
@@ -138,6 +142,7 @@ Isola connects only to these, and only for the reason given:
 | Isola's feedback service | when you open Settings, and once a minute at most while its Feedback page is open | nothing about you: it only asks whether feedback is open, so the page can say when it's paused | don't open Settings |
 | Isola's feedback service | only once this computer has sent feedback: a minute after Isola starts, every six hours (every half hour while it can't be reached), and when you open Settings -> Feedback (at most once a minute) | the second one-way number described above, so the service can list the reports this computer sent with their status and the developer's reply. Nothing else is sent, and what came back is kept on this computer only as which status you were last told of | don't send feedback |
 | [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) | with downloads on (the default): at the end of the setup wizard, or when Isola starts without them (never on a metered connection, and not after you've removed them in Settings until something needs them); then when Isola starts, once a day (with Update automatically on) and when you press Check now; and when you record the screen without FFmpeg, for FFmpeg alone | requests for the latest releases of yt-dlp, FFmpeg (Gyan's builds) and QuickJS, and their files; nothing about you | Settings -> Downloads |
+| [Hugging Face](https://huggingface.co/privacy) and [PyPI](https://policies.python.org/pypi.org/Privacy-Notice/) | when you turn on Announce notifications, or pick a voice or language you don't have yet | requests for the voice files, which are the same for everyone; nothing about you or your notifications | Settings -> Notifications -> Announce notifications |
 | [Google](https://policies.google.com/privacy) | with Settings -> Search & Keys -> Web suggestions and answers on (it's off at first): a moment after you stop typing in search | what you typed, for search suggestions, and for translations when you ask for one (`translate ... to ...`, `... in Spanish`); never a file or folder path or a file name | Settings -> Search & Keys -> Web suggestions and answers |
 | [Free Dictionary API](https://dictionaryapi.dev/) | with web answers on, when you ask what a word means (`... meaning`, `define ...`) | the word | the same setting |
 | [Wikipedia](https://foundation.wikimedia.org/wiki/Policy:Privacy_policy) | with web answers on, when you ask who or what something is (`who is ...`, `what is ...`) | what you asked about | the same setting |
