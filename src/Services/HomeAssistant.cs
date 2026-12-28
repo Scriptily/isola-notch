@@ -195,6 +195,8 @@ public sealed class HomeAssistant
                     // again, and a mode stepped through went back and forth
                     if (pending.TryGetValue(e.Id, out var p))
                     {
+                        // more on its way: 19, then 20 again, was "confirmed" by the 20 from before either got there
+                        if (Waiting(e.Id)) continue;
                         if (Confirms(p, e)) pending.Remove(e.Id);
                         else if (now > p.Until) { pending.Remove(e.Id); Log.D("ha", $"{e.Id}: no confirmation in {ConfirmWithin:0} s; showing what Home Assistant reports"); }
                         else continue;
@@ -249,17 +251,20 @@ public sealed class HomeAssistant
     {
         if (p.Confirm != null) return p.Confirm(got);
         if (p.State != null && got.State != p.State) return false;
-        foreach (var (k, v) in p.Attrs) { got.Attr.TryGetPropertyValue(k, out var g); if (!Same(v, g)) return false; }
+        foreach (var (k, v) in p.Attrs) { got.Attr.TryGetPropertyValue(k, out var g); if (!Same(k, v, g)) return false; }
         return true;
     }
 
-    /// <summary>Equal, numbers within a hair (a brightness of 127 asked for comes back as 128; 21 as 21.0).</summary>
-    static bool Same(JsonNode a, JsonNode b)
+    /// <summary>
+    /// Equal, numbers within a hair (a brightness of 127 asked for comes back as 128; 21 as 21.0). A temperature has no
+    /// such slack: half a degree is a step of its own, and so is one in 72 °F, and the one from before passed for it.
+    /// </summary>
+    static bool Same(string name, JsonNode a, JsonNode b)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         if (a is JsonValue && b is JsonValue && double.TryParse(a.ToJsonString(), System.Globalization.NumberStyles.Float, inv, out double da)
             && double.TryParse(b.ToJsonString(), System.Globalization.NumberStyles.Float, inv, out double db))
-            return Math.Abs(da - db) <= Math.Max(0.6, Math.Abs(db) * 0.02);
+            return Math.Abs(da - db) <= (name == "temperature" ? 0.05 : Math.Max(0.6, Math.Abs(db) * 0.02));
         return JsonNode.DeepEquals(a, b);
     }
 
@@ -297,16 +302,29 @@ public sealed class HomeAssistant
         calling[entityId] = clock.Now;
         var body = new JsonObject { ["entity_id"] = entityId };
         extra?.Invoke(body);
-        string json = body.ToJsonString();
-        Log.I("ha", $"call {domain}.{service} {json}");
+        var ask = new Asked(domain, service, body);
+        List<Asked> next = null;
+        if (OneByOne(domain) && !Take(entityId, ask, out next)) return;   // the one on its way sends it, and looks for the answer
+        bool done;
         try
         {
-            using var resp = await http.SendAsync(Req(HttpMethod.Post, $"/api/services/{domain}/{service}", json)).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode) Log.W("ha", $"{domain}.{service} -> {(int)resp.StatusCode}");
+            while (true)
+            {
+                done = await Send(ask, () => { lock (turns) return next == null || !next.Any(n => n.Service == ask.Service || n.Service == "turn_off"); }).ConfigureAwait(false);
+                if (next == null) break;
+                lock (turns)
+                {
+                    if (next.Count == 0) { turns.Remove(entityId); break; }
+                    ask = next[0]; next.RemoveAt(0);
+                }
+                // it has as long as any to show, counted from when it goes
+                Ui.Post(() => { if (pending.TryGetValue(entityId, out var p)) p.Until = clock.Now + ConfirmWithin; });
+            }
         }
         catch (Exception ex)
         {
-            Log.W("ha", $"{domain}.{service} failed: {ex.Message}");
+            lock (turns) turns.Remove(entityId);
+            Log.W("ha", $"{ask.Domain}.{ask.Service} failed: {ex.Message}");
             Ui.Post(() =>
             {
                 // it never got there: the tile goes back to how it really is
@@ -316,16 +334,75 @@ public sealed class HomeAssistant
             return;
         }
         finally { Ui.Post(() => { calling.Remove(entityId); Changed?.Invoke(); }); }
+        if (!done)
+        {
+            // refused: it won't happen, so the tile shows what is, now and not when the wait for it runs out
+            Ui.Post(() => { if (!Waiting(entityId)) pending.Remove(entityId); });
+            await RefreshAsync().ConfigureAwait(false);
+            return;
+        }
         // looked at again a few times, sooner than the regular refresh, so the change is confirmed (or not) promptly
         foreach (int ms in new[] { 700, 1500, 3000, 5000, 6000 })
         {
             await Task.Delay(ms).ConfigureAwait(false);
             bool waiting = false;
-            var ask = new TaskCompletionSource();
-            Ui.Post(() => { waiting = pending.ContainsKey(entityId); ask.TrySetResult(); });
-            await Task.WhenAny(ask.Task, Task.Delay(1000)).ConfigureAwait(false);
+            var told = new TaskCompletionSource();
+            Ui.Post(() => { waiting = pending.ContainsKey(entityId); told.TrySetResult(); });
+            await Task.WhenAny(told.Task, Task.Delay(1000)).ConfigureAwait(false);
             if (!waiting) break;
             await RefreshAsync().ConfigureAwait(false);
+        }
+    }
+
+    // ---- one change at a time ----
+    // Two quick presses on an air conditioner's minus went out 0.3 s apart. The second got there while the device was
+    // still busy with the first, Home Assistant answered 500, and the card said 18 with the room set to 19. So a device
+    // gets its next change once the one before is done, and what's changed again meanwhile goes as one: the last of it.
+
+    sealed record Asked(string Domain, string Service, JsonObject Body);
+    readonly Dictionary<string, List<Asked>> turns = new();   // entity -> what waits for the call on its way; any thread
+
+    /// <summary>
+    /// What a second press adds to. The others go out as they're pressed: a script runs for as long as it likes, and a
+    /// tap on a moving cover is for now.
+    /// </summary>
+    static bool OneByOne(string domain) => domain is "climate" or "light" or "fan" or "humidifier" or "switch" or "input_boolean" or "number" or "input_number" or "select" or "input_select";
+    /// <summary>It asks for how things should be, so the last one counts, and asked twice does no harm (a toggle does neither).</summary>
+    static bool Settles(string service) => service.StartsWith("set_") || service is "turn_on" or "turn_off" or "select_option";
+
+    /// <summary>True if it's to go now, with the list of what comes after it; false if it waits there, or joined one that does.</summary>
+    bool Take(string id, Asked ask, out List<Asked> next)
+    {
+        lock (turns)
+        {
+            if (!turns.TryGetValue(id, out next)) { turns[id] = next = new(); return true; }
+            if (next.LastOrDefault() is { } last && last.Service == ask.Service && last.Domain == ask.Domain && Settles(ask.Service))
+                foreach (var (k, v) in ask.Body) last.Body[k] = v?.DeepClone();
+            else next.Add(ask);
+            return false;
+        }
+    }
+    bool Waiting(string id) { lock (turns) return turns.TryGetValue(id, out var next) && next.Count > 0; }
+
+    internal static double[] TryAgainIn = { 1, 2.5 };
+    /// <summary>
+    /// Whether Home Assistant did it. A device that's still busy (with a press on its own remote, say) makes it answer
+    /// 5xx: asked again twice, unless something newer waits that says otherwise.
+    /// </summary>
+    async Task<bool> Send(Asked a, Func<bool> worthIt)
+    {
+        string json = a.Body.ToJsonString();
+        for (int i = 0; ; i++)
+        {
+            Log.I("ha", $"call {a.Domain}.{a.Service} {json}");
+            using (var resp = await http.SendAsync(Req(HttpMethod.Post, $"/api/services/{a.Domain}/{a.Service}", json)).ConfigureAwait(false))
+            {
+                if (resp.IsSuccessStatusCode) return true;
+                Log.W("ha", $"{a.Domain}.{a.Service} -> {(int)resp.StatusCode}");
+                if ((int)resp.StatusCode < 500 || i == TryAgainIn.Length || !OneByOne(a.Domain) || !Settles(a.Service) || !worthIt()) return false;
+            }
+            await Task.Delay(TimeSpan.FromSeconds(TryAgainIn[i])).ConfigureAwait(false);
+            if (!worthIt()) return false;
         }
     }
 
@@ -408,6 +485,14 @@ public sealed class HomeAssistant
 
     public void SetBrightness(HaEntity e, double v) =>
         _ = Call("light", "turn_on", e.Id, b => b["brightness_pct"] = (int)Math.Round(Math.Clamp(v, 0.01, 1) * 100), x => { x.State = "on"; x.Attr["brightness"] = (int)(v * 255); });
+
+    /// <summary>The target a step up or down from what's asked for so far, within what the device takes.</summary>
+    public void StepTemperature(HaEntity e, int by)
+    {
+        if (e.Num("temperature") is not { } now) return;
+        double to = Math.Clamp(now + by * (e.Num("target_temp_step") ?? 1), Math.Min(now, e.Num("min_temp") ?? double.MinValue), Math.Max(now, e.Num("max_temp") ?? double.MaxValue));
+        if (to != now) SetTemperature(e, to);
+    }
 
     public void SetTemperature(HaEntity e, double t) =>
         _ = Call("climate", "set_temperature", e.Id, b => b["temperature"] = t, x => x.Attr["temperature"] = t);

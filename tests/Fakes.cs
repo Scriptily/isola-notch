@@ -105,6 +105,8 @@ public sealed class FakeHa : HttpMessageHandler
     public Task Gate = Task.CompletedTask;
     /// <summary>Service calls throw, as when the connection drops mid-call.</summary>
     public bool CallsFail;
+    /// <summary>So many service calls are answered with a 500, as by a device that is busy.</summary>
+    public int Refuse;
     /// <summary>Every path asked for, in order.</summary>
     public readonly List<string> Requests = new();
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
@@ -114,9 +116,10 @@ public sealed class FakeHa : HttpMessageHandler
         if (Status != HttpStatusCode.OK) return new HttpResponseMessage(Status);
         if (req.Method == HttpMethod.Post)
         {
-            Calls.Add(path + " " + await req.Content!.ReadAsStringAsync(ct));
+            string body = await req.Content!.ReadAsStringAsync(ct); lock (Calls) Calls.Add(path + " " + body);
             await Gate;
             if (CallsFail) throw new HttpRequestException("connection dropped");
+            if (Refuse > 0) { Refuse--; return new HttpResponseMessage(HttpStatusCode.InternalServerError); }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") };
         }
         if (path.StartsWith("/api/history/period/"))

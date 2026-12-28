@@ -127,6 +127,59 @@ public static partial class Scenarios
         finally { listener.Stop(); }
     }
 
+    static bool Soon(Func<bool> so, FakeClock clock) { for (int i = 0; i < 300 && !so(); i++) { Thread.Sleep(10); clock.Advance(0.0001); } return so(); }
+
+    [Scenario("an air conditioner pressed down several times quickly gets one change at a time, the last of them for sure (the second went out while it was busy with the first, was refused, and the card said 18 with the room at 19); refused, it's asked again, and refused for good, the card says what is")]
+    public static void QuickStepsGetThere()
+    {
+        var wait = HomeAssistant.TryAgainIn; HomeAssistant.TryAgainIn = new[] { 0.02, 0.02 };
+        var (ha, fake, clock, listener) = Ha("climate.ac");
+        try
+        {
+            string Attrs(double t) => AcAttrs.Replace("\"temperature\":20", FormattableString.Invariant($"\"temperature\":{t}"));
+            List<string> Sent() { lock (fake.Calls) return fake.Calls.Select(c => c[(c.LastIndexOf('/') + 1)..].Replace("{\"entity_id\":\"climate.ac\",\"", "").Replace("\"", "").Replace("}", "")).ToList(); }
+            void Down(int n) { for (int i = 0; i < n; i++) ha.StepTemperature(ha.Entities["climate.ac"], -1); }
+            double Card() => ha.Entities["climate.ac"].Num("temperature") ?? double.NaN;
+            fake.Entity("climate.ac", "cool", "Air Conditioner", AcAttrs); Refresh(ha, clock);
+            var gate = new TaskCompletionSource(); fake.Gate = gate.Task; Down(3); clock.Advance(0.05);
+            Eq(17.0, Card(), "the card is there at once"); Eq("set_temperature temperature:19", string.Join("|", Sent()), "only the first is on its way");
+            fake.Entity("climate.ac", "cool", "Air Conditioner", Attrs(17)); Refresh(ha, clock); True(ha.IsPending("climate.ac"), "nothing is confirmed with more to send");
+            fake.Entity("climate.ac", "cool", "Air Conditioner", Attrs(19)); fake.Gate = Task.CompletedTask; gate.SetResult();
+            True(Soon(() => Sent().Count == 2, clock), "then the rest"); Eq("set_temperature temperature:17", Sent()[1], "as one, the last"); Refresh(ha, clock); Eq(17.0, Card(), "the first landing doesn't show");
+            fake.Entity("climate.ac", "cool", "Air Conditioner", Attrs(17)); Refresh(ha, clock); False(ha.IsPending("climate.ac"), "confirmed"); True(Soon(() => double.IsNaN(ha.CallingSince("climate.ac")), clock), "all sent");
+
+            // busy: asked again; and what's of another kind keeps its place in line
+            fake.Calls.Clear(); fake.Refuse = 1; Down(1); clock.Advance(0.05); True(Soon(() => Sent().Count == 2, clock), "refused once, it's asked again"); Eq("set_temperature temperature:16|set_temperature temperature:16", string.Join("|", Sent()), "the same"); Eq(16.0, Card(), "and the card stays");
+            fake.Entity("climate.ac", "cool", "Air Conditioner", Attrs(16)); Refresh(ha, clock); True(Soon(() => double.IsNaN(ha.CallingSince("climate.ac")), clock), "done");
+            fake.Calls.Clear(); gate = new(); fake.Gate = gate.Task; Down(1); ha.SetHvacMode(ha.Entities["climate.ac"], "dry"); Down(2); ha.Tap(ha.Entities["climate.ac"]); fake.Gate = Task.CompletedTask; gate.SetResult();
+            True(Soon(() => Sent().Count == 4, clock), "all of them"); Eq("set_temperature temperature:15|set_hvac_mode hvac_mode:dry|set_temperature temperature:13|turn_off", string.Join("|", Sent()).Replace(" {entity_id:climate.ac", ""), "in the order they were pressed");
+            fake.Entity("climate.ac", "off", "Air Conditioner", Attrs(13)); Refresh(ha, clock); True(Soon(() => double.IsNaN(ha.CallingSince("climate.ac")), clock), "done again");
+
+            // refused for good: what is, without the wait for it running out
+            fake.Entity("climate.ac", "cool", "Air Conditioner", AcAttrs); Refresh(ha, clock); fake.Calls.Clear(); fake.Refuse = 9; Down(1); clock.Advance(0.05); Eq(19.0, Card(), "asked for");
+            True(Soon(() => Card() == 20, clock), "back to what Home Assistant says"); Eq(3, Sent().Count, "after three tries"); fake.Refuse = 0;
+
+            // never past what it takes, and one that's half a degree away isn't there yet
+            fake.Entity("climate.ac", "cool", "Air Conditioner", Attrs(16) + ",\"min_temp\":16,\"max_temp\":30"); Refresh(ha, clock); fake.Calls.Clear(); Down(1); Eq(0, Sent().Count, "at its lowest: nothing to send"); Eq(16.0, Card(), "nor to show");
+            fake.Entity("climate.ac", "cool", "Air Conditioner", Attrs(72).Replace("\"target_temp_step\":1", "\"target_temp_step\":0.5")); Refresh(ha, clock); ha.StepTemperature(ha.Entities["climate.ac"], 1); clock.Advance(0.05); Refresh(ha, clock); Eq(72.5, Card(), "the 72 from before isn't the 72.5 asked for");
+        }
+        finally { listener.Stop(); HomeAssistant.TryAgainIn = wait; }
+    }
+
+    [Scenario("a light tapped twice quickly is toggled twice, one after the other; a script or a moving cover isn't made to wait")]
+    public static void TogglesAllCount()
+    {
+        var (ha, fake, clock, listener) = Ha("light.desk", "cover.blind");
+        try
+        {
+            fake.Entity("light.desk", "off", "Desk"); fake.Entity("cover.blind", "closed", "Blind"); Refresh(ha, clock);
+            var gate = new TaskCompletionSource(); fake.Gate = gate.Task; ha.Tap(ha.Entities["light.desk"]); ha.Tap(ha.Entities["light.desk"]); Eq(1, fake.Calls.Count, "the first goes"); False(ha.Entities["light.desk"].On, "shown as it will be");
+            ha.Tap(ha.Entities["cover.blind"]); ha.Tap(ha.Entities["cover.blind"]); Eq(3, fake.Calls.Count, "a cover's go at once");
+            fake.Gate = Task.CompletedTask; gate.SetResult(); True(Soon(() => fake.Calls.Count == 4, clock), "the light's second follows"); True(fake.Calls[3].StartsWith("/api/services/light/toggle"), "a toggle too");
+        }
+        finally { listener.Stop(); }
+    }
+
     [Scenario("a temperature set confirms when Home Assistant reports it in its own number format (20 as 21.0)")]
     public static void HaTemperatureConfirms()
     {

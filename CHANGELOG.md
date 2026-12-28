@@ -18,6 +18,15 @@ notes.
   the switcher. It now shows with every press, however short, with its live
   pictures from the first frame. You're in the other window as soon as you let go,
   and the switcher fades from over it a moment later.
+- Pressing an air conditioner's temperature a few times quickly in the Home tab
+  could leave it a degree off: the second change went out while the device was still
+  busy with the first, Home Assistant refused it, and the tile showed the
+  temperature you asked for anyway. A device now gets one change at a time, quick
+  presses go as one, and a refused change is sent again. If it still doesn't work,
+  the tile goes back to the real temperature right away.
+- Temperature steps of half a degree, or of one degree in Fahrenheit, could jump
+  back on the tile for a moment.
+- An air conditioner's buttons stop at the lowest and highest temperature it takes.
 
 ## [1.23] - 2026-12-28
 

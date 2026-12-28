@@ -171,7 +171,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         {
             Redraw = () => dirty = true, Icon = (c, w, _) => icons.Of(c, w), Wallpaper = (c, path) => Paint.Small(c, path ?? Desktops.Wallpaper()),
             Chosen = w => GoTo(w), CloseIt = w => { Log.D("switch", "asked a window to close"); OpenWindows.Close(w.Hwnd); },
-            GoTo = GoTo, NewDesktop = NewDesktop, Cancelled = () => Close("cancelled"), Move = MoveIt, Screens = () => Monitors().Count,
+            GoTo = GoTo, NewDesktop = NewDesktop, Cancelled = () => Close("cancelled", seen: true), Move = MoveIt, Screens = () => Monitors().Count,
             AppOf = w => apps.TryGetValue(w.Hwnd, out var id) ? id : apps[w.Hwnd] = OpenWindows.AppOf(w), Together = Together, Pictured = pictured.Contains, Accent = () => Accent(), ShiftHeld = () => Win32.GetKeyState(0x10) < 0,
             KeepOnTop = w => { OpenWindows.KeepOnTop(w.Hwnd, !w.OnTop, under); return !w.OnTop; },
             PutAway = w => { OpenWindows.PutAway(w.Hwnd, !w.Minimized); return !w.Minimized; },
@@ -432,7 +432,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     }
 
     /// <summary>Closes it, back to the window you were in (unless another one came forward by itself).</summary>
-    public void Close(string why, bool now = false, bool back = true)
+    public void Close(string why, bool now = false, bool back = true, bool seen = false)
     {
         if (open)
         {
@@ -442,7 +442,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             if (now) Destroy();   // before the window comes back, not after
             if (back && focused && Win32.GetForegroundWindow() == stage && Win32.IsWindow(from)) Win32.SetForegroundWindow(from);
         }
-        Leave(now);
+        Leave(now, seen && shown ? Lingers(clock.Now - shownAt) : 0);
     }
 
     void End(bool now)

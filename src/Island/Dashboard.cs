@@ -1394,7 +1394,6 @@ public sealed partial class DashboardPage : Page
         if (e.Domain == "climate" && !dead)
         {
             double target = e.Num("temperature") ?? double.NaN;
-            double step = e.Num("target_temp_step") ?? 1;
             float cy = ic.CY;
             var btnFg = Col.Mix(Col.White, Col.Gray(0.1f), onT);
             // minus, the target and plus span the same width as the mode list under them, inside the tile's padding
@@ -1403,10 +1402,10 @@ public sealed partial class DashboardPage : Page
             // with no target known (some units report none while off) the buttons have nothing to step from: dimmed,
             // they take no clicks instead of doing nothing
             bool known = !double.IsNaN(target);
-            ClimateButton(c, ux, id + ":minus", gx + 14, cy, '\uE738', known ? () => ha.SetTemperature(e, target - step) : null, onT, alpha * (known ? 1 : 0.4f));
+            ClimateButton(c, ux, id + ":minus", gx + 14, cy, '\uE738', known ? () => ha.StepTemperature(e, -1) : null, onT, alpha * (known ? 1 : 0.4f));
             c.Text(known ? $"{target:0.#}°" : "--°", Box.Centered(gx + GroupW / 2, cy, 40, 20), 14, btnFg.A(alpha * (known ? 1 : 0.5f)), FontWeight.SemiBold, HAlign.Center);
-            if (known) z.Adjust = by => ha.SetTemperature(e, target + Math.Sign(by) * step);
-            ClimateButton(c, ux, id + ":plus", gx + GroupW - 14, cy, Glyph.Add, known ? () => ha.SetTemperature(e, target + step) : null, onT, alpha * (known ? 1 : 0.4f));
+            if (known) z.Adjust = by => ha.StepTemperature(e, Math.Sign(by));
+            ClimateButton(c, ux, id + ":plus", gx + GroupW - 14, cy, Glyph.Add, known ? () => ha.StepTemperature(e, 1) : null, onT, alpha * (known ? 1 : 0.4f));
             var modes = PickableModes(e);
             if (modes.Count > 1 || (modes.Count == 1 && e.State == "off"))
             {
