@@ -685,7 +685,8 @@ public sealed partial class Ux
         2 * PillPad + (glyph ? PillIcon : 0) + C.Measure(text, fontSize, FontWeight.SemiBold).w + 2;
 
     /// <summary>Horizontal slider / progress scrubber. Calls onChange with 0..1 while dragging and once more with final=true.</summary>
-    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0, Action enter = null, float keyStep = 0.05f)
+    /// <param name="level">How loud it is now, 0..1 of the track: a second line hanging just under the slider's own.</param>
+    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0, Action enter = null, float keyStep = 0.05f, float level = 0, Color4 levelFill = default)
     {
         var z = Add(id, track.Inset(0, -8), null, 6);
         z.Drag = (x, y, fin) => onChange(Math.Clamp((x - track.X) / track.W, 0, 1), fin);
@@ -703,6 +704,12 @@ public sealed partial class Ux
         C.Fill(bar, Col.White.A(0.18f + 0.06f * h), th / 2);
         float v = Math.Clamp(value, 0, 1);
         if (v > 0) C.Fill(new Box(bar.X, bar.Y, Math.Max(th, bar.W * v), th), fill, th / 2);
+        if (level > 0.003f)
+        {
+            // rounded ends need its own height in width: a level smaller than that fades in instead
+            const float lh = 3; float lw = bar.W * Math.Min(level, 1);
+            C.Fill(new Box(bar.X, bar.Bottom + 1.5f, Math.Max(lh, lw), lh), levelFill.A(Math.Min(1, lw / lh)), lh / 2);
+        }
         float knob = knobAlways ? 1 : Math.Max(h, d);
         if (knob > 0.01f) C.Circle(bar.X + bar.W * v, bar.CY, (th * 0.9f + 3) * knob, Col.White.A(knob));
         return v;

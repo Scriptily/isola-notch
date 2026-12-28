@@ -88,12 +88,24 @@ public partial interface IPolicyConfig
     [PreserveSig] int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string id, int visible);
 }
 
-public sealed class OutputDevice { public string Id = "", Name = ""; public bool Default; public float Volume; public bool Muted; internal IAudioEndpointVolume Vol; }
+/// <summary>A sound device: speakers and headphones, or a microphone.</summary>
+public sealed class OutputDevice
+{
+    public string Id = "", Name = ""; public bool Default; public float Volume; public bool Muted; internal IAudioEndpointVolume Vol;
+    /// <summary>A microphone, and whether an app other than Isola is recording from it.</summary>
+    public bool Input, InUse;
+    internal string Bus = ""; internal Guid Container; internal uint Form;
+    /// <summary>How loud it is right now, 0 to 1 (a microphone's reads 0 while nothing listens to it).</summary>
+    internal Func<float> Peak = () => 0;
+}
 public sealed class AppSession
 {
     public string Key = "", Name = "", ExePath = ""; public uint Pid; public float Volume; public bool Muted; public bool Active;
     /// <summary>Every stream of the app (a call and its ringtone, a game and its launcher): they move together.</summary>
     internal readonly List<ISimpleAudioVolume> Vols = new();
+    internal readonly List<Func<float>> Peaks = new();
+    /// <summary>The loudest of its streams right now, 0 to 1, before its own volume; 0 when it's muted.</summary>
+    public float Peak { get { float p = 0; if (!Muted) foreach (var f in Peaks) p = Math.Max(p, f()); return p; } }
 }
 
 public sealed partial class AudioService
@@ -130,27 +142,8 @@ public sealed partial class AudioService
         if (enumr == null) return;
         try
         {
-            string defId = null;
-            if (enumr.GetDefaultAudioEndpoint(0, 1, out var def) >= 0 && def != null) def.GetId(out defId);
-            var outs = new List<OutputDevice>();
-            if (enumr.EnumAudioEndpoints(0, 1, out nint pc) >= 0 && pc != 0)
-            {
-                var col = (IMMDeviceCollection)cw.GetOrCreateObjectForComInstance(pc, CreateObjectFlags.None); Marshal.Release(pc);
-                col.GetCount(out uint n);
-                for (uint i = 0; i < n; i++)
-                {
-                    if (col.Item(i, out var d) < 0 || d == null) continue;
-                    d.GetId(out string id);
-                    var od = new OutputDevice { Id = id, Name = FriendlyName(d) ?? "Output", Default = id == defId };
-                    if (d.Activate(typeof(IAudioEndpointVolume).GUID, 23, 0, out nint pv) >= 0)
-                    {
-                        od.Vol = (IAudioEndpointVolume)cw.GetOrCreateObjectForComInstance(pv, CreateObjectFlags.None); Marshal.Release(pv);
-                        od.Vol.GetMasterVolumeLevelScalar(out od.Volume); od.Vol.GetMute(out od.Muted);
-                    }
-                    outs.Add(od);
-                }
-            }
-            Outputs = outs.OrderByDescending(o => o.Default).ThenBy(o => o.Name).ToList();
+            Outputs = Devices(false, out var def);
+            Inputs = Devices(true, out _);
 
             var apps = new Dictionary<string, AppSession>();
             if (def != null && def.Activate(typeof(IAudioSessionManager2).GUID, 23, 0, out nint pm) >= 0)
@@ -176,7 +169,7 @@ public sealed partial class AudioService
                         // one row per app: several sessions (Chrome tabs) share the exe
                         string key = string.IsNullOrEmpty(exe) ? "pid:" + pid : exe.ToLowerInvariant();
                         vol.GetMasterVolume(out float v); vol.GetMute(out bool mu);
-                        Join(apps, new AppSession { Key = key, Name = name, ExePath = exe, Pid = pid, Volume = v, Muted = mu, Active = state == 1, Vols = { vol } });
+                        Join(apps, new AppSession { Key = key, Name = name, ExePath = exe, Pid = pid, Volume = v, Muted = mu, Active = state == 1, Vols = { vol }, Peaks = { PeakOf(s as IAudioMeterInformation) } });
                     }
                 }
             }
@@ -185,11 +178,46 @@ public sealed partial class AudioService
         catch (Exception ex) { Log.W("audio", "mixer refresh failed: " + ex.Message); }
     }
 
+    static Func<float> PeakOf(IAudioMeterInformation m) => m == null ? () => 0 : () => { try { return m.GetPeakValue(out float p) >= 0 ? p : 0; } catch { return 0; } };
+
+    /// <summary>The outputs, or the microphones, that are plugged in and on: the default one first.</summary>
+    List<OutputDevice> Devices(bool input, out IMMDevice def)
+    {
+        int flow = input ? 1 : 0;
+        string defId = null;
+        // a microphone's default is the one for everything (role 0), as its mute is; an output's is the one for media
+        if (enumr.GetDefaultAudioEndpoint(flow, input ? 0 : 1, out def) >= 0 && def != null) def.GetId(out defId); else def = null;
+        var list = new List<OutputDevice>();
+        if (enumr.EnumAudioEndpoints(flow, 1, out nint pc) >= 0 && pc != 0)
+        {
+            var col = (IMMDeviceCollection)cw.GetOrCreateObjectForComInstance(pc, CreateObjectFlags.None); Marshal.Release(pc);
+            col.GetCount(out uint n);
+            for (uint i = 0; i < n; i++)
+            {
+                if (col.Item(i, out var d) < 0 || d == null) continue;
+                d.GetId(out string id);
+                var od = new OutputDevice { Id = id, Name = FriendlyName(d) ?? (input ? "Microphone" : "Output"), Default = id == defId, Input = input };
+                if (d.Activate(typeof(IAudioEndpointVolume).GUID, 23, 0, out nint pv) >= 0)
+                {
+                    od.Vol = (IAudioEndpointVolume)cw.GetOrCreateObjectForComInstance(pv, CreateObjectFlags.None); Marshal.Release(pv);
+                    od.Vol.GetMasterVolumeLevelScalar(out od.Volume); od.Vol.GetMute(out od.Muted);
+                }
+                if (od.Default && d.Activate(typeof(IAudioMeterInformation).GUID, 23, 0, out nint pm) >= 0)
+                {
+                    od.Peak = PeakOf((IAudioMeterInformation)cw.GetOrCreateObjectForComInstance(pm, CreateObjectFlags.None)); Marshal.Release(pm);
+                }
+                if (input && od.Default) { od.Bus = FriendlyName(d, PKEY_EnumeratorName) ?? ""; od.Container = Container(d); od.Form = FormOf(d); od.InUse = RecordingFrom(d).Any(); }
+                list.Add(od);
+            }
+        }
+        return list.OrderByDescending(o => o.Default).ThenBy(o => o.Name).ToList();
+    }
+
     /// <summary>One row for an app's several streams, showing the volume of one that's playing.</summary>
     internal static void Join(Dictionary<string, AppSession> apps, AppSession s)
     {
         if (!apps.TryGetValue(s.Key, out var have)) { apps[s.Key] = s; return; }
-        have.Vols.AddRange(s.Vols);
+        have.Vols.AddRange(s.Vols); have.Peaks.AddRange(s.Peaks);
         if (s.Active && !have.Active) { have.Active = true; have.Volume = s.Volume; have.Muted = s.Muted; }
     }
 
@@ -220,8 +248,8 @@ public sealed partial class AudioService
         return name.Length > 28 ? name[..28].Trim() : name;
     }
 
-    public void SetDeviceVolume(OutputDevice d, float v) { try { d.Vol?.SetMasterVolumeLevelScalar(Math.Clamp(v, 0, 1), volCb.Ours); d.Volume = v; if (d.Default) Volume = v; } catch { } }
-    public void ToggleDeviceMute(OutputDevice d) { try { d.Vol?.SetMute(!d.Muted, volCb.Ours); d.Muted = !d.Muted; if (d.Default) Muted = d.Muted; } catch { } }
+    public void SetDeviceVolume(OutputDevice d, float v) { try { d.Vol?.SetMasterVolumeLevelScalar(Math.Clamp(v, 0, 1), volCb.Ours); d.Volume = v; if (d.Default && !d.Input) Volume = v; } catch { } }
+    public void ToggleDeviceMute(OutputDevice d) { try { d.Vol?.SetMute(!d.Muted, volCb.Ours); d.Muted = !d.Muted; if (d.Default && !d.Input) Muted = d.Muted; } catch { } }
     public void SetAppVolume(AppSession a, float v) 
     {
         v = Math.Clamp(v, 0, 1); a.Volume = v;
@@ -235,16 +263,20 @@ public sealed partial class AudioService
         Log.I("audio", $"{a.Name} {(a.Muted ? "muted" : "unmuted")}");
     }
 
+    internal Func<OutputDevice, bool> Switch;   // tests stand in for Windows
+
+    /// <summary>Makes an output, or a microphone, the one Windows uses for everything.</summary>
     public bool SetDefault(OutputDevice d)
     {
+        if (Switch != null) return Switch(d);
         try
         {
             int hr = CoCreateInstance(CLSID_PolicyConfig, 0, 1 /*INPROC*/, typeof(IPolicyConfig).GUID, out nint p);
             if (hr < 0) throw new COMException("PolicyConfig", hr);
             var pc = (IPolicyConfig)cw.GetOrCreateObjectForComInstance(p, CreateObjectFlags.None); Marshal.Release(p);
-            Log.First("audio", "changing the default output");
+            Log.First("audio", "changing the default " + (d.Input ? "microphone" : "output"));
             for (int role = 0; role <= 2; role++) pc.SetDefaultEndpoint(d.Id, role);
-            Log.I("audio", "default output set to " + d.Name);
+            Log.I("audio", $"default {(d.Input ? "microphone" : "output")} set to {d.Name}");
             return true;
         }
         catch (Exception ex)

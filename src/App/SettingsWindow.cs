@@ -1171,6 +1171,17 @@ public sealed unsafe partial class SettingsWindow
     internal static string EscapeCloses(bool help, bool choice, bool notes, bool color = false, bool reset = false) => color ? "color" : help ? "help" : choice ? "choice" : notes ? "notes" : reset ? "reset" : "window";
 
     internal string hearingForTest;
+    internal (string Id, string Name, bool Headphones)? heardForTest;
+    (string Id, string Name, bool Headphones)? heardNow; double heardAt = double.NegativeInfinity;
+
+    /// <summary>The output in use, asked of Windows at most once a second (the page is laid out every frame).</summary>
+    (string Id, string Name, bool Headphones)? HeardNow()
+    {
+        if (heardForTest != null) return heardForTest;
+        if (Ui.Clock.Now - heardAt > 1) { heardAt = Ui.Clock.Now; heardNow = svc.Audio?.Heard(); }
+        return heardNow;
+    }
+
     string choiceOpen; Box choiceAnchor; List<(string label, string value, bool ok, string why)> choiceItems = new(); string choiceValue; Action<string> choicePick; bool choiceHeard;
 
     void Choice(Layout L, string id, string title, string sub, (string label, string value, bool ok, string why)[] items, string value, Action<string> set, string help = null, bool heard = false, string find = "")
@@ -1210,7 +1221,10 @@ public sealed unsafe partial class SettingsWindow
         // end, the edge it's on), so it reads as coming out of the pill rather than appearing beside it
         float a = ux.AnimFrom("choice:in", 0, 1, SpringSpec.Content);
         bool below = y >= choiceAnchor.Bottom;
-        var pb = ScaleFrom(new Box(x, y, w, h), 0.97f + 0.03f * a, choiceAnchor.Right, below ? choiceAnchor.Bottom : choiceAnchor.Y);
+        // all of it as one picture: with only the box scaled and the rows laid out in it, the names slid with its left
+        // edge while the words at the right, by the corner that stays put, stood still and looked stuck
+        var pb = new Box(x, y, w, h);
+        var placed = canvas.ScaleAbout(0.97f + 0.03f * a, choiceAnchor.Right, below ? choiceAnchor.Bottom : choiceAnchor.Y);
         canvas.Push(null, a);
         canvas.DropShadow(18, Col.Black.A(0.45f), 8, () => canvas.Fill(pb, Col.Black, R));
         canvas.Fill(pb, Col.Hex(0x34343c, 0.99f), R);   // a step lighter than the cards: it floats above them
@@ -1249,6 +1263,7 @@ public sealed unsafe partial class SettingsWindow
             if (cur) canvas.Icon(Glyph.Check, row.Right - 16, row.CY, 11, Col.White);
         }
         canvas.Pop();
+        canvas.Transform = placed;
     }
 
     void Toggle(Layout L, string id, string title, string sub, bool value, Action<bool> set, string help = null, bool asks = false, string find = "")
@@ -1839,6 +1854,12 @@ public sealed unsafe partial class SettingsWindow
             Toggle(L, "anngame", "While you play a game", "Off, nothing is read out over a game", work.AnnounceInGames, v => work.AnnounceInGames = v);
         using (When("annhead", on))
             Toggle(L, "annhead", "Only through headphones", "Off, anyone near your speakers can hear it", work.AnnounceOnlyHeadphones, v => work.AnnounceOnlyHeadphones = v);
+        // Windows' word for an output is a guess, and a wrong one either stays silent in your ears or reads your
+        // messages to the room: which way it's taken is shown, and yours to change
+        if (work.AnnounceOnlyHeadphones && HeardNow() is { } output)
+            using (When("annkind", on))
+                Seg(L, "annkind", "This output is", output.Name, new[] { "Headphones", "Speakers" }, new[] { "headphones", "speakers" }, AudioService.Private(output, work.OutputKinds) ? "headphones" : "speakers",
+                    v => { if (v == "headphones" == output.Headphones) work.OutputKinds.Remove(output.Id); else work.OutputKinds[output.Id] = v; });
         if (pack != null)
         {
             var keep = work.Announce ? picked : new List<Services.Voice.VoiceInfo>();
@@ -2025,6 +2046,7 @@ public sealed unsafe partial class SettingsWindow
         using (When("mirror", camBlocked == null))
             Toggle(L, "mirror", "Mirror", camBlocked != null ? camBlocked + ": Settings -> Privacy & security -> Camera"
                 : "Your camera in a tab, to check yourself before a call. On only while the tab is open", work.Mirror && camBlocked == null, v => work.Mirror = v);
+        Toggle(L, "miclevel", "Microphone level", "Live, under its volume in the Sound tab. Isola listens only while that tab is open", work.MicLevel, v => work.MicLevel = v, find: "mic, input, meter");
         L.End();
     }
 
@@ -2327,9 +2349,6 @@ public sealed unsafe partial class SettingsWindow
         }
         Grip(tabList, work.TabOrder, id, rb, b.Y, lift);
     }
-
-    /// <summary><paramref name="b"/> scaled by <paramref name="s"/> about the point (<paramref name="ox"/>, <paramref name="oy"/>).</summary>
-    internal static Box ScaleFrom(Box b, float s, float ox, float oy) => new(ox + (b.X - ox) * s, oy + (b.Y - oy) * s, b.W * s, b.H * s);
 
     static bool HaConfigured(Config c) => !string.IsNullOrWhiteSpace(c.HaBaseUrl) && !string.IsNullOrWhiteSpace(c.HaToken);
 

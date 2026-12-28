@@ -90,7 +90,8 @@ public sealed partial class AudioService
 
     /// <summary>
     /// The processes recording from a microphone right now: an active session on any capture device (what
-    /// Windows' own microphone indicator shows). Isola's own process never is.
+    /// Windows' own microphone indicator shows). Isola itself is left out: it listens only for the level in its Sound tab, while you
+    /// look at it, which isn't a call or an app to be told about.
     /// </summary>
     public List<uint> RecordingPids()
     {
@@ -98,24 +99,29 @@ public sealed partial class AudioService
         if (enumr == null || enumr.EnumAudioEndpoints(1 /* capture */, 1 /* active */, out nint pc) < 0 || pc == 0) return pids;
         var col = (IMMDeviceCollection)cw.GetOrCreateObjectForComInstance(pc, CreateObjectFlags.None); Marshal.Release(pc);
         col.GetCount(out uint n);
-        uint self = (uint)Environment.ProcessId;
         for (uint i = 0; i < n; i++)
         {
             if (col.Item(i, out var d) < 0 || d == null) continue;
-            if (d.Activate(typeof(IAudioSessionManager2).GUID, 23, 0, out nint pm) < 0 || pm == 0) continue;
-            var mgr = (IAudioSessionManager2)cw.GetOrCreateObjectForComInstance(pm, CreateObjectFlags.None); Marshal.Release(pm);
-            if (mgr.GetSessionEnumerator(out var en) < 0 || en == null) continue;
-            en.GetCount(out int sn);
-            for (int k = 0; k < sn; k++)
-            {
-                if (en.GetSession(k, out var s) < 0 || s == null) continue;
-                s.GetState(out int state);
-                if (state != 1) continue;   // active: recording now
-                s.GetProcessId(out uint pid);
-                if (pid != 0 && pid != self && !pids.Contains(pid)) pids.Add(pid);
-            }
+            foreach (uint pid in RecordingFrom(d)) if (!pids.Contains(pid)) pids.Add(pid);
         }
         return pids;
+    }
+
+    /// <summary>The processes recording from one microphone now, Isola's own left out.</summary>
+    IEnumerable<uint> RecordingFrom(IMMDevice d)
+    {
+        if (d.Activate(typeof(IAudioSessionManager2).GUID, 23, 0, out nint pm) < 0 || pm == 0) yield break;
+        var mgr = (IAudioSessionManager2)cw.GetOrCreateObjectForComInstance(pm, CreateObjectFlags.None); Marshal.Release(pm);
+        if (mgr.GetSessionEnumerator(out var en) < 0 || en == null) yield break;
+        en.GetCount(out int n);
+        for (int k = 0; k < n; k++)
+        {
+            if (en.GetSession(k, out var s) < 0 || s == null) continue;
+            s.GetState(out int state);
+            if (state != 1) continue;   // active: recording now
+            s.GetProcessId(out uint pid);
+            if (pid != 0 && pid != Environment.ProcessId) yield return pid;
+        }
     }
 
     /// <summary>The media app's audio sessions, to turn down under a chime (see <see cref="Ducker"/>).</summary>

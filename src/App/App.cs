@@ -194,6 +194,8 @@ public sealed unsafe partial class App
     {
         svc.Audio = new AudioService();
         svc.Audio.Start();
+        svc.Audio.Listener.Open = svc.Audio.ListenTo; svc.Audio.Listener.Now = () => clock.Now;
+        svc.Audio.Listener.Changed = () => host.RequestFrame();
         ducker = new Ducker(() => svc.Media?.Current is { } dm ? svc.Audio.DuckSessionsOf(dm.SessionId, dm.AppName) : new(), Path.Combine(Paths.Home, "ducked.txt"));
         // a run that ended while the media was turned down (a crash) put back first
         Task.Run(() => { var all = svc.Audio.AllDuckSessions(); Ui.Post(() => Ducker.RestoreLeftovers(Path.Combine(Paths.Home, "ducked.txt"), all)); });
@@ -202,7 +204,7 @@ public sealed unsafe partial class App
         Sounds.KeepOutputOpen = SoundOut.Hold;
         Sounds.Direct = SoundOut.Play; Sounds.DirectStop = SoundOut.Stop;
         svc.Audio.VolumeChanged += (m, v) => { if (cfg.VolumeHud) island.Hud(m ? HudKind.Mute : HudKind.Volume, v); };
-        svc.Audio.OutputChanged += name => island.Alert(Alerts.Output(name));
+        svc.Audio.OutputChanged += name => { island.Alert(Alerts.Output(name)); settings?.Invalidate(); };
 
         // recordings for the README and the Store (development only): real tracks shown, nothing played
         if (Environment.GetEnvironmentVariable("ISOLA_SHOWCASE_MEDIA") is { Length: > 0 } list && File.Exists(list))
@@ -532,7 +534,7 @@ public sealed unsafe partial class App
             InGame = () => island.StripInGame || island.Exclusive,
             // the calls the island watches, or, with that turned off, whatever is using the microphone now
             InCall = () => svc.Calls?.Current != null || !cfg.AppCalls && CallWatch.Live(() => svc.Audio.RecordingPids()).Count > 0,
-            Locked = () => locked, Headphones = svc.Audio.OnHeadphones,
+            Locked = () => locked, Headphones = () => AudioService.Private(svc.Audio.Heard(), cfg.OutputKinds),
         };
         island.PutAway = announcer.Dismissed;
         island.ReadOut = announcer.Reads;

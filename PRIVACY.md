@@ -72,8 +72,16 @@ anywhere:
 - Search results from your apps and folders, from Isola's own index on your PC
 - Which apps are using a camera or recording from a microphone (as Windows
   reports it, the same as its own in-use indicators), to name them as they
-  start and stop (Settings -> Notifications -> Privacy). Isola never
-  uses the microphone itself
+  start and stop (Settings -> Notifications -> Privacy)
+- How loud your microphone is, only if you tap "Show live level" in the Sound
+  tab (or turn on Settings -> Widgets -> Microphone level, off by default) and
+  only while that tab is open. Windows measures the loudness only while something
+  listens, so Isola opens the microphone and drops what comes in without
+  reading it: nothing is recorded, saved or sent. Windows shows the microphone as
+  in use meanwhile. Isola lets go of it when you leave the tab, close the island or
+  mute it, and never opens a Bluetooth microphone. If an app is already using the
+  microphone, Isola reads the loudness from Windows without opening it. It
+  doesn't use the microphone for anything else
 - The text you copied, when you open the teleprompter (or press Ctrl+V in
   it), to show it. It's kept only while the teleprompter is open
 - Your camera's picture, only if you turn on the Mirror (Settings -> Widgets

@@ -925,32 +925,45 @@ public sealed partial class MediaService : IMediaSourceEx
                 conv.CopyPixels(24 * 4, buf);
                 return buf;
             });
-            // coarse histogram over hue buckets, weighted by saturation, so the
-            // glow picks the colors that make the cover recognizable, not the black border
-            var buckets = new (double r, double g, double b, double w)[12];
-            double gr = 0, gg = 0, gb = 0, gw = 0;
-            for (int i = 0; i < px.Length; i += 4)
-            {
-                // app icons are mostly transparent corners, whose color means nothing
-                if (px[i + 3] < 128) continue;
-                double b = px[i] / 255.0, g = px[i + 1] / 255.0, r = px[i + 2] / 255.0;
-                double mx = Math.Max(r, Math.Max(g, b)), mn = Math.Min(r, Math.Min(g, b));
-                double sat = mx <= 0 ? 0 : (mx - mn) / mx;
-                gr += r; gg += g; gb += b; gw++;
-                if (mx < 0.12 || sat < 0.18) continue;
-                double h = HueOf(r, g, b, mx, mn);
-                int k = (int)(h / 30) % 12;
-                double w = sat * sat * mx;
-                buckets[k].r += r * w; buckets[k].g += g * w; buckets[k].b += b * w; buckets[k].w += w;
-            }
-            var top = buckets.Where(x => x.w > 0.4).OrderByDescending(x => x.w).Take(3)
-                .Select(x => Col.Vivid(new Color4((float)(x.r / x.w), (float)(x.g / x.w), (float)(x.b / x.w), 1), 0.55f, 1.3f)).ToList();
+            var (hues, (gr, gg, gb, gw)) = ByHue(px);
+            var top = hues.Where(x => x.w > 0.4).Take(3).Select(Vivid).ToList();
             if (top.Count == 0 && gw == 0) return null;
             if (top.Count == 0) top.Add(Col.Vivid(new Color4((float)(gr / gw), (float)(gg / gw), (float)(gb / gw), 1), 0.5f, 1.2f));
             while (top.Count < 3) top.Add(Col.Mix(top[0], top[^1], 0.5f));
             return top.ToArray();
         }
         catch (Exception ex) { Log.D("media", "palette failed: " + ex.Message); return null; }
+    }
+
+    static Color4 Vivid((double r, double g, double b, double w) x) => Col.Vivid(new Color4((float)(x.r / x.w), (float)(x.g / x.w), (float)(x.b / x.w), 1), 0.55f, 1.3f);
+
+    /// <summary>A picture's colors (BGRA) as a coarse histogram over hues, the strongest first, and the sum of all it shows.</summary>
+    static (List<(double r, double g, double b, double w)> hues, (double r, double g, double b, double n) all) ByHue(byte[] px)
+    {
+        // weighted by saturation, so what's picked is what makes the cover recognizable, not the black border
+        var buckets = new (double r, double g, double b, double w)[12];
+        double gr = 0, gg = 0, gb = 0, gw = 0;
+        for (int i = 0; i < px.Length; i += 4)
+        {
+            // app icons are mostly transparent corners, whose color means nothing
+            if (px[i + 3] < 128) continue;
+            double b = px[i] / 255.0, g = px[i + 1] / 255.0, r = px[i + 2] / 255.0;
+            double mx = Math.Max(r, Math.Max(g, b)), mn = Math.Min(r, Math.Min(g, b));
+            double sat = mx <= 0 ? 0 : (mx - mn) / mx;
+            gr += r; gg += g; gb += b; gw++;
+            if (mx < 0.12 || sat < 0.18) continue;
+            double w = sat * sat * mx;
+            int k = (int)(HueOf(r, g, b, mx, mn) / 30) % 12;
+            buckets[k].r += r * w; buckets[k].g += g * w; buckets[k].b += b * w; buckets[k].w += w;
+        }
+        return (buckets.OrderByDescending(x => x.w).ToList(), (gr, gg, gb, gw));
+    }
+
+    /// <summary>The color an app's icon (BGRA) is known by; null for one that's black, white or grey but for a speck.</summary>
+    internal static Color4? IconColor(byte[] px)
+    {
+        var (hues, all) = ByHue(px);
+        return all.n > 0 && hues[0].w > all.n * 0.03 ? Vivid(hues[0]) : null;
     }
 
     static double HueOf(double r, double g, double b, double mx, double mn)

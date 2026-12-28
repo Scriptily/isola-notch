@@ -78,7 +78,15 @@ notes.
   dismissing it fades the voice out. It keeps quiet in calls and while
   the PC is locked, and over games unless you allow it. It follows your sound volume
   and what you've chosen for sounds while media plays, and can speak only through
-  headphones.
+  headphones. If Windows has your headphones down as speakers, or the other way
+  around, you can say which they are.
+- See what's making noise. In the Sound tab, a live level moves under the volume of
+  each app, in the color of its icon, and under the speakers' volume.
+- Your microphone is in the Sound tab too, with its volume, a mute for every app at
+  once and a switch to another microphone. Tap "Show live level" to see how loud
+  you are. Isola then listens while the tab is open, keeps nothing, and lets the
+  microphone go when you leave. It never opens a Bluetooth one, because that would drop
+  your music to phone-call quality. Those show their level while an app is using them.
 - All of Isola works from the keyboard. `Win+Alt+I` opens the island with an
   outline on the open tab. The arrows and Tab reach every control, Enter presses
   it, `Ctrl+Tab` changes tabs and Esc closes. If a notice is showing, the
@@ -155,6 +163,8 @@ notes.
   now fades in at the top while the others make room.
 - The shake that says "not like that", for a reminder in the past, a timer
   that isn't a time or a link that can't be downloaded, was too small to see.
+- Lists in Settings opened with the words on their right standing still while the
+  names moved. They now open as one piece.
 - Clicking a notification in Recent after clearing it in Windows could open an
   empty notification center. It now opens the notification's app.
 - Holding Enter a little long to finish a text on a screenshot also took the

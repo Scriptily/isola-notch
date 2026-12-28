@@ -21,7 +21,7 @@ public sealed partial class DashboardPage : Page
     }
     static readonly Dictionary<string, TabDef> AllTabs = new TabDef[]
     {
-        new("media", 292), new("sound", 330), new("home", 330),
+        new("media", 292), new("sound", 400), new("home", 330),
         new("weather", 312),   // the hours/days row needs its own 32
         new("calendar", 320),
         new("system", 384),
@@ -266,14 +266,14 @@ public sealed partial class DashboardPage : Page
         isl.Host.RequestFrame();
     }
 
-    public override void Hidden(Island i) { shelfSel.Clear(); StopPrompter(); isl.Svc?.Mirror?.Stop(); DropMirror(); mirrorAsked = false; noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; visiting = null; timerMode = null; }
+    public override void Hidden(Island i) { shelfSel.Clear(); StopPrompter(); isl.Svc?.Mirror?.Stop(); isl.Svc?.Audio?.Listener.Stop(); DropMirror(); mirrorAsked = micsOpen = false; noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; visiting = null; timerMode = null; }
 
     public override double AmbientInterval(Island i) => prompt != null ? 1 / 60.0 : CurrentId switch
     {
         "media" => isl.Svc?.Media?.Current?.Playing == true ? 1 / 30.0 : 0.5,
         // a running stopwatch shows tenths
         "timer" => TimerMode == "stopwatch" && isl.Svc?.Stopwatch is { Running: true, Paused: false } ? 0.1 : isl.Svc?.Timer is { Running: true, Paused: false } ? 0.25 : timerFocused ? 0.5 : 0,
-        "sound" => 1.0,
+        "sound" => LevelsInterval(),
         "home" => 1.0,
         "notes" => noteFocused ? 0.5 : isl.Svc?.Notes?.Items.Count > 0 ? 30 : 0,
         "weather" => 30,
@@ -956,7 +956,7 @@ public sealed partial class DashboardPage : Page
         if (au == null) { Empty(c, p, Glyph.Volume, "Sound unavailable", "Windows' audio service didn't answer.", t); return; }
         if (isl.Clock.Now - lastMixer > 1.0) { au.RefreshMixerAsync(() => isl.Host.RequestFrame()); lastMixer = isl.Clock.Now; }
         // a PC with no speakers or headphones (or none plugged in): said, not left loading
-        if (au.MixerRead && au.Outputs.Count == 0 && au.Apps.Count == 0) { Empty(c, p, Glyph.Mute, "No sound output", "Speakers and headphones show here once they're connected.", t); return; }
+        if (au.MixerRead && au.Outputs.Count == 0 && au.Apps.Count == 0 && au.Inputs.Count == 0) { Empty(c, p, Glyph.Mute, "No sound output", "Speakers and headphones show here once they're connected.", t); return; }
         var view = p.Inset(0, -4);
         float sc = Scrolled(ux, "sound", contentH, view.H);
         Bar(c, ux, "sound", view, sc, contentH, t);
@@ -970,25 +970,35 @@ public sealed partial class DashboardPage : Page
         y += 20;
         if (au.Outputs.Count == 0)
             for (int k = 0; k < 3; k++) Paint.SkeletonRow(c, new Box(p.X, y + k * 42, p.W, 40), isl.Clock.Now, t * (1 - 0.2f * k), k);
-        foreach (var d in au.Outputs)
+        levelsMove = levelsMay = false;
+        foreach (var d in au.Outputs) { float rh = d.Default ? 40 : 36; DeviceRow(c, ux, au, d, new Box(p.X, y, p.W, rh), t); y += rh + 2; }
+        if (au.MixerRead || au.Inputs.Count > 0)
         {
-            var row = new Box(p.X, y, p.W, 40);
-            var dd = d;
-            ux.Add("out:" + d.Id, new Box(row.X, row.Y, 210, row.H), () => { if (!dd.Default && au.SetDefault(dd)) { au.RefreshMixerAsync(() => isl.Host.RequestFrame()); ux.Kick("out:bump", 1); } }, 10);
-            float h = ux.HoverT("out:" + d.Id);
-            if (h > 0.01f) c.Fill(new Box(row.X - 6, row.Y, 216, row.H), Col.White.A(0.06f * h * t), 10);
-            c.Circle(row.X + 9, row.CY, 6.5f, (d.Default ? Paint.Accent(isl) : Col.White.A(0.15f)).A(t));
-            if (d.Default) c.Circle(row.X + 9, row.CY, 2.6f, Col.White.A(t));
-            c.Text(d.Name, new Box(row.X + 24, row.Y, 180, row.H), 12.5f, Col.White.A((d.Default ? 0.95f : 0.7f) * t), d.Default ? FontWeight.SemiBold : FontWeight.Medium);
-            // only the one you're listening to shows its volume; another's comes with the pointer
-            float on = ux.Anim("out:on:" + d.Id, d.Default || ux.PointerIn(row) || ux.Focused?.EndsWith(d.Id) == true || ux.Dragging == "outvol:" + d.Id ? 1 : 0, SpringSpec.Snappy);
-            y += 42;
-            if (on < 0.02f) continue;
-            c.Push(null, on);
-            ux.Slider("outvol:" + d.Id, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), d.Muted ? 0 : d.Volume, (v, fin) => au.SetDeviceVolume(dd, v), Col.White.A(0.9f * t), 4, wheelStep: 0.02f, enter: () => au.ToggleDeviceMute(dd));
-            c.Text($"{Math.Round(d.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
-            ux.IconButton("outmute:" + d.Id, row.Right - 20, row.CY, 30, d.Muted ? Glyph.Mute : Glyph.Volume3, () => au.ToggleDeviceMute(dd), d.Muted ? Col.Hex(0xff453a) : null, 13);
-            c.Pop();
+            y += 8;
+            c.Text("INPUT", new Box(p.X, y, 200, 16), 10.5f, Col.White.A(0.45f * t), FontWeight.Bold);
+            // the other microphones wait behind "Switch": listed all the time, they pushed the apps' volumes out of sight
+            bool more = au.Inputs.Count > 1, all = more && (micsOpen || !au.Inputs[0].Default);
+            if (more && au.Inputs[0].Default)
+            {
+                var sw = new Box(p.Right - 74, y - 1, 74, 18);
+                ux.Add("in:switch", sw.Inset(-4, -9), () => { micsOpen = !micsOpen; isl.Host.RequestFrame(); }, 9).Look = sw.Inset(-2, 0);
+                float sh = ux.HoverT("in:switch"), turn = ux.Anim("in:switch:turn", micsOpen ? 1 : 0, SpringSpec.Snappy);
+                c.Text("Switch", new Box(sw.X, sw.Y, sw.W - 20, sw.H), 11, Col.White.A((0.55f + 0.4f * sh) * t), FontWeight.SemiBold, HAlign.Right);
+                var was = c.Transform;
+                c.Transform = System.Numerics.Matrix3x2.CreateRotation(MathF.PI * turn, new(sw.Right - 9, sw.CY)) * was;
+                c.Icon('\uE70D', sw.Right - 9, sw.CY, 9, Col.White.A((0.55f + 0.4f * sh) * t));
+                c.Transform = was;
+            }
+            y += 20;
+            if (au.Inputs.Count == 0) { c.Text("No microphone connected", new Box(p.X, y, p.W, 30), 12, Col.White.A(0.45f * t)); y += 30; }
+            float open = ux.Anim("in:open", all ? 1 : 0, SpringSpec.Content);
+            foreach (var d in au.Inputs)
+            {
+                if (d.Default) { DeviceRow(c, ux, au, d, new Box(p.X, y, p.W, 40), t); y += 42; continue; }
+                // they open to their own height, pushing the apps down, and come in once there's room for them
+                if (all || open > 0.5f) DeviceRow(c, ux, au, d, new Box(p.X, y, p.W, 36), t * Math.Clamp(open * 2 - 1, 0, 1));
+                y += 38 * open;
+            }
         }
         y += 8;
         c.Text("APPS", new Box(p.X, y, 200, 16), 10.5f, Col.White.A(0.45f * t), FontWeight.Bold);
@@ -1002,7 +1012,9 @@ public sealed partial class DashboardPage : Page
             if (ic != null) c.Image(ic, c.OnPixels(Box.Centered(row.X + 12, row.CY, 22, 22)), (app.Muted ? 0.4f : 1) * t);
             else c.Icon(Glyph.App, row.X + 12, row.CY, 16, Col.White.A(0.6f * t));
             c.Text(app.Name, new Box(row.X + 32, row.Y, 175, row.H), 12.5f, Col.White.A((app.Active ? 0.92f : 0.6f) * t), FontWeight.Medium);
-            ux.Slider("appvol:" + app.Key, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), app.Muted ? 0 : app.Volume, (v, fin) => au.SetAppVolume(aa, v), (app.Muted ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 4, wheelStep: 0.02f, enter: () => au.ToggleAppMute(aa));
+            ux.Slider("appvol:" + app.Key, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), app.Muted ? 0 : app.Volume, (v, fin) => au.SetAppVolume(aa, v), (app.Muted ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 4, wheelStep: 0.02f, enter: () => au.ToggleAppMute(aa),
+                level: (app.Muted ? 0 : app.Volume) * Level("app:" + app.Key, app.Peak), levelFill: AppColor(app.ExePath).A(t));
+            if (app.Active && !app.Muted) levelsMay = true;
             c.Text($"{Math.Round(app.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
             ux.IconButton("appmute:" + app.Key, row.Right - 20, row.CY, 30, app.Muted ? Glyph.Mute : Glyph.Volume2, () => au.ToggleAppMute(aa), app.Muted ? Col.Hex(0xff453a) : null, 13);
             y += 40;
@@ -1013,6 +1025,118 @@ public sealed partial class DashboardPage : Page
         c.Unfade();
     }
     float contentH;
+
+    /// <summary>An output or a microphone: a tap on its name makes it the one in use; its volume, level and mute.</summary>
+    void DeviceRow(Canvas c, Ux ux, AudioService au, OutputDevice d, Box row, float t)
+    {
+        string k = d.Input ? "in" : "out";
+        var (does, sub, subOn) = d.Input && d.Default ? MicRow(au, d) : (null, null, 0f);
+        ux.Add(k + ":" + d.Id, new Box(row.X, row.Y, 210, row.H), () =>
+        {
+            if (d.Default) does?.Invoke();
+            else if (au.SetDefault(d)) { micsOpen = false; au.RefreshMixerAsync(() => isl.Host.RequestFrame()); }
+        }, 10).Tooltip = does != null && sub == ShowLevel ? "Listens only while this tab is open. Nothing is recorded" : null;
+        float h = ux.HoverT(k + ":" + d.Id);
+        if (h > 0.01f) c.Fill(new Box(row.X - 6, row.Y, 216, row.H), Col.White.A(0.06f * h * t), 10);
+        c.Circle(row.X + 9, row.CY, 6.5f, (d.Default ? Paint.Accent(isl) : Col.White.A(0.15f)).A(t));
+        if (d.Default) c.Circle(row.X + 9, row.CY, 2.6f, Col.White.A(t));
+        // a microphone's second line (its level offered, or why there's none) comes and goes under its name
+        float two = d.Input ? ux.Anim("in:sub:" + d.Id, subOn, SpringSpec.Snappy) : 0;
+        if (sub != null) lastSub = sub;
+        c.Text(d.Name, new Box(row.X + 24, row.Y - 7 * two, 180, row.H), 12.5f, Col.White.A((d.Default ? 0.95f : 0.7f) * t), d.Default ? FontWeight.SemiBold : FontWeight.Medium);
+        if (two > 0.02f && lastSub != null)
+            c.Text(lastSub, new Box(row.X + 24, row.CY + 1, 180, 15), 10.5f, (does != null ? Paint.Accent(isl).A(0.8f + 0.2f * h) : Col.White.A(0.45f)).A(two * t), FontWeight.Medium);
+        // only the one in use shows its volume; another's comes with the pointer
+        float on = ux.Anim(k + ":on:" + d.Id, d.Default || ux.PointerIn(row) || ux.Focused?.EndsWith(d.Id) == true || ux.Dragging == k + "vol:" + d.Id ? 1 : 0, SpringSpec.Snappy);
+        if (on < 0.02f) return;
+        // what the speakers play is measured before their volume, what a microphone hears after its own
+        float level = !d.Default || d.Muted ? 0 : Level(k + ":" + d.Id, d.Peak()) * (d.Input ? 1 : d.Volume);
+        void Mute() { if (d.Input && d.Default) MuteMic(d); else au.ToggleDeviceMute(d); isl.Host.RequestFrame(); }
+        c.Push(null, on);
+        ux.Slider(k + "vol:" + d.Id, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), d.Muted ? 0 : d.Volume, (v, fin) => au.SetDeviceVolume(d, v), Col.White.A(0.9f * t), 4, wheelStep: 0.02f, enter: Mute,
+            level: level, levelFill: Paint.Accent(isl).A(t));
+        c.Text($"{Math.Round(d.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
+        ux.IconButton(k + "mute:" + d.Id, row.Right - 20, row.CY, 30, d.Input ? d.Muted ? Glyph.MicOff : Glyph.Mic : d.Muted ? Glyph.Mute : Glyph.Volume3, Mute, d.Muted ? Col.Hex(0xff453a) : null, 13,
+            tooltip: !d.Input ? null : d.Muted ? "Unmute the microphone" : "Mute the microphone");
+        c.Pop();
+    }
+
+    bool micsOpen;
+    const string ShowLevel = "Show live level";
+    string lastSub;
+
+    /// <summary>
+    /// The microphone in use: keeps it awake for its level when nothing else does, and says what a tap on its name
+    /// does and what's under it. Isola listens only once you've asked for the level (newer Windows asks you about each
+    /// app the first time it does, which mustn't come from just looking at the volumes), and never to a Bluetooth
+    /// one, whose sound would drop to phone-call quality.
+    /// </summary>
+    (Action does, string sub, float on) MicRow(AudioService au, OutputDevice d)
+    {
+        if (d.Muted) return (null, null, 0);   // nothing to show, so nothing to listen for: it's let go
+        levelsMay = true;
+        if (d.InUse) return (null, null, 0);   // an app has it open: its meter runs by itself
+        if (AudioService.DropsQuality(d, isl.Svc.Bluetooth?.Devices)) return (null, "Level shows while an app uses it", 1);
+        if (!isl.Cfg.MicLevel) return (() => { isl.Cfg.MicLevel = true; isl.SaveConfig(); isl.Host.RequestFrame(); }, ShowLevel, 1);
+        // not as the island closes: it's drawn a moment longer, enough to start listening again
+        if (isl.Mode == Mode.Expanded) au.Listener.Want(d.Id);
+        return au.Listener.Current switch
+        {
+            MicListener.State.Blocked => (() => isl.OpenLink("ms-settings:privacy-microphone"), "Blocked in Windows' settings", 1),
+            MicListener.State.Failed => (null, "Its level can't be read now", 1),
+            _ => (null, null, 0),
+        };
+    }
+
+    /// <summary>The microphone's mute, for every app (and the one for calls, when that's another), as its shortcut does.</summary>
+    void MuteMic(OutputDevice d)
+    {
+        bool want = !d.Muted;
+        if (isl.Svc.MuteMic?.Invoke(want) != true) return;
+        d.Muted = want;
+        isl.Svc.Calls?.SetMutedNow(want);
+    }
+
+    // ---- live levels ----
+    static readonly Dictionary<string, Color4?> appColors = new();
+
+    /// <summary>An app's own color, from its icon, made to read on the island; the island's accent for one without any (or while its icon loads).</summary>
+    Color4 AppColor(string exe)
+    {
+        if (string.IsNullOrEmpty(exe)) return Paint.Accent(isl);
+        if (!appColors.TryGetValue(exe, out var own))
+        {
+            foreach (var (k, v) in iconPixels)
+                if (k.Length > exe.Length && k[exe.Length] == '|' && k.StartsWith(exe, StringComparison.Ordinal))
+                {
+                    if (appColors.Count > 200) appColors.Clear();
+                    appColors[exe] = own = v is { } px ? MediaService.IconColor(px.px) : null;
+                    break;
+                }
+        }
+        return own is { } c ? Col.Legible(c) : Paint.Accent(isl);
+    }
+    internal static void IconForTest(string exe, byte[] px, int w, int h) { iconPixels[exe + "|22"] = (px, w, h); appColors.Remove(exe); }
+
+    readonly Dictionary<string, (float v, double at)> levels = new();
+    bool levelsMove, levelsMay;   // one is moving; one could start to
+
+    double LevelsInterval() => levelsMove ? 1 / 30.0 : levelsMay ? 0.1 : 1.0;
+
+    /// <summary>
+    /// A level as it's drawn: up at once, down gently, as meters fall, so it can be followed by eye. Loudness is heard
+    /// by ratios, so quiet sounds are given more of the line than their share of the peak.
+    /// </summary>
+    internal float Level(string key, float peak)
+    {
+        double now = isl.Clock.Now;
+        var (v, at) = levels.GetValueOrDefault(key, (0, now));
+        float to = MathF.Pow(Math.Clamp(peak, 0, 1), 0.6f), dt = (float)Math.Clamp(now - at, 0, 1);
+        v += (to - v) * (1 - MathF.Exp(-dt / (to > v ? 0.03f : 0.22f)));
+        if (v < 0.003f && to < 0.003f) v = 0; else levelsMove = true;
+        levels[key] = (v, now);
+        return v;
+    }
 
     static readonly Dictionary<string, (Vortice.Direct2D1.ID2D1Bitmap1 b, int gen)> appIcons = new();
     static readonly Dictionary<string, (byte[] px, int w, int h)?> iconPixels = new();

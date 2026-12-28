@@ -74,6 +74,8 @@
   "AnnounceRead": "title",
   "AnnounceInGames": false,
   "AnnounceOnlyHeadphones": false,
+  "OutputKinds": {},
+  "MicLevel": false,
   "Sounds": true,
   "SoundLevel": 1,
   "NotificationSound": true,

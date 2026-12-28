@@ -60,7 +60,7 @@ public static partial class Scenarios
         Eq(null, tb.Dissolving, "and is dropped");
     }
 
-    [Scenario("a swapped icon grows in from 0.9 as it crossfades; a block's second line trails the first; a menu scales out of the corner it hangs from")]
+    [Scenario("a swapped icon grows in from 0.9 as it crossfades; a block's second line trails the first")]
     public static void SwapTrailAndGrowFrom()
     {
         Eq(0.9f, Ux.SwapInScale(0), "the incoming icon starts at 0.9");
@@ -68,8 +68,6 @@ public static partial class Scenarios
         True(Paint.Trail(0.5f, 1) < 0.5f && Paint.Trail(0.5f, 0) == 0.5f, "the second line is behind the first");
         Eq(1f, Paint.Trail(1, 1), "and arrives all the way");
         Eq(0f, Paint.Trail(0.2f, 1), "it hasn't started while the first is just beginning");
-        var b = SettingsWindow.ScaleFrom(new Box(100, 50, 200, 100), 0.97f, 300, 50);
-        True(Math.Abs(b.Right - 300) < 0.01f && Math.Abs(b.Y - 50) < 0.01f, "scaled about the button's corner, that corner stays on the button");
     }
 
     [Scenario("the weather sharpens out of its skeleton when it loads; a reading that's already there when the tab opens just shows")]

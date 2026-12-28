@@ -18,6 +18,7 @@ public static partial class Scenarios
         public readonly ID2D1Bitmap1 Target;
         public readonly Canvas Canvas = new();
         readonly int w, h;
+        public int PxW => w;
         /// <param name="scale">Pixels per DIP, as on a screen scaled that much (2: drawn as at 200%).</param>
         public Offscreen(int w, int h, float scale = 1)
         {

@@ -115,6 +115,10 @@ public sealed class Config
     public string AnnounceRead { get; set; } = "title";       // "app", "title" (the app and the title) or "message" (all of it)
     public bool AnnounceInGames { get; set; } = false;
     public bool AnnounceOnlyHeadphones { get; set; } = false;
+    /// <summary>What an output really is, where Windows has it wrong: its id, and "headphones" or "speakers".</summary>
+    public Dictionary<string, string> OutputKinds { get; set; } = new();
+    /// <summary>The Sound tab shows how loud the microphone is with no app using it, by listening while the tab is open.</summary>
+    public bool MicLevel { get; set; } = false;
     /// <summary>The island's own sounds: master switch and level (0..1).</summary>
     public bool Sounds { get; set; } = true;
     /// <summary>How loud Isola's sounds are, as a multiple of the level they were tuned at: 0.5 to 1.5.</summary>

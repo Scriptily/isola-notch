@@ -243,16 +243,33 @@ public sealed partial class AudioService
     [LibraryImport("ole32.dll")] private static partial int PropVariantClear(ref PROPVARIANT pv);
 
     static readonly PROPERTYKEY PKEY_FormFactor = new() { fmtid = new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e"), pid = 0 };
-    /// <summary>The default output is headphones, earbuds or a headset, by its own account; not known counts as not.</summary>
-    public bool OnHeadphones()
+    internal const uint FormHeadphones = 3, FormHeadset = 5;
+
+    /// <summary>What Windows says a device is (EndpointFormFactor); 10 is "unknown".</summary>
+    static uint FormOf(IMMDevice dev)
+    {
+        try { return dev.OpenPropertyStore(0, out var ps) >= 0 && ps.GetValue(PKEY_FormFactor, out var pv) >= 0 && pv.vt == 19 /* VT_UI4 */ ? pv.u : 10; }
+        catch { return 10; }
+    }
+
+    /// <summary>The output in use, and whether Windows has it down as headphones, earbuds or a headset (not known counts as not); null when there's none.</summary>
+    public (string Id, string Name, bool Headphones)? Heard()
     {
         try
         {
-            if (NewEnumerator(Wrappers) is not { } en || en.GetDefaultAudioEndpoint(0, 1, out var dev) < 0 || dev.OpenPropertyStore(0, out var ps) < 0 || ps.GetValue(PKEY_FormFactor, out var pv) < 0) return false;
-            return pv.vt == 19 /* VT_UI4 */ && pv.u is 3 or 5;   // Headphones, Headset
+            if (NewEnumerator(Wrappers) is not { } en || en.GetDefaultAudioEndpoint(0, 1, out var dev) < 0 || dev == null || dev.GetId(out string id) < 0) return null;
+            return (id, FriendlyName(dev) ?? "This output", FormOf(dev) is FormHeadphones or FormHeadset);
         }
-        catch { return false; }
+        catch { return null; }
     }
+
+    /// <summary>
+    /// Whether what's heard is heard by you alone. Windows' word for the output is only a guess: a speaker can call
+    /// itself a headset over Bluetooth (AirPods and some speakers describe themselves in the same words), and a USB
+    /// transmitter with headphones on it shows up as speakers. What you said an output is comes first.
+    /// </summary>
+    internal static bool Private((string Id, string Name, bool Headphones)? output, Dictionary<string, string> said) =>
+        output is { } o && (said != null && said.TryGetValue(o.Id, out var s) ? s == "headphones" : o.Headphones);
 
     /// <summary>Output peak, smoothed (fast attack, slow release) for the waveform.</summary>
     public float Peak
