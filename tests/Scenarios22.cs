@@ -382,6 +382,9 @@ public static partial class Scenarios
         // the older form: the next line, or the song's length, is all it has; a player that gives no length leaves the last word alone
         const string lrc = "[00:10.00]<00:10.00>Two <00:10.40>words\n[00:10.65]<00:10.65>Two <00:11.05>words"; var l = LyricsService.ParseLrc(lrc, 0);
         Near(0.25, l.Lines[0].Words[^1].End - 10.4, 1e-6, "LRC: cut off by the next line"); Near(free, l.Lines[1].Words[^1].End - 11.05, 1e-6, "LRC: the song's last word, its length unknown"); Near(0.3, LyricsService.ParseLrc(lrc, 11.35).Lines[1].Words[^1].End - 11.05, 1e-6, "LRC: the song ends");
+        // two lines with one time tag (a lyric and its translation): neither cuts the other's last word off
+        var both = LyricsService.ParseLrc("[00:10.00]<00:10.00>Two <00:10.40>words\n[00:10.00]<00:10.00>Dos <00:10.40>palabras\n[00:14.00]<00:14.00>Next <00:14.40>one", 60);
+        Near(1.333, both.Lines[0].Words[^1].End - 10.4, 0.001, "LRC: the first of two at one time"); Near(1.8, both.Lines[1].Words[^1].End - 10.4, 0.001, "LRC: and the second");
     }
 
     [Scenario("the breathing dots stay through a whole instrumental break until the next line starts; a short breath between lines keeps the sung line")]
