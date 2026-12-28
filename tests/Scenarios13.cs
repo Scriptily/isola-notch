@@ -509,8 +509,10 @@ public static partial class Scenarios
             Directory.CreateDirectory(Path.Combine(old, "download-tools"));
             File.WriteAllText(Path.Combine(old, "download-tools", "yt-dlp.exe"), "yt");
             Directory.CreateDirectory(fresh);
+            Directory.CreateDirectory(Path.Combine(old, "voices", "run")); File.WriteAllText(Path.Combine(old, "voices", "run", "a.dll"), "v");
             var log = new List<string>();
             True(Isola.Shared.ToolsCarry.Keep(old, fresh, log.Add), "kept");
+            Eq("v", File.ReadAllText(Path.Combine(fresh, "voices", "run", "a.dll")), "and the announcing voices with them");
             Eq("yt", File.ReadAllText(Path.Combine(fresh, "download-tools", "yt-dlp.exe")), "in the new folder");
             True(!Directory.Exists(Path.Combine(old, "download-tools")), "moved, not copied (no 130 MB copy)");
             True(!Isola.Shared.ToolsCarry.Keep(old, fresh, log.Add), "nothing to keep the second time");

@@ -242,6 +242,18 @@ public sealed partial class AudioService
     }
     [LibraryImport("ole32.dll")] private static partial int PropVariantClear(ref PROPVARIANT pv);
 
+    static readonly PROPERTYKEY PKEY_FormFactor = new() { fmtid = new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e"), pid = 0 };
+    /// <summary>The default output is headphones, earbuds or a headset, by its own account; not known counts as not.</summary>
+    public bool OnHeadphones()
+    {
+        try
+        {
+            if (NewEnumerator(Wrappers) is not { } en || en.GetDefaultAudioEndpoint(0, 1, out var dev) < 0 || dev.OpenPropertyStore(0, out var ps) < 0 || ps.GetValue(PKEY_FormFactor, out var pv) < 0) return false;
+            return pv.vt == 19 /* VT_UI4 */ && pv.u is 3 or 5;   // Headphones, Headset
+        }
+        catch { return false; }
+    }
+
     /// <summary>Output peak, smoothed (fast attack, slow release) for the waveform.</summary>
     public float Peak
     {

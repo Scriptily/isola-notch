@@ -506,7 +506,7 @@ public sealed unsafe partial class App
         svc.Notifications = new NotificationFeed(clock);
         svc.Notifications.Arrived += OnNotification;
         // one is on its way: the output wakes while it's being read, so its chime doesn't wait for that after
-        svc.Notifications.Stirring += () => { if (cfg.Sounds && cfg.NotificationSound) Sounds.Expect(2); };
+        svc.Notifications.Stirring += () => { if (cfg.Sounds && cfg.NotificationSound) Sounds.Expect(2); announcer?.Near(); };
         ToastActions.WarmShortcuts();   // which apps take a notification's click through a handler on their shortcut
         svc.Notifications.Removed += n => NotificationLeft(island, tookOff, n);
         island.StartCapture = k => StartCapture(k switch
@@ -524,7 +524,20 @@ public sealed unsafe partial class App
         // while you play (the strip over a game) the island makes no sound, whatever the setting for while media
         // plays says: a chime or a ringtone over a game's own sound
         sounds.Silenced = () => island.StripInGame;
-        island.SoundOn = sounds.On;
+        svc.Voices = new Services.Voice.VoicePack(Paths.Voices);
+        svc.Voices.Changed += () => settings?.Invalidate();
+        svc.Voice = new Services.Voice.VoiceClient(Paths.Voices);
+        announcer = new Announcer(() => cfg, svc.Voices.Has, svc.Voice, () => svc.Media?.Current is { Playing: true } && (svc.Media is MediaService mv ? mv.HeardWithin(MediaService.SilentAfter) : svc.Media.Sounding), ducker)
+        {
+            InGame = () => island.StripInGame || island.Exclusive,
+            // the calls the island watches, or, with that turned off, whatever is using the microphone now
+            InCall = () => svc.Calls?.Current != null || !cfg.AppCalls && CallWatch.Live(() => svc.Audio.RecordingPids()).Count > 0,
+            Locked = () => locked, Headphones = svc.Audio.OnHeadphones,
+        };
+        island.PutAway = announcer.Dismissed;
+        // a download that didn't finish last time (offline, the PC turned off) goes on, once things are quiet
+        if (!Showcasing) Ui.After(12, GetVoices);
+        island.SoundOn = a => announcer.On(a, sounds.On);
         island.SoundOff = sounds.Off;
         island.SoundNear = sounds.Near;
         if (FeedWanted(cfg)) _ = svc.Notifications.StartAsync();
@@ -691,6 +704,7 @@ public sealed unsafe partial class App
         var alert = PhoneLink.Is(n.AppId) && n.Bundle == null && n.Lines.Count >= 2
             ? Alerts.Text(n.Id.ToString(), n.Title, cfg.NotificationPreviews ? n.Body : "", cfg.AlertSeconds)
             : Alerts.Notification(n.Id.ToString(), n.Via.Length > 0 ? $"{n.App} · {n.Via}" : n.App, n.Title, cfg.NotificationPreviews ? n.Body : "", n.Icon, cfg.AlertSeconds);
+        alert.Spoken = (PhoneLink.Is(n.AppId) && n.Bundle == null && n.Lines.Count >= 2 ? "Messages" : n.App, n.Title, cfg.NotificationPreviews ? n.Body : "");
         // a click does what Windows' banner would, and its buttons come along (Dismiss, Stop reminders, Yes)
         alert.Opens = () => ActivateToast(n, null);
         Alerts.FromToast(alert, n.Toast, n.Avatar, ToastActions.CanReply(n.AppId),
@@ -1862,6 +1876,8 @@ public sealed unsafe partial class App
                 island.SecondLaunch();
                 break;
             case Win32.WM_WTSSESSION_CHANGE:
+                if (w == (nint)Win32.WTS_SESSION_LOCK) { locked = true; announcer?.Quiet("the PC was locked"); }
+                else if (w == (nint)Win32.WTS_SESSION_UNLOCK) locked = false;
                 if (w == (nint)Win32.WTS_SESSION_UNLOCK)
                 {
                     Log.I("app", "session unlocked");
@@ -2191,6 +2207,7 @@ public sealed unsafe partial class App
     public void ApplySettings(Config c)
     {
         HideFromLog(c);
+        bool announceWas = cfg.Announce; string voicesWas = string.Join(" ", cfg.AnnounceVoices);
         bool mediaWas = cfg.Media, feedWas = FeedWanted(cfg), weatherWas = cfg.Weather, fahrenheitWas = cfg.Fahrenheit, agentsWas = cfg.AgentNotices;
         var calendarWas = (cfg.Calendar, string.Join(" ", cfg.CalendarLinks), cfg.CalendarLead);
         string showWas = cfg.ShowOn;
@@ -2198,7 +2215,11 @@ public sealed unsafe partial class App
         cfg = c;
         SaveConfig();
         island.ApplyConfig(cfg);
-        if (!cfg.DuckMedia || !cfg.Sounds) ducker?.RestoreAll("turned off");
+        if (!cfg.DuckMedia || !cfg.Sounds && !cfg.Announce) ducker?.RestoreAll("turned off");
+        if (announceWas && !(cfg.Announce && cfg.Notifications)) { announcer?.Quiet("turned off"); svc.Voice?.Close(); svc.Voices?.Stop(); }
+        else if (cfg.Announce && !announceWas) GetVoices(true);
+        // voices are tried one after another in their list: only the one that's left picked is worth downloading
+        else if (cfg.Announce && voicesWas != string.Join(" ", cfg.AnnounceVoices)) { Ui.Cancel(ref voicePicked); voicePicked = Ui.After(3, () => { voicePicked = 0; GetVoices(true); }); }
         if (cfg.DeviceUseNotices) { if (!privacyOn) { sensors.Start(svc.Audio.Wrappers); privacy.Start(); } } else { privacy.Stop(); sensors.Dispose(); }
         if (cfg.AppCalls) svc.Calls?.Start(); else svc.Calls?.Stop();
         LookForGame();
@@ -2304,6 +2325,24 @@ public sealed unsafe partial class App
         !playing || sound == Sounds.Timer ? 1 : c.SoundsWhilePlaying switch { "quiet" => 0.35f, "mute" => 0, _ => 1 };
 
     Ducker ducker;
+    Announcer announcer; bool locked; long voicePicked;
+
+    /// <summary>The announcing voices picked, downloaded if they aren't here yet. Never over a connection that's paid by the megabyte, unless asked for just now.</summary>
+    void GetVoices() => GetVoices(false);
+    internal void GetVoices(bool asked)
+    {
+        if (!cfg.Announce || !asked && DownloadTools.OnMetered()) return;
+        _ = svc.Voices.Get(Services.Voice.Voices.Picked(cfg.AnnounceVoices));
+    }
+    /// <summary>Settings: a voice says hello.</summary>
+    internal void HearVoice(string key) => announcer?.Hear(key);
+    internal string HearingVoice => announcer?.Hearing;
+    /// <summary>Settings: the downloaded voices removed, all but the ones in use.</summary>
+    internal long RemoveVoices()
+    {
+        announcer.Quiet("the voices are being removed"); svc.Voice.Close();
+        return svc.Voices.Keep(cfg.Announce ? Services.Voice.Voices.Picked(cfg.AnnounceVoices) : new List<Services.Voice.VoiceInfo>());
+    }
     PrivacyWatch privacy; SensorActivity sensors; bool privacyOn = true;
 
     /// <summary>Whether the media dips under a sound: the setting, and the media really being heard (paused, or at 0, there's nothing to lower).</summary>
@@ -2720,6 +2759,7 @@ public sealed unsafe partial class App
         FrameCounter.Stop();
         overFullscreen.Release();
         ducker?.RestoreAll("quitting");
+        svc.Voices?.Stop(); svc.Voice?.Close();
         banners?.Restore("quitting");
         banners?.Settled.Wait(1500);
         foreach (var h in hooks) Win32.UnhookWinEvent(h);

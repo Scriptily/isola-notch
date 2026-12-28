@@ -33,22 +33,27 @@ internal sealed class AlertSounds
         if (c.Sounds && c.NoticeSound && App.SoundVolumeOf(c) > 0 && Silenced?.Invoke() != true) Expect(6);
     }
 
-    public void On(Alert a)
+    internal Func<string, string, double> Over = Sounds.Over;
+
+    /// <summary>Returns how long the sound is heard for, from now: 0 when it isn't played.</summary>
+    public double On(Alert a)
     {
         var c = cfg();
-        if (!App.SoundAllowed(c, a)) return;
-        if (Silenced?.Invoke() == true) { Log.D("sound", $"{a.Sound} not played: a game is in front"); return; }
+        if (!App.SoundAllowed(c, a)) return 0;
+        if (Silenced?.Invoke() == true) { Log.D("sound", $"{a.Sound} not played: a game is in front"); return 0; }
         // media that says it's playing but makes no sound (Spotify left "playing" at 0%, or paused without telling
         // Windows) isn't playing for this: the chime keeps its own volume, and there's nothing to dip
         bool media = playing() && heard();
         float v = App.SoundVolumeOf(c) * App.WhilePlayingScale(c, a.Sound, media);
-        if (v <= 0) return;   // muted while media plays: nothing to make room for either
+        if (v <= 0) return 0;   // muted while media plays: nothing to make room for either
         string kind = a.Sound, tone = App.ToneFor(c, kind);
         // the media dips first, then the sound plays into the room it made
         double wait = ducker != null && App.DuckFor(c, media) ? ducker.Duck(Length(kind, tone), Sounds.Loops(kind) ? a : null) : 0;
+        double over = wait + Over(kind, tone);
         Ui.Cancel(ref pending); pendingFor = null;
         if (wait < 0.005) Play(kind, v, tone);
         else { pendingFor = a; pending = Ui.After(wait, () => { pending = 0; pendingFor = null; Play(kind, v, tone); }); }
+        return over;
     }
 
     public void Off(Alert a)

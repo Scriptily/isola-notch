@@ -108,6 +108,13 @@ public sealed class Config
     /// <summary>The island shows notifications in place of Windows, whose own banners are off meanwhile: each one appears once, never twice.</summary>
     public bool Notifications { get; set; } = true;
     public bool NotificationPreviews { get; set; } = true;
+    /// <summary>A voice made on this PC reads them out (its files are downloaded once this is on).</summary>
+    public bool Announce { get; set; } = false;
+    /// <summary>The voices picked (Voices.All's keys), one for each language it reads, the main one first; none yet: chosen as it's turned on.</summary>
+    public List<string> AnnounceVoices { get; set; } = new();
+    public string AnnounceRead { get; set; } = "title";       // "app", "title" (the app and the title) or "message" (all of it)
+    public bool AnnounceInGames { get; set; } = false;
+    public bool AnnounceOnlyHeadphones { get; set; } = false;
     /// <summary>The island's own sounds: master switch and level (0..1).</summary>
     public bool Sounds { get; set; } = true;
     /// <summary>How loud Isola's sounds are, as a multiple of the level they were tuned at: 0.5 to 1.5.</summary>
@@ -417,6 +424,8 @@ public sealed class Config
         HoverDelayMs = Math.Clamp(HoverDelayMs, 0, 2000);
         if (SoundVolume is double old) { SoundLevel = double.IsFinite(old) && old > 0 ? old / 0.6 : 1; SoundVolume = null; }
         SoundLevel = double.IsFinite(SoundLevel) ? Math.Clamp(SoundLevel, 0.5, 1.5) : 1;
+        AnnounceRead = AnnounceRead is "app" or "message" ? AnnounceRead : "title";
+        AnnounceVoices = AnnounceVoices is { Count: > 0 } ? Services.Voice.Voices.Picked(AnnounceVoices).Select(v => v.Key).ToList() : new();
         NotificationTone = Services.Sounds.Valid(Services.Sounds.Notification, NotificationTone);
         Ringtone = Services.Sounds.Valid(Services.Sounds.Call, Ringtone);
         TimerTone = Services.Sounds.Valid(Services.Sounds.Timer, TimerTone);

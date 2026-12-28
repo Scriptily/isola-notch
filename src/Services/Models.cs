@@ -163,6 +163,8 @@ public sealed class Alert
     public List<(string label, int percent, bool charging)> Batteries = new();
     /// <summary>The glow's colors while it shows (from the app icon); worked out when it first comes on screen.</summary>
     public Color4[] Palette;
+    /// <summary>An app's notification: what of it may be read out (Announcer). The body only with previews on.</summary>
+    public (string App, string Title, string Body)? Spoken;
     /// <summary>The island's sound for it (Sounds.*), played when it comes on screen; null for none.</summary>
     public string Sound;
     public double Created;

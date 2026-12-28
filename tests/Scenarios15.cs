@@ -236,7 +236,7 @@ public static partial class Scenarios
             {
                 Play = (k, v, t) => Played.Add((k, v, Clock.Now)), Stop = () => Stops++, Length = (k, t) => 0.5,
             };
-            isl.SoundOn = snd.On; isl.SoundOff = snd.Off;
+            isl.SoundOn = a => snd.On(a); isl.SoundOff = snd.Off;
         }
         public static Alert Message(string key = "n1") => new() { Key = key, Kind = "notification", Title = "Sam", Subtitle = "WhatsApp", Detail = "hi", Sound = Sounds.Notification, Seconds = 3 };
         public static Alert Call() => new() { Key = "call", Kind = "call", Title = "Mom", Priority = 3, Sticky = true, MaxSeconds = 60, Sound = Sounds.Call };
@@ -370,7 +370,7 @@ public static partial class Scenarios
             {
                 Play = (k, v, t) => Played.Add((k, v, Video.V)), Stop = () => { }, Length = (k, t) => 0.6,
             };
-            isl.SoundOn = snd.On; isl.SoundOff = snd.Off;
+            isl.SoundOn = a => snd.On(a); isl.SoundOff = snd.Off;
             clock.Advance(1, isl);
         }
         public void Notify(string key) => Isl.Alert(new Alert { Key = key, Kind = "notification", Title = "Sam", Subtitle = "WhatsApp", Detail = "hi " + key, Sound = Sounds.Notification, Seconds = 3 });
@@ -486,7 +486,7 @@ public static partial class Scenarios
         var played = new List<(float vol, float videoAt)>();
         var snd = new AlertSounds(() => cfg, () => ms.Current is { Playing: true }, () => ms.Sounding, ducker)
         { Play = (k, v, t) => played.Add((v, video.V)), Stop = () => { }, Length = (k, t) => 0.6 };
-        isl.SoundOn = snd.On; isl.SoundOff = snd.Off;
+        isl.SoundOn = a => snd.On(a); isl.SoundOff = snd.Off;
         isl.Alert(new Alert { Key = "n1", Kind = "notification", Title = "Sam", Subtitle = "Discord", Detail = "hi", Sound = Sounds.Notification, Seconds = 3 });
         clock.Advance(1, isl);
         Eq(1, played.Count, "the chime");

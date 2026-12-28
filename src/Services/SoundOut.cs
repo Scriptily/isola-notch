@@ -31,7 +31,44 @@ public static unsafe partial class SoundOut
         /// <summary>A stopped sound leaves over this long, and one a newer sound replaces over the second: never a click, never a pile-up.</summary>
         internal const double StopFade = 0.015, ReplaceFade = 0.09;
 
-        public bool Busy => voices.Count > 0;
+        public bool Busy => voices.Count > 0 || speech.Count > 0;
+
+        // The announcing voice, on a track of its own: a chime fades what played before it, and mustn't take the voice
+        // along. In pieces, as they're made: each goes on where the last one ended
+        readonly Queue<short[]> speech = new();
+        int spoken, speechWait, hushLeft = -1, hushLength; float speechGain;
+        /// <summary>A dismissed notification's voice leaves over this long: gone at once, without being cut off.</summary>
+        internal const double HushFade = 0.25;
+
+        public bool Speaking => speech.Count > 0;
+
+        /// <summary>More to say (mono, at the mixer's rate): after what's being said, or after <paramref name="lead"/> frames of silence.</summary>
+        public void Speak(short[] pcm, float gain, int lead)
+        {
+            if (hushLeft >= 0) { speech.Clear(); hushLeft = -1; }   // the last one was on its way out: this one is new
+            if (speech.Count == 0) { spoken = 0; speechWait = lead; }
+            speechGain = gain;
+            if (pcm.Length > 0) speech.Enqueue(pcm);
+        }
+
+        public void Hush() { if (speech.Count > 0 && hushLeft < 0) hushLeft = hushLength = Math.Max(1, (int)(HushFade * Sounds.Rate)); }
+
+        void FillSpeech(Span<float> o)
+        {
+            for (int i = 0; i + 1 < o.Length && speech.TryPeek(out var pcm); i += 2)
+            {
+                if (speechWait > 0) { speechWait--; continue; }
+                float g = speechGain / 32768f;
+                if (hushLeft >= 0)
+                {
+                    if (hushLeft == 0) { speech.Clear(); hushLeft = -1; break; }
+                    float k = (float)hushLeft-- / hushLength; g *= k * k * (3 - 2 * k);
+                }
+                float v = pcm[spoken] * g;
+                o[i] += v; o[i + 1] += v;
+                if (++spoken >= pcm.Length) { speech.Dequeue(); spoken = 0; }
+            }
+        }
 
         /// <summary>Plays <paramref name="pcm"/> (interleaved stereo) after <paramref name="lead"/> frames; what was playing fades under it.</summary>
         public void Play(short[] pcm, float gain, int lead, bool loop)
@@ -43,7 +80,7 @@ public static unsafe partial class SoundOut
         public void Stop() => Fade(StopFade);
 
         /// <summary>What's playing waits this many frames, then goes on from where it was: a new output is still waking.</summary>
-        public void Wait(int frames) { voices.RemoveAll(v => v.FadeLeft >= 0); foreach (var v in voices) v.Hold = Math.Max(v.Hold, frames); }
+        public void Wait(int frames) { voices.RemoveAll(v => v.FadeLeft >= 0); foreach (var v in voices) v.Hold = Math.Max(v.Hold, frames); if (hushLeft < 0) speechWait = Math.Max(speechWait, frames); }
 
         void Fade(double seconds)
         {
@@ -64,6 +101,7 @@ public static unsafe partial class SoundOut
         public void Fill(Span<float> o)
         {
             o.Clear();
+            FillSpeech(o);
             foreach (var v in voices)
             {
                 int frames = v.Pcm.Length / 2, held = Math.Min(v.Hold, o.Length / 2);
@@ -129,6 +167,19 @@ public static unsafe partial class SoundOut
         wake.Set();
     }
 
+    /// <summary>
+    /// The announcing voice (48 kHz, mono): goes on after what it's already saying, or once the output has had <paramref name="waking"/> frames
+    /// to wake. Without an output it's simply not heard: the notification is on screen.
+    /// </summary>
+    public static void Speak(short[] pcm, float gain, int waking)
+    {
+        lock (gate) { mixer.Speak(pcm, gain, (int)Math.Max(0, waking - sent)); Open(Sounds.StaysAwake); }
+        wake.Set();
+    }
+
+    /// <summary>The voice fades out and what it still had to say is dropped.</summary>
+    public static void Hush() { lock (gate) mixer.Hush(); wake.Set(); }
+
     public static void Stop()
     {
         lock (gate) { mixer.Stop(); refused = null; }
@@ -161,7 +212,7 @@ public static unsafe partial class SoundOut
                 Thread.Sleep(played ? 10 : 60);
             }
             Action other;
-            lock (gate) { other = mixer.Busy ? refused : null; refused = null; while (mixer.Busy) { mixer.Stop(); mixer.Fill(new float[4096]); } running = false; openUntil = sent = 0; }
+            lock (gate) { other = mixer.Busy ? refused : null; refused = null; while (mixer.Busy) { mixer.Stop(); mixer.Hush(); mixer.Fill(new float[4096]); } running = false; openUntil = sent = 0; }
             Log.D("sound", "the output couldn't be opened" + (other != null ? "; trying Windows' own player" : ""));
             other?.Invoke();
         }

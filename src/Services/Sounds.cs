@@ -107,7 +107,7 @@ public static class Sounds
     }
 
     /// <summary>How long the output needs to wake: nothing when it's playing or Isola just used it.</summary>
-    static double Waking()
+    internal static double Waking()
     {
         if (Ui.Clock.Now < awakeUntil) return 0;
         try { if (OutputAwake()) return 0; } catch { }
@@ -123,6 +123,23 @@ public static class Sounds
     {
         try { return LeadFor(kind) + Samples(kind, Valid(kind, variant)).Length / 2.0 / Rate; }
         catch { return 1.5; }
+    }
+
+    /// <summary>Something of Isola's is heard until then (the announcing voice): the output stays awake a little longer than that.</summary>
+    internal static void Heard(double until) => awakeUntil = Math.Max(awakeUntil, until + StaysAwake);
+
+    /// <summary>When a sound is over to the ear, its lead-in included: its last quiet ringing isn't waited for.</summary>
+    internal static double Over(string kind, string variant)
+    {
+        try
+        {
+            var s = Samples(kind, Valid(kind, variant));
+            int peak = 0, i = s.Length - 1;
+            foreach (short v in s) peak = Math.Max(peak, Math.Abs((int)v));
+            while (i > 0 && Math.Abs((int)s[i]) < peak / 25) i--;   // 28 dB down
+            return LeadFor(kind) + i / 2.0 / Rate;
+        }
+        catch { return 1; }
     }
 
     /// <summary>Forgets that the output was recently in use (tests).</summary>

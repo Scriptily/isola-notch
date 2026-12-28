@@ -1170,11 +1170,12 @@ public sealed unsafe partial class SettingsWindow
 
     internal static string EscapeCloses(bool help, bool choice, bool notes, bool color = false, bool reset = false) => color ? "color" : help ? "help" : choice ? "choice" : notes ? "notes" : reset ? "reset" : "window";
 
-    string choiceOpen; Box choiceAnchor; List<(string label, string value, bool ok, string why)> choiceItems = new(); string choiceValue; Action<string> choicePick;
+    internal string hearingForTest;
+    string choiceOpen; Box choiceAnchor; List<(string label, string value, bool ok, string why)> choiceItems = new(); string choiceValue; Action<string> choicePick; bool choiceHeard;
 
-    void Choice(Layout L, string id, string title, string sub, (string label, string value, bool ok, string why)[] items, string value, Action<string> set, string help = null)
+    void Choice(Layout L, string id, string title, string sub, (string label, string value, bool ok, string why)[] items, string value, Action<string> set, string help = null, bool heard = false, string find = "")
     {
-        var b = LabeledRow(L, id, title, sub, 216, 52, help);
+        var b = LabeledRow(L, id, title, sub, 216, 52, help, find);
         var pill = new Box(b.Right - 20 - 180, b.CY - 15, 180, 30);
         string label = items.FirstOrDefault(i => i.value == value).label ?? value;
         var list = items.ToList();
@@ -1182,10 +1183,10 @@ public sealed unsafe partial class SettingsWindow
         ux.Add(zid, pill, () =>
         {
             if (choiceOpen == id) choiceOpen = null;   // the pill again closes it
-            else { choiceOpen = id; choiceAnchor = pill; choiceItems = list; choiceValue = value; choicePick = v => { set(v); Changed(); }; ux.Forget("choice:in"); }
+            else { choiceOpen = id; choiceAnchor = pill; choiceItems = list; choiceValue = value; choicePick = v => { set(v); Changed(); }; choiceHeard = heard; ux.Forget("choice:in"); }
             dirty = true;
         }, 15);
-        if (forcedChoice == id && choiceOpen == null && Shown(pill)) { forcedChoice = null; choiceOpen = id; choiceItems = list; choiceValue = value; choicePick = v => { }; }   // screenshots
+        if (forcedChoice == id && choiceOpen == null && Shown(pill)) { forcedChoice = null; choiceOpen = id; choiceItems = list; choiceValue = value; choicePick = v => { }; choiceHeard = heard; }   // screenshots
         if (choiceOpen == id && Shown(pill)) choiceAnchor = pill;   // follows the row if the page moves under it
         float h = ux.HoverT(zid), p = ux.PressT(zid);
         var pb = pill.Scale(1 - 0.03f * p);
@@ -1201,7 +1202,7 @@ public sealed unsafe partial class SettingsWindow
         ux.Add("choice:away", new Box(0, 0, W, H), () => { choiceOpen = null; dirty = true; }, 0, CursorKind.Arrow).Covers = true;
         const float ItemH = 34, Pad = 6, R = 14;
         bool notes = choiceItems.Any(i => !i.ok && !string.IsNullOrEmpty(i.why));
-        float w = Math.Max(choiceAnchor.W, notes ? 340 : 220), h = choiceItems.Count * ItemH + 2 * Pad;
+        float w = Math.Max(choiceAnchor.W, notes ? 340 : choiceHeard ? 290 : 220), h = choiceItems.Count * ItemH + 2 * Pad;
         // below the pill when it fits in the window, above it when not
         float y = choiceAnchor.Bottom + 6 + h <= H - 8 ? choiceAnchor.Bottom + 6 : Math.Max(8, choiceAnchor.Y - 6 - h);
         float x = Math.Clamp(choiceAnchor.Right - w, 228, W - w - 8);
@@ -1222,7 +1223,11 @@ public sealed unsafe partial class SettingsWindow
             if (ok)
             {
                 string zid = "choice:" + k; var pick = choicePick; string v = value;
-                ux.Add(zid, row, () => { choiceOpen = null; dirty = true; pick?.Invoke(v); }, R - Pad).First = cur;
+                // things to listen to (the voices) stay open as they're picked: each one is heard as it's tapped, and the
+                // next is right there to compare it with. One thing to press in a row, all of it: a play button of its
+                // own beside it was easy to miss with a finger, and picked the voice instead
+                bool stays = choiceHeard && value.Length > 0;
+                ux.Add(zid, row, () => { if (stays) choiceValue = v; else choiceOpen = null; dirty = true; pick?.Invoke(v); }, R - Pad).First = cur;
                 float hv = ux.HoverT(zid);
                 if (hv > 0.01f) canvas.Fill(row, Col.White.A(0.1f * hv), R - Pad);
             }
@@ -1230,6 +1235,17 @@ public sealed unsafe partial class SettingsWindow
             // one this PC can't use says why, and can't be picked
             // (clear of the check, when the one that can't be picked now is the one chosen)
             if (!ok && !string.IsNullOrEmpty(why)) canvas.Text(why, new Box(row.X + 12, row.Y, row.W - 24 - (cur ? 22 : 0), row.H), 11, Col.White.A(0.35f), FontWeight.Medium, HAlign.Right);
+            if (choiceHeard && ok && value.Length > 0)
+            {
+                // what it's like, and while it's speaking a sign of it where its check goes
+                canvas.Text(why, new Box(row.X + 12, row.Y, row.W - 24 - 24, row.H), 11.5f, Col.White.A(0.45f), FontWeight.Medium, HAlign.Right);
+                bool plays = (app?.HearingVoice ?? hearingForTest) == value;
+                float t = ux.Anim("choice:plays:" + value, plays ? 1 : 0, SpringSpec.Snappy);
+                if (t > 0.02f) canvas.Icon(Glyph.Volume, row.Right - 16, row.CY, 12 * (0.9f + 0.1f * t), Col.Hex(0x4da3ff).A(t));
+                if (cur && t < 0.98f) canvas.Icon(Glyph.Check, row.Right - 16, row.CY, 11, Col.White.A(1 - t));
+                if (plays) dirty = true;   // until it's over
+                continue;
+            }
             if (cur) canvas.Icon(Glyph.Check, row.Right - 16, row.CY, 11, Col.White);
         }
         canvas.Pop();
@@ -1736,6 +1752,7 @@ public sealed unsafe partial class SettingsWindow
             Text(L, "muted", "Don't show these apps", "Comma separated, e.g. Discord, Teams", string.Join(", ", work.NotificationMutedApps), v => work.NotificationMutedApps = v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(), "App names");
         L.End();
         L.Note("Status: " + (svc.Notifications?.Status ?? "Off"));
+        AnnounceSection(L);
         L.Header("Calls");
         Toggle(L, "calls", "Phone calls", "Incoming calls from Phone Link, with answer and decline", work.Calls, v => work.Calls = v);
         Toggle(L, "appcalls", "Calls in apps", "Discord, Teams, Zoom or a meeting in your browser: how long it's gone, and the microphone's mute", work.AppCalls, v => work.AppCalls = v);
@@ -1764,6 +1781,73 @@ public sealed unsafe partial class SettingsWindow
             work.HoldWhileFocused, v => work.HoldWhileFocused = v);
         L.End();
         L.Note("Timers and low battery always come through. Held ones are in Recent right away.");
+    }
+
+    /// <summary>Notifications read out loud: the switch, how much is read, a voice for each language, and where it stays quiet.</summary>
+    void AnnounceSection(Layout L)
+    {
+        var pack = svc.Voices;
+        bool on = work.Announce && work.Notifications;
+        L.Header("Read out loud");
+        var picked = Services.Voice.Voices.Picked(work.AnnounceVoices.Count > 0 ? work.AnnounceVoices : new List<string> { Services.Voice.Voices.First(Services.Voice.Voices.WindowsLanguage()) });
+        using (When("announce", work.Notifications))
+            Toggle(L, "announce", "Announce notifications", "A voice reads them out after the chime. It's made on this PC" + (pack == null || picked.Any(pack.Has) ? " and never sent anywhere" : $", after a one-time download of {pack.Size(picked) / 1e6:0} MB"), work.Announce, v =>
+            {
+                work.Announce = v;
+                if (v && work.AnnounceVoices.Count == 0) work.AnnounceVoices.Add(Services.Voice.Voices.First(Services.Voice.Voices.WindowsLanguage()));
+            }, find: "voice, speech, speak, read aloud, voiceover, text to speech, tts, narrator, siri");
+        // its files: on their way, or not here and why
+        if (on && pack != null && (pack.Busy || pack.Problem.Length > 0))
+        {
+            string mb = $"{Math.Min(pack.Got, pack.Total) / 1e6:0} of {pack.Total / 1e6:0} MB";
+            if (pack.Busy) Unlisted(() => LabeledRow(L, "voiceget", picked.Count > 1 ? "Downloading the voices" : "Downloading the voice", mb + ". Notifications only chime until it's here", 20, 52));
+            else Unlisted(() => Button(L, "voiceget", "The voice isn't here yet", pack.Problem, "Try again", () => { app.GetVoices(true); dirty = true; }));
+            if (pack.Busy)
+            {
+                var bar = new Box(L.X + 4, L.Y - 6, L.W - 8, 3);
+                canvas.Fill(bar, Col.White.A(0.08f), 1.5f);
+                canvas.Fill(new Box(bar.X, bar.Y, bar.W * ux.Anim("voiceget:bar", (float)Math.Max(0, pack.Progress), SpringSpec.Content), bar.H), Col.Hex(0x0a84ff), 1.5f);
+                L.Y += 4;
+            }
+        }
+        using (When("annread", on))
+            Seg(L, "annread", "What it reads", work.AnnounceRead switch { "app" => "\"Discord sent you a notification.\"", "message" => "The message too, when it's short and previews are on. One-time codes and passwords are never said", _ => "A long title is left out: you hear which app it was" },
+                new[] { "App", "App and title", "Message too" }, new[] { "app", "title", "message" }, work.AnnounceRead, v => work.AnnounceRead = v);
+        // a voice for each language it reads. The first is the one it speaks as itself
+        foreach (var v in picked)
+            using (When("voice:" + v.Language, on))
+            {
+                var items = Services.Voice.Voices.All.Where(x => x.Language == v.Language).Select(x => (x.Name, x.Key, true, x.About)).ToList();
+                if (picked.Count > 1) items.Add(("Don't read " + Services.Voice.Voices.In(v.Language).Name, "", true, ""));
+                Choice(L, "voice:" + v.Language, picked.Count > 1 ? Services.Voice.Voices.In(v.Language).Name : "Voice", v == picked[0] && picked.Count > 1 ? "Also used when a language can't be told" : picked.Count == 1 ? Services.Voice.Voices.In(v.Language).Name + ", " + v.About.ToLowerInvariant() : v.About,
+                    items.ToArray(), v.Key, key =>
+                    {
+                        work.AnnounceVoices = key.Length > 0 ? picked.Select(x => x.Language == v.Language ? key : x.Key).ToList() : picked.Where(x => x != v).Select(x => x.Key).ToList();
+                        if (key.Length > 0) app?.HearVoice(key);
+                    }, heard: true, find: "voice, language, speaker, " + Services.Voice.Voices.In(v.Language).Name);
+            }
+        var more = Services.Voice.Voices.Languages.Where(l => picked.All(v => v.Language != l.Id)).ToList();
+        if (more.Count > 0)
+            using (When("annlang", on))
+                Choice(L, "annlang", "Read another language", "About 18 MB each. Any other is announced as one it can't read", more.Select(l => (l.Name, l.Id, true, "")).ToArray(), "Add", id =>
+                {
+                    string key = Services.Voice.Voices.All.First(v => v.Language == id).Key;
+                    work.AnnounceVoices = picked.Select(v => v.Key).Append(key).ToList();
+                    app?.HearVoice(key);
+                }, find: "languages, " + string.Join(", ", more.Select(l => l.Name)));
+        using (When("anngame", on))
+            Toggle(L, "anngame", "While you play a game", "Off, nothing is read out over a game", work.AnnounceInGames, v => work.AnnounceInGames = v);
+        using (When("annhead", on))
+            Toggle(L, "annhead", "Only through headphones", "Off, anyone near your speakers can hear it", work.AnnounceOnlyHeadphones, v => work.AnnounceOnlyHeadphones = v);
+        if (pack != null)
+        {
+            var keep = work.Announce ? picked : new List<Services.Voice.VoiceInfo>();
+            long spare = pack.Spare(keep);
+            using (When("voicerm", spare > 0 && !pack.Busy))
+                Button(L, "voicerm", work.Announce ? "Remove unused voices" : "Remove the voices", spare > 0 ? $"Frees {Math.Max(1, spare / 1_000_000)} MB. They come back when you pick them" : work.Announce ? "Every downloaded voice is in use" : "None downloaded", "Remove", () => { app.RemoveVoices(); dirty = true; });
+        }
+        L.End();
+        L.Note("Quiet during calls and while the PC is locked. Its volume follows Sounds, as the chimes do.");
     }
 
     void GamesSection(Layout L)
@@ -1812,7 +1896,8 @@ public sealed unsafe partial class SettingsWindow
     {
         L.Header("Chimes and ringtone");
         Toggle(L, "snd", "Island sounds", "Its own chimes and ringtone; Windows' chime is off while the island shows notifications", work.Sounds, v => work.Sounds = v);
-        using (When("sndvol", work.Sounds))
+        bool voiced = work.Announce && work.Notifications;   // the voice goes by these too, chimes or not
+        using (When("sndvol", work.Sounds || voiced))
             Slider(L, "sndvol", "Sound volume", "100% is the level they were tuned at; Windows' volume applies too", work.SoundLevel, 0.5, 1.5, v => $"{v * 100:0}%", v => work.SoundLevel = v, 0.05);
         using (When("tone:n", work.Sounds))
             Tone(L, "tone:n", "Notifications", Sounds.Notification, work.NotificationSound, work.NotificationTone, v => work.NotificationSound = v, v => work.NotificationTone = v);
@@ -1830,12 +1915,12 @@ public sealed unsafe partial class SettingsWindow
             Tone(L, "tone:i", "Notices", Sounds.Notice, work.NoticeSound, work.NoticeTone, v => work.NoticeSound = v, v => work.NoticeTone = v);
         L.End();
         L.Header("While media plays");
-        using (When("focussnd", work.Sounds))
-            Seg(L, "focussnd", "Sounds while media plays", (work.Sounds ? "For notifications, calls and notices. While you play a game, the island is always silent" : "Island sounds are off"),
+        using (When("focussnd", work.Sounds || voiced))
+            Seg(L, "focussnd", "Sounds while media plays", (work.Sounds ? "For notifications, calls and notices. While you play a game, its sounds are always off" : voiced ? "For the voice that announces notifications" : "Island sounds are off"),
             new[] { "Full", "Quieter", "Muted" }, new[] { "full", "quiet", "mute" }, work.SoundsWhilePlaying, v => work.SoundsWhilePlaying = v);
         // muted while media plays: no sound to make room for
-        using (When("focusduck", work.Sounds && work.SoundsWhilePlaying != "mute"))
-            Toggle(L, "focusduck", "Lower the media for sounds", !work.Sounds ? "Island sounds are off" : work.SoundsWhilePlaying == "mute" ? "Sounds are muted while media plays" : "The playing app dips while a chime or ringtone plays, then comes back up",
+        using (When("focusduck", (work.Sounds || voiced) && work.SoundsWhilePlaying != "mute"))
+            Toggle(L, "focusduck", "Lower the media for sounds", !work.Sounds && !voiced ? "Island sounds are off" : work.SoundsWhilePlaying == "mute" ? "Sounds are muted while media plays" : "The playing app dips while a chime, a ringtone or the voice plays, then comes back up",
             work.DuckMedia, v => work.DuckMedia = v);
         L.End();
         L.Note("Picking a sound plays it; pick it again to hear it again.");

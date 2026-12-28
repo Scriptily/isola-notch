@@ -50,6 +50,8 @@ public sealed class Hub
     public ReleaseNotes Releases;
     public LyricsService Lyrics;
     public DownloadTools Tools;
+    public Voice.VoicePack Voices;
+    public Voice.VoiceClient Voice;
     public Downloads Downloads;
     public WebAnswers Web;
 }

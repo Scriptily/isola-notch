@@ -10,19 +10,27 @@ namespace Isola.Shared;
 public static class ToolsCarry
 {
     public const string Folder = "download-tools";
+    /// <summary>The announcing voices, downloaded the same way.</summary>
+    public const string VoicesFolder = "voices";
 
-    /// <summary>Moves <c>download-tools</c> from the old program folder into the new. Never throws: at worst Isola fetches them again.</summary>
+    /// <summary>Moves <c>download-tools</c> and <c>voices</c> from the old program folder into the new. Never throws: at worst Isola fetches them again.</summary>
     public static bool Keep(string oldDir, string newDir, Action<string> log)
     {
-        string from = Path.Combine(oldDir, Folder), to = Path.Combine(newDir, Folder);
+        Keep(oldDir, newDir, VoicesFolder, "the announcing voices", log);
+        return Keep(oldDir, newDir, Folder, "the download tools", log);
+    }
+
+    static bool Keep(string oldDir, string newDir, string folder, string what, Action<string> log)
+    {
+        string from = Path.Combine(oldDir, folder), to = Path.Combine(newDir, folder);
         if (!Directory.Exists(from)) return false;
         try
         {
             if (Directory.Exists(to)) Directory.Delete(to, true);   // a payload never brings its own, but never merge two
             Directory.Move(from, to);
-            log("kept the download tools");
+            log("kept " + what);
             return true;
         }
-        catch (Exception ex) { log("couldn't keep the download tools (Isola fetches them again): " + ex.Message); return false; }
+        catch (Exception ex) { log($"couldn't keep {what} (Isola fetches them again): " + ex.Message); return false; }
     }
 }

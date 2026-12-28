@@ -37,6 +37,8 @@ public static class Program
             for (string l; (l = Console.In.ReadLine()) != null;) lines.Add(l);
             return Services.HelperBanners.Apply(new Services.RegistryBanners(), lines) == 0 ? 0 : 2;
         }
+        // the announcing voice, in a process of its own (VoiceHost)
+        if (args.Length == 2 && args[0] == Services.Voice.VoiceHost.Verb) return Services.Voice.VoiceHost.Run(args[1]);
         // the same helper: Windows between dark and light
         if (args.Contains(Island.Launcher.FlipVerb)) { Island.Launcher.FlipTheme(); return 0; }
         // run elevated by Settings' "Allow" for the FPS counter: the account joins Performance Log Users, nothing else

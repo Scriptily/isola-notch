@@ -24,6 +24,8 @@
     <!-- the theme previews, embedded under the same names as in the app -->
     <EmbeddedResource Include="..\assets\themes\*.jpg" LogicalName="themes.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\assets\glyphs.txt" LogicalName="glyphs.txt" />
+    <EmbeddedResource Include="..\assets\voices.txt" LogicalName="voices.txt" />
+    <EmbeddedResource Include="..\assets\voice-samples.bin" LogicalName="voice-samples.bin" />
     <EmbeddedResource Include="..\assets\wordmark-dark.png" LogicalName="wordmark.png" />
   </ItemGroup>
 

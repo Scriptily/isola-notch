@@ -784,6 +784,7 @@ public sealed partial class Island : ITouchTarget
         if (was != null)
         {
             Log.D("alert", $"{was.Kind} under the strip gone ({why})");
+            Away(was, why);
             if (SoundOff != null) Ui.Guard("alert sound", () => SoundOff(was));
             if (was.Ended != null) Ui.Guard("alert ended", was.Ended);
         }
@@ -1180,6 +1181,9 @@ public sealed partial class Island : ITouchTarget
     public Action PreviewPopups;
     /// <summary>An alert came on screen / left it: the app plays its sound, and stops a looping one.</summary>
     public Action<Alert> SoundOn, SoundOff;
+    /// <summary>A notice's key as someone puts it away (clicked, swiped, its app cleared it), rather than its time running out.</summary>
+    public Action<string> PutAway;
+    void Away(Alert a, string why) { if (a != null && why != "timeout" && PutAway != null) Ui.Guard("put away", () => PutAway(a.Key)); }
     /// <summary>What's being done here may be answered with a sound any moment.</summary>
     public Action SoundNear;
     /// <summary>
@@ -1310,6 +1314,7 @@ public sealed partial class Island : ITouchTarget
         InlineAlert = null;
         Ui.Cancel(ref inlineTimer);
         ReplyGone(a);
+        if (!requeue) Away(a, why);
         Log.D("alert", $"{a.Kind} gone from the open island ({why})");
         if (SoundOff != null) Ui.Guard("alert sound", () => SoundOff(a));
         if (requeue) { if (a.Suspended != null) Ui.Guard("alert suspended", a.Suspended); alertQueue.Insert(0, a); }
@@ -1641,6 +1646,7 @@ public sealed partial class Island : ITouchTarget
 
     public void DismissAlert(string key)
     {
+        if (PutAway != null) Ui.Guard("put away", () => PutAway(key));   // its time on screen may be over, and its voice not
         underQueue.RemoveAll(q => q.Key == key);
         if (UnderAlert?.Key == key) EndUnderAlert("dismissed");
         alertQueue.RemoveAll(q => q.Key == key);
@@ -1842,6 +1848,7 @@ public sealed partial class Island : ITouchTarget
     public void EndTransient(string why)
     {
         if (CurrentAlert != null) ReplyGone(CurrentAlert);
+        Away(CurrentAlert, why);
         if (Mode is not (Mode.Alert or Mode.Hud))
         {
             // the alert was already off screen (the island was opened over it):

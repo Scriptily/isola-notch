@@ -106,15 +106,15 @@ public static class Paths
     /// updates. The Store version, a portable copy and a development build keep
     /// them in their data folder (the Store's is removed with the app).
     /// </summary>
-    public static string DownloadTools
+    public static string DownloadTools => Program("ISOLA_TOOLS", Isola.Shared.ToolsCarry.Folder);
+    /// <summary>The announcing voices (VoicePack), beside them.</summary>
+    public static string Voices => Program("ISOLA_VOICES", Isola.Shared.ToolsCarry.VoicesFolder);
+
+    static string Program(string variable, string folder)
     {
-        get
-        {
-            if (Environment.GetEnvironmentVariable("ISOLA_TOOLS") is { Length: > 0 } t) return t;
-            string exeDir = AppContext.BaseDirectory.TrimEnd('\\');
-            string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Isola");
-            return !Packaging.IsStore && string.Equals(exeDir, installed, StringComparison.OrdinalIgnoreCase)
-                ? Path.Combine(exeDir, Isola.Shared.ToolsCarry.Folder) : Path.Combine(Home, Isola.Shared.ToolsCarry.Folder);
-        }
+        if (Environment.GetEnvironmentVariable(variable) is { Length: > 0 } t) return t;
+        string exeDir = AppContext.BaseDirectory.TrimEnd('\\');
+        string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Isola");
+        return !Packaging.IsStore && string.Equals(exeDir, installed, StringComparison.OrdinalIgnoreCase) ? Path.Combine(exeDir, folder) : Path.Combine(Home, folder);
     }
 }
