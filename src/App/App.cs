@@ -1220,7 +1220,7 @@ public sealed unsafe partial class App
         switcher = new WindowSwitcher(clip.Keys, () => cfg, clock)
         {
             Beneath = () => CaptureOverlay.Window,
-            ScreenState = () => exclusive.State(), ScreenTaken = () => exclusive.State() == 3, Monitors = () => displays?.Monitors ?? [],
+            ScreenState = () => exclusive.State(), ScreenTaken = () => exclusive.State() == 3, Monitors = () => displays?.Monitors ?? [], IsGame = games.Known.Contains,
             Covered = () => clip.Open, KeysTaken = () => clip.Keys.Open, Uncover = (why, now) => { if (clip.Open) clip.Close(why, now); }, Accent = () => Paint.Accent(island),
             Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
             GaveUp = () => { clip.Keys.Switch.On = false; Ui.Post(() => { switcher.Close("it doesn't work here", now: true); island.Alert(Alerts.SwitcherOff()); }); },

@@ -131,7 +131,18 @@ public static partial class Scenarios
         }
     }
 
-    [Scenario("the time until the switcher shows counts from the key, not from when Isola got to it: the first Alt+Tab after a rest shows as soon as any other")]
+    [Scenario("a quick Alt+Tab shows the switcher too, as Windows' own does: it's in sight for a moment however soon Alt is let go, no longer once it has been, and at once gone only from over what may be a game")]
+    public static void QuickSwitchIsSeen()
+    {
+        Eq(0.2, WindowSwitcher.Lingers(0), "let go as it showed"); True(WindowSwitcher.Lingers(0.025) is > 0.17 and < 0.18, "the rest of its moment"); Eq(0.0, WindowSwitcher.Lingers(0.2), "seen by then"); Eq(0.0, WindowSwitcher.Lingers(5), "held: gone as you let go");
+        Eq(0.2, WindowSwitcher.Lingers(-1), "never longer than that");
+        bool May(bool min, bool fills, bool max, bool framed, bool game = false) => WindowSwitcher.MayTake(min, fills, max, framed, game);
+        False(May(false, false, false, true), "a window like any other"); False(May(false, true, true, true), "maximized where the taskbar hides"); False(May(true, false, false, true), "put away"); False(May(false, false, true, true), "maximized");
+        True(May(false, true, false, false), "borderless and over the whole screen"); True(May(false, true, false, true), "nor is one that size by itself maximized"); True(May(true, false, false, false), "put away, with no frame");
+        True(May(true, false, false, true, true), "a game put away, whatever its frame"); True(May(false, true, true, true, true), "a maximized game"); False(May(false, false, false, true, true), "a game in a window");
+    }
+
+    [Scenario("how long after the key the switcher came counts from the key, not from when Isola got to it, so that a slow first one after a rest is seen in the log")]
     public static void SwitchCountsFromKey()
     {
         var r = new AltTabRig(); r.Keys.Switch.At = 4321; r.Press(kAlt); r.Press(kTab); Eq(4321L, r.Asked.At, "it's told when the key went down"); r.Release(kTab); r.Release(kAlt);

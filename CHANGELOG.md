@@ -10,6 +10,15 @@ and 1.12.11 is 1.12.1. Releases that used to end in .0 (1.4.0, 1.11.0) were
 renamed without it. Each release's section below is also its GitHub release
 notes.
 
+## [Unreleased]
+
+### Fixed
+
+- A quick `Alt+Tab` with Isola's window switcher changed windows without showing
+  the switcher. It now shows with every press, however short, with its live
+  pictures from the first frame. You're in the other window as soon as you let go,
+  and the switcher fades from over it a moment later.
+
 ## [1.23] - 2026-12-28
 
 ### Added
