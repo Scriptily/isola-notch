@@ -14,34 +14,16 @@ notes.
 
 ### Added
 
-- A window switcher to use in place of Windows' `Alt+Tab`, if you want it
-  (Settings -> Search & Keys -> Isola's window switcher). It opens on the screen
-  your pointer is on, with a live picture of every window, and your desktops in a row
-  above them if you have more than one. Hold Ctrl as well and it stays open when
-  you let go. Click a window to go to it, or point at it and click its X to close
-  it. It's off until you turn it on.
-- With several screens, `Alt+Tab` lists the windows on all of them and
-  `Win+Alt+Tab` only those on the screen your pointer is on. You can swap the two,
-  have the switcher always open on your main screen, and choose whether it's
-  `Alt+Tab` or `Ctrl+Alt+Tab` that stays open when you let go.
-- Do more from the window switcher while you hold Alt. Type to find a window, or
-  press 1 to 9 to go straight to one. Space puts windows side by side, up to six
-  of them. Shift and the arrows keep a window on top, put it away or move it to
-  another screen. Delete closes it. F1 lists all the keys.
-- Alt and the key above Tab go through the windows of the app you're in.
-- When a game has the screen to itself, or runs next to an anti-cheat, Alt+Tab
-  stays Windows' own. It also goes back to Windows if Isola's switcher ever stops
-  working on your PC.
-- A clipboard history that opens where you're typing. `Win+V` shows what
-  you've copied at the text cursor, or in the bottom right corner of the screen
-  when you aren't typing anywhere, and Enter pastes the one you pick into the app
-  you were in. It can open at the pointer instead. Each copied item is a
-  card of its own: text, links, colors, pictures and files. Type to search, Tab to filter,
-  `Ctrl+1` to `Ctrl+9` to paste one of the first nine, Shift+Enter to paste
-  without formatting, `Ctrl+P` to pin, Delete to remove and `Ctrl+Z` to bring it
-  back; F1 lists the rest. The app you're in keeps the focus, so nothing loses
-  its place.
-- Paste several copied items at once. Mark them with Shift and the arrows, or
+- A better clipboard panel than Windows' own. `Win+V` opens it where you're typing,
+  or in the bottom right corner of the screen when you aren't typing anywhere, and
+  Enter pastes the item you pick into the app you were in. Unlike Windows' panel, it
+  has a search, pastes several items at once, keeps files as well as text and
+  pictures, and changes an item as you paste it. Tab filters by kind, `Ctrl+1` to
+  `Ctrl+9` paste one of the first nine, Shift+Enter pastes without formatting,
+  `Ctrl+P` pins, Delete removes and `Ctrl+Z` brings back; F1 lists the rest. The app
+  you're in keeps the focus, so nothing loses its place. It can open at the pointer
+  instead.
+- Paste several texts and links at once. Mark them with Shift and the arrows, or
   Ctrl+click, and Enter pastes them together in the order they're numbered.
 - Paste an item another way with `Ctrl+E`: a link without its tracking, text on
   one line or as a list, JSON laid out, a color as RGB, HSL or OKLCH, or the
@@ -49,21 +31,45 @@ notes.
 - The same panel has emoji, kaomoji and symbols, on `Win+.`. Search finds
   them by what people call them ("lol", "ship it", "shrug"), the ones you used
   last come first, and `Ctrl+T` changes the skin tone.
-- `Win+V` and `Win+.` open Isola's panel in place of Windows' from the start.
-  Each has a switch that gives it back to Windows, and then the panel opens with
-  its own shortcuts, `Win+Alt+V` and `Win+Alt+.`. Or turn the panel off; the
-  island's Clipboard tab works either way. The panel, the tab and the saved history
-  each have their place under Settings -> Clipboard & Emoji.
 - Passwords, access tokens and keys, card numbers and recovery phrases you've
   copied are blurred in the clipboard panel, its tab and on the shelf. Rest the
   pointer on one for a second to read it; it blurs again when you move away. Isola
   recognizes them by their shape, on this PC, so it can miss one or blur something
   harmless, and it doesn't check pictures. Settings -> Clipboard & Emoji -> Blur
   passwords and keys turns it off.
+- `Win+V` and `Win+.` open Isola's panel in place of Windows' from the start.
+  Each has a switch that gives it back to Windows, and then the panel opens with
+  its own shortcuts, `Win+Alt+V` and `Win+Alt+.`. Or turn the panel off; the
+  island's Clipboard tab works either way. The panel, the tab and the saved history
+  each have their place under Settings -> Clipboard & Emoji.
+- The clipboard history can survive a restart. Settings -> Clipboard & Emoji ->
+  Save the clipboard history keeps text and pictures on this PC, encrypted to your
+  Windows account, and brings them back after a restart, a crash or a power
+  cut. It's off unless you turn it on, because what you copy is often private.
+  Items are deleted 30 days after you last copied them, or after 1, 7 or 14 days
+  or never, as you choose. Pinned ones stay. Deleting an item deletes it from the
+  disk, and turning the setting off deletes them all, after asking you.
 - The panel opens over games in a window or borderless fullscreen. It stays
   closed when a game has the screen to itself, since opening a window there
   would throw you out of the game. Next to an anti-cheat it copies instead of
   typing into the game.
+- A better `Alt+Tab` than Windows' own, if you want it (Settings -> Search & Keys ->
+  Isola's window switcher). It opens on the screen your pointer is on, with a live
+  picture of every window, and your desktops in a row above them if you have more
+  than one. Type to find a window, or press 1 to 9 to go straight to one. Hold Ctrl
+  as well and it stays open when you let go. Click a window to go to it, or point at
+  it and click its X to close it. It's off until you turn it on.
+- Arrange your windows from the switcher while you hold Alt. Space puts them side by
+  side, up to six of them. Shift and the arrows keep a window on top, put it away or
+  move it to another screen. Delete closes it. F1 lists all the keys.
+- With several screens, `Alt+Tab` lists the windows on all of them and
+  `Win+Alt+Tab` only those on the screen your pointer is on. You can swap the two,
+  have the switcher always open on your main screen, and choose whether it's
+  `Alt+Tab` or `Ctrl+Alt+Tab` that stays open when you let go.
+- Alt and the key above Tab go through the windows of the app you're in.
+- When a game has the screen to itself, or runs next to an anti-cheat, Alt+Tab
+  stays Windows' own. It also goes back to Windows if Isola's switcher ever stops
+  working on your PC.
 - Isola can read your notifications out loud (Settings -> Notifications ->
   Announce notifications). After the chime, a natural-sounding voice tells you
   about it in a sentence, like "Sam just messaged you on Discord", and reads the message
@@ -103,13 +109,6 @@ notes.
 - Settings and the setup window work from the keyboard too. Start typing in
   Settings to search it, and Enter takes you to the setting itself. `Ctrl+Up`
   and `Ctrl+Down` reorder tabs and tiles.
-- The clipboard history can survive a restart. Settings -> Clipboard & Emoji ->
-  Save the clipboard history keeps text and pictures on this PC, encrypted to your
-  Windows account, and brings them back after a restart, a crash or a power
-  cut. It's off unless you turn it on, because what you copy is often private.
-  Items are deleted 30 days after you last copied them, or after 1, 7 or 14 days
-  or never, as you choose. Pinned ones stay. Deleting an item deletes it from the
-  disk, and turning the setting off deletes them all, after asking you.
 
 ### Changed
 
@@ -141,39 +140,32 @@ notes.
 - Isola stood still while its tray menu or a folder window was open, while you
   dragged something out of the shelf and while you moved Settings. It now carries
   on.
-- The island or the launcher, opened with its shortcut during a screenshot, was
-  hidden behind it but still took what you typed. It now opens on top.
+- In some fast songs, a lyrics line lit up almost at once and then sat finished
+  until the next one, because the word times in the lyrics database are wrong. Its words
+  now fill in evenly over the time the line has.
+- The last word of a lyrics line often lit up at once instead of filling in. It
+  now fills in over about as long as it's sung.
+- With Windows' clipboard history off, Isola read the clipboard the moment it
+  changed, which could make another program's copy or paste fail. It now waits
+  until that program is done.
 - While a game was running, other apps' screenshots and recordings left out the
   whole island, even on the desktop. They now leave out only the strip, while
   you play.
+- The island or the launcher, opened with its shortcut during a screenshot, was
+  hidden behind it but still took what you typed. It now opens on top.
+- On Bluetooth headphones, the first sound that answers something you do in the
+  island, like pasting on the shelf with nothing copied, came almost half a
+  second late. The headphones now wake as you use a tab that can answer that
+  way. Previews in Settings -> Sounds no longer wait when you use the keyboard
+  or come from a search.
+- Removing a finished download from the list played the notification sound
+  each time, as if it had just finished again.
 - Some sites give a whole post as the title of its video. The pill showed the
   lines above and below the title cut off at its edges. A title with line
   breaks is now one line everywhere.
 - Copying text from the screen or a picture on the shelf kept its lines apart
   only in some apps. In others, like older text boxes, they ran together. They
   now paste as separate lines everywhere.
-- Removing a finished download from the list played the notification sound
-  each time, as if it had just finished again.
-- On Bluetooth headphones, the first sound that answers something you do in the
-  island, like pasting on the shelf with nothing copied, came almost half a
-  second late. The headphones now wake as you use a tab that can answer that
-  way. Previews in Settings -> Sounds no longer wait when you use the keyboard
-  or come from a search.
-- The words in the empty search box of Settings, and in the reply box of a
-  notification, moved a little when you clicked it.
-- The timer's digits jumped when its time went from minutes to hours or back.
-  They now roll and make room, like every other change.
-- A note's words shifted sideways for a moment as it joined the list. A new note
-  now fades in at the top while the others make room.
-- The shake that says "not like that", for a reminder in the past, a timer
-  that isn't a time or a link that can't be downloaded, was too small to see.
-- In some fast songs, a lyrics line lit up almost at once and then sat finished
-  until the next one, because the word times in the lyrics database are wrong. Its words
-  now fill in evenly over the time the line has.
-- The last word of a lyrics line often lit up at once instead of filling in. It
-  now fills in over about as long as it's sung.
-- Lists in Settings opened with the words on their right standing still while the
-  names moved. They now open as one piece.
 - Clicking a notification in Recent after clearing it in Windows could open an
   empty notification center. It now opens the notification's app.
 - Holding Enter a little long to finish a text on a screenshot also took the
@@ -182,9 +174,16 @@ notes.
   keyboard back.
 - In any of Isola's text boxes, `Ctrl+Z` right after deleting everything you'd just
   typed didn't bring it back.
-- With Windows' clipboard history off, Isola read the clipboard the moment it
-  changed, which could make another program's copy or paste fail. It now waits
-  until that program is done.
+- The timer's digits jumped when its time went from minutes to hours or back.
+  They now roll and make room, like every other change.
+- A note's words shifted sideways for a moment as it joined the list. A new note
+  now fades in at the top while the others make room.
+- The words in the empty search box of Settings, and in the reply box of a
+  notification, moved a little when you clicked it.
+- Lists in Settings opened with the words on their right standing still while the
+  names moved. They now open as one piece.
+- The shake that says "not like that", for a reminder in the past, a timer
+  that isn't a time or a link that can't be downloaded, was too small to see.
 
 ## [1.22] - 2026-12-24
 

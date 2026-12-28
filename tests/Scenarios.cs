@@ -28,6 +28,9 @@ public static partial class Scenarios
         return (isl, host, clock);
     }
 
+    /// <summary>For the README's animations: an island with nothing going on, and its clock.</summary>
+    internal static (Island.Island isl, FakeClock clock) IslandForReel(Config cfg, float wide) { var (isl, host, clock) = NewIsland(cfg); host.Width = wide; return (isl, clock); }
+
     static void Eq<T>(T want, T got, string what) { if (!Equals(want, got)) throw new Exception($"{what}: expected {want}, got {got}"); }
     static void True(bool b, string what) { if (!b) throw new Exception(what); }
 

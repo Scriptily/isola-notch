@@ -70,6 +70,8 @@ notification). Texts and calls from your phone come through Phone Link. Codes
 get a Copy button. Bluetooth devices show their battery as they connect, AirPods
 per bud and case.
 
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/announce-dark.webp"><img src="assets/readme/announce-light.webp" alt="A message, a call and a meeting arrive on the island, with the sentence Isola says out loud for each lighting up below: Sam just messaged you on Discord, Mia Reyes is calling, Design review starts in 10 minutes"></picture></p>
+
 Isola can also read notifications out loud after the chime, in one of 37 voices
 and eight languages (Settings -> Notifications -> Announce notifications). It
 says who's calling, and speaks up for timers, reminders and events. The
@@ -160,17 +162,24 @@ With web answers on (off at first), it also suggests Google searches and
 answers definitions, translations and "who is" questions without opening a
 browser.
 
-### Clipboard and emoji
+### A better clipboard and emoji panel
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/panel-dark.webp"><img src="assets/readme/panel-light.webp" alt="Writing an email: Win+V opens Isola's clipboard history at the text cursor and a link is pasted from it, then Win+. opens the emoji and typing party finds the one that's inserted"></picture></p>
 
-`Win+V` opens your clipboard history where you're typing, on any screen and
-over any app, or in the corner of the screen when you aren't typing. Pick with the arrows, press Enter, and it's pasted where you were
-typing. Type to search, `Ctrl+1` to `Ctrl+9` for the first nine, `Ctrl+P` to
-pin. Mark several with Shift and the arrows to paste them together. `Ctrl+E`
-pastes one another way: a link without its tracking, text on one line, tidy JSON,
-a color in another format, or the text inside a picture. `Win+.` opens the
-same panel on emoji, kaomoji and symbols.
+`Win+V` opens Isola's panel in place of Windows', where you're typing, on any
+screen and over any app. Pick with the arrows, press Enter, and it's pasted
+where you were typing. It does what Windows' clipboard history can't:
+
+* **Search.** Start typing to find something you copied.
+* **Paste several at once.** Mark texts and links with Shift and the arrows.
+* **Paste another way** with `Ctrl+E`: a link without its tracking, text on one
+  line, tidy JSON, a color in another format, or the text inside a picture.
+* **Files too,** next to text, links, colors and pictures.
+* **Undo.** `Ctrl+Z` brings back what you deleted.
+
+`Ctrl+1` to `Ctrl+9` paste one of the first nine, and `Ctrl+P` pins. `Win+.`
+opens the same panel on emoji, kaomoji and symbols, found by what people call
+them ("lol", "ship it").
 
 Copied passwords, tokens and card numbers are blurred until you rest the pointer
 on them for a second.
@@ -182,14 +191,15 @@ and stays out of exclusive fullscreen ones. The history is gone after a restart
 unless you turn on "Save the clipboard history", which saves it encrypted for 30
 days, or as long as you choose.
 
-### Window switcher
+### A better Alt+Tab
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/switcher-dark.webp"><img src="assets/readme/switcher-light.webp" alt="Alt+Tab opens the switcher with a live picture of every window and the desktops above them: Tab goes on to a playing video, typing kyo finds a travel page, and Space puts it side by side with the trip plan"></picture></p>
 
-Isola can take over `Alt+Tab` (Settings -> Search & Keys -> Isola's window switcher; it's
-off at first). It opens on the screen your pointer is on, with your windows live,
-the last one you used first, and your desktops above them if you have more than
-one. `Win+Alt+Tab` lists only the windows on that screen, and `Ctrl+Alt+Tab`
+Isola's window switcher can take the place of Windows' `Alt+Tab` (Settings ->
+Search & Keys -> Isola's window switcher; it's off at first). It opens on the
+screen your pointer is on, finds a window as you type, and arranges them without
+letting go of Alt. Your windows are shown live, the last one you used first, with
+your desktops above them if you have more than one. `Win+Alt+Tab` lists only the windows on that screen, and `Ctrl+Alt+Tab`
 stays open when you let go. Click a window to go to it, or point at it and click
 its X to close it. In Settings you can swap which shortcut does which, or have
 the switcher always open on your main screen.
@@ -311,8 +321,8 @@ administrator rights.
 | Memory | 25 to 50 MB |
 | CPU, nothing moving | under 0.1% |
 | CPU, music playing | about 0.4% |
-| Download | 12 MB installer |
-| On disk | 19 MB, plus 130 MB for the download tools |
+| Download | 15 MB installer |
+| On disk | 23 MB, plus 130 MB for the download tools |
 
 It draws only while something moves, on the power-saving graphics chip. A
 second, small process makes sure Windows' own notification banners come back

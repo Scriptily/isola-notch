@@ -18,6 +18,8 @@ python tools\readme-media\record_all.py           # every README image, dark and
 python tools\readme-media\record_all.py lyrics    # just one
 python tools\readme-media\capture.py              # the capture-mode animation, dark and light
 python tools\readme-media\panel.py                # the clipboard and emoji animation, dark and light (build tests in Release first)
+python tools\readme-media\switcher.py             # the window switcher animation
+python tools\readme-media\announce.py             # the Announce notifications animation
 python tools\readme-media\logos.py                # the logos and wordmarks
 python tools\readme-media\themes.py               # the six themes side by side, from assets\themes
 ```
@@ -31,6 +33,7 @@ python tools\readme-media\themes.py               # the six themes side by side,
 | `capture.py` | The capture-mode animation. Capture mode freezes what's on screen, so it draws a made-up desktop, has the tests' runner drive a real capture overlay over it (`--capture-reel`: its own mouse handlers, clicks on its bars, drags and typing, never shown), then adds Windows' own cursors, click rings, the shutter flash and the recording's frame and bar |
 | `panel.py` | The clipboard and emoji animation. Draws an email being written on a made-up desktop, and the tests' runner opens the real panel over it off screen (`--panel-reel`: its own keys, a made-up clipboard, never shown) at the text cursor |
 | `switcher.py` | The window switcher animation. Draws made-up windows on a made-up desktop, and the tests' runner opens the real switcher over them off screen (`--switch-reel`: its own keys, none of this computer's windows, never shown) |
+| `announce.py` | The Announce notifications animation. The tests' runner shows made-up notices on the real island off screen (`--announce-reel`) and has Isola's own voice say them, so the words light up when they're heard; nothing is played. Needs the English voice Serena, which Settings -> Notifications downloads |
 | `themes.py` | The themes picture: the theme picker's own pictures (`assets/themes`, drawn by the island's renderer; make them again with the tests' `--theme-previews` command), named, on each page color |
 | `logos.py` | The icon with the name, with and without the tagline, and the name alone |
 | `social.py` | The repository's social preview (1280x640) from the Store's hero art; upload it in Settings -> General -> Social preview |

@@ -12,7 +12,7 @@ import json, math, os, subprocess, sys
 from PIL import Image, ImageChops, ImageDraw
 
 import capture
-from capture import K, ROOT, font, oklch
+from capture import K, ROOT, oklch
 
 WORK = capture.WORK.parent / 'switcher'
 W, H, OUT_W = 1280, 800, 900
@@ -20,6 +20,22 @@ WORKAREA = H - 64                        # what a taskbar would leave
 capture.W, capture.H = W, H
 EXE = ROOT / 'tests' / 'bin' / 'Release' / 'net10.0-windows10.0.26100.0' / 'win-x64' / 'Isola.Tests.exe'
 BAR = 38
+S = 1                                    # how many pixels a pixel of these windows gets: more for the Store's 4K pictures
+
+
+class Pen:
+    """ImageDraw at S times the size: the windows below are laid out in their own pixels whatever it is."""
+    def __init__(self, img): self.d = ImageDraw.Draw(img, 'RGBA')
+    def up(self, v): return type(v)(self.up(x) for x in v) if isinstance(v, (tuple, list)) else v * S
+    def textlength(self, text, font): return self.d.textlength(text, font=font) / S
+    def text(self, xy, *a, **k): self.d.text(self.up(xy), *a, **k)
+    def line(self, xy, fill=None, width=1): self.d.line(self.up(xy), fill=fill, width=width * S)
+    def rectangle(self, xy, fill=None, outline=None): self.d.rectangle(self.up(xy), fill=fill, outline=outline, width=S)
+    def ellipse(self, xy, fill=None): self.d.ellipse(self.up(xy), fill=fill)
+    def rounded_rectangle(self, xy, r, fill=None, outline=None): self.d.rounded_rectangle(self.up(xy), r * S, fill=fill, outline=outline, width=S)
+
+
+def font(name, size): return capture.font(name, size * S)
 
 
 class Look:
@@ -34,7 +50,7 @@ class Look:
 
 def hills(w, h, hue, sun=True):
     """A small landscape in one hue: hills under a low sun."""
-    s = 2
+    s = 2 * S
     img = Image.new('RGB', (w * s, h * s))
     d = ImageDraw.Draw(img)
     for y in range(h * s):
@@ -47,13 +63,13 @@ def hills(w, h, hue, sun=True):
     for base, amp, wave, off, light in ((0.62, 0.09, 0.9, 0.4, 0.52), (0.75, 0.07, 0.6, 2.1, 0.40), (0.88, 0.05, 0.45, 4.0, 0.29)):
         top = [(x, (base + amp * math.sin(x / (w * s) / wave * 2 * math.pi + off)) * h * s) for x in range(0, w * s + 5, 4)]
         d.polygon([(0, h * s), *top, (w * s, h * s)], fill=oklch(light, 0.09, hue + 10))
-    return img.resize((w, h), Image.LANCZOS)
+    return img.resize((w * S, h * S), Image.LANCZOS)
 
 
 def frame(title, w, h, look):
     """A window with its title bar; what's in it goes under BAR."""
-    img = Image.new('RGB', (w, h), look.surface)
-    d = ImageDraw.Draw(img, 'RGBA')
+    img = Image.new('RGB', (w * S, h * S), look.surface)
+    d = Pen(img)
     d.text((16, BAR / 2), title, font=font('segoeui.ttf', 14), fill=look.soft, anchor='lm')
     cx, cy = w - 24, BAR // 2
     d.line((cx - 5, cy - 5, cx + 5, cy + 5), fill=look.soft); d.line((cx - 5, cy + 5, cx + 5, cy - 5), fill=look.soft)
@@ -64,8 +80,8 @@ def frame(title, w, h, look):
 
 def rounded(img, pic, x, y, r=10):
     mask = Image.new('L', (pic.width * 4, pic.height * 4), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, pic.width * 4 - 1, pic.height * 4 - 1), r * 4, fill=255)
-    img.paste(pic, (int(x), int(y)), mask.resize(pic.size, Image.LANCZOS))
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, pic.width * 4 - 1, pic.height * 4 - 1), r * 4 * S, fill=255)
+    img.paste(pic, (int(x) * S, int(y) * S), mask.resize(pic.size, Image.LANCZOS))
 
 
 def notes(w, h, look):
@@ -92,7 +108,7 @@ def page(w, h, look):
     for x, way in ((26, -1), (52, 1)): d.line(((x - 4 * way, BAR + 16), (x + 4 * way, BAR + 22), (x - 4 * way, BAR + 28)), fill=look.soft, width=2)
     y = BAR + 66
     pic = hills(w - 64, int((w - 64) * 0.36), 20)
-    rounded(img, pic, 32, y, 12); y += pic.height + 20
+    rounded(img, pic, 32, y, 12); y += pic.height // S + 20
     d.text((32, y), 'Kyoto in three days', font=font('segoeuib.ttf', 29), fill=look.ink); y += 50
     words = 'Start early. The bamboo grove is empty before eight, and the light comes in low between the stems. Walk down to the river after that and have breakfast by the bridge. Leave the temples on the hill for the evening, when the lanterns are lit and most of the buses have gone.'.split()
     f = font('segoeui.ttf', 17); line = ''
@@ -153,8 +169,8 @@ def video(w, h, look):
                 x = cx + side * vw * s * 0.62 * a + side * 14; top = hz - road * 0.95 * a; r = max(2, 15 * a * s)
                 d.line((x, hz + road * a * 0.72, x, top), fill=oklch(0.34, 0.02, 280), width=max(1, int(5 * a * s)))
                 d.ellipse((x - r, top - r, x + r, top + r), fill=oklch(0.90, 0.11, 75))
-        img.paste(sky.resize((vw, vh), Image.LANCZOS), (0, BAR + 1))
-        d = ImageDraw.Draw(img, 'RGBA')
+        img.paste(sky.resize((vw * S, vh * S), Image.LANCZOS), (0, (BAR + 1) * S))
+        d = Pen(img)
         y = h - 24
         d.rounded_rectangle((20, y, w - 20, y + 4), 2, fill=(255, 255, 255, 70))
         d.rounded_rectangle((20, y, 20 + (w - 40) * 0.38, y + 4), 2, fill=(255, 255, 255, 235))
@@ -207,7 +223,7 @@ def icon(glyph, hue):
     img = Image.new('RGBA', (64 * s, 64 * s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rounded_rectangle((3 * s, 3 * s, 61 * s, 61 * s), 14 * s, fill=oklch(0.62, 0.16, hue))
-    d.text((32 * s, 32 * s), glyph, font=font('SegoeIcons.ttf', 34 * s), fill='white', anchor='mm')
+    d.text((32 * s, 32 * s), glyph, font=capture.font('SegoeIcons.ttf', 34 * s), fill='white', anchor='mm')
     return img.resize((64, 64), Image.LANCZOS)
 
 

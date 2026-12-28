@@ -117,7 +117,7 @@ Certification Kit (as administrator):
 
 ## Listing text
 
-The listing as it stands since 1.20. Partner Center takes it by hand, in a
+The listing as of 1.23. Partner Center takes it by hand, in a
 submission made with `STORE_SUBMIT=manual` (see Releasing above).
 
 **Name**
@@ -126,13 +126,17 @@ submission made with `STORE_SUBMIT=manual` (see Releasing above).
 
 **Short description**
 
-> A Dynamic Island for Windows: a notch or floating pill at the top of your screen with your music and its lyrics, notifications you can answer, calls, your calendar, a launcher, screenshots and recording, Home Assistant and six themes. Free, open source and private.
+> A Dynamic Island for Windows: a notch or floating pill at the top of your screen with your music and its lyrics, notifications you can answer, calls, your calendar and a launcher, plus a better clipboard panel and Alt+Tab than Windows' own. Free, open source and private.
 
 **Description**
 
 > Isola is a Dynamic Island for Windows: a notch that blends into the top of your screen, or a floating pill, that shows what's going on as it happens. The song playing with its cover and lyrics. Notifications with their buttons and a reply box. Calls from your phone or in Discord, Teams and Zoom, with one key to mute you everywhere. Your next meeting with a Join button. AirPods battery as they connect. A download, a timer, a focus session.
 >
-> Click it for its tabs: Now Playing, Home Assistant, weather, your calendar, the computer's processor, graphics and memory, switches for Wi-Fi, Focus and the power mode, reminders and to-dos, a shelf for files, downloads, a converter, clipboard history with pins, a timer and stopwatch, and a camera mirror. Press Alt+Space for a launcher that finds apps and files, does math and units, and runs commands. Ctrl+Alt+F1 to F4 take a screenshot, record a video or GIF, copy the text in an area or pick a color.
+> Click it for its tabs: Now Playing, Home Assistant, weather, your calendar, the computer's processor, graphics and memory, switches for Wi-Fi, Focus and the power mode, reminders and to-dos, a shelf for files, downloads, a converter, clipboard history, a timer and stopwatch, and a camera mirror. Press Alt+Space for a launcher that finds apps and files, does math and units, and runs commands. Ctrl+Alt+F1 to F4 take a screenshot, record a video or GIF, copy the text in an area or pick a color.
+>
+> It also does two of Windows' own jobs better. Win+V opens a clipboard panel where you're typing: search what you copied, paste several texts at once, clean the tracking off a link, find an emoji by what you'd call it. Copied passwords are blurred. And if you turn it on, Alt+Tab opens on the screen you're using, with your windows live: type to find one, press its number, or put them side by side without letting go of Alt.
+>
+> Isola can read your notifications out loud too, and tell you who's calling, in one of 37 natural voices in eight languages. The voice is made on your PC and is off until you turn it on.
 >
 > Pick one of six themes, from a colored glow to frosted Sea glass or plain black. While you play, the island becomes a slim strip with your frames a second and how busy the computer is.
 >
@@ -146,12 +150,15 @@ submission made with `STORE_SUBMIT=manual` (see Releasing above).
 - The song playing, with its cover, a visualizer and lyrics that light up word by word
 - Notifications with their buttons and a reply box; calls from your phone through Phone Link
 - Calls in Discord, Teams and Zoom with a timer, and Ctrl+Alt+M to mute you in every app
+- A better clipboard panel than Windows' own on Win+V: search, paste several texts at once, emoji and symbols
+- A better Alt+Tab, if you want it: live windows on the screen you're using, found as you type
+- Notifications and callers read out loud in a natural voice made on your PC
 - Your calendar's meetings with a Join button for Teams, Zoom, Meet and Webex
 - Screenshots, screen recordings and GIFs, text from any area, and a color picker
 - A launcher on Alt+Space: apps, files, math, units, web answers and 60+ commands
 - A performance strip in games: frames a second, temperatures, memory and network
 - Home Assistant lights, scenes, climate and locks, a click away
-- Reminders typed like you say them, a timer with focus sessions, a stopwatch and clipboard pins
+- Reminders typed like you say them, a timer with focus sessions, and a stopwatch
 - Download a video or its audio from a link; convert, compress or zip videos, songs and pictures
 - AI coding agents: progress, and Allow or Deny their requests from the island
 - Bluetooth devices and AirPods battery as they connect
@@ -163,13 +170,15 @@ submission made with `STORE_SUBMIT=manual` (see Releasing above).
 - notch
 - lyrics
 - notifications
-- screenshot
+- clipboard history
+- alt tab
 - launcher
-- home assistant
 
 **Screenshots:** ten 3840x2160 PNGs and the 16:9 hero art, made from the
 trailer's takes by `store/trailer/stills.py` (see store/trailer/README.md),
 each the island large over the trailer's desktop with a headline. The
+clipboard panel, the window switcher and the spoken call are drawn by the
+tests' runner instead. The
 trailer is uploaded at 1920x1080, the only size the Store takes, scaled down
 from the 4K render; its thumbnail is the frame at 8.5 s: the lyrics with a
 line half sung.

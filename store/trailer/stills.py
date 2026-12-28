@@ -4,12 +4,14 @@ same desktop, a two-line headline under it, and the sentence that says what it d
 
   python stills.py <work dir> <out folder> [--takes takes] [--scale 1] [--only 1,3]
 
-Run it after the takes, the capture footage and the game clip exist (README.md). The Store wants PNGs of at least
+Run it after the takes, the capture footage and the game clip exist (README.md). The clipboard panel, the window switcher
+and the spoken call are drawn by the tests' runner (tests/StoreShots.cs, tests/AnnounceReel.cs): build the tests in Release
+first, and have the English voice Serena downloaded (ISOLA_VOICES says where, if not in Isola's data folder). The Store wants PNGs of at least
 1366 x 768 and up to 3840 x 2160, ten at most; the hero art has no text of ours on it, as the Store asks.
 """
-import argparse, os, sys
+import argparse, json, os, subprocess, sys
 import numpy as np, cv2
-from PIL import Image
+from PIL import Image, ImageChops
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -19,15 +21,15 @@ from edit import SCREEN_W, SCREEN_H, over, word_img   # noqa: E402
 # name, scene, beat of the scene, the wallpaper's second, the camera (x, y, zoom), headline, sentence
 SHOTS = [
     ('music', 'music', 9.5, 8.0, (960, 232, 1.72), ('Your music,', 'line by line.'), ('Live lyrics, covers and a visualizer,', 'at the top of your screen.')),
+    ('clipboard', '@clipboard', None, 8.0, None, ('A better Win+V,', 'where you type.'), ('Search what you copied, paste several at once,', 'or find an emoji by name.')),
+    ('alt-tab', '@switcher', None, 14.0, None, ('Alt+Tab,', 'done better.'), ('Live windows on the screen you are using.', 'Type to find one, or put two side by side.')),
+    ('voices', '@voices', None, 28.0, None, ('Notifications,', 'out loud.'), ('Hear who is calling and what came in,', 'in a natural voice made on your PC.')),
     ('notifications', 'reply', 5.4, 12.0, (960, 112, 2.5), ('Answer', 'where it lands.'), ('Notifications with their buttons', 'and a box to reply in.')),
     ('games', 'strip', 3.7, None, (960, 170, 1.65), ('Your frame rate,', 'over any game.'), ('Temperatures, memory and network too,', 'with your song tucked under.')),
     ('capture', 'capture', None, None, None, ('Capture it. Mark it up.',), ('Screenshots, video and GIFs,', 'text and colors from the screen.')),
+    ('launcher', 'pins', 1.0, 24.0, (960, 130, 2.0), ('Open anything', 'from one box.'), ('Alt+Space for your pinned apps,', 'files, math and commands.')),
     ('themes', 'themes', None, 8.0, None, ('Six looks.', 'One island.'), ('From frosted sea glass to plain black,', 'as a notch or a floating pill.')),
     ('home', 'home', 4.8, 20.0, (960, 238, 1.72), ('Your home,', 'a click away.'), ('Home Assistant lights, climate,', 'scenes and locks, live.')),
-    ('launcher', 'pins', 1.0, 24.0, (960, 130, 2.0), ('Open anything', 'from one box.'), ('Alt+Space for your pinned apps,', 'files, math and commands.')),
-    ('calls', 'call', 6.6, 28.0, (960, 112, 2.5), ('Any call,', 'muted from the top.'), ('Phone calls, Discord, Teams and Zoom,', 'one click or one key.')),
-    ('system', 'tabs', 1, 31.0, (960, 232, 1.72), ('Your PC', 'at a glance.'), ('Processor, graphics, memory and disk,', 'and what is using them.')),
-    ('downloads', 'download', 5.6, 34.0, (960, 175, 2.0), ('Paste a link.', 'Keep the video.'), ('Or just its audio. Then compress it', 'or turn it into a GIF.')),
 ]
 MARGIN = 92   # DIPs of the 1920 x 1080 page
 
@@ -63,6 +65,41 @@ def words(out, F, head, sub):
     for i, t in enumerate(sub): line(out, F, t, SCREEN_W - MARGIN, 918 + i * 38, 27, 'Semibold Text', 0.78, right=True)
 
 
+def reels(work, wall):
+    """The three pictures the tests' runner draws, each over the wallpaper; the folder they're in."""
+    sys.path.insert(0, os.path.join(HERE, '..', '..', 'tools', 'readme-media'))
+    import panel, switcher, announce
+    here = os.path.join(os.path.abspath(work), 'reels'); os.makedirs(os.path.join(here, 'home'), exist_ok=True)
+    for m in (panel, announce): os.makedirs(m.WORK, exist_ok=True)
+
+    def raw(name, img):
+        img = img.convert('RGBA'); a = img.getchannel('A')
+        img = Image.merge('RGBA', [ImageChops.multiply(x, a) for x in img.split()[:3]] + [a])
+        path = os.path.join(here, name + '.bgra')
+        with open(path, 'wb') as f: f.write(img.tobytes('raw', 'BGRA'))
+        return [path, img.width, img.height]
+
+    def desk(scene, dim):
+        t = next(s[3] for s in SHOTS if s[1] == scene)
+        return Image.fromarray(np.clip(wall.at(t).astype(np.float32) * dim, 0, 255).astype(np.uint8)[..., ::-1])
+
+    def run(verb, layout):
+        path = os.path.join(here, verb[2:] + '.json')
+        with open(path, 'w') as f: json.dump(layout, f)
+        r = subprocess.run([str(panel.EXE), verb, here, path], capture_output=True, text=True, env=dict(os.environ, ISOLA_HOME=os.path.join(here, 'home')))
+        if r.returncode: sys.exit((r.stdout + r.stderr)[-2000:])
+
+    switcher.S = 2; windows = []
+    w = switcher.WINDOWS
+    for app, title, draw, glyph, hue, _, r, _ in w[:4] + [w[5], w[4]] + w[6:]:   # so they fall into two even rows
+        pic = draw(r[2] - r[0], r[3] - r[1], switcher.Look(True))
+        windows.append({'App': app, 'Title': title, 'Rect': r, 'Icon': raw(app + '-icon', switcher.icon(glyph, hue)), 'Pic': raw(app, pic[8] if isinstance(pic, list) else pic)})
+    run('--store-shots', {'Backdrop': raw('desk', desk('@clipboard', 0.8)), 'Picture': str(panel.photo()), 'Windows': windows})
+    run('--announce-reel', {'W': 3840, 'H': 2160, 'Dark': True, 'Backdrop': raw('desk2', desk('@voices', 0.6))[0], 'Chat': str(announce.chat()),
+                            'Voice': 'serena', 'Voices': str(announce.VOICES), 'Scale': 4.6, 'Still': 1, 'Down': 262})
+    return here
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('work'); ap.add_argument('out')
@@ -87,11 +124,14 @@ def main():
         Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8)[..., ::-1]).save(os.path.join(a.out, name + '.png'))
         print(name, flush=True)
 
+    drawn = reels(a.work, wall) if any(s[1][0] == '@' and (not only or i in only) for i, s in enumerate(SHOTS, 1)) else None
     beat = lambda scene, b: int(round(b * edit.BEAT * edit.FPS))   # into the take (the launcher's isn't in the trailer)
     for i, (name, scene, b, wt, cam, head, sub) in enumerate(SHOTS, 1):
         if only and i not in only: continue
         F = page()
-        if scene == 'capture':
+        if scene[0] == '@':
+            out = cv2.resize(cv2.imread(os.path.join(drawn, scene[1:] + '.png')), (W, H), interpolation=cv2.INTER_AREA).astype(np.float32)
+        elif scene == 'capture':
             reel = cv2.imread(os.path.join(a.work, 'capture', 'reel', 'f0262.png'))
             out = cv2.resize(reel, (W, H), interpolation=cv2.INTER_AREA).astype(np.float32)
         elif scene == 'themes':
