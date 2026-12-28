@@ -346,13 +346,13 @@ public static partial class Scenarios
     {
         var words = new List<SongLyrics.Word> {
             new(13.460, 13.460, "That "), new(13.598, 13.598, "song "), new(13.854, 13.854, "has "), new(14.071, 14.071, "been "), new(14.308, 14.308, "rehearsed") };
-        LyricsService.EstimateEnds(words, 16.18);
+        LyricsService.EstimateEnds(words, 16.18, 16.18);
         Eq(13.598, words[0].End, "the first words run into each other");
         Eq(14.308, words[3].End, "up to the last word");
-        True(words[4].End > 14.6 && words[4].End < 15.3, $"the last word: about 0.6 s, the rest is instrumental ({words[4].End - words[4].Start:0.00} s; it took 1.9 s)");
+        True(words[4].End > 15.2 && words[4].End < 15.6, $"the last word: about 1.2 s, held as last words are, the rest is instrumental ({words[4].End - words[4].Start:0.00} s; it took 1.9 s)");
         // a pause in the middle of a line: the word before it ends, it doesn't stretch over the pause
         var paused = new List<SongLyrics.Word> { new(1.0, 1.0, "Hey "), new(1.2, 1.2, "you "), new(4.0, 4.0, "there "), new(4.25, 4.25, "now") };
-        LyricsService.EstimateEnds(paused, 5);
+        LyricsService.EstimateEnds(paused, 5, 5);
         True(paused[1].End < 1.8, $"\"you\" ends before the pause ({paused[1].End:0.00}), not at 4 s");
         Eq(4.25, paused[2].End, "then runs on into the next word");
         // the line knows when its singing ended (the dots can show in a long break)
@@ -360,11 +360,28 @@ public static partial class Scenarios
             "- text: Next line one\n  start_ms: 16180\n  end_ms: 18000\n  words:\n  - text: 'Next '\n    start_ms: 16180\n  - text: 'line '\n    start_ms: 16600\n  - text: one\n    start_ms: 17000\n" +
             "- text: And a third\n  start_ms: 18100\n  end_ms: 19700\n  words:\n  - text: 'And '\n    start_ms: 18100\n  - text: 'a '\n    start_ms: 18400\n  - text: third\n    start_ms: 18600\n";
         var l = LyricsService.ParseLyricsFile(file, 120);
-        True(l.Lines[0].End < 15.3, $"the line's singing ends with its last word ({l.Lines[0].End:0.00})");
+        True(l.Lines[0].End < 15.6, $"the line's singing ends with its last word ({l.Lines[0].End:0.00})");
         // the older LRC form: a last word without a closing time is estimated the same way
         var lrc = LyricsService.ParseLrc("[00:13.46]<00:13.46>That <00:13.60>song <00:13.85>has <00:14.07>been <00:14.31>rehearsed\n[00:16.18]<00:16.18>Next <00:16.60>one <00:17.00>\n[00:18.10]<00:18.10>And <00:18.40>third <00:19.00>", 120);
-        True(lrc.Lines[0].Words[^1].End < 15.3, $"LRC: the last word isn't drawn out either ({lrc.Lines[0].Words[^1].End:0.00})");
+        True(lrc.Lines[0].Words[^1].End < 15.6, $"LRC: the last word isn't drawn out either ({lrc.Lines[0].Words[^1].End:0.00})");
         Eq(17.0, lrc.Lines[1].Words[^1].End, "a closing time tag is kept as given");
+    }
+
+    [Scenario("a line's last word fills in even when the file ends the line right where the word starts: only the next line cuts it short, and a real end is kept")]
+    public static void LastWordFillsIn()
+    {
+        // "Two words" at 10 s, its last word at 10.4 with or without its own end, the line's end, and the next line's start
+        static SongLyrics Song(int lineEnd, int next, int wordEnd = 0) => LyricsService.ParseLyricsFile($"lines:\n- text: Two words\n  start_ms: 10000\n  end_ms: {lineEnd}\n  words:\n  - text: 'Two '\n    start_ms: 10000\n  - text: words\n    start_ms: 10400\n" + (wordEnd > 0 ? $"    end_ms: {wordEnd}\n" : "")
+            + (next > 0 ? $"- text: Next\n  start_ms: {next}\n  end_ms: {next + 900}\n  words:\n  - text: Next\n    start_ms: {next}\n" : ""), 60);
+        double Held(int lineEnd, int next, int wordEnd = 0) { var l = Song(lineEnd, next, wordEnd).Lines[0]; Near(l.Words[^1].End, l.End, 1e-9, "the line lasts as long as its last word"); return l.Words[^1].End - 10.4; }
+        double free = Held(10400, 0); True(free is >= 0.35 and <= 1.8, $"the line's end right at its start ({free:0.00} s)");
+        Near(free, Held(10490, 14000), 1e-9, "0.09 s after it: the same"); Near(free, Held(14000, 14000), 1e-9, "far after it: not drawn out over the instrumental");
+        int a = (int)Math.Round(10400 + free * 1000 * 1.3); Near(a / 1000.0 - 10.4, Held(a, 14000), 1e-6, "a believable end, a little later: used"); Near(free, Held((int)(10400 + free * 1000 * 0.8), 14000), 1e-9, "never shorter for it");
+        Near(0.25, Held(10490, 10650), 1e-6, "the next line cuts it off"); Near(0.12, Held(10490, 10430), 1e-6, "but it's never nothing"); Near(0.2, Held(10490, 14000, 10600), 1e-6, "its own end is kept"); Near(2.1, Held(10490, 14000, 12500), 1e-6, "a long one too, past the line's end");
+        var half = LyricsView.Pieces(Song(10490, 14000).Lines[0], 10.4 + free / 2, true)[^1]; Near(0.5, half.Progress, 0.02, "half sung: half filled"); False(half.Fade, "sweeping");
+        // the older form: the next line, or the song's length, is all it has; a player that gives no length leaves the last word alone
+        const string lrc = "[00:10.00]<00:10.00>Two <00:10.40>words\n[00:10.65]<00:10.65>Two <00:11.05>words"; var l = LyricsService.ParseLrc(lrc, 0);
+        Near(0.25, l.Lines[0].Words[^1].End - 10.4, 1e-6, "LRC: cut off by the next line"); Near(free, l.Lines[1].Words[^1].End - 11.05, 1e-6, "LRC: the song's last word, its length unknown"); Near(0.3, LyricsService.ParseLrc(lrc, 11.35).Lines[1].Words[^1].End - 11.05, 1e-6, "LRC: the song ends");
     }
 
     [Scenario("the breathing dots stay through a whole instrumental break until the next line starts; a short breath between lines keeps the sung line")]
