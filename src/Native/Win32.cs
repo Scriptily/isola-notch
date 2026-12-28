@@ -227,6 +227,7 @@ public static unsafe partial class Win32
     [LibraryImport("user32.dll")] public static partial short GetKeyState(int vk);
     [LibraryImport("user32.dll")] public static partial short GetAsyncKeyState(int vk);
     [LibraryImport("user32.dll")] public static partial nint GetKeyboardLayout(uint thread);
+    [LibraryImport("user32.dll")] public static partial uint MapVirtualKeyW(uint code, uint type);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool GetLastInputInfo(ref LASTINPUTINFO li);
     [LibraryImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool RegisterRawInputDevices(RAWINPUTDEVICE* devs, uint count, uint size);
     [LibraryImport("user32.dll")] public static partial uint GetRawInputData(nint raw, uint cmd, void* data, ref uint size, uint headerSize);

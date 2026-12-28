@@ -35,7 +35,7 @@ public sealed unsafe partial class SettingsWindow
     string UsedBy(uint mods, uint vk)
     {
         if (work.ClipboardPanel && mods == Win32.MOD_WIN && (vk == 'V' && work.ClipboardWinV || vk is 0xBE or 0xBA && work.EmojiWinDot)) return $"{Hotkey.Format(mods, vk)} already opens Isola's {(vk == 'V' ? "clipboard panel" : "emoji")}";
-        if (work.AltTab && work.AltTabSameApp && mods is Win32.MOD_ALT or (Win32.MOD_ALT | Win32.MOD_SHIFT) && vk == 0xC0) return $"{Hotkey.Format(mods, vk)} is Isola's window switcher's";
+        if (work.AltTab && work.AltTabSameApp && mods is Win32.MOD_ALT or (Win32.MOD_ALT | Win32.MOD_SHIFT) && vk == Shell.SwitchKeys.AppVk()) return $"{Hotkey.Format(mods, vk)} is Isola's window switcher's";
         if (OtherKeys.Windows(mods, vk) is { } w) return w;
         if (KeysUsed?.Invoke(mods, vk) == true) return $"{Hotkey.Format(mods, vk)} is already used by another app";
         return OtherKeys.Whose(mods, vk, 300) is { } who ? $"{who} uses {Hotkey.Format(mods, vk)}" : null;

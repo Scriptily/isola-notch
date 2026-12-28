@@ -261,6 +261,15 @@ public static partial class Scenarios
             Eq("hkt", rig.W.KeyFieldForTest, "still listening"); Eq("Ctrl+Alt+I", rig.Cfg.ToggleHotkey, "the old ones kept");
             foreach (var (m, vk, says) in new (uint, int, string)[] { (Win32.MOD_WIN, 'E', "Windows uses Win+E for File Explorer"), (Win32.MOD_WIN, 'V', "Win+V already opens Isola's clipboard panel"), (CtrlAlt, 'P', "Ctrl+Alt+P is already used by another app"), (CtrlAlt, 'J', "An AutoHotkey script uses Ctrl+Alt+J"), (Win32.MOD_CONTROL, 'C', "Every app uses Ctrl+C for copying"), (0, 'K', "Add Ctrl, Alt or Win to it") })
             { Press(m, vk, 5); Eq(says, rig.W.KeySaysForTest, "said"); True(Math.Abs(ux.Find("key:hkt").Box.X - box.X) > 1, "it shakes each time"); Eq("Ctrl+Alt+I", rig.Cfg.ToggleHotkey, "kept"); rig.Frames(30); rig.Shot("keys-no-" + vk); }
+            // the switcher's own key is the one above Tab, whatever this keyboard has there (a German one: ^, where a US one's code is another key)
+            var above = Shell.SwitchKeys.AppVk; rig.W.WorkForTest.AltTab = true;
+            try
+            {
+                Shell.SwitchKeys.AppVk = () => 0xDC; Press(Win32.MOD_ALT, 0xDC, 5); True(rig.W.KeySaysForTest.EndsWith("is Isola's window switcher's"), "the key above Tab: " + rig.W.KeySaysForTest); rig.Frames(30);
+                Press(Win32.MOD_ALT, 0xC0, 30); Eq("Alt+`", rig.Cfg.ToggleHotkey, "the US code is some other key there: free");
+                ux.Find("key:hkt").Click(); rig.Frames(20);
+            }
+            finally { Shell.SwitchKeys.AppVk = above; }
             Press(CtrlAlt, 'Q', 30); Eq("Ctrl+Alt+Q", rig.Cfg.ToggleHotkey, "free ones are taken"); Eq(null, rig.W.KeyFieldForTest, "and it stops"); var (r2, _, b2) = Edge(); True(r2 < b2 + 30, "not red any more"); rig.Shot("keys-taken");
             Eq(0f, SettingsWindow.Shake(1), "at rest"); True(Enumerable.Range(0, 37).Max(i => Math.Abs(SettingsWindow.Shake(i / 100.0))) is > 9 and <= 10, "10 px at most");
         }

@@ -69,6 +69,8 @@ public sealed class SwitchKeys
     internal const long Answers = 400;
 
     const int Tab = 0x09, Esc = 0x1B, Space = 0x20, OverTab = 0x29 /*its place on the keyboard*/;
+    /// <summary>What the key above Tab is on this keyboard: ` on a US one, ^ on a German one, each with its own code.</summary>
+    internal static Func<uint> AppVk = () => Native.Win32.MapVirtualKeyW(OverTab, 1);
     static bool Alt(int vk) => vk is 0x12 or 0xA4 or 0xA5;
     static bool Ctrl(int vk) => vk is 0x11 or 0xA2 or 0xA3;
 
