@@ -167,6 +167,9 @@ notes.
   now fades in at the top while the others make room.
 - The shake that says "not like that", for a reminder in the past, a timer
   that isn't a time or a link that can't be downloaded, was too small to see.
+- In some fast songs, a lyrics line lit up almost at once and then sat finished
+  until the next one, because the word times in the lyrics database are wrong. Its words
+  now fill in evenly over the time the line has.
 - The last word of a lyrics line often lit up at once instead of filling in. It
   now fills in over about as long as it's sung.
 - Lists in Settings opened with the words on their right standing still while the

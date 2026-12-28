@@ -1191,7 +1191,7 @@ public sealed partial class Island : ITouchTarget
     /// Its time is up, but it's still being read out: it stays until that's over, so there's something to dismiss to
     /// stop the voice. Not when others wait: they'd come later and later.
     /// </summary>
-    bool StillRead(Alert a, double shownAt) => ReadOut != null && Clock.Now - shownAt < a.Seconds + ForItsVoice
+    bool StillRead(Alert a, double shownAt) => a != null && ReadOut != null && Clock.Now - shownAt < a.Seconds + ForItsVoice
         && !alertQueue.Any(q => !q.Quiet) && ReadOut(a.Key);
     void Away(Alert a, string why) { if (a != null && why != "timeout" && PutAway != null) Ui.Guard("put away", () => PutAway(a.Key)); }
     /// <summary>What's being done here may be answered with a sound any moment.</summary>

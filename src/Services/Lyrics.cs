@@ -223,6 +223,7 @@ public sealed partial class LyricsService
             if (raw[i].text.Length > 0 && ws.Count == 0) allWords = false;
             lines.Add(new SongLyrics.Line(start, end, raw[i].text, ws));
         }
+        SpreadRushed(lines);
         return new SongLyrics { Lines = lines, HasWords = allWords && lines.Any(l => l.Words.Count > 0) };
     }
 
@@ -299,6 +300,7 @@ public sealed partial class LyricsService
             // line's start (the time between is instrumental), or where the last word begins
             lines.Add(new SongLyrics.Line(l.start, Math.Max(l.start, l.words.Count > 0 ? l.words[^1].End : l.end), l.text, l.words));
         }
+        SpreadRushed(lines);
         // the shown text starts at the first word: leading spaces of the first word are dropped
         for (int i = 0; i < lines.Count; i++)
             if (lines[i].Words.Count > 0 && lines[i].Words[0].Text.Length != lines[i].Words[0].Text.TrimStart().Length)
@@ -312,6 +314,47 @@ public sealed partial class LyricsService
 
     /// <summary>The first line start after <paramref name="t"/>; NaN when there's none.</summary>
     static double NextStart(IEnumerable<double> starts, double t) => starts.Where(s => s > t).DefaultIfEmpty(double.NaN).Min();
+
+    static int LettersIn(string s) => Math.Max(1, s.Count(char.IsLetterOrDigit));
+
+    /// <summary>
+    /// Word times nobody could sing, put right. In some fast songs the lines are timed well and their words aren't: ten
+    /// of them start within a fifth of a second, so the line filled in at once and sat there done until the next. Such
+    /// a line's words are laid out evenly from its first, by their letters, at the song's own pace and no further than
+    /// the next line. Lines that are only fast stay as they are; in a song where a third are like this, a line with
+    /// a single such jump isn't believed either.
+    /// </summary>
+    internal static void SpreadRushed(List<SongLyrics.Line> lines)
+    {
+        // a gap no word fits in
+        static bool Quick(SongLyrics.Line l, int k) => l.Words[k + 1].Start - l.Words[k].Start < 0.02 * LettersIn(l.Words[k].Text) + 0.02;
+        static int Quicks(SongLyrics.Line l) => Enumerable.Range(0, l.Words.Count - 1).Count(k => Quick(l, k));
+        static bool Rushed(SongLyrics.Line l) => l.Words.Count >= 3
+            && (l.Words[^1].Start - l.Words[0].Start < 0.03 * l.Words.Take(l.Words.Count - 1).Sum(w => LettersIn(w.Text)) || Quicks(l) >= 0.4 * (l.Words.Count - 1));
+        var timed = lines.Where(l => l.Words.Count > 0).ToList();
+        int rushed = timed.Count(Rushed);
+        if (rushed == 0) return;
+        bool often = rushed * 3 >= timed.Count;
+        double Room(SongLyrics.Line l) => NextStart(lines.Select(x => x.Start), l.Start) is var next && double.IsNaN(next) ? 60 : next - l.Start;
+        var paces = timed.Select(l => Room(l) / l.Words.Sum(w => LettersIn(w.Text))).Order().ToList();
+        double pace = Math.Clamp((paces[(paces.Count - 1) / 2] + paces[paces.Count / 2]) / 2, 0.045, 0.12);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var l = lines[i];
+            if (!Rushed(l) && !(often && l.Words.Count >= 3 && Quicks(l) > 0)) continue;
+            int letters = l.Words.Sum(w => LettersIn(w.Text));
+            // capped by the pace: a long pause after the line isn't sung through
+            double at = l.Words[0].Start, length = Math.Max(0.05, Math.Min(Room(l) - (at - l.Start), letters * pace * 1.15));
+            int sung = 0;
+            var words = new List<SongLyrics.Word>();
+            foreach (var w in l.Words)
+            {
+                double from = at + length * sung / letters; sung += LettersIn(w.Text);
+                words.Add(w with { Start = from, End = at + length * sung / letters });
+            }
+            lines[i] = l with { Words = words, End = words[^1].End };
+        }
+    }
 
     /// <summary>
     /// Ends for the words that only have a start. The line's own pace (seconds per letter, from the gaps between
@@ -327,12 +370,11 @@ public sealed partial class LyricsService
     internal static void EstimateEnds(List<SongLyrics.Word> words, double lineEnd, double nextLine)
     {
         if (words.Count == 0) return;
-        static int Letters(string s) => Math.Max(1, s.Count(char.IsLetterOrDigit));
         var paces = new List<double>();
         for (int k = 0; k + 1 < words.Count; k++)
         {
             double gap = words[k + 1].Start - words[k].Start;
-            if (gap > 0.02 && gap < 3) paces.Add(gap / Letters(words[k].Text));
+            if (gap > 0.02 && gap < 3) paces.Add(gap / LettersIn(words[k].Text));
         }
         paces.Sort();
         double pace = paces.Count > 0 ? Math.Clamp(paces[paces.Count / 2], 0.03, 0.25) : 0.07;   // the median: a pause doesn't skew it
@@ -342,13 +384,13 @@ public sealed partial class LyricsService
             double start = words[k].Start;
             if (k + 1 == words.Count)
             {
-                double held = Math.Clamp(Letters(words[k].Text) * pace * 2, 0.35, 1.8);
+                double held = Math.Clamp(LettersIn(words[k].Text) * pace * 2, 0.35, 1.8);
                 if (lineEnd - start >= held && lineEnd - start <= held * 1.5) held = lineEnd - start;
                 if (nextLine - start < held) held = Math.Max(0.12, nextLine - start);
                 words[k] = words[k] with { End = start + held };
                 continue;
             }
-            double sung = Math.Clamp(Letters(words[k].Text) * pace * 1.35, 0.18, 1.6);   // its own length at this line's pace
+            double sung = Math.Clamp(LettersIn(words[k].Text) * pace * 1.35, 0.18, 1.6);   // its own length at this line's pace
             double next = words[k + 1].Start, gapTo = next - start;
             // straight into the next word: until it; a pause after it: only as long as it takes
             double end = gapTo <= sung * 1.8 ? next : start + sung;

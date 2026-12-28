@@ -387,6 +387,33 @@ public static partial class Scenarios
         Near(1.333, both.Lines[0].Words[^1].End - 10.4, 0.001, "LRC: the first of two at one time"); Near(1.8, both.Lines[1].Words[^1].End - 10.4, 0.001, "LRC: and the second");
     }
 
+    [Scenario("lyrics whose words start impossibly close together fill in over the line instead of at once; a fast line that can be sung isn't touched, in both formats")]
+    public static void RushedLinesSpread()
+    {
+        // lines of ten four-letter words: when each starts, and how far apart its words are
+        static (double at, double gap)[] Then(double at, double gap, params double[] next) => new[] { (at, gap) }.Concat(next.Select(n => (n, 0.3))).ToArray();
+        static SongLyrics File((double at, double gap)[] ls) => LyricsService.ParseLyricsFile("lines:\n" + string.Concat(ls.Select(l => $"- text: {string.Join(' ', Enumerable.Repeat("four", 10))}\n  start_ms: {l.at * 1000:0}\n  end_ms: {l.at * 1000 + 900:0}\n  words:\n" + string.Concat(Enumerable.Range(0, 10).Select(k => $"  - text: 'four '\n    start_ms: {(l.at + k * l.gap) * 1000:0}\n")))), 60);
+        static string Tag(double t) => $"{(int)t / 60:00}:{t % 60:00.00}";
+        static SongLyrics Lrc((double at, double gap)[] ls) => LyricsService.ParseLrc(string.Join('\n', ls.Select(l => $"[{Tag(l.at)}]" + string.Concat(Enumerable.Range(0, 10).Select(k => $"<{Tag(l.at + k * l.gap)}>four ")))), 60);
+        foreach (var (name, read) in new (string, Func<(double, double)[], SongLyrics>)[] { ("lyrics file", File), ("LRC", Lrc) })
+        {
+            var s = read(Then(10, 0.02, 13, 16.2, 19.4)); var w = s.Lines[0].Words; double long_ = w[^1].End - w[0].Start;
+            Near(10, w[0].Start, 1e-9, name + ": its first word stays"); True(long_ is >= 2.5 and <= 3.0, $"{name}: over the line ({long_:0.00} s)"); Near(w[^1].End, s.Lines[0].End, 1e-9, name + ": to its last word's end");
+            for (int k = 0; k + 1 < w.Count; k++) { Near(long_ / 10, w[k + 1].Start - w[k].Start, 1e-6, name + ": evenly"); Near(w[k + 1].Start, w[k].End, 1e-9, name + ": each into the next"); }
+            for (int i = 1; i < 4; i++) for (int k = 0; k < 10; k++) Near(new[] { 0, 13, 16.2, 19.4 }[i] + k * 0.3, s.Lines[i].Words[k].Start, 0.001, name + ": the others as they were");
+            Near(24.5, LyricsHalf(s.Lines[0]), 2, name + ": half filled halfway");
+            True(read(Then(10, 0.02, 30)).Lines[0].Words[^1].End < 17, name + ": not through a long pause after it");
+            var fast = read(Then(10, 0.16, 13, 16.2, 19.4)); for (int k = 0; k < 10; k++) Near(10 + k * 0.16, fast.Lines[0].Words[k].Start, 0.001, name + ": fast, but it can be rapped");
+        }
+        // one jump is a slip in a song that's right otherwise, and a sign in one where a third are wrong
+        static SongLyrics.Line L(double at, params double[] starts) => new(at, at + 3, "x", starts.Select((t, k) => new SongLyrics.Word(at + t, k + 1 < starts.Length ? at + starts[k + 1] : at + t + 0.3, "four")).ToList());
+        double[] slip = { 0, 0.4, 0.42, 0.9, 1.3 }, well = { 0, 0.4, 0.8, 1.2, 1.6 }, wrong = { 0, 0.02, 0.04, 0.06, 0.08 };
+        var few = new List<SongLyrics.Line> { L(0, wrong), L(3, slip), L(6, well), L(9, well), L(12, well) }; LyricsService.SpreadRushed(few); Near(3.42, few[1].Words[2].Start, 1e-9, "left alone"); True(few[0].Words[1].Start > 0.2, "the wrong one isn't");
+        var many = new List<SongLyrics.Line> { L(0, wrong), L(3, slip), L(6, well), L(9, wrong) }; LyricsService.SpreadRushed(many); True(many[1].Words[2].Start > 3.42, "not believed there"); Near(6.4, many[2].Words[1].Start, 1e-9, "a line with no jump is");
+        var none = new List<SongLyrics.Line> { L(0, slip), new(3, 6, "", Array.Empty<SongLyrics.Word>()) }; LyricsService.SpreadRushed(none); Near(0.42, none[0].Words[2].Start, 1e-9, "no such line in the song: nothing changes");
+        static double LyricsHalf(SongLyrics.Line l) => SongLyrics.SungChars(l, (l.Words[0].Start + l.Words[^1].End) / 2);
+    }
+
     [Scenario("the breathing dots stay through a whole instrumental break until the next line starts; a short breath between lines keeps the sung line")]
     public static void DotsLastTheBreak()
     {
