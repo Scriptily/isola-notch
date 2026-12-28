@@ -11,18 +11,19 @@ public static partial class Voices
     /// <param name="Sent">When only the app is named, or the rest would take too long.</param>
     /// <param name="Unreadable">For a text in a language no chosen voice speaks.</param>
     /// <param name="AnApp">In place of an app's name that can't be said either.</param>
-    public sealed record Lines(string Id, string Name, string Sent, string Unreadable, string AnApp);
+    /// <param name="More">For several that came while it was speaking; <paramref name="MoreFrom"/> when they're all one app's.</param>
+    public sealed record Lines(string Id, string Name, string Sent, string Unreadable, string AnApp, string More, string MoreFrom);
 
     public static readonly Lines[] Languages =
     {
-        new("en", "English", "{0} sent you a notification.", "{0} sent a notification I can't read.", "An app"),
-        new("de", "German", "{0} hat dir eine Benachrichtigung geschickt.", "{0} hat eine Benachrichtigung geschickt, die ich nicht lesen kann.", "Eine App"),
-        new("es", "Spanish", "{0} te ha enviado una notificación.", "{0} ha enviado una notificación que no puedo leer.", "Una aplicación"),
-        new("fr", "French", "{0} vous a envoyé une notification.", "{0} a envoyé une notification que je ne peux pas lire.", "Une application"),
-        new("hi", "Hindi", "{0} ने आपको एक सूचना भेजी है।", "{0} ने एक सूचना भेजी है, जो मुझसे पढ़ी नहीं जा रही।", "एक ऐप"),
-        new("it", "Italian", "{0} ti ha inviato una notifica.", "{0} ha inviato una notifica che non riesco a leggere.", "Un'app"),
-        new("pt", "Portuguese", "{0} enviou uma notificação para você.", "{0} enviou uma notificação que não consigo ler.", "Um aplicativo"),
-        new("ru", "Russian", "{0}: новое уведомление.", "{0}: уведомление, которое я не могу прочитать.", "Приложение"),
+        new("en", "English", "{0} sent you a notification.", "{0} sent a notification I can't read.", "An app", "{0} more notifications.", "{0} more notifications from {1}."),
+        new("de", "German", "{0} hat dir eine Benachrichtigung geschickt.", "{0} hat eine Benachrichtigung geschickt, die ich nicht lesen kann.", "Eine App", "Weitere {0} Benachrichtigungen.", "Weitere {0} Benachrichtigungen von {1}."),
+        new("es", "Spanish", "{0} te ha enviado una notificación.", "{0} ha enviado una notificación que no puedo leer.", "Una aplicación", "{0} notificaciones más.", "{0} notificaciones más de {1}."),
+        new("fr", "French", "{0} vous a envoyé une notification.", "{0} a envoyé une notification que je ne peux pas lire.", "Une application", "{0} autres notifications.", "{0} autres notifications de {1}."),
+        new("hi", "Hindi", "{0} ने आपको एक सूचना भेजी है।", "{0} ने एक सूचना भेजी है, जो मुझसे पढ़ी नहीं जा रही।", "एक ऐप", "{0} और सूचनाएँ।", "{1} से {0} और सूचनाएँ।"),
+        new("it", "Italian", "{0} ti ha inviato una notifica.", "{0} ha inviato una notifica che non riesco a leggere.", "Un'app", "Altre {0} notifiche.", "Altre {0} notifiche da {1}."),
+        new("pt", "Portuguese", "{0} enviou uma notificação para você.", "{0} enviou uma notificação que não consigo ler.", "Um aplicativo", "Mais {0} notificações.", "Mais {0} notificações de {1}."),
+        new("ru", "Russian", "{0}: новое уведомление.", "{0}: уведомление, которое я не могу прочитать.", "Приложение", "Новых уведомлений: {0}.", "{1}, новых уведомлений: {0}."),
     };
 
     public static readonly VoiceInfo[] All =

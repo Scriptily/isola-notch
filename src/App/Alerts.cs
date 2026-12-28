@@ -740,7 +740,8 @@ public static class Alerts
         {
             var a = list[i];
             a.Key = $"preview:{i}:{a.Key}"; a.Seconds = 3.5; a.Sticky = false; a.Priority = 0;
-            
+            // read out like a real one, with Announce notifications on
+            if (a.Kind == "notification") a.Spoken = (a.Message ? "Messages" : a.Subtitle, a.Title, a.Detail);
             foreach (var act in a.Actions) act.Run = () => dismiss(a.Key);
             if (a.Reply != null) a.Reply.Send = _ => dismiss(a.Key);
         }

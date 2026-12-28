@@ -72,8 +72,10 @@ notes.
   anywhere. It's off until you turn it on, and then downloads about 31 MB.
 - Announcements are short. A long message is left out, and for a long title you hear
   "Discord sent you a notification." One in a language you haven't added is
-  "Discord sent a notification I can't read." Codes and passwords it recognizes are left out.
-  Dismiss the notification and the voice fades out. It keeps quiet in calls and while
+  "Discord sent a notification I can't read." When several come while it's speaking, it
+  tells you how many instead of reading each. Codes and passwords it recognizes are left out.
+  A notification stays on screen until it's been read, if no others are waiting, and
+  dismissing it fades the voice out. It keeps quiet in calls and while
   the PC is locked, and over games unless you allow it. It follows your sound volume
   and what you've chosen for sounds while media plays, and can speak only through
   headphones.

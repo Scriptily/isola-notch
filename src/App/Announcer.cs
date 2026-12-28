@@ -14,6 +14,7 @@ internal sealed class Announcer
     sealed class Talk
     {
         public string Key; public VoiceInfo Voice; public string Text;
+        public string App; public int Count = 1; public double Asked; public List<string> Keys = new();   // several told as one
         public int Id; public double From, Ends; public bool Over, Started, Fading;
         public readonly Queue<short[]> Pieces = new();
         public double Gain; public long Timer;
@@ -36,8 +37,6 @@ internal sealed class Announcer
     internal const double AfterChime = 0.1, Between = 0.45;
     /// <summary>A voice this late (a PC busy with something else) isn't about what's on screen any more.</summary>
     internal const double TooLate = 12;
-    /// <summary>As many wait their turn, the newest: the rest have been seen by the time it would be theirs.</summary>
-    internal const int Waiting = 2;
 
     /// <param name="has">A voice is downloaded.</param>
     /// <param name="media">Media is playing and heard.</param>
@@ -52,7 +51,10 @@ internal sealed class Announcer
     bool Free() => cfg() is { Announce: true } c && !Locked() && !InCall() && (c.AnnounceInGames || !InGame()) && (!c.AnnounceOnlyHeadphones || Headphones()) && Volume() > 0;
 
     /// <summary>This notice will be read out (one the app itself wanted silent has no sound, and isn't).</summary>
-    public bool Takes(Alert a) => a is { Spoken: not null, Quiet: false, Sound: Sounds.Notification } && Free() && Ready.Count > 0;
+    public bool Takes(Alert a) => a is { Quiet: false, Sound: Sounds.Notification } && (a.Spoken != null || a.Key == "notif:summary" && a.Folded > 0) && Free() && Ready.Count > 0;
+
+    /// <summary>This notification is being read out, or waits for its turn to be.</summary>
+    public bool Reads(string key) => !string.IsNullOrEmpty(key) && (now is { Fading: false } && now.Keys.Contains(key) || next.Any(t => t.Key == key));
 
     /// <summary>A notification is on its way: the voice gets ready while Windows hands it over.</summary>
     public void Near()
@@ -66,20 +68,42 @@ internal sealed class Announcer
     public void On(Alert a, Func<Alert, double> play)
     {
         // one that comes while the voice is still on the last waits its turn, without a chime over the words
-        double chime = Speaking && Takes(a) ? 0 : play(a);
+        double chime = Speaking && a.Sound == Sounds.Notification && Free() ? 0 : play(a);
         if (a.Sound != null && Sounds.Loops(a.Sound)) { Quiet("something rings"); return; }
         if (!Takes(a)) return;
-        var (app, title, body) = a.Spoken.Value;
-        var (voice, text) = Wording.Of(app, title, body, cfg().AnnounceRead, Ready);
         next.RemoveAll(t => t.Key == a.Key && a.Key != "");
-        var talk = new Talk { Key = a.Key, Voice = voice, Text = text, From = Ui.Clock.Now + chime + (chime > 0 ? AfterChime : 0) };
-        if (now != null)
+        var talk = new Talk { Key = a.Key, Asked = Ui.Clock.Now, From = Ui.Clock.Now + chime + (chime > 0 ? AfterChime : 0) };
+        if (a.Spoken is { } said) { talk.App = said.App; (talk.Voice, talk.Text) = Wording.Of(said.App, said.Title, said.Body, cfg().AnnounceRead, Ready); }
+        else
         {
-            next.Add(talk);
-            while (next.Count > Waiting) next.RemoveAt(0);
-            return;
+            // the island's own "3 more notifications": one that isn't shown each can't be read each either
+            talk.App = a.FoldedFrom.Distinct().Count() == 1 ? a.FoldedFrom[0] : null; talk.Count = a.Folded;
+            (talk.Voice, talk.Text) = Wording.Many(a.Folded, talk.App, Ready);
         }
-        Begin(talk);
+        talk.Keys.Add(a.Key);
+        if (now != null) next.Add(talk); else Begin(talk);
+    }
+
+    /// <summary>
+    /// Whose turn it is. The island shows notifications that come back to back for three seconds each, and saying one
+    /// takes longer: read in turn, the voice would fall further behind with every one, on about something long gone.
+    /// So several that came while it was speaking are told in one line, and it's caught up.
+    /// </summary>
+    Talk Turn()
+    {
+        if (next.Count == 1 && Ui.Clock.Now - next[0].Asked > TooLate) next.Clear();
+        if (next.Count == 0) return null;
+        var t = next[0];
+        if (next.Count > 1)
+        {
+            var ready = Ready;
+            if (ready.Count == 0) { next.Clear(); return null; }
+            string app = next.All(n => n.App == t.App) ? t.App : null; int count = next.Sum(n => n.Count);
+            var (voice, text) = Wording.Many(count, app, ready);
+            t = new Talk { Key = next[^1].Key, Voice = voice, Text = text, App = app, Count = count, Asked = t.Asked, From = 0, Keys = next.SelectMany(n => n.Keys).ToList() };
+        }
+        next.Clear();
+        return t;
     }
 
     void Begin(Talk t)
@@ -149,9 +173,7 @@ internal sealed class Announcer
             t.Timer = 0;
             if (now != t) return;
             now = null;
-            if (next.Count == 0) return;
-            var n = next[0]; next.RemoveAt(0);
-            if (Free()) Begin(n); else next.Clear();
+            if (!Free()) next.Clear(); else if (Turn() is { } n) Begin(n);
         });
     }
 
@@ -160,7 +182,7 @@ internal sealed class Announcer
     {
         if (string.IsNullOrEmpty(key)) return;
         next.RemoveAll(t => t.Key == key);
-        if (now != null && now.Key == key) Drop(now);
+        if (now != null && now.Keys.Contains(key)) Drop(now);
     }
 
     /// <summary>Everything stops: a call rings, the PC was locked, the setting was turned off.</summary>

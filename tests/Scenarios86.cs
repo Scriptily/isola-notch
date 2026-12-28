@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Isola.App;
 using Isola.Services;
 using Isola.Services.Voice;
+using Isola.Render;
 
 namespace Isola.Tests;
 
@@ -188,7 +189,7 @@ public static partial class Scenarios
             var snd = new AlertSounds(() => Cfg, () => R.Media.Current is { Playing: true }, () => R.Heard, R.Ducker) { Play = (k, v, t) => R.Played.Add((k, v, R.Clock.Now)), Stop = () => R.Stops++, Length = (k, t) => 1, Over = (k, t) => 0.8, Silenced = () => Game };
             A = new Announcer(() => Cfg, _ => Here, S, () => R.Media.Current is { Playing: true } && R.Heard, R.Ducker)
             { InGame = () => Game, InCall = () => Call, Locked = () => Lock, Headphones = () => Phones, Out = (pcm, v, lead) => Said.Add((R.Clock.Now, v)), Hush = () => Hushed++, Waking = () => 0 };
-            R.Isl.SoundOn = a => A.On(a, snd.On); R.Isl.SoundOff = snd.Off; R.Isl.PutAway = A.Dismissed; T0 = R.Clock.Now;
+            R.Isl.SoundOn = a => A.On(a, snd.On); R.Isl.SoundOff = snd.Off; R.Isl.PutAway = A.Dismissed; R.Isl.ReadOut = A.Reads; T0 = R.Clock.Now;
         }
         public Alert Send(string key = "notif:1", string title = "Sam", string body = "hi there")
         {
@@ -219,9 +220,9 @@ public static partial class Scenarios
         var v = new VoiceRig(); v.Send(); v.Go(1.4); Eq(1, v.Said.Count, "speaking"); v.R.Isl.EndTransient("swiped away"); Eq(1, v.Hushed, "fades out"); v.Go(1.5); False(v.A.Speaking, "over");
         var e = new VoiceRig(); e.Send(); e.Go(0.3); e.R.Isl.EndTransient("dismissed"); Eq(1, e.S.Canceled.Count, "canceled while it was being made"); e.Go(3); Eq(0, e.Said.Count, "never heard"); Eq(0, e.Hushed, "nothing to fade");
         var c = new VoiceRig(); c.Send(); c.Go(1.4); c.R.Isl.NotificationGone("notif:1"); Eq(1, c.Hushed, "cleared in Windows");
-        var t = new VoiceRig(); t.S.Seconds = 7; t.Send(); t.Go(7.5); True(t.R.Isl.CurrentAlert == null, "its time is up"); Eq(0, t.Hushed, "and the voice goes on"); True(t.A.Speaking, "to its end"); t.Go(3); False(t.A.Speaking, "over");
+        var t = new VoiceRig(); t.S.Seconds = 7; t.Send(); t.Go(7.5); True(t.A.Speaking && t.R.Isl.CurrentAlert != null, "its time is up, and it stays while it's read"); Eq(0, t.Hushed, "the voice goes on"); t.Go(2.5); False(t.A.Speaking, "to its end"); True(t.R.Isl.CurrentAlert == null, "and then it goes");
         // gone from the screen, still being said, and cleared then
-        var g = new VoiceRig(); g.S.Seconds = 9; g.Send(); g.Go(7.5); g.R.Isl.NotificationGone("notif:1"); Eq(1, g.Hushed, "cleared after it left the screen");
+        var g = new VoiceRig(); g.S.Seconds = 9; g.Send(); g.R.Isl.ReadOut = null; g.Go(7.5); True(g.R.Isl.CurrentAlert == null, "gone"); g.R.Isl.NotificationGone("notif:1"); Eq(1, g.Hushed, "cleared after it left the screen");
         var o = new VoiceRig(); o.Send(); o.Go(1.4); o.R.Isl.DismissAlert("notif:other"); Eq(0, o.Hushed, "another one's dismissal");
     }
 
@@ -248,7 +249,7 @@ public static partial class Scenarios
         var loud = new VoiceRig(new Config { SoundLevel = 1.5 }); loud.Send(); loud.Go(2); True(Near(loud.Said[0].vol, full * 1.5f, full * 0.05f), "the sound volume counts");
     }
 
-    [Scenario("announcing: several at once are said one after another without a chime over the voice, the newest ones when there are many")]
+    [Scenario("announcing: several at once are said one after another without a chime over the voice; many that came meanwhile, in one line")]
     public static void VoicesTakeTurns()
     {
         var v = new VoiceRig(); v.Send("notif:1", "One"); v.Go(1.5); v.Send("notif:2", "Two"); v.Go(1.6);
@@ -257,9 +258,42 @@ public static partial class Scenarios
         // straight at the voice: four while it's on the first
         var m = new VoiceRig(); double Chimed(Alert x) { m.R.Played.Add(("x", 1, 0)); return 0.5; }
         for (int i = 0; i < 5; i++) { var x = SoundRig.Message("notif:" + i); x.Spoken = ("Mail", "Number " + "abcde"[i], ""); m.A.On(x, Chimed); }
-        Eq(1, m.R.Played.Count, "one chime, none over the voice"); m.Go(15); Eq("Mail. Number a. | Mail. Number d. | Mail. Number e.", string.Join(" | ", m.S.Made), "the first and the newest"); False(m.A.Speaking, "done");
+        Eq(1, m.R.Played.Count, "one chime, none over the voice"); m.Go(15); Eq("Mail. Number a. | 4 more notifications from Mail.", string.Join(" | ", m.S.Made), "the first, then the rest in one line"); False(m.A.Speaking, "done");
         var w = new VoiceRig(); for (int i = 0; i < 2; i++) { var x = SoundRig.Message("notif:" + i); x.Spoken = ("Mail", "Number " + "ab"[i], ""); w.A.On(x, _ => 0); } w.A.Dismissed("notif:1"); w.Go(6); Eq(1, w.S.Made.Count, "one waiting and dismissed isn't said");
         var x2 = new VoiceRig(); x2.A.On(x2.Send(), _ => 0); x2.Go(1); x2.A.Dismissed("notif:1"); var nx = SoundRig.Message("notif:5"); nx.Spoken = ("Mail", "Next", ""); x2.A.On(nx, _ => 0); x2.Go(0.2); Eq(1, x2.S.Made.Count, "while one fades out the next waits"); x2.Go(1.5); Eq(2, x2.S.Made.Count, "then it's said");
+    }
+
+    [Scenario("announcing with notifications on screen for 5 seconds: a long one stays until it's been read, unless others wait; back to back, the voice catches up in one line instead of falling behind, and nothing chimes over it")]
+    public static void VoiceKeepsUp()
+    {
+        VoiceRig Five(double says) { var r = new VoiceRig(new Config { AlertSeconds = 5 }); r.S.Seconds = says; return r; }
+        Alert Next(VoiceRig r, int i, string app = "Mail") { var a = SoundRig.Message("notif:" + i); a.Subtitle = app; a.Spoken = (app, "Number " + "abcdefghijkl"[i], ""); a.Seconds = 5; r.R.Isl.Alert(a); return a; }
+        // 5 s on screen, 8 s of voice
+        var v = Five(8); Next(v, 0); v.Go(6); True(v.R.Isl.CurrentAlert != null, "still there at 6 s: there's something to dismiss"); v.Go(1); v.R.Isl.EndTransient("swiped away"); Eq(1, v.Hushed, "and dismissing it stops the voice");
+        var e = Five(8); Next(e, 0); e.Go(8.5); True(e.R.Isl.CurrentAlert != null, "to the end of it"); e.Go(1.6); True(e.R.Isl.CurrentAlert == null, "then it goes");
+        var s = Five(1.5); Next(s, 0); s.Go(4.8); True(s.R.Isl.CurrentAlert != null, "a short one"); s.Go(0.6); True(s.R.Isl.CurrentAlert == null, "for its 5 s, no longer");
+        var stuck = Five(2); stuck.R.Isl.ReadOut = _ => true; Next(stuck, 0); stuck.Go(5 + Isola.Island.Island.ForItsVoice + 1); True(stuck.R.Isl.CurrentAlert == null, "never for good");
+        // one while it's speaking: the first makes way, the second is read in full after it
+        var two = Five(6); Next(two, 0); two.Go(1); Next(two, 1); two.Go(3); Eq("notif:1", two.R.Isl.CurrentAlert?.Key, "others waiting: it makes way"); two.Go(14); Eq("Mail. Number a. | Mail. Number b.", string.Join(" | ", two.S.Made), "both read");
+        // ten, a second apart
+        var ten = Five(6); for (int i = 0; i < 10; i++) { Next(ten, i); ten.Go(1); } ten.Go(40);
+        Eq(1, ten.R.Played.Count(p => p.at - ten.T0 < 6), "nothing chimes over the voice"); True(ten.S.Made.Count is >= 2 and <= 6, string.Join(" | ", ten.S.Made));
+        True(ten.S.Made.Skip(1).Any(t => t.Contains("more notifications from Mail")), "the rest in a line: " + string.Join(" | ", ten.S.Made));
+        True(ten.Said[^1].at - ten.T0 < 32, $"and it's over soon after they are ({ten.Said[^1].at - ten.T0:0} s)"); False(ten.A.Speaking, "done"); True(ten.R.Isl.CurrentAlert == null, "the island too");
+        // from different apps; one of them dismissed while the line is said
+        var mix = Five(8); Next(mix, 0, "Mail"); mix.Go(1); Next(mix, 1, "Slack"); Next(mix, 2, "Discord"); mix.Go(8.6); Eq("2 more notifications.", mix.S.Made[^1], "whose, only when it's one app"); mix.A.Dismissed("notif:2"); Eq(1, mix.S.Canceled.Count, "dismissing one of them stops it");
+        foreach (var l in Voices.Languages) { var one = Wording.Many(3, "Slack", new[] { Voices.First(l.Id) is var k ? Voices.Of(k) : null }).text; True(one.Contains('3') && one.Contains("Slack"), l.Id + ": " + one); }
+    }
+
+    [Scenario("Preview popups: with Announce notifications on, the notifications among them are read out, each one to its end; off, none is")]
+    public static void PreviewIsReadOut()
+    {
+        VoiceRig Run(bool on) { var r = new VoiceRig(new Config { AlertSeconds = 5 }); r.Cfg.Announce = on; r.S.Seconds = 5; foreach (var a in Alerts.Samples(k => r.R.Isl.DismissAlert(k), null, Col.White)) r.R.Isl.Alert(a); return r; }
+        var v = Run(true); var seen = new HashSet<string>(); string cut = null;
+        for (int i = 0; i < 1800; i++) { v.Go(0.1); if (v.R.Isl.CurrentAlert is { } a) seen.Add(a.Key); if (v.Hushed > 0) cut ??= v.R.Isl.CurrentAlert?.Key ?? "?"; }
+        Eq(Alerts.Samples(_ => { }, null, Col.White).Count, seen.Count, "every popup is still shown"); var said = string.Join(" | ", v.S.Made);
+        Eq(5, v.S.Made.Count, "each notification, on its own: " + said); True(said.StartsWith("Messages. Sam. Are you still coming tonight?"), said); False(said.Contains("more notifications"), "none folded"); False(said.Contains("code"), "the one with a code says no code"); Eq(null, cut, "none cut off");
+        var off = Run(false); off.Go(120); Eq(0, off.S.Made.Count, "off: only the popups and their sounds");
     }
 
     [Scenario("announcing: a chime doesn't cut the voice, pieces join without a gap, and a dismissed one fades instead of clicking")]

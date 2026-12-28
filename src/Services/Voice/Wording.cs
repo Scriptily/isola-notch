@@ -40,6 +40,14 @@ public static partial class Wording
         return (voice, (name.Length > 0 ? End(name) + " " : "") + End(title) + (body.Length > 0 ? " " + End(body) : ""));
     }
 
+    /// <summary>Several at once, in one line: how many, and whose when they're all <paramref name="app"/>'s (null for a mix).</summary>
+    public static (VoiceInfo voice, string text) Many(int count, string app, IReadOnlyList<VoiceInfo> voices)
+    {
+        var main = voices[0]; var lines = Voices.In(main.Language);
+        app = Clean(app, main.Language);
+        return (main, app.Length is > 0 and <= 40 && Sayable(app, main.Language) ? string.Format(lines.MoreFrom, count, app) : string.Format(lines.More, count));
+    }
+
     static bool Secret(string title, string body) => OneTimeCode.Find(title, body) != null || Sensitive.Is(title) || Sensitive.Is(body);
 
     /// <summary>A digit takes about as long to say as four letters.</summary>

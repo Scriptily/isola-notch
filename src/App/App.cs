@@ -535,6 +535,7 @@ public sealed unsafe partial class App
             Locked = () => locked, Headphones = svc.Audio.OnHeadphones,
         };
         island.PutAway = announcer.Dismissed;
+        island.ReadOut = announcer.Reads;
         // a download that didn't finish last time (offline, the PC turned off) goes on, once things are quiet
         if (!Showcasing) Ui.After(12, GetVoices);
         island.SoundOn = a => announcer.On(a, sounds.On);

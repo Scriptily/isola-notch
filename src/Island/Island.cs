@@ -1183,6 +1183,16 @@ public sealed partial class Island : ITouchTarget
     public Action<Alert> SoundOn, SoundOff;
     /// <summary>A notice's key as someone puts it away (clicked, swiped, its app cleared it), rather than its time running out.</summary>
     public Action<string> PutAway;
+    /// <summary>This one is being read out, or is about to be.</summary>
+    public Func<string, bool> ReadOut;
+    /// <summary>The longest a notice stays past its time for its voice.</summary>
+    internal const double ForItsVoice = 12;
+    /// <summary>
+    /// Its time is up, but it's still being read out: it stays until that's over, so there's something to dismiss to
+    /// stop the voice. Not when others wait: they'd come later and later (a preview's samples do take turns with it).
+    /// </summary>
+    bool StillRead(Alert a, double shownAt) => a is { Kind: "notification" or "summary" } && ReadOut != null && Clock.Now - shownAt < a.Seconds + ForItsVoice
+        && (a.Key.StartsWith("preview:") || !alertQueue.Any(q => !q.Quiet)) && ReadOut(a.Key);
     void Away(Alert a, string why) { if (a != null && why != "timeout" && PutAway != null) Ui.Guard("put away", () => PutAway(a.Key)); }
     /// <summary>What's being done here may be answered with a sound any moment.</summary>
     public Action SoundNear;
@@ -1303,7 +1313,7 @@ public sealed partial class Island : ITouchTarget
     void ArmInline(double seconds)
     {
         Ui.Cancel(ref inlineTimer);
-        inlineTimer = Ui.After(seconds, () => { if (InUse(Ux.PointerIn(inlineBox))) ArmInline(1.5); else EndInline("timeout"); });
+        inlineTimer = Ui.After(seconds, () => { if (InUse(Ux.PointerIn(inlineBox))) ArmInline(1.5); else if (StillRead(InlineAlert, inlineShownAt)) ArmInline(0.25); else EndInline("timeout"); });
     }
 
     /// <param name="requeue">it isn't over (a call, an alarm, one stepping aside for a more urgent one): it waits to show again</param>
@@ -1842,7 +1852,7 @@ public sealed partial class Island : ITouchTarget
         Ui.Cancel(ref transientTimer);
         transientEndsAt = seconds > 0 ? Clock.Now + seconds : double.PositiveInfinity;
         if (seconds <= 0) return;
-        transientTimer = Ui.After(seconds, () => { if (!InUse(Hovering)) EndTransient("timeout"); else ArmTransient(1.5); });
+        transientTimer = Ui.After(seconds, () => { if (InUse(Hovering)) ArmTransient(1.5); else if (StillRead(CurrentAlert, alertShownAt)) ArmTransient(0.25); else EndTransient("timeout"); });
     }
 
     public void EndTransient(string why)
