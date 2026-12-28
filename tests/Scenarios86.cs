@@ -163,6 +163,23 @@ public static partial class Scenarios
         True(rows.All(r => r[2].StartsWith("https://files.pythonhosted.org/") || r[2].StartsWith("https://huggingface.co/KittenML/kitten-tts-2-nano/resolve/0843ae61")), "where they come from"); True(rows.All(r => r[6].Length == 64 && !r[1].Contains("..")), "each with its checksum");
     }
 
+    [Scenario("announcing: removing unused voices frees all of them the first time, languages never downloaded or not, and a file in use doesn't keep the others")]
+    public static void RemovingVoicesFreesThemAll()
+    {
+        var (first, web, dir, list) = VoiceShop(); VoiceInfo serena = Voices.Of("serena"), grace = Voices.Of("grace"), anna = Voices.Of("anna");
+        // as the real list has it: a language with a folder of its own, that was never downloaded, before the others
+        string sha = new('0', 64); var p = new VoicePack(dir, web, $"ru\trun/lang/zle/ru\thttps://x/ru\t0\t9\t9\t{sha}\nru\tkitten_ru.onnx\thttps://x/ru2\t0\t9\t9\t{sha}\n" + list);
+        try
+        {
+            p.Get(new[] { serena, grace, anna }); Settle(p); True(p.Has(anna) && p.Has(grace), "here"); long spare = p.Spare(new[] { serena }); Eq(7000L, spare, "German and Grace");
+            Eq(spare, p.Keep(new[] { serena }), "all of it, the first time"); Eq(0L, p.Spare(new[] { serena }), "nothing left to remove"); True(p.Has(serena) && !p.Has(anna) && !p.Has(grace), "the one in use stays");
+            p.Get(new[] { serena, grace, anna }); Settle(p); Directory.CreateDirectory(Path.Combine(dir, "run", "lang", "old"));
+            using (File.OpenRead(Path.Combine(dir, "kitten_de.onnx"))) { p.Keep(new[] { serena }); Eq(5000L, p.Spare(new[] { serena }), "one that's open stays, the rest is gone"); p.Keep(Array.Empty<VoiceInfo>()); True(p.Spare(Array.Empty<VoiceInfo>()) == 5000, "all but the open one"); }
+            False(Directory.Exists(Path.Combine(dir, "run")), "no empty folders"); p.Keep(Array.Empty<VoiceInfo>()); False(Directory.Exists(dir), "then that too");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
     // ---- when it speaks ----
     sealed class FakeSpeaker : ISpeaker
     {

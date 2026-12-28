@@ -215,17 +215,27 @@ public sealed class VoicePack
     {
         if (Busy) return 0;
         long before = Bytes;
+        var keep = voices.SelectMany(Needs).Select(i => i.To).ToHashSet();
+        int left = 0; string why = "";
+        // each on its own: a language never downloaded has no folder, deleting in one that isn't there is an error, and
+        // that stopped it at the first of them with every file after it still there, however often it was asked
+        foreach (var i in items)
+        {
+            if (keep.Contains(i.To)) continue;
+            try { if (File.Exists(PathOf(i))) File.Delete(PathOf(i)); }
+            catch (Exception ex) { left++; why = ex.Message; }
+        }
         try
         {
-            if (voices.Count == 0) { if (Directory.Exists(Dir)) Directory.Delete(Dir, true); }
-            else
-            {
-                var keep = voices.SelectMany(Needs).Select(i => i.To).ToHashSet();
-                foreach (var i in items) if (!keep.Contains(i.To)) File.Delete(PathOf(i));
-            }
+            if (voices.Count == 0 && left == 0) { if (Directory.Exists(Dir)) Directory.Delete(Dir, true); }
+            else if (Directory.Exists(Dir))
+                foreach (var d in Directory.GetDirectories(Dir, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
+                    if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
         }
-        catch (Exception ex) { Log.W("voice", "couldn't remove voices: " + ex.Message); }
+        catch (Exception ex) { why = ex.Message; }
         Forget(); Tell();
-        return Math.Max(0, before - Bytes);
+        long freed = Math.Max(0, before - Bytes);
+        if (why.Length > 0) Log.W("voice", $"removed voices ({freed / 1e6:0.0} MB), {left} files left: {why}"); else Log.I("voice", $"removed voices ({freed / 1e6:0.0} MB)");
+        return freed;
     }
 }
