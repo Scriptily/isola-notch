@@ -85,13 +85,18 @@ public interface ISpeaker
     /// </summary>
     int Make(string language, string voice, string text, Action<short[]> piece, Action<bool> over);
     void Cancel(int id);
+    /// <summary>What was asked for never came: whatever makes it has to start over.</summary>
+    void Stuck() { }
 }
 
 /// <summary>Starts the helper when there's something to say and passes on what it makes.</summary>
 public sealed class VoiceClient : ISpeaker
 {
     readonly string dir;
-    readonly Dictionary<int, (Action<short[]> piece, Action<bool> over)> waiting = new();
+    sealed class Asked { public string Line; public Action<short[]> Piece; public Action<bool> Over; public bool Heard, Twice; }
+    readonly Dictionary<int, Asked> waiting = new();
+    /// <summary>It couldn't speak, or ended by itself: its files may be damaged.</summary>
+    public Action Failing;
     Process helper; int next, failed; long failedAt;
     /// <summary>For tests, whose own program isn't Isola.</summary>
     internal string Exe = Environment.ProcessPath;
@@ -103,8 +108,8 @@ public sealed class VoiceClient : ISpeaker
     public int Make(string language, string voice, string text, Action<short[]> piece, Action<bool> over)
     {
         int id = ++next;
-        waiting[id] = (piece, over);
         string line = $"{id}\t{language}\t{voice}\t{(text ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ')}";
+        waiting[id] = new Asked { Line = line, Piece = piece, Over = over };
         if (!Send(line) && !(Start() && Send(line))) { waiting.Remove(id); Ui.Post(() => over?.Invoke(false)); }
         return id;
     }
@@ -148,7 +153,7 @@ public sealed class VoiceClient : ISpeaker
                 if (n < 0)
                 {
                     string why = Encoding.UTF8.GetString(r.ReadBytes(-n));
-                    Ui.Post(() => { Log.W("voice", "couldn't speak: " + why); Over(id, false); });
+                    Ui.Post(() => { Log.W("voice", "couldn't speak: " + why); Over(id, false); Failing?.Invoke(); });
                 }
                 else if (n == 0) Ui.Post(() => { failed = 0; Over(id, true); });
                 else
@@ -157,7 +162,7 @@ public sealed class VoiceClient : ISpeaker
                     var bytes = r.ReadBytes(n * 2);
                     if (bytes.Length < n * 2) break;
                     Buffer.BlockCopy(bytes, 0, pcm, 0, bytes.Length);
-                    Ui.Post(() => { if (waiting.TryGetValue(id, out var w)) w.piece?.Invoke(pcm); });
+                    Ui.Post(() => { if (waiting.TryGetValue(id, out var w)) { w.Heard = true; w.Piece?.Invoke(pcm); } });
                 }
             }
         }
@@ -167,20 +172,36 @@ public sealed class VoiceClient : ISpeaker
         try { p.WaitForExit(2000); code = p.ExitCode; } catch { }
         Ui.Post(() =>
         {
-            if (helper == p) helper = null;
+            p.Dispose();
+            // closed by Isola itself (and by now there may be a new one): nothing went wrong
+            if (helper != p) { Log.D("voice", "the voice's helper was closed"); return; }
+            helper = null;
             if (code != 0) { failed++; failedAt = Environment.TickCount64; Log.W("voice", $"the voice's helper ended with {code:x}"); }
             else Log.D("voice", "the voice's helper closed");
-            if (helper == null) foreach (var id in waiting.Keys.ToList()) Over(id, false);   // what it was at is lost
-            p.Dispose();
+            // it closes by itself after a while with nothing to say, and what was asked for in that very moment went
+            // nowhere: asked once more. What was half said is over
+            foreach (var (id, w) in waiting.ToList())
+                if (!waiting.ContainsKey(id)) continue; else if (w.Heard || w.Twice || !(Running || Start()) || !Send(w.Line)) Over(id, false); else w.Twice = true;
+            if (code != 0) Failing?.Invoke();
         });
     }
 
-    void Over(int id, bool well) { if (waiting.Remove(id, out var w)) w.over?.Invoke(well); }
+    void Over(int id, bool well) { if (waiting.Remove(id, out var w)) w.Over?.Invoke(well); }
+
+    /// <summary>It runs and answers nothing: ended, so the next thing to say starts a new one.</summary>
+    public void Stuck()
+    {
+        if (!Running) return;
+        Log.W("voice", "the voice's helper doesn't answer; ended");
+        failed++; failedAt = Environment.TickCount64;
+        Close();
+    }
 
     /// <summary>Closed now, its files let go (they're about to be removed), or Isola is quitting.</summary>
     public void Close()
     {
         var p = helper; helper = null;
         try { if (p is { HasExited: false }) { p.Kill(); p.WaitForExit(2000); } } catch { }
+        foreach (var id in waiting.Keys.ToList()) Over(id, false);
     }
 }

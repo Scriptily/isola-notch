@@ -124,6 +124,12 @@ internal static partial class SpokenText
             .Replace('’', '\'').Replace('‘', '\'').Replace('“', '"').Replace('”', '"').Replace("—", " - ").Replace("–", "-").Replace("…", "...");
         s = Regex.Replace(s, @"https?://\S+|www\.\S+", " link ");
         s = Regex.Replace(s, @"\b[\w.+-]+@[\w-]+\.[\w.]+\b", " email address ");
+        // a file's or a site's name: "report dot PDF", not a sentence that ends and one that starts with "exe"
+        s = Regex.Replace(s, @"(?<=[\p{L}\p{N}_)-])\.(?=(?:docx?|xlsx?|pptx?|pdf|txt|csv|zip|rar|7z|exe|msi|apk|iso|png|jpe?g|gif|webp|svg|psd|mp3|mp4|wav|flac|mov|mkv|webm|avi|json|xml|html?|css|js|ts|py|cs|cpp|md|com|org|net|io|dev|app|gg|tv|co|uk|edu|gov|ai)\b)", " dot ", Any);
+        s = Regex.Replace(s, @"\bv(?=\d+(?:\.\d+)+\b)", "version ", Any);
+        s = Regex.Replace(s, @"\b\d+(?:\.\d+){3,}\b", m => string.Join(" point ", m.Value.Split('.').Select(Card)));
+        // an order's or a ticket's number: said as one up to four digits, then digit by digit, and not at all when nobody would listen to the end
+        s = Regex.Replace(s, @"(?<![\w&])#\s?(\d+)\b", m => m.Groups[1].Length switch { <= 4 => "number " + Card(m.Groups[1].Value), <= 8 => "number " + Digits(m.Groups[1].Value), _ => "" });
         s = Regex.Replace(s, @"\be\.\s?g\.", "for example,", Any);
         s = Regex.Replace(s, @"\bi\.\s?e\.", "that is,", Any);
         s = Regex.Replace(s, @"\betc\.", "etcetera", Any);
@@ -203,7 +209,7 @@ internal static partial class SpokenText
         if (s.Contains('.'))
         {
             foreach (var (from, to) in Dotted) s = Regex.Replace(s, $@"\b{from}\.", to);
-            foreach (var (from, to) in Shortened) s = Regex.Replace(s, $@"\b{from}\.", to, Any);
+            foreach (var (from, to) in Shortened) { string whole = s; s = Regex.Replace(s, $@"\b{from}\.", m => m.Index + m.Length == whole.Length ? to + "." : to, Any); }
         }
         s = Regex.Replace(s, @"\b(?:(chapter|section|part|volume|book|act|phase|appendix|world war|type|class|figure|table|step|stage))\s+([IVX]{1,4})\b",
             m => Array.IndexOf(Roman, m.Groups[2].Value.ToLowerInvariant()) is > 0 and int n ? $"{m.Groups[1].Value} {Ones[n]}" : m.Value, Any);

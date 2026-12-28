@@ -22,7 +22,8 @@ public static partial class Scenarios
             ("2026-10-13", "October thirteenth, twenty twenty-six"), ("15% & rising", "fifteen percent and rising"),
             ("1,234 books", "one thousand, two hundred and thirty-four books"), ("the 21st race", "the twenty-first race"), ("in 2005", "in two thousand and five"),
             ("Version 2.0.1", "Version two point zero point one"), ("Pages 10-15", "Pages ten to fifteen"), ("-3°C", "minus three degrees Celsius"),
-            ("Dr. Lee: hello", "Doctor Lee, hello"), ("see https://example.com/a", "see link"), ("99999999999999999999999", string.Join(' ', Enumerable.Repeat("nine", 23))), ("", ""),
+            ("Dr. Lee: hello", "Doctor Lee, hello"), ("ten minutes, 15 max.", "ten minutes, fifteen maximum."), ("v1.23.4 is out", "version one point twenty-three point four is out"), ("10.0.0.1", "ten point zero point zero point one"),
+            ("report_v2.docx", "report v2 dot docx"), ("on example.com.", "on example dot com."), ("order #48213", "order number four eight two one three"), ("PR #12", "PR number twelve"), ("#general", "#general"), ("see https://example.com/a", "see link"), ("99999999999999999999999", string.Join(' ', Enumerable.Repeat("nine", 23))), ("", ""),
         }) Eq(said, SpokenText.Normalize(text), text);
     }
 
@@ -76,7 +77,7 @@ public static partial class Scenarios
         False(W("Notes", "Wi-Fi", "password: Tr0ub4dor&3").Contains("Tr0"), "a password");
         Eq("Discord sent a notification I can't read.", W("Discord", "Sam", "Je pakket wordt vandaag bezorgd tussen twee en vier uur."), "another language");
         Eq("An app sent a notification I can't read.", W("שלום", "שלום עולם", ""), "its app's name neither");
-        Eq("From Slack: Party tonight.", W("Slack", "Party tonight 🎉🎉", "", "title"), "no emoji"); Eq("From Slack: see link.", W("Slack", "see https://example.com/x?y=1", "", "title"), "no address spelled out");
+        Eq("From Slack: Party tonight.", W("Slack", "Party tonight 🎉🎉", "", "title"), "no emoji"); Eq("From Slack: see a link.", W("Slack", "see https://example.com/x?y=1", "", "title"), "no address spelled out");
         Eq("From Spotify: New release.", W("Spotify", "Spotify", "New release"), "the app's name once"); Eq("From Mail: One. Two.", W("Mail", "One\nTwo", "", "title"), "lines are sentences"); Eq("From Mail: Soooo good!", W("Mail", "Soooooooooo good!!!!!", "", "title").Replace("Sooo ", "Soooo "), "stretched words");
         Eq("Sam just messaged you on Discord.", W("Discord", "Sam", ""), "no previews: no message to say");
         var es = Wording.Of("Discord", "¿Dónde estás? ¡Ya llegué!", "", "title", new[] { Voices.Of("serena"), Voices.Of("elena") }); Eq("elena", es.voice.Key, "its own language's voice");

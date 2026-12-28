@@ -40,8 +40,8 @@ internal static unsafe partial class TongueOf
         if (n[3] * 4 >= letters) return chosen.Contains("hi") && !Else(text, "hi", detect) ? "hi" : null;
         if (n[2] * 4 >= letters)
             return chosen.Contains("ru") && text.IndexOfAny("іїєґўјљњћђџѓќІЇЄҐЎЈЉЊЋЂЏЃЌ".ToCharArray()) < 0 && !Else(text, "ru", detect) ? "ru" : null;
-        // numbers and names of files say nothing about the language
-        var words = text.ToLowerInvariant().Replace('’', '\'').Split((char[])null, StringSplitOptions.RemoveEmptyEntries)
+        // numbers and names of files say nothing about the language; nor does the "am" of a time, a German word
+        var words = Half().Replace(text.ToLowerInvariant(), " ").Replace('’', '\'').Split((char[])null, StringSplitOptions.RemoveEmptyEntries)
             .Where(w => !w.Any(c => char.IsDigit(c) || c is '_' or '/' or '\\' or '@') && w.TrimEnd('.', ',', ')').IndexOf('.') < 0)
             .Select(w => w.Trim('.', ',', '!', '?', ':', ';', '(', ')', '"', '“', '”', '«', '»', '¿', '¡', '-', '…', '\'')).Where(w => w.Length > 0).ToList();
         var mine = chosen.Where(common.ContainsKey).ToList();
@@ -58,6 +58,8 @@ internal static unsafe partial class TongueOf
         if (guess.Length == 0) return fallback;
         return mine.FirstOrDefault(l => l == guess[0]) ?? mine.FirstOrDefault(guess.Contains) ?? (have > 0 ? best : null);
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b\d[\d:.]*\s?[ap]\.?m\b\.?")] private static partial System.Text.RegularExpressions.Regex Half();
 
     /// <summary>Another language in the same alphabet (Bulgarian, Marathi), as far as Windows can tell from a longer text.</summary>
     static bool Else(string text, string language, Func<string, string[]> detect)

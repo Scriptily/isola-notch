@@ -219,6 +219,7 @@ public static class Program
         // what the clipboard and emoji panel costs to draw: --panel-perf [scale] [warp]
         if (args.Length >= 1 && args[0] == "--panel-perf") return PanelPerf.Run(args.Contains("warp"), args.Length > 1 && float.TryParse(args[1], System.Globalization.CultureInfo.InvariantCulture, out float ps) ? ps : 2, args.Contains("kept"));
         if (args.Length == 2 && args[0] == "--record-check") return RecordCheck.Run(args[1]);
+        if (args.Length == 2 && args[0] == Isola.Services.Voice.VoiceHost.Verb) return Isola.Tests.FakeHelper.Run(args[1]);
         if (args.Length >= 3 && args[0] == "--voice-samples") return VoiceCheck.Samples(args[1], args[2], args.Length > 3 ? args[3] : null);
         if (args.Length == 3 && args[0] == "--voice-client") return VoiceCheck.Client(args[1], args[2]);
         if (args.Length == 4 && args[0] == "--voice-read") return VoiceCheck.Read(args[1], args[2], args[3]);

@@ -80,13 +80,21 @@ internal sealed class Announcer
         // one that comes while the voice is still on the last waits its turn, without a chime over the words
         bool rings = a.Sound != null && Sounds.Loops(a.Sound), takes = Takes(a);
         double chime = Speaking && !rings && (a.Sound == Sounds.Notification || takes) && Free() ? 0 : play(a);
-        if (rings) Quiet("something rings");   // what it was saying can wait; who's calling can't
+        if (rings)
+        {
+            // what it was saying can wait; who's calling can't. A reminder is still said after, from its start
+            var after = next.Where(t => t.Own).ToList();
+            if (now is { Own: true, Fading: false } cut) after.Insert(0, new Talk { Key = cut.Key, Keys = cut.Keys, Own = true, App = cut.App, Voice = cut.Voice, Text = cut.Text, Asked = cut.Asked });
+            Quiet("something rings");
+            if (takes) next.AddRange(after);
+        }
         if (!takes) return;
         next.RemoveAll(t => t.Key == a.Key && a.Key != "");
         a.Announced = true;
         // something that rings is let ring first (once through, or so), then goes on under the voice
         if (rings) chime = Math.Min(chime, RingFirst);
         var talk = new Talk { Key = a.Key, Asked = Ui.Clock.Now, From = Ui.Clock.Now + chime + (chime > 0 ? AfterChime : 0) };
+        if (Hearing != null) talk.From = Math.Max(talk.From, heardUntil + Between);   // a voice is being tried in Settings
         if (a.Says is { Kind: not "plain" } own)
         {
             talk.Own = true; talk.App = own.App;
@@ -105,7 +113,7 @@ internal sealed class Announcer
             (talk.Voice, talk.Text) = Wording.Many(a.Folded, talk.App, Ready);
         }
         talk.Keys.Add(a.Key);
-        if (now != null) next.Add(talk); else Begin(talk);
+        if (now != null) next.Insert(rings ? 0 : next.Count, talk); else Begin(talk);
     }
 
     /// <summary>
@@ -143,8 +151,14 @@ internal sealed class Announcer
             t.Pieces.Enqueue(pcm); Pump(t);
         }, well => { if (now != t) return; t.Over = true; Pump(t); });
         Ui.Cancel(ref t.Timer);
-        if (now == t && !t.Over && !t.Started) t.Timer = Ui.After(Math.Max(0, t.From - Ui.Clock.Now) + TooLate, () => { t.Timer = 0; Log.I("voice", "the voice took too long; left out"); Drop(t); });
+        if (now == t && !t.Over && !t.Started) t.Timer = Ui.After(Math.Max(0, t.From - Ui.Clock.Now) + TooLate, () => { t.Timer = 0; Log.I("voice", "the voice took too long; left out"); Drop(t); speaker.Stuck(); });
     }
+
+    /// <summary>
+    /// While it's heard: the headphones may come off (Windows goes on with the speakers, for the whole room), a call
+    /// be joined, a game come up or the sounds be muted. The rest isn't said then.
+    /// </summary>
+    void Watch(Talk t) => Ui.After(0.2, () => { if (now != t || t.Fading) return; if (Free()) Watch(t); else Quiet("it isn't the time any more"); });
 
     void Pump(Talk t)
     {
@@ -157,7 +171,7 @@ internal sealed class Announcer
             double wait = 0;
             if (!t.Started)
             {
-                t.Started = true;
+                t.Started = true; Watch(t);
                 if (ducker != null && App.DuckFor(cfg(), media())) wait = ducker.Duck(1, t);
                 t.Gain = VoiceSamples.Gain(Array.ConvertAll(t.Pieces.Peek(), s => s / 32768f));
             }
@@ -174,7 +188,7 @@ internal sealed class Announcer
         Done(t, Between);
     }
 
-    void Wake(Talk t, double seconds) { Ui.Cancel(ref t.Timer); t.Timer = Ui.After(seconds, () => { t.Timer = 0; if (now == t) { if (t.Started && !t.Over && Ui.Clock.Now >= t.Ends + TooLate - 0.01) Drop(t); else Pump(t); } }); }
+    void Wake(Talk t, double seconds) { Ui.Cancel(ref t.Timer); t.Timer = Ui.After(seconds, () => { t.Timer = 0; if (now == t) { if (t.Started && !t.Over && Ui.Clock.Now >= t.Ends + TooLate - 0.01) { Drop(t); speaker.Stuck(); } else Pump(t); } }); }
 
     /// <summary>Not said after all: canceled if it's still being made, faded out if it's being heard.</summary>
     void Drop(Talk t)

@@ -29,20 +29,43 @@ public static partial class Wording
         string who = app.Length is > 0 and <= 40 && Sayable(app, main.Language) ? app : Voices.In(main.Language).AnApp;
         (VoiceInfo, string) Simply() => (main, string.Format(Way(Phrases.In(main.Language).Sent, turn), who));
         if (string.Equals(title, app, StringComparison.OrdinalIgnoreCase)) title = "";
+        // rows of dots and marks: nothing to say
+        if (!title.Any(char.IsLetterOrDigit)) title = "";
+        if (!body.Any(char.IsLetterOrDigit)) body = "";
+        // an email that has only its sender's address: who that is
+        bool address = Mails().IsMatch(app) && Address().Match(title) is { Success: true };
+        if (address) title = Sender(title);
         if (read == "app" || title.Length + body.Length == 0) return Simply();
         // a code to sign in with, a password: never out loud. The rest of the notification says what it is
         if (Secret(title, body)) { body = ""; if (Secret(title, "")) return Simply(); }
         if (title.Length == 0) { title = body; body = ""; plain = true; }
         if (read != "message") body = "";
-        if (Length(title) > LongestTitle) return Simply();
-        if (Length(app) + Length(title) + Length(body) > Longest) body = "";
+        int length = !plain && Unsaved(app, title) ? 30 : Length(title);   // a number that isn't said isn't long either
+        if (length > LongestTitle) return Simply();
+        if (Length(app) + length + Length(body) > Longest) body = "";
         // a sender's name is in no language, only in an alphabet: it's what they wrote that says which voice
-        bool sender = !plain && From(app, title);
+        bool sender = !plain && (address || From(app, title));
         string l = !sender ? TongueOf.Pick(body.Length > 0 ? title + ". " + body : title, languages, detect)
             : body.Length > 0 ? TongueOf.Pick(body, languages, detect) is { } b && Sayable(title, b) ? b : null : languages.FirstOrDefault(x => Sayable(title, x));
         if (l == null) return (main, string.Format(Voices.In(main.Language).Unreadable, who));
         return (voices.First(v => v.Language == l), Put(Phrases.In(l), Sayable(app, l) && app.Length <= 40 ? app : "", title, body, turn, again, plain));
     }
+
+    /// <summary>"orders@mail.example.com" is Example; at a provider everybody has, the name in front.</summary>
+    static string Sender(string address)
+    {
+        var m = Address().Match(address);
+        var at = m.Groups["at"].Value.Split('.');
+        int name = at.Length > 2 && at[^2] is "co" or "com" or "org" or "net" or "ac" or "gov" ? at.Length - 3 : at.Length - 2;
+        string who = at[Math.Max(0, name)];
+        if (who.ToLowerInvariant() is "gmail" or "googlemail" or "outlook" or "hotmail" or "live" or "msn" or "yahoo" or "icloud" or "me" or "proton" or "protonmail" or "aol" or "gmx" or "web" or "mail" or "yandex")
+            who = m.Groups["who"].Value;
+        who = string.Join(' ', who.Split('.', '_', '-', '+').Where(w => w.Any(char.IsLetter)).Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
+        return who.Length == 0 ? m.Groups["who"].Value : who;
+    }
+
+    /// <summary>A message from a number with no name to it.</summary>
+    static bool Unsaved(string app, string title) => (app == Texts || Chats().IsMatch(app)) && !title.Any(char.IsLetter) && title.Count(char.IsDigit) is >= 3 and <= 15;
 
     static string Way(string[] ways, int turn) => ways[(int)((uint)turn % (uint)ways.Length)];
 
@@ -59,6 +82,7 @@ public static partial class Wording
         if (!plain && (chat || Mails().IsMatch(app)))
         {
             title = Count().Replace(title, "");
+            if (Unsaved(app, title)) return p.Stranger + rest;
             if (Place().Match(title) is { Success: true } m && Named(m.Groups["who"].Value) && chat && !text)
                 return string.Format(p.Channel, m.Groups["who"].Value, m.Groups["in"].Value.Trim(), app) + rest;
             if (Named(title))
@@ -129,8 +153,8 @@ public static partial class Wording
 
     static bool Secret(string title, string body) => OneTimeCode.Find(title, body) != null || Sensitive.Is(title) || Sensitive.Is(body);
 
-    /// <summary>A digit takes about as long to say as four letters.</summary>
-    static int Length(string s) => s.Length + 3 * s.Count(char.IsAsciiDigit);
+    /// <summary>How long it is to say: a number in words is many times its digits, in any of the languages.</summary>
+    static int Length(string s) => Math.Max(s.Length, SpokenText.Normalize(s).Length);
 
     static bool Sayable(string s, string language) => s.Any(char.IsLetterOrDigit) && s.Where(char.IsLetter).All(c =>
         c < '\u0250' || c is >= '\u1E00' and <= '\u1EFF' || language == "ru" && c is >= '\u0400' and <= '\u045F' || language == "hi" && c is >= '\u0900' and <= '\u097F');
@@ -142,7 +166,7 @@ public static partial class Wording
     internal static string Clean(string s, string language)
     {
         if (string.IsNullOrWhiteSpace(s)) return "";
-        s = Link().Replace(s, language switch { "es" => " enlace ", "fr" => " lien ", "ru" => " ссылка ", "hi" => " लिंक ", _ => " link " });
+        s = Link().Replace(s, language switch { "en" => " a link ", "de" => " ein Link ", "es" => " un enlace ", "fr" => " un lien ", "ru" => " ссылка ", "hi" => " लिंक ", "it" => " un link ", _ => " um link " });
         var o = new StringBuilder(s.Length);
         foreach (var r in s.EnumerateRunes())
         {
@@ -158,6 +182,7 @@ public static partial class Wording
     }
 
     [GeneratedRegex(@"(?:https?://|www\.)\S+", RegexOptions.IgnoreCase)] private static partial Regex Link();
+    [GeneratedRegex(@"^(?<who>[\w.+-]+)@(?<at>[\w-]+(?:\.[\w-]+)+)$")] private static partial Regex Address();
     [GeneratedRegex(@"(\p{L})\1{3,}")] private static partial Regex Row();
     [GeneratedRegex(@"([!?.,*_=~#-])[!?.,*_=~#-]{2,}")] private static partial Regex Signs();
     [GeneratedRegex(@"([.!?…।:,;])\s*(?:\.\s)+")] private static partial Regex Stops();

@@ -210,6 +210,26 @@ public sealed class VoicePack
 
     public void Stop() { try { stop?.Cancel(); } catch { } }
 
+    /// <summary>
+    /// Reads these voices' files again and removes any that isn't what was downloaded: damaged on the disk, or taken
+    /// or emptied by a cleaner or an antivirus since. Whether any is missing now.
+    /// </summary>
+    public Task<bool> Check(IReadOnlyList<VoiceInfo> voices) => Task.Run(() =>
+    {
+        bool missing = false;
+        foreach (var i in voices.SelectMany(Needs).Distinct())
+            try
+            {
+                if (Here(i)) { using var f = File.OpenRead(PathOf(i)); if (Convert.ToHexString(SHA256.HashData(f)).Equals(i.Sha, StringComparison.OrdinalIgnoreCase)) continue; }
+                missing = true;
+                Log.W("voice", i.To + " is damaged or gone");
+                if (File.Exists(PathOf(i))) File.Delete(PathOf(i));
+            }
+            catch (Exception ex) { Log.W("voice", $"couldn't check {i.To}: {ex.Message}"); }
+        if (missing) { Forget(); Tell(); }
+        return missing;
+    });
+
     /// <summary>Frees what the voices not in this list use: a language nobody reads, or all of it. The helper has to be closed first.</summary>
     public long Keep(IReadOnlyList<VoiceInfo> voices)
     {

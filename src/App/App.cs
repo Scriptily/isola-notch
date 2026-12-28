@@ -528,7 +528,7 @@ public sealed unsafe partial class App
         sounds.Silenced = () => island.StripInGame;
         svc.Voices = new Services.Voice.VoicePack(Paths.Voices);
         svc.Voices.Changed += () => settings?.Invalidate();
-        svc.Voice = new Services.Voice.VoiceClient(Paths.Voices);
+        svc.Voice = new Services.Voice.VoiceClient(Paths.Voices) { Failing = MendVoices };
         announcer = new Announcer(() => cfg, svc.Voices.Has, svc.Voice, () => svc.Media?.Current is { Playing: true } && (svc.Media is MediaService mv ? mv.HeardWithin(MediaService.SilentAfter) : svc.Media.Sounding), ducker)
         {
             InGame = () => island.StripInGame || island.Exclusive,
@@ -2338,6 +2338,15 @@ public sealed unsafe partial class App
     {
         if (!cfg.Announce || !asked && DownloadTools.OnMetered()) return;
         _ = svc.Voices.Get(Services.Voice.Voices.Picked(cfg.AnnounceVoices));
+    }
+    bool mended;
+    /// <summary>The voice couldn't speak: its files are checked, and any that's damaged or gone is downloaded again. Once a run, or an antivirus that keeps taking one would have it fetched for ever.</summary>
+    void MendVoices()
+    {
+        if (mended || !cfg.Announce || svc.Voices.Busy) return;
+        mended = true;
+        svc.Voice.Close();   // it holds them open
+        _ = svc.Voices.Check(Services.Voice.Voices.Picked(cfg.AnnounceVoices)).ContinueWith(t => { if (t.IsCompletedSuccessfully && t.Result) Ui.Post(GetVoices); });
     }
     /// <summary>Settings: a voice says hello.</summary>
     internal void HearVoice(string key) => announcer?.Hear(key);

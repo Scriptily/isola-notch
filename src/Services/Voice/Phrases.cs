@@ -21,6 +21,8 @@ internal sealed record Phrases
     public string[] Mail;
     /// <summary>{0} who, writing again soon after.</summary>
     public string Again;
+    /// <summary>A message from a number that isn't saved: the number itself says nothing, digit by digit.</summary>
+    public string Stranger;
     /// <summary>{0} the app, {1} its title. The first of them suits any title.</summary>
     public string[] Plain;
     /// <summary>{0} who's calling, {1} the app; a number with no name to it, or nobody it says; one whose name isn't to be said, or can't be.</summary>
@@ -49,7 +51,7 @@ internal sealed record Phrases
             Text = new[] { "New text from {0}.", "{0} just texted you.", "You've got a text from {0}." }, TextSays = new[] { "{0} says: {1}", "{0} just texted you. {1}" },
             Mail = new[] { "New email from {0}.", "{0} sent you an email.", "You've got mail from {0}." }, Again = "Another message from {0}.",
             Plain = new[] { "From {0}: {1}", "{0} says: {1}", "{0} has news: {1}" },
-            Call = "{0} is calling.", CallOn = "{0} is calling on {1}.", CallUnknown = "Unknown caller.", CallSomeone = "Someone's calling you.",
+            Call = "{0} is calling.", CallOn = "{0} is calling on {1}.", Stranger = "New message from an unknown number.", CallUnknown = "Unknown caller.", CallSomeone = "Someone's calling you.",
             TimerOf = "Time's up! Your {0} minute timer is done.", TimerUp = "Time's up! Your timer is done.",
             Reminder = new[] { "Reminder: {0}", "Don't forget: {0}" }, ReminderBare = "You have a reminder.",
             EventIn = "{0} starts in {1}.", EventNow = "{0} is starting now.", EventBare = "You have an event coming up.",
@@ -64,7 +66,7 @@ internal sealed record Phrases
             Text = new[] { "Neue SMS von {0}.", "{0} hat dir geschrieben." }, TextSays = new[] { "{0} schreibt: {1}", "Neue SMS von {0}. {1}" },
             Mail = new[] { "Neue E-Mail von {0}.", "{0} hat dir eine E-Mail geschickt." }, Again = "Noch eine Nachricht von {0}.",
             Plain = new[] { "Von {0}: {1}", "{0} meldet: {1}", "Neues von {0}: {1}" },
-            Call = "{0} ruft an.", CallOn = "{0} ruft über {1} an.", CallUnknown = "Unbekannter Anrufer.", CallSomeone = "Jemand ruft dich an.",
+            Call = "{0} ruft an.", CallOn = "{0} ruft über {1} an.", Stranger = "Neue Nachricht von einer unbekannten Nummer.", CallUnknown = "Unbekannter Anrufer.", CallSomeone = "Jemand ruft dich an.",
             TimerOf = "Die Zeit ist um! Dein {0}-Minuten-Timer ist fertig.", TimerUp = "Die Zeit ist um! Dein Timer ist fertig.",
             Reminder = new[] { "Erinnerung: {0}", "Nicht vergessen: {0}" }, ReminderBare = "Du hast eine Erinnerung.",
             EventIn = "{0} beginnt in {1}.", EventNow = "{0} beginnt jetzt.", EventBare = "Gleich beginnt ein Termin.",
@@ -79,7 +81,7 @@ internal sealed record Phrases
             Text = new[] { "Nuevo mensaje de {0}.", "{0} te ha escrito." }, TextSays = new[] { "{0} dice: {1}", "{0} te ha escrito. {1}" },
             Mail = new[] { "Nuevo correo de {0}.", "{0} te ha enviado un correo." }, Again = "Otro mensaje de {0}.",
             Plain = new[] { "De {0}: {1}", "{0} avisa: {1}", "Novedades de {0}: {1}" },
-            Call = "Te llama {0}.", CallOn = "Te llama {0} por {1}.", CallUnknown = "Llamada de un número desconocido.", CallSomeone = "Alguien te está llamando.",
+            Call = "Te llama {0}.", CallOn = "Te llama {0} por {1}.", Stranger = "Nuevo mensaje de un número desconocido.", CallUnknown = "Llamada de un número desconocido.", CallSomeone = "Alguien te está llamando.",
             TimerOf = "¡Se acabó el tiempo! Tu temporizador de {1} ha terminado.", TimerUp = "¡Se acabó el tiempo! Tu temporizador ha terminado.",
             Reminder = new[] { "Recordatorio: {0}", "No lo olvides: {0}" }, ReminderBare = "Tienes un recordatorio.",
             EventIn = "{0} empieza en {1}.", EventNow = "{0} empieza ahora.", EventBare = "Tienes un evento dentro de poco.",
@@ -94,7 +96,7 @@ internal sealed record Phrases
             Text = new[] { "{0} vous a envoyé un SMS.", "Nouveau SMS, signé {0}." }, TextSays = new[] { "{0} vous dit : {1}", "{0} vous a envoyé un SMS. {1}" },
             Mail = new[] { "{0} vous a envoyé un e-mail.", "Nouvel e-mail, signé {0}." }, Again = "{0} vous a encore écrit.",
             Plain = new[] { "Sur {0} : {1}", "{0} vous signale : {1}", "Du nouveau sur {0} : {1}" },
-            Call = "{0} vous appelle.", CallOn = "{0} vous appelle sur {1}.", CallUnknown = "Appel d'un numéro inconnu.", CallSomeone = "Quelqu'un vous appelle.",
+            Call = "{0} vous appelle.", CallOn = "{0} vous appelle sur {1}.", Stranger = "Nouveau message d'un numéro inconnu.", CallUnknown = "Appel d'un numéro inconnu.", CallSomeone = "Quelqu'un vous appelle.",
             TimerOf = "C'est l'heure ! Votre minuteur de {1} est terminé.", TimerUp = "C'est l'heure ! Votre minuteur est terminé.",
             Reminder = new[] { "Rappel : {0}", "N'oubliez pas : {0}" }, ReminderBare = "Vous avez un rappel.",
             EventIn = "{0} commence dans {1}.", EventNow = "{0} commence maintenant.", EventBare = "Vous avez bientôt un événement.",
@@ -109,7 +111,7 @@ internal sealed record Phrases
             Text = new[] { "{0} का नया संदेश।", "{0} ने आपको संदेश भेजा है।" }, TextSays = new[] { "{0} का संदेश: {1}", "{0} ने आपको संदेश भेजा है। {1}" },
             Mail = new[] { "{0} का नया ईमेल।", "{0} ने आपको ईमेल भेजा है।" }, Again = "{0} का एक और संदेश।",
             Plain = new[] { "{0} से: {1}", "{0} की सूचना: {1}", "{0} पर नया: {1}" },
-            Call = "{0} का कॉल आ रहा है।", CallOn = "{1} पर {0} का कॉल आ रहा है।", CallUnknown = "अनजान नंबर से कॉल।", CallSomeone = "आपको कोई कॉल कर रहा है।",
+            Call = "{0} का कॉल आ रहा है।", CallOn = "{1} पर {0} का कॉल आ रहा है।", Stranger = "अनजान नंबर से नया संदेश।", CallUnknown = "अनजान नंबर से कॉल।", CallSomeone = "आपको कोई कॉल कर रहा है।",
             TimerOf = "समय पूरा हुआ! आपका {1} का टाइमर खत्म हो गया है।", TimerUp = "समय पूरा हुआ! आपका टाइमर खत्म हो गया है।",
             Reminder = new[] { "याद रखें: {0}", "भूलिएगा नहीं: {0}" }, ReminderBare = "आपके लिए एक रिमाइंडर है।",
             EventIn = "{0} {1} में शुरू होगा।", EventNow = "{0} अब शुरू हो रहा है।", EventBare = "आपका एक कार्यक्रम शुरू होने वाला है।",
@@ -124,7 +126,7 @@ internal sealed record Phrases
             Text = new[] { "Nuovo messaggio da {0}.", "{0} ti ha scritto." }, TextSays = new[] { "{0} dice: {1}", "{0} ti ha scritto. {1}" },
             Mail = new[] { "Nuova email da {0}.", "{0} ti ha inviato un'email." }, Again = "Un altro messaggio da {0}.",
             Plain = new[] { "Da {0}: {1}", "{0} segnala: {1}", "Novità da {0}: {1}" },
-            Call = "Ti chiama {0}.", CallOn = "Ti chiama {0} su {1}.", CallUnknown = "Chiamata da un numero sconosciuto.", CallSomeone = "Qualcuno ti sta chiamando.",
+            Call = "Ti chiama {0}.", CallOn = "Ti chiama {0} su {1}.", Stranger = "Nuovo messaggio da un numero sconosciuto.", CallUnknown = "Chiamata da un numero sconosciuto.", CallSomeone = "Qualcuno ti sta chiamando.",
             TimerOf = "Tempo scaduto! Il tuo timer di {1} è finito.", TimerUp = "Tempo scaduto! Il tuo timer è finito.",
             Reminder = new[] { "Promemoria: {0}", "Non dimenticare: {0}" }, ReminderBare = "Hai un promemoria.",
             EventIn = "{0} inizia tra {1}.", EventNow = "{0} inizia adesso.", EventBare = "Hai un evento tra poco.",
@@ -139,7 +141,7 @@ internal sealed record Phrases
             Text = new[] { "Nova mensagem de {0}.", "{0} te mandou uma mensagem." }, TextSays = new[] { "{0} diz: {1}", "{0} te mandou uma mensagem. {1}" },
             Mail = new[] { "Novo e-mail de {0}.", "{0} te mandou um e-mail." }, Again = "Mais uma mensagem de {0}.",
             Plain = new[] { "De {0}: {1}", "{0} avisa: {1}", "Novidade de {0}: {1}" },
-            Call = "{0} está ligando.", CallOn = "{0} está ligando pelo {1}.", CallUnknown = "Chamada de um número desconhecido.", CallSomeone = "Alguém está ligando para você.",
+            Call = "{0} está ligando.", CallOn = "{0} está ligando pelo {1}.", Stranger = "Nova mensagem de um número desconhecido.", CallUnknown = "Chamada de um número desconhecido.", CallSomeone = "Alguém está ligando para você.",
             TimerOf = "O tempo acabou! Seu timer de {1} terminou.", TimerUp = "O tempo acabou! Seu timer terminou.",
             Reminder = new[] { "Lembrete: {0}", "Não se esqueça: {0}" }, ReminderBare = "Você tem um lembrete.",
             EventIn = "{0} começa em {1}.", EventNow = "{0} começa agora.", EventBare = "Você tem um evento daqui a pouco.",
@@ -154,7 +156,7 @@ internal sealed record Phrases
             Text = new[] { "Вам пишет {0}.", "Новое сообщение. Пишет {0}." }, TextSays = new[] { "{0} пишет: {1}", "Вам пишет {0}. {1}" },
             Mail = new[] { "Новое письмо. Отправитель: {0}.", "Вам письмо. Отправитель: {0}." }, Again = "{0} пишет снова.",
             Plain = new[] { "{0} сообщает: {1}", "Новое в {0}: {1}" },
-            Call = "Вам звонит {0}.", CallOn = "Вам звонит {0} в {1}.", CallUnknown = "Неизвестный номер.", CallSomeone = "Вам кто-то звонит.",
+            Call = "Вам звонит {0}.", CallOn = "Вам звонит {0} в {1}.", Stranger = "Новое сообщение с неизвестного номера.", CallUnknown = "Неизвестный номер.", CallSomeone = "Вам кто-то звонит.",
             TimerOf = "Время вышло! Таймер на {1} сработал.", TimerUp = "Время вышло! Таймер сработал.",
             Reminder = new[] { "Напоминание: {0}", "Не забудьте: {0}" }, ReminderBare = "У вас напоминание.",
             EventIn = "{0}: начало через {1}.", EventNow = "{0}: начало сейчас.", EventBare = "Скоро начнётся событие.",
