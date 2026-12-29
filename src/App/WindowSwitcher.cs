@@ -180,11 +180,11 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         Alt.Theirs = IsTheirs;
         Alt.Began = ask => { if (!failed) failures = 0; failed = false; Try("opening the switcher", () => Begin(ask)); if (!open) { Alt.Up = false; Alt.Ended(ask.Round); } };
         Alt.Left = waited => Log.D("switch", "a press left to Windows" + (waited > SwitchKeys.Answers ? $": Isola hadn't answered for {waited} ms" : ""));
-        Alt.Stepped = (back, repeats) => Try("a step", () => { if (open) { Uncover("Alt+Tab", false); View.Step(back, repeats); } });
+        Alt.Stepped = (back, repeats) => Try("a step", () => { if (open) { Uncover("Alt+Tab", false); View.Step(back); } });
         Alt.Released = () => Try("switching", () => { if (open && !stays) View.Go(); });
         Alt.Kept = () => Try("staying open", Keep);
         Alt.Cancelled = () => Try("Esc", () => { if (!open) return; if (Covered()) Uncover("Esc", false); else View.Back(); });
-        Alt.Spaced = held => Try("marking", () => { if (open) { Uncover("Alt+Space", false); View.Space(held); } });
+        Alt.Spaced = held => Try("marking", () => { if (open) { Uncover("Alt+Space", false); View.Space(held); if (!held) Log.D("switch", $"Space: {View.Marked.Count} marked"); } });
         Alt.Apped = (back, held) => Try("one app's windows", () => { if (open) { Uncover("Alt and the key over Tab", false); View.OneApp(back, held); } });
         // with a composing keyboard on, Alt+` is how Japanese is turned on and off
         Alt.AppKeyTaken = () => ((long)Win32.GetKeyboardLayout(Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out _)) & 0x3FF) == 0x11;
@@ -776,6 +776,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
                 if (w == 0x11) { if (((long)l & 0x40000000) == 0) { ctrlOpened = false; if (!sent) View.ControlHeld(true); } return 0; }
                 if (w is 0x09 && !stays || w == 0x73 || w is 0x12 or 0x10 or 0x5B or 0x5C) return 0;   // Tab comes from the hook while Alt is held; Alt+F4 isn't for this
                 View.Key(new PanelKey((int)w, Ctrl(), Win32.GetKeyState(0x10) < 0, null));
+                if (!open) keys.Spent = (int)w;
                 return 0;
             case Win32.WM_KEYUP or 0x105 /*WM_SYSKEYUP*/: if (w == 0x11) View.ControlHeld(false); return 0;
             case Win32.WM_CHAR or 0x106 /*WM_SYSCHAR*/:

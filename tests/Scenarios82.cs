@@ -68,6 +68,12 @@ public static partial class Scenarios
         r.Press(kCtrl); r.Press(kAlt); r.Press(kTab); r.Press(kTab); Eq("began stays, step held", r.Take(), "Ctrl+Alt+Tab, once however long it's held"); r.SetUp(true);
         r.Release(kTab); r.Release(kAlt); r.Release(kCtrl); Eq("", r.Take(), "letting go goes nowhere");
         False(r.Press(kTab), "open with nothing held, its keys come to its own window"); r.Release(kTab);
+        True(r.Press(kEsc), "but not Esc: it closes it, and the rest of the press would end a fullscreen video behind"); Eq("esc", r.Take(), "told"); r.SetUp(false); True(r.Press(kEsc), "held on after it closed: nobody's"); Eq("", r.Take(), "and not a second one"); True(r.Release(kEsc), "nor its release"); False(r.Press(kEsc), "the next is anyone's"); r.Release(kEsc);
+        r.SetUp(true); var panel = typeof(PanelKeys).GetField("open", BindingFlags.NonPublic | BindingFlags.Instance); int to = 0; r.Keys.Pressed = k => to = k.Vk; panel.SetValue(r.Keys, true); True(r.Press(kEsc), "with the clipboard panel over it"); r.Release(kEsc); Eq("", r.Take(), "it isn't the switcher's"); Eq(kEsc, to, "but the panel's"); panel.SetValue(r.Keys, false);
+        r.SetUp(true); r.Press(kCtrl); False(r.Press(kEsc), "Ctrl+Esc is Start's"); r.Release(kEsc); r.Release(kCtrl); r.Take();
+        r.SetUp(false); r.Press(kAlt); r.Press(kTab); r.Release(kTab); r.Take(); r.Press(0x20); Eq("space", r.Take(), "Space marks"); r.Press(0x20); Eq("space held", r.Take(), "held"); r.Release(kAlt); r.Down.Remove(0x20);
+        r.Press(kAlt); r.Press(kTab); r.Release(kTab); r.Take(); r.Press(0x20); Eq("space", r.Take(), "its release never came: the next is a new one all the same"); r.Release(0x20); r.Release(kAlt); r.SetUp(true); r.Take();
+        False(r.Press('3'), "a number comes to its window"); r.SetUp(false); r.Keys.Spent = '3'; True(r.Press('3'), "which it closed: held, it isn't typed into the next"); False(r.Release('3'), "its release goes on, Windows saw it go down"); False(r.Press('3'), "and it's a number again"); r.Release('3'); r.SetUp(true); r.Take();
         r.Press(kAlt); True(r.Press(kTab), "Alt+Tab over it"); Eq("step", r.Take(), "steps"); r.Release(kTab); r.Release(kAlt); Eq("", r.Take(), "and it still stays");
     }
 
@@ -124,7 +130,7 @@ public static partial class Scenarios
             using var r = new SwitchRig(7, scale: k, windows: list);
             foreach (int i in new[] { 0, 1, 2, 3, 4 })
             {
-                void To(int n) { for (int g = 0; r.View.Selected != r.Windows[n] && g < 20; g++) r.View.Step(false, false); r.Step(0.5); }
+                void To(int n) { for (int g = 0; r.View.Selected != r.Windows[n] && g < 20; g++) r.View.Step(false); r.Step(0.5); }
                 To(6); var plain = Letters(r, i, k); To(i); var chosen = Letters(r, i, k);
                 True(plain.to - plain.from > 20, $"{r.Windows[i].Title} is there: {plain}"); True(Math.Abs(chosen.from - plain.from) <= 1 && Math.Abs(chosen.to - plain.to) <= 1, $"{r.Windows[i].Title} at {k}: {plain}, and {chosen} selected");
             }
@@ -292,8 +298,8 @@ public static partial class Scenarios
         using var r = new SwitchRig(6); void Space() { r.View.Space(false); r.Step(0.02); }
         Space(); Eq("Notes,Browser", string.Join(",", r.View.Group().Select(w => w.App)), "Alt+Tab, Space: beside the one you're in"); r.Shot("together"); r.View.Go(); Eq("together Notes+Browser on Browser", r.Last, "let go");
         r.View.Space(true); Eq(1, r.View.Marked.Count, "held, it doesn't flicker"); Space(); Eq(0, r.View.Marked.Count, "pressed again: taken off"); r.View.Go(); Eq("go Browser", r.Last, "and one window is a switch");
-        Space(); r.View.Step(false, false); r.View.Go(); Eq("together Browser+Files on Files", r.Last, "one marked and another one: those two");
-        r.View.Step(false, false); Space(); r.Shot("together-three"); r.View.Go(); Eq("together Browser+Editor on Editor", r.Last, "in the order they were marked"); r.View.Step(false, false); r.View.Go(); Eq("together Browser+Editor+Player on Player", r.Last, "three");
+        Space(); r.View.Step(false); r.View.Go(); Eq("together Browser+Files on Files", r.Last, "one marked and another one: those two");
+        r.View.Step(false); Space(); r.Shot("together-three"); r.View.Go(); Eq("together Browser+Editor on Editor", r.Last, "in the order they were marked"); r.View.Step(false); r.View.Go(); Eq("together Browser+Editor+Player on Player", r.Last, "three");
         r.Key(0x26, shift: true); Eq("top Browser|top Editor", string.Join("|", r.Did), "kept on top, the marked ones"); r.Did.Clear(); r.Shot("on-top"); r.Key(0x26, shift: true); Eq("let go of Browser|let go of Editor", string.Join("|", r.Did), "and no more"); r.Did.Clear();
         r.Key(0x28, shift: true); Eq("away Browser|away Editor", string.Join("|", r.Did), "put away"); r.Did.Clear(); r.Key(0x28, shift: true); Eq("back Browser|back Editor", string.Join("|", r.Did), "and back"); r.Did.Clear();
         r.Key(0x1B); Eq(0, r.View.Marked.Count, "Esc takes the marks off"); Eq(null, r.Last, "and stays"); r.Key(0x24); r.Key(0x27);
@@ -305,7 +311,7 @@ public static partial class Scenarios
         // not across desktops: Windows lets no app put another's window on a different one
         var w2 = Enumerable.Range(0, 4).Select(i => SwitchRig.Win(i, i == 2 ? SwitchRig.B : default)).ToList(); using var d = new SwitchRig(0, SwitchRig.Three(), windows: w2);
         d.View.Space(false); d.Type("files"); Eq("Files", d.Sel, "one on another desktop, found by its name"); d.View.Go(); Eq("together Notes+Browser on Files", d.Last ?? "", "stays there");
-        using var many = new SwitchRig(12); for (int i = 0; i < 9; i++) { many.View.Space(false); many.View.Step(false, false); } Eq(SwitchView.Most, many.View.Marked.Count, "no more than can be read"); many.Shot("together-six");
+        using var many = new SwitchRig(12); for (int i = 0; i < 9; i++) { many.View.Space(false); many.View.Step(false); } Eq(SwitchView.Most, many.View.Marked.Count, "no more than can be read"); many.Shot("together-six");
     }
 
     [Scenario("one app's windows in the switcher, and its page of keys, which makes the panel as big as it needs and gives the size back")]
@@ -348,15 +354,15 @@ public static partial class Scenarios
         Eq(new RECT(1920, -400, 3000, 536), OpenWindows.Shared(tall, 2)[0], "the top half of a tall one"); Eq(new RECT(-1280, 896, 0, 1592), OpenWindows.Shared(wide, 3)[2], "three: a half and two quarters");
     }
 
-    [Scenario("the window switcher by keyboard: it opens on the window before this one, Tab and the arrows move, a held Tab stops at the end, Enter and Alt let go go there, Delete closes, numbers choose, Esc clears the search first")]
+    [Scenario("the window switcher by keyboard: it opens on the window before this one, Tab and the arrows move, around the ends too, Enter and Alt let go go there, Delete closes, numbers choose, Esc clears the search first")]
     public static void SwitchViewKeys()
     {
         using var r = new SwitchRig(8);
         r.Shot("open");
         Eq("Browser", r.Sel, "the one before"); r.View.Go(); Eq("go Browser", r.Last, "a quick Alt+Tab");
-        r.View.Step(false, false); Eq("Files", r.Sel, "Tab"); r.View.Step(true, false); r.View.Step(true, false); Eq("Notes", r.Sel, "Shift+Tab back to this one");
-        r.View.Step(true, true); Eq("Notes", r.Sel, "a held key stops at the start"); r.View.Step(true, false); Eq("Terminal", r.Sel, "pressed anew it goes round");
-        r.View.Step(false, true); Eq("Terminal", r.Sel, "held: stops at the end too"); r.View.Step(false, false); Eq("Notes", r.Sel, "and round");
+        r.View.Step(false); Eq("Files", r.Sel, "Tab"); r.View.Step(true); r.View.Step(true); Eq("Notes", r.Sel, "Shift+Tab back to this one");
+        r.View.Step(true); Eq("Terminal", r.Sel, "round the start, however it is pressed");
+        r.View.Step(false); Eq("Notes", r.Sel, "and round the end");
         r.Key(0x27); Eq("Browser", r.Sel, "right"); r.Key(0x25); Eq("Notes", r.Sel, "left"); r.Key(0x23); Eq("Terminal", r.Sel, "End"); r.Key(0x24); Eq("Notes", r.Sel, "Home");
         r.Key(0x28); True(r.Sel != "Notes", "down to the next row"); string below = r.Sel; r.Key(0x26); True(r.View.Shown.ToList().FindIndex(w => w.App == r.Sel) < r.View.Shown.ToList().FindIndex(w => w.App == below), "and up again");
         r.Key(0x0D); Eq("go " + r.Sel, r.Last, "Enter");
@@ -367,11 +373,11 @@ public static partial class Scenarios
         r.View.ControlHeld(true); r.Shot("numbers"); r.View.ControlHeld(false);
         r.Type("ma"); Eq("Mail", r.Sel, "typing finds"); Eq(1, r.View.Shown.Count, "alone"); r.Shot("typed"); r.View.Go(); Eq("go Mail", r.Last, "and letting go goes there");
         r.Key(0x1B); Eq("", r.View.Typed, "Esc clears it"); Eq(null, r.Last, "and stays"); Eq("Files", r.Sel, "back on the one before this one"); r.Key(0x1B); Eq("cancel", r.Last, "and then closes");
-        r.Type("zzz"); Eq(null, r.Sel, "nothing by that name"); r.Shot("nothing"); r.Key(0x28); r.Key(0x26); r.Key(0x2E); r.Key(0x23); r.View.Step(false, false); Eq(null, r.Last, "its keys do nothing"); r.View.Go(); Eq("cancel", r.Last, "and letting go stays where you are");
+        r.Type("zzz"); Eq(null, r.Sel, "nothing by that name"); r.Shot("nothing"); r.Key(0x28); r.Key(0x26); r.Key(0x2E); r.Key(0x23); r.View.Step(false); Eq(null, r.Last, "its keys do nothing"); r.View.Go(); Eq("cancel", r.Last, "and letting go stays where you are");
         using var end = new SwitchRig(4, back: true); Eq("Editor", end.Sel, "Shift: from the last");
         using var desk = new SwitchRig(4, front: 999); Eq("Notes", desk.Sel, "from the desktop: the last window used");
-        using var one = new SwitchRig(1); Eq("Notes", one.Sel, "one window"); one.Shot("one"); one.View.Step(false, false); Eq("Notes", one.Sel, "stays on it");
-        using var none = new SwitchRig(0); Eq(null, none.Sel, "none at all"); none.Shot("none"); none.View.Step(false, false); none.Key(0x28); none.View.Go(); Eq("cancel", none.Last, "nothing happens");
+        using var one = new SwitchRig(1); Eq("Notes", one.Sel, "one window"); one.Shot("one"); one.View.Step(false); Eq("Notes", one.Sel, "stays on it");
+        using var none = new SwitchRig(0); Eq(null, none.Sel, "none at all"); none.Shot("none"); none.View.Step(false); none.Key(0x28); none.View.Go(); Eq("cancel", none.Last, "nothing happens");
         False(none.View.Refresh(_ => true), "and nothing is left");
     }
 
@@ -423,7 +429,7 @@ public static partial class Scenarios
                 {
                     var sel = r.View.Selected; var pic = r.View.PictureOf(r.Panel, sel);
                     True(pic.H > 20 && pic.Y >= r.Panel.Y && pic.Bottom <= r.Panel.Bottom - SwitchView.Pad + 0.6f, $"{at}: {sel.App} in sight ({pic})");
-                    r.View.Step(false, false);
+                    r.View.Step(false);
                 }
             }
         using var many = new SwitchRig(40); many.Shot("many"); many.Key(0x23); many.Shot("many-end");
@@ -460,7 +466,7 @@ public static partial class Scenarios
         foreach (var choice in new[] { "all", "screen" }) foreach (bool win in new[] { false, true }) False(WindowSwitcher.OneScreen(choice, win, false, 1), "one screen: all of them");
         // the window you're in is on another screen: the last one used on this one is next, not the one before it
         using var r = new SwitchRig(6, only: w => w.App is "Files" or "Mail" or "Player"); Eq("Files", r.Sel, "the last one used there");
-        r.Shot("onescreen"); r.View.Go(); Eq("go Files", r.Last, "a quick press goes to it"); r.View.Step(true, false); Eq("Mail", r.Sel, "round the ends of those only");
+        r.Shot("onescreen"); r.View.Go(); Eq("go Files", r.Last, "a quick press goes to it"); r.View.Step(true); Eq("Mail", r.Sel, "round the ends of those only");
         r.Windows.RemoveAll(w => w.App == "Mail"); r.View.Refresh(w => r.Windows.Contains(w)); Eq("Files,Player", string.Join(",", r.View.Shown.Select(w => w.App).Order()), "one that closes leaves the others");
         r.Key(0x70); r.Shot("onescreen-keys"); r.Key(0x70);
         using var small = new SwitchRig(5, only: w => w.App == "Player", screen: "Pointer's screen"); small.Shot("onescreen-small");

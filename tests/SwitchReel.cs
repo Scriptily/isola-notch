@@ -71,7 +71,7 @@ static class SwitchReel
             at = WindowSwitcher.Place(work, k, w, h); panel = rest = new Box(at.Left / k, at.Top / k, w, h);
             open = true;
         }
-        void Tab() { Press("Tab"); view.Step(false, false); }
+        void Tab() { Press("Tab"); view.Step(false); }
         void Space() { Press("Space"); view.Space(false); }
         void Type(char c) { Press(char.ToUpperInvariant(c).ToString()); view.Key(new PanelKey(char.ToUpperInvariant(c), false, false, c.ToString())); }
         void LetGo() { letGo = t; view.Go(); }

@@ -221,6 +221,8 @@ public static partial class Scenarios
         s.View.Open(Enumerable.Range(0, 5).Select(i => SwitchRig.Win(i)).ToList(), SwitchRig.One(), 100, true, false); Field("open", true); Field("stays", true); panel = true; on = s.View.Selected.App;
         keys.Switch.Stepped(false, false); False(panel, "Alt+Tab: back to the windows"); True(s.View.Selected.App != on, "and on to the next"); s.Typed(down, 0x11, 0); True(Numbers(), "Ctrl is its own again"); s.Typed(up, 0x11, 0);
         Field("over", (nint)7001); Field("under", (nint)7002); s.ClickedAt(7001); s.ClickedAt(7002); True(s.Open, "a click on it that closed the panel leaves it"); Field("over", (nint)0); Field("under", (nint)0); panel = true; did.Clear(); s.ClickedAt(7003); False(s.Open, "one beside both closes both"); Eq("the switcher closed", string.Join(",", did), "the panel with it");
+        int Spent() => (int)typeof(PanelKeys).GetField("spent", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(keys);
+        s.View.Open(Enumerable.Range(0, 5).Select(i => SwitchRig.Win(i)).ToList(), SwitchRig.One(), 100, true, false); Field("open", true); Field("stays", true); s.Typed(down, 0x27, 0); Eq(0, Spent(), "an arrow leaves it open"); s.Typed(down, 0x1B, 0); False(s.Open, "a key that came to its window closed it"); Eq(0x1B, Spent(), "and held on, it isn't the next window's");
     }
 
     [Scenario("a notification cleared from Windows still opens from Recent: its link, or its app when only the real one could have taken the click (it opened an empty notification center)")]

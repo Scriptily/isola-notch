@@ -161,14 +161,12 @@ public sealed class SwitchView
 
     // ---- its keys ----------------------------------------------------------------------------------------------
 
-    /// <summary>Tab, or Shift+Tab back. Around the ends when pressed anew, not when the key is just held down: that would never stop.</summary>
-    public void Step(bool back, bool repeats)
+    /// <summary>Tab, or Shift+Tab back. Around the ends, held down too: as Windows' own goes.</summary>
+    public void Step(bool back)
     {
         onDesks = false;
         if (shown.Count == 0) return;
-        int to = sel + (back ? -1 : 1);
-        if (to < 0 || to >= shown.Count) { if (repeats) return; to = (to + shown.Count) % shown.Count; }
-        Select(to);
+        Select((sel + (back ? -1 : 1) + shown.Count) % shown.Count);
     }
 
     void Select(int i) { onDesks = false; sel = Math.Clamp(i, 0, Math.Max(0, shown.Count - 1)); Reveal(); Redraw(); }
@@ -213,7 +211,7 @@ public sealed class SwitchView
     /// <summary>The key over Tab: only the windows of the app you're on, and through them from then on.</summary>
     public void OneApp(bool back, bool repeats)
     {
-        if (only != null || Selected is not { } w) { Step(back, repeats); return; }
+        if (only != null || Selected is not { } w) { Step(back); return; }
         if (typed.Length > 0) box.Set(""); only = AppOf(w); onDesks = false; top = 0;
         List(); sel = Math.Max(0, shown.IndexOf(w));
         Relay(); Redraw();
@@ -268,7 +266,7 @@ public sealed class SwitchView
         if (help && k.Vk is not (0x70 or 0x1B or 0x10 or 0x11)) Help(false);   // anything else is for the windows
         switch (k.Vk)
         {
-            case 0x09: Step(k.Shift, false); return;
+            case 0x09: Step(k.Shift); return;
             case 0x1B: Back(); return;
             case 0x70: Help(!help); return;
             case 0x20 when k.Text == null && typed.Length == 0: Space(false); return;
@@ -284,7 +282,7 @@ public sealed class SwitchView
             case 0x25 or 0x27 when k.Ctrl: ToDesk(desk + (k.Vk == 0x25 ? -1 : 1), onDesks); return;
             case 0x25 or 0x27 when k.Shift && Screens() > 1: foreach (var w in Meant()) Move(w, k.Vk == 0x25 ? -1 : 1); return;
             case 0x25 or 0x27 when onDesks: ToDesk(desk + (k.Vk == 0x25 ? -1 : 1), true); return;
-            case 0x25 or 0x27: Step(k.Vk == 0x25, false); return;
+            case 0x25 or 0x27: Step(k.Vk == 0x25); return;
             case 0x26 or 0x28: Vertical(k.Vk == 0x28 ? 1 : -1); return;
             case 0x24: Select(0); return;
             case 0x23: Select(shown.Count - 1); return;

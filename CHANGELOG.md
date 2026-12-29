@@ -18,6 +18,14 @@ notes.
   the switcher. It now shows with every press, however short, with its live
   pictures from the first frame. You're in the other window as soon as you let go,
   and the switcher fades from over it a moment later.
+- `Esc` in a window switcher that stays open (`Ctrl+Alt+Tab`) also reached the app
+  behind it, and a fullscreen video left fullscreen. The switcher keeps the whole
+  press now. A number, `Enter` or `Esc` held a little too long is no longer typed
+  into the window that comes forward either.
+- Holding `Alt+Tab` stopped at the last window. It now goes round to the first and
+  keeps going, as Windows' own does, and `Shift` goes round the other way.
+- `Space` in the window switcher could be ignored once, when Windows had missed the
+  key being let go the time before.
 - Pressing an air conditioner's temperature a few times quickly in the Home tab
   could leave it a degree off: the second change went out while the device was still
   busy with the first, Home Assistant refused it, and the tile showed the

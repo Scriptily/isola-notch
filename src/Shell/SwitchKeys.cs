@@ -42,6 +42,8 @@ public sealed class SwitchKeys
     /// <summary>Tab again: backwards with Shift; and whether it's the key held down, repeating.</summary>
     public Action<bool, bool> Stepped = (_, _) => { };
     public Action Released = () => { }, Cancelled = () => { };
+    /// <summary>The clipboard panel is open over it: Esc is that one's. On the hook's thread.</summary>
+    internal Func<bool> Panel = () => false;
     /// <summary>Ctrl came to it while Alt was held: from now on it stays open with nothing held, as if it had been Ctrl+Alt+Tab.</summary>
     public Action Kept = () => { };
     bool keeps;       // Ctrl does that in this one: not in one that Ctrl opened
@@ -89,6 +91,13 @@ public sealed class SwitchKeys
             if (Alt(vk) && holding) { if (keeps && ctrl && ctrlAlone) Keep(tell); else { holding = false; tell(() => Released()); } }
             return vk is Tab or Esc && taken.Remove(vk);
         }
+        // Esc is kept with nothing held too. Its window used to get it, closed as it went down, and the rest of the press
+        // went to the window behind: a fullscreen video ended with the Esc that was the switcher's. (Ctrl+Esc is Start's)
+        if (vk == Esc && up && !alt && !ctrl && !win && !Panel())
+        {
+            if (taken.Add(vk)) tell(() => Cancelled());
+            return true;
+        }
         if (!alt) return false;   // open and not held, its keys come to its window as to any other
         if (Ctrl(vk)) { if (!ctrl) ctrlAlone = true; } else ctrlAlone = false;
         if (vk == Esc && (holding || up))
@@ -120,6 +129,8 @@ public sealed class SwitchKeys
             round++; holding = !stays; keeps = !ctrl; ctrlAlone = false;
             if (stays) up = true;   // at once, as in Keep
             var ask = new SwitchAsk(shift, win, stays, round, app, At);
+            // a release Windows never told of (a busy moment, the lock screen) would make the first Space count as one held down
+            taken.Remove(Space);
             taken.Add(vk); mask(); tell(() => Began(ask));
             return true;
         }

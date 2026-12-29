@@ -554,6 +554,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
             case Win32.WM_KEYDOWN when focused:
                 if (w == 0x11) { View.ControlHeld(true); return 0; }
                 View.Key(new PanelKey((int)w, Win32.CtrlHeld(), Win32.GetKeyState(0x10) < 0, null));
+                if (!open) Keys.Spent = (int)w;
                 return 0;
             case Win32.WM_KEYUP when focused: if (w == 0x11) View.ControlHeld(false); return 0;
             case Win32.WM_CHAR when focused: if (w >= 32 && w != 0x7f && !Win32.CtrlHeld()) View.Key(new PanelKey(0, false, false, ((char)w).ToString())); return 0;

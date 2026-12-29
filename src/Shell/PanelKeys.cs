@@ -44,7 +44,14 @@ public sealed unsafe partial class PanelKeys : IDisposable
 
     /// <summary>Alt+Tab, for the window switcher: the same hook, so a key is looked at once.</summary>
     public readonly SwitchKeys Switch = new();
-    public PanelKeys() { Switch.Changed = Sync; }
+    public PanelKeys() { Switch.Changed = Sync; Switch.Panel = () => open; }
+
+    /// <summary>
+    /// A key that reached a window of Isola's and closed it (a number or Enter in the window switcher). While it's still down its
+    /// repeats go nowhere, or they would be typed into the window that comes forward. Its release goes on: Windows saw it pressed.
+    /// </summary>
+    public int Spent { set => spent = value; }
+    volatile int spent;
 
     /// <summary>
     /// Settings waits for a shortcut to be pressed: every key but the modifiers goes to it and to nobody else, while its
@@ -132,6 +139,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
         if ((Switch.On || Switch.Up || Switch.Holding) && Switch.OnKey(vk, scan, down, IsDown(0x11), IsDown(0x10), IsDown(0x12), IsDown(0x5B) || IsDown(0x5C), taken,
             waitingSince is var s && s != 0 ? now - s : 0, a => Tell(a, now), Mask)) return true;
         if (!down) { if (open && vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(false), now); return taken.Remove(vk); }
+        if (vk == spent) { if (IsDown(vk)) return true; spent = 0; }
         bool ctrl = IsDown(0x11), shift = IsDown(0x10), alt = IsDown(0x12), win = IsDown(0x5B) || IsDown(0x5C);
         if (caught is { } to && !Modifier(vk) && Front() == CatchFor)
         {
