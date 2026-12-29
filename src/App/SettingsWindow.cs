@@ -392,7 +392,7 @@ public sealed unsafe partial class SettingsWindow
                     // over the sidebar: it scrolls if its tabs don't fit, and the page never does
                     if (wy >= sideBox.Y && wy < sideBox.Bottom) sideTarget = Math.Clamp(sideTarget - Win32.HiWord(w) / 120f * 80, 0, sideMax);
                 }
-                else if (!ux.WheelAt(wx, wy, Win32.HiWord(w), false))
+                else if (!ux.WheelAt(wx, wy, Win32.HiWord(w), false, shift: Win32.GetAsyncKeyState(0x10) < 0))
                 {
                     Win32.GetClientRect(hwnd, out var rc);
                     // precision touchpads send small deltas; mouse wheels 120 per notch
@@ -1324,7 +1324,7 @@ public sealed unsafe partial class SettingsWindow
             set(nv);
             if (fin) { Changed(); if (id == "sndvol") app.PreviewSound(Sounds.Notification, work.NotificationTone); }
             else { work.Normalize(); dirty = true; if (id is "scale" or "glow" or "driftspeed" or "driftrange") Preview(); }
-        }, Col.Hex(0x0a84ff), 4, true, keyStep: (float)(keyBy / (max - min)));
+        }, Col.Hex(0x0a84ff), 4, true, wheelStep: (float)(keyBy / (max - min)));
         canvas.Text(fmt(value), new Box(b.Right - 20 - 54, b.Y, 54, b.H), 12.5f, Col.White.A(0.8f), FontWeight.SemiBold, HAlign.Right);
     }
 

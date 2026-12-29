@@ -601,7 +601,7 @@ public sealed unsafe partial class Host : IIslandHost
                 POINT p = new(Win32.LoWord(l), Win32.HiWord(l)); Win32.ScreenToClient(Input, ref p);
                 // Windows says whether a touchpad sent it (a precision touchpad's steps can be a notch's size)
                 bool pad = Win32.GetCurrentInputMessageSource(out var src) && src.deviceType == Win32.IMDT_TOUCHPAD;
-                isl?.Wheel(p.X / Scale, p.Y / Scale, Win32.HiWord(w), m == Win32.WM_MOUSEHWHEEL, pad);
+                isl?.Wheel(p.X / Scale, p.Y / Scale, Win32.HiWord(w), m == Win32.WM_MOUSEHWHEEL, pad, Win32.GetAsyncKeyState(0x10) < 0);
                 return 0;
             }
             case Win32.WM_POINTERDOWN:

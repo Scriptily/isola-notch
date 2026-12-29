@@ -38,17 +38,10 @@ public sealed partial class Ux
         public float ScrollPx = 50;
         /// <summary>Scrolls by steps whatever the delta (search results): a finger sends a notch every ScrollPx.</summary>
         public bool Notched;
-        /// <summary>
-        /// A scroll area with more than fits (the default). Over a control inside it (a slider, a light's tile), the
-        /// wheel scrolls the list: scrolling a list must never work its controls on the way. Only a list with
-        /// nothing to scroll lets the wheel reach them.
-        /// </summary>
+        /// <summary>A scroll area with more than fits (the default): the keyboard scrolls it.</summary>
         public bool Overflows = true;
-        /// <summary>
-        /// Where a slider takes the wheel though its list scrolls: along its line, and only when the pointer went there
-        /// by itself. One the list brought under a resting pointer stays as it is.
-        /// </summary>
-        public Box? WheelOn;
+        /// <summary>Its wheel changes a value (a slider, a light's brightness) and scrolls nothing: only with Shift held.</summary>
+        public bool WheelSets;
         /// <summary>A popup's surroundings: a press on them closes it, and the keyboard stays in what's above them.</summary>
         public bool Covers;
         /// <summary>A handle only a pointer has a use for (a scroll bar, a color wheel): the keyboard passes it by.</summary>
@@ -93,7 +86,7 @@ public sealed partial class Ux
     public void Inert(int from)
     {
         // the zones being drawn this frame (it changed last frame's, already replaced: the controls kept working)
-        for (int i = from; i < building.Count; i++) { var z = building[i]; z.Click = null; z.Drag = null; z.Hold = null; z.Edit = null; z.Enter = null; z.Adjust = null; z.Nudge = null; z.Delete = null; z.Keyed = false; z.Cursor = CursorKind.Arrow; z.Tooltip = null; }
+        for (int i = from; i < building.Count; i++) { var z = building[i]; if (z.WheelSets) z.Wheel = null; z.Click = null; z.Drag = null; z.Hold = null; z.Edit = null; z.Enter = null; z.Adjust = null; z.Nudge = null; z.Delete = null; z.Keyed = false; z.Cursor = CursorKind.Arrow; z.Tooltip = null; }
     }
     readonly Dictionary<string, Spring> springs = new();
     readonly HashSet<string> touched = new();
@@ -360,7 +353,7 @@ public sealed partial class Ux
     /// <summary>The topmost scroll area under the point, if any.</summary>
     public Zone ScrollZoneAt(float x, float y)
     {
-        for (int i = live.Count - 1; i >= 0; i--) if (live[i].Wheel != null && live[i].Box.Contains(x, y)) return live[i];
+        for (int i = live.Count - 1; i >= 0; i--) if (live[i].Wheel != null && !live[i].WheelSets && live[i].Box.Contains(x, y)) return live[i];
         return null;
     }
     /// <summary>A finger moved <paramref name="dy"/> DIPs over a scroll area: the content follows it (down shows what's above).</summary>
@@ -503,35 +496,33 @@ public sealed partial class Ux
     }
 
     /// <summary>
-    /// The wheel goes to the topmost zone under the pointer that takes it. Given <paramref name="now"/>, a scroll keeps
-    /// going to the zone it started on while the notches keep coming (as browsers do): scrolling a list past a volume
-    /// slider or a light goes on scrolling the list instead of changing them on the way.
+    /// The wheel scrolls the topmost list under the pointer, and never changes a slider or a light it passes on the way:
+    /// with Shift held it does that, and only that. Given <paramref name="now"/>, a scroll keeps going to the zone it
+    /// started on while the notches keep coming (as browsers do).
     /// </summary>
-    public bool WheelAt(float x, float y, float delta, bool horizontal, double now = double.NaN)
+    public bool WheelAt(float x, float y, float delta, bool horizontal, double now = double.NaN, bool shift = false)
     {
-        Zone z = null;
-        if (!double.IsNaN(now) && now - wheelAt < LatchSeconds && wheelZone != null)
-            z = live.FirstOrDefault(q => q.Id == wheelZone && q.Wheel != null && (!horizontal || q.Horizontal) && q.Box.Contains(x, y));
-        if (z == null)
-            for (int i = live.Count - 1; i >= 0; i--)
-                if (live[i].Wheel != null && (!horizontal || live[i].Horizontal) && live[i].Box.Contains(x, y)) { z = live[i]; break; }
-        // a control in a list that scrolls: the list takes it
-        bool aimed = z?.WheelOn is { } line && line.Contains(x, y) && (wheelZone == z.Id && !double.IsNaN(now) && now - wheelAt < LatchSeconds || Math.Abs(x - listX) + Math.Abs(y - listY) > 4);
-        if (z != null && (z.Click != null || z.Drag != null) && !aimed)
-            for (int i = live.Count - 1; i >= 0; i--)
-            {
-                var q = live[i];
-                if (q.Wheel != null && q.Click == null && q.Drag == null && q.Overflows && (!horizontal || q.Horizontal) && q.Box.Contains(x, y)) { z = q; break; }
-            }
+        bool Takes(Zone q) => q.Wheel != null && (!horizontal || q.Horizontal) && q.Box.Contains(x, y);
+        Zone set = null;   // the slider or light there, unless a popup lies over it
+        for (int i = live.Count - 1; i >= 0; i--)
+        {
+            if (Takes(live[i])) { if (live[i].WheelSets) set = live[i]; break; }
+            if (live[i].Covers && live[i].Box.Contains(x, y)) break;
+        }
+        var z = shift ? set : null;
+        if (z == null && !double.IsNaN(now) && now - wheelAt < LatchSeconds && wheelZone != null) z = live.FirstOrDefault(q => q.Id == wheelZone && !q.WheelSets && Takes(q));
+        for (int i = live.Count - 1; z == null && i >= 0; i--) if (!live[i].WheelSets && Takes(live[i])) z = live[i];
+        // the wheel did nothing at all: the slider under it says what would
+        if (!shift && set != null && Page == null && z is not { Overflows: true }) { hintOn = set.Id; hintUntil = Now() + 3; RequestFrame(); }
         wheelZone = z?.Id; wheelAt = now;
         if (z == null) return false;
-        if (z.Click == null && z.Drag == null) (listX, listY) = (x, y); else if (aimed) (listX, listY) = (-1e6f, -1e6f);
         z.Wheel(delta, horizontal); RequestFrame(); return true;
     }
     /// <summary>How long after its last notch a scroll still belongs to the zone it started on.</summary>
     public const double LatchSeconds = 0.5;
-    float listX = -1e6f, listY = -1e6f;   // where the pointer was when a list last scrolled under it
-    string wheelZone; double wheelAt = double.NegativeInfinity;
+    string wheelZone, hintOn; double wheelAt = double.NegativeInfinity, hintUntil;
+    /// <summary>The wheel was tried on this one without Shift.</summary>
+    public string WheelHint(string id) => hintOn == id && Now() < hintUntil ? "Hold Shift and scroll to change it" : null;
 
     public void CancelPress() { Pressed = null; Dragging = null; }
 
@@ -694,10 +685,9 @@ public sealed partial class Ux
 
     /// <summary>Horizontal slider / progress scrubber. Calls onChange with 0..1 while dragging and once more with final=true.</summary>
     /// <param name="level">How loud it is now, 0..1 of the track: a second line hanging just under the slider's own.</param>
-    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0, Action enter = null, float keyStep = 0.05f, float level = 0, Color4 levelFill = default, bool wheelInList = false)
+    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0, Action enter = null, float keyStep = 0.05f, float level = 0, Color4 levelFill = default)
     {
         var z = Add(id, track.Inset(0, -8), null, 6);
-        if (wheelInList) z.WheelOn = track.Inset(0, -3);
         z.Drag = (x, y, fin) => onChange(Math.Clamp((x - track.X) / track.W, 0, 1), fin);
         // a level (volume) moves a step per wheel notch; a position (a song's) doesn't, a scroll would lose your place
         // (notches faster than the frames add up: each starts from where the last one left it, not from this frame's value)
@@ -706,6 +696,7 @@ public sealed partial class Ux
         z.Enter = enter; z.Slides = true;
         z.Adjust = by => { cur = Math.Clamp(cur + by * step, 0, 1); onChange(cur, true); };
         z.Look = track.Inset(-3, Math.Min(0, (track.H - 14) / 2)); z.LookRadius = 7;
+        if (wheelStep > 0) { z.WheelSets = true; z.Tooltip = WheelHint(id); }
         if (wheelStep > 0) z.Wheel = (d, hz) => { cur = Math.Clamp(cur + Math.Sign(d) * wheelStep * Math.Max(1, Math.Abs(d) / 120f), 0, 1); onChange(cur, true); };
         float h = HoverT(id), d = Anim("drag:" + id, Dragging == id ? 1 : 0, SpringSpec.Snappy);
         float th = thickness * (1 + 0.6f * Math.Max(h, d));

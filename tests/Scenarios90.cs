@@ -207,4 +207,19 @@ public static partial class Scenarios
         Eq(("ms-settings:sound-properties?endpointId=" + dev, null), AudioService.PropertiesOf(dev, 26200), "Windows 11");
         Eq(("rundll32.exe", "shell32.dll,Control_RunDLL mmsys.cpl,," + dev + ",general"), AudioService.PropertiesOf(dev, 19045), "Windows 10");
     }
+
+    [Scenario("Shift and the wheel move a slider in Settings by its own steps; the wheel alone leaves it, one that's greyed out stays, and one under a popup isn't reached")]
+    public static void SettingsSlidersByWheel()
+    {
+        using var rig = new SettingsRig(new Hub(), new Config { Theme = "halo", GlowDriftSpeed = 1 }); var ux = rig.W.UxForTest; rig.W.GoTo("Appearance"); rig.Frames(40);
+        for (int k = 0; k < 40 && ux.Find("s:scale") is not { Box.Bottom: < 600, Box.Y: > 60 }; k++) { rig.W.ScrollForTest(60 * k); rig.Frames(20); }
+        double was = rig.Cfg.Scale; var b = ux.Find("s:scale").Box;
+        False(ux.WheelAt(b.CX, b.CY, 120, false), "the wheel alone is the page's"); rig.Frames(3); Near(was, rig.Cfg.Scale, 1e-6, "and changes nothing"); Eq(null, ux.Find("s:scale").Tooltip, "nothing to explain");
+        True(ux.WheelAt(b.CX, b.CY, 120, false, shift: true), "with Shift"); rig.Frames(3); double up = rig.Cfg.Scale; True(up > was + 0.005 && up < was + 0.1, $"a step up ({was} to {up})");
+        ux.WheelAt(b.CX, b.CY, -120, false, shift: true); rig.Frames(3); Near(was, rig.Cfg.Scale, 1e-3, "and back");
+
+        var u = new Island.Ux(); int moved = 0, popup = 0; using var off = new Offscreen(300, 100);
+        void Draw(bool over, bool grey) => off.Draw(c => { u.BeginFrame(c); u.Slider("a", new Box(20, 40, 200, 12), 0.5f, (_, _) => moved++, Col.White, wheelStep: 0.1f); if (grey) u.Inert(0); if (over) u.Add("away", new Box(0, 0, 300, 100), () => { }).Wheel = (_, _) => popup++; u.EndFrame(); });
+        Draw(false, false); u.WheelAt(100, 46, 120, false, 1, true); Eq(1, moved, "free: it moves"); Draw(true, false); u.WheelAt(100, 46, 120, false, 5, true); Eq((1, 1), (moved, popup), "under a popup: the popup's"); Draw(false, true); u.WheelAt(100, 46, 120, false, 9, true); Eq(1, moved, "greyed out: nothing");
+    }
 }

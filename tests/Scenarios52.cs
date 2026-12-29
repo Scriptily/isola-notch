@@ -52,7 +52,7 @@ public static partial class Scenarios
         Eq(true, new Config().ScrollVolume, "on by default");
     }
 
-    [Scenario("a scroll in the Sound tab scrolls its list past the sliders when it has more than fits, unless the pointer was put on a slider's line; in a short list, the wheel over a slider moves it 2% a notch and keeps it until the notches stop")]
+    [Scenario("the wheel scrolls the Sound tab's list past its sliders and changes none of them; with Shift held it moves the one under the pointer 2% a notch and the list stays; tried without Shift where nothing scrolls, the slider says so")]
     public static void SliderWheelLatch()
     {
         var (isl, _, clock) = NewIsland(new Config { Style = "notch" });
@@ -74,34 +74,27 @@ public static partial class Scenarios
         Near(0.5, au.Outputs[1].Volume, 0.001, "the slider it passed didn't move");
         True(isl.Ux.Find("outvol:out1").Box.CY < y0 - 40, $"the list scrolled ({y0} -> {isl.Ux.Find("outvol:out1").Box.CY})");
         Run(0.6);
-        var s = isl.Ux.Find("outvol:out1").Box;
         void Top() { isl.Wheel(list.X + 60, list.CY, 2400, false); Run(1); }
-        Top(); s = isl.Ux.Find("outvol:out1").Box;
-        isl.Wheel(s.CX, s.Y + 1, -120, false); Run(0.7); Near(0.5, au.Outputs[1].Volume, 0.001, "beside its line the wheel is the list's");
-        True(isl.Ux.Find("outvol:out1").Box.CY < s.CY - 10, "and the list scrolled"); Top();
-        // the list brings a slider under a pointer that rests: it goes on scrolling, however long after
-        var next = isl.Ux.Find("outvol:out2").Box; float x = next.CX, y = next.CY - 40;
-        foreach (var o in au.Outputs) o.Volume = 0.5f;
-        isl.Wheel(list.X + 60, y, -120, false); Run(0.05); isl.Wheel(x, y, -1, false); Run(0.7);
-        isl.Wheel(x, y, -120, false); Run(0.7); Eq("0.5 0.5 0.5 0.5", string.Join(" ", au.Outputs.Select(o => o.Volume)), "a slider the list brought there stays as it is"); Top();
+        var s = isl.Ux.Find("outvol:out1").Box;
+        isl.Wheel(s.CX, s.CY, 120, false); Run(0.3); Near(0.5, au.Outputs[1].Volume, 0.001, "a new scroll starting on a slider: the list's"); Eq(null, isl.Ux.Find("outvol:out1").Tooltip, "which scrolled: nothing to explain"); Top();
         s = isl.Ux.Find("outvol:out1").Box;
-        isl.Wheel(s.CX, s.CY, 120, false); Run(0.1); isl.Wheel(s.CX, s.CY, 120, false); Run(0.3);
-        Near(0.54, au.Outputs[1].Volume, 0.001, "the pointer put on a slider: its volume, notch after notch"); Near(s.CY, isl.Ux.Find("outvol:out1").Box.CY, 0.5, "and the list stays");
-        au.Outputs[1].Volume = 0.5f; Run(0.7);
-        // a list short enough to fit: nothing to scroll, so the wheel works the slider, and keeps it while the notches come
+        isl.Wheel(s.CX, s.CY, 120, false, shift: true); Run(0.1); isl.Wheel(s.CX, s.CY, 120, false, shift: true); Run(0.3);
+        Near(0.54, au.Outputs[1].Volume, 0.001, "with Shift: its volume, 2% a notch"); Near(s.CY, isl.Ux.Find("outvol:out1").Box.CY, 0.5, "and the list stays"); au.Outputs[1].Volume = 0.5f;
+        isl.Wheel(list.X + 60, s.CY, -120, false, shift: true); Run(0.3); True(isl.Ux.Find("outvol:out1").Box.CY < s.CY - 10, "Shift beside the sliders scrolls as ever"); Top();
+        // a list short enough to fit: nothing to scroll, and still nothing changes without Shift
         while (au.Apps.Count > 1) au.Apps.RemoveAt(au.Apps.Count - 1);
         while (au.Outputs.Count > 2) au.Outputs.RemoveAt(au.Outputs.Count - 1);
         Run(1);
         s = isl.Ux.Find("outvol:out1").Box;
         isl.Wheel(s.CX, s.CY, 120, false); Run(0.1);
-        Near(0.52, au.Outputs[1].Volume, 0.001, "a short list: 2% up");
-        isl.Wheel(s.CX, s.CY, -120, false); isl.Wheel(s.CX, s.CY, -120, false); Run(0.1);
-        Near(0.48, au.Outputs[1].Volume, 0.001, "and it keeps the wheel while the notches come");
-        Near(s.CY, isl.Ux.Find("outvol:out1").Box.CY, 0.5, "the list stayed put meanwhile");
+        Near(0.5, au.Outputs[1].Volume, 0.001, "a short list: the wheel alone changes nothing"); Eq("Hold Shift and scroll to change it", isl.Ux.Find("outvol:out1").Tooltip, "and the slider says what does");
+        isl.Wheel(s.CX, s.CY, -120, false, shift: true); isl.Wheel(s.CX, s.CY, -120, false, shift: true); Run(0.1);
+        Near(0.46, au.Outputs[1].Volume, 0.001, "two quick notches count as two");
+        Run(3.5); isl.Host.RequestFrame(); Run(0.1); Eq(null, isl.Ux.Find("outvol:out1").Tooltip, "said for a moment");
         False(isl.Ux.WheelAt(-50, -50, 120, false, clock.Now), "nothing under the pointer: not taken");
     }
 
-    [Scenario("the wheel over a dimmable light's tile dims it 5% a notch: the tile shows it at once, and Home Assistant gets one request once the notches stop")]
+    [Scenario("Shift and the wheel over a dimmable light's tile dim it 5% a notch: the tile shows it at once, and Home Assistant gets one request once the notches stop")]
     public static void HaWheelBrightness()
     {
         var (ha, fake, clock, listener) = Ha("light.desk");
@@ -117,7 +110,8 @@ public static partial class Scenarios
             Run(0.6);
             var tile = isl.Ux.Find("ha:light.desk").Box;
             double before = ha.Entities["light.desk"].Brightness;
-            for (int k = 0; k < 3; k++) { isl.Wheel(tile.CX, tile.CY, 120, false); Run(0.05); }
+            isl.Wheel(tile.CX, tile.CY, 120, false); Run(0.05); Near(before, ha.Entities["light.desk"].Brightness, 0.001, "without Shift, nothing");
+            for (int k = 0; k < 3; k++) { isl.Wheel(tile.CX, tile.CY, 120, false, shift: true); Run(0.05); }
             Near(ha.Entities["light.desk"].Brightness, before + 0.15, 0.01, "three notches up: 15% brighter on the tile at once");
             Eq(0, fake.Calls.Count, "nothing sent while the notches come");
             Run(0.6);
@@ -612,8 +606,9 @@ public static partial class Scenarios
         // brightness and volume
         isl.Expand(isl.P.Dashboard.TabIndex("controls")); Step(0.6);
         var b = Z("ctl:bright").Box;
-        isl.Wheel(b.CX, b.CY, 120, false); Step(0.1);
-        Eq("bright 42", sw.Asked.Last(), "the wheel over the slider: 2% a notch");
+        int asks = sw.Asked.Count; isl.Wheel(b.CX, b.CY, 120, false); Step(0.1); Eq(asks, sw.Asked.Count, "the wheel alone: nothing");
+        isl.Wheel(b.CX, b.CY, 120, false, shift: true); Step(0.1);
+        Eq("bright 42", sw.Asked.Last(), "with Shift, over the slider: 2% a notch");
         int before = sw.Refreshes;
         Step(4.5);
         True(sw.Refreshes >= before + 2, "read again every 2 s while shown");

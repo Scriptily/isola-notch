@@ -38,8 +38,9 @@ notes.
   and read as a grey border around the island.
 - The Sound tab lists every microphone, without having to open the list first, and
   shows every device's volume, not only when you point at it.
-- The wheel over a slider in the Sound tab changes its volume, also when the list is
-  long enough to scroll. Anywhere else in the list, it scrolls.
+- Hold Shift and scroll to change any volume or brightness slider on the island, a Home
+  Assistant light, or a slider in Settings, also in lists that scroll.
+  Without Shift the wheel only scrolls, so it can't change a volume by accident.
 - "Your feedback ID" in Settings -> Feedback is now "Your ID", as crash reports go
   by the same number.
 

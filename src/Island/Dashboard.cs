@@ -993,7 +993,7 @@ public sealed partial class DashboardPage : Page
             else c.Icon(Glyph.App, row.X + 12, row.CY, 16, Col.White.A(0.6f * t));
             c.Text(app.Name, new Box(row.X + 32, row.Y, 175, row.H), 12.5f, Col.White.A((app.Active ? 0.92f : 0.6f) * t), FontWeight.Medium);
             ux.Slider("appvol:" + app.Key, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), app.Muted ? 0 : app.Volume, (v, fin) => au.SetAppVolume(aa, v), (app.Muted ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 4, wheelStep: 0.02f, enter: () => au.ToggleAppMute(aa),
-                level: (app.Muted ? 0 : app.Volume) * Level("app:" + app.Key, app.Peak), levelFill: AppColor(app.ExePath).A(t), wheelInList: true);
+                level: (app.Muted ? 0 : app.Volume) * Level("app:" + app.Key, app.Peak), levelFill: AppColor(app.ExePath).A(t));
             if (app.Active && !app.Muted) levelsMay = true;
             c.Text($"{Math.Round(app.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
             ux.IconButton("appmute:" + app.Key, row.Right - 20, row.CY, 30, app.Muted ? Glyph.Mute : Glyph.Volume2, () => au.ToggleAppMute(aa), app.Muted ? Col.Hex(0xff453a) : null, 13);
@@ -1039,7 +1039,7 @@ public sealed partial class DashboardPage : Page
         void Mute() { if (d.Input && d.Default) MuteMic(d); else au.ToggleDeviceMute(d); isl.Host.RequestFrame(); }
         c.Push(null, on);
         ux.Slider(k + "vol:" + d.Id, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), d.Muted ? 0 : d.Volume, (v, fin) => au.SetDeviceVolume(d, v), Col.White.A(0.9f * t), 4, wheelStep: 0.02f, enter: Mute,
-            level: level, levelFill: Paint.Accent(isl).A(t), wheelInList: true);
+            level: level, levelFill: Paint.Accent(isl).A(t));
         c.Text($"{Math.Round(d.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
         ux.IconButton(k + "mute:" + d.Id, row.Right - 20, row.CY, 30, d.Input ? d.Muted ? Glyph.MicOff : Glyph.Mic : d.Muted ? Glyph.Mute : Glyph.Volume3, Mute, d.Muted ? Col.Hex(0xff453a) : null, 13,
             tooltip: !d.Input ? null : d.Muted ? "Unmute the microphone" : "Mute the microphone");
@@ -1366,7 +1366,8 @@ public sealed partial class DashboardPage : Page
                 double v = Math.Clamp((x - bb.X) / bb.W, 0.01, 1);
                 if (fin) ha.SetBrightness(e, v); else { e.State = "on"; e.Attr["brightness"] = (int)(v * 255); }
             };
-            // the wheel dims it 5% a notch: shown at once, sent once the notches stop, not a request per notch
+            // Shift and the wheel dim it 5% a notch: shown at once, sent once the notches stop, not a request per notch
+            z.WheelSets = true; z.Tooltip ??= ux.WheelHint(z.Id);
             z.Wheel = (d, hz) =>
             {
                 double cur = e.On ? e.Brightness : 0;
