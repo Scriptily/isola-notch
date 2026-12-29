@@ -149,7 +149,47 @@ public static partial class Scenarios
         True(z?.Click != null, "in Settings, with the strip off too"); z.Click(); rig.Frames(3); True(rig.W.WorkForTest.GlassOverGames, "turned on"); rig.ScrollShot(z.Box.Y - 300, "settings-gameglass");
     }
 
-    [Scenario("pinning in the switcher: up to three, first in the order they were pinned and the rest by last use; from a pinned one Alt+Tab goes on to the next, to the last used and round again, and between two that aren't it goes back; a fourth is refused saying why; a pin goes with its window, and is there the next time it opens")]
+    [Scenario("Sea glass under the strip's song or notice too, in the notch style and the pill: in its shape, coming and going with it, its body as see-through as the strip's, no darker line where they meet; solid without the glass")]
+    public static void GlassUnderStrip()
+    {
+        var was = SeaGlass.Effects; SeaGlass.Effects = () => true;
+        try
+        {
+            foreach (var style in new[] { "notch", "pill" })
+            {
+                var (isl, host, clock) = NewIsland(new Config { Theme = "glass", Style = style, GlassOverGames = true, Glow = false, StripItems = new() { "time" } }); isl.Svc.Perf = new PerfService(new FakePerf());
+                using var off = new Offscreen(900, 220, 2); void Step(double s) { for (double t = 0; t < s; t += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+                byte Alpha(float x, float y) => off.Pixels(220)[((int)(y * 2) * 1800 + (int)(x * 2)) * 4 + 3];
+                Step(1); isl.GameOnScreen = isl.GameInFront = true; isl.SetStrip(true, true, "Sample Game"); Step(1.5); Eq(null, isl.GlassUnder, style + ": nothing under it, no glass there");
+                isl.Alert(new Alert { Key = "n", Kind = "notification", Title = "Sam", Subtitle = "Ready when you are", Seconds = 8 });
+                int seen = 0; bool grew = false; float last = 0;
+                for (int i = 0; i < 90; i++)
+                {
+                    Step(1 / 60.0); if (isl.GlassUnder is not { } g) continue; var u = isl.UnderBoxForTest; seen++;
+                    True(Math.Abs(g.Box.X - u.X) < 0.1 && Math.Abs(g.Box.W - u.W) < 0.1 && Math.Abs(g.Box.Y - u.Y) < 0.1, $"{style}: with it, frame {i}"); Eq(style == "notch", g.Notch, style + ": its shape");
+                    float now = style == "notch" ? g.Box.H : g.A; grew |= last > 0 && now > last + 0.001f; last = now;
+                }
+                True(seen > 40 && grew, $"{style}: comes in with it ({seen})"); True(isl.GlassUnder is { A: > 0.98f } h && Math.Abs(h.Box.H - isl.UnderBoxForTest.H) < 1, style + ": there");
+                var b = isl.UnderBoxForTest; var strip = isl.Shape; Shot61(isl, "glass-under-" + style, 900, 130);
+                byte under = Alpha(b.Right - 14, b.CY), over = Alpha(strip.X + 24, strip.CY); True(over is > 100 and < 190, $"the strip is see-through ({over})"); True(Math.Abs(under - over) < 12, $"{style}: and so is what's under it ({under}, the strip {over})");
+                if (style == "notch") for (float y = strip.Bottom - 2; y < strip.Bottom + 3; y += 0.5f) True(Alpha(b.X + 40, y) < over + 14, $"no darker line where they meet (at {y - strip.Bottom:0.0}: {Alpha(b.X + 40, y)}, {over})");
+                isl.Cfg.GlassOverGames = false; isl.ApplyConfig(isl.Cfg); Step(1); Eq(null, isl.GlassUnder, style + ": turned off: none"); if (isl.UnderBoxForTest.W > 0) True(Alpha(isl.UnderBoxForTest.Right - 14, isl.UnderBoxForTest.CY) > 250, style + ": and solid");
+            }
+        }
+        finally { SeaGlass.Effects = was; }
+    }
+
+    [Scenario("Settings opened from the island: it closes once Settings has drawn its first page, not while that's being made, and all the same if that never comes; opened again while it's there, at once")]
+    public static void SettingsThenClose()
+    {
+        var (isl, host, clock) = NewIsland(); isl.Expand(); clock.Advance(1, isl); host.OnSettings = () => isl.SettingsComing = true;
+        isl.OpenSettings(); clock.Advance(0.1, isl); Eq(1, host.SettingsOpened, "asked for at once"); Eq(Mode.Expanded, isl.Mode, "its page is being drawn: the island holds still"); isl.SettingsShown(); Eq(Mode.Rest, isl.Mode, "it's there: closes");
+        isl.SettingsShown(); isl.Expand(); clock.Advance(1, isl); isl.SettingsShown(); Eq(Mode.Expanded, isl.Mode, "another's first frame has nothing to do with it");
+        isl.OpenSettings(); clock.Advance(0.6, isl); Eq(Mode.Rest, isl.Mode, "never told: closes all the same");
+        host.OnSettings = () => { }; isl.Expand(); clock.Advance(1, isl); isl.OpenSettings(); Eq(Mode.Rest, isl.Mode, "Settings is there already: at once");
+    }
+
+    [Scenario("pinning in the switcher: up to three, first in the order they were pinned and the rest by last use; Alt+Tab starts on the window you were in before, wherever it's listed; a fourth is refused saying why; a pin goes with its window, and is there the next time it opens")]
     public static void SwitchPins()
     {
         using var r = new SwitchRig(7); var v = r.View; string Order() => string.Join(' ', v.Shown.Select(w => w.App));
@@ -164,11 +204,7 @@ public static partial class Scenarios
 
         // the next time: Editor in front, Notes before it
         void Again(params int[] order) { r.Windows = order.Select(i => SwitchRig.Win(i)).ToList(); v.Open(r.Windows, r.Desks, 100 + order[0], false, false); v.Size(1280, 760); v.Ux.Leave(); r.Step(0.3); }
-        Again(3, 0, 1, 2, 4, 5, 6); Eq("Mail Editor Chat Notes Browser Files Player", Order(), "still first"); Eq("Chat", r.Sel, "from a pinned one, the next in the list");
-        // pressed and let go, again and again: each pinned one has its turn, then the last used, and round
-        void Goes(string expected, string why, params int[] order) { var at = order.ToList(); var went = new List<string>(); for (int i = 0; i < 8; i++) { Again(at.ToArray()); went.Add(r.Sel); int k = r.Windows.Find(w => w.App == r.Sel) is { } g ? (int)g.Hwnd - 100 : at[0]; at.Remove(k); at.Insert(0, k); } Eq(expected, string.Join(' ', went), why); }
-        Goes("Editor Chat Browser Mail Editor Chat Browser Mail", "three pinned", 5, 1, 0, 2, 3, 4, 6);
-        Goes("Notes Browser Notes Browser Notes Browser Notes Browser", "two that aren't pinned: back and forth", 1, 0, 2, 3, 4, 5, 6);
+        Again(3, 0, 1, 2, 4, 5, 6); Eq("Mail Editor Chat Notes Browser Files Player", Order(), "still first"); Eq("Notes", r.Sel, "the one before, though it's not pinned");
         Again(0, 5, 3, 1, 2, 4, 6); Eq("Mail", r.Sel, "also when that one is pinned"); v.Step(false); Eq("Editor", r.Sel, "Tab goes on along the list"); r.Key('1'); Eq("go Mail", r.Last, "1 is the first pinned");
         True(r.Off.Pixels(1).Length > 0, "drawn"); var pin = v.Ux.Find("win:103").Box; r.Step(0.3);
         // unpinned with its key, back to its place
@@ -198,20 +234,167 @@ public static partial class Scenarios
     [Scenario("the thread everything moves on goes before ordinary work, so a busy processor doesn't make the island jerk, but not over a game")]
     public static void MovesBeforeWork() { Eq(ThreadPriority.AboveNormal, App.App.Rank(false), "as usual"); Eq(ThreadPriority.Normal, App.App.Rank(true), "the game comes first"); }
 
-    [Scenario("two pinned windows: Alt+Tab goes through both and on to the last used one; one pinned: there and back")]
+    /// <summary>A desk where Alt+Tab is pressed as a person does: the switcher's own list, order and choice, and its own record of what was used when.</summary>
+    sealed class AltTabbing : IDisposable
+    {
+        public readonly SwitchRig R; readonly OpenWindows used = new(); readonly int count; nint on;
+        public AltTabbing(int windows, params int[] pinned)
+        {
+            R = new SwitchRig(count = windows);
+            for (int i = windows; i-- > 0;) used.Came(100 + i);
+            on = 100; foreach (int p in pinned) { Open(); int left = 50; while (R.View.Selected.Hwnd != 100 + p && left-- > 0) R.View.Step(false); R.Key(0x50, ctrl: true); R.View.Back(); }
+            R.Clock.Advance(5);
+        }
+        public string On => SwitchRig.Win((int)on - 100).App;
+        public string List => string.Join(' ', R.View.Shown.Select(w => w.App));
+        void Open(bool back = false)
+        {
+            used.Came(on); R.Windows = OpenWindows.InOrder(Enumerable.Range(0, count).Select(i => SwitchRig.Win(i)), used.RecentForTest, w => w.Hwnd, _ => false);
+            R.View.Open(R.Windows, R.Desks, on, false, back); R.View.Size(1280, 760);
+        }
+        /// <summary>Alt+Tab, <paramref name="tabs"/> more with Alt held, and let go; <paramref name="after"/> seconds since the last.</summary>
+        public string Press(double after, int tabs = 0, bool back = false, double held = 0.1)
+        {
+            R.Clock.Advance(after); Open(back); for (int i = 0; i < tabs; i++) R.View.Step(back); R.Clock.Advance(held);
+            var w = R.View.Selected; R.View.Go(); Eq("go " + w.App, R.Last, "gone to"); used.Went(w.Hwnd, R.View.Before); used.Came(w.Hwnd); on = w.Hwnd; return On;
+        }
+        /// <summary>Another window clicked, on the desktop itself.</summary>
+        public void Click(int i) { R.Clock.Advance(3); on = 100 + i; used.Came(on); }
+        public string Presses(int n, double after) => string.Join(' ', Enumerable.Range(0, n).Select(_ => Press(after)));
+        public void Dispose() => R.Dispose();
+    }
+
+    const double Tapping = 0.35, Working = 6;
+
+    [Scenario("Alt+Tab, pinned or not: one press goes back to the window before and the next one returns; pressed quickly in a row with windows pinned it goes along the list card by card, all of them, and the cards stay put; without, there and back as ever")]
     public static void SwitchPinsRound()
     {
-        using var r = new SwitchRig(5); var v = r.View;
-        string Goes(int[] pinned, params int[] order)
+        void Is(string expected, string got, string why) { Console.WriteLine($"    {why}: {got}"); Eq(expected, got, why); }
+        using (var a = new AltTabbing(6)) { Is("Browser Notes Browser Notes", a.Presses(4, Working), "6 windows, none pinned, now and then"); Is("Browser Notes Browser Notes", a.Presses(4, Tapping), "6 windows, none pinned, quickly"); Is("Editor", a.Press(Working, 2), "held, two more Tabs"); Is("Notes Editor", a.Presses(2, Working), "then now and then"); }
+        using (var a = new AltTabbing(6, 5, 3))
         {
-            foreach (int p in pinned) { v.Open(r.Windows = Enumerable.Range(0, 5).Select(i => SwitchRig.Win(i)).ToList(), r.Desks, 100, false, false); v.Size(1280, 760); r.Step(0.3); while (r.Sel != v.Shown.First(w => w.Hwnd == 100 + p).App) v.Step(false); r.Key(0x50, ctrl: true); }
-            var at = order.ToList(); var went = new List<string>();
-            for (int i = 0; i < 6; i++) { v.Open(at.Select(k => SwitchRig.Win(k)).ToList(), r.Desks, 100 + at[0], false, false); int k = (int)v.Shown.First(w => w.App == r.Sel).Hwnd - 100; went.Add(r.Sel); at.Remove(k); at.Insert(0, k); }
-            return string.Join(' ', went);
+            a.Press(Working); Is("Mail Editor Notes Browser Files Player", a.List, "6 windows, Mail and Editor pinned: the list");
+            Is("Notes Browser Notes Browser", a.Presses(4, Working), "now and then"); a.Click(5); a.Click(3); Is("Mail Editor Mail", a.Presses(3, Working), "between the two pinned, now and then"); a.Click(0); a.Click(5);
+            a.Click(3); Is("Mail Editor Notes Browser Files Player Mail Editor", a.Presses(8, Tapping), "quickly, from Editor"); Is("Mail Editor", a.Presses(2, Working), "and then now and then");
         }
-        Eq("Notes Browser Notes Browser Notes Browser", Goes([], 1, 0, 2, 3, 4), "none pinned: back and forth, as ever");
-        Eq("Notes Files Notes Files Notes Files", Goes([2], 2, 0, 1, 3, 4), "one: there and back");
-        Eq("Editor Notes Files Editor Notes Files", Goes([3], 2, 0, 1, 3, 4), "two: both, and the last used");
+        using (var a = new AltTabbing(3, 0, 1)) { a.Click(1); a.Click(0); Is("Browser Files Notes Browser Files Notes", a.Presses(6, Tapping), "3 windows, two pinned, quickly"); }
+        using (var a = new AltTabbing(2, 1)) { Is("Browser Notes Browser Notes", a.Presses(4, Tapping), "2 windows, one pinned, quickly"); Is("Browser Notes", a.Presses(2, Working), "now and then"); }
+        using (var a = new AltTabbing(1)) Is("Notes Notes", a.Presses(2, Tapping), "one window");
+        using (var a = new AltTabbing(6, 5, 3, 4))
+        {
+            a.Click(5); a.Click(0); Is("Mail", a.Press(Working), "three pinned, from Notes"); Is("Editor Player Notes", a.Presses(3, Tapping), "and quickly on"); Is("Notes", a.On, "round to where it began");
+            a.Click(5); a.Click(0); a.Press(Working); a.Presses(2, Tapping); Is("Player", a.On, "stopped at the third"); Is("Notes Player", a.Presses(2, Working), "now and then: back to where the row began, not to one passed through");
+            a.Click(0); a.Click(5); a.Press(Working, 2); Is("Mail", a.Press(Tapping), "one picked by hand, pressed again at once: back, not on");
+            a.Click(5); a.Click(0); a.Presses(3, Tapping); Is("Player", a.On, "forward"); Is("Editor Mail", a.Press(Tapping, back: true) + " " + a.Press(Tapping, back: true), "with Shift, back along the list");
+        }
+    }
+
+    [Scenario("Alt+Tab with 2 to 12 windows and none to three pinned, thousands of presses quick and slow, held, with Shift and with clicks between: always where the rules say, and never a window that can't be reached")]
+    public static void SwitchSimulated()
+    {
+        int presses = 0;
+        foreach (int n in new[] { 2, 3, 5, 8, 12 })
+            foreach (int p in new[] { 0, 1, 2, 3 })
+            {
+                if (p > n) continue; string at = $"{n} windows, {p} pinned"; var pins = Enumerable.Range(0, p).Select(i => n - 1 - i).ToArray(); string App(int i) => SwitchRig.Win(i).App;
+                using (var a = new AltTabbing(n, pins))
+                {
+                    // quickly: every window once, in the order they're listed, and the list doesn't change
+                    a.Press(Working); string list = a.List, from = a.On; var l = list.Split(' ').ToList(); Eq(string.Join(' ', pins.Select(App)), string.Join(' ', l.Take(p)), at + ": pinned ones first");
+                    for (int i = 1; i <= n; i++)
+                    {
+                        string went = a.Press(Tapping); presses++;
+                        if (p > 0) { Eq(l[(l.IndexOf(from) + i) % n], went, $"{at}: quick press {i} is one card along"); Eq(list, a.List, at + ": the cards stay"); }
+                        else Eq(i % 2 == 0 ? from : App(0), went, at + ": there and back");
+                    }
+                }
+                using (var a = new AltTabbing(n, pins))
+                {
+                    // anything, against the rules written down once more: what was used, last first
+                    var rnd = new Random(n * 10 + p); var used = Enumerable.Range(0, n).Select(App).ToList(); var pinned = pins.Select(App).ToList(); List<string> held = null; bool row = false;
+                    for (int i = 0; i < 400; i++)
+                    {
+                        if (rnd.Next(6) == 0) { int k = rnd.Next(n); a.Click(k); used.Remove(App(k)); used.Insert(0, App(k)); row = false; continue; }
+                        bool quick = rnd.Next(2) == 0, back = rnd.Next(5) == 0; int tabs = rnd.Next(3) == 0 ? rnd.Next(1, n + 1) : 0; presses++;
+                        bool on = row && quick && p > 0; if (!on) held = used.ToList();
+                        var list = pinned.Concat(held.Where(x => !pinned.Contains(x))).ToList(); int step = back ? -1 : 1;
+                        int start = on ? list.IndexOf(used[0]) + step : back ? n - 1 : list.IndexOf(used[1]);
+                        string expected = list[((start + tabs * step) % n + n) % n];
+                        Eq(expected, a.Press(quick ? Tapping : Working, tabs, back), $"{at}, press {i}: {(on ? "in a row" : "from rest")}, {tabs} more Tabs{(back ? ", Shift" : "")}, list {string.Join(' ', list)}");
+                        used = held.Where(x => x != expected).Prepend(expected).ToList(); row = tabs == 0;
+                    }
+                }
+            }
+        True(presses > 5000, $"{presses} presses");
+    }
+
+    [Scenario("over a fullscreen video, another app's small popup, a video kept in a corner or Chrome a pixel short while Alt+Tab has the keyboard don't make it any less fullscreen; a small window being used there does, and so does a window that only nearly fills the screen")]
+    public static void FullscreenUnderPopup()
+    {
+        var lap = FakeDisplays.LaptopRect; var w = new FakeWindows(); var f = new Shell.FullscreenDetector(w);
+        var video = FakeWindows.Win(1, lap, caption: false); var popup = FakeWindows.Win(2, new Native.RECT(1320, 1649, 1560, 1724), caption: false);
+        w.Stack.Add(popup with { Topmost = true }); w.Stack.Add(video); w.Fg = 1;
+        True(f.FullscreenOn(lap) == 1, "a popup kept on top"); w.Fg = 0; True(f.FullscreenOn(lap) == 1, "with nothing in front for a moment");
+        w.Fg = 2; True(f.FullscreenOn(lap) == 0, "the small one is what's being used"); w.Fg = 1;
+        w.Stack[0] = popup; True(f.FullscreenOn(lap) == 0, "an ordinary window over it");
+        var shorter = lap; shorter.Bottom -= 1; w.Stack.Clear(); w.Stack.Add(FakeWindows.Win(1, shorter, caption: false)); True(f.FullscreenOn(lap) == 1, "Chrome without the keyboard");
+        w.Stack[0] = FakeWindows.Win(1, shorter, max: true, caption: false); True(f.FullscreenOn(lap) == 0, "maximized over a taskbar that hides itself");
+        shorter.Bottom -= 1; w.Stack[0] = FakeWindows.Win(1, shorter, caption: false); True(f.FullscreenOn(lap) == 0, "two short");
+    }
+
+    [Scenario("the log's line on a movement: a stop with nothing to draw is told apart from a frame that came late")]
+    public static void MotionPause()
+    {
+        var m = new App.MotionLog(["Waiting", "Drawing"]); for (int i = 0; i < 9; i++) m.Frame(1 / 120.0, [7, 1]);
+        m.Frame(0.208, [8.7, 1]); m.Frame(0.030, [28, 1]);
+        string s = m.Line("Rest"); True(s.Contains("10 frames") && s.Contains(", 1 late") && s.Contains("the longest 30.0 ms") && s.EndsWith("stopped 1 time in between"), s);
+        for (int i = 0; i < 9; i++) m.Frame(1 / 120.0, [7, 1]); False(m.Line("Rest").Contains("stopped"), "begun anew");
+    }
+
+    /// <summary>2,000 apps' settings, each write taking a moment, as the registry's do; made real only when asked.</summary>
+    sealed class ManyBanners : Services.IBannerStore
+    {
+        public readonly Dictionary<string, int?> Real = new(); readonly List<(string app, int? v)> asked = new(); public bool Outside; public int Committed, On; public TimeSpan CommitTakes;
+        public ManyBanners(int n) { for (int i = 0; i < n; i++) Real["App" + i] = i % 3 == 0 ? null : 1; }
+        public IReadOnlyList<string> Apps() => Real.Keys.ToList(); public int? Get(string app) => Real[app];
+        void Put(string app, int? v) { long t = System.Diagnostics.Stopwatch.GetTimestamp(); while (System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds < 0.04) { } if (Outside) lock (asked) asked.Add((app, v)); else Real[app] = v; }
+        public void Set(string app, int v) => Put(app, v); public void Delete(string app) => Put(app, null);
+        public string GetSound(string app) => null; public void SetSound(string app, string v) { } public void DeleteSound(string app) { }
+        public void Forget() { lock (asked) asked.Clear(); }
+        public bool Commit() { On = Environment.CurrentManagedThreadId; List<(string app, int? v)> l; lock (asked) { l = asked.ToList(); asked.Clear(); } Thread.Sleep(CommitTakes); foreach (var (a, v) in l) Real[a] = v; Committed++; return true; }
+        public int Off => Real.Count(x => x.Value == 0);
+    }
+
+    [Scenario("Windows' banners off or back for 2,000 apps: a few at a time, never more than a frame of the island's; a game that comes up in the middle gets them all back, and so does closing Isola then, with nothing left off and no journal; the Store version's too")]
+    public static void BannersSliced()
+    {
+        Log.I("banners", "Windows banners off for 1 app(s) (1 in all)");   // the first line a program logs gets the log ready, which takes 15 ms
+        foreach (bool store in new[] { false, true })
+        {
+            var clock = new FakeClock(); Ui.Clock = clock; string at = store ? "the Store version" : "the registry"; int me = Environment.CurrentManagedThreadId;
+            string journal = Path.Combine(Path.GetTempPath(), "isola-banners-" + Guid.NewGuid().ToString("N"));
+            var s = new ManyBanners(800) { Outside = store, CommitTakes = TimeSpan.FromMilliseconds(store ? 60 : 0) }; var was = s.Real.ToDictionary(x => x.Key, x => x.Value); var b = new Services.WindowsBanners(s, journal);
+            var turns = new List<double>(); void Turn() { long t = System.Diagnostics.Stopwatch.GetTimestamp(); Ui.Drain(); Ui.RunTimers(); turns.Add(System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds); Thread.Sleep(1); }
+            void Until(Func<bool> f, string what) { for (int i = 0; i < 3000 && !f(); i++) Turn(); True(f(), at + ": " + what); }
+            bool Back() => s.Real.All(x => x.Value == was[x.Key]);
+            b.SuppressSoon(() => true, () => false); Until(() => s.Off == 800, "off"); Until(() => b.Active && s.Committed == 1, "made real"); True(s.On != me, at + ": on another thread"); True(File.Exists(journal), "in the journal");
+            for (int i = 0; i < 12; i++) Turn();
+            b.RestoreSoon("a game"); False(b.Active, "said at once"); Until(Back, "all back as they were"); Until(() => !File.Exists(journal), "and the journal gone");
+            turns.Sort(); True(turns.Count > 15 && turns[(int)(turns.Count * 0.98)] < 8, $"{at}: no turn holds the island up ({turns[(int)(turns.Count * 0.98)]:0.0} ms, {turns.Count} turns)");
+
+            // in the middle of it: a game, and then Isola closing in the middle of that
+            foreach (int after in new[] { 3, 9 })
+            {
+                b.SuppressSoon(() => true, () => false); Until(() => b.Active, "begun"); for (int i = 0; i < after; i++) Turn();
+                b.RestoreSoon("a game"); Until(() => Back() && !File.Exists(journal), $"cut short after {after}: all back"); for (int i = 0; i < 12; i++) Turn(); True(Back(), at + ": and they stay");
+                b.SuppressSoon(() => true, () => false); Until(() => b.Active, "begun again"); for (int i = 0; i < after; i++) Turn();
+                b.RestoreSoon("a game"); for (int i = 0; i < 4; i++) Turn(); b.Restore("quitting"); True(Back(), $"{at}: closing in the middle: back before it's closed ({s.Off} off)"); b.Settled.Wait(2000); Thread.Sleep(80); False(File.Exists(journal), at + ": no journal left"); for (int i = 0; i < 12; i++) Turn(); True(Back() && !File.Exists(journal), at + ": nothing comes after");
+            }
+            // one app muted meanwhile keeps its own
+            b.SuppressSoon(() => true, () => false); Until(() => b.Active, "off once more"); b.Release("App1"); Until(() => s.Off == 799 || clock.Now > 60 || Later(), "all but that one"); Eq(1, s.Real["App1"], at + ": the muted app's are on");
+            bool Later() { clock.Advance(0.05); return false; }
+            b.Restore("test"); True(Back(), "and back");
+        }
     }
 
     [Scenario("shaken off, the island slides away just as it does when it tucks itself away, though what's under it takes clicks from the start; a movement that begins after a rest begins at its beginning")]

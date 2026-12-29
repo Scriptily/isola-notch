@@ -96,9 +96,15 @@ public sealed class SwitchView
     /// </summary>
     /// <param name="onScreen">which windows are one screen's, when only those are wanted (null: all of them)</param>
     /// <param name="screen">what that screen is called</param>
-    public void Open(List<OpenWindow> windows, List<DesktopInfo> desktops, nint front, bool stays, bool back, Func<OpenWindow, bool> onScreen = null, bool app = false, string screen = "This screen")
+    public void Open(List<OpenWindow> windows, List<DesktopInfo> desktops, nint front, bool stays, bool back, Func<OpenWindow, bool> onScreen = null, bool app = false, string screen = "This screen", double? pressed = null)
     {
-        all = windows.ToList(); PinsStill(); moved.Clear(); said = null; this.desktops = desktops; this.front = front; this.stays = stays; here = onScreen ?? (_ => true);
+        all = windows.ToList(); PinsStill();
+        here = onScreen ?? (_ => true);
+        inRow = !stays && !app && tapped && front == wentTo && (pressed ?? clock.Now) - wentAt < InARow && all.Any(w => Pinned(w) && here(w));
+        tapped = false; handled = false;
+        // the cards stay where they are while it's pressed again and again
+        if (inRow) all = OpenWindows.InOrder(all, order, w => w.Hwnd, _ => false); else order = all.Select(w => w.Hwnd).ToList();
+        moved.Clear(); said = null; this.desktops = desktops; this.front = front; this.stays = stays;
         hereLabel = onScreen != null ? screen : null;
         marks.Clear(); help = false; only = null;
         // the app you're in; or on the desktop, the one you were in last
@@ -107,21 +113,47 @@ public sealed class SwitchView
         box = Box0(); keys = was = ""; closing.Clear(); top = 0; gliding = false; fit = null;
         Ux.Forget(""); Ux.ClearZones(); Ux.MouseInside = false;
         List();
-        sel = back ? Math.Max(0, shown.Count - 1) : First();
+        sel = First(back); startedOn = Selected?.Hwnd ?? 0;
     }
 
     /// <summary>
-    /// Where Alt+Tab starts: the window you were in before this one, wherever it's listed. From a pinned one it's the next in
-    /// the list: they keep their places, so press after press goes through them, on to the window used last, and round again.
-    /// Going back to the one before, it swapped two pinned ones for good and the third never had its turn.
+    /// Where Alt+Tab starts: the window you were in before this one, wherever it's listed, pinned or not, so one press goes
+    /// there and the next comes back. Pressed again right away with windows pinned, it's the next card along instead, as with
+    /// Alt held and Tab pressed again: there and back, it swapped two of them for good and the third never had its turn.
+    /// (For a while it went on from a pinned window however long you'd been in it, and there was no going back to where you were.)
     /// </summary>
-    int First()
+    int First(bool back = false)
     {
         if (shown.Count == 0 || typed.Length > 0) return 0;
+        if (inRow && shown.FindIndex(w => w.Hwnd == front) is >= 0 and var i) return (i + (back ? -1 : 1) + shown.Count) % shown.Count;
+        if (back) return shown.Count - 1;
         var last = all.Where(shown.Contains).Take(2).ToList();
-        if (last.Count < 2 || last[0].Hwnd != front) return shown.IndexOf(last[0]);
-        if (Pinned(last[0])) return (shown.IndexOf(last[0]) + 1) % shown.Count;
-        return shown.IndexOf(Pinned(last[1]) ? shown.First(Pinned) : last[1]);
+        return shown.IndexOf(last[^1].Hwnd == front || last[0].Hwnd != front ? last[0] : last[^1]);
+    }
+
+    // ---- press after press ---------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Pressed again within this long of arriving, it goes on along the list: about what tapping takes, and less than looking
+    /// at a window does. In seconds.
+    /// </summary>
+    internal const double InARow = 1.0;
+    List<nint> order = new();              // by last use, as it was at the first press of a row
+    bool inRow, tapped, handled; nint wentTo, startedOn; double wentAt;
+
+    /// <summary>
+    /// By last use as it was before the switcher went anywhere: a window only passed through, press after press, wasn't
+    /// used, no more than a card Tab went over. So after a row, one press goes back to where it began.
+    /// </summary>
+    internal IReadOnlyList<nint> Before => order;
+
+    /// <summary>For the log: which card it went to and why, without saying what's in it.</summary>
+    internal string Why(OpenWindow w) => $"card {shown.IndexOf(w) + 1} of {shown.Count}, {shown.Count(Pinned)} pinned{(Pinned(w) ? ", this one too" : "")}, " + (w.Hwnd != startedOn || handled ? "picked" : inRow ? "the next in a row" : "the one before");
+
+    void Choose(OpenWindow w)
+    {
+        wentTo = w.Hwnd; wentAt = clock.Now; tapped = !handled && w.Hwnd == startedOn;
+        Chosen(w);
     }
 
     // ---- pinned ones ---------------------------------------------------------------------------------------------
@@ -223,19 +255,19 @@ public sealed class SwitchView
     /// <summary>Tab, or Shift+Tab back. Around the ends, held down too: as Windows' own goes.</summary>
     public void Step(bool back)
     {
-        onDesks = false;
+        onDesks = false; handled = true;
         if (shown.Count == 0) return;
         Select((sel + (back ? -1 : 1) + shown.Count) % shown.Count);
     }
 
-    void Select(int i) { onDesks = false; sel = Math.Clamp(i, 0, Math.Max(0, shown.Count - 1)); Reveal(); Redraw(); }
+    void Select(int i) { onDesks = false; handled = true; sel = Math.Clamp(i, 0, Math.Max(0, shown.Count - 1)); Reveal(); Redraw(); }
 
     /// <summary>Alt let go, or Enter: goes to what's selected.</summary>
     public void Go()
     {
         if (!onDesks && Group() is { Count: > 1 } group) { Together(group, Selected); return; }
         if (onDesks) { if (desk >= desktops.Count) NewDesktop(); else if (desktops[desk].Current) Cancelled(); else GoTo(desktops[desk]); return; }
-        if (Selected is { } w) Chosen(w); else if (DeskRow && typed.Length == 0 && desk < desktops.Count && !desktops[desk].Current) GoTo(desktops[desk]); else Cancelled();
+        if (Selected is { } w) Choose(w); else if (DeskRow && typed.Length == 0 && desk < desktops.Count && !desktops[desk].Current) GoTo(desktops[desk]); else Cancelled();
     }
 
     /// <summary>
@@ -312,7 +344,7 @@ public sealed class SwitchView
         string put = now[a..^z];
         keys = keys[..a] + (latin?.Length == put.Length ? latin : put) + keys[^z..];
         was = now;
-        onDesks = false; top = 0; gliding = false;
+        onDesks = false; handled = true; top = 0; gliding = false;
         if (typed.Length == 0) desk = Math.Max(0, desktops.FindIndex(d => d.Current));
         sel = 0; List(); if (typed.Length == 0) sel = First();
         Relay(); Redraw();
@@ -719,7 +751,7 @@ public sealed class SwitchView
         string id = "win:" + w.Hwnd;
         bool on = n == sel && !onDesks, going = closing.ContainsKey(w.Hwnd);
         var hit = new Box(t.X, Math.Max(t.Y, list.Y), t.W, Math.Min(t.Bottom, list.Bottom) - Math.Max(t.Y, list.Y));
-        if (hit.H > 4) Ux.Add(id, hit, () => { if (ctrl) Mark(w); else if (marks.Count > 0) { Select(n); Go(); } else Chosen(w); }, TileRadius);
+        if (hit.H > 4) Ux.Add(id, hit, () => { if (ctrl) Mark(w); else if (marks.Count > 0) { Select(n); Go(); } else { handled = true; Choose(w); } }, TileRadius);
         float hv = Ux.HoverT(id), a = going ? 0.4f : 1;
         Corners(c, pic, PicRadius);
         float x = t.X + In + 3, cy = t.Y + Head / 2 + 1;

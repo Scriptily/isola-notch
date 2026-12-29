@@ -666,7 +666,7 @@ public sealed unsafe partial class App
         {
             bool want = !ending && BannersWanted(cfg, island.CanShowAlerts, svc.Notifications.Reading);
             double now = clock.Now;
-            if (!want) { bannerWantSince = -1; if (banners.Active) banners.Restore(!island.CanShowAlerts ? "the island can't show alerts right now" : svc.Notifications.Reading ? "setting off" : "Windows doesn't let Isola read notifications"); }
+            if (!want) { bannerWantSince = -1; if (banners.Active) banners.RestoreSoon(!island.CanShowAlerts ? "the island can't show alerts right now" : svc.Notifications.Reading ? "setting off" : "Windows doesn't let Isola read notifications"); }
             else
             {
                 if (bannerWantSince < 0) bannerWantSince = now;
@@ -2146,6 +2146,8 @@ public sealed unsafe partial class App
             settings = new SettingsWindow(this, svc, () => cfg, ApplySettings, PreviewSettings);
             Log.D("perf", $"settings window made in {System.Diagnostics.Stopwatch.GetElapsedTime(asked).TotalMilliseconds:0} ms");
             settings.OpenAsked = asked;
+            island.SettingsComing = true;
+            settings.FirstShown = () => Ui.Post(island.SettingsShown);
         }
         // every sound ready before it's picked, so its preview plays at once
         Task.Run(Sounds.WarmAll);
@@ -2743,15 +2745,20 @@ public sealed unsafe partial class App
         {
             if (glass == null && !glassFailed) { glass = Isola.Render.SeaGlass.For(host.Visual); glassFailed = glass == null; }
             float s = host.Scale;
-            if (g.Notch)
-                // the notch's own outline, ears and all, in the window's pixels (made again only when it changes)
-                glass?.PlaceShape(() =>
-                {
-                    using var shape = Island.Island.NotchGeometry(g.Box, g.R);
-                    return Gfx.D2DFactory.CreateTransformedGeometry(shape, System.Numerics.Matrix3x2.CreateScale(s));
-                }, FormattableString.Invariant($"{g.Box.X:0.0},{g.Box.Y:0.0},{g.Box.W:0.0},{g.Box.H:0.0},{g.R:0.0},{s}"), g.A);
-            // half a pixel in, under the body's soft edge, so no frosted rim shows past it
-            else glass?.Place(g.Box.X * s + 0.5f, g.Box.Y * s + 0.5f, g.Box.W * s - 1, g.Box.H * s - 1, Math.Max(0, g.R * s - 0.5f), g.A);
+            void On(Isola.Render.SeaGlass.Pane pane, (Box Box, float R, float A, bool Notch) g, bool top)
+            {
+                if (g.Notch)
+                    // the notch's own outline, ears and all, in the window's pixels (made again only when it changes)
+                    pane.PlaceShape(() =>
+                    {
+                        using var shape = Island.Island.NotchGeometry(g.Box, g.R, top);
+                        return Gfx.D2DFactory.CreateTransformedGeometry(shape, System.Numerics.Matrix3x2.CreateScale(s));
+                    }, FormattableString.Invariant($"{g.Box.X:0.0},{g.Box.Y:0.0},{g.Box.W:0.0},{g.Box.H:0.0},{g.R:0.0},{s}"), g.A);
+                // half a pixel in, under the body's soft edge, so no frosted rim shows past it
+                else pane.Place(g.Box.X * s + 0.5f, g.Box.Y * s + 0.5f, g.Box.W * s - 1, g.Box.H * s - 1, Math.Max(0, g.R * s - 0.5f), g.A);
+            }
+            if (glass != null) On(glass.First, g, true);
+            if (glass != null && island.GlassUnder is { } u) On(glass.Second, u, false); else glass?.NoSecond();
             if (glassFailed) island.GlassUnavailable();
         }
         else if (glass != null)
@@ -2759,7 +2766,7 @@ public sealed unsafe partial class App
             // another theme, Windows' effects off, or a game in front: Windows' backdrop let go altogether, not
             // just hidden (asking for it makes Windows compose what's under the window, a game included)
             if (!island.GlassWanted) { glass.Dispose(); glass = null; Log.I("glass", "off"); }
-            else glass.Place(0, 0, 0, 0, 0, 0);
+            else { glass.Place(0, 0, 0, 0, 0, 0); glass.NoSecond(); }
         }
     }
 

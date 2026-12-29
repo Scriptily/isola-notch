@@ -230,7 +230,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         var there = one ? windows.Where(w => Win32.MonitorFromRect(w.Rect, Win32.MONITOR_DEFAULTTONEAREST) == pointers).Select(w => w.Hwnd).ToHashSet() : null;
         View.CtrlDoes = cfg().AltTabStays ? "Goes when you let go" : "Stays open, nothing held";
         View.WinShows = cfg().AltTabWindows == "screen" ? "Windows on every screen" : "Only the pointer's screen";
-        View.Open(windows, desktops, Here(found, from), stays, ask.Back, one ? w => there.Contains(w.Hwnd) : null, ask.App, pointers == monitor ? "This screen" : "Pointer's screen");
+        View.Open(windows, desktops, Here(found, from), stays, ask.Back, one ? w => there.Contains(w.Hwnd) : null, ask.App, pointers == monitor ? "This screen" : "Pointer's screen", began);
         Alt.Up = stays;
         Log.D("switch", $"{windows.Count} windows on {desktops.Count} desktops, ready in {(clock.Now - t0) * 1000:0} ms, {late * 1000:0} ms after the press" + (focused ? "" : "; Windows kept the keyboard"));
         buttons.Start();
@@ -552,8 +552,8 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         End(alone);
         if (alone) Destroy(); else if (shown) Leave(false);   // first: how long Windows takes to bring a window isn't seen
         Bring(w.Hwnd);
-        Windows.Came(w.Hwnd);
-        Log.D("switch", $"to {Win32.ClassName(w.Hwnd)} (pid {w.Pid}) {(t - began) * 1000:0} ms after the press");
+        Windows.Went(w.Hwnd, View.Before);
+        Log.D("switch", $"to {Win32.ClassName(w.Hwnd)} (pid {w.Pid}) {(t - began) * 1000:0} ms after the press: {View.Why(w)}");
         if (!alone && over == 0) Try("showing the switcher", () => { Prepare(); if (over != 0) { Reveal(); Leave(false); } });   // let go before it was made (the first after a rest): the window first, then this
     }
 

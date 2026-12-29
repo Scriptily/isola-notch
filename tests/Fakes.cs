@@ -53,8 +53,8 @@ public sealed class FakeHost : IIslandHost
     public void TakeKeyboard(bool on) { Keyboard = on; if (on) KeyboardTakes++; }
     public void SetCursor(CursorKind k) { }
     public (float x, float y, bool onScreen) Cursor() => Pointer;
-    public string SettingsSection;
-    public void OpenSettings(string section = null) { SettingsOpened++; SettingsSection = section; }
+    public string SettingsSection; public Action OnSettings = () => { };
+    public void OpenSettings(string section = null) { SettingsOpened++; SettingsSection = section; OnSettings(); }
     public void ShowContextMenu(float x, float y) => Menus++;
     public void StartFileDrag(IReadOnlyList<string> paths) => DraggedFiles.AddRange(paths);
     public void StartTextDrag(string text) => DraggedText.Add(text);

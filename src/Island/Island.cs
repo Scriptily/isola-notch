@@ -862,17 +862,20 @@ public sealed partial class Island : ITouchTarget
 
     ID2D1PathGeometry UnderNotch() => NotchGeometry(new Box(underNow.X, underNow.Y, underNow.W, Math.Max(1, underNow.H * underK)), underR, fromScreenEdge: false);
 
-    void DrawUnderBody(Canvas c, Box strip, float vis)
+    void DrawUnderBody(Canvas c, Box strip, float vis, float glass)
     {
         if (underK < 0.01f || !underNotch) return;
         using var geo = UnderNotch();
-        c.Push(null, vis);
+        // both see-through, the two would be twice as dark along the line where they overlap
+        if (glass > 0.001f) c.ClipRect(new Box(underNow.X - 20, strip.Bottom, underNow.W + 40, underNow.H + 20));
+        c.Push(null, vis * Tint(glass));
         // in the theme's own body, so it reads as part of the strip it hangs from (Graphite's grey, Tinted's wash)
         FillBody(c, geo, underNow, strip);
         c.Pop();
+        if (glass > 0.001f) c.Unclip();
     }
 
-    void DrawUnder(Canvas c, Box box, float vis)
+    void DrawUnder(Canvas c, Box box, float vis, float glass)
     {
         if (underK < 0.01f) return;
         var b = underNow; float k = underK, x = underX, r = underR;
@@ -890,8 +893,10 @@ public sealed partial class Island : ITouchTarget
         else
         {
             using var pill = PillGeometry(b, r);
-            c.Push(null, k * vis);
+            c.Push(null, k * vis * Tint(glass));
             FillBody(c, pill, b, box);
+            c.Pop();
+            c.Push(null, k * vis);
             c.Stroke(b, Col.White.A(0.08f), r, 1.5f);
             c.Pop();
             c.Push(pill, k * vis);
@@ -2045,8 +2050,23 @@ public sealed partial class Island : ITouchTarget
     /// opened (on a small screen it covered Settings' title and search until the pointer left).</summary>
     public void OpenSettings(string section = null)
     {
-        if (Mode is Mode.Expanded or Mode.Peek or Mode.Search) CloseToRest("settings opened");
+        // Once Settings has drawn its first page, on this same thread: that takes a tenth of a second or two, and the island,
+        // already closing, stood still halfway. The keyboard is given back first, or it would be taken from Settings again.
+        ReleaseKeyboard();
+        SettingsComing = false;
+        closesFor = true;
         Host.OpenSettings(section);
+        if (SettingsComing) Ui.After(0.4, SettingsShown); else SettingsShown();
+    }
+    bool closesFor;
+    /// <summary>The window is being made, and says when it shows (<see cref="SettingsShown"/>).</summary>
+    public bool SettingsComing;
+    public void SettingsShown()
+    {
+        SettingsComing = false;
+        if (!closesFor) return;
+        closesFor = false;
+        if (Mode is Mode.Expanded or Mode.Peek or Mode.Search) CloseToRest("settings opened");
     }
 
     public void CloseToRest(string why)
@@ -2706,6 +2726,10 @@ public sealed partial class Island : ITouchTarget
 
     /// <summary>The frosted glass under the island this frame (DIPs, the window's): the pill's box and corners, or the notch's shape; null for none.</summary>
     public (Box Box, float R, float A, bool Notch)? Glass { get; private set; }
+    /// <summary>The same under what hangs below the strip (a song, a notice): it was black there, below a frosted strip.</summary>
+    public (Box Box, float R, float A, bool Notch)? GlassUnder { get; private set; }
+    /// <summary>How much of a body's color is left over the glass: all of it without any.</summary>
+    static float Tint(float glass) => 1 - glass * (1 - GlassTint);
     /// <summary>How much of the body's black lets the glass through: enough tint left that white text stays readable over a bright window.</summary>
     internal const float GlassTint = 0.55f;
     /// <summary>
@@ -2745,7 +2769,9 @@ public sealed partial class Island : ITouchTarget
         // the pill under the strip goes in first, so the strip (its glow along the lower edge) is drawn over the seam
         // where they meet: drawn after, its top edge covered the glow's line wherever it hung
         LayoutUnder(box, vis);
-        DrawUnderBody(c, box, vis);
+        GlassUnder = Glass == null || underK < 0.01f ? null
+            : underNotch ? (new Box(underNow.X, underNow.Y, underNow.W, Math.Max(1, underNow.H * underK)), underR, glass * vis, true) : (underNow, underR, glass * vis * underK, false);
+        DrawUnderBody(c, box, vis, glass);
 
         if (box.Bottom > 0.5f && vis > 0.002f)
         {
@@ -2767,8 +2793,8 @@ public sealed partial class Island : ITouchTarget
                     c.DropShadow(16, new Color4(0, 0, 0, 0.55f * shadowAmt * vis), 6, () => c.C.FillGeometry(pill, c.Brush(Col.Black)));
                 // the body: pure black, so on the OLED it is simply pixels switched off
                 // (with Sea glass, a tint over the frosted desktop instead)
-                if (notch < 0.999f) { c.Push(null, (1 - notch) * vis * (1 - glass * (1 - GlassTint))); FillBody(c, pill, box); c.Pop(); }
-                if (notchGeo != null) { c.Push(null, notch * vis * (1 - glass * (1 - GlassTint))); FillBody(c, notchGeo, box); c.Pop(); }
+                if (notch < 0.999f) { c.Push(null, (1 - notch) * vis * Tint(glass)); FillBody(c, pill, box); c.Pop(); }
+                if (notchGeo != null) { c.Push(null, notch * vis * Tint(glass)); FillBody(c, notchGeo, box); c.Pop(); }
             }
             // The shadow and body (the blurred, expensive part) are cached while
             // the shape is still; the glow is cheap gradients, drawn live so it
@@ -2806,7 +2832,7 @@ public sealed partial class Island : ITouchTarget
             if (page != null) DrawPage(c, page, area, t, true);
             c.Pop();
         }
-        DrawUnder(c, box, vis);
+        DrawUnder(c, box, vis, glass);
         DrawInline(c, box);
         DrawMenu(c);
         Ux.DrawFocus(c);

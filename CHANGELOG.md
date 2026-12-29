@@ -36,8 +36,9 @@ notes.
   which is still `Shift+Enter`.
 - Pin up to three windows in Isola's window switcher and they're always listed first,
   with the rest behind them by when you last used them. Point at a window and click
-  its pin, or press `Ctrl+P`. From a pinned window a quick `Alt+Tab` goes on to the
-  next one, then to the window you used last, and round again. A window stays pinned until it closes.
+  its pin, or press `Ctrl+P`. A quick `Alt+Tab` still goes back to the window you were
+  in before, pinned or not. With a window pinned, press it again within a second and it
+  goes on along the list, one window a press. A window stays pinned until it closes.
 - The clipboard panel's details page says which app an item was copied from. It's
   left out where Windows doesn't say, like a script copying in the background, and
   for what you copied before this version.
@@ -86,7 +87,16 @@ notes.
   whenever the pointer was moving, so it opened and closed unevenly under it.
 - The island could freeze for a moment while it read a notification aloud, for
   seconds if the headphones were slow to answer. Sounds, starting the voice and the
-  look at Windows' own notification settings no longer hold it up.
+  look at Windows' own notification settings no longer hold it up. Neither does turning
+  Windows' banners off and back on around a game, which took a tenth of a second on a PC
+  with settings for 2,000 apps.
+- Over a fullscreen video, `Alt+Tab` or another app's small popup (its Caps Lock or
+  volume notice, say) brought the island out and sent it away again. It took the video
+  for closed.
+- With Sea glass and Frosted glass over games on, the song or notice under the
+  performance strip was solid. It's frosted like the strip now.
+- Opening Settings from the island made it close in jerks. It now closes once the
+  window is there.
 - An eye shut as soon as the pointer touched it, so stroking the eyes kept poking
   them. It now shuts only when the pointer stays on it for half a second. Looking at
   a pointer between them, the eyes no longer bunch up.

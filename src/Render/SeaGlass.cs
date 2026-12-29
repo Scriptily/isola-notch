@@ -17,13 +17,8 @@ public sealed unsafe class SeaGlass : IDisposable
 {
     readonly Compositor compositor;
     readonly CompositionTarget target;
-    readonly SpriteVisual sprite;
-    readonly CompositionRoundedRectangleGeometry shape;
-    readonly CompositionGeometricClip clip;
-    CompositionPathGeometry path;
-    string pathKey;
-    Vector4 last = new(-1);
-    float lastRadius = -1, lastOpacity = -1;
+    readonly ContainerVisual root;
+    readonly Pane pane; Pane second;
 
     readonly nint hwnd;
 
@@ -35,13 +30,10 @@ public sealed unsafe class SeaGlass : IDisposable
         target = CreateTarget(compositor, hwnd);
         int on = 1;
         Win32.DwmSetWindowAttribute(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH, &on, 4);
-        sprite = compositor.CreateSpriteVisual();
-        sprite.RelativeSizeAdjustment = Vector2.One;
-        sprite.Brush = compositor.CreateHostBackdropBrush();
-        shape = compositor.CreateRoundedRectangleGeometry();
-        shape.Size = Vector2.Zero;
-        sprite.Clip = clip = compositor.CreateGeometricClip(shape);
-        target.Root = sprite;
+        root = compositor.CreateContainerVisual();
+        root.RelativeSizeAdjustment = Vector2.One;
+        pane = new Pane(compositor, root);
+        target.Root = root;
     }
 
     /// <summary>The glass for a window, or null when Windows can't give it (logged; the island stays solid).</summary>
@@ -51,36 +43,70 @@ public sealed unsafe class SeaGlass : IDisposable
         catch (Exception ex) { Log.E("glass", "Windows' backdrop isn't available; the island stays solid", ex); return null; }
     }
 
-    /// <summary>Where the glass is, in the window's pixels, and how much of it shows (0 hides it).</summary>
-    public void Place(float x, float y, float w, float h, float radius, float opacity)
-    {
-        if (clip.Geometry != shape) { clip.Geometry = shape; DropPath(); }
-        var box = new Vector4(x, y, w, h);
-        if (box != last) { shape.Offset = new Vector2(x, y); shape.Size = new Vector2(Math.Max(0, w), Math.Max(0, h)); last = box; }
-        if (radius != lastRadius) { shape.CornerRadius = new Vector2(radius, radius); lastRadius = radius; }
-        if (opacity != lastOpacity) { sprite.Opacity = Math.Clamp(opacity, 0, 1); lastOpacity = opacity; }
-    }
+    /// <summary>One more piece of the same glass, with a shape and an opacity of its own: what hangs under the strip. Made when it's first asked for.</summary>
+    public Pane Second => second ??= new Pane(compositor, root);
+    /// <summary>That piece isn't there now; never having been, it isn't made for this.</summary>
+    public void NoSecond() => second?.Place(0, 0, 0, 0, 0, 0);
 
-    /// <summary>
-    /// The glass in any shape (the notch, with its ears), given as a Direct2D geometry in the window's pixels. The
-    /// shape is handed over only when <paramref name="key"/> changes: Windows copies it, so a moving shape costs one
-    /// small path a frame and a still one nothing.
-    /// </summary>
-    public void PlaceShape(Func<ID2D1Geometry> geometry, string key, float opacity)
+    /// <summary>The glass itself.</summary>
+    public Pane First => pane;
+    public void Place(float x, float y, float w, float h, float radius, float opacity) => pane.Place(x, y, w, h, radius, opacity);
+
+    /// <summary>A piece of the glass: Windows' backdrop, clipped to a shape.</summary>
+    public sealed class Pane
     {
-        if (key != pathKey || clip.Geometry != path)
+        readonly Compositor compositor;
+        readonly SpriteVisual sprite;
+        readonly CompositionRoundedRectangleGeometry shape;
+        readonly CompositionGeometricClip clip;
+        CompositionPathGeometry path;
+        string pathKey;
+        Vector4 last = new(-1);
+        float lastRadius = -1, lastOpacity = -1;
+
+        internal Pane(Compositor c, ContainerVisual root)
         {
-            using var g = geometry();
-            var made = compositor.CreatePathGeometry(GeometrySource.Path(g));
-            clip.Geometry = made;
-            path?.Dispose();
-            path = made; pathKey = key;
-            last = new(-1);
+            compositor = c;
+            sprite = c.CreateSpriteVisual();
+            sprite.RelativeSizeAdjustment = Vector2.One;
+            sprite.Brush = c.CreateHostBackdropBrush();
+            shape = c.CreateRoundedRectangleGeometry();
+            shape.Size = Vector2.Zero;
+            sprite.Clip = clip = c.CreateGeometricClip(shape);
+            root.Children.InsertAtTop(sprite);
         }
-        if (opacity != lastOpacity) { sprite.Opacity = Math.Clamp(opacity, 0, 1); lastOpacity = opacity; }
-    }
+        /// <summary>Where the glass is, in the window's pixels, and how much of it shows (0 hides it).</summary>
+        public void Place(float x, float y, float w, float h, float radius, float opacity)
+        {
+            if (clip.Geometry != shape) { clip.Geometry = shape; DropPath(); }
+            var box = new Vector4(x, y, w, h);
+            if (box != last) { shape.Offset = new Vector2(x, y); shape.Size = new Vector2(Math.Max(0, w), Math.Max(0, h)); last = box; }
+            if (radius != lastRadius) { shape.CornerRadius = new Vector2(radius, radius); lastRadius = radius; }
+            if (opacity != lastOpacity) { sprite.Opacity = Math.Clamp(opacity, 0, 1); lastOpacity = opacity; }
+        }
 
-    void DropPath() { path?.Dispose(); path = null; pathKey = null; }
+        /// <summary>
+        /// The glass in any shape (the notch, with its ears), given as a Direct2D geometry in the window's pixels. The
+        /// shape is handed over only when <paramref name="key"/> changes: Windows copies it, so a moving shape costs one
+        /// small path a frame and a still one nothing.
+        /// </summary>
+        public void PlaceShape(Func<ID2D1Geometry> geometry, string key, float opacity)
+        {
+            if (key != pathKey || clip.Geometry != path)
+            {
+                using var g = geometry();
+                var made = compositor.CreatePathGeometry(GeometrySource.Path(g));
+                clip.Geometry = made;
+                path?.Dispose();
+                path = made; pathKey = key;
+                last = new(-1);
+            }
+            if (opacity != lastOpacity) { sprite.Opacity = Math.Clamp(opacity, 0, 1); lastOpacity = opacity; }
+        }
+
+        void DropPath() { path?.Dispose(); path = null; pathKey = null; }
+        internal void Dispose() { DropPath(); sprite.Dispose(); }
+    }
 
     /// <summary>
     /// Whether Windows draws its blur at all: transparency effects on, and the energy saver off (it turns them off by
@@ -129,7 +155,7 @@ public sealed unsafe class SeaGlass : IDisposable
 
     public void Dispose()
     {
-        try { target.Root = null; DropPath(); sprite.Dispose(); target.Dispose(); compositor.Dispose(); } catch { }
+        try { target.Root = null; pane.Dispose(); second?.Dispose(); root.Dispose(); target.Dispose(); compositor.Dispose(); } catch { }
         // and the window stops asking Windows for what's behind it
         int off = 0;
         try { Win32.DwmSetWindowAttribute(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH, &off, 4); } catch { }

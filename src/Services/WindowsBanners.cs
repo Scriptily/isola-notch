@@ -17,6 +17,8 @@ public interface IBannerStore
     void DeleteSound(string app);
     /// <summary>Makes the changes so far real; false if they couldn't be (nothing is assumed done then).</summary>
     bool Commit() => true;
+    /// <summary>What was asked for and not made real yet isn't wanted any more.</summary>
+    void Forget() { }
     /// <summary>
     /// Done once what was committed is on the disk itself, true if it is. Windows writes the registry there when it gets
     /// round to it: a PC that lost power just after the banners were put back had them off again, with nothing left to
@@ -41,16 +43,18 @@ public sealed class HelperBanners : IBannerStore
     public IReadOnlyList<string> Apps() => reads.Apps();
     public int? Get(string app) => reads.Get(app);
     public string GetSound(string app) => reads.GetSound(app);
-    public void Set(string app, int value) => pending.Add($"Set\t{app}\t{value}");
-    public void Delete(string app) => pending.Add($"Delete\t{app}");
-    public void SetSound(string app, string value) => pending.Add($"SetSound\t{app}\t{value}");
-    public void DeleteSound(string app) => pending.Add($"DeleteSound\t{app}");
+    void Add(string line) { lock (pending) pending.Add(line); }
+    public void Set(string app, int value) => Add($"Set\t{app}\t{value}");
+    public void Delete(string app) => Add($"Delete\t{app}");
+    public void SetSound(string app, string value) => Add($"SetSound\t{app}\t{value}");
+    public void DeleteSound(string app) => Add($"DeleteSound\t{app}");
+
+    public void Forget() { lock (pending) pending.Clear(); }
 
     public bool Commit()
     {
-        if (pending.Count == 0) return true;
-        var batch = pending.ToList();
-        pending.Clear();
+        List<string> batch;
+        lock (pending) { if (pending.Count == 0) return true; batch = pending.ToList(); pending.Clear(); }
         return Run(batch);
     }
 
@@ -197,7 +201,7 @@ public sealed class WindowsBanners
     public int Count => taken.Count;
 
     /// <summary>Banners off for every app not yet handled (again later: new apps appear). Idempotent.</summary>
-    public void Suppress() { if (Ui.Clock.Now - failedAt >= RetryAfter) Suppress(Read(store, new(taken.Keys, StringComparer.OrdinalIgnoreCase))); }
+    public void Suppress() { if (Ui.Clock.Now - failedAt >= RetryAfter) Suppress(false, Read(store, new(taken.Keys, StringComparer.OrdinalIgnoreCase))); }
 
     /// <summary>
     /// The same without holding the island up: going through every app's settings is hundreds of reads of the registry, 30 to
@@ -206,7 +210,7 @@ public sealed class WindowsBanners
     /// </summary>
     public void SuppressSoon(Func<bool> wanted, Func<bool> moving)
     {
-        if (looking || Ui.Clock.Now - failedAt < RetryAfter) return;
+        if (looking || busy || Ui.Clock.Now - failedAt < RetryAfter) return;
         looking = true;
         var known = new HashSet<string>(taken.Keys, StringComparer.OrdinalIgnoreCase);
         Task.Run(() =>
@@ -218,7 +222,7 @@ public sealed class WindowsBanners
             {
                 if (found.Count > Few && moving() && Ui.Clock.Now < latest) { Ui.After(0.2, () => Then(latest)); return; }
                 looking = false;
-                if (wanted()) Suppress(found);
+                if (wanted() && !busy) Suppress(true, found);
             }
         });
     }
@@ -245,7 +249,7 @@ public sealed class WindowsBanners
         return found;
     }
 
-    void Suppress(List<Found> found)
+    void Suppress(bool soon, List<Found> found)
     {
         var add = new List<string>();
         foreach (var (app, cur, snd) in found)
@@ -255,19 +259,63 @@ public sealed class WindowsBanners
             add.Add(app);
         }
         if (add.Count == 0) { Active = true; return; }
-        Save();                                             // the journal first: a crash part-way can still be undone
-        foreach (var app in add) { try { store.Set(app, 0); store.SetSound(app, ""); } catch (Exception ex) { Log.D("banners", $"{app}: {ex.Message}"); } }
-        if (!store.Commit())
+        bool before = Active; if (soon) Active = true;      // from here on there's something to put back
+        // the journal first: a crash part-way can still be undone
+        var lines = Lines(); int mine = round + 1;
+        Round(soon, () => Write(lines, mine), add, app => { if (!taken.ContainsKey(app)) return; try { store.Set(app, 0); store.SetSound(app, ""); } catch (Exception ex) { Log.D("banners", $"{app}: {ex.Message}"); } }, done => Off(add, before, done));
+    }
+
+    void Off(List<string> add, bool before, bool done)
+    {
+        if (!done)
         {
             // nothing was changed: forget them (Windows keeps showing its banners, as before)
             foreach (var app in add) taken.Remove(app);
-            Save();
+            Active = before; Save();
             failedAt = Ui.Clock.Now;
             Log.W("banners", $"couldn't turn Windows' banners off; trying again in {RetryAfter / 60:0} minutes");
             return;
         }
         if (!Active || add.Count > 0) Log.I("banners", $"Windows banners off for {add.Count} app(s) ({taken.Count} in all)");
         Active = true;
+    }
+
+    // ---- many at once --------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A PC used for years has settings for some 2,000 apps, and writing them all in one go held the island up for a tenth
+    /// of a second, off as it came back and on just as a game came up. So a round goes in slices: this long at a time, in ms.
+    /// </summary>
+    internal const double Slice = 2;
+    int round; bool busy; Task<bool> committing = Task.FromResult(true);
+
+    /// <summary>
+    /// First, then each app, then made real. Soon: with the first and the last on another thread and the apps a few at a
+    /// time; a newer round takes its place wherever it is (what was written is told by the values themselves, see Put).
+    /// Otherwise all of it before this returns.
+    /// </summary>
+    void Round(bool soon, Action first, IReadOnlyList<string> apps, Action<string> each, Action<bool> done)
+    {
+        int mine = ++round; busy = false;
+        store.Forget();   // a round that's cut short leaves nothing behind to be written with this one
+        if (!soon)
+        {
+            // one that's being made real is let finish, or it would be after this one
+            try { committing.Wait(35_000); } catch { }
+            first(); foreach (var a in apps) each(a); done(store.Commit()); return;
+        }
+        busy = true;
+        void Then(Task t, Action next) => t.ContinueWith(_ => Ui.Post(() => { if (mine == round) next(); }), TaskScheduler.Default);
+        void Some(int i)
+        {
+            if (mine != round) return;
+            long from = System.Diagnostics.Stopwatch.GetTimestamp();
+            while (i < apps.Count && System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds < Slice) each(apps[i++]);
+            if (i < apps.Count) { Ui.After(0, () => Some(i)); return; }
+            var made = committing = Task.Run(() => { try { return store.Commit(); } catch { return false; } });
+            Then(made, () => { busy = false; done(made.Result); });
+        }
+        Then(committing, () => Then(Task.Run(first), () => Some(0)));
     }
 
     /// <summary>
@@ -284,25 +332,36 @@ public sealed class WindowsBanners
     /// <summary>Gives one app its banners back (it became exempt: muted in the island).</summary>
     public void Release(string app)
     {
+        if (busy) { Ui.After(0.3, () => Release(app)); return; }
         if (!taken.Remove(app, out var e)) return;
         Put(store, app, e);
         if (!store.Commit()) { taken[app] = e; Log.W("banners", $"couldn't give {app} its banners back; kept for the next restore"); return; }
         Save();
     }
 
-    public void Restore(string why)
+    /// <summary>All of them back before this returns: Isola is closing.</summary>
+    public void Restore(string why) => Restore(why, false);
+    /// <summary>The same without holding the island up, over the next moments.</summary>
+    public void RestoreSoon(string why) => Restore(why, true);
+
+    void Restore(string why, bool soon)
     {
         if (taken.Count > 0) Log.I("banners", $"Windows banners back for {taken.Count} app(s) ({why})");
-        foreach (var (app, e) in taken) Put(store, app, e);
         Active = false;
+        // (what's taken stays known until it's all back, for closing in the middle of it)
+        Round(soon, () => { }, taken.Keys.ToList(), app => { if (taken.TryGetValue(app, out var e)) Put(store, app, e); }, done => Back(done, soon));
+    }
+
+    void Back(bool done, bool soon)
+    {
         // couldn't be written: the journal stays, for the watcher or the next start
-        if (!store.Commit()) { Log.W("banners", "couldn't put Windows' banners back now; the journal keeps them"); taken.Clear(); return; }
+        if (!done) { Log.W("banners", "couldn't put Windows' banners back now; the journal keeps them"); taken.Clear(); return; }
         taken.Clear();
         // the journal goes once Windows has it all on the disk, and only if nothing's been put in it since
         int at = ++written;
         void Drop(Task<bool> t) { lock (saving) if (t.IsCompletedSuccessfully && t.Result && written == at) try { File.Delete(journal); } catch { } }
         var settle = store.Settle();
-        if (settle.IsCompleted) { Drop(settle); Settled = Task.CompletedTask; }
+        if (settle.IsCompleted && !soon) { Drop(settle); Settled = Task.CompletedTask; }
         else Settled = settle.ContinueWith(Drop, TaskScheduler.Default);
     }
     int written; readonly object saving = new();
@@ -322,12 +381,18 @@ public sealed class WindowsBanners
 
     void Save()
     {
+        Write(Lines(), round);
+    }
+    List<string> Lines() => taken.Select(kv => $"{kv.Key}\t{(kv.Value.HadBanner ? 1 : 0)}\t{kv.Value.Banner}\t{(kv.Value.HadSound ? 1 : 0)}\t{kv.Value.Sound}").ToList();
+    void Write(List<string> lines, int of)
+    {
         // one app per line, "app<TAB>hadBanner<TAB>banner<TAB>hadSound<TAB>sound":
         // nothing a reflection-free build can't read (a sound path has no tabs)
         lock (saving)
         {
+            if (of != round) return;   // another round began while this waited for its thread
             written++;
-            Isola.Shared.Vault.WriteLines(journal, taken.Select(kv => $"{kv.Key}\t{(kv.Value.HadBanner ? 1 : 0)}\t{kv.Value.Banner}\t{(kv.Value.HadSound ? 1 : 0)}\t{kv.Value.Sound}"));
+            Isola.Shared.Vault.WriteLines(journal, lines);
         }
     }
 

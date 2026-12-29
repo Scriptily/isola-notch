@@ -114,6 +114,8 @@ public sealed unsafe partial class SettingsWindow : IMoving
     /// <summary>Each time Settings opens: the settings as they are now, and anything that may have changed while it was closed.</summary>
     /// <summary>When the window was asked for, to log how long it took to show its first frame (0 once logged).</summary>
     internal long OpenAsked;
+    /// <summary>Its first frame is on screen.</summary>
+    internal Action FirstShown = () => { };
 
     void Opened()
     {
@@ -334,6 +336,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
         {
             Log.D("perf", $"settings showed its first frame {System.Diagnostics.Stopwatch.GetElapsedTime(OpenAsked).TotalMilliseconds:0} ms after it was asked for (this frame {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms, page {Sections[section].name})");
             OpenAsked = 0;
+            FirstShown();
         }
         double took = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; drawSum += took; drawMax = Math.Max(drawMax, took); lastEnd = System.Diagnostics.Stopwatch.GetTimestamp(); endSum += surface.LastEndDrawMs; presentSum += surface.LastPresentMs;
     }

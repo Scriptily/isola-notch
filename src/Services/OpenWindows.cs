@@ -49,6 +49,13 @@ public sealed unsafe partial class OpenWindows
         if (recent.Count > 400) recent.RemoveRange(300, recent.Count - 300);
     }
 
+    /// <summary>The switcher went to a window: it's the last one used now, and the others are as they were <paramref name="before"/> it went through any.</summary>
+    public void Went(nint h, IReadOnlyList<nint> before)
+    {
+        foreach (nint b in before.Reverse()) { recent.Remove(b); recent.Insert(0, b); }
+        Came(h);
+    }
+
     /// <summary>The window a dialog belongs to: that's the one listed.</summary>
     internal static nint Root(nint h) => Win32.GetAncestor(h, 3 /*GA_ROOTOWNER*/) is var r && r != 0 && Win32.IsWindowVisible(r) ? r : h;
 

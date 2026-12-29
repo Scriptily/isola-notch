@@ -5,7 +5,7 @@ namespace Isola.Shell;
 
 /// <summary>A top-level window as the fullscreen check needs to see it.</summary>
 public readonly record struct WinInfo(nint Hwnd, RECT Rect, bool Visible, bool Minimized, bool Cloaked, bool Maximized,
-    bool HasCaption, bool ClickThrough, bool ToolWindow, string Class, uint Pid);
+    bool HasCaption, bool ClickThrough, bool ToolWindow, string Class, uint Pid, bool Topmost = false);
 
 public interface IWindowSource
 {
@@ -41,7 +41,7 @@ public sealed unsafe class RealWindows : IWindowSource
         Win32.GetWindowThreadProcessId(h, out uint pid);
         return new WinInfo(h, r, vis, Win32.IsIconic(h), vis && Win32.IsCloaked(h), Win32.IsZoomed(h),
             (style & 0x00C00000) == 0x00C00000, (ex & Win32.WS_EX_TRANSPARENT) != 0, (ex & Win32.WS_EX_TOOLWINDOW) != 0,
-            vis ? Win32.ClassName(h) : "", pid);
+            vis ? Win32.ClassName(h) : "", pid, (ex & Win32.WS_EX_TOPMOST) != 0);
     }
 }
 
@@ -101,18 +101,26 @@ public sealed class FullscreenDetector
         // A maximized window with a title bar is "big", not fullscreen - even
         // with an auto-hidden taskbar, where it does reach every edge.
         if (w.Maximized && w.HasCaption) return false;
-        return w.Rect.Left <= mon.Left && w.Rect.Top <= mon.Top && w.Rect.Right >= mon.Right && w.Rect.Bottom >= mon.Bottom;
+        // Chrome and the like make their fullscreen window a pixel shorter while another window has the keyboard: Isola's own
+        // Alt+Tab over a video brought the island out over it, and sent it away again after
+        int bottom = mon.Bottom - (w.Maximized || w.HasCaption ? 0 : 1);
+        return w.Rect.Left <= mon.Left && w.Rect.Top <= mon.Top && w.Rect.Right >= mon.Right && w.Rect.Bottom >= bottom;
     }
 
     /// <summary>The window that is fullscreen on this monitor, or 0.</summary>
     public nint FullscreenOn(RECT mon)
     {
+        nint front = src.Foreground();
         foreach (var w in src.ZOrder())
         {
             if (!Candidate(w)) continue;
             if (!w.Rect.Intersects(mon)) continue;
+            bool covers = Covers(w, mon);
+            // a small one kept above everything (another app's volume or Caps Lock popup, a video in a corner) is over what's
+            // fullscreen, not instead of it, unless it's the one being used
+            if (!covers && w.Topmost && w.Hwnd != front) continue;
             // the topmost real window on this monitor decides
-            return Covers(w, mon) ? w.Hwnd : 0;
+            return covers ? w.Hwnd : 0;
         }
         return 0;
     }

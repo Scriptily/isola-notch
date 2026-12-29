@@ -207,10 +207,10 @@ your desktops above them if you have more than one.
 
 `Win+Alt+Tab` lists only the windows on that screen, and `Ctrl+Alt+Tab` stays
 open when you let go. Click a window to go to it, or point at it and click its X
-to close it, or its pin to always have it listed first. With windows pinned, a
-quick `Alt+Tab` goes through them and then to the one you used last. In Settings
-you can swap which shortcut does which, or have the switcher always open on your
-main screen.
+to close it, or its pin to always have it listed first. A quick `Alt+Tab` goes
+back to the window you were in before. With a window pinned, press it again
+within a second and it goes on along the list. In Settings you can swap which
+shortcut does which, or have the switcher always open on your main screen.
 
 Keep holding Alt to do more:
 

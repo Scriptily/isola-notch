@@ -70,12 +70,15 @@ internal sealed class FrameLog(string what)
 internal sealed class MotionLog(string[] parts)
 {
     readonly double[] late = new double[parts.Length], worstOf = new double[parts.Length];
-    int n, missed; double sum, worst;
+    int n, missed, paused; double sum, worst;
 
     /// <param name="gap">seconds since the frame before</param>
     /// <param name="spent">what of it went where, in ms</param>
     public void Frame(double gap, double[] spent)
     {
+        // a stop in the middle with nothing to draw (a movement that waits a moment) isn't a frame that came late: the thread
+        // slept, and none of the parts took that time
+        if (gap > 0.025 && spent.Sum() < gap * 500) { paused++; return; }
         n++; sum += gap;
         if (gap > worst) { worst = gap; Array.Copy(spent, worstOf, spent.Length); }
         if (gap <= 1.5 / 120) return;
@@ -86,7 +89,8 @@ internal sealed class MotionLog(string[] parts)
     public string Line(string to)
     {
         string s = n < 8 ? null : FormattableString.Invariant($"moved to {to}: {n} frames {sum / n * 1000:0.0} ms apart, {missed} late{(missed > 0 ? $" ({Told(late, 1.0 / missed)} ms each)" : "")}, the longest {worst * 1000:0.0} ms ({Told(worstOf, 1)})");
-        n = missed = 0; sum = worst = 0; Array.Clear(late);
+        if (s != null && paused > 0) s += $", stopped {paused} time{(paused > 1 ? "s" : "")} in between";
+        n = missed = paused = 0; sum = worst = 0; Array.Clear(late);
         return s;
     }
     string Told(double[] ms, double by) => string.Join(", ", parts.Select((p, i) => (p, v: ms[i] * by)).Where(x => x.v >= 0.3).Select(x => FormattableString.Invariant($"{x.p.ToLowerInvariant()} {x.v:0.0}")));
