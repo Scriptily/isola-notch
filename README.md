@@ -172,6 +172,8 @@ where you were typing. It does what Windows' clipboard history can't:
 
 * **Search.** Start typing to find something you copied.
 * **Paste several at once.** Mark texts and links with Shift and the arrows.
+* **Paste again and again.** `Shift+click` pastes an item and keeps the panel open
+  for the next one.
 * **Paste another way** with `Ctrl+E`: a link without its tracking, text on one
   line, tidy JSON, a color in another format, or the text inside a picture.
 * **Files too,** next to text, links, colors and pictures.

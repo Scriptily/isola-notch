@@ -92,6 +92,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         };
         Keys.Pressed = key => { if (open) View.Key(key); };
         Keys.Control = on => { if (open) View.ControlHeld(on); };
+        Keys.ShiftKey = on => { if (open) View.ShiftHeld(on); };
         history.Changed += () => dirty = true;
     }
 
@@ -331,41 +332,48 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
 
     // ---- choosing ----------------------------------------------------------------------------------------------
 
-    /// <summary>Puts what was chosen on the clipboard, and pastes it.</summary>
-    void Choose(ClipItem item, PinnedClip pin, ClipUse how)
-    {
-        if (!open) return;
-        uint before = Win32.GetClipboardSequenceNumber();
-        bool ok = how == ClipUse.Plain && item.Kind == "text" ? history.CopyPlain(item.Text)
-            : pin != null ? ClipPins.Copy(pin, history.CopyText, history.ImageWriter) : history.Copy(item);
-        Copied(ok, item.Kind is "text" or "image" ? "Couldn't copy it. Try again" : "Windows can't put this one back", before, how);
-    }
+    /// <summary>Puts what was chosen on the clipboard, and pastes it; <paramref name="stay"/>: the panel stays for the next one.</summary>
+    void Choose(ClipItem item, PinnedClip pin, ClipUse how, bool stay) =>
+        Next(() => how == ClipUse.Plain && item.Kind == "text" ? history.CopyPlain(item.Text)
+            : pin != null ? ClipPins.Copy(pin, history.CopyText, history.ImageWriter) : history.Copy(item),
+            item.Kind is "text" or "image" ? "Couldn't copy it. Try again" : "Windows can't put this one back", how, stay);
 
     /// <summary>The words in a picture, off the island's thread; from the whole of it when only a small copy is kept here.</summary>
     static void Read(ClipItem i, Action<string> done) => ClipForms.WordsIn(i).ContinueWith(t => Ui.Post(() => done(t.Result)));
 
     /// <summary>Several clips together, or one in another form: words nobody copied, so neither history keeps them.</summary>
-    void ChooseText(string text, ClipUse how)
+    void ChooseText(string text, ClipUse how) => Next(() => history.CopyPlain(text), "Couldn't copy it. Try again", how, false);
+
+    readonly PasteLine line = new((s, then) => Ui.After(s, then));
+    void Next(Func<bool> copy, string not, ClipUse how, bool stay)
     {
-        if (!open) return;
-        uint before = Win32.GetClipboardSequenceNumber();
-        Copied(history.CopyPlain(text), "Couldn't copy it. Try again", before, how);
+        if (open) line.Ask(done => { if (open) Give(copy, not, how, stay, done); else done(); });
     }
 
-    void Copied(bool ok, string not, uint before, ClipUse how)
+    void Give(Func<bool> copy, string not, ClipUse how, bool stay, Action done)
     {
-        if (!ok) { View.Say(not, 3); return; }
+        if (!copy()) { View.Say(not, 3); done(); return; }
         if (how == ClipUse.Copy || View.CopyOnly)
         {
             // its keys are everyone's again at once: Ctrl+V right after is the paste, not the panel's
             View.Say(View.CopyOnly ? "Copied. Press Ctrl+V to paste it" : "Copied");
             Keys.Open = false;
             Ui.After(View.CopyOnly ? 1.1 : 0.5, () => Close("copied"));
+            done();
             return;
         }
         nint to = target; bool wasFocused = focused;
-        Close("pasting");
-        Paste(to, before, clock.Now, wasFocused);
+        if (!stay) { Close("pasting"); Paste(to, clock.Now, wasFocused, false, done); return; }
+        if (wasFocused) LendKeyboard();
+        Paste(to, clock.Now, false, true, () => { if (wasFocused) Ui.After(PasteLine.Between, TakeKeyboard); done(); });
+    }
+
+    /// <summary>The panel that has the keyboard gives it back for a paste, and stays.</summary>
+    void LendKeyboard()
+    {
+        focused = false; Keys.Open = true;
+        Win32.SetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE, Win32.GetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE) | (nint)Win32.WS_EX_NOACTIVATE);
+        Win32.SetForegroundWindow(target);
     }
 
     /// <summary>
@@ -400,25 +408,28 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         Ui.After(0.01, () => Type(to, text, since, waitForEnter));
     }
 
-    /// <summary>
-    /// The paste goes out once the clipboard has changed and the window it's for is in front (with the panel's own Enter
-    /// let go, when the panel had the keyboard: the window would get the rest of that press). Never into another window.
-    /// </summary>
-    void Paste(nint to, uint before, double since, bool waitForEnter)
-    {
-        double waited = clock.Now - since;
-        bool there = Win32.GetForegroundWindow() == to;
-        bool ready = Win32.GetClipboardSequenceNumber() != before || waited > 0.25;
-        bool held = waitForEnter && Win32.GetAsyncKeyState(0x0D) < 0;
-        if (there && ready && !held)
+    /// <summary>Pastes into the window it was opened from, once that's in front. Never into another window.</summary>
+    void Paste(nint to, double since, bool waitForEnter, bool stay, Action done) =>
+        PasteWhen(() => Win32.GetForegroundWindow() == to, () => waitForEnter && Win32.GetAsyncKeyState(0x0D) < 0, () => clock.Now - since, (s, then) => Ui.After(s, then), waited =>
         {
-            var keys = PasteKeys.For(PasteKeys.ShiftInsert(Win32.ClassName(to)), vk => Win32.GetAsyncKeyState(vk) < 0);
+            var keys = PasteKeys.For(PasteKeys.ShiftInsert(Win32.ClassName(to)), vk => Win32.GetAsyncKeyState(vk) < 0, again: stay);
             PanelKeys.Send(CollectionsMarshal.AsSpan(keys));
-            Log.D("clip", $"pasted into {Win32.ClassName(to)} after {waited * 1000:0} ms");
-            return;
-        }
-        if (waited > 1) { Log.I("clip", there ? "not pasted: Enter is still held" : "not pasted: another window came forward"); return; }
-        Ui.After(0.01, () => Paste(to, before, since, waitForEnter));
+            Log.D("clip", $"pasted into {Win32.ClassName(to)} after {waited * 1000:0} ms{(stay ? ", and stays" : "")}");
+            done();
+        }, why => { Log.I("clip", "not pasted: " + why); done(); });
+
+    /// <summary>
+    /// The paste goes out once the window it's for is in front (with the panel's own Enter let go, when the panel had the
+    /// keyboard: the window would get the rest of that press). The clipboard is ready by then: each way of filling it has
+    /// filled it when it returns, Windows' history too. (Waiting to see it change held up every paste of what was on it
+    /// already, which changes nothing, for a quarter of a second.)
+    /// </summary>
+    internal static void PasteWhen(Func<bool> there, Func<bool> enterHeld, Func<double> waited, Action<double, Action> after, Action<double> send, Action<string> not)
+    {
+        double w = waited(); bool front = there();
+        if (front && !enterHeld()) send(w);
+        else if (w > 1) not(front ? "Enter is still held" : "another window came forward");
+        else after(0.01, () => PasteWhen(there, enterHeld, waited, after, send, not));
     }
 
     // ---- frames ------------------------------------------------------------------------------------------------
@@ -553,10 +564,11 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
             }
             case Win32.WM_KEYDOWN when focused:
                 if (w == 0x11) { View.ControlHeld(true); return 0; }
+                if (w == 0x10) { View.ShiftHeld(true); return 0; }
                 View.Key(new PanelKey((int)w, Win32.CtrlHeld(), Win32.GetKeyState(0x10) < 0, null));
                 if (!open) Keys.Spent = (int)w;
                 return 0;
-            case Win32.WM_KEYUP when focused: if (w == 0x11) View.ControlHeld(false); return 0;
+            case Win32.WM_KEYUP when focused: if (w == 0x11) View.ControlHeld(false); if (w == 0x10) View.ShiftHeld(false); return 0;
             case Win32.WM_CHAR when focused: if (w >= 32 && w != 0x7f && !Win32.CtrlHeld()) View.Key(new PanelKey(0, false, false, ((char)w).ToString())); return 0;
         }
         return null;
@@ -654,4 +666,29 @@ public static unsafe partial class TextCursor
     [LibraryImport("oleacc.dll")] private static partial int AccessibleObjectFromWindow(nint h, uint id, in Guid iid, out nint obj);
     [LibraryImport("ole32.dll")] private static partial int CoInitializeEx(nint reserved, uint how);
     [LibraryImport("ole32.dll")] private static partial void CoUninitialize();
+}
+
+/// <summary>
+/// One paste at a time, in the order asked: a window reads the clipboard a moment after it's told to paste, so what the
+/// next one puts there has to wait for it, or a quick second click would be pasted twice and the first not at all.
+/// </summary>
+/// <param name="after">runs something after this many seconds</param>
+internal sealed class PasteLine(Action<double, Action> after)
+{
+    /// <summary>Between two pastes: enough for the slow to read it, and still eight a second.</summary>
+    internal const double Between = 0.12;
+    /// <summary>More waiting than this and clicks are let go: they'd go on being pasted long after the last one.</summary>
+    internal const int Most = 5;
+    readonly Queue<Action<Action>> line = new();
+    bool busy;
+
+    /// <summary>Its turn comes with something to call when it's done.</summary>
+    public void Ask(Action<Action> paste) { if (line.Count >= Most) return; line.Enqueue(paste); Go(); }
+
+    void Go()
+    {
+        if (busy || !line.TryDequeue(out var paste)) return;
+        busy = true;
+        paste(() => after(Between, () => { busy = false; Go(); }));
+    }
 }

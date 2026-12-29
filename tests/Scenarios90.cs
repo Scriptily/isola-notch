@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Isola.App;
 using Isola.Render;
 using Isola.Services;
+using Isola.Shell;
 
 namespace Isola.Tests;
 
@@ -135,5 +136,55 @@ public static partial class Scenarios
             True(glass.rest <= plain.rest + 0.02f && glass.open <= plain.open + 0.02f, $"as faint on glass ({glass}) as elsewhere ({plain})");
         }
         finally { SeaGlass.Effects = was; }
+    }
+
+    [Scenario("Shift+click in the clipboard panel pastes and stays: the rows keep their places though what's pasted goes to the top, until something else is copied or searched")]
+    public static void ClipPanelPastesAndStays()
+    {
+        using var r = new ClipRig();
+        Box Row(int n) => r.View.Ux.Find("row:" + n).Box;
+        void Click(Box b) { r.View.PointerMoved(b.X + 60, b.CY); r.Step(0.05); r.View.Ux.Down(b.X + 60, b.CY); r.View.Ux.Up(b.X + 60, b.CY); r.Step(0.05); }
+        string Order() => string.Join(",", r.View.RowsForTest.Where(x => x.Item != null).Select(x => x.Item.Id));
+        void ToTop(string id) { var i = r.History.Items.Single(x => x.Id == id); r.History.Items.Remove(i); r.History.Items.Insert(0, i); }
+        string was = Order(); r.View.StayClick = () => true; r.View.ShiftHeld(true);
+        Click(Row(1)); ToTop("l1"); r.Step(0.02); r.Shot("stay"); r.Step(0.3);
+        Eq(was, Order(), "pasted, so first in the list now; not under the pointer");
+        Click(Row(1)); Click(Row(0)); ToTop("t1"); r.Step(0.1); Click(Row(3));
+        Eq("l1,l1,t1,c1", string.Join(",", r.Stayed), "each click pastes what it's on, the same one as often as wanted"); Eq(was, Order(), "still in place"); Eq(0, r.Closed, "and it's still open");
+        r.History.Items.Insert(0, new ClipItem { Id = "n1", Kind = "text", Text = "Copied elsewhere", At = DateTime.Now }); r.Step(0.05);
+        True(Order().StartsWith("n1,t1,l1,"), "something new copied: the list as it is, " + Order());
+        Click(Row(2)); ToTop("l1"); r.Type("example"); Eq("l1", Order(), "a search is a new list");
+        r.View.ShiftHeld(false); r.View.StayClick = () => false; r.View.Open(); r.Step(0.2); True(Order().StartsWith("l1,n1,t1"), "opened again, in order: " + Order());
+        r.Key(0x70); r.Step(0.4); r.Shot("stay-keys"); True(r.View.HelpForTest, "it's in the list of keys");
+    }
+
+    [Scenario("pastes asked for quickly go one at a time in order, each after the window has had time to read the last; a flood of clicks stops with the clicking; Shift still held is pressed again")]
+    public static void PastesTakeTurns()
+    {
+        var later = new Queue<Action>(); var did = new List<string>(); var line = new PasteLine((s, then) => { Eq(PasteLine.Between, s, "a moment between"); later.Enqueue(then); });
+        Action finish = null;
+        line.Ask(done => { did.Add("a"); finish = done; }); line.Ask(done => { did.Add("b"); done(); }); line.Ask(done => { did.Add("c"); done(); });
+        Eq("a", string.Join("", did), "the first at once, the others wait for it"); Eq(0, later.Count, "as long as it takes");
+        finish(); Eq("a", string.Join("", did), "and a moment more"); later.Dequeue()(); Eq("ab", string.Join("", did), "then the next"); later.Dequeue()(); Eq("abc", string.Join("", did), "and the next"); later.Dequeue()();
+        did.Clear(); for (int i = 0; i < 40; i++) { int n = i; line.Ask(done => { did.Add(n + ""); done(); }); }
+        while (later.TryDequeue(out var go)) go();
+        Eq("0 1 2 3 4 5", string.Join(" ", did), "forty clicks at once: a few, not forty over the next seconds");
+        did.Clear(); line.Ask(done => { did.Add("z"); done(); }); Eq("z", did.Single(), "and it goes on after");
+
+        string P(bool ins, params int[] held) => string.Join(" ", PasteKeys.For(ins, held.Contains, again: true).Select(k => (k.up ? "-" : "+") + k.vk.ToString("X")));
+        Eq("-A0 +A2 +56 -56 -A2 +A0", P(false, 0xA0), "Shift let go for the paste and held again after: the next click is a Shift+click too");
+        Eq("+A2 +56 -56 -A2", P(false), "not held: not pressed, or it would stay down"); True(P(true, 0xA1).EndsWith("-A0 +A1"), "with Shift+Insert as well: " + P(true, 0xA1));
+    }
+
+    [Scenario("a paste goes out at once when its window is in front, also of what was on the clipboard already (nothing changes there to wait for); behind another window it waits, a second at most")]
+    public static void PasteGoesAtOnce()
+    {
+        double now = 0; bool front = true, enter = false; var did = new List<string>(); var later = new Queue<Action>();
+        void Go() { now = 0; did.Clear(); ClipPanel.PasteWhen(() => front, () => enter, () => now, (s, then) => { now += s; later.Enqueue(then); }, w => did.Add($"sent {w * 1000:0}"), did.Add); }
+        void Run(int most) { while (most-- > 0 && later.TryDequeue(out var a)) a(); }
+        Go(); Eq("sent 0", string.Join(",", did), "no wait"); Eq(0, later.Count, "and nothing after it");
+        front = false; Go(); Run(5); Eq(0, did.Count, "its window isn't back yet"); front = true; Run(5); Eq("sent 60", string.Join(",", did), "it is: at once");
+        enter = true; Go(); Run(3); Eq(0, did.Count, "Enter still held"); enter = false; Run(3); Eq("sent 40", string.Join(",", did), "let go");
+        front = false; Go(); Run(1000); Eq("another window came forward", string.Join(",", did), "never into another window"); True(now < 1.1, "after a second");
     }
 }

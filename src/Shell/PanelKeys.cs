@@ -30,6 +30,8 @@ public sealed unsafe partial class PanelKeys : IDisposable
     public Action<bool> Asked;
     /// <summary>Ctrl went down or up while the panel is open (its rows show their numbers), on the UI thread.</summary>
     public Action<bool> Control;
+    /// <summary>The same for Shift (its line at the foot says what a click does then).</summary>
+    public Action<bool> ShiftKey;
     /// <summary>The panel's own shortcuts, which Windows delivers by itself: never taken as one of the panel's keys.</summary>
     public (uint mods, uint vk)[] Shortcuts = Array.Empty<(uint, uint)>();
 
@@ -138,7 +140,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
         if (Seen != null && ForNotices(vk, down)) Post(() => Seen(vk, !down));
         if ((Switch.On || Switch.Up || Switch.Holding) && Switch.OnKey(vk, scan, down, IsDown(0x11), IsDown(0x10), IsDown(0x12), IsDown(0x5B) || IsDown(0x5C), taken,
             waitingSince is var s && s != 0 ? now - s : 0, a => Tell(a, now), Mask)) return true;
-        if (!down) { if (open && vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(false), now); return taken.Remove(vk); }
+        if (!down) { if (open && vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(false), now); if (open && vk is 0x10 or 0xA0 or 0xA1) Tell(() => ShiftKey?.Invoke(false), now); return taken.Remove(vk); }
         if (vk == spent) { if (IsDown(vk)) return true; spent = 0; }
         bool ctrl = IsDown(0x11), shift = IsDown(0x10), alt = IsDown(0x12), win = IsDown(0x5B) || IsDown(0x5C);
         if (caught is { } to && !Modifier(vk) && Front() == CatchFor)
@@ -162,6 +164,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
         // the panel hasn't answered for a second: better its keys do nothing than nobody's do anything
         if (waitingSince is var w && w != 0 && now - w > Answers) return false;
         if (vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(true), now);
+        if (vk is 0x10 or 0xA0 or 0xA1) Tell(() => ShiftKey?.Invoke(true), now);
         var (goes, key) = Decide(vk, ctrl, shift, alt, win, Shortcuts, () => TextOf(vk, scan, shift, ctrl, alt));
         if (goes == Goes.Through) return false;
         // where Ctrl and Alt write letters, Ctrl+Alt+I would search for one and the island's shortcut do nothing
@@ -395,24 +398,32 @@ public static class PasteKeys
 {
     /// <summary>
     /// The presses for a paste, given the modifiers still held from the key that chose the row: Ctrl+V, or Shift+Insert
-    /// where Ctrl+V isn't paste. What's held is let go first (Ctrl+Shift+V or Alt+V is something else), Ctrl last to
-    /// come up when it wasn't held, so an Alt let go under it opens no menu and a Windows key no Start.
+    /// where Ctrl+V isn't paste. What's held is let go first (Ctrl+Shift+V or Alt+V is something else): Shift before
+    /// Ctrl goes down (let go under it, the two are Windows' shortcut for another keyboard language), the others under
+    /// it, and Ctrl last to come up when it wasn't held, so an Alt let go opens no menu and a Windows key no Start.
     /// </summary>
-    internal static List<(ushort vk, bool up)> For(bool shiftInsert, Func<int, bool> held)
+    /// <param name="again">more is to come: a Shift still held is pressed again after, so the next Shift+click is one</param>
+    internal static List<(ushort vk, bool up)> For(bool shiftInsert, Func<int, bool> held, bool again = false)
     {
         var k = new List<(ushort, bool)>();
         bool ctrl = held(0xA2) || held(0xA3);
+        var shifts = new ushort[] { 0xA0, 0xA1 }.Where(m => held(m)).ToList();
+        foreach (var m in shifts) k.Add((m, true));
         if (!ctrl) k.Add((0xA2, false));
-        foreach (ushort m in new ushort[] { 0xA0, 0xA1, 0xA4, 0xA5, 0x5B, 0x5C }) if (held(m)) k.Add((m, true));
+        foreach (ushort m in new ushort[] { 0xA4, 0xA5, 0x5B, 0x5C }) if (held(m)) k.Add((m, true));
         if (!shiftInsert)
         {
             k.Add(('V', false)); k.Add(('V', true));
             if (!ctrl) k.Add((0xA2, true));
+            Again();
             return k;
         }
         if (!ctrl) k.Add((0xA2, true)); else foreach (ushort m in new ushort[] { 0xA2, 0xA3 }) if (held(m)) k.Add((m, true));
         k.Add((0xA0, false)); k.Add((0x2D, false)); k.Add((0x2D, true)); k.Add((0xA0, true));
+        Again();
         return k;
+
+        void Again() { if (again) foreach (var m in shifts) k.Add((m, false)); }
     }
 
     /// <summary>Terminals where Ctrl+V types a control character and Shift+Insert pastes: Git Bash's mintty, PuTTY and KiTTY.</summary>

@@ -22,6 +22,9 @@ notes.
   island says so the first time one is sent, and Settings -> About -> Send crash
   reports turns it off. A report made offline waits, encrypted, and goes as soon as
   the internet is back. The [privacy policy](PRIVACY.md) lists what's in one.
+- `Shift+click` in the clipboard panel pastes an item and keeps the panel open, so
+  you can paste it again or go on to the next. It used to paste as plain text,
+  which is still `Shift+Enter`.
 
 ### Changed
 
@@ -36,6 +39,8 @@ notes.
 
 ### Fixed
 
+- Pasting from the clipboard panel took a quarter of a second longer when the item
+  was the last one copied or pasted.
 - A quick `Alt+Tab` with Isola's window switcher changed windows without showing
   the switcher. It now shows with every press, however short, with its live
   pictures from the first frame. You're in the other window as soon as you let go,

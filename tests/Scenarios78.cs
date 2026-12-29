@@ -20,6 +20,8 @@ public static partial class Scenarios
         public readonly ClipView View;
         public readonly Offscreen Off;
         public readonly List<(string id, ClipUse how)> Chosen = new();
+        /// <summary>The ones pasted with the panel staying.</summary>
+        public readonly List<string> Stayed = new();
         public int Closed, Tone;
         public readonly RecentGlyphs Glyph;
         public readonly List<(string text, ClipUse how, bool stay)> Put = new();
@@ -37,11 +39,11 @@ public static partial class Scenarios
             Directory.CreateDirectory(dir);
             History.Showcase(items ?? Some());
             Pins = new ClipPins(Path.Combine(dir, "pins.json"));
-            View = new ClipView(Clock) { History = History, Pins = Pins, Closed = () => Closed++, PlainClick = () => false, CopyClick = () => false };
+            View = new ClipView(Clock) { History = History, Pins = Pins, Closed = () => Closed++, StayClick = () => false, CopyClick = () => false };
             Glyph = new RecentGlyphs(Path.Combine(dir, "recent.dat")); View.Recent = Glyph;
             View.Tone = () => Tone; View.SetTone = t => Tone = t; View.Insert = (t, how, stay) => Put.Add((t, how, stay));
             Off0 = dir;
-            View.Chosen = (i, p, how) => Chosen.Add((i.Id, how)); View.ChosenText = (t, how) => Chosen.Add((t, how));
+            View.Chosen = (i, p, how, stay) => { Chosen.Add((i.Id, how)); if (stay) Stayed.Add(i.Id); }; View.ChosenText = (t, how) => Chosen.Add((t, how));
             Tiles = new EmojiTiles(fresh ? dir : Cache); View.Tiles = Tiles; EmojiTiles.AtOnce = atOnce;
             Off = new Offscreen((int)ClipView.Width + 48, (int)ClipView.Height + 48, scale); Off.Canvas.TextPicsKept = 260;
             Open();
@@ -209,7 +211,7 @@ public static partial class Scenarios
         Eq(("example.com", "/docs/a?b=1"), ClipView.Site("https://www.example.com/docs/a?b=1"), "a link's site first");
     }
 
-    [Scenario("the clipboard panel by mouse and finger: a still pointer selects nothing, moving selects, a click pastes, Shift plain, Ctrl marks it, a held finger shows everything there is to do")]
+    [Scenario("the clipboard panel by mouse and finger: a still pointer selects nothing, moving selects, a click pastes, with Shift it stays for more, Ctrl marks it, a held finger shows everything there is to do")]
     public static void ClipPanelMouse()
     {
         using var r = new ClipRig();
@@ -223,7 +225,7 @@ public static partial class Scenarios
         True(r.View.Ux.Find("row:1:pin") != null && r.View.Ux.Find("row:1:more") != null && r.View.Ux.Find("row:0:pin") == null, "the selected one has its buttons");
         void Click(float x, float y) { r.View.Ux.Down(x, y); r.View.Ux.Up(x, y); r.Step(0.02); }
         Click(b.CX, b.CY); Eq(("l1", ClipUse.Paste), r.Chosen[^1], "a click pastes");
-        r.View.PlainClick = () => true; Click(b.CX, b.CY); Eq(("l1", ClipUse.Plain), r.Chosen[^1], "Shift, plain"); r.View.PlainClick = () => false;
+        Eq(0, r.Stayed.Count, "and closes"); r.View.StayClick = () => true; Click(b.CX, b.CY); Eq(("l1", ClipUse.Paste), r.Chosen[^1], "Shift pastes too"); Eq("l1", string.Join(",", r.Stayed), "and stays for more"); r.View.StayClick = () => false;
         int said = r.Chosen.Count; r.View.CopyClick = () => true; Click(b.CX, b.CY); Eq("l1", r.View.MarksForTest, "Ctrl marks it"); r.View.CopyClick = () => false; r.Step(0.3); var first = r.View.Ux.Find("row:0").Box; Click(first.CX, first.CY); Eq("l1,t1", r.View.MarksForTest, "and then a click does"); r.Step(0.3);
         Click(b.CX, b.CY); Eq("t1", r.View.MarksForTest, "again, no longer"); Eq(said, r.Chosen.Count, "nothing pasted yet"); var go = r.View.Ux.Find("together").Box; Click(go.CX, go.CY); Eq(ClipUse.Paste, r.Chosen[^1].how, "the foot pastes them"); Click(first.CX, first.CY); r.Step(0.3); r.View.PointerMoved(b.CX, b.CY); r.Step(0.1);
         var more = r.View.Ux.Find("row:1:more").Box; int n = r.Chosen.Count; Click(more.CX, more.CY); Eq(n, r.Chosen.Count, "its buttons don't paste it too"); True(r.View.LookForTest, "it opens"); r.Step(0.6); var del = r.View.Ux.Find("do:del").Box; Click(del.CX, del.CY); False(r.View.RowsForTest.Any(x => x.Item?.Id == "l1"), "where it can be deleted"); r.Key(0x1B); r.Step(0.6);
@@ -278,7 +280,7 @@ public static partial class Scenarios
     {
         string P(bool ins, params int[] held) => string.Join(" ", PasteKeys.For(ins, held.Contains).Select(k => (k.up ? "-" : "+") + k.vk.ToString("X")));
         Eq("+A2 +56 -56 -A2", P(false), "Ctrl+V");
-        Eq("+A2 -A0 +56 -56 -A2", P(false, 0xA0), "Shift held");
+        Eq("-A0 +A2 +56 -56 -A2", P(false, 0xA0), "Shift held: let go before Ctrl, or the two change the keyboard's language");
         Eq("+56 -56", P(false, 0xA2), "Ctrl held already, and left held");
         Eq("+A2 -A4 -5B +56 -56 -A2", P(false, 0xA4, 0x5B), "Alt and Windows let go under Ctrl");
         Eq("+A2 -A2 +A0 +2D -2D -A0", P(true), "Shift+Insert");

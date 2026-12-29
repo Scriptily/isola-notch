@@ -32,7 +32,8 @@ public sealed partial class ClipView
     public Func<bool> Hour24 = () => false;
     public Action Redraw = () => { };
     /// <summary>A clip chosen: paste it, paste its words alone, or only copy it.</summary>
-    public Action<ClipItem, PinnedClip, ClipUse> Chosen = (_, _, _) => { };
+    /// <summary>One was chosen; the last says the panel stays for more.</summary>
+    public Action<ClipItem, PinnedClip, ClipUse, bool> Chosen = (_, _, _, _) => { };
     public Action Closed = () => { };
     public Action WindowsSettings = () => { };
     /// <summary>The search field was pressed: the panel takes the keyboard for real (a language typed through Windows' own input window needs that).</summary>
@@ -85,7 +86,7 @@ public sealed partial class ClipView
     string kind = ClipRows.All;
     int sel; string selId; bool moved;
     float top;              // how far the list is scrolled
-    bool look, help, ctrl;
+    bool look, help, ctrl, shift;
     float lookTop;
     string said; double saidUntil; bool undo;   // undo: what's said can be taken back with Ctrl+Z
     readonly List<List<(ClipItem item, PinnedClip pin)>> gone = new();   // deleted here, a step at a time: really so once the panel closes, so Ctrl+Z can take it back
@@ -109,7 +110,7 @@ public sealed partial class ClipView
     public void Open(string on = Clip)
     {
         openedAt = clock.Now; tab = Tabs.Any(t => t.id == on) ? on : Glyphs.Emoji; layout = null; lookedAt = -1;
-        kind = ClipRows.All; look = help = ctrl = other = reading = EmojiSeen = false; said = null; gone.Clear(); marks.Clear(); views.Clear(); lines.Clear();
+        kind = ClipRows.All; still = null; look = help = ctrl = shift = other = reading = EmojiSeen = false; said = null; gone.Clear(); marks.Clear(); views.Clear(); lines.Clear();
         box.Set(""); Ux.Forget(""); Ux.ClearZones(); Ux.MouseInside = false;
         sel = 0; selId = null; moved = false; top = 0;
         List();
@@ -125,10 +126,25 @@ public sealed partial class ClipView
         used.Clear();
     }
 
+    /// <summary>
+    /// What's pasted goes to the top of the list, and with the panel staying for more the rows would move from under the
+    /// pointer: the next click would paste another. So they keep their places until something else changes what's listed.
+    /// </summary>
+    (string kind, string query, int gone, int pins, HashSet<string> all)? still;
+    bool HoldsStill()
+    {
+        if (still is not { } s) return false;
+        if (s.kind == kind && s.query == box.Text && s.gone == gone.Count && s.pins == (Pins?.Items.Count ?? 0) && History?.Items.All(i => s.all.Contains(ClipPins.KeyOf(i))) != false) return true;
+        still = null;
+        return false;
+    }
+    void HoldStill() => still ??= (kind, box.Text, gone.Count, Pins?.Items.Count ?? 0, History?.Items.Select(ClipPins.KeyOf).ToHashSet() ?? new());
+
     /// <summary>The list as it is now. Something copied meanwhile doesn't move the selection off what it was on.</summary>
     void List()
     {
         if (tab != Clip) { Arrange(); return; }
+        if (HoldsStill()) return;
         var all = ClipRows.Of(History, Pins, "", views, true, ClipRows.All, Gone);
         kinds = new() { (ClipRows.All, "All") };
         if (all.Any(r => r.Pin != null)) kinds.Add((ClipRows.Pinned, "Pinned"));
@@ -183,6 +199,7 @@ public sealed partial class ClipView
     ClipRow Row(int n) => Items().ElementAtOrDefault(n);
 
     public void ControlHeld(bool on) { if (ctrl == on) return; ctrl = on; Redraw(); }
+    public void ShiftHeld(bool on) { if (shift == on) return; shift = on; Redraw(); }
 
     public void Key(PanelKey k)
     {
@@ -250,7 +267,13 @@ public sealed partial class ClipView
     void SetKind(string k) { kind = k; look = false; sel = 0; selId = null; moved = false; top = 0; List(); Redraw(); }
     void LookBy(float d) { lookTop = Math.Clamp(lookTop + d, 0, lookMax); Redraw(); }
 
-    void Use(ClipRow r, ClipUse how) { if (r?.Item != null) Chosen(r.Item, r.Pin, how); }
+    void Use(ClipRow r, ClipUse how, bool stay = false)
+    {
+        if (r?.Item == null) return;
+        if (stay) { HoldStill(); usedId = r.Item.Id; usedAt = clock.Now; Redraw(); }
+        Chosen(r.Item, r.Pin, how, stay);
+    }
+    string usedId; double usedAt = -1;   // the row pasted with the panel staying: it lights up, as nothing else here says it went
 
     public void Say(string words, double seconds = 2) { said = words; undo = false; saidUntil = clock.Now + seconds; Redraw(); }
     /// <summary>When something said goes away again (to draw then), or never.</summary>
@@ -520,11 +543,12 @@ public sealed partial class ClipView
         var hit = new Box(b.X, Math.Max(b.Y, list.Y), b.W, Math.Min(b.Bottom, list.Bottom) - Math.Max(b.Y, list.Y));
         if (hit.H > 4)
         {
-            // Ctrl marks it, as in any list; with some marked, so does a click
-            var z = Ux.Add(id, hit, () => { if (CopyClick() || marks.Count > 0) ToggleMark(r); else Use(r, PlainClick() ? ClipUse.Plain : ClipUse.Paste); }, Radius - Pad);
+            // Ctrl marks it, as in any list; with some marked, so does a click. Shift pastes it and stays for more
+            var z = Ux.Add(id, hit, () => { if (CopyClick() || marks.Count > 0) ToggleMark(r); else Use(r, ClipUse.Paste, stay: StayClick()); }, Radius - Pad);
             z.Hold = () => { Select(n); look = true; lookTop = 0; Redraw(); };   // a finger: everything there is to do with it, in words
         }
         Surface(c, b, on);
+        if (usedId == it.Id && clock.Now - usedAt < 0.3) { c.Fill(b, Col.White.A(0.2f * (float)(1 - (clock.Now - usedAt) / 0.3)), Radius - Pad); Redraw(); }
         float mt = Math.Clamp(Ux.Anim("marking", marks.Count > 0 ? 1 : 0, SpringSpec.Snappy), 0, 1);
         if (mt > 0.01f) { MarkRing(c, r, id, b, mt); b = new Box(b.X + 26 * mt, b.Y, b.W - 26 * mt, b.H); }
         bool link = it.Kind == "text" && ClipRows.IsLink(it.Text), color = ClipRows.IsColor(it, out var swatch);
@@ -598,7 +622,7 @@ public sealed partial class ClipView
             if (r.Pin != null) c.Icon(Glyph.Pin, end.Right - c.Measure(ago, 11, FontWeight.SemiBold).w - 11, end.CY, 10, accent.A(0.9f));
         }
     }
-    internal Func<bool> PlainClick = () => Native.Win32.GetKeyState(0x10) < 0, CopyClick = () => Native.Win32.CtrlHeld();
+    internal Func<bool> StayClick = () => Native.Win32.GetKeyState(0x10) < 0, CopyClick = () => Native.Win32.CtrlHeld();
 
     /// <summary>"example.com" and "/the/rest": what a link's row says, without its https.</summary>
     internal static (string site, string rest) Site(string url)
@@ -725,7 +749,7 @@ public sealed partial class ClipView
 
     internal static readonly (string[] keys, string what)[] Help =
     {
-        (new[] { "Enter" }, "Paste"), (new[] { "Shift", "Enter" }, "Paste as plain text"), (new[] { "Ctrl", "Enter" }, "Copy, without pasting"),
+        (new[] { "Enter" }, "Paste"), (new[] { "Shift", "Enter" }, "Paste as plain text"), (new[] { "Shift", "Click" }, "Paste, and stay for more"), (new[] { "Ctrl", "Enter" }, "Copy, without pasting"),
         (new[] { "Ctrl", "1-9" }, "Paste one of the first nine"), (new[] { "Tab" }, "Next kind: text, links, images"), (new[] { "Right" }, "See all of it"),
         (new[] { "Ctrl", "E" }, "Paste it another way"), (new[] { "Shift", "\u2191\u2193" }, "Mark several, to paste together"),
         (new[] { "Ctrl", "P" }, "Pin or unpin"), (new[] { "Delete" }, "Delete"), (new[] { "Ctrl", "Z" }, "Bring back what you deleted"), (new[] { "Ctrl", "Tab" }, "Next tab: emoji, symbols"), (new[] { "Esc" }, "Clear the search, then close"),
@@ -795,9 +819,13 @@ public sealed partial class ClipView
             if (CopyOnly) Hint("Enter", "Copy, then press Ctrl+V");
             else
             {
+                if (shift && !look) { Hint("Shift Click", "Paste and stay"); if (it.Kind == "text") Hint("Enter", "Plain"); }
+                else
+                {
                 Hint("Enter", "Paste");
                 if (look && it.Kind is "text" or "image") Hint("Ctrl E", "Paste as"); else if (it.Kind == "text") Hint("Shift Enter", "Plain");
                 if (!look) Hint("\u2192", "See all"); else Hint("\u2190", "Back");
+                }
             }
         }
         // the rest of the keys, for whoever wants them

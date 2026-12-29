@@ -62,7 +62,7 @@ static class PanelReel
         string body = (string)j["Typed"]!; bool shown = false; double typedAt = 0, t = 0;
         string[] keys = null; double keysAt = -9, keysFor = 1.1;
         void Out() { leaving.SetValue(panel, true); }
-        panel.View.Chosen = (i, _, _) => { body += i.Text; typedAt = t; Out(); };
+        panel.View.Chosen = (i, _, _, _) => { body += i.Text; typedAt = t; Out(); };
         panel.View.Insert = (s, _, _) => { body += s; typedAt = t; Out(); };
         void Hud(double lasts, params string[] caps) { keys = caps; keysAt = t; keysFor = lasts; }
         void Open(string tab) { AtCaret(); panel.View.Open(tab); panel.View.Ux.Forget("panel:"); leaving.SetValue(panel, false); shown = true; }
