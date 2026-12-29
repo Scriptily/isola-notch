@@ -432,7 +432,7 @@ public sealed partial class Ux
     {
         string h = MouseInside && !focusShown ? HitTest(MouseX, MouseY)?.Id : null;
         if (Dragging != null) h = Dragging;
-        if (h != Hot) { Hot = h; RequestFrame(); }
+        if (h != Hot) { Hot = h; if (h != hintOn) hintOn = null; RequestFrame(); }
     }
 
     public CursorKind CursorAt(float x, float y) => HitTest(x, y)?.Cursor ?? CursorKind.Arrow;
@@ -518,7 +518,8 @@ public sealed partial class Ux
         if (z == null && !double.IsNaN(now) && now - wheelAt < LatchSeconds && wheelZone != null) z = live.FirstOrDefault(q => q.Id == wheelZone && !q.WheelSets && Takes(q));
         for (int i = live.Count - 1; z == null && i >= 0; i--) if (!live[i].WheelSets && Takes(live[i])) z = live[i];
         // the wheel did nothing at all: the slider under it says what would
-        if (!shift && set != null && Page == null && z is not { Overflows: true }) { hintOn = set.Id; hintUntil = Now() + 3; RequestFrame(); }
+        if (!shift && set != null && Page == null && z is not { Overflows: true }) { hintOn = set.Id; RequestFrame(); }
+        else if (shift && z == set) hintOn = null;
         wheelZone = z?.Id; wheelAt = now;
         if (z == null) return false;
         z.Wheel(delta, horizontal); RequestFrame(); return true;
@@ -526,9 +527,12 @@ public sealed partial class Ux
     /// <summary>How long after its last notch a scroll still belongs to the zone it started on.</summary>
     public const double LatchSeconds = 0.5;
     bool shifted;   // a slider was changed with Shift and an arrow: no more need to say how
-    string wheelZone, hintOn; double wheelAt = double.NegativeInfinity, hintUntil;
-    /// <summary>The wheel was tried on this one without Shift.</summary>
-    public string WheelHint(string id) => hintOn == id && Now() < hintUntil ? "Hold Shift and scroll to change it" : null;
+    string wheelZone, hintOn; double wheelAt = double.NegativeInfinity;
+    /// <summary>
+    /// The wheel was tried on this one without Shift: said until the pointer leaves it. On a timer, coming back to the
+    /// slider before it ran out showed the tip for the moment that was left.
+    /// </summary>
+    public string WheelHint(string id) => hintOn == id ? "Hold Shift and scroll to change it" : null;
 
     public void CancelPress() { Pressed = null; Dragging = null; }
 

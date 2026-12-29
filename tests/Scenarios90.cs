@@ -188,17 +188,20 @@ public static partial class Scenarios
         front = false; Go(); Run(1000); Eq("another window came forward", string.Join(",", did), "never into another window"); True(now < 1.1, "after a second");
     }
 
-    [Scenario("the Sound tab: a double-click on a device opens its properties and switches nothing; a tap looks chosen at once and switches a moment later; the keyboard waits for nothing")]
+    [Scenario("the Sound tab: a double-click on a device opens its properties and switches nothing; a tap switches a moment later, and only then does the dot move; the keyboard waits for nothing")]
     public static void SoundDeviceProperties()
     {
         using var r = new LevelRig(); var ux = r.Isl.Ux; var did = new List<string>(); string Did() { string s = string.Join(",", did); did.Clear(); return s; }
-        var page = r.Isl.P.Dashboard; page.DoubleTap = () => 0.5; page.DeviceProperties = d => did.Add("props " + d.Id); r.Au.Switch = d => { did.Add("use " + d.Id); return true; };
+        var page = r.Isl.P.Dashboard; page.DoubleTap = () => 0.5; page.DeviceProperties = d => did.Add("props " + d.Id); bool moves = false; void InUse(string id) { foreach (var o in r.Au.Outputs) o.Default = o.Id == id; } r.Au.Switch = d => { did.Add("use " + d.Id); if (moves) InUse(d.Id); return true; };
+        // the dot's middle, white on the chosen one
+        bool Dot(string id) { var b = ux.Find(id).Box; var px = r.Off.Pixels(600); int i = ((int)b.CY * r.Off.PxW + (int)(b.X + 9)) * 4; return px[i] > 200 && px[i + 1] > 200 && px[i + 2] > 200; }
+        True(Dot("out:o1") && !Dot("out:o2"), "the dot is on the one in use");
         foreach (var id in new[] { "out:o2", "in:m2", "out:o1", "in:m1" })
         {
-            ux.Find(id).Click(); r.Run(0.2); ux.Find(id).Click(); r.Run(1); Eq("props " + id.Split(':')[1], Did(), "double-click: " + id);
+            ux.Find(id).Click(); r.Run(0.2); True(Dot("out:o1") && Dot("in:m1") && !Dot("out:o2") && !Dot("in:m2"), "the first click of two leaves the dot: " + id); ux.Find(id).Click(); r.Run(1); Eq("props " + id.Split(':')[1], Did(), "double-click: " + id);
         }
         False(r.Isl.Cfg.MicLevel, "nor was the microphone's level turned on");
-        ux.Find("out:o2").Click(); r.Run(0.1); Eq("", Did(), "a tap waits for a second one"); r.Shot("sound-tapped"); r.Run(0.4); Eq("use o2", Did(), "none came");
+        moves = true; ux.Find("out:o2").Click(); r.Run(0.1); Eq("", Did(), "a tap waits for a second one"); r.Shot("sound-tapped"); r.Run(0.4); Eq("use o2", Did(), "none came"); True(Dot("out:o2") && !Dot("out:o1"), "and the dot goes with it"); moves = false; InUse("o1");
         r.Run(1); ux.Find("out:o2").Click(); r.Run(0.1); ux.Find("in:m2").Click(); r.Run(1); Eq("use m2", Did(), "two devices quickly isn't a double-click: the last one");
         ux.Find("in:m2").Click(); r.Run(0.7); ux.Find("in:m2").Click(); r.Run(0.7); Eq("use m2,use m2", Did(), "too slow for one");
         ux.Find("out:o2").Enter(); Eq("use o2", Did(), "Enter: at once"); ux.Find("out:o2").Hold(); Eq("props o2", Did(), "the menu key, or a finger held: its properties");
@@ -244,5 +247,17 @@ public static partial class Scenarios
         Key(left); Eq("out:o1", ux.Focused, "to its name, to pick it"); Key(right); Eq("outvol:o1", ux.Focused, "back"); Key(right); Eq("outmute:o1", ux.Focused, "to its mute"); Key(left); Near(0.6, r.Au.Outputs[0].Volume, 0.0001, "nothing changed on the way");
         Key(right, shift: true); Near(0.62, r.Au.Outputs[0].Volume, 0.001, "Shift: louder"); Key(left, shift: true); Key(left, shift: true); Near(0.58, r.Au.Outputs[0].Volume, 0.001, "and quieter"); Eq("outvol:o1", ux.Focused, "staying on it");
         Eq(null, ux.Find("outvol:o1").Tooltip, "known now: no more said"); Key(0xBB); Near(0.6, r.Au.Outputs[0].Volume, 0.001, "+ works without Shift"); Key(0x22); Near(0.5, r.Au.Outputs[0].Volume, 0.001, "Page Down by more");
+    }
+
+    [Scenario("the tip that says to hold Shift stays while the pointer is on the slider, and is over once it leaves: coming back shows nothing instead of a tip for a moment")]
+    public static void ShiftTipLeavesWithThePointer()
+    {
+        var (isl, _, clock) = NewIsland(); isl.Svc.Switches = new FakeSwitches(); using var off = new Offscreen(1000, 520);
+        void Step(double s) { for (double k = 0; k < s; k += 1 / 30.0) { clock.Advance(1 / 30.0, isl); off.Draw(c => isl.Render(c)); } }
+        isl.Expand(isl.P.Dashboard.TabIndex("controls")); Step(0.6);
+        void To(string id) { var b = isl.Ux.Find(id).Box; isl.MouseMove(b.CX, b.CY); } string Tip() => isl.Ux.Tip(clock.Now)?.zone.Tooltip; void Wheel(bool shift = false) { var b = isl.Ux.Find("ctl:bright").Box; isl.Wheel(b.CX, b.CY, 120, false, shift: shift); }
+        To("ctl:bright"); Step(1); Eq(null, Tip(), "hovering says nothing"); Wheel(); Step(1); True(Tip()?.Contains("Shift") == true, "the wheel alone: it says how"); Step(5); True(Tip()?.Contains("Shift") == true, "for as long as the pointer rests there");
+        To("ctl:focus"); Step(0.6); False(Tip()?.Contains("Shift") == true, "elsewhere: over"); To("ctl:bright"); for (int i = 0; i < 40; i++) { Step(0.05); Eq(null, Tip(), "back on it, only hovering: nothing, not even for a moment"); }
+        Wheel(); Step(1); True(Tip() != null, "tried again: said again"); Wheel(shift: true); Step(0.1); Eq(null, Tip(), "done with Shift: known");
     }
 }

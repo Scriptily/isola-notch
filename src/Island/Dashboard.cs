@@ -1014,16 +1014,17 @@ public sealed partial class DashboardPage : Page
         Action once = d.Default ? does : () =>
         {
             if (!au.SetDefault(d)) return;
-            tapped = (d.Id, d.Input, true, tapped.at); settles = isl.Clock.Now + 1.5;
+            chose = (d.Id, d.Input); settles = isl.Clock.Now + 1.5;
             au.RefreshMixerAsync(() => { settles = 0; isl.Host.RequestFrame(); });
         };
         var z = ux.Add(k + ":" + d.Id, new Box(row.X, row.Y, 210, row.H), () => DeviceTap(d, once), 10);
         z.Enter = once; z.Hold = () => DeviceProperties(d);   // the keyboard has a key for each, and so nothing to wait for
         z.Tooltip = does != null && sub == ShowLevel ? "Listens only while this tab is open. Nothing is recorded" : "Double-click for properties";
-        // the one tapped looks chosen at once, before it is and until the devices have been read again
-        bool chosen = (tapWaits != 0 || isl.Clock.Now < settles) && tapped.input == d.Input && tapped.switches ? tapped.id == d.Id : d.Default;
-        float h = ux.HoverT(k + ":" + d.Id);
-        if (h > 0.01f) c.Fill(new Box(row.X - 6, row.Y, 216, row.H), Col.White.A(0.06f * h * t), 10);
+        // the one switched to looks chosen from then on, until the devices have been read again. Not from the first tap:
+        // the dot jumped there and back when a second one came and it was only a double-click
+        bool chosen = isl.Clock.Now < settles && chose.input == d.Input ? chose.id == d.Id : d.Default;
+        float h = ux.HoverT(k + ":" + d.Id), p = ux.PressT(k + ":" + d.Id);   // the press answers the tap meanwhile
+        if (h > 0.01f || p > 0.01f) c.Fill(new Box(row.X - 6, row.Y, 216, row.H).Scale(1 - 0.03f * p), Col.White.A((0.06f * h + 0.06f * p) * t), 10);
         c.Circle(row.X + 9, row.CY, 6.5f, (chosen ? Paint.Accent(isl) : Col.White.A(0.15f)).A(t));
         if (chosen) c.Circle(row.X + 9, row.CY, 2.6f, Col.White.A(t));
         // a microphone's second line (its level offered, or why there's none) comes and goes under its name
@@ -1057,11 +1058,11 @@ public sealed partial class DashboardPage : Page
         bool second = tapped.id == d.Id && now - tapped.at < DoubleTap();
         Ui.Cancel(ref tapWaits);
         if (second) { tapped = default; DeviceProperties(d); isl.Host.RequestFrame(); return; }
-        tapped = (d.Id, d.Input, !d.Default, now);
+        tapped = (d.Id, now);
         if (once != null) tapWaits = Ui.After(Math.Min(TapWait, DoubleTap()), () => { tapWaits = 0; once(); isl.Host.RequestFrame(); });
         isl.Host.RequestFrame();
     }
-    (string id, bool input, bool switches, double at) tapped; long tapWaits; double settles;
+    (string id, double at) tapped; (string id, bool input) chose; long tapWaits; double settles;
     const double TapWait = 0.35;
     internal Func<double> DoubleTap = () => Native.Win32.GetDoubleClickTime() / 1000.0;
     internal Action<OutputDevice> DeviceProperties = d => { var (what, args) = AudioService.PropertiesOf(d.Id); Services.Shell.Open(what, args); };
