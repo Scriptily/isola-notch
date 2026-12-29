@@ -87,6 +87,9 @@ notes.
 - The island could freeze for a moment while it read a notification aloud, for
   seconds if the headphones were slow to answer. Sounds, starting the voice and the
   look at Windows' own notification settings no longer hold it up.
+- An eye shut as soon as the pointer touched it, so stroking the eyes kept poking
+  them. It now shuts only when the pointer stays on it for half a second. Looking at
+  a pointer between them, the eyes no longer bunch up.
 - The announcer read a TikTok message as news ("TikTok has news", and the name). It
   now says who messaged you on TikTok, and who something is from on TikTok, X,
   YouTube and the like when it's a post or a like.

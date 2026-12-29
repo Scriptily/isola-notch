@@ -64,6 +64,8 @@ public sealed class Face
     internal const double StareFor = 7;
     /// <summary>Unlocked or woken after this long alone, it wakes with a yawn.</summary>
     internal const double LongAway = 3 * 3600;
+    /// <summary>The pointer resting on an eye this long shuts it. One that moves over it is a hand on its way to stroke them: shut at once, each stroke poked both.</summary>
+    internal const double PokeAfter = 0.5;
     const double BlinkTime = 0.22;
 
     readonly Random rng;
@@ -73,6 +75,7 @@ public sealed class Face
     double blinkAt = -10, nextBlink, nextGlance = double.NaN, glanceUntil = -10, lastCompany = double.NaN, still = double.NaN;
     Vector2 glance;
     bool late, calm;
+    double onEye = double.NaN;   // since when the pointer rests on one
     double shyOf = double.NaN, seenAt = double.NaN;
     public bool Asleep { get; private set; }
     /// <summary>What it feels right now.</summary>
@@ -160,6 +163,7 @@ public sealed class Face
         if (strokes > 0) Also(strokeAt + StrokeGap);
         if (!double.IsNaN(nextGlance)) at = Math.Min(at, Math.Max(now, nextGlance));
         if (!double.IsNaN(still)) { Also(still + CuriousAfter); if (shyOf != still) Also(still + StareFor); }
+        if (!double.IsNaN(onEye)) Also(onEye + PokeAfter);
         if (!double.IsNaN(lastCompany)) { Also(lastCompany + Doze - HeavyFor); Also(lastCompany + Doze); }
         return at;
     }
@@ -244,17 +248,17 @@ public sealed class Face
         else if (petted) look = new(Math.Clamp(dx / 34, -1, 1), 0.35f);   // into the hand
         else if (now < glanceUntil && (!s.Near || feeling == Feeling.Look && now < until)) look = glance;
         else if (s.Near && s.Follows) look = new Vector2(dx, dy) / (dist + 1) * Math.Min(1, dist / 45) * (Now == Feeling.Grumpy ? -1 : 1);   // cross, it won't look at you
-        var pose = PoseOf(Now);
+        var pose = PoseOf(Now); onEye = double.NaN;
         if (Now == Feeling.Wink && winkLeft) pose = pose with { SizeL = pose.SizeR, SizeR = pose.SizeL, SmileL = pose.SmileR, SmileR = 0 };
         if (Now == Feeling.Tired && late && !s.Worn && !heavy) pose = pose with { Lid = 0.24f };   // up late, not yet nodding off
         // a hand that stays is noticed, before it's petting
         if (Now == Feeling.Calm && plays && s.Over && strokes > 2) pose = pose with { Lid = 0.3f };
         if (Now is Feeling.Calm or Feeling.Curious or Feeling.Tired && plays && s.Near && !Asleep)
         {
-            // a finger in the eye: that one shuts. Between the two: they cross to look at it.
-            bool level = MathF.Abs(dy) < 11;
-            if (s.Over && level && MathF.Abs(dx + Sep) < 7.5f) pose = pose with { OpenL = 0.1f };
-            else if (s.Over && level && MathF.Abs(dx - Sep) < 7.5f) pose = pose with { OpenR = 0.1f };
+            // a finger kept in the eye: that one shuts. Between the two: they turn in a little to look at it.
+            bool on = s.Over && strokes == 0 && MathF.Abs(dy) < 11 && MathF.Abs(MathF.Abs(dx) - Sep) < 7.5f;
+            if (on) onEye = s.Moved;
+            if (on && now - s.Moved >= PokeAfter) pose = dx < 0 ? pose with { OpenL = 0.1f } : pose with { OpenR = 0.1f };
             else pose = pose with { Cross = Math.Clamp(1.25f - MathF.Abs(dx) / 14, 0, 1) * Math.Clamp(1.5f - dist / 40, 0, 1) };
         }
         if (s.Pressed && !Asleep) pose = new(Squeeze: 1);
@@ -438,6 +442,8 @@ public sealed class Face
     }
 
     const float Sep = 13f, Rx = 5.2f, Ry = 8.2f;
+    /// <summary>How much nearer each eye comes to look at something between them: a hint. Eyes turn in, the distance between them doesn't shrink.</summary>
+    internal const float Converge = 0.8f;
 
     static void Spiral(Canvas c, float x, float y, float r, float turn, Color4 col)
     {
@@ -470,7 +476,7 @@ public sealed class Face
         {
             float smile = Math.Clamp(Math.Max(p.Smile, s < 0 ? p.SmileL : p.SmileR), 0, 1) * (1 - squeeze);
             float size = s < 0 ? p.SizeL : p.SizeR, o = Math.Clamp(open * blink * (s < 0 ? p.OpenL : p.OpenR), 0.06f, 1.1f);
-            float ex = cx + s * (Sep - 3.4f * p.Cross) + lx, ey = cy + ly;
+            float ex = cx + s * (Sep - Converge * p.Cross) + lx, ey = cy + ly;
             // shut, an eye spreads a little: it's squeezed, not cut away
             float rx = Rx * size * (1 + 0.14f * (1 - Math.Min(1, o)) + stretch), ry = Ry * size * o * (1 - stretch * 0.7f);
             if (p.Blush > 0.01f) c.Ellipse(ex + s * 7.5f, ey + 6.8f, 4.2f, 2.1f, Pink.A(alpha * 0.42f * Math.Min(1, p.Blush)));

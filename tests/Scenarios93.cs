@@ -214,11 +214,16 @@ public static partial class Scenarios
         Eq("Editor Notes Files Editor Notes Files", Goes([3], 2, 0, 1, 3, 4), "two: both, and the last used");
     }
 
-    [Scenario("shaken off, the island is seen sliding away, though what's under it takes clicks from the start; a movement that begins after a rest begins at its beginning")]
+    [Scenario("shaken off, the island slides away just as it does when it tucks itself away, though what's under it takes clicks from the start; a movement that begins after a rest begins at its beginning")]
     public static void SlidesAway()
     {
         using var r = new DeskRig(); r.OnIsland(); float full = r.Isl.Shape.Bottom; var at = new List<float>(); r.Ctrl = true; r.Step(0.09); r.Ctrl = false; r.Step(0.7, _ => { if (r.Isl.IsAside) True(r.Through, "clicks go through"); at.Add(r.Isl.Shape.Bottom); });
-        int seen = at.Count(y => y > 2 && y < full - 2); True(seen >= 13, $"on its way for {seen} frames of 60 a second"); True(at[^1] < 1, "and gone");
+        True(at[^1] < 1, "and gone");
+        // by itself, from the same place: the same way, frame by frame
+        using var o = new DeskRig(); o.OnIsland(); var by = new List<float>(); o.Isl.SetMode(Mode.Hidden, "test"); o.Step(0.7, _ => by.Add(o.Isl.Shape.Bottom));
+        List<float> Way(List<float> l) => l.SkipWhile(y => y > full - 1).TakeWhile(y => y > 1).ToList();
+        var (asked, itself) = (Way(at), Way(by)); True(itself.Count >= 4, $"seen going: {itself.Count}"); Eq(itself.Count, asked.Count, "as long on its way");
+        for (int i = 0; i < asked.Count; i++) True(Math.Abs(asked[i] - itself[i]) < 1.5, $"frame {i}: at {asked[i]:0.0}, by itself {itself[i]:0.0}");
         Eq(0.008, App.App.FirstStep(0.1, false, 0.008), "after a rest: one frame, not the tenth of a second it rested"); Eq(0.03, App.App.FirstStep(0.03, true, 0.008), "on its way, a late frame catches up"); Eq(0.004, App.App.FirstStep(0.004, false, 0.008), "never more than has passed");
         var (isl, _, clock) = NewIsland(new Config { Glow = true }); clock.Advance(2, isl); var x = isl.DriftClockForTest; isl.Step(0.008, 0.033); True(Math.Abs(isl.DriftClockForTest - x - 0.033 * isl.Cfg.GlowDriftSpeed) < 1e-6, "the glow drifts by the clock all the same");
     }

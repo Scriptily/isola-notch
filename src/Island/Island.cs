@@ -384,8 +384,8 @@ public sealed partial class Island : ITouchTarget
         wasShown = shown;
         float hiddenY = -(float)(H.Target + PillGap + 14 + (UnderKind != null ? 40 : 0));
         if (traveling) shown = false;   // sliding off this screen, to come down on another
-        // (asked out of the way it takes a quarter of a second to leave the screen, to be seen going: what's under it takes clicks from the start. It goes on past the edge, so the spring itself is longer)
-        Y.To(shown ? 0 : hiddenY, shown ? (Cfg.ReduceMotion ? SpringSpec.Reduced : new SpringSpec(0.5, 0.74)) : new SpringSpec(aside ? 0.95 : 0.42, 1.0));
+        // (asked out of the way it leaves as it always does: faster looked like vanishing, slower like dragging. What's under it takes clicks from the start)
+        Y.To(shown ? 0 : hiddenY, shown ? (Cfg.ReduceMotion ? SpringSpec.Reduced : new SpringSpec(0.5, 0.74)) : new SpringSpec(0.42, 1.0));
         presence.To(Mode == Mode.Off ? 0 : 1);
         indicator.To((Mode == Mode.Hidden || IsAside) && Cfg.ShowIndicatorWhenHidden ? 1 : 0);
         // over a game it's there or it isn't: no frames of it fading in

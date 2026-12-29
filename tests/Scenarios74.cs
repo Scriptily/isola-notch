@@ -121,7 +121,7 @@ public static partial class Scenarios
         }
     }
 
-    [Scenario("more of the eyes under a pointer: quick strokes tickle, long petting makes hearts of them, one poked shuts, between them they cross, stared at they turn shy, and something carried past widens them")]
+    [Scenario("more of the eyes under a pointer: quick strokes tickle, long petting makes hearts of them, one the pointer stays on shuts, but not under a hand coming to stroke them, between them they turn in a little, stared at they turn shy, and something carried past widens them")]
     public static void EyesMoreTouches()
     {
         using (var r = new EyesRig())
@@ -132,8 +132,12 @@ public static partial class Scenarios
         }
         using (var r = new EyesRig(new Config { Style = "pill", HoverToExpand = false }))
         {
-            r.At(-13, 0); r.Wait(0.3); Near(0.1, r.Face.Wearing.OpenL, 0.01, "poked in one eye"); Eq(1f, r.Face.Wearing.OpenR, "the other is open"); r.Shot("poked");
-            r.At(0, 0); r.Wait(0.3); True(r.Face.Wearing.Cross > 0.9f && r.Face.Wearing.OpenL == 1, "between them: cross-eyed"); r.Shot("crossed");
+            // a hand that comes to stroke them goes over both, slowly too, and stops for a moment: neither shuts
+            for (double x = -60; x <= 60; x += 1.5) { r.At(x, 2); True(r.Face.Wearing is { OpenL: 1, OpenR: 1 }, $"open under a hand at {x:0}"); }
+            r.At(13, 0); r.Wait(0.3); Eq(1f, r.Face.Wearing.OpenR, "a moment's stop on one: open"); for (double d = 0; d < 0.9; d += 1 / 60.0) { r.At(22 * Math.Cos(d * Math.PI * 3), 1); True(r.Face.Wearing is { OpenL: 1, OpenR: 1 }, "stroked: open"); }
+            r.Away(); r.Wait(1); True(Face.Converge <= 1, "looking between them, they stay as far apart as eyes do");
+            r.At(-13, 0); r.Wait(0.7); Near(0.1, r.Face.Wearing.OpenL, 0.01, "poked in one eye"); Eq(1f, r.Face.Wearing.OpenR, "the other is open"); r.Shot("poked");
+            r.At(0, 0); r.Wait(0.3); True(r.Face.Wearing.Cross > 0.9f && r.Face.Wearing.OpenL == 1, "between them: both on it"); r.Shot("crossed");
             r.At(60, 30); r.Wait(0.3); Eq(0f, r.Face.Wearing.Cross, "away: straight again");
             r.Wait(2); Eq(Feeling.Curious, r.Face.Now, "stared at"); r.Wait(5.5); Eq(Feeling.Shy, r.Face.Now, "for long: shy"); r.Wait(0.4); r.Shot("shy");
             r.Wait(3); Eq(Feeling.Curious, r.Face.Now, "over it"); r.Wait(12); Eq(Feeling.Curious, r.Face.Now, "once a stare");
