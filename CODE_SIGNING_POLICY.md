@@ -13,7 +13,10 @@ Without a signature, this is how to tell a setup is the real one:
 
 - Every release is built by [GitHub Actions](.github/workflows/release.yml)
   from the public source at its version tag, never on a personal computer. The
-  build log is public.
+  build log is public. The build adds one thing that isn't in the source: a key,
+  different for each version, that Isola signs its feedback and crash reports with
+  so the service can refuse fakes. A copy you build yourself has none and can't
+  send them; everything else works the same.
 - Each setup carries a signed build attestation, which anyone can check with
   `gh attestation verify IsolaSetup.exe --repo Scriptily/isola-notch`.
 - Each release's notes give the setup's SHA-256 and a VirusTotal scan of it,

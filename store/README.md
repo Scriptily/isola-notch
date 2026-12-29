@@ -75,6 +75,8 @@ open in Partner Center: the Store tool deletes a pending one it finds.
    - Partner Center -> Account settings -> Tenants -> Associate, signed in as that
      admin; then User management -> Microsoft Entra applications -> add "Isola
      releases" as **Manager**. Seller ID is under Legal info -> Developer.
+   - Repository secret `REPORT_KEY`: what the app's reports to the hub are signed
+     with (`tools/report-key.ps1`). The release stops without it.
    - Repository secrets `AZURE_AD_TENANT_ID`, `AZURE_AD_APPLICATION_CLIENT_ID`,
      `AZURE_AD_APPLICATION_SECRET`, `SELLER_ID`; variables
      `STORE_PRODUCT_ID=9NW22R7PVDQT` and `STORE_SECRET_EXPIRES` (the secret's

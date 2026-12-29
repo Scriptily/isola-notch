@@ -20,10 +20,17 @@ notes.
   Names, folders, file names, addresses and quoted text are taken out first.
   Quitting it or ending it in Task Manager sends nothing. It's on by default, the
   island says so the first time one is sent, and Settings -> About -> Send crash
-  reports turns it off. The [privacy policy](PRIVACY.md) lists what's in one.
+  reports turns it off. A report made offline waits, encrypted, and goes as soon as
+  the internet is back. The [privacy policy](PRIVACY.md) lists what's in one.
 
 ### Changed
 
+- Feedback and crash reports are signed by the released app, and the feedback
+  service refuses anything else, so nobody can flood it with made-up ones. A copy
+  you build from the source can't send them. Versions before this one can send
+  feedback until March 2027.
+- Sea glass has the same faint outline as the other island styles. It was brighter,
+  and read as a grey border around the island.
 - "Your feedback ID" in Settings -> Feedback is now "Your ID", as crash reports go
   by the same number.
 
