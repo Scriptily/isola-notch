@@ -82,6 +82,8 @@ notes.
 - The island opened and closed in jerks while another program kept the processor
   busy. Its animations now go before other programs' work, except over a game. A
   movement that began after a rest also skipped its first part, up to a third of it.
+- With two screens at different refresh rates, the island could miss a refresh
+  whenever the pointer was moving, so it opened and closed unevenly under it.
 - The island could freeze for a moment while it read a notification aloud, for
   seconds if the headphones were slow to answer. Sounds, starting the voice and the
   look at Windows' own notification settings no longer hold it up.

@@ -91,3 +91,27 @@ internal sealed class MotionLog(string[] parts)
     }
     string Told(double[] ms, double by) => string.Join(", ", parts.Select((p, i) => (p, v: ms[i] * by)).Where(x => x.v >= 0.3).Select(x => FormattableString.Invariant($"{x.p.ToLowerInvariant()} {x.v:0.0}")));
 }
+
+/// <summary>
+/// The refresh the island's next frame is for. Input is handled before the frame is drawn, and a frame Windows hasn't taken
+/// yet is waited for: with both, the wait for a refresh began anew each time the pointer moved, and the one just waited for
+/// went by without a frame. With a second screen at another rate that was as many as one in three, just as the pointer
+/// came to the island. One that was waited for is kept until it's drawn, for as long as it's still that refresh.
+/// </summary>
+internal sealed class RefreshTurn
+{
+    /// <summary>About a refresh of a 60 Hz screen: after that, the next one is waited for.</summary>
+    internal const double Lasts = 0.016;
+    double at = double.NegativeInfinity;
+
+    /// <summary>Waits for the refresh, unless input came between it and its frame.</summary>
+    public bool Wait(Func<bool> refresh, Func<double> now)
+    {
+        if (now() - at < Lasts) return true;
+        at = double.NegativeInfinity;
+        if (!refresh()) return false;
+        at = now();
+        return true;
+    }
+    public void Drawn() => at = double.NegativeInfinity;
+}

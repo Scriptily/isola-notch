@@ -313,4 +313,24 @@ public static partial class Scenarios
         // a game came up while they were read: they stay on
         b.Restore("test"); s.Writes = 0; moving = false; wanted = false; b.SuppressSoon(() => wanted, () => moving); Turn(); Eq(0, s.Writes, "not wanted any more"); False(b.Active, "and left alone");
     }
+
+    [Scenario("while the pointer moves, a frame Windows takes a little late isn't a whole refresh later: the refresh waited for is kept, but not an old one")]
+    public static void RefreshKept()
+    {
+        double now = 0.001; const double period = 1 / 120.0; int waits = 0;
+        bool Refresh() { waits++; now = (Math.Floor(now / period + 1e-6) + 1) * period; return true; }
+        var turn = new App.RefreshTurn(); int drawn = 0;
+        for (int pass = 0; now < 1; pass++)
+        {
+            double before = now; turn.Wait(Refresh, () => now);
+            // every other frame Windows takes the one before 2 ms after the refresh, and until then there's always input
+            double taken = Math.Floor(now / period + 1e-6) * period + (drawn % 2 == 0 ? 0.002 : 0);
+            if (now < taken - 1e-9) { now += 0.0005; continue; }
+            turn.Drawn(); drawn++; now += 0.003;
+        }
+        True(drawn >= 118, $"a frame for every refresh: {drawn} of 120"); Eq(drawn, waits, "each waited for once");
+        // input and then nothing to draw for a while: the next frame waits for a refresh of its own
+        waits = 0; turn.Wait(Refresh, () => now); now += 0.05; turn.Wait(Refresh, () => now); Eq(2, waits, "an old one isn't kept");
+        turn.Drawn(); False(turn.Wait(() => false, () => now), "a screen that isn't this GPU's"); False(turn.Wait(() => false, () => now), "asked again");
+    }
 }

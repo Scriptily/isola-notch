@@ -2593,7 +2593,7 @@ public sealed unsafe partial class App
                 var beside = Beside; bool settingsMoving = beside != null && ReferenceEquals(beside, settings);
                 if (!ReferenceEquals(beside, pacedFor)) { settingsPace.Clear(); pacedFor = beside; }
                 // the refresh of the island's own screen (or of the window beside it that's moving too: one wait per pass)
-                if (beside != null ? beside.WaitForScreenRefresh() : host.Surface.WaitForScreenRefresh()) { if (beside != null) { beside.VsyncTaken(); settingsPace.Known = RefreshPeriodOf(beside.Hwnd); settingsPace.Refreshed(clock.Now); } }
+                if (beside != null ? beside.WaitForScreenRefresh() : turn.Wait(host.Surface.WaitForScreenRefresh, () => clock.Now)) { if (beside != null) { beside.VsyncTaken(); settingsPace.Known = RefreshPeriodOf(beside.Hwnd); settingsPace.Refreshed(clock.Now); } }
                 else if (beside != null && !settingsMoving && !beside.PresentWaits)
                 {
                     nint bh = beside.FrameWait;
@@ -2601,14 +2601,16 @@ public sealed unsafe partial class App
                     if (r == 1) continue;
                     if (r == 0) beside.VsyncTaken();
                 }
+                Lap(Part.Refresh);
                 // the window being used first, right after the refresh, and the island in the time that's left
                 if (beside != null && !settingsMoving) beside.Tick();
                 else if (h != 0 && !host.Surface.PresentWaits && beside == null)   // Settings moving: its Present keeps the time
                 {
                     uint r = Win32.MsgWaitForMultipleObjectsEx(1, &h, 100, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
-                    if (r == 1) continue;   // input first; render on the next pass
+                    if (r == 1) { Lap(Part.Waiting); continue; }   // input first; render on the next pass, for this same refresh (RefreshTurn)
                 }
                 Lap(Part.Waiting);
+                turn.Drawn();
                 if (moving)
                 {
                     // one line per quiet-to-active transition: says what woke the island
@@ -2804,8 +2806,10 @@ public sealed unsafe partial class App
     internal static double FirstStep(double since, bool moving, double frame) => moving ? since : Math.Min(since, frame);
 
     /// <summary>Where the main thread's time goes between two of the island's frames, for the log.</summary>
-    enum Part { Waiting, Input, Work, Windows, Pointer, Drawing }
-    readonly double[] laps = new double[6]; long lapAt; readonly MotionLog motion = new(Enum.GetNames<Part>());
+    /// <remarks>Refresh: the screen's own. Waiting: for Windows to take the frame before, or, at rest, for something to do.</remarks>
+    enum Part { Waiting, Input, Work, Windows, Pointer, Refresh, Drawing }
+    readonly RefreshTurn turn = new();
+    readonly double[] laps = new double[7]; long lapAt; readonly MotionLog motion = new(Enum.GetNames<Part>());
     void Lap(Part p) { long t = System.Diagnostics.Stopwatch.GetTimestamp(); if (lapAt != 0) laps[(int)p] += (t - lapAt) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; lapAt = t; }
     int frameBurstN, frameBurstLong, frameCostN; double frameBurstSum, frameBurstMax, frameBurstLast, frameCost, frameEnd, framePresent;
     void FlushFrameBurst()

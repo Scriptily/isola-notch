@@ -74,7 +74,9 @@ public sealed unsafe partial class Host : IIslandHost
         byHwnd[Visual] = this; byHwnd[Input] = this;
         SetLayeredWindowAttributes(Visual, 0, 255, 2);
         origEx = Win32.GetWindowLongPtr(Input, Win32.GWL_EXSTYLE);
-        Surface = new Surface(Visual, 100, 100) { Lane = Isola.Render.Gfx.Main };   // the other windows each get a device of their own (see Gfx)
+        // The other windows each get a device of their own (see Gfx). Room for one more frame, as they have (Surface.Queue): beside
+        // a screen at another rate Windows often takes a frame only after the next refresh, and that one was then missed
+        Surface = new Surface(Visual, 100, 100) { Lane = Isola.Render.Gfx.Main, Queue = App.SettingsWindow.FrameQueue };
 
         drop.Enter = files => Island?.DragEnter(files);
         drop.Over = () => Island?.DragOver();
