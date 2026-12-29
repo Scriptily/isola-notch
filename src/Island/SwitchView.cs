@@ -60,8 +60,9 @@ public sealed class SwitchView
     readonly Dictionary<nint, double> closing = new();
     float top, listH, totalH;
     /// <summary>Where the list is drawn on its way to <see cref="top"/>: the wheel glides there, the keys go at once.</summary>
-    float rolled; bool gliding;
-    internal (float drawn, float to) TopForTest => (rolled, top);
+    float Rolled => gliding ? glide : top;
+    float glide; bool gliding;
+    internal (float drawn, float to) TopForTest => (Rolled, top);
 
     public bool Stays { get => stays; set { stays = value; Redraw(); } }
     internal OpenWindow Selected => onDesks ? null : shown.ElementAtOrDefault(sel);
@@ -409,8 +410,8 @@ public sealed class SwitchView
         home = at; var (w, h) = KeysSize(at.W, at.H); keysAt = Box.Centered(at.CX, at.CY, w, h);
         float t = Math.Clamp(Ux.AnimFrom("keys", help ? 1 : 0, help ? 1 : 0, help ? SpringSpec.Content : SpringSpec.Snappy), 0, 1);
         keysIn = animate ? t : help ? 1 : 0;
-        if (!animate || !gliding) { Ux.Forget("list:top"); rolled = top; }
-        else { rolled = Ux.Anim("list:top", top, SpringSpec.Scroll, 0.05); if (Math.Abs(rolled - top) < 0.05f) { rolled = top; gliding = false; } }
+        if (!animate || !gliding) { Ux.Forget("list:top"); gliding = false; }
+        else { glide = Ux.Anim("list:top", top, SpringSpec.Scroll, 0.05); if (Math.Abs(glide - top) < 0.05f) gliding = false; }
         return Box.Centered(at.CX, at.CY, at.W + (w - at.W) * keysIn, at.H + (h - at.H) * keysIn);
     }
     const float Slide = 26;
@@ -441,7 +442,7 @@ public sealed class SwitchView
     {
         if (fit == null) yield break;
         var list = ListIn(b);
-        float x = list.X + (list.W - fit.W) / 2, y = list.Y - rolled;
+        float x = list.X + (list.W - fit.W) / 2, y = list.Y - Rolled;
         for (int i = 0; i < fit.Tiles.Count && i < shown.Count; i++)
         {
             var t = fit.Tiles[i].Offset(x, y);
@@ -502,7 +503,7 @@ public sealed class SwitchView
     static Color4 PanelColor(bool glass) => Col.Hex(0x1c1c20, glass ? 0.62f : 1);
 
     /// <summary>What the lower layer depends on: drawn again only when it changes.</summary>
-    public string UnderKey(Box b, bool glass, float a) => $"{b} {glass} {a:0.00} {rolled:0.0} {desk} {pictures} {keysIn:0.000} {IconsUnder} {string.Join(',', shown.Select(w => w.Hwnd))} {fit?.Pic} {all.Count} {string.Join(',', shown.Where(w => Pictured(w.Hwnd)).Select(w => w.Hwnd))}";
+    public string UnderKey(Box b, bool glass, float a) => $"{b} {glass} {a:0.00} {Rolled:0.0} {desk} {pictures} {keysIn:0.000} {IconsUnder} {string.Join(',', shown.Select(w => w.Hwnd))} {fit?.Pic} {all.Count} {string.Join(',', shown.Where(w => Pictured(w.Hwnd)).Select(w => w.Hwnd))}";
     int pictures;   // goes up as an icon or wallpaper arrives
 
     /// <summary>Under the live pictures: the panel, the cards, and each app's icon where a picture may not come.</summary>
@@ -569,7 +570,7 @@ public sealed class SwitchView
         float max = Math.Max(0, totalH - listH);
         z.ScrollPx = 90; z.Wheel = (d, _) =>
         {
-            if (!gliding) { Ux.Forget("list:top"); Ux.Anim("list:top", rolled, SpringSpec.Scroll, 0.05); gliding = true; }   // from where it is
+            if (!gliding) { Ux.Forget("list:top"); glide = top; Ux.Anim("list:top", glide, SpringSpec.Scroll, 0.05); gliding = true; }   // from where it is
             top = Math.Clamp(top - d / 120f * 90, 0, max);
             Ux.Anim("list:top", top, SpringSpec.Scroll, 0.05); Redraw();   // off now, not a frame later
         };
@@ -578,8 +579,8 @@ public sealed class SwitchView
         if (max > 0)
         {
             // more above or below: it goes under the panel's own color, as Windows' pictures can't be faded at an edge
-            Edge(c, new Box(list.X, list.Y - 1, list.W, 22), Math.Min(1, rolled / 22), true);
-            Edge(c, new Box(list.X, list.Bottom - 22, list.W, 23), Math.Min(1, (max - rolled) / 22), false);
+            Edge(c, new Box(list.X, list.Y - 1, list.W, 22), Math.Min(1, Rolled / 22), true);
+            Edge(c, new Box(list.X, list.Bottom - 22, list.W, 23), Math.Min(1, (max - Rolled) / 22), false);
             c.Unclip();
         }
     }
