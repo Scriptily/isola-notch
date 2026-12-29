@@ -266,7 +266,7 @@ public sealed partial class DashboardPage : Page
         isl.Host.RequestFrame();
     }
 
-    public override void Hidden(Island i) { shelfSel.Clear(); StopPrompter(); isl.Svc?.Mirror?.Stop(); isl.Svc?.Audio?.Listener.Stop(); DropMirror(); mirrorAsked = micsOpen = false; noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; visiting = null; timerMode = null; }
+    public override void Hidden(Island i) { shelfSel.Clear(); StopPrompter(); isl.Svc?.Mirror?.Stop(); isl.Svc?.Audio?.Listener.Stop(); DropMirror(); mirrorAsked = false; noteFocused = false; timerFocused = false; linkFocused = false; clipFocused = false; convShelf = false; visiting = null; timerMode = null; }
 
     public override double AmbientInterval(Island i) => prompt != null ? 1 / 60.0 : CurrentId switch
     {
@@ -976,29 +976,9 @@ public sealed partial class DashboardPage : Page
         {
             y += 8;
             c.Text("INPUT", new Box(p.X, y, 200, 16), 10.5f, Col.White.A(0.45f * t), FontWeight.Bold);
-            // the other microphones wait behind "Switch": listed all the time, they pushed the apps' volumes out of sight
-            bool more = au.Inputs.Count > 1, all = more && (micsOpen || !au.Inputs[0].Default);
-            if (more && au.Inputs[0].Default)
-            {
-                var sw = new Box(p.Right - 74, y - 1, 74, 18);
-                ux.Add("in:switch", sw.Inset(-4, -9), () => { micsOpen = !micsOpen; isl.Host.RequestFrame(); }, 9).Look = sw.Inset(-2, 0);
-                float sh = ux.HoverT("in:switch"), turn = ux.Anim("in:switch:turn", micsOpen ? 1 : 0, SpringSpec.Snappy);
-                c.Text("Switch", new Box(sw.X, sw.Y, sw.W - 20, sw.H), 11, Col.White.A((0.55f + 0.4f * sh) * t), FontWeight.SemiBold, HAlign.Right);
-                var was = c.Transform;
-                c.Transform = System.Numerics.Matrix3x2.CreateRotation(MathF.PI * turn, new(sw.Right - 9, sw.CY)) * was;
-                c.Icon('\uE70D', sw.Right - 9, sw.CY, 9, Col.White.A((0.55f + 0.4f * sh) * t));
-                c.Transform = was;
-            }
             y += 20;
             if (au.Inputs.Count == 0) { c.Text("No microphone connected", new Box(p.X, y, p.W, 30), 12, Col.White.A(0.45f * t)); y += 30; }
-            float open = ux.Anim("in:open", all ? 1 : 0, SpringSpec.Content);
-            foreach (var d in au.Inputs)
-            {
-                if (d.Default) { DeviceRow(c, ux, au, d, new Box(p.X, y, p.W, 40), t); y += 42; continue; }
-                // they open to their own height, pushing the apps down, and come in once there's room for them
-                if (all || open > 0.5f) DeviceRow(c, ux, au, d, new Box(p.X, y, p.W, 36), t * Math.Clamp(open * 2 - 1, 0, 1));
-                y += 38 * open;
-            }
+            foreach (var d in au.Inputs) { float rh = d.Default ? 40 : 36; DeviceRow(c, ux, au, d, new Box(p.X, y, p.W, rh), t); y += rh + 2; }
         }
         y += 8;
         c.Text("APPS", new Box(p.X, y, 200, 16), 10.5f, Col.White.A(0.45f * t), FontWeight.Bold);
@@ -1013,7 +993,7 @@ public sealed partial class DashboardPage : Page
             else c.Icon(Glyph.App, row.X + 12, row.CY, 16, Col.White.A(0.6f * t));
             c.Text(app.Name, new Box(row.X + 32, row.Y, 175, row.H), 12.5f, Col.White.A((app.Active ? 0.92f : 0.6f) * t), FontWeight.Medium);
             ux.Slider("appvol:" + app.Key, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), app.Muted ? 0 : app.Volume, (v, fin) => au.SetAppVolume(aa, v), (app.Muted ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 4, wheelStep: 0.02f, enter: () => au.ToggleAppMute(aa),
-                level: (app.Muted ? 0 : app.Volume) * Level("app:" + app.Key, app.Peak), levelFill: AppColor(app.ExePath).A(t));
+                level: (app.Muted ? 0 : app.Volume) * Level("app:" + app.Key, app.Peak), levelFill: AppColor(app.ExePath).A(t), wheelInList: true);
             if (app.Active && !app.Muted) levelsMay = true;
             c.Text($"{Math.Round(app.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
             ux.IconButton("appmute:" + app.Key, row.Right - 20, row.CY, 30, app.Muted ? Glyph.Mute : Glyph.Volume2, () => au.ToggleAppMute(aa), app.Muted ? Col.Hex(0xff453a) : null, 13);
@@ -1026,42 +1006,65 @@ public sealed partial class DashboardPage : Page
     }
     float contentH;
 
-    /// <summary>An output or a microphone: a tap on its name makes it the one in use; its volume, level and mute.</summary>
+    /// <summary>An output or a microphone: a tap on its name makes it the one in use, a second one opens its properties; its volume, level and mute.</summary>
     void DeviceRow(Canvas c, Ux ux, AudioService au, OutputDevice d, Box row, float t)
     {
         string k = d.Input ? "in" : "out";
         var (does, sub, subOn) = d.Input && d.Default ? MicRow(au, d) : (null, null, 0f);
-        ux.Add(k + ":" + d.Id, new Box(row.X, row.Y, 210, row.H), () =>
+        Action once = d.Default ? does : () =>
         {
-            if (d.Default) does?.Invoke();
-            else if (au.SetDefault(d)) { micsOpen = false; au.RefreshMixerAsync(() => isl.Host.RequestFrame()); }
-        }, 10).Tooltip = does != null && sub == ShowLevel ? "Listens only while this tab is open. Nothing is recorded" : null;
+            if (!au.SetDefault(d)) return;
+            tapped = (d.Id, d.Input, true, tapped.at); settles = isl.Clock.Now + 1.5;
+            au.RefreshMixerAsync(() => { settles = 0; isl.Host.RequestFrame(); });
+        };
+        var z = ux.Add(k + ":" + d.Id, new Box(row.X, row.Y, 210, row.H), () => DeviceTap(d, once), 10);
+        z.Enter = once; z.Hold = () => DeviceProperties(d);   // the keyboard has a key for each, and so nothing to wait for
+        z.Tooltip = does != null && sub == ShowLevel ? "Listens only while this tab is open. Nothing is recorded" : "Double-click for properties";
+        // the one tapped looks chosen at once, before it is and until the devices have been read again
+        bool chosen = (tapWaits != 0 || isl.Clock.Now < settles) && tapped.input == d.Input && tapped.switches ? tapped.id == d.Id : d.Default;
         float h = ux.HoverT(k + ":" + d.Id);
         if (h > 0.01f) c.Fill(new Box(row.X - 6, row.Y, 216, row.H), Col.White.A(0.06f * h * t), 10);
-        c.Circle(row.X + 9, row.CY, 6.5f, (d.Default ? Paint.Accent(isl) : Col.White.A(0.15f)).A(t));
-        if (d.Default) c.Circle(row.X + 9, row.CY, 2.6f, Col.White.A(t));
+        c.Circle(row.X + 9, row.CY, 6.5f, (chosen ? Paint.Accent(isl) : Col.White.A(0.15f)).A(t));
+        if (chosen) c.Circle(row.X + 9, row.CY, 2.6f, Col.White.A(t));
         // a microphone's second line (its level offered, or why there's none) comes and goes under its name
         float two = d.Input ? ux.Anim("in:sub:" + d.Id, subOn, SpringSpec.Snappy) : 0;
         if (sub != null) lastSub = sub;
-        c.Text(d.Name, new Box(row.X + 24, row.Y - 7 * two, 180, row.H), 12.5f, Col.White.A((d.Default ? 0.95f : 0.7f) * t), d.Default ? FontWeight.SemiBold : FontWeight.Medium);
+        c.Text(d.Name, new Box(row.X + 24, row.Y - 7 * two, 180, row.H), 12.5f, Col.White.A((chosen ? 0.95f : 0.7f) * t), chosen ? FontWeight.SemiBold : FontWeight.Medium);
         if (two > 0.02f && lastSub != null)
             c.Text(lastSub, new Box(row.X + 24, row.CY + 1, 180, 15), 10.5f, (does != null ? Paint.Accent(isl).A(0.8f + 0.2f * h) : Col.White.A(0.45f)).A(two * t), FontWeight.Medium);
-        // only the one in use shows its volume; another's comes with the pointer
-        float on = ux.Anim(k + ":on:" + d.Id, d.Default || ux.PointerIn(row) || ux.Focused?.EndsWith(d.Id) == true || ux.Dragging == k + "vol:" + d.Id ? 1 : 0, SpringSpec.Snappy);
-        if (on < 0.02f) return;
+        // the ones not in use are fainter, until the pointer is on them
+        float on = ux.Anim(k + ":on:" + d.Id, chosen || ux.PointerIn(row) || ux.Focused?.EndsWith(d.Id) == true || ux.Dragging == k + "vol:" + d.Id ? 1 : 0.5, SpringSpec.Snappy);
         // what the speakers play is measured before their volume, what a microphone hears after its own
         float level = !d.Default || d.Muted ? 0 : Level(k + ":" + d.Id, d.Peak()) * (d.Input ? 1 : d.Volume);
         void Mute() { if (d.Input && d.Default) MuteMic(d); else au.ToggleDeviceMute(d); isl.Host.RequestFrame(); }
         c.Push(null, on);
         ux.Slider(k + "vol:" + d.Id, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), d.Muted ? 0 : d.Volume, (v, fin) => au.SetDeviceVolume(d, v), Col.White.A(0.9f * t), 4, wheelStep: 0.02f, enter: Mute,
-            level: level, levelFill: Paint.Accent(isl).A(t));
+            level: level, levelFill: Paint.Accent(isl).A(t), wheelInList: true);
         c.Text($"{Math.Round(d.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
         ux.IconButton(k + "mute:" + d.Id, row.Right - 20, row.CY, 30, d.Input ? d.Muted ? Glyph.MicOff : Glyph.Mic : d.Muted ? Glyph.Mute : Glyph.Volume3, Mute, d.Muted ? Col.Hex(0xff453a) : null, 13,
             tooltip: !d.Input ? null : d.Muted ? "Unmute the microphone" : "Mute the microphone");
         c.Pop();
     }
 
-    bool micsOpen;
+    /// <summary>
+    /// A tap waits a moment to see whether a second one follows: the first half of a double-click would have moved the
+    /// sound to a device you only wanted the properties of.
+    /// </summary>
+    void DeviceTap(OutputDevice d, Action once)
+    {
+        double now = isl.Clock.Now;
+        bool second = tapped.id == d.Id && now - tapped.at < DoubleTap();
+        Ui.Cancel(ref tapWaits);
+        if (second) { tapped = default; DeviceProperties(d); isl.Host.RequestFrame(); return; }
+        tapped = (d.Id, d.Input, !d.Default, now);
+        if (once != null) tapWaits = Ui.After(Math.Min(TapWait, DoubleTap()), () => { tapWaits = 0; once(); isl.Host.RequestFrame(); });
+        isl.Host.RequestFrame();
+    }
+    (string id, bool input, bool switches, double at) tapped; long tapWaits; double settles;
+    const double TapWait = 0.35;
+    internal Func<double> DoubleTap = () => Native.Win32.GetDoubleClickTime() / 1000.0;
+    internal Action<OutputDevice> DeviceProperties = d => { var (what, args) = AudioService.PropertiesOf(d.Id, Environment.OSVersion.Version.Build); Services.Shell.Open(what, args); };
+
     const string ShowLevel = "Show live level";
     string lastSub;
 

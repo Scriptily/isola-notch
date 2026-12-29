@@ -25,6 +25,8 @@ notes.
 - `Shift+click` in the clipboard panel pastes an item and keeps the panel open, so
   you can paste it again or go on to the next. It used to paste as plain text,
   which is still `Shift+Enter`.
+- Double-click a speaker or microphone in the Sound tab for its properties in
+  Windows: enhancements, spatial sound, format.
 
 ### Changed
 
@@ -34,6 +36,10 @@ notes.
   feedback until March 2027.
 - Sea glass has the same faint outline as the other island styles. It was brighter,
   and read as a grey border around the island.
+- The Sound tab lists every microphone, without having to open the list first, and
+  shows every device's volume, not only when you point at it.
+- The wheel over a slider in the Sound tab changes its volume, also when the list is
+  long enough to scroll. Anywhere else in the list, it scrolls.
 - "Your feedback ID" in Settings -> Feedback is now "Your ID", as crash reports go
   by the same number.
 

@@ -187,4 +187,24 @@ public static partial class Scenarios
         enter = true; Go(); Run(3); Eq(0, did.Count, "Enter still held"); enter = false; Run(3); Eq("sent 40", string.Join(",", did), "let go");
         front = false; Go(); Run(1000); Eq("another window came forward", string.Join(",", did), "never into another window"); True(now < 1.1, "after a second");
     }
+
+    [Scenario("the Sound tab: a double-click on a device opens its properties and switches nothing; a tap looks chosen at once and switches a moment later; the keyboard waits for nothing")]
+    public static void SoundDeviceProperties()
+    {
+        using var r = new LevelRig(); var ux = r.Isl.Ux; var did = new List<string>(); string Did() { string s = string.Join(",", did); did.Clear(); return s; }
+        var page = r.Isl.P.Dashboard; page.DoubleTap = () => 0.5; page.DeviceProperties = d => did.Add("props " + d.Id); r.Au.Switch = d => { did.Add("use " + d.Id); return true; };
+        foreach (var id in new[] { "out:o2", "in:m2", "out:o1", "in:m1" })
+        {
+            ux.Find(id).Click(); r.Run(0.2); ux.Find(id).Click(); r.Run(1); Eq("props " + id.Split(':')[1], Did(), "double-click: " + id);
+        }
+        False(r.Isl.Cfg.MicLevel, "nor was the microphone's level turned on");
+        ux.Find("out:o2").Click(); r.Run(0.1); Eq("", Did(), "a tap waits for a second one"); r.Shot("sound-tapped"); r.Run(0.4); Eq("use o2", Did(), "none came");
+        r.Run(1); ux.Find("out:o2").Click(); r.Run(0.1); ux.Find("in:m2").Click(); r.Run(1); Eq("use m2", Did(), "two devices quickly isn't a double-click: the last one");
+        ux.Find("in:m2").Click(); r.Run(0.7); ux.Find("in:m2").Click(); r.Run(0.7); Eq("use m2,use m2", Did(), "too slow for one");
+        ux.Find("out:o2").Enter(); Eq("use o2", Did(), "Enter: at once"); ux.Find("out:o2").Hold(); Eq("props o2", Did(), "the menu key, or a finger held: its properties");
+
+        const string dev = "{0.0.0.00000000}.{11111111-2222-3333-4444-555555555555}";
+        Eq(("ms-settings:sound-properties?endpointId=" + dev, null), AudioService.PropertiesOf(dev, 26200), "Windows 11");
+        Eq(("rundll32.exe", "shell32.dll,Control_RunDLL mmsys.cpl,," + dev + ",general"), AudioService.PropertiesOf(dev, 19045), "Windows 10");
+    }
 }

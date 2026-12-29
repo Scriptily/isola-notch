@@ -44,6 +44,11 @@ public sealed partial class Ux
         /// nothing to scroll lets the wheel reach them.
         /// </summary>
         public bool Overflows = true;
+        /// <summary>
+        /// Where a slider takes the wheel though its list scrolls: along its line, and only when the pointer went there
+        /// by itself. One the list brought under a resting pointer stays as it is.
+        /// </summary>
+        public Box? WheelOn;
         /// <summary>A popup's surroundings: a press on them closes it, and the keyboard stays in what's above them.</summary>
         public bool Covers;
         /// <summary>A handle only a pointer has a use for (a scroll bar, a color wheel): the keyboard passes it by.</summary>
@@ -511,7 +516,8 @@ public sealed partial class Ux
             for (int i = live.Count - 1; i >= 0; i--)
                 if (live[i].Wheel != null && (!horizontal || live[i].Horizontal) && live[i].Box.Contains(x, y)) { z = live[i]; break; }
         // a control in a list that scrolls: the list takes it
-        if (z != null && (z.Click != null || z.Drag != null))
+        bool aimed = z?.WheelOn is { } line && line.Contains(x, y) && (wheelZone == z.Id && !double.IsNaN(now) && now - wheelAt < LatchSeconds || Math.Abs(x - listX) + Math.Abs(y - listY) > 4);
+        if (z != null && (z.Click != null || z.Drag != null) && !aimed)
             for (int i = live.Count - 1; i >= 0; i--)
             {
                 var q = live[i];
@@ -519,10 +525,12 @@ public sealed partial class Ux
             }
         wheelZone = z?.Id; wheelAt = now;
         if (z == null) return false;
+        if (z.Click == null && z.Drag == null) (listX, listY) = (x, y); else if (aimed) (listX, listY) = (-1e6f, -1e6f);
         z.Wheel(delta, horizontal); RequestFrame(); return true;
     }
     /// <summary>How long after its last notch a scroll still belongs to the zone it started on.</summary>
     public const double LatchSeconds = 0.5;
+    float listX = -1e6f, listY = -1e6f;   // where the pointer was when a list last scrolled under it
     string wheelZone; double wheelAt = double.NegativeInfinity;
 
     public void CancelPress() { Pressed = null; Dragging = null; }
@@ -686,9 +694,10 @@ public sealed partial class Ux
 
     /// <summary>Horizontal slider / progress scrubber. Calls onChange with 0..1 while dragging and once more with final=true.</summary>
     /// <param name="level">How loud it is now, 0..1 of the track: a second line hanging just under the slider's own.</param>
-    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0, Action enter = null, float keyStep = 0.05f, float level = 0, Color4 levelFill = default)
+    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0, Action enter = null, float keyStep = 0.05f, float level = 0, Color4 levelFill = default, bool wheelInList = false)
     {
         var z = Add(id, track.Inset(0, -8), null, 6);
+        if (wheelInList) z.WheelOn = track.Inset(0, -3);
         z.Drag = (x, y, fin) => onChange(Math.Clamp((x - track.X) / track.W, 0, 1), fin);
         // a level (volume) moves a step per wheel notch; a position (a song's) doesn't, a scroll would lose your place
         // (notches faster than the frames add up: each starts from where the last one left it, not from this frame's value)

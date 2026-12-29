@@ -263,6 +263,13 @@ public sealed partial class AudioService
         Log.I("audio", $"{a.Name} {(a.Muted ? "muted" : "unmuted")}");
     }
 
+    /// <summary>
+    /// Where Windows keeps a device's enhancements, spatial sound and format: its page in Windows 11's Settings (Windows
+    /// 10's has no page for one device), else its window in the old Control Panel.
+    /// </summary>
+    internal static (string what, string args) PropertiesOf(string id, int build) =>
+        build >= 22000 ? ("ms-settings:sound-properties?endpointId=" + id, null) : ("rundll32.exe", "shell32.dll,Control_RunDLL mmsys.cpl,," + id + ",general");
+
     internal Func<OutputDevice, bool> Switch;   // tests stand in for Windows
 
     /// <summary>Makes an output, or a microphone, the one Windows uses for everything.</summary>

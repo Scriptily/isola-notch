@@ -75,11 +75,11 @@ public static partial class Scenarios
     [Scenario("the Sound tab's Input: every microphone, a tap switches; volume, and a mute that's the one for every app; none connected is said")]
     public static void SoundInputs()
     {
-        using var r = new LevelRig(); var ux = r.Isl.Ux; True(ux.Find("in:m1") != null && ux.Find("in:m2") == null, "the one in use"); True(r.Off.Pixels(600).Length > 0 && ux.Find("appvol:Browser") != null, "the apps in sight"); r.Shot("sound-inputs"); ux.Find("in:switch").Click(); r.Tick(0.6); True(ux.Find("in:m2") != null, "Switch: the others"); r.Shot("sound-inputs-open"); True(ux.Find("invol:m1") != null, "the one in use with its volume"); True(ux.Find("invol:m2") == null, "the other's comes with the pointer");
+        using var r = new LevelRig(); var ux = r.Isl.Ux; True(ux.Find("in:m1") != null && ux.Find("in:m2") != null, "all of them, with nothing to open"); True(r.Off.Pixels(600).Length > 0 && ux.Find("appvol:Browser") != null, "the apps in sight"); r.Shot("sound-inputs"); Eq(null, ux.Find("in:switch"), "no Switch"); True(ux.Find("invol:m1") != null, "the one in use with its volume"); True(ux.Find("invol:m2") != null && ux.Find("inmute:m2") != null && ux.Find("outvol:o2") != null, "and the others with theirs, pointed at or not");
         r.Au.SetVolume(0.6f); ux.Find("invol:m1").Adjust(-4); Near(0.72, r.Mic.Volume, 0.001, "its own volume"); Near(0.6, r.Au.Volume, 0.001, "and not the speakers'"); r.Au.SetVolume(0.9f); ux.Find("invol:m1").Adjust(1); Near(0.9, r.Au.Volume, 0.001, "still not");
         ux.Find("inmute:m1").Click(); r.Tick(0.5); Eq("mute", r.Log, "muted for every app"); True(r.Mic.Muted, "and shown"); r.Shot("sound-mic-muted"); ux.Find("inmute:m1").Click(); Eq("unmute", r.Log, "and back"); False(r.Mic.Muted, "shown");
         r.Isl.Svc.MuteMic = _ => false; ux.Find("inmute:m1").Click(); False(r.Mic.Muted, "Windows said no: not shown as muted");
-        string tried = null; r.Au.Switch = d => { tried = d.Id; return true; }; ux.Find("in:m1").Click(); Eq(null, tried, "the one in use stays"); ux.Find("in:m2").Click(); Eq("m2", tried, "a tap on another switches to it"); r.Tick(0.6); True(ux.Find("in:m2") == null, "and the list closes"); ux.Find("out:o2").Click(); Eq("o2", tried, "as an output does");
+        string tried = null; r.Au.Switch = d => { tried = d.Id; return true; }; ux.Find("in:m1").Enter?.Invoke(); Eq(null, tried, "the one in use stays"); ux.Find("in:m2").Click(); r.Run(0.5); Eq("m2", tried, "a tap on another switches to it"); True(ux.Find("in:m2") != null, "and it stays listed"); ux.Find("out:o2").Click(); r.Run(0.5); Eq("o2", tried, "as an output does");
         using var none = new LevelRig(mics: false); True(none.Isl.Ux.Find("outvol:o1") != null, "no microphone: the rest is there"); none.Shot("sound-no-mic");
     }
 
@@ -87,14 +87,14 @@ public static partial class Scenarios
     public static void MicLevelListens()
     {
         using var r = new LevelRig(); r.Run(1.5); Eq("", r.Log, "looking at the tab doesn't turn a microphone on"); r.Shot("sound-mic-offer");
-        r.Isl.Ux.Find("in:m1").Click(); True(r.Isl.Cfg.MicLevel, "a tap asks for it"); Eq(1, r.Saves, "kept"); r.Run(1); Eq("on m1", r.Log, "listening"); r.Voice = 0.5f; r.Run(0.4); float s = r.Shown("invol:m1"); True(s is > 0.55f and < 0.75f, $"how loud you are, on the whole line ({s:0.00})"); r.Shot("sound-mic-level");
+        r.Isl.Ux.Find("in:m1").Click(); r.Run(0.4); True(r.Isl.Cfg.MicLevel, "a tap asks for it"); Eq(1, r.Saves, "kept"); r.Run(1); Eq("on m1", r.Log, "listening"); r.Voice = 0.5f; r.Run(0.4); float s = r.Shown("invol:m1"); True(s is > 0.55f and < 0.75f, $"how loud you are, on the whole line ({s:0.00})"); r.Shot("sound-mic-level");
         r.Run(3); Eq("", r.Log, "once"); r.Isl.Expand(r.Isl.P.Dashboard.TabIndex("system")); r.Run(1.2); Eq("off m1", r.Log, "another tab: let go"); r.Isl.Expand(r.Isl.P.Dashboard.TabIndex("sound")); r.Run(1); Eq("on m1", r.Log, "back");
         r.Isl.CloseToRest("test"); r.Run(0.3); Eq("off m1", r.Log, "closed: let go"); r.Isl.Expand(r.Isl.P.Dashboard.TabIndex("sound")); r.Run(1); Eq("on m1", r.Log, "open again");
         r.Mic.Muted = true; r.Run(1); Eq("off m1", r.Log, "muted: let go"); Eq(0f, r.Shown("invol:m1"), "nothing to show"); r.Mic.Muted = false; r.Run(1); Eq("on m1", r.Log, "and back");
         r.Mic.InUse = true; r.Run(1); Eq("off m1", r.Log, "an app has it open: Isola needn't"); True(r.Shown("invol:m1") > 0.5f, "its level goes on"); r.Mic.InUse = false;
         r.Mic.Name = "Headset (Sam's Buds)"; r.Mic.Bus = "BTHHFENUM"; r.Voice = 0; r.Run(1.5); Eq("", r.Log, "a Bluetooth one would drop the music to phone quality"); r.Shot("sound-mic-bluetooth");
         r.Mic.Name = "Desk microphone"; r.Mic.Bus = "USB"; r.Opens = _ => throw new UnauthorizedAccessException(); r.Run(1); Eq(MicListener.State.Blocked, r.Au.Listener.Current, "Windows keeps apps from it"); r.Shot("sound-mic-blocked");
-        string link = null; r.Isl.OpenLink = l => link = l; r.Isl.Ux.Find("in:m1").Click(); Eq("ms-settings:privacy-microphone", link, "a tap goes to the switch");
+        string link = null; r.Isl.OpenLink = l => link = l; r.Isl.Ux.Find("in:m1").Click(); r.Run(0.4); Eq("ms-settings:privacy-microphone", link, "a tap goes to the switch");
         // left while it was still opening: closed as soon as it's open
         using var q = new LevelRig(new Config { MicLevel = true }); q.Run(1); var _1 = q.Log; q.Isl.CloseToRest("test"); q.Run(1); _1 = q.Log; using var gate = new ManualResetEventSlim(); var plain = q.Opens; q.Opens = id => { gate.Wait(3000); return plain(id); };
         q.Isl.Expand(q.Isl.P.Dashboard.TabIndex("sound")); q.Run(1); q.Isl.CloseToRest("test"); q.Run(0.5); gate.Set(); Thread.Sleep(80); q.Run(0.3); Eq("on m1, off m1", q.Log, "not left on");

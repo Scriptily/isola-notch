@@ -108,7 +108,7 @@ Click the island and scroll sideways through its tabs:
 * **Now Playing**: cover, seek, lyrics, and Spotify's own volume if you
   [connect it](#spotify-volume)
 * **Sound**: your speakers, your microphone and each app, with a volume, a
-  mute and a live level for each
+  mute and a live level for each; double-click a device for its properties
 * **Home**: your [Home Assistant](https://www.home-assistant.io/) lights,
   scenes, climate, locks and sensors as tiles
 * **Weather** from Home Assistant or [Open-Meteo](https://open-meteo.com/)

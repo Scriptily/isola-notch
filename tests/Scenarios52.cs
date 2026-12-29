@@ -52,7 +52,7 @@ public static partial class Scenarios
         Eq(true, new Config().ScrollVolume, "on by default");
     }
 
-    [Scenario("a scroll in the Sound tab scrolls its list past the sliders when it has more than fits; in a short list, the wheel over a slider moves it 2% a notch and keeps it until the notches stop")]
+    [Scenario("a scroll in the Sound tab scrolls its list past the sliders when it has more than fits, unless the pointer was put on a slider's line; in a short list, the wheel over a slider moves it 2% a notch and keeps it until the notches stop")]
     public static void SliderWheelLatch()
     {
         var (isl, _, clock) = NewIsland(new Config { Style = "notch" });
@@ -75,8 +75,19 @@ public static partial class Scenarios
         True(isl.Ux.Find("outvol:out1").Box.CY < y0 - 40, $"the list scrolled ({y0} -> {isl.Ux.Find("outvol:out1").Box.CY})");
         Run(0.6);
         var s = isl.Ux.Find("outvol:out1").Box;
-        isl.Wheel(s.CX, s.CY, 120, false); Run(0.3);
-        Near(0.5, au.Outputs[1].Volume, 0.001, "a new scroll starting on a slider, in a list with more than fits: the list's, not the slider's");
+        void Top() { isl.Wheel(list.X + 60, list.CY, 2400, false); Run(1); }
+        Top(); s = isl.Ux.Find("outvol:out1").Box;
+        isl.Wheel(s.CX, s.Y + 1, -120, false); Run(0.7); Near(0.5, au.Outputs[1].Volume, 0.001, "beside its line the wheel is the list's");
+        True(isl.Ux.Find("outvol:out1").Box.CY < s.CY - 10, "and the list scrolled"); Top();
+        // the list brings a slider under a pointer that rests: it goes on scrolling, however long after
+        var next = isl.Ux.Find("outvol:out2").Box; float x = next.CX, y = next.CY - 40;
+        foreach (var o in au.Outputs) o.Volume = 0.5f;
+        isl.Wheel(list.X + 60, y, -120, false); Run(0.05); isl.Wheel(x, y, -1, false); Run(0.7);
+        isl.Wheel(x, y, -120, false); Run(0.7); Eq("0.5 0.5 0.5 0.5", string.Join(" ", au.Outputs.Select(o => o.Volume)), "a slider the list brought there stays as it is"); Top();
+        s = isl.Ux.Find("outvol:out1").Box;
+        isl.Wheel(s.CX, s.CY, 120, false); Run(0.1); isl.Wheel(s.CX, s.CY, 120, false); Run(0.3);
+        Near(0.54, au.Outputs[1].Volume, 0.001, "the pointer put on a slider: its volume, notch after notch"); Near(s.CY, isl.Ux.Find("outvol:out1").Box.CY, 0.5, "and the list stays");
+        au.Outputs[1].Volume = 0.5f; Run(0.7);
         // a list short enough to fit: nothing to scroll, so the wheel works the slider, and keeps it while the notches come
         while (au.Apps.Count > 1) au.Apps.RemoveAt(au.Apps.Count - 1);
         while (au.Outputs.Count > 2) au.Outputs.RemoveAt(au.Outputs.Count - 1);
