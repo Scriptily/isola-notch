@@ -228,6 +228,12 @@ public static partial class Scenarios
         using var r = new LevelRig(); var ux = r.Isl.Ux; r.Mic.Volume = 1; r.Mic.Muted = true; r.Au.Outputs[0].Muted = true; r.Au.Apps[1].Muted = true; r.Tick(0.3); r.Shot("sound-muted");
         ux.Find("invol:m1").Adjust(-1); Near(0.98, r.Mic.Volume, 0.001, "100%, one step down"); r.Tick(0.1); ux.Find("invol:m1").Adjust(1); Near(1, r.Mic.Volume, 0.001, "and up"); True(r.Mic.Muted, "still muted"); Eq("", r.Log, "nobody unmuted it");
         ux.Find("outvol:o1").Wheel(120, false); Near(0.62, r.Au.Outputs[0].Volume, 0.001, "a speaker, with the wheel"); ux.Find("appvol:Browser").Adjust(-1); Near(0.98, r.Au.Apps[1].Volume, 0.001, "an app");
+
+        // the Controls tab's own volume (with the Sound tab hidden): turned up it's heard again, as with the volume keys
+        using var c = new LevelRig(new Config { HiddenTabs = new() { "sound" } }); c.Isl.Svc.Switches = new FakeSwitches(); c.Au.SetVolume(0.5f); c.Au.ToggleMute(); c.Isl.CloseToRest("test"); c.Tick(1); c.Isl.Expand(c.Isl.P.Dashboard.TabIndex("controls")); c.Tick(1);
+        Island.Ux.Zone Vol() => c.Isl.Ux.Find("ctl:vol"); c.Shot("controls-muted");
+        Vol().Adjust(-1); Near(0.48, c.Au.Volume, 0.001, "Controls: down from where it was"); True(c.Au.Muted, "and still muted"); c.Tick(0.2);
+        Vol().Adjust(1); Near(0.5, c.Au.Volume, 0.001, "up"); False(c.Au.Muted, "and heard");
     }
 
     [Scenario("keyboard: on a slider, Left and Right go to what's beside it and change nothing; with Shift they change it, and it says so until they have")]
