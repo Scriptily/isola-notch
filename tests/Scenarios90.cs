@@ -260,4 +260,15 @@ public static partial class Scenarios
         To("ctl:focus"); Step(0.6); False(Tip()?.Contains("Shift") == true, "elsewhere: over"); To("ctl:bright"); for (int i = 0; i < 40; i++) { Step(0.05); Eq(null, Tip(), "back on it, only hovering: nothing, not even for a moment"); }
         Wheel(); Step(1); True(Tip() != null, "tried again: said again"); Wheel(shift: true); Step(0.1); Eq(null, Tip(), "done with Shift: known");
     }
+
+    [Scenario("a device whose volume can't be changed: its slider doesn't move with a drag, the wheel or the keys, and says why; it can still be muted, and the keyboard goes past it")]
+    public static void FixedVolume()
+    {
+        True(AudioService.NoRange(-128, -128), "no range"); False(AudioService.NoRange(-96, 0), "a speaker's"); False(AudioService.NoRange(-17, 30), "a microphone's");
+        using var r = new LevelRig(); var ux = r.Isl.Ux; var mic = r.Au.Inputs[1]; mic.Fixed = true; mic.Volume = 1; r.Tick(0.3);
+        var z = ux.Find("invol:m2"); True(z.Drag == null && z.Adjust == null && z.Wheel == null, "nothing to change it with"); r.Isl.Wheel(z.Box.CX, z.Box.CY, -120, false, shift: true); Eq(1f, mic.Volume, "Shift and the wheel: still 100%");
+        r.Isl.MouseMove(z.Box.CX, z.Box.CY); r.Tick(1); Eq("This microphone has a fixed volume", ux.Tip(r.Clock.Now)?.zone.Tooltip, "it says why"); r.Shot("sound-fixed");
+        ux.FocusOn("in:m2"); r.Tick(0.2); ux.FocusKey(0x27, false, false); r.Tick(0.3); Eq("inmute:m2", ux.Focused, "Right: past it, to its mute"); ux.Find("inmute:m2").Click(); True(mic.Muted, "which works");
+        True(ux.Find("invol:m1").Drag != null, "the other one's as ever");
+    }
 }

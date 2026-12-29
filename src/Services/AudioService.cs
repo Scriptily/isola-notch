@@ -52,6 +52,11 @@ public partial interface IAudioEndpointVolume
     [PreserveSig] int GetChannelVolumeLevelScalar(uint ch, out float v);
     [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, in Guid ctx);
     [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+    [PreserveSig] int GetVolumeStepInfo(out uint step, out uint count);
+    [PreserveSig] int VolumeStepUp(in Guid ctx);
+    [PreserveSig] int VolumeStepDown(in Guid ctx);
+    [PreserveSig] int QueryHardwareSupport(out uint mask);
+    [PreserveSig] int GetVolumeRange(out float min, out float max, out float step);
 }
 
 [GeneratedComInterface, Guid("657804FA-D6AD-4496-8A60-352752AF4F89")]

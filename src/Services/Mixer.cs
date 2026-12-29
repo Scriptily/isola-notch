@@ -94,6 +94,11 @@ public sealed class OutputDevice
     public string Id = "", Name = ""; public bool Default; public float Volume; public bool Muted; internal IAudioEndpointVolume Vol;
     /// <summary>A microphone, and whether an app other than Isola is recording from it.</summary>
     public bool Input, InUse;
+    /// <summary>
+    /// Its volume can't be changed: the device gives Windows a range with nothing in it (some USB microphones: -128 dB to
+    /// -128 dB). Windows takes a new volume without a word, and it's back at 100% a moment later.
+    /// </summary>
+    public bool Fixed;
     internal string Bus = ""; internal Guid Container; internal uint Form;
     /// <summary>How loud it is right now, 0 to 1 (a microphone's reads 0 while nothing listens to it).</summary>
     internal Func<float> Peak = () => 0;
@@ -178,6 +183,8 @@ public sealed partial class AudioService
         catch (Exception ex) { Log.W("audio", "mixer refresh failed: " + ex.Message); }
     }
 
+    internal static bool NoRange(float min, float max) => max - min < 0.001f;
+
     static Func<float> PeakOf(IAudioMeterInformation m) => m == null ? () => 0 : () => { try { return m.GetPeakValue(out float p) >= 0 ? p : 0; } catch { return 0; } };
 
     /// <summary>The outputs, or the microphones, that are plugged in and on: the default one first.</summary>
@@ -201,6 +208,7 @@ public sealed partial class AudioService
                 {
                     od.Vol = (IAudioEndpointVolume)cw.GetOrCreateObjectForComInstance(pv, CreateObjectFlags.None); Marshal.Release(pv);
                     od.Vol.GetMasterVolumeLevelScalar(out od.Volume); od.Vol.GetMute(out od.Muted);
+                    od.Fixed = od.Vol.GetVolumeRange(out float lo, out float hi, out _) >= 0 && NoRange(lo, hi);
                 }
                 if (od.Default && d.Activate(typeof(IAudioMeterInformation).GUID, 23, 0, out nint pm) >= 0)
                 {

@@ -694,8 +694,9 @@ public sealed partial class Ux
         2 * PillPad + (glyph ? PillIcon : 0) + C.Measure(text, fontSize, FontWeight.SemiBold).w + 2;
 
     /// <summary>Horizontal slider / progress scrubber. Calls onChange with 0..1 while dragging and once more with final=true.</summary>
+    /// <param name="locked">Why it can't be changed: it only shows, and says this under the pointer.</param>
     /// <param name="level">How loud it is now, 0..1 of the track: a second line hanging just under the slider's own.</param>
-    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0, Action enter = null, float keyStep = 0.05f, float level = 0, Color4 levelFill = default)
+    public float Slider(string id, Box track, float value, Action<float, bool> onChange, Color4 fill, float thickness = 5, bool knobAlways = false, float wheelStep = 0, Action enter = null, float keyStep = 0.05f, float level = 0, Color4 levelFill = default, string locked = null)
     {
         var z = Add(id, track.Inset(0, -8), null, 6);
         z.Drag = (x, y, fin) => onChange(Math.Clamp((x - track.X) / track.W, 0, 1), fin);
@@ -709,7 +710,9 @@ public sealed partial class Ux
         if (wheelStep > 0) z.WheelSets = true;
         z.Tooltip = WheelHint(id) ?? (focusShown && focusId == id && !shifted ? "Shift with Left or Right changes it" : null);
         if (wheelStep > 0) z.Wheel = (d, hz) => { cur = Math.Clamp(cur + Math.Sign(d) * wheelStep * Math.Max(1, Math.Abs(d) / 120f), 0, 1); onChange(cur, true); };
-        float h = HoverT(id), d = Anim("drag:" + id, Dragging == id ? 1 : 0, SpringSpec.Snappy);
+        // (a click that does nothing: the pointer finds it, for the tip)
+        if (locked != null) { z.Drag = null; z.Wheel = null; z.WheelSets = false; z.Adjust = null; z.Enter = null; z.Slides = false; z.Click = () => { }; z.Cursor = CursorKind.Arrow; z.MouseOnly = true; z.Tooltip = locked; }
+        float h = locked != null ? 0 : HoverT(id), d = Anim("drag:" + id, Dragging == id ? 1 : 0, SpringSpec.Snappy);
         float th = thickness * (1 + 0.6f * Math.Max(h, d));
         var bar = new Box(track.X, track.CY - th / 2, track.W, th);
         C.Fill(bar, Col.White.A(0.18f + 0.06f * h), th / 2);

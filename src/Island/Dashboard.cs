@@ -1040,8 +1040,8 @@ public sealed partial class DashboardPage : Page
         void Mute() { if (d.Input && d.Default) MuteMic(d); else au.ToggleDeviceMute(d); isl.Host.RequestFrame(); }
         c.Push(null, on);
         // muted, it's grey and stays where it is: shown at 0, a step with the keys or the wheel started from there and lost the volume
-        ux.Slider(k + "vol:" + d.Id, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), d.Volume, (v, fin) => au.SetDeviceVolume(d, v), (d.Muted ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 4, wheelStep: 0.02f, enter: Mute,
-            level: level, levelFill: Paint.Accent(isl).A(t));
+        ux.Slider(k + "vol:" + d.Id, new Box(row.X + 220, row.CY - 6, row.W - 220 - 80, 12), d.Volume, (v, fin) => au.SetDeviceVolume(d, v), (d.Muted || d.Fixed ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 4, wheelStep: 0.02f, enter: Mute,
+            level: level, levelFill: Paint.Accent(isl).A(t), locked: d.Fixed ? $"This {(d.Input ? "microphone" : "device")} has a fixed volume" : null);
         c.Text($"{Math.Round(d.Volume * 100)}", new Box(row.Right - 74, row.Y, 30, row.H), 11.5f, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
         ux.IconButton(k + "mute:" + d.Id, row.Right - 20, row.CY, 30, d.Input ? d.Muted ? Glyph.MicOff : Glyph.Mic : d.Muted ? Glyph.Mute : Glyph.Volume3, Mute, d.Muted ? Col.Hex(0xff453a) : null, 13,
             tooltip: !d.Input ? null : d.Muted ? "Unmute the microphone" : "Mute the microphone");

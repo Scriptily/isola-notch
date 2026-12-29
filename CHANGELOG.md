@@ -49,6 +49,9 @@ notes.
 
 ### Fixed
 
+- Some devices, like certain USB microphones, have a volume that can't be changed.
+  Their slider in the Sound tab moved and then jumped back. It now stays still and
+  says the volume is fixed.
 - A muted speaker, microphone or app showed its volume at 0, and a step with the
   keys, the wheel or the mouse set it from there: unmuted, it stayed almost silent.
   Its slider now keeps its place, in grey.
