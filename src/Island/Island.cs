@@ -673,6 +673,9 @@ public sealed partial class Island : ITouchTarget
             foreach (var q in behind) Enqueue(q);
             PumpAlerts();   // the notice carried over shows now
         }
+        // the island resting as the strip comes on has its tucking away already counting: it ran out over the game and took
+        // the strip with it, for as long as the game stayed in front. Afterwards it counts from now
+        if (on) ScheduleAutoHide(); else MarkActive();
         ActivityChanged();
     }
 

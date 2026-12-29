@@ -93,6 +93,9 @@ notes.
 - Over a fullscreen video, `Alt+Tab` or another app's small popup (its Caps Lock or
   volume notice, say) brought the island out and sent it away again. It took the video
   for closed.
+- The performance strip could hide by itself a moment after a game came to the front,
+  until you left the game and came back. The island had been about to tuck itself away
+  for lack of use, and took the strip with it.
 - With Sea glass and Frosted glass over games on, the song or notice under the
   performance strip was solid. It's frosted like the strip now.
 - Opening Settings from the island made it close in jerks. It now closes once the

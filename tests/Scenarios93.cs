@@ -342,6 +342,16 @@ public static partial class Scenarios
         shorter.Bottom -= 1; w.Stack[0] = FakeWindows.Win(1, shorter, caption: false); True(f.FullscreenOn(lap) == 0, "two short");
     }
 
+    [Scenario("the strip stays while you play: the island resting before the game was about to tuck itself away, and that doesn't take the strip along; after the game it's tucked away in its usual time, and not before")]
+    public static void StripOutlastsTuck()
+    {
+        var (isl, host, clock) = NewIsland(new Config { AutoHideMinutes = 2 }); isl.Svc.Perf = new PerfService(new FakePerf());
+        void Pass(double s) { for (int i = 0; i < s * 2; i++) clock.Advance(0.5, isl); }
+        isl.MarkActive(); Pass(109); Eq(Mode.Rest, isl.Mode, "at rest");
+        isl.SetStrip(true, true, "Some Game"); Pass(600); True(isl.Mode == Mode.Rest && isl.StripOn, "ten minutes of playing: " + isl.Mode);
+        isl.SetStrip(false, false, ""); Pass(110); Eq(Mode.Rest, isl.Mode, "just back from the game"); Pass(15); Eq(Mode.Hidden, isl.Mode, "nothing for two minutes");
+    }
+
     [Scenario("a program that stops answering is one window in Alt+Tab, not two: its own, by its place in the list, said not to respond; Windows' stand-in over it is what's closed; it's an ordinary one again when it answers")]
     public static void SwitchNotResponding()
     {
