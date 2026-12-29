@@ -28,7 +28,7 @@ public sealed partial class Crashes
     /// <summary>What went wrong: "crash", "hang" (stopped responding, closed by Windows) or "blocked" (an antivirus).</summary>
     public sealed record Found(string Kind, string What, string Place, string Detail, DateTime At);
     /// <summary>The run before this one, which didn't end as it should.</summary>
-    public sealed record Left(DateTime Started, int Pid, string Version, uint? Code, DateTime? Ended, Found Noted)
+    public sealed record Left(DateTime Started, int Pid, string Version, uint? Code, DateTime? Ended, Found Noted, string Said = null)
     {
         /// <summary>How long it had run, when that's known.</summary>
         public TimeSpan? Ran(DateTime? at) => Started != default && (at ?? Ended) is { } end && end >= Started ? end - Started : null;
@@ -39,6 +39,7 @@ public sealed partial class Crashes
     static string Running(string dir) => Path.Combine(dir, "running.txt");
     static string EndedFile(string dir) => Path.Combine(dir, "ended.txt");
     static string Noted(string dir) => Path.Combine(dir, "crash.txt");
+    static string SaidFile(string dir) => Path.Combine(dir, "stderr.txt");
 
     /// <summary>This run has begun: what the last one left (null when it ended as it should), and a note that this one is going.</summary>
     public static Left Begin(string dir, string version, DateTime now)
@@ -47,7 +48,7 @@ public sealed partial class Crashes
         try { left = Read(dir); } catch (Exception ex) { Log.W("crash", "couldn't read how the last run ended: " + ex.Message); }
         try
         {
-            File.Delete(EndedFile(dir)); File.Delete(Noted(dir));
+            File.Delete(EndedFile(dir)); File.Delete(Noted(dir)); File.Delete(SaidFile(dir));
             File.WriteAllText(Running(dir), string.Join('\t', Iso(now), Environment.ProcessId, version));
         }
         catch (Exception ex) { Log.W("crash", "couldn't note that this run began: " + ex.Message); }
@@ -55,7 +56,24 @@ public sealed partial class Crashes
     }
 
     /// <summary>This run ends as it should: a quit, a restart, an update, Windows shutting down.</summary>
-    public static void End(string dir) { try { File.Delete(Running(dir)); } catch { } }
+    public static void End(string dir) { try { File.Delete(Running(dir)); File.Delete(SaidFile(dir)); } catch { } }
+
+    static Microsoft.Win32.SafeHandles.SafeFileHandle said;
+    /// <summary>
+    /// What .NET prints as it goes down is kept in a file: a window program has nowhere to print. For an access
+    /// violation in Isola's own code that's the only thing that says where it was. .NET stops the program itself then,
+    /// so for Windows every one of them happened at the same spot, .NET's own.
+    /// </summary>
+    public static void Listen(string dir)
+    {
+        try
+        {
+            said?.Dispose();
+            said = File.OpenHandle(SaidFile(dir), FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            Native.Win32.SetStdHandle(Native.Win32.STD_ERROR_HANDLE, said.DangerousGetHandle());
+        }
+        catch (Exception ex) { Log.W("crash", "couldn't keep what .NET says in a crash: " + ex.Message); }
+    }
 
     /// <summary>An error nothing caught, written down before it takes Isola with it.</summary>
     public static void Note(string dir, Exception ex, DateTime now)
@@ -86,7 +104,9 @@ public sealed partial class Crashes
         uint? code = null; DateTime? ended = null;
         if (File.Exists(EndedFile(dir)) && File.ReadAllText(EndedFile(dir)).Split('\t') is { Length: 3 } e && e[0] == pid.ToString(CultureInfo.InvariantCulture)
             && uint.TryParse(e[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint c)) { code = c; ended = When(e[2]); }
-        return new(When(run[0]), pid, run.Length > 2 ? run[2] : null, code, ended, noted);
+        string words = null;
+        try { if (File.Exists(SaidFile(dir))) { using var r = new StreamReader(new FileStream(SaidFile(dir), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)); words = Cut(r.ReadToEnd(), 4 * DetailMax); } } catch { }
+        return new(When(run[0]), pid, run.Length > 2 ? run[2] : null, code, ended, noted, words);
     }
 
     static string Iso(DateTime utc) => utc.ToString("o", CultureInfo.InvariantCulture);
@@ -102,11 +122,17 @@ public sealed partial class Crashes
     {
         for (var e = ex == null ? null : Innermost(ex); e != null; e = e == ex ? null : ex)
         {
-            var frames = (e.StackTrace ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("at ", StringComparison.Ordinal)).Select(l => l[3..]).ToList();
-            if ((frames.FirstOrDefault(f => f.StartsWith("Isola.", StringComparison.Ordinal)) ?? frames.FirstOrDefault()) is { } at) return Cut(Method(at), PlaceMax);
+            if (PlaceIn(e.StackTrace) is { } at) return at;
         }
         return null;
     }
+    static string PlaceIn(string stack)
+    {
+        var frames = (stack ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("at ", StringComparison.Ordinal)).Select(l => l[3..]).ToList();
+        return (frames.FirstOrDefault(f => f.StartsWith("Isola.", StringComparison.Ordinal)) ?? frames.FirstOrDefault(f => !StoppingRx().IsMatch(f))) is { } at ? Cut(Method(at), PlaceMax) : null;
+    }
+    // .NET's own steps on its way down, the same in every crash
+    [GeneratedRegex(@"^System\.(?:RuntimeExceptionHelpers|Runtime\.EH|Environment)\.")] private static partial Regex StoppingRx();
     internal static string Method(string frame)
     {
         int args = frame.IndexOf('(');
@@ -143,11 +169,18 @@ public sealed partial class Crashes
         if (left.Code is { } code)
         {
             if (code == Hung) return new("hang", "Stopped responding", "Closed by Windows", null, left.Ended.Value);
-            if (IsCrash(code)) return FromWindows(left) ?? new("crash", Name(code), null, null, left.Ended.Value);
+            if (IsCrash(code)) return Worded(FromWindows(left) ?? new("crash", Name(code), null, null, left.Ended.Value), left.Said);
             return FromDefender(left.Started, left.Pid) ?? (Antivirus(code) ? new("blocked", "Stopped by an antivirus", Path.GetFileName(Exe), $"Exit code 0x{code:X8}", left.Ended.Value) : null);
         }
         // nobody saw it end: it went down in its first seconds, before the watcher, or the watcher went too
-        return FromWindows(left) ?? FromDefender(left.Started, left.Pid);
+        return Worded(FromWindows(left), left.Said) ?? FromDefender(left.Started, left.Pid);
+    }
+
+    /// <summary>The crash with what .NET said about it, when it did: the code it was in instead of a number.</summary>
+    static Found Worded(Found f, string said)
+    {
+        if (f is not { Kind: "crash" } || PlaceIn(said) is not { } place) return f;
+        return f with { What = said.Contains("Access Violation:", StringComparison.Ordinal) ? Name(0xC0000005) : f.What, Place = place, Detail = Cut(said.Replace("\r", "").Trim(), DetailMax) };
     }
 
     static string Since(DateTime utc) => utc.AddSeconds(-2).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
@@ -238,8 +271,8 @@ public sealed partial class Crashes
     [GeneratedRegex(@"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} (DBG|INF|WRN|ERR) ")] private static partial Regex LineRx();
     // 'quoted', "quoted", but not from one apostrophe to the next (couldn't ... isn't)
     [GeneratedRegex(@"(?<![\p{L}\p{N}])'[^'\n]+'(?![\p{L}\p{N}])|""[^""\n]+""|[\u2018\u201C][^\u2019\u201D\n]+[\u2019\u201D]")] private static partial Regex QuoteRx();
-    // a drive or a share, up to where a log line would go on; Windows' and programs' own folders say something and give nothing away
-    [GeneratedRegex(@"(?:\b[A-Za-z]:\\(?!Windows\\|Program Files)|%USERPROFILE%\\(?!AppData\\Local\\(?:Programs\\)?Isola)|(?<![\\\w])\\\\[\w.-]+\\)[^\r\n\t""'<>|·;,]*", RegexOptions.IgnoreCase)] private static partial Regex PathRx();
+    // a drive or a share (not \\.\DISPLAY1, a screen), up to where a log line would go on; Windows' and programs' own folders say something and give nothing away
+    [GeneratedRegex(@"(?:\b[A-Za-z]:\\(?!Windows\\|Program Files)|%USERPROFILE%\\(?!AppData\\Local\\(?:Programs\\)?Isola)|(?<![\\\w])\\\\(?!\.\\DISPLAY)[\w.-]+\\)[^\r\n\t""'<>|·;,]*", RegexOptions.IgnoreCase)] private static partial Regex PathRx();
 
     /// <summary>The part of the log from the last start on.</summary>
     internal static string LastRun(string log)

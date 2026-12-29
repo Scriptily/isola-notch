@@ -63,6 +63,21 @@ public static partial class Scenarios
         var driver = AfterRun(d => Crashes.Saw(d, Me, 0xC0000005, at), AppError(Me)).found;
         Eq("Access violation (0xC0000005)|graphics.dll", driver.What + "|" + driver.Place, "in a driver: which one"); True(driver.Detail.Contains("v32.0.1.2") && driver.Detail.Contains("0x1A2B"), "its version and where in it: " + driver.Detail);
         Eq("Isola.exe+0x1A2B (1.24)", AfterRun(d => Crashes.Saw(d, Me, 0xC0000409, at), AppError(Me, "Isola.exe", "c0000409")).found.Place, "in Isola itself: the spot in that version");
+        const string died = "Process terminated. Access Violation: Attempted to read or write protected memory.\r\n   at System.RuntimeExceptionHelpers.FailFast(String, Exception) + 0x137\r\n   at System.Runtime.EH.GetClasslibException(ExceptionIDs, IntPtr) + 0x34\r\n   at System.SpanHelpers.Memmove(Byte&, Byte&) + 0x2\r\n";
+        var said = AfterRun(d => { File.WriteAllText(Path.Combine(d, "stderr.txt"), died + "   at Isola.Island.Dashboard.<Draw>b__3() + 0xfa\r\n"); Crashes.Saw(d, Me, 0xC0000409, at); }, AppError(Me, "Isola.exe", "c0000409")).found;
+        Eq("Access violation (0xC0000005)|Isola.Island.Dashboard.Draw", said.What + "|" + said.Place, ".NET stops the program itself, always at the same spot: what it says as it does tells where it really was"); True(said.Detail.Contains("Memmove"), "with the whole way there");
+        Eq("System.SpanHelpers.Memmove", AfterRun(d => { File.WriteAllText(Path.Combine(d, "stderr.txt"), died); Crashes.Saw(d, Me, 0xC0000409, at); }, AppError(Me, "Isola.exe", "c0000409")).found.Place, "none of Isola's: the nearest, past .NET's own way down");
+        Eq("Isola.exe+0x1A2B (1.24)", AfterRun(d => { File.WriteAllText(Path.Combine(d, "stderr.txt"), "\r\nProcess is terminating due to StackOverflowException.\r\n"); Crashes.Saw(d, Me, 0xC00000FD, at); }, AppError(Me, "Isola.exe", "c00000fd")).found.Place, "nothing said about where: Windows' spot stays");
+        Eq(null, AfterRun(d => { File.WriteAllText(Path.Combine(d, "stderr.txt"), died); Crashes.Saw(d, Me, 1, at); }).found, "ended in Task Manager, whatever was printed");
+        nint console = Win32.GetStdHandle(Win32.STD_ERROR_HANDLE);
+        var heard = AfterRun(d =>
+        {
+            Crashes.Listen(d);
+            try { using var f = new FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle(Win32.GetStdHandle(Win32.STD_ERROR_HANDLE), false), FileAccess.Write, 0); f.Write("   at Isola.App.App.Run() + 0x1"u8); }
+            finally { Win32.SetStdHandle(Win32.STD_ERROR_HANDLE, console); }
+            Crashes.Saw(d, Me, 0xC0000409, at);
+        });
+        Eq("Isola.App.App.Run", heard.found.Place, "what's printed is kept for the next start");
         Eq("Fail-fast (0xC0000409)", AfterRun(d => Crashes.Saw(d, Me, 0xC0000409, at)).found.What, "still a crash when Windows wrote nothing");
         Eq("graphics.dll", AfterRun(_ => { }, AppError(Me)).found.Place, "in the first seconds, before the watcher: Windows' log has it");
         Eq("hang", AfterRun(d => Crashes.Saw(d, Me, 0xCFFFFFFF, at)).found.Kind, "stopped responding");
@@ -125,6 +140,7 @@ public static partial class Scenarios
             "2026-11-17 12:00:01.000 INF [theme     ] theme \"dark\" on",
             "2026-11-17 12:00:02.000 INF [shelf     ] added D:\\Tax returns 2025\\scan.pdf, 3 items now",
             $"2026-11-17 12:00:03.000 WRN [shelf     ] couldn't open 'Letter to Sam.docx' for {user}, it isn't there",
+            "2026-11-17 12:00:03.500 INF [display   ] laptop panel \\\\.\\DISPLAY1 (0,0)-(1920,1080) dpi 120, films on \\\\nas-box\\Films",
             "2026-11-17 12:00:04.000 DBG [ha        ] http://home.example:8123/api answered",
             "2026-11-17 12:00:05.000 ERR [crash     ] unhandled: FileNotFoundException 0x80070002: Could not find file 'C:\\Users\\Jordan\\Secret plan.txt'.",
             "   at Isola.Island.Dashboard.Draw(Canvas) + 0x1f");
@@ -138,8 +154,8 @@ public static partial class Scenarios
             Eq("isola|crash|FileNotFoundException|Isola.Island.Dashboard.Draw|1.24|store|95", $"{b["app"]}|{b["kind"]}|{b["what"]}|{b["place"]}|{b["version"]}|{b["source"]}|{b["ran"]}", "what, where, which version and how long it ran");
             Eq(Feedback.UserIdFrom(TestMachine) + Feedback.VerifierFrom(TestMachine), (string)b["user"] + (string)b["verifier"], "the ID feedback goes by"); Eq(Feedback.Offset(Noon), (string)b["tz"], "and the time zone");
             True(logs.StartsWith("---- this computer") && logs.Contains("Example 9000") && logs.Contains("1.24.0.0 starting") && !logs.Contains("the run before"), "specs, then that run's log alone:\n" + logs);
-            True(logs.Contains("theme \"dark\" on") && logs.Contains("3 items now") && logs.Contains("it isn't there") && logs.Contains("Dashboard.Draw") && detail.Contains("0x80070002") && detail.Contains("Dashboard.Draw"), "what says how it went stays:\n" + logs + "\n" + detail);
-            foreach (var secret in new[] { "Tax returns", "scan.pdf", "Letter to Sam", "Jordan", "Secret plan", "home.example" }) False(all.Contains(secret), $"\"{secret}\" doesn't leave the PC:\n" + all);
+            True(logs.Contains("theme \"dark\" on") && logs.Contains("3 items now") && logs.Contains("DISPLAY1 (0,0)-(1920,1080) dpi 120") && logs.Contains("it isn't there") && logs.Contains("Dashboard.Draw") && detail.Contains("0x80070002") && detail.Contains("Dashboard.Draw"), "what says how it went stays:\n" + logs + "\n" + detail);
+            foreach (var secret in new[] { "Tax returns", "scan.pdf", "Letter to Sam", "Jordan", "Secret plan", "home.example", "nas-box" }) False(all.Contains(secret), $"\"{secret}\" doesn't leave the PC:\n" + all);
             hub.Bodies.Clear(); True(c.Report(Crashed("Access violation (0xC0000005)", "Windows reported the crash in graphics.dll v32.0.1.2, offset 0x1A2B."), log, null, "1.25", true) && c.SendAsync(CrashUrl).Result, "one in a driver"); True(((string)hub.Bodies.Single()["detail"]).Contains("v32.0.1.2"), "its version isn't taken for an address");
             if (user.Length >= 3) False(logs.Contains(" for " + user), "nor the account's name");
         }

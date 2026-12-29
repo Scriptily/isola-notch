@@ -86,6 +86,7 @@ public sealed unsafe partial class App
     void LookBack()
     {
         var left = Crashes.Begin(Paths.Home, OwnVersion, DateTime.UtcNow);
+        if (!Log.Echo) Crashes.Listen(Paths.Home);   // --console has somewhere to print
         var crashes = svc.Crashes = new Crashes(Paths.CrashState);
         if (!cfg.CrashReports) { crashes.Forget(); return; }
         if (string.IsNullOrEmpty(Paths.CrashHub)) return;

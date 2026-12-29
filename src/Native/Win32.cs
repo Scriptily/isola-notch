@@ -305,6 +305,9 @@ public static unsafe partial class Win32
     public const int RGN_OR = 2;
 
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint GetModuleHandleW(string name);
+    public const int STD_ERROR_HANDLE = -12;
+    [LibraryImport("kernel32.dll")] public static partial nint GetStdHandle(int which);
+    [LibraryImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool SetStdHandle(int which, nint handle);
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)] public static partial nint CreateMutexW(nint attr, [MarshalAs(UnmanagedType.Bool)] bool owner, string name);
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint CreateEventW(nint attr, [MarshalAs(UnmanagedType.Bool)] bool manual, [MarshalAs(UnmanagedType.Bool)] bool initial, string name);
     [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool SetEvent(nint h);
