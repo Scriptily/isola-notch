@@ -56,7 +56,7 @@ public static partial class Scenarios
         Press(rig, Down); Type(rig, "collapse"); rig.Frames(10);
         Eq("search", rig.W.FocusForTest, "a letter starts the search"); Eq("collapse", rig.W.SearchBoxForTest.Text, "and is its first");
         Press(rig, Down); Eq("s:cdelay", ux.Focused, "down: on the first result's control");
-        int was = rig.Cfg.CollapseDelayMs; Press(rig, Right); True(rig.Cfg.CollapseDelayMs > was, "changed right there");
+        int was = rig.Cfg.CollapseDelayMs; Press(rig, Right, shift: true); True(rig.Cfg.CollapseDelayMs > was, "changed right there");
         rig.Shot("keys-settings-search");
         rig.W.KeyForTest('F', ctrl: true); rig.Frames(3); Press(rig, Enter, frames: 40);
         Eq("Behavior", SettingsWindow.Sections[rig.W.SectionForTest].name, "Enter goes to the setting's section");
