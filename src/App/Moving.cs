@@ -42,19 +42,23 @@ internal sealed class ScreenPace
 /// <summary>How evenly a window's frames came while it moved, for the log.</summary>
 internal sealed class FrameLog(string what)
 {
-    int n, late; double sum, max, cost, dearest, last = double.NegativeInfinity;
+    int n, gaps, late, answers; double sum, max, cost, dearest, wait, longest, asked = double.NaN, last = double.NegativeInfinity; bool still = true;
+    /// <summary>Something changed (a key, the wheel): how long until it's drawn counts from here.</summary>
+    public void Asked(double now) { if (double.IsNaN(asked)) asked = now; }
     /// <summary>A frame was drawn at <paramref name="now"/>, on a screen whose refresh takes <paramref name="period"/> seconds; it took <paramref name="ms"/>.</summary>
     public void Drew(double now, double period, double ms)
     {
         double gap = now - last; last = now;
-        if (gap > 0.25) { Say(); return; }   // it had been still
-        n++; cost += ms; dearest = Math.Max(dearest, ms); sum += gap; max = Math.Max(max, gap);
-        if (period > 0 && gap > 1.5 * period) late++;
+        n++; cost += ms; dearest = Math.Max(dearest, ms);
+        if (!double.IsNaN(asked)) { double w = now - asked + ms / 1000; answers++; wait += w; longest = Math.Max(longest, w); asked = double.NaN; }
+        if (!still) { gaps++; sum += gap; max = Math.Max(max, gap); if (period > 0 && gap > 1.5 * period) late++; }   // the pause between two keys isn't a missed refresh
+        still = false;
     }
-    public void Still(double now) { if (n > 0 && now - last > 0.3) Say(); }
+    public void Still(double now) { still = true; if (n > 0 && now - last > 0.3) Say(); }
+    internal (int Frames, int Gaps, int Late, double Longest) ForTest => (n, gaps, late, longest);
     public void Say()
     {
-        if (n >= 20) Log.D("perf", $"{what} drew {n} frames {sum / n * 1000:0.0} ms apart on average (longest {max * 1000:0.0} ms, {late} missed a refresh), each in {cost / n:0.0} ms (longest {dearest:0.0})");
-        n = late = 0; sum = max = cost = dearest = 0;
+        if (n >= 20) Log.D("perf", $"{what} drew {n} frames, each in {cost / n:0.0} ms (longest {dearest:0.0}); moving, {sum / Math.Max(1, gaps) * 1000:0.0} ms apart on average (longest {max * 1000:0.0} ms, {late} of {gaps} missed a refresh); a key or the wheel shown after {wait / Math.Max(1, answers) * 1000:0.0} ms (longest {longest * 1000:0.0})");
+        n = gaps = late = answers = 0; sum = max = cost = dearest = wait = longest = 0; still = true; asked = double.NaN;
     }
 }

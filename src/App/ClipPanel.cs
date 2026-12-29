@@ -51,7 +51,8 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
     readonly TouchInput touch; uint touchId;
     float k = 1; Box panel;             // the panel inside its window, in DIPs
     Vector2 from;                       // the corner it comes out of
-    bool open, focused, game, dirty;
+    bool open, focused, game;
+    bool changed; bool dirty { get => changed; set { if (value && !changed) frames.Asked(clock.Now); changed = value; } }
     double lastFrame, lastStep; long poll, leave;
     POINT lastPointer; int coverChecks;
 

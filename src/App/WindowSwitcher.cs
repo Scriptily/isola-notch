@@ -115,7 +115,8 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     double period; readonly FrameLog frames = new("switcher");
     readonly TouchInput touch; uint touchId;
     float k = 1; Box panel, rest; RECT screen; nint monitor;
-    bool open, shown, again, dirty, stays, focused, ctrlOpened; int round;
+    bool changed; bool dirty { get => changed; set { if (value && !changed) frames.Asked(clock.Now); changed = value; } }
+    bool open, shown, again, stays, focused, ctrlOpened; int round;
     nint from;                           // the window you were in
     nint found;                          // what had the keyboard: that window, or something of Isola's over it
     double began, lastStep, lastLook; long poll, making, leave; string underKey;

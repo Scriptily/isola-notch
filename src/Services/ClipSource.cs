@@ -31,8 +31,9 @@ internal sealed class ClipSources
     }
 
     /// <summary>
-    /// The app that has just put something on the clipboard. Some do it without giving a window (command-line tools do):
-    /// then it's the app in front for text, and nothing for a picture, which is more likely a screenshot of that app.
+    /// The app that has just put something on the clipboard. Command-line tools do it without giving a window: with a
+    /// terminal in front, the text is from there. With anything else in front it isn't known (a script in the background
+    /// copied, and it was put down to the browser that happened to be in front).
     /// </summary>
     public static ClipFrom Now()
     {
@@ -49,11 +50,16 @@ internal sealed class ClipSources
     {
         if (owner == Environment.ProcessId) return Own;
         string p = owner == 0 ? null : path(owner);
-        if (owner == 0 || Broker(p)) { uint f = front(); if (f == 0 || f == Environment.ProcessId) return null; p = path(f); }
+        if (owner == 0 || Broker(p))
+        {
+            uint f = front(); if (f == 0 || f == Environment.ProcessId) return null;
+            p = path(f); if (owner == 0 && !Terminal(p)) return null;
+        }
         return string.IsNullOrEmpty(p) || Service(p) || Broker(p) ? null : new(Tidy(PrivacyWatch.NameOf(p.Replace('\\', '#'), true)), p);
     }
 
     static bool Is(string path, params string[] names) => path != null && names.Contains(System.IO.Path.GetFileName(path), StringComparer.OrdinalIgnoreCase);
+    static bool Terminal(string path) => Is(path, "WindowsTerminal.exe", "WindowsTerminalPreview.exe", "OpenConsole.exe", "conhost.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "mintty.exe", "alacritty.exe", "wezterm-gui.exe");
     /// <summary>Puts things there for a Store app.</summary>
     static bool Broker(string path) => Is(path, "RuntimeBroker.exe", "ApplicationFrameHost.exe");
     /// <summary>Windows' own clipboard: Win+V putting an item back, or one from another of your devices.</summary>

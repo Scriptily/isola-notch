@@ -32,9 +32,9 @@ public static partial class Scenarios
     {
         ClipFrom chrome = new("Google Chrome", @"C:\Apps\chrome.exe"), notes = new("Notes", @"C:\Apps\notes.exe");
         // whose window it was
-        string Path(uint p) => p switch { 1 => @"C:\Apps\sample.exe", 2 => @"C:\Windows\System32\svchost.exe", 3 => @"C:\Windows\System32\RuntimeBroker.exe", _ => null };
+        string Path(uint p) => p switch { 4 => @"C:\Apps\WindowsTerminal.exe", 1 => @"C:\Apps\sample.exe", 2 => @"C:\Windows\System32\svchost.exe", 3 => @"C:\Windows\System32\RuntimeBroker.exe", _ => null };
         Eq("sample", ClipSources.Of(1, Path, () => 9)?.Name, "the app that has the clipboard"); Eq(null, ClipSources.Of(2, Path, () => 1), "Windows putting one back"); Eq("sample", ClipSources.Of(3, Path, () => 1)?.Name, "a Store app's helper: the app in front");
-        Eq("sample", ClipSources.Of(0, Path, () => 1)?.Name, "a tool with no window"); Eq(null, ClipSources.Of(0, Path, () => 0), "a picture with no window"); Eq(null, ClipSources.Of(7, Path, () => 1), "one that can't be looked into isn't guessed at"); True(ClipSources.Own == ClipSources.Of((uint)Environment.ProcessId, Path, () => 1), "Isola");
+        Eq("WindowsTerminal", ClipSources.Of(0, Path, () => 4)?.Name, "a tool with no window, run in a terminal"); Eq(null, ClipSources.Of(0, Path, () => 1), "one in the background, not put down to the app in front"); Eq(null, ClipSources.Of(0, Path, () => 0), "a picture with no window"); Eq(null, ClipSources.Of(7, Path, () => 1), "one that can't be looked into isn't guessed at"); True(ClipSources.Own == ClipSources.Of((uint)Environment.ProcessId, Path, () => 1), "Isola");
         Eq("File Explorer", ClipSources.Tidy("Windows Explorer"), "as it's called now"); Eq("Notepad", ClipSources.Tidy("Notepad.exe"), "no .exe");
         // by when
         var t = new DateTime(2026, 5, 4, 10, 0, 0); var s = new ClipSources(); s.Note(t, chrome); s.Note(t.AddSeconds(0.8), notes); s.Note(t.AddSeconds(20), null);
@@ -74,6 +74,15 @@ public static partial class Scenarios
         var p = new ScreenPace(); True(p.May(1, () => true), "just moving: at once"); int n = 0;
         for (int i = 0; i < 100; i++) { double at = 2 + i / 144.0; p.Refreshed(at); for (int m = 0; m < 5; m++) if (p.May(at + m * 0.001, () => true)) n++; } Eq(100, n, "a hundred refreshes, five looks at each");
         False(p.May(2 + 99 / 144.0 + 0.04, () => true), "the next refresh is on its way"); True(p.May(3.5, () => true), "none told of lately: the swap chain's word"); False(p.May(3.6, () => false), "which can be no"); p.Ready(); True(p.May(3.7, () => false), "its own signal was waited for");
+    }
+
+    [Scenario("the frame log: pauses between keys aren't missed refreshes, real gaps while moving are, and each key's wait counts from the key")]
+    public static void FrameLogCounts()
+    {
+        var f = new FrameLog("test"); double p = 1 / 60.0;
+        for (int i = 0; i < 10; i++) { f.Asked(1 + i * 0.07); f.Drew(1 + i * 0.07 + 0.004, p, 2); f.Still(1 + i * 0.07 + 0.01); }
+        Eq((10, 0, 0), (f.ForTest.Frames, f.ForTest.Gaps, f.ForTest.Late), "ten keys, one frame each"); Near(0.006, f.ForTest.Longest, 0.0005, "drawn 6 ms after each");
+        for (int i = 0; i < 5; i++) f.Drew(2 + i * p, p, 2); f.Drew(2 + 7 * p, p, 2); Eq((16, 5, 1), (f.ForTest.Frames, f.ForTest.Gaps, f.ForTest.Late), "moving: one gap too long");
     }
 
     [Scenario("scrolling the clipboard panel and a full window switcher: each notch glides to its place and never swings past it, and the arrow keys go at once")]
