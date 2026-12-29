@@ -51,7 +51,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
     readonly TouchInput touch; uint touchId;
     float k = 1; Box panel;             // the panel inside its window, in DIPs
     Vector2 from;                       // the corner it comes out of
-    bool open, focused, game, dirty, vsync;
+    bool open, focused, game, dirty;
     double lastFrame, lastStep; long poll, leave;
     POINT lastPointer; int coverChecks;
 
@@ -327,6 +327,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
         // someone who opens the emoji will again: the ones not seen yet are drawn meanwhile, for this screen's scale
         if (h != 0) { tiles.Rest(); if (View.EmojiSeen) tiles.Fill(k, View.EveryEmoji()); }
         glass?.Dispose(); glass = null;
+        frames.Say();
         surface?.Dispose(); surface = null;
         if (h != 0) { Window(h, false); Win32.DestroyWindow(h); }
     }
@@ -438,9 +439,10 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
     bool Moving => hwnd != 0 && (dirty || leaving || View.Ux.Step(0));
     /// <summary>Its vsync signal while something in it moves, for the main loop to wait on; 0 when it's still.</summary>
     public nint FrameWait => Moving && surface != null ? surface.FrameWaitHandle : 0;
-    public void VsyncTaken() => vsync = true;
+    readonly ScreenPace pace = new();
+    public void VsyncTaken() => pace.Ready();
     public bool PresentWaits => surface?.PresentWaits == true;
-    public bool WaitForScreenRefresh() => surface?.WaitForScreenRefresh() == true;
+    public bool WaitForScreenRefresh() { if (surface?.WaitForScreenRefresh() != true) return false; pace.Refreshed(clock.Now); return true; }
     /// <summary>One refresh of a window's screen, in seconds (0: not known).</summary>
     public Func<nint, double> RefreshOf = _ => 0;
     double period; readonly FrameLog frames = new("clipboard panel");
@@ -462,8 +464,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
         double now = clock.Now;
         bool due = open && (!game && now - lastFrame >= 0.5 || now >= View.SaidUntil || canvas.LoaderDrawn && now - lastFrame >= 1 / 30.0);
         if (!Moving && !due) { lastStep = now; frames.Still(now); return; }
-        if (surface.FrameWaitHandle != 0 && !vsync && !surface.PresentWaits && Win32.WaitForSingleObject(surface.FrameWaitHandle, 0) != 0) return;   // not this refresh yet
-        vsync = false;
+        if (!pace.May(now, () => surface.Ready)) return;   // not this refresh yet
         View.Ux.Step(Math.Clamp(now - lastStep, 0, 0.05));
         lastStep = now;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();

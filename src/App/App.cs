@@ -2575,6 +2575,8 @@ public sealed unsafe partial class App
                     if (r == 1) continue;
                     if (r == 0) beside.VsyncTaken();
                 }
+                // the window being used first, right after the refresh, and the island in the time that's left
+                if (beside != null && !settingsMoving) beside.Tick();
                 else if (h != 0 && !host.Surface.PresentWaits && beside == null)   // Settings moving: its Present keeps the time
                 {
                     uint r = Win32.MsgWaitForMultipleObjectsEx(1, &h, 100, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);

@@ -17,6 +17,26 @@ internal interface IMoving
     bool WaitForScreenRefresh();
     /// <summary>The wait was its: it draws at its next turn without waiting again.</summary>
     void VsyncTaken();
+    /// <summary>Draws its next frame, if one is due.</summary>
+    void Tick();
+}
+
+/// <summary>
+/// When a window kept to its screen's refresh may draw: once after each refresh, and not in between. Its swap chain's
+/// signal says "ready" then too (nobody waits for it), so every wheel message that came by got a frame of its own, and
+/// the next one on time had to wait behind it. With no refresh told of lately, that signal is what there is.
+/// </summary>
+internal sealed class ScreenPace
+{
+    internal const double Lately = 0.05;
+    double told = double.NegativeInfinity; bool now;
+    public void Refreshed(double at) { told = at; now = true; }
+    public void Ready() => now = true;
+    public bool May(double at, Func<bool> ready)
+    {
+        if (!now && (at - told < Lately || !ready())) return false;
+        now = false; return true;
+    }
 }
 
 /// <summary>How evenly a window's frames came while it moved, for the log.</summary>
@@ -27,12 +47,12 @@ internal sealed class FrameLog(string what)
     public void Drew(double now, double period, double ms)
     {
         double gap = now - last; last = now;
-        if (gap > 0.1) { Say(); return; }   // it had been still
+        if (gap > 0.25) { Say(); return; }   // it had been still
         n++; cost += ms; dearest = Math.Max(dearest, ms); sum += gap; max = Math.Max(max, gap);
         if (period > 0 && gap > 1.5 * period) late++;
     }
     public void Still(double now) { if (n > 0 && now - last > 0.3) Say(); }
-    void Say()
+    public void Say()
     {
         if (n >= 20) Log.D("perf", $"{what} drew {n} frames {sum / n * 1000:0.0} ms apart on average (longest {max * 1000:0.0} ms, {late} missed a refresh), each in {cost / n:0.0} ms (longest {dearest:0.0})");
         n = late = 0; sum = max = cost = dearest = 0;

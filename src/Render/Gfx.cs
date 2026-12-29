@@ -340,6 +340,11 @@ public sealed class Surface : IDisposable
         catch { output = null; return false; }
     }
 
+    /// <summary>The window's other surface waited for its screen: this one's next frame needn't wait either.</summary>
+    public void PacedToo() => pacedByScreen = true;
+    /// <summary>Its swap chain can take a frame now.</summary>
+    public bool Ready => FrameWaitHandle == 0 || PresentWaits || Win32.WaitForSingleObject(FrameWaitHandle, 0) == 0;
+
     IDXGISwapChain1 swap;
     IDCompositionTarget target;
     IDCompositionVisual visual;

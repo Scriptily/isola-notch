@@ -115,7 +115,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     double period; readonly FrameLog frames = new("switcher");
     readonly TouchInput touch; uint touchId;
     float k = 1; Box panel, rest; RECT screen; nint monitor;
-    bool open, shown, again, dirty, vsync, stays, focused, ctrlOpened; int round;
+    bool open, shown, again, dirty, stays, focused, ctrlOpened; int round;
     nint from;                           // the window you were in
     nint found;                          // what had the keyboard: that window, or something of Isola's over it
     double began, lastStep, lastLook; long poll, making, leave; string underKey;
@@ -355,8 +355,8 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         Window(under, true); Window(over, true);
         foreach (nint l in new[] { under, over }) Win32.SetWindowPos(l, Win32.HWND_TOPMOST, x, y, pw, ph, Win32.SWP_NOACTIVATE);
         panel = rest = new Box((edge + MathF.Round((allW - w) / 2 * k)) / k, (edge + MathF.Round((allH - h) / 2 * k)) / k, w, h);   // on whole pixels, or its edges and text are soft
-        low = new Surface(under, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main };
-        high = new Surface(over, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main }; period = RefreshOf(over);
+        low = new Surface(under, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main, Queue = SettingsWindow.FrameQueue };
+        high = new Surface(over, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main, Queue = SettingsWindow.FrameQueue }; period = RefreshOf(over);
         View.Ux.Forget("in"); underKey = null; lastStep = clock.Now;
         Draw();   // drawn before it shows, so nothing empty flashes
         Log.D("switch", $"made {(clock.Now - began) * 1000:0} ms after the press, {pw}x{ph} at {x},{y}, {dpi} dpi, on {screen.Width}x{screen.Height}");
@@ -516,6 +516,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         foreach (var t in live.Values) if (t.Id != 0) DwmUnregisterThumbnail(t.Id);
         live.Clear();
         glass?.Dispose(); glass = null;
+        frames.Say();
         high?.Dispose(); low?.Dispose(); high = low = null;
         foreach (nint h in new[] { over, under }) if (h != 0) { Window(h, false); Win32.DestroyWindow(h); }
         over = under = 0;
@@ -665,9 +666,10 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
 
     bool Moving => shown && (dirty || View.Ux.Step(0));
     public nint FrameWait => Moving && high != null ? high.FrameWaitHandle : 0;
-    public void VsyncTaken() => vsync = true;
+    readonly ScreenPace pace = new();
+    public void VsyncTaken() => pace.Ready();
     public bool PresentWaits => high?.PresentWaits == true;
-    public bool WaitForScreenRefresh() => high?.WaitForScreenRefresh() == true;
+    public bool WaitForScreenRefresh() { if (high?.WaitForScreenRefresh() != true) return false; low.PacedToo(); pace.Refreshed(clock.Now); return true; }
     public double NextWake() => !shown ? double.PositiveInfinity : Moving ? 0.002 : double.PositiveInfinity;
 
     public void Tick()
@@ -675,8 +677,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         if (!shown) return;
         double now = clock.Now;
         if (!Moving) { lastStep = now; frames.Still(now); return; }
-        if (high.FrameWaitHandle != 0 && !vsync && !high.PresentWaits && Win32.WaitForSingleObject(high.FrameWaitHandle, 0) != 0) return;   // not this refresh yet
-        vsync = false;
+        if (!pace.May(now, () => high.Ready)) return;   // not this refresh yet
         View.Ux.Step(Math.Clamp(now - lastStep, 0, 0.05));
         lastStep = now;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();

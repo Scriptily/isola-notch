@@ -68,6 +68,14 @@ public static partial class Scenarios
         r.Key(0x27); r.Step(0.5); Eq(chrome.Path, asked, "its details show the app"); r.Shot("from"); r.Key(0x25); r.Step(0.5); asked = null; r.Key(0x28); r.Key(0x27); r.Step(0.5); r.Shot("from-long"); Eq(null, asked, "a name alone"); r.Key(0x25); r.Key(0x28); r.Key(0x27); r.Step(0.5); r.Shot("from-none"); Eq(null, asked, "nothing where it isn't known");
     }
 
+    [Scenario("a window kept to its screen draws once a refresh, however many messages come by meanwhile; with no refresh told of, when its swap chain can take a frame")]
+    public static void OnceARefresh()
+    {
+        var p = new ScreenPace(); True(p.May(1, () => true), "just moving: at once"); int n = 0;
+        for (int i = 0; i < 100; i++) { double at = 2 + i / 144.0; p.Refreshed(at); for (int m = 0; m < 5; m++) if (p.May(at + m * 0.001, () => true)) n++; } Eq(100, n, "a hundred refreshes, five looks at each");
+        False(p.May(2 + 99 / 144.0 + 0.04, () => true), "the next refresh is on its way"); True(p.May(3.5, () => true), "none told of lately: the swap chain's word"); False(p.May(3.6, () => false), "which can be no"); p.Ready(); True(p.May(3.7, () => false), "its own signal was waited for");
+    }
+
     [Scenario("scrolling the clipboard panel and a full window switcher: each notch glides to its place and never swings past it, and the arrow keys go at once")]
     public static void ScrollsGlide()
     {
