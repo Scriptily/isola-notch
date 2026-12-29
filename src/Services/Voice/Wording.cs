@@ -39,6 +39,7 @@ public static partial class Wording
         // a code to sign in with, a password: never out loud. The rest of the notification says what it is
         if (Secret(title, body)) { body = ""; if (Secret(title, "")) return Simply(); }
         if (title.Length == 0) { title = body; body = ""; plain = true; }
+        bool news = News().IsMatch(body);   // also when it isn't read out
         if (read != "message") body = "";
         int length = !plain && Unsaved(app, title) ? 30 : Length(title);   // a number that isn't said isn't long either
         if (length > LongestTitle) return Simply();
@@ -48,7 +49,7 @@ public static partial class Wording
         string l = !sender ? TongueOf.Pick(body.Length > 0 ? title + ". " + body : title, languages, detect)
             : body.Length > 0 ? TongueOf.Pick(body, languages, detect) is { } b && Sayable(title, b) ? b : null : languages.FirstOrDefault(x => Sayable(title, x));
         if (l == null) return (main, string.Format(Voices.In(main.Language).Unreadable, who));
-        return (voices.First(v => v.Language == l), Put(Phrases.In(l), Sayable(app, l) && app.Length <= 40 ? app : "", title, body, turn, again, plain));
+        return (voices.First(v => v.Language == l), Put(Phrases.In(l), Sayable(app, l) && app.Length <= 40 ? app : "", title, body, turn, again, plain, news));
     }
 
     /// <summary>"orders@mail.example.com" is Example; at a provider everybody has, the name in front.</summary>
@@ -65,20 +66,22 @@ public static partial class Wording
     }
 
     /// <summary>A message from a number with no name to it.</summary>
-    static bool Unsaved(string app, string title) => (app == Texts || Chats().IsMatch(app)) && !title.Any(char.IsLetter) && title.Count(char.IsDigit) is >= 3 and <= 15;
+    static bool Unsaved(string app, string title) => (app == Texts || Chats().IsMatch(app) && !Social().IsMatch(app)) && !title.Any(char.IsLetter) && title.Count(char.IsDigit) is >= 3 and <= 15;
 
     static string Way(string[] ways, int turn) => ways[(int)((uint)turn % (uint)ways.Length)];
 
-    static bool From(string app, string title) => (app == Texts || Chats().IsMatch(app) || Mails().IsMatch(app)) && Count().Replace(title, "") is var t && (Named(t) || Place().Match(t) is { Success: true } m && Named(m.Groups["who"].Value));
+    static bool From(string app, string title) => (app == Texts || Chats().IsMatch(app) || Social().IsMatch(app) || Mails().IsMatch(app)) && Count().Replace(title, "") is var t && (Named(t) || Place().Match(t) is { Success: true } m && Named(m.Groups["who"].Value));
 
     /// <summary>
     /// As a person would pass it on, by what kind of app it's from: someone wrote, an email came, or an app has
     /// something to say. "Discord. Sam." was every one of them read off like a label.
     /// </summary>
-    static string Put(Phrases p, string app, string title, string body, int turn, bool again, bool plain)
+    static string Put(Phrases p, string app, string title, string body, int turn, bool again, bool plain, bool news = false)
     {
         string rest = body.Length > 0 ? " " + End(body) : "";
         bool text = app == Texts, chat = text || Chats().IsMatch(app);
+        // where people post as well as write, a name alone may be a like or a new video: no message unless it is one
+        if (!plain && Social().IsMatch(app) && (news || !chat) && Count().Replace(title, "") is var name && Named(name)) return string.Format(p.New, name, app) + rest;
         if (!plain && (chat || Mails().IsMatch(app)))
         {
             title = Count().Replace(title, "");
@@ -95,6 +98,7 @@ public static partial class Wording
             }
             turn = 0;
         }
+        if (Named(title)) turn = 0;   // "Steam has news: Nova" is no news
         // one that names its app already doesn't need it said twice
         if (app.Length == 0 || title.Contains(app, StringComparison.OrdinalIgnoreCase)) return End(title) + rest;
         return string.Format(Way(p.Plain, turn), app, End(title)) + rest;
@@ -188,7 +192,11 @@ public static partial class Wording
     [GeneratedRegex(@"([.!?…।:,;])\s*(?:\.\s)+")] private static partial Regex Stops();
     [GeneratedRegex(@"\s{2,}")] private static partial Regex Spaces();
 
-    [GeneratedRegex(@"^(discord|whatsapp|telegram|signal|slack|(microsoft )?teams|messenger|instagram|snapchat|skype|viber|element|line|wechat|google chat|google messages|kakaotalk|threema)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Chats();
+    [GeneratedRegex(@"^(discord|whatsapp|telegram|signal|slack|(microsoft )?teams|messenger|instagram|snapchat|skype|viber|element|line|wechat|google chat|google messages|kakaotalk|threema|tiktok|groupme|kik|zalo|beeper)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Chats();
+    /// <summary>Apps where people post and like as well as write to each other.</summary>
+    [GeneratedRegex(@"^(tiktok|instagram|snapchat|facebook|threads|x|twitter|bluesky|mastodon|reddit|linkedin|pinterest|tumblr|bereal|youtube|twitch)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Social();
+    /// <summary>What tells of a post, a like or a new follower there.</summary>
+    [GeneratedRegex(@"\b(liked|commented|posted|follow(s|ed|ing)|tagged|mentioned|reposted|shared (a|your|their)|(is|went|going) live|live now|new (video|post|story|follower)|gefällt|kommentiert|gepostet|folgt|comentó|publicó|sigue|aimé|commenté|publié|commentato|pubblicato|curtiu|comentou|publicou|seguir)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex News();
     [GeneratedRegex(@"\b(g?mail|outlook|thunderbird|spark|e-?mail)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex Mails();
     /// <summary>"Sam (#general, Club)", "Sam @ Family".</summary>
     [GeneratedRegex(@"^(?<who>.+?) (?:\(#(?<in>[^,)]+)(?:,[^)]*)?\)|@ (?<in>.+))$")] private static partial Regex Place();

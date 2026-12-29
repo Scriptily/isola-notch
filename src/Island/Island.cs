@@ -388,7 +388,8 @@ public sealed partial class Island : ITouchTarget
         Y.To(shown ? 0 : hiddenY, shown ? (Cfg.ReduceMotion ? SpringSpec.Reduced : new SpringSpec(0.5, 0.74)) : new SpringSpec(aside ? 0.28 : 0.42, 1.0));
         presence.To(Mode == Mode.Off ? 0 : 1);
         indicator.To((Mode == Mode.Hidden || IsAside) && Cfg.ShowIndicatorWhenHidden ? 1 : 0);
-        glowAmt.To(GlowTarget());
+        // over a game it's there or it isn't: no frames of it fading in
+        if (StripInGame && Mode == Mode.Rest) glowAmt.Snap(GlowTarget()); else glowAmt.To(GlowTarget());
         Host.RequestFrame();
     }
 
@@ -398,7 +399,7 @@ public sealed partial class Island : ITouchTarget
     double GlowTarget()
     {
         if (!Cfg.Glow || Cfg.Theme == "ink" || Mode is Mode.Hidden or Mode.Off) return 0;
-        if (StripInGame && Mode == Mode.Rest) return 0;
+        if (StripInGame && Mode == Mode.Rest && !Cfg.GlowOverGames) return 0;
         double k = Cfg.GlowIntensity;
         return Mode switch { Mode.Rest => 0.75 * k, Mode.Peek => 0.9 * k, Mode.Hello => 1.0 * k, Mode.Alert => 0.85 * k, Mode.Hud => 0.6 * k, _ => 0.55 * k };
     }
@@ -632,7 +633,7 @@ public sealed partial class Island : ITouchTarget
         if (StripInGame) EndAside();   // the strip is for the game, and lets every click through as it is
         // the game may have come forward over the island while the strip was off: it slid in behind the game, and
         // popped up in place when the next check put it back on top
-        if (enteringGame) { glowAmt.Snap(0); reactive.Snap(0); Host.BackOnTop(); }
+        if (enteringGame) { glowAmt.Snap(GlowTarget()); reactive.Snap(0); Host.BackOnTop(); }
         // out of sight until now (a fullscreen game): nothing to fade from. The glass faded out over the game as the
         // strip slid in, so Windows' blur was asked for again, over the game, for a fifth of a second.
         if (enteringGame && presence.Value < 0.05) glassAmt.Snap(0);
@@ -2564,9 +2565,9 @@ public sealed partial class Island : ITouchTarget
         if (prevPage != null && prevFade.Settled && prevFade.Value <= 0.001) prevPage = null;
         if (Ux.Step(dt)) { m = true; stepWhy ??= "ux:" + Ux.MovingKeys(); }
         bool before = m;
-        // glow colors drift toward their targets; with the glow off (over a game) they're set at once: drifting, they
+        // glow colors drift toward their targets; with the glow off, or over a game, they're set at once: drifting, they
         // asked for frames that showed nothing, drawn over the game all the same
-        float k = glowAmt.Value < 0.001 && glowAmt.Target < 0.001 ? 1 : 1 - (float)Math.Exp(-dt * 5);
+        float k = StripInGame || glowAmt.Value < 0.001 && glowAmt.Target < 0.001 ? 1 : 1 - (float)Math.Exp(-dt * 5);
         for (int i = 0; i < 3; i++)
         {
             var a = glow[i]; var b = glowTarget[i];
@@ -2710,13 +2711,14 @@ public sealed partial class Island : ITouchTarget
     /// Sea glass shows: the theme, Windows drawing its blur, and no game in front. In a game the island is plain
     /// black and Windows' backdrop is let go altogether (<see cref="GlassWanted"/>): a window asking Windows to blur
     /// what's behind it makes Windows compose the game under it, which costs frames and can flicker a G-Sync screen.
+    /// Whoever would rather have the glass there too turns that on (<see cref="Config.GlassOverGames"/>).
     /// </summary>
     internal bool GlassOn => GlassWanted && !glassUnavailable;
     /// <summary>
     /// Whether the glass should exist at all. The hello, started over a game, plays out as it began: the game is known two
     /// seconds in, and it went black halfway. (Its window target is kept while the island is out of sight.)
     /// </summary>
-    public bool GlassWanted => Cfg.Theme == "glass" && (Mode == Mode.Hello || !StripInGame && !noGlass) && Isola.Render.SeaGlass.Effects();
+    public bool GlassWanted => Cfg.Theme == "glass" && (Mode == Mode.Hello || Cfg.GlassOverGames || !StripInGame && !noGlass) && Isola.Render.SeaGlass.Effects();
     bool glassUnavailable;
     /// <summary>Windows couldn't give the glass: the pill goes back to solid black, not a tint over the bare desktop.</summary>
     public void GlassUnavailable() { if (glassUnavailable) return; glassUnavailable = true; Host.RequestFrame(); }

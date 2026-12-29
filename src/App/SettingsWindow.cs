@@ -1508,7 +1508,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
     /// <summary>What the chosen look does, under the Theme row.</summary>
     static string ThemeLine(string theme, string noGlass) => theme switch
     {
-        "glass" => noGlass != null ? noGlass + ". Until then the island is solid" : "Frosted, with what's behind it showing through. Solid while you play a game",
+        "glass" => noGlass != null ? noGlass + ". Until then the island is solid" : "Frosted, with what's behind it showing through. Solid over a game, unless Settings -> Games says otherwise",
         "halo" => "A thin line of light around the island's edge",
         "tinted" => "The island takes on the glow's colors",
         "graphite" => "A raised dark grey island with a fine colored edge",
@@ -1920,6 +1920,12 @@ public sealed unsafe partial class SettingsWindow : IMoving
         using (When("stripanim", work.GameStrip && !work.ReduceMotion))
             Toggle(L, "stripanim", "Smooth transitions over games", work.ReduceMotion ? "Off with Reduce motion, in Settings -> Appearance" : "Off, the island changes in a single frame and long titles hold still while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",
                 work.AnimateOverGames, v => work.AnimateOverGames = v);
+        // (Ink has no glow, and Appearance can turn it off everywhere)
+        using (When("gameglow", work.GameStrip && work.Glow && work.Theme != "ink"))
+            Toggle(L, "gameglow", "Glow on the strip", work.Theme == "ink" ? "The Ink theme has no glow" : !work.Glow ? "Off with the glow, in Settings -> Appearance" : "The theme's glow along the strip while you play. It holds still, so it adds no frames over the game",
+                work.GlowOverGames, v => work.GlowOverGames = v);
+        Toggle(L, "gameglass", "Frosted glass over games", "The clipboard panel, the window switcher and Sea glass stay see-through over a game. Off, they turn solid there. On, a game can lose some frames, and a G-Sync or FreeSync screen can flicker",
+            work.GlassOverGames, v => work.GlassOverGames = v);
         // frames are counted without asking for anything; only a game Windows keeps to itself needs its permission, so the
         // row waits until one has run, and goes once it's given
         if (FrameCounter.GameHidden && (!FrameCounter.AllowedNow || FrameCounter.FromNextSignIn))

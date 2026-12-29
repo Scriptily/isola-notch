@@ -198,6 +198,13 @@ public sealed class Config
     public List<string> StripItems { get; set; } = new() { "fps", "cpu", "gpu", "ram", "time" };
     /// <summary>Over a game the island animates its changes (off: it changes in one frame, the fewest drawn over the game).</summary>
     public bool AnimateOverGames { get; set; } = true;
+    /// <summary>
+    /// The clipboard panel, the window switcher and Sea glass stay frosted over a game. Off at first: Windows has to
+    /// compose the game under the blur, which costs frames and can flicker a G-Sync screen.
+    /// </summary>
+    public bool GlassOverGames { get; set; } = false;
+    /// <summary>The strip wears the theme's glow over a game, holding still: it's drawn only when the strip is, so it asks for no frames of its own.</summary>
+    public bool GlowOverGames { get; set; } = true;
     /// <summary>Over a game every change lands in one frame: that was chosen, or less motion everywhere was.</summary>
     [JsonIgnore] public bool StillOverGames => ReduceMotion || !AnimateOverGames;
     /// <summary>What else is on (a song, the timer, a notification) shows in its own pill under the strip.</summary>

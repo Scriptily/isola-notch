@@ -261,10 +261,28 @@ public static partial class Scenarios
         True(!isl.CanShowAlerts, "the pill under the strip off: it can't");
     }
 
-    [Scenario("clicking into a game, the glow goes at once: no frames of it fading over the game")]
+    [Scenario("the strip keeps the glow over a game, there at once and holding still: no frames of it fading, drifting or changing color; turned off in Settings, none, and it's back after the game")]
+    public static void GlowOnStrip()
+    {
+        foreach (string theme in new[] { "aurora", "halo", "graphite", "tinted", "ink" })
+        {
+            var (isl, host, clock) = NewIsland(new Config { Glow = true, Theme = theme, GlowColors = "ocean", GlowDrift = true, StripItems = new() { "fps", "cpu", "gpu", "ram" } }); isl.Svc.Perf = new PerfService(new FakePerf());
+            using var off = new Offscreen(900, 120, 2); void Step(double s) { for (double t = 0; t < s; t += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            Step(2); isl.SetStrip(true, true, "Sample Game"); Step(1 / 60.0); double at = isl.GlowNow; if (theme == "ink") { True(at < 0.001, "Ink has none"); continue; }
+            True(at > 0.3, $"{theme}: there at once ({at:0.00})"); Step(2.5); True(Math.Abs(isl.GlowNow - at) < 0.001, "and as strong after"); False(isl.Step(1 / 60.0), $"{theme}: at rest ({isl.MovingWhat()})"); False(isl.NeedsContinuousFrames, "asks for no frames");
+            var before = off.Pixels(240); Step(2); Eq(0, off.Pixels(240).Zip(before).Count(x => x.First != x.Second), $"{theme}: not a pixel of it moves");
+            Shot(off, "strip-glow-" + theme);
+            isl.Cfg.GlowColors = "sunset"; isl.UpdateGlowColors(); clock.Advance(1 / 60.0, isl); False(isl.Step(1 / 60.0), $"{theme}: other colors, in one frame ({isl.MovingWhat()})");
+            isl.Cfg.GlowOverGames = false; isl.ApplyConfig(isl.Cfg); Step(1 / 60.0); True(isl.GlowNow < 0.001, "turned off, at once"); isl.SetStrip(false, false, ""); Step(3); True(isl.GlowNow > 0.3, "back after the game");
+        }
+        using var rig = new SettingsRig(new Hub(), new Config()); rig.W.GoTo("Games"); rig.Frames(10); var z = rig.W.UxForTest.Find("t:gameglow"); True(z?.Click != null, "in Settings"); z.Click(); rig.Frames(3); False(rig.W.WorkForTest.GlowOverGames, "turned off");
+        rig.ScrollShot(z.Box.Y - 300, "settings-gameglow");
+    }
+
+    [Scenario("clicking into a game with its glow turned off, the glow goes at once: no frames of it fading over the game")]
     public static void GlowOffInGame()
     {
-        var (isl, host, clock) = NewIsland(new Config { Glow = true });
+        var (isl, host, clock) = NewIsland(new Config { Glow = true, GlowOverGames = false });
         isl.Svc.Perf = new PerfService(new FakePerf());
         clock.Advance(2, isl);
         True(isl.GlowNow > 0.1, $"the glow, at rest ({isl.GlowNow:0.00})");

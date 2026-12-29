@@ -51,7 +51,9 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
     readonly TouchInput touch; uint touchId;
     float k = 1; Box panel;             // the panel inside its window, in DIPs
     Vector2 from;                       // the corner it comes out of
-    bool open, focused, game;
+    bool open, focused, game, solid;
+    /// <summary>Whether a window is a game's (one in front, or known).</summary>
+    public Func<nint, bool> IsGame = _ => false;
     bool changed; bool dirty { get => changed; set { if (value && !changed && open) frames.Asked(clock.Now); changed = value; } }
     double lastFrame, lastStep; long poll, leave;
     POINT lastPointer; int coverChecks;
@@ -184,7 +186,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
     void ShowAt(string tab, nint front, PanelMoment m, RECT at, RECT work, uint dpi)
     {
         if (hwnd != 0) Destroy();
-        target = front; game = m.Game; k = Math.Max(0.5f, dpi / 96f);
+        target = front; game = m.Game; solid = Solid(cfg(), IsGame(front), Win32.MonitorFromWindow(front, Win32.MONITOR_DEFAULTTONEAREST), Win32.MonitorFromRect(work, Win32.MONITOR_DEFAULTTONEAREST)); k = Math.Max(0.5f, dpi / 96f);
         View.CopyOnly = m.Guarded || m.Raised;
         View.Open(tab);
         var r = Place(work, at, k, ClipView.Width, ClipView.Height);
@@ -489,6 +491,12 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
         finally { surface.End(); }
     }
 
+    /// <summary>
+    /// No frosted glass, for this panel and the window switcher: a game is under it, on the same screen, and that wasn't
+    /// turned on (<see cref="Config.GlassOverGames"/>). On another screen Windows has no more to do for the game.
+    /// </summary>
+    internal static bool Solid(Config c, bool game, nint gameOn, nint on) => game && !c.GlassOverGames && gameOn == on;
+
     /// <summary>Out quicker than in, and both quick: it's opened many times a day.</summary>
     static readonly SpringSpec In = new(0.17, 1), Out = new(0.11, 1);
 
@@ -497,9 +505,8 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
         bool anim = Animated;
         float a = Math.Clamp(View.Ux.AnimFrom("panel:in", anim ? 0 : 1, leaving ? 0 : 1, leaving ? Out : In), 0, 1);
         if (!anim) a = leaving ? 0 : 1;
-        // see-through whatever the island's theme is, as Settings is, and over a game too: it's there because it was asked
-        // for, and Windows puts the game's picture together with it anyway while it is
-        bool see = SeaGlass.Effects() && !glassFailed && hwnd != 0;
+        // see-through whatever the island's theme is, as Settings is
+        bool see = !solid && SeaGlass.Effects() && !glassFailed && hwnd != 0;
         if (see && glass == null) { glass = SeaGlass.For(hwnd); glassFailed = glass == null; see = glass != null; }
         float s = 0.97f + 0.03f * a;
         var was = c.Transform;

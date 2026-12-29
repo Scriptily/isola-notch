@@ -316,7 +316,7 @@ public static partial class Scenarios
     public static void SaidLikeAPerson()
     {
         string W(string app, string title, int turn = 0, string body = "", bool again = false, bool plain = false) => Wording.Of(app, title, body, "message", English, turn, again, plain).text;
-        foreach (string app in new[] { "Discord", "Steam", "Outlook", "Messages" }) Eq(3, Enumerable.Range(0, 3).Select(i => W(app, "Sam Moore", i)).Distinct().Count(), app + ": put three ways");
+        foreach (string app in new[] { "Discord", "Steam", "Outlook", "Messages" }) Eq(3, Enumerable.Range(0, 3).Select(i => W(app, app == "Steam" ? "Download finished" : "Sam Moore", i)).Distinct().Count(), app + ": put three ways");
         Eq("New text from Sam.", W("Messages", "Sam"), "a text"); Eq("Sam says: On my way!", W("Messages", "Sam", 0, "On my way!"), "and what it says"); Eq("New email from Sam Moore. Lunch on Friday.", W("Gmail", "Sam Moore", 0, "Lunch on Friday"), "an email");
         Eq("Sam wrote in general on Discord.", W("Discord", "Sam (#general, Book Club)"), "in a channel"); Eq("Sam wrote in Family on WhatsApp. hi.", W("WhatsApp", "Sam @ Family", 0, "hi"), "in a group"); Eq("Sam just messaged you on WhatsApp.", W("WhatsApp", "Sam (3 messages)"), "how many is left out");
         Eq("Family just messaged you on WhatsApp. Sam: hi.", W("WhatsApp", "Family", 0, "Sam: hi"), "a group whose message names its writer"); Eq("Another message from Sam.", W("Discord", "Sam", 5, "", true), "the same one again");

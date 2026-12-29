@@ -104,7 +104,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     nint stage;                          // has the keyboard while it's open
     nint under, over;                    // the two layers
     Surface low, high; readonly Canvas lowCanvas = new(), highCanvas = new();
-    SeaGlass glass; bool glassFailed;
+    SeaGlass glass; bool glassFailed, overGame, solid;
+    /// <summary>Whether a window is a game's, asked while it's still in front.</summary>
+    public Func<nint, bool> GameWindow = _ => false;
     /// <summary>A live picture, and what Windows was last told of it and said of its window.</summary>
     sealed class Live { public nint Id; public THUMBNAIL Set; public SIZE Size; public double Asked = double.NegativeInfinity; }
     readonly Dictionary<string, Live> live = new();
@@ -209,12 +211,13 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         Uncover("Alt+Tab", false);   // it's for the window you're leaving
         found = Win32.GetForegroundWindow();
         nint front = Overlays.Behind(found);
-        from = front == stage ? from : front;
+        if (front != stage) { from = front; overGame = GameWindow(front); }   // (asked before the keyboard is taken from it)
         ctrlOpened = Win32.GetAsyncKeyState(0x11) < 0; fromUp = !Win32.IsIconic(from); gaveWay = false;
         round = ask.Round; stays = ask.Stays; began = t0 - late; open = true; lastVk = 0; asked = 0;
         Win32.GetCursorPos(out lastPointer);
         Win32.EndMenu();   // Isola's own: another app's is gone with the Alt
         monitor = ScreenFor(cfg().AltTabScreen, lastPointer);
+        solid = ClipPanel.Solid(cfg(), overGame, Win32.MonitorFromWindow(from, Win32.MONITOR_DEFAULTTONEAREST), monitor);
         TakeKeyboard();
         if (Win32.IsWindow(from)) Windows.Came(from);
         var windows = Windows.List();
@@ -708,7 +711,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         dirty = false;
         bool anim = Animated;
         float a = anim ? Math.Clamp(View.Ux.AnimFrom("in", again ? 1 : 0.5f, 1, In), 0, 1) : 1;
-        bool see = SeaGlass.Effects() && !glassFailed;   // whatever the island's theme is, as in the clipboard panel
+        bool see = !solid && SeaGlass.Effects() && !glassFailed;   // whatever the island's theme is, as in the clipboard panel
         if (see && glass == null) { glass = SeaGlass.For(under); glassFailed = glass == null; see = glass != null; }
         panel = View.Panel(rest, anim);
         Place(View.Previews(panel, screen, a));   // first: it says which cards have a picture

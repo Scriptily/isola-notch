@@ -34,6 +34,10 @@ notes.
 - `Shift+click` in the clipboard panel pastes an item and keeps the panel open, so
   you can paste it again or go on to the next. It used to paste as plain text,
   which is still `Shift+Enter`.
+- Pin up to three windows in Isola's window switcher and they're always listed first,
+  with the rest behind them by when you last used them. Point at a window and click
+  its pin, or press `Ctrl+P`. A quick `Alt+Tab` still goes back to the window you
+  were in before. A window stays pinned until it closes.
 - The clipboard panel's details page says which app an item was copied from. It's
   left out where Windows doesn't say, like a script copying in the background, and
   for what you copied before this version.
@@ -43,8 +47,13 @@ notes.
 ### Changed
 
 - The clipboard panel and the window switcher are frosted, with what's behind them
-  showing through, whichever theme the island has. They were only with Sea glass, and
-  the clipboard panel turned solid over a game.
+  showing through, whichever theme the island has. They were only with Sea glass.
+  Over a game they turn solid, as Sea glass does, to leave it its frames and not make
+  a G-Sync screen flicker. Settings -> Games -> Frosted glass over games keeps all
+  three frosted there.
+- The performance strip keeps the theme's glow while you play. It went out over a
+  game, though the README showed it. It holds still there, so it adds no frames.
+  Settings -> Games -> Glow on the strip turns it off.
 - Feedback and crash reports are signed by the released app, and the feedback
   service refuses anything else, so nobody can flood it with made-up ones. A copy
   you build from the source can't send them. Versions before this one can send
@@ -70,6 +79,11 @@ notes.
   screen was missed. It now has its own, keeps to its own screen's refresh, and each
   notch of the wheel glides to its place without a bounce. The window switcher does
   the same, and scrolls smoothly instead of jumping a row at a time.
+- The island opened and closed in jerks while another program kept the processor
+  busy. Its animations now go before other programs' work, except over a game.
+- The announcer read a TikTok message as news ("TikTok has news", and the name). It
+  now says who messaged you on TikTok, and who something is from on TikTok, X,
+  YouTube and the like when it's a post or a like.
 - `Alt+Tab` from a fullscreen Minecraft could open the window switcher and close it
   at once: the game minimizes itself when it loses the keyboard, and the switcher
   took the next window coming up for you moving on. It now stays open.

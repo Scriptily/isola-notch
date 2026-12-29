@@ -78,6 +78,11 @@ public sealed class SwitchView
     public Func<OpenWindow, bool> KeepOnTop = w => w.OnTop, PutAway = w => w.Minimized;
     readonly List<nint> marks = new();     // to go side by side, in this order
     string only;                           // one app's windows
+    // kept at the front of the list, in this order, for as long as each is open (Windows gives a closed one's number out again)
+    readonly List<(nint h, uint pid)> pins = new();
+    internal const int MostPins = 3;
+    readonly Dictionary<nint, Vector2> moved = new(); float moveT = 1;   // where the cards come from as one is pinned
+    string said; double saidUntil;
     bool help;
 
     internal bool OnDesktops => onDesks;
@@ -93,7 +98,7 @@ public sealed class SwitchView
     /// <param name="screen">what that screen is called</param>
     public void Open(List<OpenWindow> windows, List<DesktopInfo> desktops, nint front, bool stays, bool back, Func<OpenWindow, bool> onScreen = null, bool app = false, string screen = "This screen")
     {
-        all = windows.ToList(); this.desktops = desktops; this.front = front; this.stays = stays; here = onScreen ?? (_ => true);
+        all = windows.ToList(); PinsStill(); moved.Clear(); said = null; this.desktops = desktops; this.front = front; this.stays = stays; here = onScreen ?? (_ => true);
         hereLabel = onScreen != null ? screen : null;
         marks.Clear(); help = false; only = null;
         // the app you're in; or on the desktop, the one you were in last
@@ -105,7 +110,54 @@ public sealed class SwitchView
         sel = back ? Math.Max(0, shown.Count - 1) : First();
     }
 
-    int First() => shown.Count > 1 && shown[0].Hwnd == front && typed.Length == 0 ? 1 : 0;
+    /// <summary>
+    /// Where Alt+Tab starts: the window you were in before this one, wherever it's listed. With the pinned ones in front of
+    /// it, a quick Alt+Tab would otherwise go to the first of those each time, and never back.
+    /// </summary>
+    int First()
+    {
+        if (shown.Count == 0 || typed.Length > 0) return 0;
+        var last = all.Where(shown.Contains).Take(2).ToList();
+        return shown.IndexOf(last.Count > 1 && last[0].Hwnd == front ? last[1] : last[0]);
+    }
+
+    // ---- pinned ones ---------------------------------------------------------------------------------------------
+
+    bool Pinned(OpenWindow w) => pins.Contains((w.Hwnd, w.Pid));
+    /// <summary>The pinned ones first, in the order they were pinned; the rest by when they were last used, as they come.</summary>
+    List<OpenWindow> Ordered(IEnumerable<OpenWindow> l) => l.OrderBy(w => pins.IndexOf((w.Hwnd, w.Pid)) is >= 0 and var i ? i : MostPins).ToList();
+    /// <summary>A pin is the window's, and goes with it: opened again later, an app's window is a new one.</summary>
+    void PinsStill() => pins.RemoveAll(p => !all.Any(w => w.Hwnd == p.h && w.Pid == p.pid));
+
+    /// <summary>Pins a window to the front of the list, or lets it go back to its place. The cards slide to where they go; the selection stays on its window.</summary>
+    void Pin(OpenWindow w)
+    {
+        if (w == null) return;
+        if (!pins.Remove((w.Hwnd, w.Pid)))
+        {
+            if (pins.Count >= MostPins)
+            {
+                said = $"Only {MostPins} windows can be pinned"; saidUntil = clock.Now + 2.4; Ui.After(2.45, () => Redraw());
+                Ux.Kick("pin:no:" + w.Hwnd, 220); Redraw(); return;
+            }
+            pins.Add((w.Hwnd, w.Pid));
+        }
+        var on = shown.ElementAtOrDefault(sel); var from = Places(); float at = top;
+        List(); if (on != null && shown.IndexOf(on) is >= 0 and var i) sel = i;
+        Relay(); top = Math.Clamp(at, 0, Math.Max(0, totalH - listH));   // the list isn't scrolled away under the pointer
+        var to = Places(false); moved.Clear();
+        foreach (var (h, p) in from) if (to.TryGetValue(h, out var q) && Vector2.Distance(p, q) > 0.5f) moved[h] = p - q;
+        moveT = 0; Ux.Forget("pins:move"); Redraw();
+    }
+
+    Vector2 Off(nint h) => moveT < 1 && moved.TryGetValue(h, out var o) ? o * (1 - moveT) : default;
+    /// <summary>Where each card is in the list, on its way or not.</summary>
+    Dictionary<nint, Vector2> Places(bool now = true)
+    {
+        var l = new Dictionary<nint, Vector2>();
+        for (int i = 0; fit != null && i < shown.Count && i < fit.Tiles.Count; i++) l[shown[i].Hwnd] = new Vector2(fit.Tiles[i].X + (wide - fit.W) / 2, fit.Tiles[i].Y) + (now ? Off(shown[i].Hwnd) : default);
+        return l;
+    }
 
     bool OnDesk(OpenWindow w, int d) => desktops.Count < 2 || (w.Desktop == Guid.Empty ? desktops[d].Current : w.Desktop == desktops[d].Id);
 
@@ -113,7 +165,7 @@ public sealed class SwitchView
 
     void List()
     {
-        shown = all.Where(w => here(w) && OnDesk(w, desk) && Mine(w)).ToList();
+        shown = Ordered(all.Where(w => here(w) && OnDesk(w, desk) && Mine(w)));
         if (typed.Length > 0)
         {
             // what's typed is looked for on every desktop, and the ones that start with it come first
@@ -157,7 +209,7 @@ public sealed class SwitchView
         // one that was asked to close and is still here a while later is asking something itself
         foreach (var h in closing.Where(k => clock.Now - k.Value > 1.5).Select(k => k.Key).ToList()) { closing.Remove(h); Redraw(); }
         if (all.Count == n) return n > 0;
-        List();
+        PinsStill(); List();
         if (was != null && shown.IndexOf(was) is >= 0 and var at) sel = at;
         Relay(); Redraw();
         return all.Count > 0;
@@ -283,6 +335,7 @@ public sealed class SwitchView
             case 0x25 or 0x27 or 0x24 or 0x23 when typed.Length > 0 && (k.Ctrl || k.Shift && k.Vk is 0x24 or 0x23): box.Key(k.Vk, k.Vk is 0x25 or 0x27, k.Shift, clock.Now); Redraw(); return;
             case 0x2E when typed.Length > 0 && (box.HasSel || k.Ctrl): box.Key(k.Vk, k.Ctrl, false, clock.Now); Redraw(); return;
             case 0x41 or 0x43 or 0x56 or 0x58 or 0x59 or 0x5A when k.Ctrl: box.Key(k.Vk, true, k.Shift, clock.Now); Redraw(); return;
+            case 0x50 when k.Ctrl: { var them = Meant(); bool on = them.Any(w => !Pinned(w)); foreach (var w in them) if (Pinned(w) != on) Pin(w); return; }
             case 0x25 or 0x27 when k.Ctrl: ToDesk(desk + (k.Vk == 0x25 ? -1 : 1), onDesks); return;
             case 0x25 or 0x27 when k.Shift && Screens() > 1: foreach (var w in Meant()) Move(w, k.Vk == 0x25 ? -1 : 1); return;
             case 0x25 or 0x27 when onDesks: ToDesk(desk + (k.Vk == 0x25 ? -1 : 1), true); return;
@@ -329,7 +382,7 @@ public sealed class SwitchView
         int last = desktops.Count - 1 + (onRow && stays ? 1 : 0);   // the one that makes a new desktop
         d = Math.Clamp(d, 0, last);
         onDesks = onRow; desk = d; top = 0; gliding = false;
-        if (d < desktops.Count) { sel = 0; List(); sel = desktops[d].Current ? First() : 0; Relay(); }
+        if (d < desktops.Count) { sel = 0; List(); sel = First(); Relay(); }
         Redraw();
     }
 
@@ -383,7 +436,7 @@ public sealed class SwitchView
         float inW = MathF.Floor(roomW * 0.92f) - 2 * Pad, inH = MathF.Floor(roomH * 0.86f) - 2 * Pad - Bar - (DeskRow ? DeskH + DeskGap : 0);
         picMax = Math.Clamp(roomH * 0.2f, 130, 230); room = new(inW, inH);
         float w = 0, h = Head + picMax + In;
-        var lists = desktops.Count < 2 ? new List<List<OpenWindow>> { shown } : Enumerable.Range(0, desktops.Count).Select(d => all.Where(x => here(x) && OnDesk(x, d)).ToList()).ToList();
+        var lists = desktops.Count < 2 ? new List<List<OpenWindow>> { shown } : Enumerable.Range(0, desktops.Count).Select(d => Ordered(all.Where(x => here(x) && OnDesk(x, d)))).ToList();
         bool one = true;
         foreach (var l in lists)
         {
@@ -410,6 +463,8 @@ public sealed class SwitchView
         home = at; var (w, h) = KeysSize(at.W, at.H); keysAt = Box.Centered(at.CX, at.CY, w, h);
         float t = Math.Clamp(Ux.AnimFrom("keys", help ? 1 : 0, help ? 1 : 0, help ? SpringSpec.Content : SpringSpec.Snappy), 0, 1);
         keysIn = animate ? t : help ? 1 : 0;
+        moveT = moved.Count == 0 || !animate ? 1 : Math.Clamp(Ux.AnimFrom("pins:move", 0, 1, SpringSpec.Snappy), 0, 1);
+        if (moveT > 0.998f) { moveT = 1; moved.Clear(); }
         if (!animate || !gliding) { Ux.Forget("list:top"); gliding = false; }
         else { glide = Ux.Anim("list:top", top, SpringSpec.Scroll, 0.05); if (Math.Abs(glide - top) < 0.05f) gliding = false; }
         return Box.Centered(at.CX, at.CY, at.W + (w - at.W) * keysIn, at.H + (h - at.H) * keysIn);
@@ -445,7 +500,7 @@ public sealed class SwitchView
         float x = list.X + (list.W - fit.W) / 2, y = list.Y - Rolled;
         for (int i = 0; i < fit.Tiles.Count && i < shown.Count; i++)
         {
-            var t = fit.Tiles[i].Offset(x, y);
+            var o = Off(shown[i].Hwnd); var t = fit.Tiles[i].Offset(x + o.X, y + o.Y);
             if (t.Bottom <= list.Y || t.Y >= list.Bottom) continue;
             yield return (shown[i], i, t, Inside(new Box(t.X + In, t.Y + Head, t.W - 2 * In, t.H - Head - In), shown[i].Aspect));
         }
@@ -503,7 +558,7 @@ public sealed class SwitchView
     static Color4 PanelColor(bool glass) => Col.Hex(0x1c1c20, glass ? 0.62f : 1);
 
     /// <summary>What the lower layer depends on: drawn again only when it changes.</summary>
-    public string UnderKey(Box b, bool glass, float a) => $"{b} {glass} {a:0.00} {Rolled:0.0} {desk} {pictures} {keysIn:0.000} {IconsUnder} {string.Join(',', shown.Select(w => w.Hwnd))} {fit?.Pic} {all.Count} {string.Join(',', shown.Where(w => Pictured(w.Hwnd)).Select(w => w.Hwnd))}";
+    public string UnderKey(Box b, bool glass, float a) => $"{b} {glass} {a:0.00} {Rolled:0.0} {moveT:0.000} {desk} {pictures} {keysIn:0.000} {IconsUnder} {string.Join(',', shown.Select(w => w.Hwnd))} {fit?.Pic} {all.Count} {string.Join(',', shown.Where(w => Pictured(w.Hwnd)).Select(w => w.Hwnd))}";
     int pictures;   // goes up as an icon or wallpaper arrives
 
     /// <summary>Under the live pictures: the panel, the cards, and each app's icon where a picture may not come.</summary>
@@ -605,6 +660,7 @@ public sealed class SwitchView
         if (stays) { Ux.IconButton("close", right - 9, b.Y + 13, 26, Glyph.Close, () => Cancelled(), null, 10); right -= 34; }
         // what it would do now, or which windows these are; and otherwise the keys nobody would guess
         string label = Group().Count is > 1 and var n ? $"{n} side by side" : only != null ? "One app's windows" : hereLabel;
+        bool saying = said != null && clock.Now < saidUntil; if (saying) label = said;
         float left = b.X + 32 + (any ? c.Measure(typed.Replace(' ', '\u00a0'), 13.5f).w : 134) + 20;   // where the field's words end
         void Hint(string key, string what, Action act)
         {
@@ -617,7 +673,7 @@ public sealed class SwitchView
             right -= all + 14;
         }
         Hint("F1", "Keys", () => Help(true));
-        if (label != null) c.Text(label, new Box(Math.Max(left, right - 160), b.Y, right - Math.Max(left, right - 160), 26), 12, Col.White.A(marks.Count > 0 ? 0.95f : 0.6f), FontWeight.SemiBold, HAlign.Right);
+        if (label != null) c.Text(label, new Box(Math.Max(left, right - 230), b.Y, right - Math.Max(left, right - 230), 26), 12, Col.White.A(marks.Count > 0 || saying ? 0.95f : 0.6f), FontWeight.SemiBold, HAlign.Right);
         else if (!any) Hint("Space", "Side by side", null);
     }
 
@@ -670,7 +726,16 @@ public sealed class SwitchView
         // the same room and weight whether it's selected or not: its name would shift, or be cut elsewhere, as the selection passes
         float end = t.Right - In - 24;
         if (number) c.Text((n + 1).ToString(), new Box(t.Right - In - 16, t.Y + 1, 12, Head), 11, Col.White.A(0.34f), FontWeight.SemiBold, HAlign.Right);
-        if (w.OnTop) { c.Icon(Glyph.Pin, end - 8, cy, 11, Col.White.A(0.8f * a)); end -= 18; }
+        // the pin beside the X as the pointer is on it, and by itself on one that's pinned
+        bool pinned = Pinned(w), over = hv > 0.3f && !going && hit.H > Head;
+        if (pinned || over)
+        {
+            float px = t.Right - In - 33 + Ux.Anim("pin:no:" + w.Hwnd, 0, SpringSpec.Wobbly);
+            if (over) Ux.IconButton(id + ":pin", px, cy, 22, pinned ? Glyph.Unpin : Glyph.Pin, () => Pin(w), pinned ? Accent() : null, 10.5f);
+            else c.Icon(Glyph.Pin, px, cy, 10.5f, Accent().A(0.95f * a));
+            end -= 22;
+        }
+        if (w.OnTop) { c.Icon(Glyph.OnTop, end - 8, cy, 11, Col.White.A(0.8f * a)); end -= 18; }
         var title = new Box(x + 23, t.Y + 1, end - (x + 23), Head);
         c.Text(w.Name, title, 12.5f, Col.White.A((on ? 1 : 0.66f + 0.26f * hv) * a), FontWeight.Medium);
         if (x2) Ux.IconButton(id + ":x", t.Right - In - 10, cy, 22, Glyph.Close, () => AskToClose(w), null, 9);
@@ -691,9 +756,9 @@ public sealed class SwitchView
     internal static readonly (string[] keys, string what)[] Keys =
     {
         (["Tab"], "Next, with Shift back"), (["1-9"], "Go to one of the first nine"), (["Space"], "Mark it, to go side by side"), (["`"], "Only this app's windows"),
-        (["Delete"], "Close it"), (["Esc"], "Never mind"), (["A-Z"], "Find a window"),
+        (["Delete"], "Close it"), (["Esc"], "Never mind"), (["A-Z"], "Find a window"), (["\u2191"], "Up to the desktops"),
         (["Shift", "\u2191"], "Keep it on top"), (["Shift", "\u2193"], "Put it away, or bring it back"), (["Shift", "\u2190\u2192"], "To the next screen"), (["Ctrl", "\u2190\u2192"], "Another desktop"),
-        (["\u2191"], "Up to the desktops"), (["Ctrl", "Alt", "Tab"], null), (["Win", "Alt", "Tab"], null),
+        (["Ctrl", "P"], "Pin it first, or unpin it"), (["Ctrl", "Alt", "Tab"], null), (["Win", "Alt", "Tab"], null),
     };
     /// <summary>What Win+Alt+Tab lists, for the page of keys.</summary>
     public string WinShows = "Only the pointer's screen";

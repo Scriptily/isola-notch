@@ -1279,7 +1279,7 @@ public sealed unsafe partial class App
         {
             RefreshOf = RefreshPeriodOf,
             Beneath = () => CaptureOverlay.Window,
-            ScreenState = () => exclusive.State(), ScreenTaken = () => exclusive.State() == 3, Monitors = () => displays?.Monitors ?? [], IsGame = games.Known.Contains,
+            ScreenState = () => exclusive.State(), ScreenTaken = () => exclusive.State() == 3, Monitors = () => displays?.Monitors ?? [], IsGame = games.Known.Contains, GameWindow = IsGameWindow,
             Covered = () => clip.Open, KeysTaken = () => clip.Keys.Open, Uncover = (why, now) => { if (clip.Open) clip.Close(why, now); }, Accent = () => Paint.Accent(island),
             Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
             GaveUp = () => { clip.Keys.Switch.On = false; Ui.Post(() => { switcher.Close("it doesn't work here", now: true); island.Alert(Alerts.SwitcherOff()); }); },
@@ -1322,7 +1322,7 @@ public sealed unsafe partial class App
         clip = new ClipPanel(svc.Clipboard, svc.ClipPins, new RecentGlyphs(Paths.RecentGlyphs), () => cfg, clock)
         {
             RefreshOf = RefreshPeriodOf,
-            Under = () => CaptureOverlay.Window, Front = host.Front, HandedBack = w => w == host.Input && !host.HasKeyboard, Hold = () => games.Front != 0, Moment = PanelMomentOf, ScreenTaken = () => exclusive.State() == 3,
+            Under = () => CaptureOverlay.Window, Front = host.Front, HandedBack = w => w == host.Input && !host.HasKeyboard, Hold = () => games.Front != 0, Moment = PanelMomentOf, IsGame = IsGameWindow, ScreenTaken = () => exclusive.State() == 3,
             Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
             Accent = () => Paint.Accent(island), KeepsKeyboard = h => h == host.Input || h == switcher?.Stage, Beside = at => switcher?.ClickedAt(at),
             SetTone = t => { cfg.EmojiTone = t; SaveConfig(); },
@@ -1345,6 +1345,15 @@ public sealed unsafe partial class App
         if (cfg.ClipboardSaves) { if (!svc.Clipboard.Kept) svc.Clipboard.Keep(new ClipKept(Paths.ClipKept)); }
         else if (svc.Clipboard.Kept) svc.Clipboard.Keep(null);
         else if (Directory.Exists(Paths.ClipKept)) new ClipKept(Paths.ClipKept).Wipe();
+    }
+
+    /// <summary>A game's window. Games are only looked for with the performance strip on; without it, one that fills its screen and isn't a browser is taken for one.</summary>
+    bool IsGameWindow(nint h)
+    {
+        uint pid = Pid(h);
+        if (pid == 0 || pid == Environment.ProcessId) return false;
+        return games.Known.Contains(pid) || !cfg.GameStrip && h == Win32.GetForegroundWindow() && !ExclusiveScreen.Browser(Win32.ProcessPath(pid))
+            && fullscreen.ForegroundFullscreen(w => Win32.MonitorRect(Win32.MonitorFromWindow(w, Win32.MONITOR_DEFAULTTONEAREST)));
     }
 
     PanelMoment PanelMomentOf(nint front)
@@ -2514,12 +2523,22 @@ public sealed unsafe partial class App
     // the loop
     // ======================================================================
 
+    /// <summary>
+    /// The thread everything moves on goes before ordinary work. A frame takes it 1 to 3 ms, but while a program kept every
+    /// core busy (a build, a video being made) Windows let it wait its turn for up to 100 ms, and the island opened in jerks:
+    /// it's never the program in front, which is the one Windows helps. Over a game it waits like anyone else.
+    /// </summary>
+    internal static ThreadPriority Rank(bool overGame) => overGame ? ThreadPriority.Normal : ThreadPriority.AboveNormal;
+    ThreadPriority ranked = ThreadPriority.Normal;
+
     void Loop()
     {
         Ui.Turn = Turn;
         lastFrame = clock.Now;
         while (!quit)
         {
+            var rank = Rank(island.StripInGame);
+            if (rank != ranked) try { Thread.CurrentThread.Priority = ranked = rank; } catch { ranked = rank; }
             while (Win32.PeekMessageW(out var msg, 0, 0, 0, Win32.PM_REMOVE))
             {
                 if (msg.message == Win32.WM_QUIT) { quit = true; break; }

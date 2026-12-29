@@ -97,7 +97,8 @@ pick. **Sea glass** is frosted, with what's behind it showing through.
 glow's colors, **Graphite** is a raised dark grey, and **Ink** is black and
 white throughout, with only warnings left in red. The island's accents, like
 the song's controls and the tiles that are on, take the glow's colors too.
-Sea glass turns solid while you play a game.
+Sea glass turns solid over a game, unless you turn on Settings -> Games ->
+Frosted glass over games.
 
 ### Tabs
 
@@ -206,7 +207,7 @@ your desktops above them if you have more than one.
 
 `Win+Alt+Tab` lists only the windows on that screen, and `Ctrl+Alt+Tab` stays
 open when you let go. Click a window to go to it, or point at it and click its X
-to close it. In Settings you can swap which shortcut does which, or have the
+to close it, or its pin to always have it listed first. In Settings you can swap which shortcut does which, or have the
 switcher always open on your main screen.
 
 Keep holding Alt to do more:
@@ -219,6 +220,7 @@ Keep holding Alt to do more:
 | `Shift+Up`, `Shift+Down` | Keep it on top, or put it away |
 | `Shift+Left`, `Shift+Right` | Move it to another screen |
 | `Ctrl+Left`, `Ctrl+Right` | Look at another desktop |
+| `Ctrl+P` | Pin it to the front of the list, up to three |
 | `Delete` | Close it |
 | `F1` | All the keys |
 
@@ -249,7 +251,7 @@ Change any shortcut in Settings: click it and press the keys.
 In a game, the island becomes a slim strip: frames a second, processor,
 graphics, memory and the time, each over a graph of its last minute.
 Temperatures, network, disk and battery can join them. Your song and any
-notification hang under it. Nothing is injected into the game, so anti-cheat
+notification hang under it, and the theme's glow stays on, holding still. Nothing is injected into the game, so anti-cheat
 isn't touched. It shows over borderless fullscreen games too. Over Minecraft's F11
 that adds a little input delay, and you can turn it off. A game set to exclusive
 fullscreen keeps the screen to itself, so Isola stays out of its way.

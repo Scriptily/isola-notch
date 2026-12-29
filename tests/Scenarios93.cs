@@ -1,3 +1,5 @@
+using Isola.Services.Voice;
+using System.Numerics;
 using Isola.App;
 using Isola.Island;
 using Isola.Render;
@@ -120,4 +122,74 @@ public static partial class Scenarios
         r.OnIsland(); r.Step(0.3); for (int i = 0; i < 20; i++) r.To(450 + (i % 2 == 0 ? 12 : -12), 24, 0.06); False(r.Isl.IsAside, "a hand that trembles"); r.Away(); r.Step(1);
         using var no = new DeskRig(new Config { IdleFace = "eyes", AsideShake = false }, song: false); no.Step(1); no.OnIsland(); no.Shake(30, 10, 0.1); False(no.Isl.IsAside, "turned off in Settings");
     }
+
+    [Scenario("frosted glass over games: off at first, so the clipboard panel and the switcher are solid over a game on their screen and frosted anywhere else, and the island's Sea glass goes solid; turned on, all of them stay frosted there")]
+    public static void GlassOverGames()
+    {
+        var c = new Config(); False(c.GlassOverGames, "off at first");
+        True(ClipPanel.Solid(c, true, 5, 5), "over a game"); False(ClipPanel.Solid(c, true, 5, 6), "the game is on the other screen"); False(ClipPanel.Solid(c, false, 5, 5), "no game");
+        c.GlassOverGames = true; False(ClipPanel.Solid(c, true, 5, 5), "turned on");
+
+        var was = SeaGlass.Effects; SeaGlass.Effects = () => true;
+        try
+        {
+            foreach (bool strip in new[] { false, true })
+            {
+                var (isl, host, clock) = NewIsland(new Config { Theme = "glass", IdleFace = "eyes" }); isl.Svc.Perf = new PerfService(new FakePerf());
+                using var off = new Offscreen(900, 220, 2); void Step(double s) { for (double t = 0; t < s; t += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+                Step(1); isl.GameOnScreen = isl.GameInFront = true; if (strip) isl.SetStrip(true, true, "Sample Game"); Step(1.5); string at = strip ? "the strip" : "the island";
+                False(isl.GlassWanted, at + ": let go"); Eq(null, isl.Glass, "and solid");
+                isl.Cfg.GlassOverGames = true; isl.ApplyConfig(isl.Cfg); Step(1); True(isl.GlassWanted, at + ": turned on, kept"); True(isl.Glass is { A: > 0.98f } g && Math.Abs(g.Box.W - isl.Shape.W) < 2, "under all of it");
+                isl.Cfg.GlassOverGames = false; isl.ApplyConfig(isl.Cfg); Step(1); Eq(null, isl.Glass, "off again in the middle of it: solid");
+            }
+        }
+        finally { SeaGlass.Effects = was; }
+
+        using var rig = new SettingsRig(new Hub(), new Config { GameStrip = false }); rig.W.GoTo("Games"); rig.Frames(10); var z = rig.W.UxForTest.Find("t:gameglass");
+        True(z?.Click != null, "in Settings, with the strip off too"); z.Click(); rig.Frames(3); True(rig.W.WorkForTest.GlassOverGames, "turned on"); rig.ScrollShot(z.Box.Y - 300, "settings-gameglass");
+    }
+
+    [Scenario("pinning in the switcher: up to three, first in the order they were pinned and the rest by last use; a quick Alt+Tab still goes back to the window before; a fourth is refused saying why; a pin goes with its window, and is there the next time it opens")]
+    public static void SwitchPins()
+    {
+        using var r = new SwitchRig(7); var v = r.View; string Order() => string.Join(' ', v.Shown.Select(w => w.App));
+        void Pin(int i) { var id = "win:" + (100 + i); var z = v.Ux.Find(id).Box; v.Ux.Move(z.CX, z.CY); r.Step(0.3); z = v.Ux.Find(id + ":pin").Box; v.Ux.Move(z.CX, z.CY); r.Step(0.05); v.Ux.Down(z.CX, z.CY); v.Ux.Up(z.CX, z.CY); r.Step(0.05); }
+        Eq("Notes Browser Files Editor Player Mail Chat", Order(), "by last use"); Eq("Browser", r.Sel, "the one before");
+        False(v.Ux.Find("win:105:pin") != null, "no pin until it's pointed at");
+        Vector2 At(int i) { var z = v.Ux.Find("win:" + (100 + i)).Box; return new(z.CX, z.CY); }
+        var was = At(5); Pin(5); Eq("Mail Notes Browser Files Editor Player Chat", Order(), "first"); Eq("Browser", r.Sel, "still on the same window"); var on = At(5); r.Step(0.6); var there = At(5);
+        True(Vector2.Distance(on, was) < Vector2.Distance(there, was) && Vector2.Distance(there, was) > 100, "it slides there"); Eq(null, r.Last, "nothing else was done"); r.Shot("pinned-hover");
+        Pin(3); Pin(6); r.Step(0.6); Eq("Mail Editor Chat Notes Browser Files Player", Order(), "in the order they were pinned"); r.Shot("pinned");
+        Pin(1); Eq("Mail Editor Chat Notes Browser Files Player", Order(), "a fourth: no"); r.Shot("pinned-full");
+
+        // the next time: Editor in front, Notes before it
+        void Again(params int[] order) { r.Windows = order.Select(i => SwitchRig.Win(i)).ToList(); v.Open(r.Windows, r.Desks, 100 + order[0], false, false); v.Size(1280, 760); v.Ux.Leave(); r.Step(0.3); }
+        Again(3, 0, 1, 2, 4, 5, 6); Eq("Mail Editor Chat Notes Browser Files Player", Order(), "still first"); Eq("Notes", r.Sel, "and Alt+Tab goes back to the window before");
+        Again(0, 5, 3, 1, 2, 4, 6); Eq("Mail", r.Sel, "also when that one is pinned"); v.Step(false); Eq("Editor", r.Sel, "Tab goes on along the list"); r.Key('1'); Eq("go Mail", r.Last, "1 is the first pinned");
+        // unpinned with its key, back to its place
+        Again(0, 5, 3, 1, 2, 4, 6); r.Key(0x50, ctrl: true); Eq("Editor Chat Notes Mail Browser Files Player", Order(), "Ctrl+P lets it go"); Eq("Mail", r.Sel, "on it still"); r.Key(0x50, ctrl: true); Eq("Editor Chat Mail Notes Browser Files Player", Order(), "and pins it again, last of them");
+        // typing finds the best first, pinned or not
+        r.Type("fi"); Eq("Files", v.Shown[0].App, "typed: the best answer first"); v.Back();
+        // closed: its pin goes with it, also while the switcher is open, and a new window isn't it, even with its number
+        v.Refresh(w => w.App != "Chat"); Eq("Editor Mail Notes Browser Files Player", Order(), "closed here");
+        Again(0, 1, 2, 3, 4, 6); Eq("Editor Notes Browser Files Player Chat", Order(), "Mail closed meanwhile, Chat open again");
+        Again(0, 1, 2, 3, 4, 5, 6); Eq("Editor Notes Browser Files Player Mail Chat", Order(), "Mail open again: a new window, not pinned");
+        r.Windows = Enumerable.Range(0, 5).Select(i => SwitchRig.Win(i)).ToList(); r.Windows[3].Pid = 77; v.Open(r.Windows, r.Desks, 100, false, false); Eq("Notes Browser Files Editor Player", Order(), "another program's window with the same number");
+    }
+
+    [Scenario("announcing from social apps: a name by itself on TikTok is a message, a like, a post or a live there isn't, and on X or YouTube it's something new from them; a name from any other app is never its news")]
+    public static void SpokenSocial()
+    {
+        var en = new[] { Voices.Of("serena") }; string W(string app, string title, string body = "", string read = "title", int turn = 0) => Wording.Of(app, title, body, read, en, turn).text;
+        for (int i = 0; i < 6; i++) { string t = W("TikTok", "Sam", "", "title", i); True(t.Contains("messaged you on TikTok") || t.Contains("essage from Sam on TikTok"), t); t = W("Steam", "Nova", "", "title", i); Eq("From Steam: Nova.", t, "a name isn't news"); }
+        Eq("Sam on TikTok says: see you at ten.", W("TikTok", "Sam", "see you at ten", "message"), "what it says"); True(W("TikTok", "Sam", "see you at ten").EndsWith("on TikTok."), "or only who");
+        foreach (var body in new[] { "liked your video", "Started following you.", "is live now", "posted a new video" }) Eq("New from Sam on TikTok.", W("TikTok", "Sam", body), body);
+        Eq("New from Sam on Instagram. liked your photo.", W("Instagram", "Sam", "liked your photo", "message"), "with what it was");
+        Eq("New from Example Channel on YouTube.", W("YouTube", "Example Channel", "A new video about birds"), "a channel"); Eq("New from Sam on X.", W("X", "Sam", "hello"), "a post or a message: Isola can't tell");
+        False(W("TikTok", "123456").Contains("number"), "a name in digits is no phone number"); True(W("Xbox", "Sam", "", "title", 0) == "From Xbox: Sam.", "Xbox isn't X"); Eq("From TikTok: Your weekly recap is here.", W("TikTok", "Your weekly recap is here"), "no name: its title");
+        foreach (var l in Voices.Languages) { var p = Phrases.In(l.Id).New; True(p.Contains("{0}") && p.Contains("{1}"), l.Id); }
+    }
+
+    [Scenario("the thread everything moves on goes before ordinary work, so a busy processor doesn't make the island jerk, but not over a game")]
+    public static void MovesBeforeWork() { Eq(ThreadPriority.AboveNormal, App.App.Rank(false), "as usual"); Eq(ThreadPriority.Normal, App.App.Rank(true), "the game comes first"); }
 }
