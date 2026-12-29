@@ -42,6 +42,7 @@ public static partial class Scenarios
         public string Take() { string s = string.Join(", ", Told); Told.Clear(); return s; }
         public void SetUp(bool up) => typeof(SwitchKeys).GetField("up", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(Keys.Switch, up);
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(nint h, out uint key, out byte alpha, out uint flags);
     const int kAlt = 0xA4, kTab = 0x09, kShift = 0xA0, kCtrl = 0xA2, kWin = 0x5B, kEsc = 0x1B;
 
     [Scenario("Alt+Tab for the window switcher: Tab is kept and its release with it, Alt never is, Shift goes back, a held Tab says so, Esc cancels, and Win and Ctrl ask for the other list and for one that stays")]
@@ -137,15 +138,29 @@ public static partial class Scenarios
         }
     }
 
-    [Scenario("a quick Alt+Tab shows the switcher too, as Windows' own does: it's in sight for a moment however soon Alt is let go, no longer once it has been, and at once gone only from over what may be a game")]
+    [Scenario("a quick Alt+Tab shows the switcher too, as Windows' own does: it goes the same way and as fast after every press, whatever else Isola is at, and at once gone only from over what may be a game")]
     public static void QuickSwitchIsSeen()
     {
-        Eq(0.2, WindowSwitcher.Lingers(0), "let go as it showed"); True(WindowSwitcher.Lingers(0.025) is > 0.17 and < 0.18, "the rest of its moment"); Eq(0.0, WindowSwitcher.Lingers(0.2), "seen by then"); Eq(0.0, WindowSwitcher.Lingers(5), "held: gone as you let go");
-        Eq(0.2, WindowSwitcher.Lingers(-1), "never longer than that");
+        Eq(1f, WindowSwitcher.Left(0), "all there as Alt is let go"); Near(0.5, WindowSwitcher.Left(WindowSwitcher.Going / 2), 0.001, "half way"); Eq(0f, WindowSwitcher.Left(WindowSwitcher.Going), "gone"); Eq(0f, WindowSwitcher.Left(9), "and stays so");
+        True(WindowSwitcher.Left(0.05) > 0.75, "long enough to be seen after the quickest press"); True(WindowSwitcher.Going < 0.2, "and never in the way");
+        for (double t = 0; t < 0.2; t += 0.004) True(WindowSwitcher.Left(t) >= WindowSwitcher.Left(t + 0.004), "always less of it");
         bool May(bool min, bool fills, bool max, bool framed, bool game = false) => WindowSwitcher.MayTake(min, fills, max, framed, game);
         False(May(false, false, false, true), "a window like any other"); False(May(false, true, true, true), "maximized where the taskbar hides"); False(May(true, false, false, true), "put away"); False(May(false, false, true, true), "maximized");
         True(May(false, true, false, false), "borderless and over the whole screen"); True(May(false, true, false, true), "nor is one that size by itself maximized"); True(May(true, false, false, false), "put away, with no frame");
         True(May(true, false, false, true, true), "a game put away, whatever its frame"); True(May(false, true, true, true, true), "a maximized game"); False(May(false, false, false, true, true), "a game in a window");
+        False(WindowSwitcher.MayTake(false, true, false, false, false, true), "a browser with a video over the whole screen"); True(WindowSwitcher.MayTake(false, true, false, false, true, true), "unless it was seen to be a game");
+        True(WindowSwitcher.IsBrowser(@"C:\Apps\Chrome.exe"), "by its program"); False(WindowSwitcher.IsBrowser(@"C:\Games\Maple.exe"), "not this"); False(WindowSwitcher.IsBrowser(null), "nor one Windows doesn't name");
+
+        // Isola's own thread is busy with the window that came forward: the fade goes on all the same
+        using var s = new WindowSwitcher(new PanelKeys(), () => new Config(), new FakeClock()); nint[] w = [.. Enumerable.Range(0, 2).Select(_ => Win32.CreateWindowExW(Win32.WS_EX_LAYERED | Win32.WS_EX_TOOLWINDOW, "Static", "", Win32.WS_POPUP, -9000, -9000, 9, 9, 0, 0, 0, 0))];
+        try
+        {
+            byte At(nint h) { GetLayeredWindowAttributes(h, out _, out byte a, out _); return a; }
+            typeof(WindowSwitcher).GetMethod("Fade", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(s, [w[0], w[1], 0]);
+            var seen = new List<byte>(); var watch = System.Diagnostics.Stopwatch.StartNew(); while (watch.ElapsedMilliseconds < 400 && (seen.Count == 0 || seen[^1] > 0)) { Thread.Sleep(2); seen.Add(At(w[0])); }
+            Eq((byte)0, At(w[0]), "gone without this thread doing a thing"); Thread.Sleep(20); Eq((byte)0, At(w[1]), "both of them"); True(seen.Distinct().Count() > 4, "in steps: " + string.Join(",", seen.Distinct()));
+        }
+        finally { foreach (nint h in w) Win32.DestroyWindow(h); }
     }
 
     [Scenario("how long after the key the switcher came counts from the key, not from when Isola got to it, so that a slow first one after a rest is seen in the log")]

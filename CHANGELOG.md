@@ -17,7 +17,8 @@ notes.
 - A quick `Alt+Tab` with Isola's window switcher changed windows without showing
   the switcher. It now shows with every press, however short, with its live
   pictures from the first frame. You're in the other window as soon as you let go,
-  and the switcher fades from over it a moment later.
+  while the switcher fades from over it, just as fast after every press. It fades
+  over a fullscreen video too, where it used to vanish.
 - `Esc` in a window switcher that stays open (`Ctrl+Alt+Tab`) also reached the app
   behind it, and a fullscreen video left fullscreen. The switcher keeps the whole
   press now. A number, `Enter` or `Esc` held a little too long is no longer typed
