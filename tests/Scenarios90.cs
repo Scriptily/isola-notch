@@ -204,8 +204,7 @@ public static partial class Scenarios
         ux.Find("out:o2").Enter(); Eq("use o2", Did(), "Enter: at once"); ux.Find("out:o2").Hold(); Eq("props o2", Did(), "the menu key, or a finger held: its properties");
 
         const string dev = "{0.0.0.00000000}.{11111111-2222-3333-4444-555555555555}";
-        Eq(("ms-settings:sound-properties?endpointId=" + dev, null), AudioService.PropertiesOf(dev, 26200), "Windows 11");
-        Eq(("rundll32.exe", "shell32.dll,Control_RunDLL mmsys.cpl,," + dev + ",general"), AudioService.PropertiesOf(dev, 19045), "Windows 10");
+        Eq(("rundll32.exe", "shell32.dll,Control_RunDLL mmsys.cpl,," + dev + ",general"), AudioService.PropertiesOf(dev), "its own window, not a page in Settings");
     }
 
     [Scenario("Shift and the wheel move a slider in Settings by its own steps; the wheel alone leaves it, one that's greyed out stays, and one under a popup isn't reached")]
@@ -221,5 +220,23 @@ public static partial class Scenarios
         var u = new Island.Ux(); int moved = 0, popup = 0; using var off = new Offscreen(300, 100);
         void Draw(bool over, bool grey) => off.Draw(c => { u.BeginFrame(c); u.Slider("a", new Box(20, 40, 200, 12), 0.5f, (_, _) => moved++, Col.White, wheelStep: 0.1f); if (grey) u.Inert(0); if (over) u.Add("away", new Box(0, 0, 300, 100), () => { }).Wheel = (_, _) => popup++; u.EndFrame(); });
         Draw(false, false); u.WheelAt(100, 46, 120, false, 1, true); Eq(1, moved, "free: it moves"); Draw(true, false); u.WheelAt(100, 46, 120, false, 5, true); Eq((1, 1), (moved, popup), "under a popup: the popup's"); Draw(false, true); u.WheelAt(100, 46, 120, false, 9, true); Eq(1, moved, "greyed out: nothing");
+    }
+
+    [Scenario("a muted slider keeps its volume: a step with the keys, the wheel or a drag starts from where it was, not from 0; a microphone stays muted")]
+    public static void MutedKeepsItsVolume()
+    {
+        using var r = new LevelRig(); var ux = r.Isl.Ux; r.Mic.Volume = 1; r.Mic.Muted = true; r.Au.Outputs[0].Muted = true; r.Au.Apps[1].Muted = true; r.Tick(0.3); r.Shot("sound-muted");
+        ux.Find("invol:m1").Adjust(-1); Near(0.98, r.Mic.Volume, 0.001, "100%, one step down"); r.Tick(0.1); ux.Find("invol:m1").Adjust(1); Near(1, r.Mic.Volume, 0.001, "and up"); True(r.Mic.Muted, "still muted"); Eq("", r.Log, "nobody unmuted it");
+        ux.Find("outvol:o1").Wheel(120, false); Near(0.62, r.Au.Outputs[0].Volume, 0.001, "a speaker, with the wheel"); ux.Find("appvol:Browser").Adjust(-1); Near(0.98, r.Au.Apps[1].Volume, 0.001, "an app");
+    }
+
+    [Scenario("keyboard: on a slider, Left and Right go to what's beside it and change nothing; with Shift they change it, and it says so until they have")]
+    public static void ArrowsPassSliders()
+    {
+        using var r = new LevelRig(); var ux = r.Isl.Ux; const int left = 0x25, right = 0x27; void Key(int vk, bool shift = false) { ux.FocusKey(vk, false, shift); r.Tick(0.3); }
+        ux.FocusOn("outvol:o1"); r.Tick(0.2); True(ux.Find("outvol:o1").Tooltip?.Contains("Shift") == true, "it says how"); r.Shot("sound-key-hint");
+        Key(left); Eq("out:o1", ux.Focused, "to its name, to pick it"); Key(right); Eq("outvol:o1", ux.Focused, "back"); Key(right); Eq("outmute:o1", ux.Focused, "to its mute"); Key(left); Near(0.6, r.Au.Outputs[0].Volume, 0.0001, "nothing changed on the way");
+        Key(right, shift: true); Near(0.62, r.Au.Outputs[0].Volume, 0.001, "Shift: louder"); Key(left, shift: true); Key(left, shift: true); Near(0.58, r.Au.Outputs[0].Volume, 0.001, "and quieter"); Eq("outvol:o1", ux.Focused, "staying on it");
+        Eq(null, ux.Find("outvol:o1").Tooltip, "known now: no more said"); Key(0xBB); Near(0.6, r.Au.Outputs[0].Volume, 0.001, "+ works without Shift"); Key(0x22); Near(0.5, r.Au.Outputs[0].Volume, 0.001, "Page Down by more");
     }
 }

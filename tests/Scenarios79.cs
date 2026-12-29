@@ -122,11 +122,11 @@ public static partial class Scenarios
                 rig.Run(0.15);   // its own buttons have come out
                 foreach (int way in new[] { Right, Left })   // to the end, and back past where it started to the other
                 {
-                    for (int k = 0; k < 14 && ux.Find(rig.At) is not { Slides: true }; k++) { string at = rig.At; rig.Key(way); Look(byArrow, "sideways"); if (rig.At == at) break; }
+                    for (int k = 0; k < 14; k++) { string at = rig.At; rig.Key(way); Look(byArrow, "sideways"); if (rig.At == at) break; }
                     if (way != Right) continue;
                     // what's over the end of a row (a list's own buttons, at its top right), and what's beside that
                     string end = rig.At; rig.Key(Up); Look(byArrow, "Up from the end");
-                    if (!rig.At.StartsWith("tab:") && !rig.At.StartsWith("dash:") && ux.Find(rig.At) is not { Slides: true }) for (int by = Right; by >= Left; by -= 2) { rig.Key(by); Look(byArrow, "beside it"); }
+                    if (!rig.At.StartsWith("tab:") && !rig.At.StartsWith("dash:")) for (int by = Right; by >= Left; by -= 2) { rig.Key(by); Look(byArrow, "beside it"); }
                     ux.FocusOn(end); rig.Run(0.1);
                 }
                 ux.FocusOn(row); rig.Run(0.1);
@@ -142,16 +142,14 @@ public static partial class Scenarios
             if (rig.At != start) report.Add($"{tab}: Up ends on {rig.At}, not back on the tab");
             want.RemoveWhere(id => id.StartsWith("tab:") && id != start || id.StartsWith("dash:"));
             foreach (var id in want.Where(id => !byTab.Contains(id))) report.Add($"{tab}: Tab never gets to {id}");
-            foreach (var id in want.Where(id => !byArrow.Contains(id) && !ByEnter(id) && !InTile(id))) report.Add($"{tab}: the arrows never get to {id}");
+            foreach (var id in want.Where(id => !byArrow.Contains(id) && !InTile(id))) report.Add($"{tab}: the arrows never get to {id}");
             Console.WriteLine($"    {tab}: {want.Count} controls");
         }
         foreach (var r in report.Take(60)) Console.WriteLine("    " + r);
         Eq(0, report.Count, "controls out of the keyboard's reach");
         True(walked >= 4, $"tabs walked ({walked})");
-        // a slider's own keys are Left and Right: the mute beside it is Enter on the slider
         // a tile's own buttons, in a grid where Left and Right are for the tiles: Tab's to reach (its menu key and + - do the same)
         bool InTile(string id) => id.StartsWith("shelf:text") && id.EndsWith(":more") || id.StartsWith("ha:climate.") && id.Count(c => c == ':') == 2;
-        bool ByEnter(string id) => id.StartsWith("outmute:") || id.StartsWith("appmute:");
     }
 
     /// <summary>Settings with something on every page, for walking it with the keys.</summary>
@@ -211,7 +209,7 @@ public static partial class Scenarios
                     if (!along.Add(row)) return;
                     foreach (int way in new[] { Right, Left })
                     {
-                        for (int k = 0; k < 14 && ux.Find(ux.Focused) is not ({ Slides: true } and { Group: null }); k++)
+                        for (int k = 0; k < 14 && ux.Find(ux.Focused) is not { Arrows: true, Group: null }; k++)
                         {
                             string at = ux.Focused; Press(rig, way, frames: 6);
                             if (ux.Focused.StartsWith("sec:")) break;
@@ -224,8 +222,8 @@ public static partial class Scenarios
                 for (int i = 0; i < 90; i++) { string at = ux.Focused; Press(rig, Down, frames: 16); Look(arrows, "Down"); if (ux.Focused == at) break; Row(); }
                 for (int i = 0; i < 90; i++) { string at = ux.Focused; Press(rig, Up, frames: 16); Look(arrows, "Up"); if (ux.Focused == at) break; Row(); }
                 if (rig.W.ScrollTargetForTest > 1) report.Add($"{name}: Up to the top leaves the page scrolled by {rig.W.ScrollTargetForTest:0}");
-                for (int i = 0; i < 14 && !ux.Focused.StartsWith("sec:"); i++) if (ux.Find(ux.Focused).Slides) Press(rig, Up); else Press(rig, Left);
-                if (ux.Focused != "sec:" + s && !ux.Find(ux.Focused).Slides) report.Add($"{name}: Left ends on {ux.Focused}, not back in the sidebar");
+                for (int i = 0; i < 14 && !ux.Focused.StartsWith("sec:"); i++) if (ux.Find(ux.Focused).Arrows) Press(rig, Up); else Press(rig, Left);
+                if (ux.Focused != "sec:" + s && !ux.Find(ux.Focused).Arrows) report.Add($"{name}: Left ends on {ux.Focused}, not back in the sidebar");
                 want.RemoveWhere(id => ux.Find(id)?.MouseOnly == true || id == "theme:prev");
                 foreach (var id in want.Where(id => !tab.Contains(id) && !(ux.Find(id) is { Group: not null, First: false }) && !id.StartsWith("theme:"))) report.Add($"{name}: Tab never gets to {id}");
                 foreach (var id in want.Where(id => !arrows.Contains(id))) report.Add($"{name}: the arrows never get to {id}");

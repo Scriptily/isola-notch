@@ -1075,7 +1075,7 @@ public sealed unsafe partial class SettingsWindow
                 colS = Math.Min(1, MathF.Sqrt(dx * dx + dy * dy) / (WheelD / 2));
                 SetWheelColor(fin);
             };
-            wz.Slides = true;   // round the wheel, a twenty-fourth at a time
+            wz.Slides = wz.Arrows = true;   // round the wheel, a twenty-fourth at a time
             wz.Adjust = by => { colH = (colH + by / 24f + 1) % 1; if (colS < 0.15f) colS = 1; SetWheelColor(true); };
         }
 
@@ -1569,7 +1569,7 @@ public sealed unsafe partial class SettingsWindow
                 var z = ux.Add(zid, hitBox, () => Pick(k), ThemeRadius);
                 if (!chosen) z.Tooltip = "Use " + label;
                 // with the keys: along them with Left and Right, Enter to use one
-                z.Group = "themes"; z.First = i == themeView; z.Slides = true;
+                z.Group = "themes"; z.First = i == themeView; z.Slides = z.Arrows = true;
                 z.Adjust = by =>
                 {
                     int to = k + Math.Sign(by);

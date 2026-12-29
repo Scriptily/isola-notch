@@ -120,7 +120,7 @@ public sealed partial class Ux
         var at = focusShown ? Last(live, focusId) : null;
         switch (vk)
         {
-            case 0x25 or 0x27 when at?.Adjust != null && !ctrl && (at.Slides || shift): Adjust(at, vk == 0x27 ? 1 : -1); return true;
+            case 0x25 or 0x27 when at?.Adjust != null && !ctrl && (at.Arrows || shift): shifted |= shift; Adjust(at, vk == 0x27 ? 1 : -1); return true;
             case 0x26 or 0x28 or 0x25 or 0x27 when ctrl && at?.Nudge != null: at.Nudge(vk is 0x26 or 0x25 ? -1 : 1); reveals = 4; stillFor = 0; owed = 0; RequestFrame(); return true;   // the page goes along with it
             case 0xBB or 0x6B or 0xBD or 0x6D when at?.Adjust != null && !ctrl: Adjust(at, vk is 0xBB or 0x6B ? 1 : -1); return true;
             case 0x21 or 0x22 when at?.Adjust != null && at.Slides: Adjust(at, vk == 0x21 ? 5 : -5); return true;

@@ -16,15 +16,15 @@ public static partial class Scenarios
         rig.W.GoTo("Appearance"); rig.Frames(20);
         double was = rig.Cfg.Scale;
         ux.FocusOn("s:scale"); rig.Frames(3);
-        Press(rig, Right); Eq(Math.Round(was + 0.05, 3), Math.Round(rig.Cfg.Scale, 3), "a step up");
-        Press(rig, Left); Press(rig, Left); Eq(Math.Round(was - 0.05, 3), Math.Round(rig.Cfg.Scale, 3), "two down");
+        Press(rig, Right, shift: true); Eq(Math.Round(was + 0.05, 3), Math.Round(rig.Cfg.Scale, 3), "a step up");
+        Press(rig, Left, shift: true); Press(rig, Left, shift: true); Eq(Math.Round(was - 0.05, 3), Math.Round(rig.Cfg.Scale, 3), "two down");
         Eq("s:scale", ux.Focused, "still on the slider");
         // every slider answers a key: a step too small for its rounding left it where it was
         foreach (var (section, id) in new[] { ("Behavior", "s:autohide"), ("Behavior", "s:zone"), ("Notifications", "s:alertsec"), ("Search & Keys", "s:results") })
         {
             rig.W.GoTo(section); rig.Frames(20);
             string before = (rig.Cfg.AutoHideMinutes, rig.Cfg.RevealZoneWidth, rig.Cfg.AlertSeconds, rig.Cfg.SearchResults).ToString();
-            ux.FocusOn(id); rig.Frames(3); Press(rig, Right);
+            ux.FocusOn(id); rig.Frames(3); Press(rig, Right, shift: true);
             string after = (rig.Cfg.AutoHideMinutes, rig.Cfg.RevealZoneWidth, rig.Cfg.AlertSeconds, rig.Cfg.SearchResults).ToString();
             False(before == after, id + " moved");
         }

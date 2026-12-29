@@ -264,11 +264,10 @@ public sealed partial class AudioService
     }
 
     /// <summary>
-    /// Where Windows keeps a device's enhancements, spatial sound and format: its page in Windows 11's Settings (Windows
-    /// 10's has no page for one device), else its window in the old Control Panel.
+    /// A device's own Properties window (General, Levels, Enhancements, Advanced, Spatial sound), without the Sound window
+    /// it's usually reached from. Not Windows 11's page in Settings: that one leaves some of it to this window.
     /// </summary>
-    internal static (string what, string args) PropertiesOf(string id, int build) =>
-        build >= 22000 ? ("ms-settings:sound-properties?endpointId=" + id, null) : ("rundll32.exe", "shell32.dll,Control_RunDLL mmsys.cpl,," + id + ",general");
+    internal static (string what, string args) PropertiesOf(string id) => ("rundll32.exe", "shell32.dll,Control_RunDLL mmsys.cpl,," + id + ",general");
 
     internal Func<OutputDevice, bool> Switch;   // tests stand in for Windows
 

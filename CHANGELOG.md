@@ -25,8 +25,8 @@ notes.
 - `Shift+click` in the clipboard panel pastes an item and keeps the panel open, so
   you can paste it again or go on to the next. It used to paste as plain text,
   which is still `Shift+Enter`.
-- Double-click a speaker or microphone in the Sound tab for its properties in
-  Windows: enhancements, spatial sound, format.
+- Double-click a speaker or microphone in the Sound tab to open its Properties
+  window: levels, enhancements, format, spatial sound.
 
 ### Changed
 
@@ -41,11 +41,17 @@ notes.
 - Hold Shift and scroll to change any volume or brightness slider on the island, a Home
   Assistant light, or a slider in Settings, also in lists that scroll.
   Without Shift the wheel only scrolls, so it can't change a volume by accident.
+- With the keyboard, Left and Right go past a slider to what's beside it, and Shift
+  with them changes it. They used to change it and there was no way off it sideways.
+  `+`, `-`, `Page Up` and `Page Down` still work too.
 - "Your feedback ID" in Settings -> Feedback is now "Your ID", as crash reports go
   by the same number.
 
 ### Fixed
 
+- A muted speaker, microphone or app showed its volume at 0, and a step with the
+  keys, the wheel or the mouse set it from there: unmuted, it stayed almost silent.
+  Its slider now keeps its place, in grey.
 - Pasting from the clipboard panel took a quarter of a second longer when the item
   was the last one copied or pasted.
 - A quick `Alt+Tab` with Isola's window switcher changed windows without showing

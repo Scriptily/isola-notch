@@ -60,10 +60,15 @@ public sealed partial class Ux
         public Action Edit;
         /// <summary>What Enter does where a click does nothing: a volume's slider mutes it.</summary>
         public Action Enter;
-        /// <summary>A step up (1) or down (-1), for a slider or a light: the arrows, + and -.</summary>
+        /// <summary>A step up (1) or down (-1), for a slider or a light: Shift with Left and Right, + and -.</summary>
         public Action<int> Adjust;
-        /// <summary>A slider: Left and Right move it, not the focus.</summary>
+        /// <summary>A slider: Page Up and Page Down move it by more.</summary>
         public bool Slides;
+        /// <summary>
+        /// Left and Right change it without Shift (the row of themes, the color wheel). Not a slider: there was no way
+        /// off it to what's beside it, and passing over a volume changed it.
+        /// </summary>
+        public bool Arrows;
         /// <summary>Moves it a place along its list with Ctrl and an arrow, for what the mouse drags.</summary>
         public Action<int> Nudge;
         /// <summary>What the Delete key does to it (without one, its own x or trash button).</summary>
@@ -520,6 +525,7 @@ public sealed partial class Ux
     }
     /// <summary>How long after its last notch a scroll still belongs to the zone it started on.</summary>
     public const double LatchSeconds = 0.5;
+    bool shifted;   // a slider was changed with Shift and an arrow: no more need to say how
     string wheelZone, hintOn; double wheelAt = double.NegativeInfinity, hintUntil;
     /// <summary>The wheel was tried on this one without Shift.</summary>
     public string WheelHint(string id) => hintOn == id && Now() < hintUntil ? "Hold Shift and scroll to change it" : null;
@@ -696,7 +702,8 @@ public sealed partial class Ux
         z.Enter = enter; z.Slides = true;
         z.Adjust = by => { cur = Math.Clamp(cur + by * step, 0, 1); onChange(cur, true); };
         z.Look = track.Inset(-3, Math.Min(0, (track.H - 14) / 2)); z.LookRadius = 7;
-        if (wheelStep > 0) { z.WheelSets = true; z.Tooltip = WheelHint(id); }
+        if (wheelStep > 0) z.WheelSets = true;
+        z.Tooltip = WheelHint(id) ?? (focusShown && focusId == id && !shifted ? "Shift with Left or Right changes it" : null);
         if (wheelStep > 0) z.Wheel = (d, hz) => { cur = Math.Clamp(cur + Math.Sign(d) * wheelStep * Math.Max(1, Math.Abs(d) / 120f), 0, 1); onChange(cur, true); };
         float h = HoverT(id), d = Anim("drag:" + id, Dragging == id ? 1 : 0, SpringSpec.Snappy);
         float th = thickness * (1 + 0.6f * Math.Max(h, d));
