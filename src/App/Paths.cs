@@ -40,11 +40,12 @@ public static class Paths
     public static bool Apart { get { _ = Home; return apart; } }
 
     /// <summary>
-    /// Where crash reports go. Nowhere from a test run or a development build: their crashes are made on purpose.
+    /// Where crash reports go. Nowhere from a test run or a development build: their crashes are made on purpose. Nor
+    /// from someone's own build, which has no key to sign them with (Signed).
     /// ISOLA_CRASH_HUB names another place for those only, never for a real install.
     /// </summary>
     public static string CrashHub => Environment.GetEnvironmentVariable("ISOLA_HOME") is { Length: > 0 } || DevelopmentHome(new DirectoryInfo(AppContext.BaseDirectory.TrimEnd('\\'))) != null
-        ? Environment.GetEnvironmentVariable("ISOLA_CRASH_HUB") : Services.Crashes.Endpoint;
+        ? Environment.GetEnvironmentVariable("ISOLA_CRASH_HUB") : Services.Signed.Can ? Services.Crashes.Endpoint : null;
 
     /// <summary>
     /// The folder, made if it isn't there. One that can't be (its drive is gone, Windows refuses) is replaced by a

@@ -52,7 +52,9 @@ Get-ChildItem (Join-Path $PSScriptRoot 'publish') -Directory -ErrorAction Silent
 $out = Join-Path $PSScriptRoot "publish\$version-$(Get-Date -Format yyyyMMddHHmmss)"
 $app = Join-Path $out 'app'
 $payload = Join-Path $out 'payload.zip'
-Step "island $version (NativeAOT)" { dotnet publish Isola.csproj -c Release -p:Aot=true -p:Version=$version -o $app -nologo -v q }
+$signing = & (Join-Path $PSScriptRoot 'tools\report-key.ps1') -Version $version -Root $PSScriptRoot
+try { Step "island $version (NativeAOT)" { dotnet publish Isola.csproj -c Release -p:Aot=true -p:Version=$version "-p:SigningKey=$signing" -o $app -nologo -v q } }
+finally { if ($signing) { Remove-Item $signing -Force -ErrorAction SilentlyContinue } }
 
 # Only what the island needs at run time: no debug symbols. This build's own are kept aside: a crash report names
 # a spot in Isola.exe, and only they say which code is there.

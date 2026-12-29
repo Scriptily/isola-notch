@@ -2769,9 +2769,9 @@ public sealed partial class Island : ITouchTarget
             // a hairline highlight that catches the edge, like light on glass:
             // clipped to the shape, so only its inner half shows and nothing
             // spills past the island's outline
-            // (brighter on glass, where the edge is what tells the island from what's behind it)
+            // (no brighter on glass: a clear line all round read as a border drawn on it)
             float rim = Cfg.Theme switch { "graphite" => 0.12f, "ink" => 0.05f, _ => 0.08f };
-            if (notch < 0.5f) { c.Push(pill, 1); c.C.DrawGeometry(pill, c.Brush(Col.White.A((rim + 0.12f * glass) * vis * (1 - notch))), 1.5f); c.Pop(); }
+            if (notch < 0.5f) { c.Push(pill, 1); c.C.DrawGeometry(pill, c.Brush(Col.White.A(rim * vis * (1 - notch))), 1.5f); c.Pop(); }
 
             // content
             RowShape = ShapeWithEars(box, notch > 0.5f);

@@ -56,6 +56,8 @@
 
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <!-- this version's key to sign its reports with, made by build.ps1 (tools\report-key.ps1); a build without it can't send any -->
+    <Compile Include="$(SigningKey)" Condition="'$(SigningKey)' != ''" />
     <!-- Only what the app loads at run time: the other logos and README images in
          assets\ stay out of the install. -->
     <None Include="assets\island.ico" CopyToOutputDirectory="PreserveNewest" />

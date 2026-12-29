@@ -254,6 +254,9 @@ public sealed partial class Feedback
     /// <summary>The numbers of the reports this computer has sent, newest last.</summary>
     public IReadOnlyList<long> Reports => reports;
 
+    /// <summary>What a build without the hub's key says in place of the form's hints.</summary>
+    public const string OwnBuild = "This copy of Isola was built from its source, so it can't send feedback. Open an issue on GitHub instead.";
+
     public readonly record struct Result(string Error, long Report)
     {
         public bool Ok => Error == null;
@@ -342,6 +345,7 @@ public sealed partial class Feedback
     public async Task<Result> SendAsync(string endpoint, FeedbackKind kind, string subject, string text, string version, string windows, bool store, string logs)
     {
         if (string.IsNullOrEmpty(endpoint)) return new("Feedback isn't available in this build.", 0);
+        if (!Signed.Can) return new(OwnBuild, 0);
         subject = (subject ?? "").Trim();
         text = (text ?? "").Trim();
         if (subject.Length > SubjectMax) subject = subject[..SubjectMax];
@@ -350,8 +354,8 @@ public sealed partial class Feedback
         string fp = Fingerprint(subject, text);
         try
         {
-            using var body = new StringContent(Payload(UserIdFrom(Hardware), VerifierFrom(Hardware), kind, subject, text, version, windows, store, logs, Offset(now())), Encoding.UTF8, "application/json");
-            using var resp = await http.PostAsync(endpoint, body).ConfigureAwait(false);
+            using var ask = Signed.Post(endpoint, Payload(UserIdFrom(Hardware), VerifierFrom(Hardware), kind, subject, text, version, windows, store, logs, Offset(now())));
+            using var resp = await http.SendAsync(ask).ConfigureAwait(false);
             var answer = await Answer(resp).ConfigureAwait(false);
             string said = Str(answer, "message"), u = Str(answer, "user");
             // whatever it answered, the ID it names is this computer's from now on

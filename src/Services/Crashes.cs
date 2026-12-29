@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Isola.App;
+using Connection = Windows.Networking.Connectivity.NetworkInformation;
 
 namespace Isola.Services;
 
@@ -349,6 +350,8 @@ public sealed partial class Crashes
         var o = new JsonObject
         {
             ["app"] = "isola",
+            // its own number, so one that's sent again (its answer lost on the way) is counted once
+            ["id"] = Guid.NewGuid().ToString("N"),
             ["user"] = Feedback.MachineUser,
             ["verifier"] = Feedback.MachineVerifier,
             ["kind"] = f.Kind,
@@ -372,10 +375,18 @@ public sealed partial class Crashes
         return true;
     }
 
+    readonly SemaphoreSlim sending = new(1, 1);
     /// <summary>Sends what's waiting; false when some of it still is (no connection, or the hub is down).</summary>
     public async Task<bool> SendAsync(string endpoint)
     {
         if (string.IsNullOrEmpty(endpoint)) return true;
+        await sending.WaitAsync().ConfigureAwait(false);
+        try { return await SendAll(endpoint).ConfigureAwait(false); }
+        finally { sending.Release(); }
+    }
+
+    async Task<bool> SendAll(string endpoint)
+    {
         while (true)
         {
             JsonObject o;
@@ -384,14 +395,17 @@ public sealed partial class Crashes
             string kind = (string)o["kind"];
             try
             {
-                using var body = new StringContent(o.ToJsonString(), Encoding.UTF8, "application/json");
-                using var resp = await http.PostAsync(endpoint, body).ConfigureAwait(false);
+                using var ask = Signed.Post(endpoint, o.ToJsonString());
+                using var resp = await http.SendAsync(ask).ConfigureAwait(false);
                 string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
                 JsonObject answer = null;
                 try { answer = JsonNode.Parse(text) as JsonObject; } catch (System.Text.Json.JsonException) { }
                 // only the hub's own word counts: a page in between can answer anything
                 if (answer == null || (int)resp.StatusCode >= 500) { Log.W("crash", $"the hub answered {(int)resp.StatusCode}; the report waits"); return false; }
-                if (answer["user"] is JsonValue u && u.TryGetValue(out string id) && Feedback.ValidUserId(id)) Given?.Invoke(id);
+                bool named = answer["user"] is JsonValue u && u.TryGetValue(out string id) && Feedback.ValidUserId(id);
+                // "slow down" to a whole network isn't about this computer (that names it): it may go later
+                if (resp.StatusCode == HttpStatusCode.TooManyRequests && !named) { Log.I("crash", "the hub is busy; the report waits"); return false; }
+                if (named) Given?.Invoke((string)answer["user"]);
                 lock (gate) { waiting.Remove(o); Save(); }
                 if (resp.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created) { Log.I("crash", "crash report sent"); Sent?.Invoke(kind); }
                 else Log.W("crash", $"the hub didn't want the report ({(int)resp.StatusCode})");
@@ -400,15 +414,45 @@ public sealed partial class Crashes
         }
     }
 
-    /// <summary>How long after a try that failed the next one comes; after the last, the next start tries.</summary>
-    static readonly TimeSpan[] Again = { TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(10), TimeSpan.FromHours(1) };
-    /// <summary>After a try that failed: again for a while. <paramref name="wanted"/> stops it when the setting goes off.</summary>
-    public async Task KeepTrying(string endpoint, Func<bool> wanted)
+    /// <summary>How long after a try that failed the next one comes; the last goes on for as long as Isola runs, and the next start tries at once.</summary>
+    internal TimeSpan[] Again = { TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(10), TimeSpan.FromHours(1), TimeSpan.FromHours(6) };
+    /// <summary>Windows says a connection is back several times over, before it quite is.</summary>
+    internal TimeSpan Settle = TimeSpan.FromSeconds(5);
+    readonly SemaphoreSlim back = new(0, 1);
+    int trying;
+    /// <summary>The internet is back: what's waiting goes now, not at the next try.</summary>
+    public void Online() { try { back.Release(); } catch (SemaphoreFullException) { } }
+
+    /// <summary>
+    /// Sends what's waiting, and goes on trying until it's gone: after a while, and as soon as the internet is back
+    /// (<see cref="Online"/>). <paramref name="wanted"/> stops it when the setting goes off.
+    /// </summary>
+    public async Task Deliver(string endpoint, Func<bool> wanted)
     {
-        foreach (var wait in Again)
+        if (await SendAsync(endpoint).ConfigureAwait(false) || Interlocked.Exchange(ref trying, 1) == 1) return;
+        // connected to a router that has no internet doesn't count, and Windows says when that changes too
+        void Changed(object _)
         {
-            await Task.Delay(wait).ConfigureAwait(false);
-            if (!wanted() || await SendAsync(endpoint).ConfigureAwait(false)) return;
+            try { if (Connection.GetInternetConnectionProfile()?.GetNetworkConnectivityLevel() == Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess) Online(); }
+            catch { }
+        }
+        try { Connection.NetworkStatusChanged += Changed; } catch (Exception ex) { Log.W("crash", "can't tell when the internet is back: " + ex.Message); }
+        try
+        {
+            for (int i = 0; ; i++)
+            {
+                if (await back.WaitAsync(Again[Math.Min(i, Again.Length - 1)]).ConfigureAwait(false))
+                {
+                    await Task.Delay(Settle).ConfigureAwait(false);
+                    back.Wait(0);   // the rest of the same news
+                }
+                if (!wanted() || await SendAsync(endpoint).ConfigureAwait(false)) return;
+            }
+        }
+        finally
+        {
+            try { Connection.NetworkStatusChanged -= Changed; } catch { }
+            Interlocked.Exchange(ref trying, 0);
         }
     }
 

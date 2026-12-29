@@ -14,6 +14,8 @@ public static class Program
     public static int Main(string[] args)
     {
         Services.ShelfStore.Recycle = File.Delete; Services.ShelfStore.Passing = _ => false;   // nothing of the tests' goes to this PC's Recycle Bin
+        // a key of the tests' own: the real one is only in released builds
+        Services.Signed.Instead = ("1.24", System.Security.Cryptography.HMACSHA256.HashData(Convert.FromHexString("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"), "1.24"u8));
         App.Dates.DayFirst = false;   // the tests read dates the American way, whatever this PC's region is
         // regenerate the shipped example from the real defaults
         if (args.Length == 2 && args[0] == "--example-config")

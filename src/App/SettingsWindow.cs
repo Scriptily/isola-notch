@@ -2771,12 +2771,12 @@ public sealed unsafe partial class SettingsWindow
         var row = new Box(L.X, L.Y, L.W, 44);
         var btn = new Box(row.Right - 168, row.CY - 17, 168, 34);
         string note = justSent ? null
-            : fbError ?? (Feedback.Endpoint.Length == 0 ? "Feedback isn't available in this build yet." : waiting || !untouched ? problem : null);
+            : fbError ?? (!Signed.Can ? Feedback.OwnBuild : waiting || !untouched ? problem : null);
         if (justSent) FeedbackThanks(new Box(row.X + 4, row.Y, btn.X - row.X - 20, row.H));
         if (note != null)
             canvas.Text(note, new Box(row.X + 4, row.Y, btn.X - row.X - 20, row.H), 12, justSent ? Col.Hex(0x34c759) : fbError != null ? Col.Hex(0xff6961) : Col.White.A(0.55f),
                 FontWeight.Medium, HAlign.Left, VAlign.Middle, true);
-        bool can = problem == null && !fbBusy && !justSent && Feedback.Endpoint.Length > 0;
+        bool can = problem == null && !fbBusy && !justSent && Signed.Can;
         float sent = ux.Anim("fb:sent", justSent ? 1 : 0, SpringSpec.Snappy);
         canvas.Fill(btn, Col.Mix(Col.Hex(0x0a84ff), Col.Hex(0x34c759), sent).A(can || justSent ? 1 : 0.35f), 17);
         if (can) { ux.Add("fb:send", btn, SendFeedback, 17); canvas.Fill(btn, Col.White.A(0.12f * ux.HoverT("fb:send")), 17); }
@@ -3135,7 +3135,7 @@ public sealed unsafe partial class SettingsWindow
                 svc.Updates?.Busy == true || svc.Tools?.Busy == true || Spinning(checkAt));
         }
         L.Header("Logs");
-        Toggle(L, "crashes", "Send crash reports", "When Isola crashes or an antivirus stops it: the error, its log and your computer's specs, with anything personal removed", work.CrashReports, v => work.CrashReports = v);
+        if (Signed.Can) Toggle(L, "crashes", "Send crash reports", "When Isola crashes or an antivirus stops it: the error, its log and your computer's specs, with anything personal removed", work.CrashReports, v => work.CrashReports = v);
         Unlisted(() => Button(L, "log", "Log file", Services.OutsidePackage.Outside(Paths.LogFile), "Open log", () => { Log.Flush(); Services.Shell.Open(Paths.LogFile); }));
         Unlisted(() => Button(L, "folder", "Data folder", "Settings, notes, shelf and logs", "Open folder", () => Services.Shell.Open(Paths.Home)));
         L.Header("Reset");

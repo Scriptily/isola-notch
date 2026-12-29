@@ -68,7 +68,12 @@ jobs:
       - name: Build IsolaSetup.exe (NativeAOT)
         shell: pwsh
         working-directory: src
-        run: .\build.ps1 -SkipTests
+        env:
+          REPORT_KEY: ${{ secrets.REPORT_KEY }}
+        run: |
+          # without it the release couldn't send feedback or crash reports
+          if ((Test-Path tools\report-key.ps1) -and -not $env:REPORT_KEY) { throw "the repository secret REPORT_KEY isn't set" }
+          .\build.ps1 -SkipTests
 
       - name: Build attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -137,6 +142,8 @@ jobs:
         if: hashFiles('src/store/build-msix.ps1') != ''
         shell: pwsh
         working-directory: src
+        env:
+          REPORT_KEY: ${{ secrets.REPORT_KEY }}
         run: |
           .\store\build-msix.ps1 -SkipTiles
           "path=$((Resolve-Path "dist\Isola-$env:VERSION.msix").Path)" >> $env:GITHUB_OUTPUT

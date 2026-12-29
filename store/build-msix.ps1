@@ -39,7 +39,9 @@ $layout = Join-Path $root "publish\msix-$version"
 if (-not $SkipBuild) {
     # older versions' layouts are never used again
     Get-ChildItem (Join-Path $root 'publish') -Directory -Filter 'msix-*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
-    & { $ErrorActionPreference = 'Continue'; dotnet publish Isola.csproj -c Release -p:Aot=true -p:Version=$version -o $layout -nologo -v q }
+    $signing = & (Join-Path $root 'tools\report-key.ps1') -Version $version -Root $root
+    try { & { $ErrorActionPreference = 'Continue'; dotnet publish Isola.csproj -c Release -p:Aot=true -p:Version=$version "-p:SigningKey=$signing" -o $layout -nologo -v q } }
+    finally { if ($signing) { Remove-Item $signing -Force -ErrorAction SilentlyContinue } }
     if ($LASTEXITCODE) { throw "dotnet publish failed ($LASTEXITCODE)" }
     # out of the package, but kept: they turn a spot in a crash report into a line of code
     $symbols = Join-Path $root 'dist\symbols\store'

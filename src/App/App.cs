@@ -102,7 +102,7 @@ public sealed unsafe partial class App
         first.ContinueWith(t =>
         {
             if (t.IsFaulted) Log.E("crash", "couldn't report the last run", t.Exception);
-            else if (!t.Result) _ = crashes.KeepTrying(Paths.CrashHub, () => cfg.CrashReports);
+            else if (!t.Result) _ = crashes.Deliver(Paths.CrashHub, () => cfg.CrashReports);
         });
         if (left != null && (left.Noted != null || left.Code is { } code && WindowsBanners.Crashed(code)) && left.Ran(left.Noted?.At) is { } ran && ran < TimeSpan.FromSeconds(30))
             try { first.Wait(4000); } catch { }
@@ -122,7 +122,7 @@ public sealed unsafe partial class App
         if (!cfg.CrashReports || string.IsNullOrEmpty(Paths.CrashHub) || svc.Crashes == null) return;
         string log = Log.Tail(Feedback.LogMaxChars);
         if (svc.Crashes.Blocked(name, log, SystemDetails, OwnVersion, Packaging.IsStore, Secrets(cfg)))
-            _ = svc.Crashes.SendAsync(Paths.CrashHub);
+            _ = svc.Crashes.Deliver(Paths.CrashHub, () => cfg.CrashReports);
     }
 
     [LibraryImport("uxtheme.dll", EntryPoint = "#135")] private static partial int SetPreferredAppMode(int mode);
