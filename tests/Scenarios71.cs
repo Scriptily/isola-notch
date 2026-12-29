@@ -54,7 +54,7 @@ public static partial class Scenarios
         finally { off.Dispose(); web.Dispose(); try { Directory.Delete(home, true); } catch { } }
     }
 
-    [Scenario("no tab is crowded: at rest a shelf tile, a copied line and a finished download show one button at most, an output not in use no slider; what's running is stacked, a line each")]
+    [Scenario("no tab is crowded: at rest a shelf tile, a copied line and a finished download show one button at most; what's running is stacked, a line each")]
     public static void TabsAtRest()
     {
         var (isl, host, clock, home, off, step, web) = FullIsland();
@@ -67,7 +67,7 @@ public static partial class Scenarios
             Eq(2, isl.Ux.Zones.Count(z => z.Id is "shelf:more" or "shelf:capture" or "shelf:paste" or "shelf:clear"), "two buttons over them");
             Go("clipboard"); Eq(0, isl.Ux.Zones.Count(z => z.Id.EndsWith(":pin") || z.Id.EndsWith(":del")), "copied lines: nothing on them");
             Go("downloads"); var done = isl.Svc.Downloads.Jobs.First(j => !j.Active); Eq(1, isl.Ux.Zones.Count(z => z.Id.StartsWith("job:" + done.Id + ":")), "a finished one: its folder");
-            Go("sound"); Eq(1, isl.Ux.Zones.Count(z => z.Id.StartsWith("outvol:")), "one output's slider: the one in use");
+            Go("sound"); Eq(isl.Svc.Audio.Outputs.Count, isl.Ux.Zones.Count(z => z.Id.StartsWith("outvol:")), "every output with its slider");
             // the timer and the download, one under the other
             var timer = isl.Ux.Find("act:timer:stop").Box; True(timer.Right > isl.Shape.Right - 50, "the timer has its line to itself");
             double two = isl.TargetHeight; isl.Svc.Timer.Cancel(); isl.ActivityChanged(); step(0.8);
