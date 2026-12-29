@@ -30,6 +30,9 @@
   "RevealZoneHeight": 6,
   "ShowOn": "laptop",
   "HideInFullscreen": true,
+  "AsideTyping": true,
+  "AsideCtrl": true,
+  "AsideShake": true,
   "AlertsOverFullscreen": false,
   "StartWithWindows": true,
   "KeepOnTop": true,
@@ -178,6 +181,7 @@
   "HiddenTabs": [],
   "FirstRun": null,
   "Introduce": [],
+  "AsideTips": 3,
   "CrashReports": true,
   "AutoUpdate": true,
   "Revision": 0

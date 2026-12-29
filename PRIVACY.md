@@ -42,6 +42,10 @@ anywhere:
   rest of the time. No key is saved or logged. When the panel opens, Isola asks
   Windows where the text cursor is, to open there. The emoji you used last are
   saved, encrypted, to list them first
+- Where the text cursor is and which window is in front, while you type in a window
+  that reaches under the island, and whether `Ctrl` is tapped on it, so the island
+  can move out of the way. Isola looks only at the cursor's place, never at what
+  you type, and saves none of it. Settings -> Behavior turns this off
 - While you choose a shortcut in Settings: the keys you press, and which shortcuts a
   running AutoHotkey script or PowerToys already uses, read from their own files
   on this PC. Nothing of it is saved

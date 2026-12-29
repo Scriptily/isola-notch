@@ -246,6 +246,9 @@ public sealed partial class Island : ITouchTarget
         }
         // a notice over the hidden island goes back to hidden as it was: by itself or by hand
         if (m == Mode.Hidden && !why.StartsWith("back to hidden")) HiddenByItself = hidingByItself;
+        // opened, hidden or gone for something fullscreen, it isn't aside any more; a notice only comes in between
+        if (m is not (Mode.Rest or Mode.Peek or Mode.Alert or Mode.Hud)) EndAside();
+        NoteInTheWay(old, m);
         Mode = m;
         if (m == Mode.Off) { Host.SetHitArea(default, 0); }
         else Host.SetShown(true);
@@ -359,7 +362,7 @@ public sealed partial class Island : ITouchTarget
             }
         }
         if (page?.Key != glowKeyFor) { glowKeyFor = page?.Key; UpdateGlowColors(); }
-        bool shown = Mode is not (Mode.Hidden or Mode.Off);
+        bool shown = Mode is not (Mode.Hidden or Mode.Off) && !IsAside;
         var spec = SpringSpec.Expand;
         if (page != null && shown)
         {
@@ -381,9 +384,10 @@ public sealed partial class Island : ITouchTarget
         wasShown = shown;
         float hiddenY = -(float)(H.Target + PillGap + 14 + (UnderKind != null ? 40 : 0));
         if (traveling) shown = false;   // sliding off this screen, to come down on another
-        Y.To(shown ? 0 : hiddenY, shown ? (Cfg.ReduceMotion ? SpringSpec.Reduced : new SpringSpec(0.5, 0.74)) : new SpringSpec(0.42, 1.0));
+        // (asked out of the way it's quicker about it: there's something under it to get to)
+        Y.To(shown ? 0 : hiddenY, shown ? (Cfg.ReduceMotion ? SpringSpec.Reduced : new SpringSpec(0.5, 0.74)) : new SpringSpec(aside ? 0.28 : 0.42, 1.0));
         presence.To(Mode == Mode.Off ? 0 : 1);
-        indicator.To(Mode == Mode.Hidden && Cfg.ShowIndicatorWhenHidden ? 1 : 0);
+        indicator.To((Mode == Mode.Hidden || IsAside) && Cfg.ShowIndicatorWhenHidden ? 1 : 0);
         glowAmt.To(GlowTarget());
         Host.RequestFrame();
     }
@@ -452,6 +456,7 @@ public sealed partial class Island : ITouchTarget
         {
             // kept: the inactivity counts from when it stops keeping it, or, paused, from the pause (so a long
             // pause tucks it away at half an hour, not two minutes after)
+            if (aside) { lastActivity = Clock.Now; ScheduleAutoHide(); return; }   // it counts from when it's back
             if (Mode == Mode.Rest && KeptByMedia()) { lastActivity = Svc.Media.Current is { Playing: false, Ended: false } ? Math.Max(lastActivity, pausedAt) : Clock.Now; ScheduleAutoHide(); return; }
             // a timer running, a download, a call, an agent at work, a meeting about to start: its pill is the
             // activity, and tucked away it was out of sight
@@ -624,6 +629,7 @@ public sealed partial class Island : ITouchTarget
         if (StripOn == on && StripInGame == inGame && StripGame == (game ?? "")) return;
         bool enteringGame = on && inGame && !StripInGame;
         StripOn = on; StripInGame = on && inGame; StripGame = game ?? "";
+        if (StripInGame) EndAside();   // the strip is for the game, and lets every click through as it is
         // the game may have come forward over the island while the strip was off: it slid in behind the game, and
         // popped up in place when the next check put it back on top
         if (enteringGame) { glowAmt.Snap(0); reactive.Snap(0); Host.BackOnTop(); }
@@ -941,12 +947,14 @@ public sealed partial class Island : ITouchTarget
     public void Toggle()
     {
         if (Blocked) return;
-        if (Mode == Mode.Hidden) { MarkActive(); SetMode(Mode.Rest, "toggle"); }
+        if (IsAside) ComeBackFromAside("toggle");
+        else if (Mode == Mode.Hidden) { MarkActive(); SetMode(Mode.Rest, "toggle"); }
         else { RevealSuppressed = true; SetMode(Mode.Hidden, "toggle"); }
     }
 
     public void Reveal(string why)
     {
+        if (IsAside) ComeBackFromAside(why);
         if (Mode != Mode.Hidden) return;
         MarkActive();
         SetMode(Mode.Rest, why);
@@ -1102,6 +1110,7 @@ public sealed partial class Island : ITouchTarget
         if (announced.TryGetValue(key, out double at) && now - at < TrackForget) return;
         foreach (var old in announced.Where(kv => now - kv.Value >= TrackForget).Select(kv => kv.Key).ToList()) announced.Remove(old);
         announced[key] = now; lastTrackAt = now;
+        if (aside) return;   // over what it made room for, a new song isn't worth coming back for
         // peek out with the new track, then tuck away again
         Alert(App.Alerts.Track(m.Title, m.Artist, m.Art, Hues(m.Palette)?[0] ?? Col.Hex(0x8b5cf6)));
     }
@@ -2104,6 +2113,7 @@ public sealed partial class Island : ITouchTarget
         hoverTimer = Ui.After(Cfg.HoverDelayMs / 1000.0, () =>
         {
             if (!Hovering || Mode != Mode.Rest || Busy() || StripInGame || PeekHeld()) return;
+            if (aside) return;   // out for a notice only, the pointer still at what it made room for: its card would open right over that
             if (page == P.Idle && P.Idle.Face.Playing(Clock.Now)) { ArmPeek(); return; }   // petted a moment ago: the card waits for the smile to pass
             SetMode(Mode.Peek, "hover");
         });
@@ -2188,7 +2198,7 @@ public sealed partial class Island : ITouchTarget
 
     public void MouseDown(float x, float y)
     {
-        MarkActive(); pointerUsedAt = Clock.Now; MayAnswer();
+        MarkActive(); pointerUsedAt = pointerPressedAt = Clock.Now; MayAnswer();
         Ui.Cancel(ref hoverTimer);
         // a click anywhere but a text box takes the caret out of the one that has it (it stayed, and typing went on
         // into a box no longer looked at); a button that goes on typing (the reminder chip's x) puts it back
@@ -2269,7 +2279,7 @@ public sealed partial class Island : ITouchTarget
 
     public void Wheel(float x, float y, float delta, bool horizontal, bool touchpad = false, bool shift = false)
     {
-        MarkActive(); pointerUsedAt = Clock.Now;
+        MarkActive(); pointerUsedAt = pointerPressedAt = Clock.Now; ctrlClean = false;   // (Ctrl held to zoom isn't a tap of it)
         if (menuOpen) { CloseMenu(); return; }   // what it was about would scroll away from under it
         // a swipe that started on the tabs stays with them: switching tabs rebuilds the zones under the pointer,
         // and the fingers drift down onto the panel as they go
@@ -2583,14 +2593,14 @@ public sealed partial class Island : ITouchTarget
         return string.Join(" ", l);
     }
 
-    public bool NeedsContinuousFrames => page != null && page.WantsContinuousFrames(this) && Mode is not (Mode.Hidden or Mode.Off);
+    public bool NeedsContinuousFrames => page != null && page.WantsContinuousFrames(this) && Mode is not (Mode.Hidden or Mode.Off) && !IsAside;
     /// <summary>Seconds between looks at the pointer that the resting face wants (the eyes follow it); infinity for none.</summary>
     public double CursorPollInterval => Mode == Mode.Rest && page is IdlePage idle ? idle.CursorPoll(this) : double.PositiveInfinity;
     public double AmbientInterval
     {
         get
         {
-            if (page == null || Mode is Mode.Hidden or Mode.Off) return 0;
+            if (page == null || Mode is Mode.Hidden or Mode.Off || IsAside) return 0;
             double a = page.AmbientInterval(this);
             // the drifting glow is slow, but at 15 frames a second it was seen to step: 30. Not over a game, where it
             // holds still: these frames aren't held to the game's two a second, and each one drawn over a G-Sync game
@@ -3204,7 +3214,7 @@ public sealed partial class Island : ITouchTarget
     {
         if (Mode == Mode.Off) { Host.SetHitArea(default, 0); return; }
         // over a game nothing on the strip takes a click, not even a call's line: every click is the game's
-        if (ClicksPassThrough) { Host.SetHitArea(default, 0); return; }
+        if (ClicksPassThrough || IsAside) { Host.SetHitArea(default, 0); return; }
         if (Mode == Mode.Hidden)
         {
             if (box.Bottom > 10) { Host.SetHitArea(default, 0); return; }   // still sliding away: not a target

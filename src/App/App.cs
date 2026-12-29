@@ -596,6 +596,8 @@ public sealed unsafe partial class App
         if (!Showcasing) Ui.After(12, GetVoices);
         island.SoundOn = a => announcer.On(a, sounds.On);
         island.SoundOff = sounds.Off;
+        island.TellAside = () => island.Alert(Alerts.InTheWay(cfg.AsideCtrl, cfg.AsideShake));
+        island.TipsChanged = SaveConfig;
         island.SoundNear = sounds.Near;
         if (FeedWanted(cfg)) _ = svc.Notifications.StartAsync();
     }
@@ -1925,7 +1927,7 @@ public sealed unsafe partial class App
             case WM_TRAY:
                 int ev = Win32.LoWord(l);
                 if (ev == 0x205 /*RBUTTONUP*/ || ev == 0x7B) { Win32.GetCursorPos(out var p); Menu(p.X, p.Y); }
-                else if (ev == 0x202 /*LBUTTONUP*/) { if (island.Mode == Mode.Hidden) island.Reveal("tray"); else island.Expand(); }
+                else if (ev == 0x202 /*LBUTTONUP*/) { if (island.OutOfSight) island.Reveal("tray"); else island.Expand(); }
                 break;
             case WM_QUIT_ISLAND:
                 Log.I("app", "asked to quit (installer or updater)");
@@ -2042,7 +2044,7 @@ public sealed unsafe partial class App
     void Menu(int x, int y)
     {
         nint m = Win32.CreatePopupMenu();
-        Win32.AppendMenuW(m, 0, 1, island.Mode == Mode.Hidden ? "Show island" : "Hide island");
+        Win32.AppendMenuW(m, 0, 1, island.OutOfSight ? "Show island" : "Hide island");
         Win32.AppendMenuW(m, 0, 2, "Settings…");
         Win32.AppendMenuW(m, 0, 3, "Search\t" + cfg.SearchHotkey);
         if (recorder?.Recording == true)
@@ -2271,7 +2273,7 @@ public sealed unsafe partial class App
         bool mediaWas = cfg.Media, feedWas = FeedWanted(cfg), weatherWas = cfg.Weather, fahrenheitWas = cfg.Fahrenheit, agentsWas = cfg.AgentNotices;
         var calendarWas = (cfg.Calendar, string.Join(" ", cfg.CalendarLinks), cfg.CalendarLead);
         string showWas = cfg.ShowOn;
-        c.Introduce = cfg.Introduce; c.FirstRun = cfg.FirstRun;   // not Settings' to change: its copy may be from before the last one was said
+        c.Introduce = cfg.Introduce; c.FirstRun = cfg.FirstRun; c.AsideTips = cfg.AsideTips;   // not Settings' to change: its copy may be from before the last one was said
         cfg = c;
         SaveConfig();
         if (!cfg.CrashReports) svc.Crashes?.Forget();
@@ -2766,8 +2768,77 @@ public sealed unsafe partial class App
         if (island == null || !host.Shown && island.Mode != Mode.Hidden) return double.PositiveInfinity;
         // hidden: watch for the pointer approaching the top edge; resting: the eyes follow it;
         // open: make sure a leave isn't missed (see PollCursor)
-        if (island.Hovering && island.Mode is Mode.Peek or Mode.Expanded) return 0.1;
-        return island.Mode == Mode.Hidden ? 0.08 : island.CursorPollInterval;
+        if (island.Mode == Mode.Hidden) return 0.08;
+        double every = island.Hovering && island.Mode is Mode.Peek or Mode.Expanded ? 0.1 : island.CursorPollInterval;
+        var (x, y, on) = host.Cursor();
+        return Math.Min(every, island.AsidePoll(x, y, on, clock.Now - pointerMovedAt < 0.3));
+    }
+
+    // ---- out of the way of what's under it (see Island.Watch) ----
+    double pointerMovedAt = -10, caretReadAt = -10, caretAgain = double.NaN, caretEvery = CaretFar;
+    float pointerX, pointerY; uint inputSeen; nint caretFor; bool caretReading, ctrlSeen, watchButton;
+    /// <summary>Seconds between two reads of the text cursor while keys go to it: near the island, and anywhere else.</summary>
+    const double CaretNear = 0.3, CaretFar = 1.0;
+
+    void WatchAside()
+    {
+        if (displays.Laptop == null || !cfg.AsideTyping && !cfg.AsideCtrl && !cfg.AsideShake) return;
+        double now = clock.Now;
+        var (x, y, on) = host.Cursor();
+        if (x != pointerX || y != pointerY) { pointerX = x; pointerY = y; pointerMovedAt = now; }
+        nint front = Win32.GetForegroundWindow();
+        bool button = host.MouseButtonDown, ctrl = Win32.GetAsyncKeyState(0x11) < 0, pressed = button && !watchButton;
+        watchButton = button;
+        // the first look with Ctrl down clears what was pressed before it
+        bool other = ctrl && AnyOtherKey(sinceLast: ctrlSeen);
+        ctrlSeen = ctrl;
+        island.Watch(new Island.Island.Look(x, y, on, button, ctrl, other, pressed && host.PointerOverText(), front));
+        if (cfg.AsideTyping) ReadCaret(now, front, pressed);
+    }
+
+    static bool AnyOtherKey(bool sinceLast)
+    {
+        bool any = false;
+        for (int k = 0x08; k < 0xFF; k++)
+        {
+            if (k is 0x11 or 0xA2 or 0xA3) continue;
+            short s = Win32.GetAsyncKeyState(k);
+            any |= s < 0 || sinceLast && (s & 1) != 0;
+        }
+        return any;
+    }
+
+    /// <summary>
+    /// Where the text cursor is, looked up only once something was typed or clicked, and only while the window in front
+    /// reaches under the island. On another thread: an app that's slow to answer never holds the island up.
+    /// </summary>
+    void ReadCaret(double now, nint front, bool pressed)
+    {
+        if (caretReading || island.StripInGame || island.Blocked || island.Mode is Mode.Hidden or Mode.Off or Mode.Expanded or Mode.Search or Mode.Hello) return;
+        var li = new LASTINPUTINFO { cbSize = 8 };
+        if (!Win32.GetLastInputInfo(ref li)) return;
+        if (pressed || front != caretFor) { caretFor = front; caretReadAt = -10; }
+        // (not for a pointer that's only moving; the look after a click is taken again, as a box takes the keyboard a little later)
+        bool due = li.dwTime != inputSeen && (island.IsAside || pressed || now - pointerMovedAt > 0.1) && now - caretReadAt >= caretEvery;
+        if (!due && !(now >= caretAgain)) return;
+        caretAgain = due ? now + 0.25 : double.NaN;
+        inputSeen = li.dwTime; caretReadAt = now;
+        var spot = island.Spot;
+        if (front == 0 || front == host.Input || !Win32.GetWindowRect(front, out var wr) || host.ToDip(wr) is var w && (w.Y >= spot.Bottom || w.Right <= spot.X || w.X >= spot.Right)) { island.CaretAt(null, front); return; }
+        Win32.GetWindowThreadProcessId(front, out uint pid);
+        if (pid == Environment.ProcessId) { Take(TextCursor.Find(front)); return; }   // Isola's own answers on this thread
+        caretReading = true;
+        System.Threading.Tasks.Task.Run(() => TextCursor.Find(front, deep: false)).ContinueWith(t => Ui.Post(() =>
+        {
+            caretReading = false;
+            if (Win32.GetForegroundWindow() == front) Take(t.IsCompletedSuccessfully ? t.Result : null);
+        }));
+        void Take(RECT? r)
+        {
+            Box? at = r is { } q ? host.ToDip(q) : null;
+            caretEvery = at is { } b && b.Y < island.Spot.Bottom + 40 ? CaretNear : CaretFar;
+            island.CaretAt(at, front);
+        }
     }
 
     double lastPoll;
@@ -2776,6 +2847,7 @@ public sealed unsafe partial class App
     double dragUpAt = -1;
     void PollCursor()
     {
+        WatchAside();
         // a click near the top of the screen, beside the island, means someone is working up there:
         // hovering leaves the island alone for a moment instead of opening it over what they clicked
         bool buttonDown = host.MouseButtonDown;

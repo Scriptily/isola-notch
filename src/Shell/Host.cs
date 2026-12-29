@@ -447,6 +447,20 @@ public sealed unsafe partial class Host : IIslandHost
         return ((p.X - wr.Left) / Scale, (p.Y - wr.Top) / Scale, on);
     }
 
+    /// <summary>A place on the screen in the island's own window (DIPs), as <see cref="Cursor"/> gives the pointer.</summary>
+    public Box ToDip(RECT r)
+    {
+        Win32.GetWindowRect(Visual, out var wr);
+        return new Box((r.Left - wr.Left) / Scale, (r.Top - wr.Top) / Scale, r.Width / Scale, r.Height / Scale);
+    }
+
+    /// <summary>The pointer shows as it does over text, in whatever app it's over.</summary>
+    public bool PointerOverText()
+    {
+        var ci = new CURSORINFO { cbSize = (uint)sizeof(CURSORINFO) };
+        return Win32.GetCursorInfo(ref ci) && ci.hCursor == ibeam;
+    }
+
     public void OpenSettings(string section = null) => OpenSettingsRequested?.Invoke(section);
     public nint Foreground() => Win32.GetForegroundWindow();
     public nint Window => Input;

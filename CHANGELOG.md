@@ -14,6 +14,14 @@ notes.
 
 ### Added
 
+- The island gets out of your way. Type in a box behind it, like a search bar at
+  the top of a window, and it slides away until you're done. For anything else
+  under it, point at the island and tap `Ctrl`, or shake the mouse across it. It
+  leaves at once, your next click goes to what was behind it, and it comes back
+  when you move off. Notifications and calls still show meanwhile, and nothing
+  changes over a game. Over the resting eyes, only a shake that goes past both
+  sides of the island counts, because they like being stroked. Settings ->
+  Behavior turns each of these off.
 - Crash reports. When Isola crashes, stops responding or is stopped by an
   antivirus, its next start sends the developer what went wrong, the log of that
   run and the computer's specs, so it can be fixed without you having to write in.

@@ -593,7 +593,8 @@ public static unsafe partial class TextCursor
     /// The caret Windows itself keeps, or the one the app describes to screen readers (browsers and Office draw their
     /// own), or failing both, what UI Automation says. Null where none does. An app that doesn't answer isn't waited for.
     /// </summary>
-    public static RECT? Find(nint front)
+    /// <param name="deep">ask UI Automation too: fine once, but an app asked again and again does more work for it</param>
+    public static RECT? Find(nint front, bool deep = true)
     {
         try
         {
@@ -616,7 +617,7 @@ public static unsafe partial class TextCursor
             var t = new Thread(() =>
             {
                 CoInitializeEx(0, 0);
-                try { got = Described(focus) is { } d && Seen(d, focus) != null ? d : CaretReader.Asks(kind) ? CaretReader.Read() : null; }
+                try { got = Described(focus) is { } d && Seen(d, focus) != null ? d : deep && CaretReader.Asks(kind) ? CaretReader.Read() : null; }
                 catch (Exception ex) { Log.D("clip", "no text cursor: " + ex.Message); }
                 finally { CoUninitialize(); }
             }) { IsBackground = true, Name = "text cursor" };

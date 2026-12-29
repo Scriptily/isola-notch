@@ -1695,6 +1695,12 @@ public sealed unsafe partial class SettingsWindow
         Seg(L, "hover", "Peek on hover", "Hovering shows controls; clicking opens the full island", new[] { "Off", "Quick", "Normal", "Relaxed" }, new[] { "off", "250", "450", "700" },
             HoverChoice(work), v => { work.HoverToExpand = v != "off"; if (v != "off") work.HoverDelayMs = int.Parse(v); });
         Slider(L, "cdelay", "Collapse delay", "How long it waits after the pointer leaves", work.CollapseDelayMs, 0, 2000, v => $"{v:0} ms", v => work.CollapseDelayMs = (int)v, 50);
+        L.Header("When it's in the way");
+        Toggle(L, "asidetype", "Make room while I type", "Typing in a box behind the island slides it away until you're done", work.AsideTyping, v => work.AsideTyping = v,
+            find: "covers, overlap, blocking, search bar, move, step aside, text box");
+        Chips(L, "asideby", "Send it away with", "Point at the island and do one of these. It comes back once you're done there", "covers, overlap, blocking, move, step aside, click behind, wiggle", new[] {
+            ("ctrl", "A tap of Ctrl", work.AsideCtrl, (Action<bool>)(v => work.AsideCtrl = v)),
+            ("shake", "A shake of the mouse", work.AsideShake, v => work.AsideShake = v) });
         L.Header("Auto-hide");
         Slider(L, "autohide", "Hide after inactivity", "0 keeps it visible", work.AutoHideMinutes, 0, 30, v => v <= 0 ? "Never" : $"{v:0.#} min", v => work.AutoHideMinutes = v, 0.5);
         using (When("stayplay", work.AutoHideMinutes > 0))

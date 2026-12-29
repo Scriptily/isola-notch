@@ -442,6 +442,13 @@ public static class Alerts
         return a;
     }
 
+    /// <summary>The island was in someone's way: how to send it off for a moment, with what's turned on.</summary>
+    public static Alert InTheWay(bool ctrl, bool shake) => new()
+    {
+        Key = "aside", Kind = "info", Title = "Is Isola in the way?", Glyph = Glyph.Mouse, Accent = Col.Hex(0x0a84ff), Seconds = 9, Sound = Sounds.Notice,
+        Subtitle = ctrl ? "Point at it and tap Ctrl" + (shake ? ", or shake the mouse" : "") : "Shake the mouse over it",
+    };
+
     /// <summary>The Store version's monthly ask for a review: a click opens Isola's page in the Store.</summary>
     public static Alert Review(Action open) => new()
     {

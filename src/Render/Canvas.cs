@@ -1577,7 +1577,7 @@ public static class Glyph
         Battery = '', Charging = '', Plug = '', Brightness = '', Settings = '', Search = '', Note = '',
         Folder = '', File = '', Clipboard = '', Cloud = '', Sun = '', Moon = '', Rain = '',
         Home = '', Lightbulb = '', Power = '', Timer = '', Close = '', Check = '', Add = '',
-        Delete = '', Bell = '', Phone = '', PhoneEnd = '', Keyboard = '', CapsLock = '', Globe = '',
+        Delete = '', Bell = '', Phone = '', PhoneEnd = '', Mouse = '', Keyboard = '', CapsLock = '', Globe = '',
         Thermometer = '', Flame = '', Scene = '', Script = '', Automation = '',
         ToggleOn = '', Up = '', Down = '', Left = '', Right = '', OpenFile = '', Shield = '',
         Pin = '', Unpin = '', Copy = '', More = '', Link = '', App = '', Shuffle = '', Repeat = '',

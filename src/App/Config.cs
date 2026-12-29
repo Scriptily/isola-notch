@@ -48,6 +48,10 @@ public sealed class Config
     public int RevealZoneHeight { get; set; } = 6;
     public string ShowOn { get; set; } = "laptop";         // "laptop" (built-in panel), "primary", or a display's device path
     public bool HideInFullscreen { get; set; } = true;     // the island's screen only
+    // out of the way of what's under it, and back by itself (see Island.Watch)
+    public bool AsideTyping { get; set; } = true;          // typing in a box behind it
+    public bool AsideCtrl { get; set; } = true;            // Ctrl tapped with the pointer on it
+    public bool AsideShake { get; set; } = true;           // the mouse shaken across it
     public bool AlertsOverFullscreen { get; set; } = false;
     public bool StartWithWindows { get; set; } = true;
     public bool KeepOnTop { get; set; } = true;
@@ -294,6 +298,8 @@ public sealed class Config
     public DateTime? FirstRun { get; set; }
     /// <summary>What the island still has to say once to someone new (see <see cref="Introductions"/>).</summary>
     public List<string> Introduce { get; set; } = new();
+    /// <summary>How many more times the island may say how to send it out of the way; 0 once that's been done.</summary>
+    public int AsideTips { get; set; } = 3;
 
     /// <summary>The settings a first start begins with: the defaults, with the clock and temperature as Windows has them.</summary>
     public static Config FirstStart() => new() { Use24Hour = Region.Uses24Hour(), Fahrenheit = Region.UsesFahrenheit() };
@@ -346,7 +352,7 @@ public sealed class Config
         return new Config
         {
             Use24Hour = Region.Uses24Hour(), Fahrenheit = Region.UsesFahrenheit(),
-            FirstRun = old.FirstRun, Introduce = old.Introduce,
+            FirstRun = old.FirstRun, Introduce = old.Introduce, AsideTips = old.AsideTips,
             HaBaseUrl = old.HaBaseUrl, HaToken = old.HaToken, HaEntities = old.HaEntities,
             SpotifyClientId = old.SpotifyClientId,
             Calendar = old.Calendar, CalendarLinks = old.CalendarLinks,
@@ -461,6 +467,7 @@ public sealed class Config
         CollapseDelayMs = Math.Clamp(CollapseDelayMs, 0, 5000);
         RevealZoneWidth = Math.Clamp(RevealZoneWidth, 80, 2000);
         RevealZoneHeight = Math.Clamp(RevealZoneHeight, 2, 40);
+        AsideTips = Math.Clamp(AsideTips, 0, 3);
         AlertSeconds = Math.Clamp(AlertSeconds, 2, 30);
         NotificationClick = NotificationClick == "dismiss" ? "dismiss" : "open";
         LowBatteryPercent = Math.Clamp(LowBatteryPercent, 5, 50);

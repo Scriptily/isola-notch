@@ -303,7 +303,9 @@ Notch or pill, the theme, what sits beside the resting island, what pops up
 and for how long, sounds, shortcuts: it's all in Settings, which has its own
 search (`Ctrl+F`). Scroll over the island to change the volume, or hold Shift
 and scroll over any slider on it. Right-click the island or press `Ctrl+Alt+I`
-to hide it. Prefer the keyboard? `Win+Alt+I` opens the island, and the arrows,
+to hide it. If it covers something you need, tap `Ctrl` while pointing at it or
+shake the mouse across it, and it moves out of the way until you're done. It
+also makes room by itself while you type in a box behind it. Prefer the keyboard? `Win+Alt+I` opens the island, and the arrows,
 Tab, Enter and Esc work everything on it, in Settings too. Shift with Left or
 Right changes a slider. It steps aside for fullscreen videos and games, and Settings ->
 Behavior can keep it out of screen shares and recordings.
