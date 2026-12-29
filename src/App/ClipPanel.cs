@@ -194,8 +194,9 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
         panel = new Box(edge / k, edge / k, r.Width / k, r.Height / k);
         from = new Vector2(Math.Clamp((at.Left - r.Left + edge) / k, panel.X, panel.Right), Math.Clamp((at.Top - r.Top + edge) / k, panel.Y, panel.Bottom));
         Win32.SetWindowPos(hwnd, Win32.HWND_TOPMOST, r.Left - edge, r.Top - edge, r.Width + 2 * edge, r.Height + 2 * edge, Win32.SWP_NOACTIVATE);
-        // the island's device: a picture shown there is on it already, and the two never move at once for long
-        surface = new Surface(hwnd, r.Width + 2 * edge, r.Height + 2 * edge) { Dpi = 96 * k, Lane = Gfx.Main, Queue = SettingsWindow.FrameQueue };
+        // never the island's device: with a song playing the island draws all along, and of two windows on one device the
+        // second waits out most of a refresh, so scrolling here got every other one (see Gfx)
+        surface = new Surface(hwnd, r.Width + 2 * edge, r.Height + 2 * edge) { Dpi = 96 * k, Lane = Device, Queue = SettingsWindow.FrameQueue };
         period = RefreshOf(hwnd);
         open = true; focused = false; leaving = false; coverChecks = 0;
         View.Ux.Forget("panel:");
@@ -243,6 +244,9 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
     }
 
     // ---- while it's open ---------------------------------------------------------------------------------------
+
+    /// <summary>The graphics device it draws on.</summary>
+    internal static Gfx.Lane Device => Gfx.LaneFor(Gfx.Beside);
 
     const double Every = 0.03;
 
@@ -493,7 +497,9 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
         bool anim = Animated;
         float a = Math.Clamp(View.Ux.AnimFrom("panel:in", anim ? 0 : 1, leaving ? 0 : 1, leaving ? Out : In), 0, 1);
         if (!anim) a = leaving ? 0 : 1;
-        bool see = !game && cfg().Theme == "glass" && SeaGlass.Effects() && !glassFailed && hwnd != 0;
+        // see-through whatever the island's theme is, as Settings is, and over a game too: it's there because it was asked
+        // for, and Windows puts the game's picture together with it anyway while it is
+        bool see = SeaGlass.Effects() && !glassFailed && hwnd != 0;
         if (see && glass == null) { glass = SeaGlass.For(hwnd); glassFailed = glass == null; see = glass != null; }
         float s = 0.97f + 0.03f * a;
         var was = c.Transform;

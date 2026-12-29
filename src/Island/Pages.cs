@@ -98,17 +98,19 @@ public static class Paint
     public static ID2D1Bitmap1 Small(Canvas c, string key, byte[] data = null)
     {
         if (string.IsNullOrEmpty(key)) return null;
+        // the clipboard panel's copy of a picture isn't the island's: each is on its own graphics device
+        string path = key; if (Gfx.On is { } lane) key += "\n" + lane;
         Services.PictureLoader.Delivered ??= (k, r) =>
         {
             if (pictures.TryGetValue(k, out var had)) pictures[k] = had with { fresh = r ?? (null, 0, 0) };
             Services.FileFacts.Changed?.Invoke();
         };
-        var written = data != null ? default : Services.FileFacts.Of(key).Written;
+        var written = data != null ? default : Services.FileFacts.Of(path).Written;
         if (!pictures.TryGetValue(key, out var e))
         {
             if (pictures.Count > 60) foreach (var kv in pictures.Take(20).ToList()) { kv.Value.bmp?.Dispose(); pictures.Remove(kv.Key); }
             pictures[key] = e = (null, Gfx.Generation, written, null);
-            Services.PictureLoader.Request(key, key, data);
+            Services.PictureLoader.Request(key, path, data);
         }
         if (e.fresh is { } got)
         {
@@ -120,7 +122,7 @@ public static class Paint
             // the graphics device was made anew (its pictures went with the old one), or the file changed
             if (e.gen != Gfx.Generation) { e.bmp?.Dispose(); e.bmp = null; }
             pictures[key] = e = (e.bmp, Gfx.Generation, written, null);
-            Services.PictureLoader.Request(key, key, data);
+            Services.PictureLoader.Request(key, path, data);
         }
         return e.bmp;
     }

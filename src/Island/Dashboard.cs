@@ -1159,7 +1159,8 @@ public sealed partial class DashboardPage : Page
         if (string.IsNullOrEmpty(path)) return null;
         int size = Math.Clamp((int)MathF.Round(dips * c.C.Dpi.Width / 96f), 16, 256);
         string k = path + "|" + size;
-        if (appIcons.TryGetValue(k, out var e) && e.gen == Gfx.Generation) return e.b;
+        string on = Gfx.On is { } lane ? k + "|" + lane : k;   // the clipboard panel draws them too, on a device of its own
+        if (appIcons.TryGetValue(on, out var e) && e.gen == Gfx.Generation) return e.b;
         if (!iconPixels.TryGetValue(k, out var px))
         {
             if (Services.IconLoader.Delivered == null)
@@ -1173,7 +1174,7 @@ public sealed partial class DashboardPage : Page
         var bmp = px == null ? null : Canvas.FromBgra(c.C, px.Value.px, px.Value.w, px.Value.h);
         if (appIcons.Count > 200) { foreach (var kv in appIcons.Take(50).ToList()) { kv.Value.b?.Dispose(); appIcons.Remove(kv.Key); } }
         if (iconPixels.Count > 400) iconPixels.Clear();
-        appIcons[k] = (bmp, Gfx.Generation);
+        appIcons[on] = (bmp, Gfx.Generation);
         return bmp;
     }
 

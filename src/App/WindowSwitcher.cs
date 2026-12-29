@@ -192,7 +192,6 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         Alt.Left = waited => Log.D("switch", "a press left to Windows" + (waited > SwitchKeys.Answers ? $": Isola hadn't answered for {waited} ms" : ""));
         Alt.Stepped = (back, repeats) => Try("a step", () => { if (open) { Uncover("Alt+Tab", false); View.Step(back); } });
         Alt.Released = () => Try("switching", () => { if (open && !stays) View.Go(); });
-        Alt.Kept = () => Try("staying open", Keep);
         Alt.Cancelled = () => Try("Esc", () => { if (!open) return; if (Covered()) Uncover("Esc", false); else View.Back(); });
         Alt.Spaced = held => Try("marking", () => { if (open) { Uncover("Alt+Space", false); View.Space(held); if (!held) Log.D("switch", $"Space: {View.Marked.Count} marked"); } });
         Alt.Apped = (back, held) => Try("one app's windows", () => { if (open) { Uncover("Alt and the key over Tab", false); View.OneApp(back, held); } });
@@ -211,7 +210,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         found = Win32.GetForegroundWindow();
         nint front = Overlays.Behind(found);
         from = front == stage ? from : front;
-        ctrlOpened = Win32.GetAsyncKeyState(0x11) < 0;
+        ctrlOpened = Win32.GetAsyncKeyState(0x11) < 0; fromUp = !Win32.IsIconic(from); gaveWay = false;
         round = ask.Round; stays = ask.Stays; began = t0 - late; open = true; lastVk = 0; asked = 0;
         Win32.GetCursorPos(out lastPointer);
         Win32.EndMenu();   // Isola's own: another app's is gone with the Alt
@@ -249,18 +248,6 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     /// it rests, and the first press after that waits for it), and what the log says of how long it took counts from the key.
     /// </summary>
     internal static double Late(long at, long now) => at == 0 ? 0 : Math.Clamp((now - at) / 1000.0, 0, 1);
-
-    /// <summary>It stays open with nothing held from here on, with what an open one has: the X, and room to make a desktop.</summary>
-    void Keep()
-    {
-        if (!open) { Alt.Up = false; return; }   // it closed before the key got here
-        if (stays) return;
-        stays = true; asked = 0; View.Stays = true;
-        Log.D("switch", "Ctrl: it stays open");
-        Ui.Cancel(ref making);
-        var work = Win32.MonitorRect(monitor, work: true);
-        if (over == 0 || View.Size(work.Width / k, work.Height / k) is var (w, h) && (w != rest.W || h != rest.H)) Show(); else if (!shown) Reveal();
-    }
 
     /// <summary>Whether it lists only the pointer's screen: as chosen for Alt+Tab, and the other way around with Win. One app's windows are all of them.</summary>
     internal static bool OneScreen(string choice, bool win, bool app, int screens) => !app && screens > 1 && choice == "screen" != win;
@@ -311,6 +298,10 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     /// <summary>The capture's window, which sees to a click beside the switcher itself; 0 when none is open.</summary>
     public Func<nint> Beneath = () => 0;
 
+    /// <summary>The graphics devices its two layers draw on.</summary>
+    internal static Gfx.Lane LowDevice => Gfx.LaneFor(Gfx.Beside);
+    internal static Gfx.Lane HighDevice => Gfx.LaneFor(Class);
+
     static bool registered; static WindowSwitcher current;
     const string Class = "Isola.Switcher";
     nint Make(string title, uint ex, nint owner)
@@ -356,8 +347,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         Window(under, true); Window(over, true);
         foreach (nint l in new[] { under, over }) Win32.SetWindowPos(l, Win32.HWND_TOPMOST, x, y, pw, ph, Win32.SWP_NOACTIVATE);
         panel = rest = new Box((edge + MathF.Round((allW - w) / 2 * k)) / k, (edge + MathF.Round((allH - h) / 2 * k)) / k, w, h);   // on whole pixels, or its edges and text are soft
-        low = new Surface(under, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main, Queue = SettingsWindow.FrameQueue };
-        high = new Surface(over, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main, Queue = SettingsWindow.FrameQueue }; period = RefreshOf(over);
+        // a device each, and neither the island's: scrolling draws both in one refresh, and of two on one device the second waits (see Gfx)
+        low = new Surface(under, pw, ph) { Dpi = 96 * k, Lane = LowDevice, Queue = SettingsWindow.FrameQueue };
+        high = new Surface(over, pw, ph) { Dpi = 96 * k, Lane = HighDevice, Queue = SettingsWindow.FrameQueue }; period = RefreshOf(over);
         View.Ux.Forget("in"); underKey = null; lastStep = clock.Now;
         Draw();   // drawn before it shows, so nothing empty flashes
         Log.D("switch", $"made {(clock.Now - began) * 1000:0} ms after the press, {pw}x{ph} at {x},{y}, {dpi} dpi, on {screen.Width}x{screen.Height}");
@@ -414,7 +406,14 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
             }
             nint fg = Win32.GetForegroundWindow();
             // (0: Windows is between two windows)
-            if (fg != stage && fg != 0 && (focused || fg != from && fg != found)) { Close("another window came forward", back: false); return; }
+            if (fg != stage && fg != 0 && (focused || fg != from && fg != found))
+            {
+                if (!GaveWay(fromUp, Win32.IsIconic(from), gaveWay, clock.Now - began)) { Close("another window came forward", back: false); return; }
+                // it goes on over the window Windows brought instead, with the game's card saying where it is now
+                gaveWay = true; found = fg; focused = false; asked = 0; Ask();
+                View.NowAway(from); dirty = true;
+                Log.D("switch", "the game put itself away as it lost the keyboard: still open" + (focused ? "" : "; Windows kept the keyboard"));
+            }
             if (!focused && stage != 0)
             {
                 if (asked < 10) { asked++; Ask(); if (focused) Log.D("switch", $"has the keyboard after {asked} more tries"); }
@@ -436,10 +435,20 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
             {
                 lastLook = clock.Now;
                 View.Refresh(w => Win32.IsWindow(w.Hwnd) && Win32.IsWindowVisible(w.Hwnd));
+                // Windows can have a window's picture a moment later (one just coming back up): looked at again, not left out
+                if (without && shown && clock.Now - shownAt < Later) dirty = true;
             }
             Watch();
         });
     }
+
+    bool fromUp, gaveWay, without; const double Later = 4;
+    /// <summary>
+    /// Whether another window came forward only because the one you were in put itself away: an OpenGL game in fullscreen
+    /// (Minecraft's F11) minimizes the moment it loses the keyboard, and Windows brings the next window up. That closed the
+    /// switcher as soon as it had opened, and Alt+Tab had to be pressed again. Once, and only right after opening.
+    /// </summary>
+    internal static bool GaveWay(bool wasUp, bool minimized, bool already, double since) => wasUp && minimized && !already && since < 2;
 
     /// <summary>Closes it, back to the window you were in (unless another one came forward by itself).</summary>
     public void Close(string why, bool now = false, bool back = true)
@@ -450,7 +459,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
             if (over != 0 && back && TakesTheScreen(from)) now = true;
             End(now);
             if (now) Destroy();   // before the window comes back, not after
-            if (back && focused && Win32.GetForegroundWindow() == stage && Win32.IsWindow(from)) Win32.SetForegroundWindow(from);
+            if (back && focused && Win32.GetForegroundWindow() == stage && Win32.IsWindow(from)) { if (gaveWay) Bring(from); else Win32.SetForegroundWindow(from); }
         }
         Leave(now);
     }
@@ -557,7 +566,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         Win32.GetWindowThreadProcessId(h, out uint pid);
         return MayTake(Win32.IsIconic(h), Win32.GetWindowRect(h, out var r) && Fills(r, s), Win32.IsZoomed(h), ((long)Win32.GetWindowLongPtr(h, Win32.GWL_STYLE) & framed) == framed, IsGame(pid), IsBrowser(Win32.ProcessPath(pid)));
     }
-    internal static bool IsBrowser(string path) => path != null && CallWatch.Browsers.ContainsKey(System.IO.Path.GetFileNameWithoutExtension(path));
+    internal static bool IsBrowser(string path) => ExclusiveScreen.Browser(path);
     /// <summary>One Isola has seen to be a game, by its process.</summary>
     public Func<uint, bool> IsGame = _ => false;
     /// <summary>
@@ -699,7 +708,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         dirty = false;
         bool anim = Animated;
         float a = anim ? Math.Clamp(View.Ux.AnimFrom("in", again ? 1 : 0.5f, 1, In), 0, 1) : 1;
-        bool see = cfg().Theme == "glass" && SeaGlass.Effects() && !glassFailed;
+        bool see = SeaGlass.Effects() && !glassFailed;   // whatever the island's theme is, as in the clipboard panel
         if (see && glass == null) { glass = SeaGlass.For(under); glassFailed = glass == null; see = glass != null; }
         panel = View.Panel(rest, anim);
         Place(View.Previews(panel, screen, a));   // first: it says which cards have a picture
@@ -731,7 +740,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     void Place(List<Preview> wanted)
     {
         var had = live.Keys.ToHashSet();
-        pictured.Clear();
+        pictured.Clear(); without = false;
         foreach (var p in wanted)
         {
             had.Remove(p.Key);
@@ -749,10 +758,10 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
                 t.Size = now; t.Asked = clock.Now;
             }
             var size = t.Size;
-            if (size.cx <= 0 || size.cy <= 0) { t.Asked = double.NegativeInfinity; continue; }
+            if (size.cx <= 0 || size.cy <= 0) { t.Asked = double.NegativeInfinity; without = true; continue; }
             var (dest, source) = Cut(p.At, p.Clip, size.cx, size.cy, k, p.Of.BorderX, p.Of.BorderY);
             bool real = !Blank(p.Of.Minimized, size.cx, size.cy, p.Of.Rect);
-            if (real && p.Key[0] == 'w') pictured.Add(p.Of.Hwnd);
+            if (!real) without = true; else if (p.Key[0] == 'w') pictured.Add(p.Of.Hwnd);
             var set = new THUMBNAIL
             {
                 flags = 1 | 2 | 4 | 8, dest = dest, source = source, opacity = (byte)Math.Clamp(MathF.Round(p.Alpha * 255), 0, 255),

@@ -21,7 +21,7 @@ namespace Isola.Render;
 /// has to restart.
 ///
 /// The device comes in lanes (<see cref="Lane"/>): the island draws on the main one,
-/// and every other kind of window (Settings, setup, capture, the recording controls)
+/// and every other kind of window (Settings, the clipboard panel, setup, capture, the recording controls)
 /// on one of its own, made the first time that window draws. Two windows presenting
 /// in the same refresh from one device made the second Present wait about 6 ms, until
 /// close to the next refresh (whichever window went second, on any GPU), so with the
@@ -81,6 +81,13 @@ public static class Gfx
     public static IDXGIFactory2 DxgiFactory { get; private set; }
     /// <summary>Which device the lane being drawn is on: changes when a device is made again (and differs between lanes).</summary>
     public static int Generation => cur?.Generation ?? 0;
+    /// <summary>The lane being drawn on, by name (null: the island's), for what keeps its pictures by it: one made on a device can't be drawn on another.</summary>
+    public static string On => cur == main ? null : cur?.Name;
+    /// <summary>
+    /// The lane of the clipboard panel and of the window switcher's lower layer. The two are hardly ever moving at once, and
+    /// each device takes memory.
+    /// </summary>
+    public const string Beside = "Isola.Beside";
     /// <summary>The lane the island draws on.</summary>
     public static Lane Main => main;
     /// <summary>Draw on this lane (null: the main one) until <see cref="Leave"/>.</summary>

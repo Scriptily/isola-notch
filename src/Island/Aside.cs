@@ -184,33 +184,38 @@ public sealed partial class Island
         var s = Spot;
         if (!a.OnScreen || a.Button || a.Ctrl || a.Y > s.Bottom + 90) { across.Reset(); upDown.Reset(); return; }
         bool eyes = Mode == Mode.Rest && page == P.Idle && Cfg.IdleFace == "eyes";
-        bool on = across.Step(now, a.X, a.Y <= s.Bottom + 30, s.X, s.Right, eyes ? s.W : 60, 90, eyes ? 3 : Shake.Strokes);
-        bool up = !eyes && upDown.Step(now, a.Y, a.X >= s.X - 20 && a.X <= s.Right + 20, s.CY, s.Bottom + 20, s.Bottom + 20 - s.CY, 45, Shake.Strokes);
+        bool on = across.Step(now, a.X, a.Y <= s.Bottom + 30, s.X, s.Right, eyes ? s.W : Shake.Small, eyes ? 90 : Shake.Small, eyes ? Shake.Enough / 3f : 0);
+        bool up = !eyes && upDown.Step(now, a.Y, a.X >= s.X - 20 && a.X <= s.Right + 20, s.CY, s.Bottom + 20, s.Bottom + 20 - s.CY, 45, Shake.Enough / 4f);
         if (on || up) StepAway($"a shake ({(on ? across : upDown).Told})");
     }
 
     /// <summary>
-    /// Quick strokes back and forth over a stretch, along one axis. Three firm ones are a shake, or four easy ones.
-    /// Crossing the island on the way somewhere is one or two, and so is going back for something.
+    /// Quick strokes back and forth over a stretch, along one axis. Three firm ones are a shake, or four easy ones, or five
+    /// small and quick ones: aimed at the island's middle, a hand shakes in short strokes, which all used to be too short to
+    /// count. Crossing the island on the way somewhere is one or two, and so is going back for something.
     /// </summary>
     internal sealed class Shake
     {
-        /// <summary>So many strokes, none slower than this, are a shake; fewer do when each is long and fast.</summary>
-        internal const int Strokes = 4, Firmly = 3; internal const double Within = 0.35, FirmWithin = 0.22; internal const float FirmLength = 160, Turn = 6;
-        float from = float.NaN, peak; int dir, count; double since, peakAt, began; bool through, counted, firm = true;
+        /// <summary>What a shake has to add up to: a firm stroke (long and fast) is a third of it, an easy one a quarter, a small quick one a fifth.</summary>
+        internal const float Enough = 60;
+        /// <summary>No stroke may be slower than this; a firm one, and a small one, has to be this quick.</summary>
+        internal const double Within = 0.35, Quick = 0.22; internal const float Firm = 160, Easy = 90, Small = 40, Turn = 6;
+        float from = float.NaN, peak, sum, worth, least, most; int dir, count; double since, peakAt, began; bool through;
 
         /// <summary>What the last shake was made of, for the log.</summary>
         public string Told { get; private set; }
-        public void Reset() { from = float.NaN; dir = count = 0; counted = false; firm = true; }
+        public void Reset() { from = float.NaN; dir = count = 0; sum = worth = 0; }
+        string Tell(double now) => $"{count} strokes of {least:0} to {most:0} in {now - began:0.00} s";
 
         /// <param name="near">at the island's height (or width): each stroke has to pass it</param>
         /// <param name="over">how much of the stretch from <paramref name="lo"/> to <paramref name="hi"/> each stroke has to cover</param>
+        /// <param name="each">what every stroke is worth; 0: as long and quick as it is</param>
         /// <returns>true once, at the stroke that makes it a shake</returns>
-        public bool Step(double now, float v, bool near, float lo, float hi, float over, float least, int strokes)
+        public bool Step(double now, float v, bool near, float lo, float hi, float over, float shortest, float each = 0)
         {
             if (float.IsNaN(from) || now - since > Within)   // slowed down, or stopped
             {
-                if (count > 1) Log.D("island", $"not a shake: {count} strokes in {now - began:0.00} s, then too slow");
+                if (count > 1) Log.D("island", $"not a shake: {Tell(now)}, then too slow");
                 Reset(); from = peak = v; since = peakAt = now; through = near; return false;
             }
             if (dir == 0)
@@ -221,19 +226,20 @@ public sealed partial class Island
             else if ((v - peak) * dir > 0) { peak = v; peakAt = now; }
             else if (MathF.Abs(v - peak) >= Turn)   // turned back (a hand trembles by less)
             {
-                if (counted) firm &= Firm(peakAt);
-                from = peak; since = peakAt; dir = -dir; peak = v; peakAt = now; through = near; counted = false;
+                if (worth > 0) { float l = MathF.Abs(peak - from); least = count == 1 ? l : MathF.Min(least, l); most = count == 1 ? l : MathF.Max(most, l); }
+                sum += worth; worth = 0;
+                from = peak; since = peakAt; dir = -dir; peak = v; peakAt = now; through = near;
             }
             through |= near;
-            float a = MathF.Min(from, peak), b = MathF.Max(from, peak);
-            if (!counted && through && b - a >= least && MathF.Min(b, hi) - MathF.Max(a, lo) >= over - 0.5f)
-            {
-                counted = true; if (count++ == 0) began = since;
-            }
-            if (!counted || count < strokes && !(count >= Firmly && firm && Firm(now))) return false;
-            Told = $"{count} strokes in {now - began:0.00} s"; Reset(); return true;
-
-            bool Firm(double end) => MathF.Abs(peak - from) >= FirmLength && end - since <= FirmWithin;
+            float a = MathF.Min(from, peak), b = MathF.Max(from, peak), length = b - a;
+            if (!through || length < shortest || MathF.Min(b, hi) - MathF.Max(a, lo) < over - 0.5f) return false;
+            // (a stroke is worth more as it goes on, never less: a small one that grows long is an easy one)
+            bool quick = peakAt - since <= Quick;
+            float now_ = each > 0 ? each : length >= Firm && quick ? Enough / 3 : length >= Easy ? Enough / 4 : quick ? Enough / 5 : 0;
+            if (now_ > worth) { if (worth == 0 && count++ == 0) began = since; worth = now_; }
+            if (sum + worth < Enough - 3) return false;   // (four with a small one among them will do)
+            least = count == 1 ? length : MathF.Min(least, length); most = MathF.Max(most, length);
+            Told = Tell(now); Reset(); return true;
         }
     }
 

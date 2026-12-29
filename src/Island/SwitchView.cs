@@ -727,6 +727,8 @@ public sealed class SwitchView
 
     /// <summary>An icon or a wallpaper came in.</summary>
     public void PictureCame() { pictures++; Redraw(); }
+    /// <summary>A window put itself away while this is open: it's no picture on its desktop's card any more, and its own card may only have its icon.</summary>
+    public void NowAway(nint h) { if (all.Find(w => w.Hwnd == h) is { } w) { w.Minimized = true; PictureCame(); } }
 
     /// <summary>The window whose card is at a point, for dragging it and for the middle button.</summary>
     public OpenWindow At(Box b, float x, float y) => ListIn(b).Contains(x, y) ? Cards(b).Where(k => k.tile.Contains(x, y)).Select(k => k.w).FirstOrDefault() : null;

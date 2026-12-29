@@ -491,7 +491,7 @@ public sealed partial class ClipView
             if (at) on = tb;
             x = tb.Right;
         }
-        float mx = Ux.Anim("tab:x", on.X + 12, SpringSpec.Snappy, 0.05), mw = Ux.Anim("tab:w", on.W - 24, SpringSpec.Snappy, 0.05);
+        float mx = Ux.Anim("tab:x", on.X + 12, SpringSpec.Snappy, 0.05), mw = Ux.Anim("tab:w", on.W - 20, SpringSpec.Snappy, 0.05);   // from the icon's left edge to the end of the name
         c.Fill(new Box(mx, b.Bottom - 4, mw, 3), accent, 1.5f);
         Ux.IconButton("close", b.Right - 15, b.Y + b.H / 2 - 2, 28, Glyph.Close, () => Closed(), null, 10.5f);
     }

@@ -1301,7 +1301,7 @@ public sealed unsafe partial class App
         uint pid = Pid(fg);
         bool full = fullscreen.ForegroundFullscreen(h => Win32.MonitorRect(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST)));
         bool known = games.Front != 0 && games.Front == pid;
-        if (!full && !known) { switcher.Judge(fg, null); return; }
+        if (!known && (!full || ExclusiveScreen.Browser(Win32.ProcessPath(pid)))) { switcher.Judge(fg, null); return; }
         var on = Win32.MonitorRect(Win32.MonitorFromWindow(fg, Win32.MONITOR_DEFAULTTONEAREST));
         bool drawn = full && OverFullscreen.Knows(Win32.ClassName(fg)) && !overFullscreen.Holds(fg, on);
         if (pid != guardedPid || clock.Now - guardedAt > 20 && guarded != null)

@@ -14,7 +14,11 @@ namespace Isola.Services;
 /// </summary>
 public sealed unsafe partial class WindowIcons
 {
-    sealed class Entry { public uint Pid; public (byte[] px, int w, int h)? Px; public ID2D1Bitmap1 Bmp; public int Gen; public bool Asked; public int Hash; }
+    sealed class Entry { public uint Pid; public (byte[] px, int w, int h)? Px; public bool Asked; public int Hash;
+        // one for each graphics device it's drawn on: the switcher's two layers have their own
+        public readonly Dictionary<string, (ID2D1Bitmap1 bmp, int gen)> Bmps = new();
+        public void Drop() { foreach (var b in Bmps.Values) b.bmp?.Dispose(); Bmps.Clear(); }
+    }
     readonly Dictionary<nint, Entry> icons = new();   // the UI thread's
     readonly BlockingCollection<OpenWindow> queue = new();
     Thread worker;
@@ -25,10 +29,10 @@ public sealed unsafe partial class WindowIcons
     public void Refresh(IReadOnlyList<OpenWindow> windows)
     {
         var there = windows.Select(w => w.Hwnd).ToHashSet();
-        foreach (var gone in icons.Where(k => !there.Contains(k.Key)).Select(k => k.Key).ToList()) { icons[gone].Bmp?.Dispose(); icons.Remove(gone); }
+        foreach (var gone in icons.Where(k => !there.Contains(k.Key)).Select(k => k.Key).ToList()) { icons[gone].Drop(); icons.Remove(gone); }
         foreach (var w in windows)
         {
-            if (icons.TryGetValue(w.Hwnd, out var e) && e.Pid != w.Pid) { e.Bmp?.Dispose(); icons.Remove(w.Hwnd); e = null; }   // its number was given to another window
+            if (icons.TryGetValue(w.Hwnd, out var e) && e.Pid != w.Pid) { e.Drop(); icons.Remove(w.Hwnd); e = null; }   // its number was given to another window
             if (e == null) icons[w.Hwnd] = e = new Entry { Pid = w.Pid };
             if (e.Asked) continue;
             e.Asked = true;
@@ -45,9 +49,11 @@ public sealed unsafe partial class WindowIcons
     public ID2D1Bitmap1 Of(Canvas c, OpenWindow w)
     {
         if (!icons.TryGetValue(w.Hwnd, out var e) || e.Px is not { } p) return null;
-        if (e.Bmp != null && e.Gen == Gfx.Generation) return e.Bmp;
-        e.Bmp?.Dispose(); e.Gen = Gfx.Generation;
-        return e.Bmp = Canvas.FromBgra(c.C, p.px, p.w, p.h);
+        string on = Gfx.On ?? "";
+        if (e.Bmps.TryGetValue(on, out var b) && b.gen == Gfx.Generation) return b.bmp;
+        b.bmp?.Dispose();
+        b = (Canvas.FromBgra(c.C, p.px, p.w, p.h), Gfx.Generation); e.Bmps[on] = b;
+        return b.bmp;
     }
 
     void Run()
@@ -63,7 +69,7 @@ public sealed unsafe partial class WindowIcons
                 if (!icons.TryGetValue(w.Hwnd, out var e) || e.Pid != w.Pid) return;
                 e.Asked = false;
                 if (got == null || e.Px != null && e.Hash == hash) return;
-                e.Px = got; e.Hash = hash; e.Bmp?.Dispose(); e.Bmp = null;
+                e.Px = got; e.Hash = hash; e.Drop();
                 Came();
             });
         }

@@ -43,6 +43,9 @@ notes.
 
 ### Changed
 
+- The clipboard panel and the window switcher are frosted, with what's behind them
+  showing through, whichever theme the island has. They were only with Sea glass, and
+  the clipboard panel turned solid over a game.
 - Feedback and crash reports are signed by the released app, and the feedback
   service refuses anything else, so nobody can flood it with made-up ones. A copy
   you build from the source can't send them. Versions before this one can send
@@ -63,10 +66,18 @@ notes.
 ### Fixed
 
 - Scrolling the clipboard panel wasn't smooth while the island was moving too, as it
-  does all through a song, and least of all on a fast screen: the panel was drawn on
-  the island's schedule. It now keeps to its own screen's refresh, and each notch of
-  the wheel glides to its place without a bounce. The window switcher keeps its own
-  time too, and scrolls smoothly instead of jumping a row at a time.
+  does all through a song. The two drew through one connection to the graphics card,
+  and the panel waited for the island's turn, so about every other refresh of the
+  screen was missed. It now has its own, keeps to its own screen's refresh, and each
+  notch of the wheel glides to its place without a bounce. The window switcher does
+  the same, and scrolls smoothly instead of jumping a row at a time.
+- `Alt+Tab` from a fullscreen Minecraft could open the window switcher and close it
+  at once: the game minimizes itself when it loses the keyboard, and the switcher
+  took the next window coming up for you moving on. It now stays open.
+- For the first seconds of a browser video in fullscreen, `Alt+Tab` opened Windows'
+  switcher instead of Isola's, and the clipboard panel didn't open.
+- Pressing `Ctrl` after `Alt+Tab`, with Alt still held, made the window switcher stay
+  open. Only `Ctrl+Alt+Tab` does that now.
 - Some microphones, headsets and speakers have a volume Windows can't change. Their
   slider moved and then jumped back. It now stays still and says the volume is fixed.
 - In the System tab, two warnings at once (memory nearly full and a hot processor,
@@ -102,6 +113,7 @@ notes.
   does after any other crash.
 - When an antivirus takes the setup of an update, Settings -> About says so. It used
   to say it couldn't reach GitHub.
+- The line under the clipboard panel's selected tab ended before its name did.
 - A log attached to feedback hid Isola's version number, taking it for an address.
 - Temperature steps of half a degree, or of one degree in Fahrenheit, could jump
   back on the tile for a moment.

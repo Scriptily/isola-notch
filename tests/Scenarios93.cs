@@ -1,0 +1,78 @@
+using Isola.App;
+using Isola.Island;
+using Isola.Render;
+using Isola.Services;
+using Isola.Shell;
+
+namespace Isola.Tests;
+
+public static partial class Scenarios
+{
+    [Scenario("the clipboard panel and the switcher's two layers draw on graphics devices of their own, never the island's: of two windows on one, the second waits out most of a refresh")]
+    public static void DevicesApart()
+    {
+        if (Gfx.D2DDevice == null) Gfx.Init(true);
+        True(ClipPanel.Device != Gfx.Main && !ClipPanel.Device.Borrowed, "the panel beside the island");
+        True(WindowSwitcher.LowDevice != Gfx.Main && WindowSwitcher.HighDevice != Gfx.Main, "the switcher beside the island");
+        True(WindowSwitcher.LowDevice != WindowSwitcher.HighDevice, "and its two layers beside each other: a scroll draws both");
+        Eq(null, Gfx.On, "the island's has no name to keep pictures by"); Gfx.Enter(ClipPanel.Device); Eq(Gfx.Beside, Gfx.On, "the others do"); Gfx.Leave();
+    }
+
+    [Scenario("one picture shown by the island and by the clipboard panel, each on its own graphics device: both have it, and drawing one doesn't throw the other's away")]
+    public static void PicturesOnTwoDevices()
+    {
+        using var isl = new Offscreen(100, 100); Gfx.Enter(ClipPanel.Device); using var panel = new Offscreen(100, 100); Gfx.Leave();
+        byte[] png = ClipRig.Picture(40, 30, 0x24507a, 0xf2c14e); Vortice.Direct2D1.ID2D1Bitmap1 a = null, b = null;
+        void Both()
+        {
+            isl.Draw(c => { a = Paint.Small(c, "two:devices", png); if (a != null) c.Image(a, new Box(0, 0, 40, 30), 1, 0); });
+            Gfx.Enter(ClipPanel.Device); try { panel.Draw(c => { b = Paint.Small(c, "two:devices", png); if (b != null) c.Image(b, new Box(0, 0, 40, 30), 1, 0); }); } finally { Gfx.Leave(); }
+        }
+        for (int i = 0; i < 200 && (a == null || b == null); i++) { Both(); Thread.Sleep(5); Ui.Drain(); }
+        True(a != null && b != null && !ReferenceEquals(a, b), "one each");
+        var (a1, b1) = (a, b); for (int i = 0; i < 5; i++) Both(); True(ReferenceEquals(a, a1) && ReferenceEquals(b, b1), "kept, whichever draws next");
+    }
+
+    [Scenario("the line under the clipboard panel's tab runs from its icon to the end of its name, on every tab")]
+    public static void TabLineFits()
+    {
+        using var r = new ClipRig();
+        foreach (var (id, name) in new[] { (Glyphs.Emoji, "Emoji"), (Glyphs.Kaomoji, "Kaomoji"), (Glyphs.Symbol, "Symbols"), (ClipView.Clip, "Clipboard") })
+        {
+            r.View.Show(id); r.Step(1); var tab = r.View.Ux.Find("tab:" + id).Box; float x = (float)r.View.Ux.AnimValue("tab:x"), w = (float)r.View.Ux.AnimValue("tab:w"), text = 0;
+            r.Off.Draw(c => text = c.Measure(name, 13, Vortice.DirectWrite.FontWeight.SemiBold).w);
+            Near(tab.X + 12, x, 0.5, name + ": from its icon"); Near(tab.X + 36 + text, x + w, 1, name + ": to the end of its name");
+        }
+    }
+
+    [Scenario("a browser with a video over the whole screen never has the screen to itself: Alt+Tab and the clipboard panel are Isola's over it from the first moment; a game is still watched first")]
+    public static void BrowserSharesTheScreen()
+    {
+        int windows = 5; var x = new ExclusiveScreen { State = () => windows };
+        Eq(ExclusiveScreen.Answer.No, x.Look(@"C:\Program Files\Google\Chrome\Application\chrome.exe", true, 100), "a video just put in fullscreen");
+        Eq(ExclusiveScreen.Answer.Unsure, x.Look(@"C:\Games\new.exe", true, 101), "a game nobody has seen yet");
+        windows = 3; Eq(ExclusiveScreen.Answer.Yes, x.Look(@"C:\Program Files\Google\Chrome\Application\chrome.exe", true, 102), "though if Windows says it has it, it has");
+    }
+
+    [Scenario("shaking the pill off with the pointer in its middle: five short quick strokes do, or a few longer ones with a short one among them; four short ones, slow ones, or a trembling hand don't")]
+    public static void AsideWithSmallShake()
+    {
+        using var r = new DeskRig(); r.OnIsland(); r.Shake(26, 6, 0.09); True(r.Isl.IsAside, "short and quick, never leaving it"); r.Away(); r.Step(1.5); True(r.Out, "and back");
+        r.OnIsland(); r.Shake(26, 5, 0.09); r.Away(); False(r.Isl.IsAside, "four of those aren't yet"); r.Step(1);
+        r.OnIsland(); r.Shake(26, 12, 0.3); False(r.Isl.IsAside, "nor any number of them, slowly"); r.Isl.CloseToRest("test"); r.Away(); r.Step(1);
+        r.OnIsland(); r.Shake(12, 14, 0.06); False(r.Isl.IsAside, "a hand that trembles"); r.Isl.CloseToRest("test"); r.Away(); r.Step(1);
+        r.OnIsland(); r.To(548, 24, 0.12); r.To(400, 24, 0.12); r.To(500, 24, 0.12); r.To(445, 24, 0.1); True(r.Isl.IsAside, "three easy ones and a short one"); r.Away(); r.Step(1.5);
+        r.To(-300, 24); r.Step(0.5); r.To(450, 24, 0.25); r.To(420, 24, 0.12); r.To(455, 24, 0.15); r.Step(0.2); False(r.Isl.IsAside, "coming to it and settling on it");
+    }
+
+    [Scenario("a fullscreen game that minimizes as it loses the keyboard doesn't close the switcher that took it, once and right after it opened; its card then shows its icon, and any other window coming forward still closes it")]
+    public static void SwitchGameGaveWay()
+    {
+        True(WindowSwitcher.GaveWay(true, true, false, 0.05), "the game went away by itself"); False(WindowSwitcher.GaveWay(true, false, false, 0.05), "it's still there: another window came forward");
+        False(WindowSwitcher.GaveWay(false, true, false, 0.05), "it was minimized before"); False(WindowSwitcher.GaveWay(true, true, true, 0.1), "once: never a tug of war over the keyboard"); False(WindowSwitcher.GaveWay(true, true, false, 5), "nor long after");
+        using var r = new SwitchRig(4, SwitchRig.Three()); var game = r.Windows[0]; var screen = new Isola.Native.RECT(0, 0, 1920, 1080);
+        True(r.View.Previews(r.Panel, screen, 1).Any(p => p.Key[0] == 'd' && p.Of == game), "on its desktop's card"); string was = r.View.UnderKey(r.Panel, false, 1);
+        r.View.NowAway(game.Hwnd); True(game.Minimized, "put away"); False(r.View.Previews(r.Panel, screen, 1).Any(p => p.Key[0] == 'd' && p.Of == game), "no more"); True(was != r.View.UnderKey(r.Panel, false, 1), "and the layer with its icon is drawn again");
+        Eq(4, r.View.Shown.Count, "still one to go to");
+    }
+}

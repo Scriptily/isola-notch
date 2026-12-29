@@ -38,6 +38,12 @@ public sealed class ExclusiveScreen
     internal const double Sure = 2, Settle = 2;
 
     /// <summary>
+    /// A browser with a video or a page over the whole screen: it shares it, always. Watched like a new game, Alt+Tab and the
+    /// clipboard panel were left to Windows for the first seconds of every video put in fullscreen.
+    /// </summary>
+    internal static bool Browser(string path) => path != null && Isola.Services.CallWatch.Browsers.ContainsKey(System.IO.Path.GetFileNameWithoutExtension(path));
+
+    /// <summary>
     /// Whether the strip may be over the game. One already there as the game goes from a window to borderless stays while
     /// that's found out (it went for two seconds, and the notice under it came up in full meanwhile); if the game does take
     /// the screen, it's gone that instant.
@@ -58,7 +64,7 @@ public sealed class ExclusiveScreen
             known.Remove(who);   // set to a window, or to borderless, in its own settings
         }
         if (!full) return Answer.No;
-        if (shares.Contains(who)) return Answer.No;
+        if (shares.Contains(who) || Browser(who)) return Answer.No;
         if ((watched[who] = watched.GetValueOrDefault(who) + passed) < Sure - 1e-6) return Answer.Unsure;
         shares.Add(who);
         return Answer.No;
