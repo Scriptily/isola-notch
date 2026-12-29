@@ -49,6 +49,9 @@ public static partial class Scenarios
             True(said.Any(x => x.text == "Chrome is using 62% of the processor"), "the app hogging the processor, by name");
             True(said.Any(x => x.text.StartsWith("Memory is nearly full (95%); Chrome uses the most, 3.1 GB")), "memory, and who uses the most");
             Shot("system-insights");
+            // two of them, each on its own line (both were written on the first), told by the dot before each
+            bool Line(int k) { var b = isl.Ux.Find("sys:tile:cpu").Box; var px = off.Pixels(500); int i = ((int)(b.Bottom + 21 + 22 * k) * off.PxW + (int)(b.X + 7)) * 4; return Math.Max(px[i], Math.Max(px[i + 1], px[i + 2])) > 140; }
+            True(Line(0) && Line(1), $"a line each ({Line(0)}, {Line(1)})"); False(Line(2), "and no third");
             src.ChromeCpu = 0.21; src.RamUse = 14.2; src.CFree = 212;
             Step(2);
 

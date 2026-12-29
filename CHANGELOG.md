@@ -51,6 +51,8 @@ notes.
 
 - Some microphones, headsets and speakers have a volume Windows can't change. Their
   slider moved and then jumped back. It now stays still and says the volume is fixed.
+- In the System tab, two warnings at once (memory nearly full and a hot processor,
+  say) were written on top of each other. Each has its own line now.
 - A muted speaker, microphone or app showed its volume at 0, and a step with the
   keys, the wheel or the mouse set it from there: unmuted, it stayed almost silent.
   Its slider now keeps its place, in grey.

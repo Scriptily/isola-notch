@@ -102,8 +102,9 @@ public sealed partial class DashboardPage
             for (int k = 0; k < Math.Min(room, said.Count); k++)
             {
                 var (text, kind) = said[k];
-                c.Circle(p.X + 7, y + 9, 3, KindColor(kind).A(t));
-                c.Text(text, new Box(p.X + 18, y, p.W - 20, 18), 12.5f, Col.White.A(0.85f * t), FontWeight.Medium);
+                float ly = y + k * 22;
+                c.Circle(p.X + 7, ly + 9, 3, KindColor(kind).A(t));
+                c.Text(text, new Box(p.X + 18, ly, p.W - 20, 18), 12.5f, Col.White.A(0.85f * t), FontWeight.Medium);
             }
             y += room * 22;
             SystemApps(c, ux, new Box(p.X, y + 4, p.W, footY - 8 - (y + 4)), t, s);
