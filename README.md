@@ -177,6 +177,7 @@ where you were typing. It does what Windows' clipboard history can't:
 * **Paste another way** with `Ctrl+E`: a link without its tracking, text on one
   line, tidy JSON, a color in another format, or the text inside a picture.
 * **Files too,** next to text, links, colors and pictures.
+* **See where it's from.** An item's details show the app you copied it in.
 * **Undo.** `Ctrl+Z` brings back what you deleted.
 
 `Ctrl+1` to `Ctrl+9` paste one of the first nine, and `Ctrl+P` pins. `Win+.`
@@ -304,7 +305,8 @@ and for how long, sounds, shortcuts: it's all in Settings, which has its own
 search (`Ctrl+F`). Scroll over the island to change the volume, or hold Shift
 and scroll over any slider on it. Right-click the island or press `Ctrl+Alt+I`
 to hide it. If it covers something you need, tap `Ctrl` while pointing at it or
-shake the mouse across it, and it moves out of the way until you're done. It
+shake the mouse across it, and it moves out of the way until you're done, quiet if
+it was ringing or reading something out. It
 also makes room by itself while you type in a box behind it. Prefer the keyboard? `Win+Alt+I` opens the island, and the arrows,
 Tab, Enter and Esc work everything on it, in Settings too. Shift with Left or
 Right changes a slider. It steps aside for fullscreen videos and games, and Settings ->

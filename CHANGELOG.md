@@ -18,8 +18,10 @@ notes.
   the top of a window, and it slides away until you're done. For anything else
   under it, point at the island and tap `Ctrl`, or shake the mouse across it. It
   leaves at once, your next click goes to what was behind it, and it comes back
-  when you move off. Notifications and calls still show meanwhile, and nothing
-  changes over a game. Over the resting eyes, only a shake that goes past both
+  when you move off. Sending it off also dismisses the notification it was showing
+  and stops the voice, the chime or the ringing; a call comes back, silent, to be
+  answered. New notifications and calls still show meanwhile, and nothing changes
+  over a game. Over the resting eyes, only a shake that goes past both
   sides of the island counts, because they like being stroked. Settings ->
   Behavior turns each of these off.
 - Crash reports. When Isola crashes, stops responding or is stopped by an
@@ -33,6 +35,9 @@ notes.
 - `Shift+click` in the clipboard panel pastes an item and keeps the panel open, so
   you can paste it again or go on to the next. It used to paste as plain text,
   which is still `Shift+Enter`.
+- The clipboard panel's details page says which app an item was copied from. It's
+  left out where Windows doesn't say, like a script copying in the background, and
+  for what you copied before this version.
 - Double-click a speaker or microphone in the Sound tab to open its Properties
   window: levels, enhancements, format, spatial sound.
 
@@ -57,6 +62,11 @@ notes.
 
 ### Fixed
 
+- Scrolling the clipboard panel wasn't smooth while the island was moving too, as it
+  does all through a song, and least of all on a fast screen: the panel was drawn on
+  the island's schedule. It now keeps to its own screen's refresh, and each notch of
+  the wheel glides to its place without a bounce. The window switcher keeps its own
+  time too, and scrolls smoothly instead of jumping a row at a time.
 - Some microphones, headsets and speakers have a volume Windows can't change. Their
   slider moved and then jumped back. It now stays still and says the volume is fixed.
 - In the System tab, two warnings at once (memory nearly full and a hot processor,

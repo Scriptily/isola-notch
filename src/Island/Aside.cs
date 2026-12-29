@@ -184,37 +184,56 @@ public sealed partial class Island
         var s = Spot;
         if (!a.OnScreen || a.Button || a.Ctrl || a.Y > s.Bottom + 90) { across.Reset(); upDown.Reset(); return; }
         bool eyes = Mode == Mode.Rest && page == P.Idle && Cfg.IdleFace == "eyes";
-        bool on = across.Step(now, a.X, a.Y <= s.Bottom + 30, eyes ? s.X : s.CX - 45, eyes ? s.Right : s.CX + 45, 110);
-        bool up = !eyes && upDown.Step(now, a.Y, a.X >= s.X - 20 && a.X <= s.Right + 20, s.CY, s.Bottom + 20, 45);
-        if (on || up) StepAway("a shake");
+        bool on = across.Step(now, a.X, a.Y <= s.Bottom + 30, s.X, s.Right, eyes ? s.W : 60, 90, eyes ? 3 : Shake.Strokes);
+        bool up = !eyes && upDown.Step(now, a.Y, a.X >= s.X - 20 && a.X <= s.Right + 20, s.CY, s.Bottom + 20, s.Bottom + 20 - s.CY, 45, Shake.Strokes);
+        if (on || up) StepAway($"a shake ({(on ? across : upDown).Told})");
     }
 
-    /// <summary>Quick sweeps back and forth over a stretch, along one axis.</summary>
+    /// <summary>
+    /// Quick strokes back and forth over a stretch, along one axis. Three firm ones are a shake, or four easy ones.
+    /// Crossing the island on the way somewhere is one or two, and so is going back for something.
+    /// </summary>
     internal sealed class Shake
     {
-        /// <summary>So many sweeps, each this quick, are a shake; crossing the island on the way somewhere is one or two.</summary>
-        internal const int Sweeps = 4; internal const double SweepWithin = 0.3;
-        float at = float.NaN, from; int dir; double since; bool through, counted; int count;
+        /// <summary>So many strokes, none slower than this, are a shake; fewer do when each is long and fast.</summary>
+        internal const int Strokes = 4, Firmly = 3; internal const double Within = 0.35, FirmWithin = 0.22; internal const float FirmLength = 160, Turn = 6;
+        float from = float.NaN, peak; int dir, count; double since, peakAt, began; bool through, counted, firm = true;
 
-        public void Reset() { at = float.NaN; dir = 0; count = 0; through = counted = false; }
+        /// <summary>What the last shake was made of, for the log.</summary>
+        public string Told { get; private set; }
+        public void Reset() { from = float.NaN; dir = count = 0; counted = false; firm = true; }
 
-        /// <param name="near">at the island's height (or width): each sweep has to pass it</param>
-        /// <returns>true once, at the sweep that makes it a shake</returns>
-        public bool Step(double now, float v, bool near, float lo, float hi, float least)
+        /// <param name="near">at the island's height (or width): each stroke has to pass it</param>
+        /// <param name="over">how much of the stretch from <paramref name="lo"/> to <paramref name="hi"/> each stroke has to cover</param>
+        /// <returns>true once, at the stroke that makes it a shake</returns>
+        public bool Step(double now, float v, bool near, float lo, float hi, float over, float least, int strokes)
         {
-            if (float.IsNaN(at)) { at = from = v; since = now; dir = 0; through = near; return false; }
-            float d = v - at;
-            if (now - since > SweepWithin) { count = 0; counted = false; from = at; since = now; through = near; dir = MathF.Sign(d); at = v; return false; }   // slowed down, or stopped
-            if (MathF.Abs(d) < 0.5f) return false;
-            int way = MathF.Sign(d);
-            if (dir != 0 && way != dir) { from = at; since = now; through = near; counted = false; }
-            dir = way; at = v; through |= near;
-            if (!counted && through && MathF.Min(from, v) <= lo && MathF.Max(from, v) >= hi && MathF.Abs(v - from) >= least)
+            if (float.IsNaN(from) || now - since > Within)   // slowed down, or stopped
             {
-                counted = true;
-                if (++count >= Sweeps) { Reset(); return true; }
+                if (count > 1) Log.D("island", $"not a shake: {count} strokes in {now - began:0.00} s, then too slow");
+                Reset(); from = peak = v; since = peakAt = now; through = near; return false;
             }
-            return false;
+            if (dir == 0)
+            {
+                if (MathF.Abs(v - from) < 3) { since = now; through = near; return false; }   // a stroke's time starts as it moves
+                dir = MathF.Sign(v - from); peak = v; peakAt = now;
+            }
+            else if ((v - peak) * dir > 0) { peak = v; peakAt = now; }
+            else if (MathF.Abs(v - peak) >= Turn)   // turned back (a hand trembles by less)
+            {
+                if (counted) firm &= Firm(peakAt);
+                from = peak; since = peakAt; dir = -dir; peak = v; peakAt = now; through = near; counted = false;
+            }
+            through |= near;
+            float a = MathF.Min(from, peak), b = MathF.Max(from, peak);
+            if (!counted && through && b - a >= least && MathF.Min(b, hi) - MathF.Max(a, lo) >= over - 0.5f)
+            {
+                counted = true; if (count++ == 0) began = since;
+            }
+            if (!counted || count < strokes && !(count >= Firmly && firm && Firm(now))) return false;
+            Told = $"{count} strokes in {now - began:0.00} s"; Reset(); return true;
+
+            bool Firm(double end) => MathF.Abs(peak - from) >= FirmLength && end - since <= FirmWithin;
         }
     }
 
