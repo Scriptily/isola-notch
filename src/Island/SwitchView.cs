@@ -111,14 +111,17 @@ public sealed class SwitchView
     }
 
     /// <summary>
-    /// Where Alt+Tab starts: the window you were in before this one, wherever it's listed. With the pinned ones in front of
-    /// it, a quick Alt+Tab would otherwise go to the first of those each time, and never back.
+    /// Where Alt+Tab starts: the window you were in before this one, wherever it's listed. From a pinned one it's the next in
+    /// the list: they keep their places, so press after press goes through them, on to the window used last, and round again.
+    /// Going back to the one before, it swapped two pinned ones for good and the third never had its turn.
     /// </summary>
     int First()
     {
         if (shown.Count == 0 || typed.Length > 0) return 0;
         var last = all.Where(shown.Contains).Take(2).ToList();
-        return shown.IndexOf(last.Count > 1 && last[0].Hwnd == front ? last[1] : last[0]);
+        if (last.Count < 2 || last[0].Hwnd != front) return shown.IndexOf(last[0]);
+        if (Pinned(last[0])) return (shown.IndexOf(last[0]) + 1) % shown.Count;
+        return shown.IndexOf(Pinned(last[1]) ? shown.First(Pinned) : last[1]);
     }
 
     // ---- pinned ones ---------------------------------------------------------------------------------------------
@@ -731,8 +734,8 @@ public sealed class SwitchView
         if (pinned || over)
         {
             float px = t.Right - In - 33 + Ux.Anim("pin:no:" + w.Hwnd, 0, SpringSpec.Wobbly);
-            if (over) Ux.IconButton(id + ":pin", px, cy, 22, pinned ? Glyph.Unpin : Glyph.Pin, () => Pin(w), pinned ? Accent() : null, 10.5f);
-            else c.Icon(Glyph.Pin, px, cy, 10.5f, Accent().A(0.95f * a));
+            if (over) Ux.IconButton(id + ":pin", px, cy, 22, pinned ? Glyph.Unpin : Glyph.Pin, () => Pin(w), pinned ? Col.White : null, 10.5f);
+            else c.Icon(Glyph.Pin, px, cy, 10.5f, Col.White.A(0.85f * a));   // no accent: that follows the song's cover, and an orange pin looked like a warning
             end -= 22;
         }
         if (w.OnTop) { c.Icon(Glyph.OnTop, end - 8, cy, 11, Col.White.A(0.8f * a)); end -= 18; }

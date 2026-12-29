@@ -62,3 +62,32 @@ internal sealed class FrameLog(string what)
         n = gaps = late = answers = 0; sum = max = cost = dearest = wait = longest = 0; still = true; asked = double.NaN;
     }
 }
+
+/// <summary>
+/// How evenly the island moved, from the first frame of a movement to its last, and what the main thread was doing in the
+/// frames that came late: a line for the log, so a stutter somewhere else can be told from a report.
+/// </summary>
+internal sealed class MotionLog(string[] parts)
+{
+    readonly double[] late = new double[parts.Length], worstOf = new double[parts.Length];
+    int n, missed; double sum, worst;
+
+    /// <param name="gap">seconds since the frame before</param>
+    /// <param name="spent">what of it went where, in ms</param>
+    public void Frame(double gap, double[] spent)
+    {
+        n++; sum += gap;
+        if (gap > worst) { worst = gap; Array.Copy(spent, worstOf, spent.Length); }
+        if (gap <= 1.5 / 120) return;
+        missed++; for (int i = 0; i < spent.Length; i++) late[i] += spent[i];
+    }
+
+    /// <summary>The movement is over: its line, or null for one too short to tell.</summary>
+    public string Line(string to)
+    {
+        string s = n < 8 ? null : FormattableString.Invariant($"moved to {to}: {n} frames {sum / n * 1000:0.0} ms apart, {missed} late{(missed > 0 ? $" ({Told(late, 1.0 / missed)} ms each)" : "")}, the longest {worst * 1000:0.0} ms ({Told(worstOf, 1)})");
+        n = missed = 0; sum = worst = 0; Array.Clear(late);
+        return s;
+    }
+    string Told(double[] ms, double by) => string.Join(", ", parts.Select((p, i) => (p, v: ms[i] * by)).Where(x => x.v >= 0.3).Select(x => FormattableString.Invariant($"{x.p.ToLowerInvariant()} {x.v:0.0}")));
+}

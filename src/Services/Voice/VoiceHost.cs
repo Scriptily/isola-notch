@@ -98,10 +98,11 @@ public sealed class VoiceClient : ISpeaker
     /// <summary>It couldn't speak, or ended by itself: its files may be damaged.</summary>
     public Action Failing;
     Process helper; int next, failed; long failedAt;
+    bool starting; int launch;   // launch: which start is the wanted one, when it was closed meanwhile
     /// <summary>For tests, whose own program isn't Isola.</summary>
     internal string Exe = Environment.ProcessPath;
 
-    public VoiceClient(string dir) { this.dir = dir; }
+    public VoiceClient(string dir) { this.dir = dir; Launch = Open; }
 
     public bool Running => helper is { HasExited: false };
 
@@ -110,7 +111,7 @@ public sealed class VoiceClient : ISpeaker
         int id = ++next;
         string line = $"{id}\t{language}\t{voice}\t{(text ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ')}";
         waiting[id] = new Asked { Line = line, Piece = piece, Over = over };
-        if (!Send(line) && !(Start() && Send(line))) { waiting.Remove(id); Ui.Post(() => over?.Invoke(false)); }
+        if (!Send(line) && !Start()) { waiting.Remove(id); Ui.Post(() => over?.Invoke(false)); }
         return id;
     }
 
@@ -123,24 +124,56 @@ public sealed class VoiceClient : ISpeaker
         catch { return false; }
     }
 
+    /// <summary>
+    /// Has it started, and what's waiting sent once it is. Not on the island's thread: Windows (and an antivirus) takes 50 to 200 ms
+    /// to start a program, just as the notification comes up. False when it isn't tried.
+    /// </summary>
     bool Start()
     {
+        if (starting) return true;
         // it ended by itself three times in a row: something here doesn't agree with it, and a try on every notification won't change that
         if (failed >= 3 && Environment.TickCount64 - failedAt < 10 * 60_000) return false;
-        try
+        starting = true;
+        int mine = ++launch;
+        Task.Run(() =>
         {
-            var info = new ProcessStartInfo(Exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, StandardInputEncoding = new UTF8Encoding(false) };
-            info.ArgumentList.Add(VoiceHost.Verb); info.ArgumentList.Add(dir);
-            var p = Process.Start(info);
-            ChildJob.Add(p);
-            try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }   // what's being done on the PC comes first
-            helper = p;
-            new Thread(() => Listen(p)) { IsBackground = true, Name = "voice" }.Start();
-            Log.D("voice", "the voice's helper started");
-            return true;
-        }
-        catch (Exception ex) { Log.W("voice", "the voice's helper didn't start: " + ex.Message); failed++; failedAt = Environment.TickCount64; return false; }
+            Process p = null; string why = null;
+            try { p = Launch(); } catch (Exception ex) { why = ex.Message; }
+            Ui.Post(() => Started(mine, p, why));
+        });
+        return true;
     }
+
+    /// <summary>Starting the program, on another thread. Tests put a slow one here.</summary>
+    internal Func<Process> Launch;
+
+    Process Open()
+    {
+        var info = new ProcessStartInfo(Exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, StandardInputEncoding = new UTF8Encoding(false) };
+        info.ArgumentList.Add(VoiceHost.Verb); info.ArgumentList.Add(dir);
+        var p = Process.Start(info);
+        ChildJob.Add(p);
+        try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }   // what's being done on the PC comes first
+        return p;
+    }
+
+    void Started(int mine, Process p, string why)
+    {
+        if (mine != launch) { End(p); return; }   // closed while it started
+        starting = false;
+        if (p == null)
+        {
+            Log.W("voice", "the voice's helper didn't start: " + why); failed++; failedAt = Environment.TickCount64;
+            foreach (var id in waiting.Keys.ToList()) Over(id, false);
+            return;
+        }
+        helper = p;
+        new Thread(() => Listen(p)) { IsBackground = true, Name = "voice" }.Start();
+        Log.D("voice", "the voice's helper started");
+        foreach (var (id, w) in waiting.OrderBy(w => w.Key).ToList()) if (waiting.ContainsKey(id) && !Send(w.Line)) Over(id, false);
+    }
+
+    static void End(Process p, int wait = 0) { try { if (p is { HasExited: false }) { p.Kill(); if (wait > 0) p.WaitForExit(wait); } } catch { } }
 
     void Listen(Process p)
     {
@@ -181,7 +214,7 @@ public sealed class VoiceClient : ISpeaker
             // it closes by itself after a while with nothing to say, and what was asked for in that very moment went
             // nowhere: asked once more. What was half said is over
             foreach (var (id, w) in waiting.ToList())
-                if (!waiting.ContainsKey(id)) continue; else if (w.Heard || w.Twice || !(Running || Start()) || !Send(w.Line)) Over(id, false); else w.Twice = true;
+                if (!waiting.ContainsKey(id)) continue; else if (w.Heard || w.Twice || !(Running ? Send(w.Line) : Start())) Over(id, false); else w.Twice = true;
             if (code != 0) Failing?.Invoke();
         });
     }
@@ -194,14 +227,14 @@ public sealed class VoiceClient : ISpeaker
         if (!Running) return;
         Log.W("voice", "the voice's helper doesn't answer; ended");
         failed++; failedAt = Environment.TickCount64;
-        Close();
+        Close(wait: false);
     }
 
     /// <summary>Closed now, its files let go (they're about to be removed), or Isola is quitting.</summary>
-    public void Close()
+    public void Close(bool wait = true)
     {
-        var p = helper; helper = null;
-        try { if (p is { HasExited: false }) { p.Kill(); p.WaitForExit(2000); } } catch { }
+        var p = helper; helper = null; launch++; starting = false;
+        End(p, wait ? 2000 : 0);
         foreach (var id in waiting.Keys.ToList()) Over(id, false);
     }
 }

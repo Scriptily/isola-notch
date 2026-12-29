@@ -167,15 +167,16 @@ internal sealed class Announcer
         if (t.Pieces.Count > 0)
         {
             // asked again right before it speaks: a call may have begun, or the PC been locked, during the chime
-            if (!t.Started && !Free()) { Drop(t); return; }
+            bool free = t.Started || Ui.Timed("whether it may speak", Free);
+            if (!free) { Drop(t); return; }
             double wait = 0;
             if (!t.Started)
             {
                 t.Started = true; Watch(t);
-                if (ducker != null && App.DuckFor(cfg(), media())) wait = ducker.Duck(1, t);
+                if (ducker != null && App.DuckFor(cfg(), media())) wait = Ui.Timed("turning the media down", () => ducker.Duck(1, t));
                 t.Gain = VoiceSamples.Gain(Array.ConvertAll(t.Pieces.Peek(), s => s / 32768f));
             }
-            double lead = Math.Max(wait, Waking());
+            double lead = Math.Max(wait, Ui.Timed("whether the output is awake", Waking));
             while (t.Pieces.TryDequeue(out var pcm))
             {
                 Out(Twice(pcm), (float)(Volume() * t.Gain), (int)(lead * Sounds.Rate));

@@ -149,7 +149,7 @@ public static partial class Scenarios
         True(z?.Click != null, "in Settings, with the strip off too"); z.Click(); rig.Frames(3); True(rig.W.WorkForTest.GlassOverGames, "turned on"); rig.ScrollShot(z.Box.Y - 300, "settings-gameglass");
     }
 
-    [Scenario("pinning in the switcher: up to three, first in the order they were pinned and the rest by last use; a quick Alt+Tab still goes back to the window before; a fourth is refused saying why; a pin goes with its window, and is there the next time it opens")]
+    [Scenario("pinning in the switcher: up to three, first in the order they were pinned and the rest by last use; from a pinned one Alt+Tab goes on to the next, to the last used and round again, and between two that aren't it goes back; a fourth is refused saying why; a pin goes with its window, and is there the next time it opens")]
     public static void SwitchPins()
     {
         using var r = new SwitchRig(7); var v = r.View; string Order() => string.Join(' ', v.Shown.Select(w => w.App));
@@ -164,8 +164,13 @@ public static partial class Scenarios
 
         // the next time: Editor in front, Notes before it
         void Again(params int[] order) { r.Windows = order.Select(i => SwitchRig.Win(i)).ToList(); v.Open(r.Windows, r.Desks, 100 + order[0], false, false); v.Size(1280, 760); v.Ux.Leave(); r.Step(0.3); }
-        Again(3, 0, 1, 2, 4, 5, 6); Eq("Mail Editor Chat Notes Browser Files Player", Order(), "still first"); Eq("Notes", r.Sel, "and Alt+Tab goes back to the window before");
+        Again(3, 0, 1, 2, 4, 5, 6); Eq("Mail Editor Chat Notes Browser Files Player", Order(), "still first"); Eq("Chat", r.Sel, "from a pinned one, the next in the list");
+        // pressed and let go, again and again: each pinned one has its turn, then the last used, and round
+        void Goes(string expected, string why, params int[] order) { var at = order.ToList(); var went = new List<string>(); for (int i = 0; i < 8; i++) { Again(at.ToArray()); went.Add(r.Sel); int k = r.Windows.Find(w => w.App == r.Sel) is { } g ? (int)g.Hwnd - 100 : at[0]; at.Remove(k); at.Insert(0, k); } Eq(expected, string.Join(' ', went), why); }
+        Goes("Editor Chat Browser Mail Editor Chat Browser Mail", "three pinned", 5, 1, 0, 2, 3, 4, 6);
+        Goes("Notes Browser Notes Browser Notes Browser Notes Browser", "two that aren't pinned: back and forth", 1, 0, 2, 3, 4, 5, 6);
         Again(0, 5, 3, 1, 2, 4, 6); Eq("Mail", r.Sel, "also when that one is pinned"); v.Step(false); Eq("Editor", r.Sel, "Tab goes on along the list"); r.Key('1'); Eq("go Mail", r.Last, "1 is the first pinned");
+        True(r.Off.Pixels(1).Length > 0, "drawn"); var pin = v.Ux.Find("win:103").Box; r.Step(0.3);
         // unpinned with its key, back to its place
         Again(0, 5, 3, 1, 2, 4, 6); r.Key(0x50, ctrl: true); Eq("Editor Chat Notes Mail Browser Files Player", Order(), "Ctrl+P lets it go"); Eq("Mail", r.Sel, "on it still"); r.Key(0x50, ctrl: true); Eq("Editor Chat Mail Notes Browser Files Player", Order(), "and pins it again, last of them");
         // typing finds the best first, pinned or not
@@ -192,4 +197,113 @@ public static partial class Scenarios
 
     [Scenario("the thread everything moves on goes before ordinary work, so a busy processor doesn't make the island jerk, but not over a game")]
     public static void MovesBeforeWork() { Eq(ThreadPriority.AboveNormal, App.App.Rank(false), "as usual"); Eq(ThreadPriority.Normal, App.App.Rank(true), "the game comes first"); }
+
+    [Scenario("two pinned windows: Alt+Tab goes through both and on to the last used one; one pinned: there and back")]
+    public static void SwitchPinsRound()
+    {
+        using var r = new SwitchRig(5); var v = r.View;
+        string Goes(int[] pinned, params int[] order)
+        {
+            foreach (int p in pinned) { v.Open(r.Windows = Enumerable.Range(0, 5).Select(i => SwitchRig.Win(i)).ToList(), r.Desks, 100, false, false); v.Size(1280, 760); r.Step(0.3); while (r.Sel != v.Shown.First(w => w.Hwnd == 100 + p).App) v.Step(false); r.Key(0x50, ctrl: true); }
+            var at = order.ToList(); var went = new List<string>();
+            for (int i = 0; i < 6; i++) { v.Open(at.Select(k => SwitchRig.Win(k)).ToList(), r.Desks, 100 + at[0], false, false); int k = (int)v.Shown.First(w => w.App == r.Sel).Hwnd - 100; went.Add(r.Sel); at.Remove(k); at.Insert(0, k); }
+            return string.Join(' ', went);
+        }
+        Eq("Notes Browser Notes Browser Notes Browser", Goes([], 1, 0, 2, 3, 4), "none pinned: back and forth, as ever");
+        Eq("Notes Files Notes Files Notes Files", Goes([2], 2, 0, 1, 3, 4), "one: there and back");
+        Eq("Editor Notes Files Editor Notes Files", Goes([3], 2, 0, 1, 3, 4), "two: both, and the last used");
+    }
+
+    [Scenario("shaken off, the island is seen sliding away, though what's under it takes clicks from the start; a movement that begins after a rest begins at its beginning")]
+    public static void SlidesAway()
+    {
+        using var r = new DeskRig(); r.OnIsland(); float full = r.Isl.Shape.Bottom; var at = new List<float>(); r.Ctrl = true; r.Step(0.09); r.Ctrl = false; r.Step(0.7, _ => { if (r.Isl.IsAside) True(r.Through, "clicks go through"); at.Add(r.Isl.Shape.Bottom); });
+        int seen = at.Count(y => y > 2 && y < full - 2); True(seen >= 13, $"on its way for {seen} frames of 60 a second"); True(at[^1] < 1, "and gone");
+        Eq(0.008, App.App.FirstStep(0.1, false, 0.008), "after a rest: one frame, not the tenth of a second it rested"); Eq(0.03, App.App.FirstStep(0.03, true, 0.008), "on its way, a late frame catches up"); Eq(0.004, App.App.FirstStep(0.004, false, 0.008), "never more than has passed");
+        var (isl, _, clock) = NewIsland(new Config { Glow = true }); clock.Advance(2, isl); var x = isl.DriftClockForTest; isl.Step(0.008, 0.033); True(Math.Abs(isl.DriftClockForTest - x - 0.033 * isl.Cfg.GlowDriftSpeed) < 1e-6, "the glow drifts by the clock all the same");
+    }
+
+    [Scenario("the log tells how evenly the island moved and what held the late frames up; nothing for a movement too short to tell, and each one by itself")]
+    public static void MotionTold()
+    {
+        var m = new App.MotionLog(["Waiting", "Drawing"]); for (int i = 0; i < 9; i++) m.Frame(1 / 120.0, [7, 1]); m.Frame(0.025, [23.9, 1.1]);
+        Eq("moved to Rest: 10 frames 10.0 ms apart, 1 late (waiting 23.9, drawing 1.1 ms each), the longest 25.0 ms (waiting 23.9, drawing 1.1)", m.Line("Rest"), "a late one"); Eq(null, m.Line("Rest"), "told once");
+        for (int i = 0; i < 9; i++) m.Frame(1 / 120.0, [7, 1]); True(m.Line("Peek").Contains(" 0 late, "), "none"); for (int i = 0; i < 5; i++) m.Frame(0.05, [7, 1]); Eq(null, m.Line("Peek"), "too short");
+    }
+
+    sealed class SlowOut : Services.IAudioClient, Services.IAudioRenderClient
+    {
+        public volatile bool Slow; readonly nint to = System.Runtime.InteropServices.Marshal.AllocHGlobal(48000 * 8);
+        public readonly ManualResetEventSlim Inside = new();
+        int Answer() { Inside.Set(); for (int i = 0; i < 100 && Slow; i++) Thread.Sleep(10); return 0; }
+        public int GetCurrentPadding(out uint p) { p = 0; return Answer(); }
+        public int GetBuffer(uint n, out nint data) { data = to; return Answer(); }
+        public int ReleaseBuffer(uint n, uint flags) => Answer();
+        public int Start() => 0; public int Stop() => 0; public int Reset() => 0;
+        public int Initialize(int shareMode, uint flags, long bufferDuration, long periodicity, nint format, nint session) => 0;
+        public int GetBufferSize(out uint n) { n = 4800; return 0; }
+        public int GetStreamLatency(out long l) { l = 0; return 0; }
+        public int IsFormatSupported(int mode, nint f, out nint closest) { closest = 0; return 0; }
+        public int GetMixFormat(out nint f) { f = 0; return 0; }
+        public int GetDevicePeriod(out long d, out long m) { d = m = 0; return 0; }
+        public int SetEventHandle(nint h) => 0;
+        public int GetService(in Guid iid, out nint o) { o = 0; return 0; }
+    }
+
+    [Scenario("headphones that take a second to answer hold up only the sound's own thread: the island adds a sound, or takes one away, at once")]
+    public static void SlowOutput()
+    {
+        var o = new SlowOut { Slow = true };
+        var t = Services.SoundOut.Pretend(o, o, 0.5);
+        True(o.Inside.Wait(3000), "the output is asked");
+        long at = Environment.TickCount64;
+        Services.SoundOut.Speak(new short[480], 0, 0); Services.SoundOut.Hush(); Services.SoundOut.Hold(0.5); Services.SoundOut.Stop();
+        long took = Environment.TickCount64 - at; o.Slow = false;
+        True(took < 200, $"the island stood still for {took} ms");
+        Services.SoundOut.Moved(0); True(t.Join(5000), "and the stream ends");
+    }
+
+    [Scenario("the voice's program is started away from the island's thread, what was asked for meanwhile isn't lost, and one that can't start says so")]
+    public static void VoiceStartsAside()
+    {
+        using var go = new ManualResetEventSlim();
+        var c = new Services.Voice.VoiceClient(Path.GetTempPath()) { Launch = () => { go.Wait(5000); throw new IOException("no"); } };
+        var over = new List<bool>();
+        long at = Environment.TickCount64;
+        c.Make("en", "a", "one", null, over.Add); c.Make("en", "a", "two", null, over.Add); int three = c.Make("en", "a", "three", null, over.Add); c.Cancel(three);
+        True(Environment.TickCount64 - at < 1000, "asking returns at once");
+        Ui.Drain(); Eq(0, over.Count, "both wait for it");
+        go.Set();
+        for (int i = 0; i < 200 && over.Count < 2; i++) { Thread.Sleep(10); Ui.Drain(); }
+        Eq(2, over.Count, "both told, the canceled one not"); False(over[0] || over[1], "that it didn't work");
+        // closed while it starts: nothing comes of it, and those waiting are told right then
+        go.Reset(); over.Clear(); c.Make("en", "a", "four", null, over.Add); c.Close(); Eq(1, over.Count, "told"); go.Set(); Thread.Sleep(100); Ui.Drain(); Eq(1, over.Count, "once");
+    }
+
+    sealed class SlowBannerReads : Services.IBannerStore
+    {
+        public readonly Dictionary<string, int?> On = new(); public readonly ManualResetEventSlim Go = new(); public int ReadBy, Writes;
+        public IReadOnlyList<string> Apps() { ReadBy = Environment.CurrentManagedThreadId; Go.Wait(5000); return On.Keys.ToList(); }
+        public int? Get(string app) => On[app]; public void Set(string app, int value) { Writes++; On[app] = value; } public void Delete(string app) => On[app] = null;
+        public string GetSound(string app) => null; public void SetSound(string app, string value) { } public void DeleteSound(string app) { }
+    }
+
+    [Scenario("the look at every app's banners is taken away from the island's thread, and turning many off waits while the island moves, but not for ever")]
+    public static void BannersAside()
+    {
+        var clock = new FakeClock(); Ui.Clock = clock;
+        var s = new SlowBannerReads(); for (int i = 0; i < 10; i++) s.On["App" + i] = 1;
+        var b = new Services.WindowsBanners(s, Path.Combine(Path.GetTempPath(), "isola-banners-" + Guid.NewGuid().ToString("N")));
+        bool moving = true, wanted = true; long at = Environment.TickCount64;
+        void Turn() { for (int i = 0; i < 12; i++) { Thread.Sleep(10); Ui.Drain(); Ui.RunTimers(); } }
+        b.SuppressSoon(() => wanted, () => moving); b.SuppressSoon(() => wanted, () => moving);
+        True(Environment.TickCount64 - at < 1000, "the island goes on"); s.Go.Set(); Turn();
+        True(s.ReadBy != Environment.CurrentManagedThreadId, "read on another thread"); Eq(0, s.Writes, "moving: not yet"); False(b.Active, "nor told so");
+        clock.Advance(0.3); Turn(); Eq(0, s.Writes, "still moving"); moving = false; clock.Advance(0.3); Turn(); Eq(10, s.Writes, "still: off, once"); True(b.Active, "and it knows");
+        // one new app's is quick, so it doesn't wait
+        moving = true; s.On["New"] = 1; b.SuppressSoon(() => wanted, () => moving); Turn(); Eq(11, s.Writes, "a new one's at once");
+        b.Restore("test"); s.Writes = 0; b.SuppressSoon(() => wanted, () => moving); Turn(); Eq(0, s.Writes, "moving"); clock.Advance(6); Turn(); Eq(11, s.Writes, "always moving: all the same");
+        // a game came up while they were read: they stay on
+        b.Restore("test"); s.Writes = 0; moving = false; wanted = false; b.SuppressSoon(() => wanted, () => moving); Turn(); Eq(0, s.Writes, "not wanted any more"); False(b.Active, "and left alone");
+    }
 }

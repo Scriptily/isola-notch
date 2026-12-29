@@ -384,8 +384,8 @@ public sealed partial class Island : ITouchTarget
         wasShown = shown;
         float hiddenY = -(float)(H.Target + PillGap + 14 + (UnderKind != null ? 40 : 0));
         if (traveling) shown = false;   // sliding off this screen, to come down on another
-        // (asked out of the way it's quicker about it: there's something under it to get to)
-        Y.To(shown ? 0 : hiddenY, shown ? (Cfg.ReduceMotion ? SpringSpec.Reduced : new SpringSpec(0.5, 0.74)) : new SpringSpec(aside ? 0.28 : 0.42, 1.0));
+        // (asked out of the way it takes a quarter of a second to leave the screen, to be seen going: what's under it takes clicks from the start. It goes on past the edge, so the spring itself is longer)
+        Y.To(shown ? 0 : hiddenY, shown ? (Cfg.ReduceMotion ? SpringSpec.Reduced : new SpringSpec(0.5, 0.74)) : new SpringSpec(aside ? 0.95 : 0.42, 1.0));
         presence.To(Mode == Mode.Off ? 0 : 1);
         indicator.To((Mode == Mode.Hidden || IsAside) && Cfg.ShowIndicatorWhenHidden ? 1 : 0);
         // over a game it's there or it isn't: no frames of it fading in
@@ -2545,12 +2545,13 @@ public sealed partial class Island : ITouchTarget
     }
 
     /// <summary>Advance animations. Returns true while anything still moves.</summary>
-    public bool Step(double dt)
+    /// <param name="since">how long it's been since the last step, for what goes on by the clock (the glow's drift); the same as <paramref name="dt"/> unless told</param>
+    public bool Step(double dt, double since = double.NaN)
     {
         // over a game with transitions off, every change lands in one frame: each frame drawn over a G-Sync game
         // can flicker it
         if ((StripInGame || GameOnScreen) && Cfg.StillOverGames) Arrive();
-        if (Cfg.GlowDrift && !Cfg.ReduceMotion && !StripInGame && !GameOnScreen) driftT += dt * Cfg.GlowDriftSpeed;
+        if (Cfg.GlowDrift && !Cfg.ReduceMotion && !StripInGame && !GameOnScreen) driftT += (double.IsNaN(since) ? dt : since) * Cfg.GlowDriftSpeed;
         bool m = false;
         stepWhy = null;
         void S(Spring sp, string name) { if (sp.Step(dt)) { m = true; stepWhy ??= name; } }

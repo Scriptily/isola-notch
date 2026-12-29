@@ -36,8 +36,8 @@ notes.
   which is still `Shift+Enter`.
 - Pin up to three windows in Isola's window switcher and they're always listed first,
   with the rest behind them by when you last used them. Point at a window and click
-  its pin, or press `Ctrl+P`. A quick `Alt+Tab` still goes back to the window you
-  were in before. A window stays pinned until it closes.
+  its pin, or press `Ctrl+P`. From a pinned window a quick `Alt+Tab` goes on to the
+  next one, then to the window you used last, and round again. A window stays pinned until it closes.
 - The clipboard panel's details page says which app an item was copied from. It's
   left out where Windows doesn't say, like a script copying in the background, and
   for what you copied before this version.
@@ -80,7 +80,11 @@ notes.
   notch of the wheel glides to its place without a bounce. The window switcher does
   the same, and scrolls smoothly instead of jumping a row at a time.
 - The island opened and closed in jerks while another program kept the processor
-  busy. Its animations now go before other programs' work, except over a game.
+  busy. Its animations now go before other programs' work, except over a game. A
+  movement that began after a rest also skipped its first part, up to a third of it.
+- The island could freeze for a moment while it read a notification aloud, for
+  seconds if the headphones were slow to answer. Sounds, starting the voice and the
+  look at Windows' own notification settings no longer hold it up.
 - The announcer read a TikTok message as news ("TikTok has news", and the name). It
   now says who messaged you on TikTok, and who something is from on TikTok, X,
   YouTube and the like when it's a post or a like.

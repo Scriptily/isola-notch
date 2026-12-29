@@ -674,7 +674,7 @@ public sealed unsafe partial class App
                 if (scan)
                 {
                     StartBannerGuard();
-                    banners.Suppress();
+                    banners.SuppressSoon(() => bannerWantSince >= 0, () => movedLast);
                     bannerScannedAt = now; bannerRescan = false;
                 }
             }
@@ -912,7 +912,7 @@ public sealed unsafe partial class App
             // checks at most every tenth of a second; the last run carries on past the end of the drag
             if (hwnd != Win32.GetForegroundWindow() || Ui.Clock.Now - lastMoveCheck < 0.1) return;
             lastMoveCheck = Ui.Clock.Now;
-            RecheckSinking(Ui.After, () => burst, b => burst = b, () => host.Resurface());
+            RecheckSinking((s, a) => Ui.After(s, a), () => burst, b => burst = b, () => host.Resurface());
             return;
         }
         if (ev == Win32.EVENT_SYSTEM_FOREGROUND)
@@ -932,7 +932,7 @@ public sealed unsafe partial class App
             // plain always-on-top test window sank the same way, so it isn't the island's doing). The check above is
             // too early for it and the two-second one too late (the island was gone for up to two seconds), so it's
             // looked at again over the next second
-            RecheckSinking(Ui.After, () => burst, b => burst = b, () => host.Resurface());
+            RecheckSinking((s, a) => Ui.After(s, a), () => burst, b => burst = b, () => host.Resurface());
             // listened to first, then looked at: a game tabbed back into fullscreen takes the screen as this comes, and a
             // move between the two would be missed
             WatchMoves(hwnd);
@@ -2537,21 +2537,28 @@ public sealed unsafe partial class App
         lastFrame = clock.Now;
         while (!quit)
         {
+            Lap(Part.Waiting);
             var rank = Rank(island.StripInGame);
             if (rank != ranked) try { Thread.CurrentThread.Priority = ranked = rank; } catch { ranked = rank; }
             while (Win32.PeekMessageW(out var msg, 0, 0, 0, Win32.PM_REMOVE))
             {
                 if (msg.message == Win32.WM_QUIT) { quit = true; break; }
                 Win32.TranslateMessage(msg);
+                long sent = System.Diagnostics.Stopwatch.GetTimestamp(); uint number = msg.message;
                 Win32.DispatchMessageW(msg);
+                Ui.Took(System.Diagnostics.Stopwatch.GetElapsedTime(sent).TotalSeconds, () => $"message 0x{number:X}");
             }
             if (quit) break;
+            Lap(Part.Input);
             Ui.Drain();
             Ui.RunTimers();
+            Lap(Part.Work);
             settings?.Tick();
             clip?.Tick();
             switcher?.Tick();
+            Lap(Part.Windows);
             PollCursor();
+            Lap(Part.Pointer);
 
             double now = clock.Now;
             bool req = host.FrameRequested, cont = island.NeedsContinuousFrames, anim = AnythingMoving();
@@ -2601,6 +2608,7 @@ public sealed unsafe partial class App
                     uint r = Win32.MsgWaitForMultipleObjectsEx(1, &h, 100, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
                     if (r == 1) continue;   // input first; render on the next pass
                 }
+                Lap(Part.Waiting);
                 if (moving)
                 {
                     // one line per quiet-to-active transition: says what woke the island
@@ -2758,10 +2766,11 @@ public sealed unsafe partial class App
         // over a game the strip takes no input at all: every click is the game's
         host.SetPassThrough(island.ClicksPassThrough);
         double now = clock.Now;
-        double dt = Math.Clamp(now - lastFrame, 0, 0.1);
+        double since = Math.Clamp(now - lastFrame, 0, 0.1), dt = FirstStep(since, movedLast, frameGap);
+        bool wasMoving = movedLast;
         lastFrame = now;
         host.FrameRequested = false;
-        bool moving = island.Step(dt);
+        bool moving = movedLast = island.Step(dt, since);
         long ft0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var ctx = host.Surface.Begin();
         canvas.Begin(ctx);
@@ -2773,12 +2782,31 @@ public sealed unsafe partial class App
         // island drew (its eyes, its waveform). A dropped island frame is redrawn on the next pass.
         host.Surface.End(noWait: Beside is { PresentWaits: true } && host.Surface.PresentWaits);
         if (moving) host.RequestFrame();
+        Lap(Part.Drawing);
         frameCost += System.Diagnostics.Stopwatch.GetElapsedTime(ft0).TotalMilliseconds; frameEnd += host.Surface.LastEndDrawMs; framePresent += host.Surface.LastPresentMs; frameCostN++;
         // how evenly frames came during a burst of motion, for the verbose log
         if (now - frameBurstLast < 0.1) { frameBurstN++; frameBurstSum += now - frameBurstLast; frameBurstMax = Math.Max(frameBurstMax, now - frameBurstLast); if (now - frameBurstLast > 1.5 / Math.Max(60, Win32.CompositorHz())) frameBurstLong++; }
         else FlushFrameBurst();
+        // the same for the frames of a movement alone: with music on it draws 30 calm ones a second in between
+        if (wasMoving) motion.Frame(now - frameBurstLast, laps);
+        if (!moving && motion.Line(island.Mode.ToString()) is { } line) Log.D("perf", line);
+        if (wasMoving && moving && since is > 0.004 and < 0.03) frameGap += (since - frameGap) * 0.1;
+        Array.Clear(laps); Lap(Part.Drawing);
         frameBurstLast = now;
     }
+
+    bool movedLast; double frameGap = 1 / 120.0;
+    /// <summary>
+    /// How far a movement goes in this frame. One that begins after a rest begins now: counted from the last frame drawn, up
+    /// to a tenth of a second ago, it had done a third of its way before it was first seen, and sliding off looked like
+    /// being gone.
+    /// </summary>
+    internal static double FirstStep(double since, bool moving, double frame) => moving ? since : Math.Min(since, frame);
+
+    /// <summary>Where the main thread's time goes between two of the island's frames, for the log.</summary>
+    enum Part { Waiting, Input, Work, Windows, Pointer, Drawing }
+    readonly double[] laps = new double[6]; long lapAt; readonly MotionLog motion = new(Enum.GetNames<Part>());
+    void Lap(Part p) { long t = System.Diagnostics.Stopwatch.GetTimestamp(); if (lapAt != 0) laps[(int)p] += (t - lapAt) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; lapAt = t; }
     int frameBurstN, frameBurstLong, frameCostN; double frameBurstSum, frameBurstMax, frameBurstLast, frameCost, frameEnd, framePresent;
     void FlushFrameBurst()
     {

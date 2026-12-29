@@ -234,7 +234,6 @@ public static unsafe partial class SoundOut
     {
         done = false;
         IAudioClient client = null; IAudioRenderClient render = null;
-        bool ran = false;
         try
         {
             lock (gate) { reroute = false; sent = 0; if (movedWake > 0) mixer.Wait(movedWake); movedWake = 0; }
@@ -249,31 +248,52 @@ public static unsafe partial class SoundOut
             render = Wrap<IAudioRenderClient>(pr);
             // silent, it stays a moment ahead, so a sound that comes waits behind as little as possible;
             // playing, further ahead, so a busy computer doesn't make it stutter
-            uint idle = Math.Min(size, Sounds.Rate / 100), busy = Math.Min(size, Sounds.Rate * 7 / 100);
-            bool started = false;
-            while (true)
-            {
-                lock (gate)
-                {
-                    if (reroute) { client.Stop(); return ran = true; }
-                    if (mixer.Busy) openUntil = Math.Max(openUntil, Environment.TickCount64 + (long)(Sounds.StaysAwake * 1000));
-                    else if (Environment.TickCount64 >= openUntil) { client.Stop(); running = false; sent = 0; done = true; return true; }
-                    if (client.GetCurrentPadding(out uint pad) < 0) return ran;   // the output went away
-                    uint want = mixer.Busy ? busy : idle;
-                    if (want > pad)
-                    {
-                        uint n = want - pad;
-                        if (render.GetBuffer(n, out nint to) < 0) return ran;
-                        mixer.Fill(new Span<float>((void*)to, (int)n * 2));
-                        if (render.ReleaseBuffer(n, 0) < 0) return ran;
-                        sent += n;
-                    }
-                }
-                if (!started) { if (client.Start() < 0) return ran; started = ran = true; }
-                wake.WaitOne(200);
-            }
+            return Pour(client, render, size, out done);
         }
         finally { Free(render); Free(client); }
+    }
+
+    /// <summary>
+    /// Keeps the open stream filled until nothing needs it or the output changes. The output is never asked anything with
+    /// the gate held: headphones that are just waking can take seconds over an answer, and the island, which only wanted to
+    /// add a sound, stood still for as long.
+    /// </summary>
+    static bool Pour(IAudioClient client, IAudioRenderClient render, uint size, out bool done)
+    {
+        done = false;
+        uint idle = Math.Min(size, Sounds.Rate / 100), busy = Math.Min(size, Sounds.Rate * 7 / 100);
+        bool ran = false;
+        while (true)
+        {
+            bool moved = false; uint want;
+            lock (gate)
+            {
+                if (reroute) moved = true;
+                else if (mixer.Busy) openUntil = Math.Max(openUntil, Environment.TickCount64 + (long)(Sounds.StaysAwake * 1000));
+                else if (Environment.TickCount64 >= openUntil) { running = false; sent = 0; done = true; }
+                want = mixer.Busy ? busy : idle;
+            }
+            if (moved || done) { client.Stop(); return true; }
+            if (client.GetCurrentPadding(out uint pad) < 0) return ran;   // the output went away
+            if (want > pad)
+            {
+                uint n = want - pad;
+                if (render.GetBuffer(n, out nint to) < 0) return ran;
+                lock (gate) { mixer.Fill(new Span<float>((void*)to, (int)n * 2)); sent += n; }
+                if (render.ReleaseBuffer(n, 0) < 0) return ran;
+            }
+            if (!ran) { if (client.Start() < 0) return false; ran = true; }
+            wake.WaitOne(200);
+        }
+    }
+
+    /// <summary>For tests: a stream to an output of their own, for as long as something holds it open.</summary>
+    internal static Thread Pretend(IAudioClient client, IAudioRenderClient render, double seconds)
+    {
+        lock (gate) { running = true; reroute = false; sent = 0; openUntil = Environment.TickCount64 + (long)(seconds * 1000); }
+        var t = new Thread(() => { Pour(client, render, Sounds.Rate / 10, out _); lock (gate) { running = reroute = false; openUntil = sent = 0; } }) { IsBackground = true };
+        t.Start();
+        return t;
     }
 }
 

@@ -118,7 +118,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
         return false;
     };
     internal Action Mask = () => Send(stackalloc (ushort, bool)[] { (0xE8, false), (0xE8, true) });
-    internal Action<Action> Post = Ui.Post;
+    internal Action<Action> Post = a => Ui.Post(a);
 
     /// <summary>
     /// Caps Lock and the keys that change the keyboard's language, for their notices (whether it was let go). While the

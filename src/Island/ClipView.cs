@@ -614,14 +614,14 @@ public sealed partial class ClipView
         else if (on && hit.H > 24)
         {
             bool pin = Pins != null && (r.Pin != null || ClipPins.CanPin(it));
-            if (pin) Ux.IconButton(id + ":pin", b.Right - 52, b.CY, 28, r.Pin != null ? Glyph.Unpin : Glyph.Pin, () => Pin(r), r.Pin != null ? accent : null, 12.5f);
+            if (pin) Ux.IconButton(id + ":pin", b.Right - 52, b.CY, 28, r.Pin != null ? Glyph.Unpin : Glyph.Pin, () => Pin(r), r.Pin != null ? Col.White : null, 12.5f);
             Ux.IconButton(id + ":more", b.Right - 21, b.CY, 28, '\ue712', () => { Select(n, false); look = true; lookTop = 0; }, null, 13);
         }
         else
         {
             string ago = DashboardPage.Ago(it.At, DateTime.Now);
             c.Text(ago, end, 11, Col.White.A(0.45f), FontWeight.SemiBold, HAlign.Right);
-            if (r.Pin != null) c.Icon(Glyph.Pin, end.Right - c.Measure(ago, 11, FontWeight.SemiBold).w - 11, end.CY, 10, accent.A(0.9f));
+            if (r.Pin != null) c.Icon(Glyph.Pin, end.Right - c.Measure(ago, 11, FontWeight.SemiBold).w - 11, end.CY, 10, Col.White.A(0.8f));
         }
     }
     internal Func<bool> StayClick = () => Native.Win32.GetKeyState(0x10) < 0, CopyClick = () => Native.Win32.CtrlHeld();

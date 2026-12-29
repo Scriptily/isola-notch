@@ -197,18 +197,60 @@ public sealed class WindowsBanners
     public int Count => taken.Count;
 
     /// <summary>Banners off for every app not yet handled (again later: new apps appear). Idempotent.</summary>
-    public void Suppress()
+    public void Suppress() { if (Ui.Clock.Now - failedAt >= RetryAfter) Suppress(Read(store, new(taken.Keys, StringComparer.OrdinalIgnoreCase))); }
+
+    /// <summary>
+    /// The same without holding the island up: going through every app's settings is hundreds of reads of the registry, 30 to
+    /// 150 ms, taken every minute and right in the middle of an animation. They're read on another thread, and when there are
+    /// many to write, that waits for the island to be still (not for ever).
+    /// </summary>
+    public void SuppressSoon(Func<bool> wanted, Func<bool> moving)
     {
-        if (Ui.Clock.Now - failedAt < RetryAfter) return;
-        var add = new List<string>();
+        if (looking || Ui.Clock.Now - failedAt < RetryAfter) return;
+        looking = true;
+        var known = new HashSet<string>(taken.Keys, StringComparer.OrdinalIgnoreCase);
+        Task.Run(() =>
+        {
+            List<Found> found = null;
+            try { found = Read(store, known); } catch (Exception ex) { Log.D("banners", "couldn't read the apps' settings: " + ex.Message); }
+            Ui.Post(() => { if (found == null) looking = false; else Then(Ui.Clock.Now + 5); });
+            void Then(double latest)
+            {
+                if (found.Count > Few && moving() && Ui.Clock.Now < latest) { Ui.After(0.2, () => Then(latest)); return; }
+                looking = false;
+                if (wanted()) Suppress(found);
+            }
+        });
+    }
+    bool looking;
+    /// <summary>So many apps' settings are written in a millisecond or two.</summary>
+    const int Few = 3;
+
+    readonly record struct Found(string App, int? Banner, string Sound);
+
+    /// <summary>The apps whose banners are on and that aren't handled yet. On any thread: it only reads.</summary>
+    static List<Found> Read(IBannerStore store, HashSet<string> known)
+    {
+        var found = new List<Found>();
         foreach (var app in store.Apps())
         {
-            if (taken.ContainsKey(app) || Exempt(app)) continue;
+            if (known.Contains(app)) continue;
             int? cur;
             try { cur = store.Get(app); } catch { continue; }
             if (cur == 0) continue;                         // already off, by the user: not ours
             string snd = null;
             try { snd = store.GetSound(app); } catch { }
+            found.Add(new(app, cur, snd));
+        }
+        return found;
+    }
+
+    void Suppress(List<Found> found)
+    {
+        var add = new List<string>();
+        foreach (var (app, cur, snd) in found)
+        {
+            if (taken.ContainsKey(app) || Exempt(app)) continue;
             taken[app] = new Taken(cur.HasValue, cur ?? 1, snd != null, snd ?? "");
             add.Add(app);
         }
