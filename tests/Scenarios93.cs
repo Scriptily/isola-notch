@@ -342,6 +342,29 @@ public static partial class Scenarios
         shorter.Bottom -= 1; w.Stack[0] = FakeWindows.Win(1, shorter, caption: false); True(f.FullscreenOn(lap) == 0, "two short");
     }
 
+    [Scenario("a program that stops answering is one window in Alt+Tab, not two: its own, by its place in the list, said not to respond; Windows' stand-in over it is what's closed; it's an ordinary one again when it answers")]
+    public static void SwitchNotResponding()
+    {
+        const uint POPUP = 0x80000000, APP = 0x40000, NOACT = 0x08000000; var (ghostWas, hungWas) = (Services.OpenWindows.GhostOf, Services.OpenWindows.HungOf);
+        nint Make(string title) { nint h = Native.Win32.CreateWindowExW(APP | NOACT, "Static", title, POPUP, -4000, -4000, 90, 60, 0, 0, 0, 0); Native.Win32.ShowWindow(h, Native.Win32.SW_SHOWNA); return h; }
+        nint game = Make("QA game"), other = Make("QA other"), ghost = Make("QA game");
+        try
+        {
+            var mine = new[] { game, other, ghost }; var w = new Services.OpenWindows(); List<Services.OpenWindow> Listed() => w.List().Where(x => mine.Contains(x.Hwnd)).ToList();
+            w.Came(game); w.Came(other); Eq(3, Listed().Count, "three ordinary windows");
+            Services.OpenWindows.GhostOf = h => h == game ? ghost : 0; Services.OpenWindows.HungOf = h => h == ghost ? game : 0;
+            var l = Listed(); Eq(2, l.Count, "the game once"); True(l[0].Hwnd == other && l[1].Hwnd == game, "its own window, where it was in the list");
+            True(l[1].Hung && l[1].Name == "QA game (Not Responding)" && !l[0].Hung && l[0].Name == "QA other", "said so: " + l[1].Name);
+            w.Came(ghost); Eq(game, w.RecentForTest[0], "the stand-in in front is the game in front"); Eq(game, Listed()[0].Hwnd, "and first"); Eq(game, Services.OpenWindows.Root(ghost), "where the list starts from");
+            Eq(ghost, Services.OpenWindows.Shown(game), "its picture"); Eq(other, Services.OpenWindows.Shown(other), "another's is its own");
+            nint asked = 0; while (Native.Win32.PeekMessageW(out var m, 0, 0x112, 0x112, 1)) { }
+            Services.OpenWindows.Close(game); while (Native.Win32.PeekMessageW(out var m, 0, 0x112, 0x112, 1)) asked = m.hwnd; Eq(ghost, asked, "the X that works");
+            Services.OpenWindows.GhostOf = _ => 0; Services.OpenWindows.HungOf = _ => 0; Native.Win32.DestroyWindow(ghost);
+            l = Listed(); True(l.Count == 2 && l[0].Hwnd == game && !l[0].Hung && l[0].Name == "QA game", "it answers again");
+        }
+        finally { (Services.OpenWindows.GhostOf, Services.OpenWindows.HungOf) = (ghostWas, hungWas); foreach (var h in new[] { game, other, ghost }) Native.Win32.DestroyWindow(h); }
+    }
+
     [Scenario("the log's line on a movement: a stop with nothing to draw is told apart from a frame that came late")]
     public static void MotionPause()
     {

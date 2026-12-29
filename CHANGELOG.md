@@ -106,6 +106,9 @@ notes.
 - `Alt+Tab` from a fullscreen Minecraft could open the window switcher and close it
   at once: the game minimizes itself when it loses the keyboard, and the switcher
   took the next window coming up for you moving on. It now stays open.
+- A program that wasn't responding was in Isola's window switcher twice, like a modded
+  Minecraft while it loads: its own window, and the one Windows puts over it. It's one
+  card now, marked Not Responding, and it keeps its pin and its place in the list.
 - For the first seconds of a browser video in fullscreen, `Alt+Tab` opened Windows'
   switcher instead of Isola's, and the clipboard panel didn't open.
 - Pressing `Ctrl` after `Alt+Tab`, with Alt still held, made the window switcher stay

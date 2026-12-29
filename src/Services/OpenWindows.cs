@@ -19,7 +19,9 @@ public sealed class OpenWindow
     public Guid Desktop;                     // empty: the one you're on
     /// <summary>The window's shape, as its picture will have it.</summary>
     public float Aspect => Rect.Width > 0 && Rect.Height > 0 ? (float)Rect.Width / Rect.Height : 1.6f;
-    public string Name => Title.Length > 0 ? Title : App;
+    /// <summary>Its program doesn't answer, and Windows' stand-in is over it.</summary>
+    public bool Hung;
+    public string Name => (Title.Length > 0 ? Title : App) + (Hung ? " (Not Responding)" : "");
 }
 
 /// <summary>What Windows says of a window, as much as deciding whether it's one to switch to needs.</summary>
@@ -39,6 +41,22 @@ public sealed unsafe partial class OpenWindows
     readonly List<nint> recent = new();
     internal IReadOnlyList<nint> RecentForTest => recent;
 
+    // ---- a program that doesn't answer -------------------------------------------------------------------------
+    // Some seconds into that, Windows puts a window of its own over the program's (its class is "Ghost"), with the last
+    // picture of it and an X that works. Both are there to be seen, so a modded Minecraft had two cards while it loaded.
+    // The program's window is the one that's listed, pinned and remembered, as it's the one that stays; what's shown, gone
+    // to, moved and closed is the stand-in while there is one, or the program would only hear of it once it answers again.
+
+    /// <summary>Windows' own way of telling the two, there since Vista though not in its documentation: without it, both are listed.</summary>
+    static nint Asked(string name) => NativeLibrary.TryLoad("user32.dll", out nint u) && NativeLibrary.TryGetExport(u, name, out nint f) ? f : 0;
+    static readonly nint ghostOf = Asked("GhostWindowFromHungWindow"), hungOf = Asked("HungWindowFromGhostWindow");
+    internal static Func<nint, nint> GhostOf = h => ghostOf == 0 ? 0 : ((delegate* unmanaged<nint, nint>)ghostOf)(h), HungOf = h => hungOf == 0 ? 0 : ((delegate* unmanaged<nint, nint>)hungOf)(h);
+
+    /// <summary>The program's own window, when this is the stand-in for it.</summary>
+    internal static nint Real(nint h) => h != 0 && HungOf(h) is var r && r != 0 ? r : h;
+    /// <summary>What's on the screen for a window: Windows' stand-in while its program doesn't answer, or itself.</summary>
+    internal static nint Shown(nint h) => h != 0 && GhostOf(h) is var g && g != 0 && Win32.IsWindowVisible(g) ? g : h;
+
     /// <summary>A window came to the front.</summary>
     public void Came(nint h)
     {
@@ -57,7 +75,7 @@ public sealed unsafe partial class OpenWindows
     }
 
     /// <summary>The window a dialog belongs to: that's the one listed.</summary>
-    internal static nint Root(nint h) => Win32.GetAncestor(h, 3 /*GA_ROOTOWNER*/) is var r && r != 0 && Win32.IsWindowVisible(r) ? r : h;
+    internal static nint Root(nint h) { h = Real(h); return Win32.GetAncestor(h, 3 /*GA_ROOTOWNER*/) is var r && r != 0 && Win32.IsWindowVisible(r) ? r : h; }
 
     /// <summary>
     /// Windows' own rule: a visible window that isn't owned by another listed one, isn't a tool window (unless it asks for
@@ -90,7 +108,7 @@ public sealed unsafe partial class OpenWindows
         var found = new List<OpenWindow>();
         foreach (var h in all)
         {
-            if (!Win32.IsWindowVisible(h)) continue;
+            if (!Win32.IsWindowVisible(h) || Real(h) != h) continue;   // the window it stands in for comes by itself
             int cloaked = 0; Win32.DwmGetWindowAttribute(h, Win32.DWMWA_CLOAKED, &cloaked, 4);
             uint pid; Win32.GetWindowThreadProcessId(h, out pid);
             nint owner = Win32.GetAncestor(h, 3);
@@ -100,8 +118,8 @@ public sealed unsafe partial class OpenWindows
             if (!Listed(facts)) continue;
             string title = Win32.WindowText(h).Replace('\r', ' ').Replace('\n', ' ').Trim();
             string exe = Win32.ProcessPath(pid);
-            var w = new OpenWindow { Hwnd = h, Pid = pid, Title = title, Exe = exe, App = exe == null ? "" : Path.GetFileNameWithoutExtension(exe), Minimized = Win32.IsIconic(h), Rect = Placed(h), OnTop = (facts.Ex & Win32.WS_EX_TOPMOST) != 0 };
-            (w.BorderX, w.BorderY) = Border(h);
+            var w = new OpenWindow { Hwnd = h, Pid = pid, Title = title, Exe = exe, App = exe == null ? "" : Path.GetFileNameWithoutExtension(exe), Minimized = Win32.IsIconic(Shown(h)), Rect = Placed(h), OnTop = (facts.Ex & Win32.WS_EX_TOPMOST) != 0 };
+            (w.BorderX, w.BorderY) = Border(Shown(h)); w.Hung = Shown(h) != h;
             if (cloaked == WindowFacts.ByShell)
             {
                 w.Desktop = Desktops.Of(h);
@@ -123,6 +141,7 @@ public sealed unsafe partial class OpenWindows
     /// <summary>Where a window is, without the borders nobody sees; a minimized one, where it comes back to.</summary>
     internal static RECT Placed(nint h)
     {
+        h = Shown(h);
         RECT r = default;
         if (!Win32.IsIconic(h))
         {
@@ -149,12 +168,13 @@ public sealed unsafe partial class OpenWindows
     /// </summary>
     public static void GoTo(nint h)
     {
+        h = Shown(h);
         nint popup = GetLastActivePopup(h);
         SwitchToThisWindow(popup != 0 && Win32.IsWindowVisible(popup) ? popup : h, true);
     }
 
     /// <summary>Asks it to close, as its own X does: it may still ask whether to save.</summary>
-    public static bool Close(nint h) => Win32.PostMessageW(h, 0x112 /*WM_SYSCOMMAND*/, 0xF060 /*SC_CLOSE*/, 0);
+    public static bool Close(nint h) => Win32.PostMessageW(Shown(h), 0x112 /*WM_SYSCOMMAND*/, 0xF060 /*SC_CLOSE*/, 0);
 
     /// <summary>Where a window lands on another screen: as far along and as big on it as it was on its own, all of it in sight.</summary>
     internal static RECT Moved(RECT w, RECT from, RECT to, float scale)
@@ -172,6 +192,7 @@ public sealed unsafe partial class OpenWindows
     /// </summary>
     public static bool MoveTo(nint h, nint monitor)
     {
+        h = Shown(h);
         var p = new WINDOWPLACEMENT { length = (uint)sizeof(WINDOWPLACEMENT) };
         if (!GetWindowPlacement(h, ref p)) return false;
         nint was = Win32.IsIconic(h) ? Win32.MonitorFromRect(ref p.rcNormalPosition, Win32.MONITOR_DEFAULTTONEAREST) : Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST);
@@ -200,6 +221,7 @@ public sealed unsafe partial class OpenWindows
     /// </summary>
     public static bool Fit(nint h, nint monitor)
     {
+        h = Shown(h);
         if (Win32.IsIconic(h) || Win32.IsZoomed(h)) return false;
         if (Fitting(Placed(h), Win32.MonitorRect(monitor, work: true)) is not { } r || !Win32.GetWindowRect(h, out var whole)) return false;
         var seen = Placed(h);   // what's seen of it is smaller than what Windows moves: an invisible edge all around
@@ -226,10 +248,10 @@ public sealed unsafe partial class OpenWindows
 
     /// <summary>Over every other window, or no more. <paramref name="under"/>: one of Isola's it stays below meanwhile.</summary>
     public static bool KeepOnTop(nint h, bool on, nint under) =>
-        Win32.SetWindowPos(h, on ? under != 0 ? under : Win32.HWND_TOPMOST : Win32.HWND_NOTOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Async);
+        Win32.SetWindowPos(Shown(h), on ? under != 0 ? under : Win32.HWND_TOPMOST : Win32.HWND_NOTOPMOST, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Async);
 
     /// <summary>To the taskbar, or back from it, without the keyboard going anywhere.</summary>
-    public static void PutAway(nint h, bool away) => ShowWindowAsync(h, away ? 7 /*SW_SHOWMINNOACTIVE*/ : 4 /*SW_SHOWNOACTIVATE*/);
+    public static void PutAway(nint h, bool away) => ShowWindowAsync(Shown(h), away ? 7 /*SW_SHOWMINNOACTIVE*/ : 4 /*SW_SHOWNOACTIVATE*/);
 
     /// <summary>
     /// A screen shared out: two halves, a half and two quarters, four quarters, and from five on rows. A tall screen is
@@ -262,6 +284,7 @@ public sealed unsafe partial class OpenWindows
     /// </summary>
     public static bool Settle(nint h, RECT cell)
     {
+        h = Shown(h);
         if (!Win32.IsWindow(h)) return false;
         var p = new WINDOWPLACEMENT { length = (uint)sizeof(WINDOWPLACEMENT) };
         if (!GetWindowPlacement(h, ref p)) return false;
@@ -286,7 +309,7 @@ public sealed unsafe partial class OpenWindows
     }
 
     /// <summary>Over the other windows, without the keyboard. Only the program in front may.</summary>
-    public static void ToFront(nint h) => Win32.SetWindowPos(h, 0 /*HWND_TOP*/, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Async);
+    public static void ToFront(nint h) => Win32.SetWindowPos(Shown(h), 0 /*HWND_TOP*/, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Async);
     const uint Async = 0x4000;   // SWP_ASYNCWINDOWPOS: one that doesn't answer isn't waited for
 
     [StructLayout(LayoutKind.Sequential)]

@@ -108,7 +108,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     /// <summary>Whether a window is a game's, asked while it's still in front.</summary>
     public Func<nint, bool> GameWindow = _ => false;
     /// <summary>A live picture, and what Windows was last told of it and said of its window.</summary>
-    sealed class Live { public nint Id; public THUMBNAIL Set; public SIZE Size; public double Asked = double.NegativeInfinity; }
+    sealed class Live { public nint Id, Of; public THUMBNAIL Set; public SIZE Size; public double Asked = double.NegativeInfinity; }
     readonly Dictionary<string, Live> live = new();
     /// <summary>How often a window that stays where it is in the switcher is asked for its size again: it can be resized meanwhile.</summary>
     const double SizeEvery = 0.25;
@@ -210,7 +210,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         double t0 = clock.Now, late = Late(ask.At, Environment.TickCount64);
         Uncover("Alt+Tab", false);   // it's for the window you're leaving
         found = Win32.GetForegroundWindow();
-        nint front = Overlays.Behind(found);
+        nint front = OpenWindows.Real(Overlays.Behind(found));
         if (front != stage) { from = front; overGame = GameWindow(front); }   // (asked before the keyboard is taken from it)
         ctrlOpened = Win32.GetAsyncKeyState(0x11) < 0; fromUp = !Win32.IsIconic(from); gaveWay = false;
         round = ask.Round; stays = ask.Stays; began = t0 - late; open = true; lastVk = 0; asked = 0;
@@ -437,7 +437,14 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
             if (clock.Now - lastLook > 0.15)
             {
                 lastLook = clock.Now;
-                View.Refresh(w => Win32.IsWindow(w.Hwnd) && Win32.IsWindowVisible(w.Hwnd));
+                bool turned = false;
+                View.Refresh(w =>
+                {
+                    // its program stopped answering, or answers again
+                    if (OpenWindows.Shown(w.Hwnd) != w.Hwnd != w.Hung) { w.Hung = !w.Hung; turned = true; }
+                    return Win32.IsWindow(w.Hwnd) && Win32.IsWindowVisible(w.Hwnd);
+                });
+                if (turned) View.Reshaped();
                 // Windows can have a window's picture a moment later (one just coming back up): looked at again, not left out
                 if (without && shown && clock.Now - shownAt < Later) dirty = true;
             }
@@ -462,7 +469,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
             if (over != 0 && back && TakesTheScreen(from)) now = true;
             End(now);
             if (now) Destroy();   // before the window comes back, not after
-            if (back && focused && Win32.GetForegroundWindow() == stage && Win32.IsWindow(from)) { if (gaveWay) Bring(from); else Win32.SetForegroundWindow(from); }
+            if (back && focused && Win32.GetForegroundWindow() == stage && Win32.IsWindow(from)) { if (gaveWay) Bring(from); else Win32.SetForegroundWindow(OpenWindows.Shown(from)); }
         }
         Leave(now);
     }
@@ -591,8 +598,8 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         void Check()
         {
             if (open || Win32.GetForegroundWindow() != stage) return;
-            if (++tries > 6) { Log.W("switch", $"{Win32.ClassName(h)} never came forward"); if (Win32.IsWindow(from)) Win32.SetForegroundWindow(from); return; }
-            if (tries is 2 or 4) Win32.SetForegroundWindow(h);
+            if (++tries > 6) { Log.W("switch", $"{Win32.ClassName(h)} never came forward"); if (Win32.IsWindow(from)) Win32.SetForegroundWindow(OpenWindows.Shown(from)); return; }
+            if (tries is 2 or 4) Win32.SetForegroundWindow(OpenWindows.Shown(h));
             Ui.After(0.05, Check);
         }
         Ui.After(0.05, Check);
@@ -616,7 +623,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
             if (sent) Win32.SetForegroundWindow(h);
             // gone once Windows is there; what it leaves in front is that desktop
             Ui.After(sent ? 0.25 : 0, () => { Window(h, false); Win32.DestroyWindow(h); });
-            if (!sent && Win32.IsWindow(from)) Win32.SetForegroundWindow(from);
+            if (!sent && Win32.IsWindow(from)) Win32.SetForegroundWindow(OpenWindows.Shown(from));
             Log.D("switch", sent ? "to an empty desktop" : "couldn't go to the desktop");
         }
         Leave(false);
@@ -747,10 +754,14 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         foreach (var p in wanted)
         {
             had.Remove(p.Key);
-            if (!live.TryGetValue(p.Key, out var t))
+            bool there = live.TryGetValue(p.Key, out var t);
+            // Windows' stand-in for a program that doesn't answer has come over it, or gone
+            if (there && clock.Now - t.Asked >= SizeEvery && OpenWindows.Shown(p.Of.Hwnd) != t.Of) { if (t.Id != 0) DwmUnregisterThumbnail(t.Id); there = false; }
+            if (!there)
             {
-                if (DwmRegisterThumbnail(under, p.Of.Hwnd, out nint made) != 0) made = 0;   // closed meanwhile
-                live[p.Key] = t = new Live { Id = made };
+                nint of = OpenWindows.Shown(p.Of.Hwnd);
+                if (DwmRegisterThumbnail(under, of, out nint made) != 0) made = 0;   // closed meanwhile
+                live[p.Key] = t = new Live { Id = made, Of = of };
             }
             if (t.Id == 0) continue;
             // with dozens of windows on several desktops, asking after each and placing it again took most of every frame,
