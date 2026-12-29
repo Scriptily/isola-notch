@@ -75,4 +75,24 @@ public static partial class Scenarios
         r.View.NowAway(game.Hwnd); True(game.Minimized, "put away"); False(r.View.Previews(r.Panel, screen, 1).Any(p => p.Key[0] == 'd' && p.Of == game), "no more"); True(was != r.View.UnderKey(r.Panel, false, 1), "and the layer with its icon is drawn again");
         Eq(4, r.View.Shown.Count, "still one to go to");
     }
+
+    [Scenario("the whole clipboard panel, every tab and an item's details, and the switcher's layers, drawn on their own graphics devices with the island drawing in between: nothing made on one is drawn on another")]
+    public static void PanelsOnTheirDevices()
+    {
+        if (Gfx.D2DDevice == null) Gfx.Init(true);
+        T On<T>(Gfx.Lane lane, Func<T> make) { Gfx.Enter(lane); try { return make(); } finally { Gfx.Leave(); } }
+        void At(Gfx.Lane lane, Action act) => On(lane, () => { act(); return 0; });
+        string exe = Path.Combine(Environment.SystemDirectory, "notepad.exe"); var items = ClipRig.Some(); foreach (var i in items) i.From = new ClipFrom("Notepad", exe);
+        using var own = new ClipRig(items); using var r = On(ClipPanel.Device, () => new ClipRig(items));
+        int layers = 0;
+        for (int round = 0; round < 3; round++)
+            foreach (var tab in new[] { Glyphs.Emoji, Glyphs.Kaomoji, Glyphs.Symbol, ClipView.Clip })
+            {
+                At(ClipPanel.Device, () => { r.View.Show(tab); r.Step(0.1); }); own.View.Show(tab); own.Step(0.1);   // (the island's own list has the same pictures and icons)
+                if (tab == ClipView.Clip) foreach (int key in new[] { 0x27, 0x25 }) { At(ClipPanel.Device, () => { r.Key(key); r.Step(0.2); }); own.Key(key); own.Step(0.2); Thread.Sleep(20); Ui.Drain(); }
+            }
+        using var low = On(WindowSwitcher.LowDevice, () => new SwitchRig(6, SwitchRig.Three())); using var high = On(WindowSwitcher.HighDevice, () => new SwitchRig(6, SwitchRig.Three()));
+        for (int i = 0; i < 5; i++) { At(WindowSwitcher.LowDevice, () => { low.Step(0.05); layers++; }); At(WindowSwitcher.HighDevice, () => { high.Step(0.05); layers++; }); own.Step(0.02); }
+        Eq(10, layers, "every frame drawn"); True(Gfx.On == null, "and the island's device is the one in use again");
+    }
 }
