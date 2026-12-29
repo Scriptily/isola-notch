@@ -33,6 +33,9 @@ notes.
   temperature you asked for anyway. A device now gets one change at a time, quick
   presses go as one, and a refused change is sent again. If it still doesn't work,
   the tile goes back to the real temperature right away.
+- Reduce motion had no effect on the Settings window, and left transitions over
+  games on. It now covers both, and "Smooth transitions over games" is greyed out
+  while it's on.
 - Temperature steps of half a degree, or of one degree in Fahrenheit, could jump
   back on the tile for a moment.
 - An air conditioner's buttons stop at the lowest and highest temperature it takes.

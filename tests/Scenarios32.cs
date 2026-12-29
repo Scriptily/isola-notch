@@ -286,6 +286,21 @@ public static partial class Scenarios
             bool there = Math.Abs(isl.Shape.W - PerfStrip.Width(isl)) < 1;
             True(there != smooth, smooth ? "smooth: still growing two frames in" : "instant: the strip's there at once");
         }
+        // less motion everywhere is less of it here too, whatever this one says
+        var (still, _, t) = NewIsland(new Config { AnimateOverGames = true, ReduceMotion = true });
+        still.Svc.Perf = new PerfService(new FakePerf()); t.Advance(1, still); still.SetStrip(true, true, "Some Game"); t.Advance(1 / 60.0, still); t.Advance(1 / 60.0, still);
+        True(Math.Abs(still.Shape.W - PerfStrip.Width(still)) < 1, "Reduce motion: there at once as well");
+    }
+
+    [Scenario("Reduce motion reaches Settings itself, right as it's switched, and greys out Smooth transitions over games, which it turns off; that one's own choice is kept")]
+    public static void ReduceMotionInSettings()
+    {
+        using var rig = new SettingsRig(new Hub(), new Config { GameStrip = true }); rig.W.GoTo("Games"); rig.Frames(10);
+        var ux = rig.W.UxForTest; var w = rig.W.WorkForTest; bool Live() { rig.Frames(5); return ux.Find("t:stripanim") is { } z && z.Click != null; }
+        True(Live(), "live"); False(ux.ReduceMotion, "as usual"); False(w.StillOverGames, "smooth over games");
+        w.ReduceMotion = true; False(Live(), "greyed out"); True(ux.ReduceMotion, "Settings moves less too"); True(w.StillOverGames, "none over games"); True(w.AnimateOverGames, "the choice is kept");
+        rig.ScrollShot(ux.Find("t:stripanim").Box.Y - 300, "settings-stripanim-reduced");
+        w.ReduceMotion = false; True(Live(), "live again"); w.GameStrip = false; False(Live(), "no strip: nothing to change"); rig.W.GoTo("Appearance"); rig.Frames(10); rig.ScrollShot(ux.Find("t:rm").Box.Y - 300, "settings-motion");
     }
 
     [Scenario("a sensor skipping a reading doesn't change the strip's width (it animated over the game every few seconds)")]

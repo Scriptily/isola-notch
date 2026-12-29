@@ -194,6 +194,8 @@ public sealed class Config
     public List<string> StripItems { get; set; } = new() { "fps", "cpu", "gpu", "ram", "time" };
     /// <summary>Over a game the island animates its changes (off: it changes in one frame, the fewest drawn over the game).</summary>
     public bool AnimateOverGames { get; set; } = true;
+    /// <summary>Over a game every change lands in one frame: that was chosen, or less motion everywhere was.</summary>
+    [JsonIgnore] public bool StillOverGames => ReduceMotion || !AnimateOverGames;
     /// <summary>What else is on (a song, the timer, a notification) shows in its own pill under the strip.</summary>
     public bool StripStacked { get; set; } = true;
     /// <summary>An OpenGL game in fullscreen (Minecraft's F11) gets a window one pixel taller, so the strip can show over it.</summary>

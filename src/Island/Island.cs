@@ -2536,7 +2536,7 @@ public sealed partial class Island : ITouchTarget
     {
         // over a game with transitions off, every change lands in one frame: each frame drawn over a G-Sync game
         // can flicker it
-        if ((StripInGame || GameOnScreen) && !Cfg.AnimateOverGames) Arrive();
+        if ((StripInGame || GameOnScreen) && Cfg.StillOverGames) Arrive();
         if (Cfg.GlowDrift && !Cfg.ReduceMotion && !StripInGame && !GameOnScreen) driftT += dt * Cfg.GlowDriftSpeed;
         bool m = false;
         stepWhy = null;
@@ -2671,7 +2671,7 @@ public sealed partial class Island : ITouchTarget
     public void Render(Canvas c)
     {
         // over a game with transitions off, long titles hold still too: a slide redraws the island over the game
-        c.StillText = (StripInGame || GameOnScreen) && !Cfg.AnimateOverGames;
+        c.StillText = (StripInGame || GameOnScreen) && Cfg.StillOverGames;
         bool mono = c.Mono;
         c.Mono = Cfg.Theme == "ink";
         try { RenderFrame(c); } finally { loaderShown = c.LoaderDrawn; marqueeShown = c.MarqueeMoved; marqueeGliding = c.MarqueeGliding; c.StillText = false; c.Mono = mono; }

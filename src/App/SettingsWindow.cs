@@ -616,6 +616,7 @@ public sealed unsafe partial class SettingsWindow
         var c = canvas;
         SettlePath();
         ux.BeginFrame(c);
+        ux.ReduceMotion = work.ReduceMotion;
         ux.Page = (new Box(220, 0, W - 220, H), ScrollPage);
         var accent = Col.Hex(0x7aa2ff);
         // Fluent acrylic is the blurred backdrop under a strong tint and a fine
@@ -1682,7 +1683,7 @@ public sealed unsafe partial class SettingsWindow
             Slider(L, "driftrange", "Drift distance", "How far along the edge they go", work.GlowDriftRange, 0.5, 1.5, v => $"{v * 100:0}%", v => work.GlowDriftRange = v, 0.1);
         }
         L.Header("Motion");
-        Toggle(L, "rm", "Reduce motion", "Springs settle without bouncing", work.ReduceMotion, v => work.ReduceMotion = v);
+        Toggle(L, "rm", "Reduce motion", "Short, simple transitions with no bounce, and none over games", work.ReduceMotion, v => work.ReduceMotion = v);
         Toggle(L, "hello", "Say hello at startup", null, work.HelloOnLaunch, v => work.HelloOnLaunch = v);
         L.End();
     }
@@ -1908,8 +1909,9 @@ public sealed unsafe partial class SettingsWindow
         using (When("stripcap", work.GameStrip && !work.HideFromSharing))
             Toggle(L, "stripcap", "Show the strip in recordings and screenshots", work.HideFromSharing ? "The whole island is hidden from recordings, in Settings -> Behavior" : "For other apps, while you play. Off, they leave the strip out. Isola's own captures never include it",
                 work.StripInCaptures, v => work.StripInCaptures = v);
-        using (When("stripanim", work.GameStrip))
-            Toggle(L, "stripanim", "Smooth transitions over games", "Off, the island changes in a single frame and long titles hold still while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",
+        // Reduce motion turns them off whatever this says: greyed out then, saying so
+        using (When("stripanim", work.GameStrip && !work.ReduceMotion))
+            Toggle(L, "stripanim", "Smooth transitions over games", work.ReduceMotion ? "Off with Reduce motion, in Settings -> Appearance" : "Off, the island changes in a single frame and long titles hold still while you play. With G-Sync or FreeSync, each frame drawn over a game can make the screen flicker",
                 work.AnimateOverGames, v => work.AnimateOverGames = v);
         // frames are counted without asking for anything; only a game Windows keeps to itself needs its permission, so the
         // row waits until one has run, and goes once it's given
