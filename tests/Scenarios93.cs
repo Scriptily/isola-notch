@@ -278,6 +278,13 @@ public static partial class Scenarios
         Eq(2, over.Count, "both told, the canceled one not"); False(over[0] || over[1], "that it didn't work");
         // closed while it starts: nothing comes of it, and those waiting are told right then
         go.Reset(); over.Clear(); c.Make("en", "a", "four", null, over.Add); c.Close(); Eq(1, over.Count, "told"); go.Set(); Thread.Sleep(100); Ui.Drain(); Eq(1, over.Count, "once");
+        // and a program that did start by then is ended, not left behind
+        System.Diagnostics.Process made = null;
+        c.Launch = () => { go.Wait(5000); return made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/q /k") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true }); };
+        go.Reset(); c.Make("en", "a", "five", null, over.Add); c.Close(); go.Set();
+        for (int i = 0; i < 300 && made is not { HasExited: true }; i++) { Thread.Sleep(10); Ui.Drain(); }
+        bool ended = made is { HasExited: true }; if (!ended) made?.Kill();
+        True(ended, "ended"); False(c.Running, "and not taken for the voice");
     }
 
     sealed class SlowBannerReads : Services.IBannerStore
