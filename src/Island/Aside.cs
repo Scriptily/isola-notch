@@ -25,6 +25,8 @@ public sealed partial class Island
     internal const float SpotMargin = 14;
     /// <summary>A text cursor in the island's row this far beside it is in a box that likely goes on under it.</summary>
     internal const float TypingReach = 360;
+    /// <summary>A box's edge is about this far above its text, so text this little below the island is in a box it covers. (A browser's address bar, the row under its tabs, is further down.)</summary>
+    internal const float BoxPadding = 8;
 
     bool aside, leftSpot, refused;
     string asideFor;                          // "typing", or what sent it away by hand
@@ -34,7 +36,7 @@ public sealed partial class Island
     readonly Shake across = new(), upDown = new();
 
     // typing behind it: a text cursor the app read there, or a click on text there when the cursor can't be read
-    bool caretThere, caretKnown, clickedText; int caretMisses; nint typingIn;
+    bool caretThere, caretKnown, clickedText; Box? lastCaret, leftCaret; int caretMisses; nint typingIn;
     bool TypingThere => caretThere || clickedText;
 
     /// <summary>Stepped aside: nothing of it shows or takes a click, whatever the mode is.</summary>
@@ -63,7 +65,7 @@ public sealed partial class Island
 
     bool AtSpot(float x, float y) { var s = Spot; return x >= s.X - SpotMargin && x <= s.Right + SpotMargin && y <= s.Bottom + SpotMargin; }
     /// <summary>In the row the island is in, under it or close enough beside it that the same box likely goes under it.</summary>
-    bool InRow(float x, float top, float bottom) { var s = Spot; return bottom > 0 && top < s.Bottom && x >= s.X - TypingReach && x <= s.Right + TypingReach; }
+    bool InRow(float x, float top, float bottom) { var s = Spot; return bottom > 0 && top < s.Bottom + BoxPadding && x >= s.X - TypingReach && x <= s.Right + TypingReach; }
 
     /// <summary>Whether it could step aside now: resting, hovered or showing a notice (one that came while it was aside too), not over a game and not in use.</summary>
     bool CanStepAside => !IsAside && !StripInGame && !Blocked && !traveling && !KeyboardTaken && !menuOpen && Ux.Dragging == null
@@ -101,8 +103,13 @@ public sealed partial class Island
             // a click on text in the island's row: whatever the app says of its cursor, that's a box being typed in
             // (Spotify's search). A click anywhere else is done with it.
             bool text = a.IBeam && a.OnScreen && InRow(a.X, a.Y, a.Y + 1);
-            if (text) { clickedText = true; typingIn = 0; refused = false; }
-            else if (!text) clickedText = false;
+            if (text) { clickedText = true; typingIn = 0; refused = false; leftCaret = null; }
+            else
+            {
+                clickedText = false;
+                // a click away from it ends it, though the app may go on telling of a cursor there; one that moves is typed in
+                if (caretThere && !(a.OnScreen && InRow(a.X, a.Y, a.Y + 1))) { caretThere = false; leftCaret = lastCaret; }
+            }
         }
         else if (!a.Button && clickedText && typingIn == 0) typingIn = a.Window;   // (the click brings its window forward first)
         if (typingIn != 0 && a.Window != typingIn) { clickedText = caretThere = caretKnown = false; typingIn = 0; }
@@ -143,11 +150,14 @@ public sealed partial class Island
         if (caret is { } c)
         {
             caretMisses = 0; caretKnown = true;
+            lastCaret = c;
+            if (c == leftCaret) return;
+            leftCaret = null;
             caretThere = InRow(c.CX, c.Y, c.Bottom);
             if (caretThere) typingIn = window; else clickedText = false;
         }
         // one it told of a moment ago is gone: the box was left. Twice, as it's also gone while an app redraws
-        else if (caretKnown && ++caretMisses >= 2) { caretKnown = caretThere = clickedText = false; }
+        else if (caretKnown && ++caretMisses >= 2) { caretKnown = caretThere = clickedText = false; leftCaret = null; }
     }
 
     // A tap of Ctrl on the island and nothing else with it: held for a click, a scroll or another key, it's that

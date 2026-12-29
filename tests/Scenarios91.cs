@@ -57,7 +57,7 @@ public static partial class Scenarios
     public static void AsideWithCtrl()
     {
         using var r = new DeskRig(); r.OnIsland(); r.Step(0.1); True(r.Out && !r.Through, "in the way"); r.Shot("aside-before");
-        r.Ctrl = true; r.Step(0.09); True(r.Out, "not yet, while it's down"); r.Ctrl = false; r.Step(1 / 60.0);
+        r.Ctrl = true; r.Step(0.09); True(r.Out, "not yet, while it's down"); r.Isl.Watch(new Island.Island.Look(450, 24, true, false, false, false, false, 10)); True(r.Through, "before another frame is drawn"); r.Ctrl = false; r.Step(1 / 60.0);
         True(r.Isl.IsAside && r.Through, "let go: the very next click goes through"); r.Step(0.4); True(r.Isl.Shape.Bottom < 1, $"and it's out of sight ({r.Isl.Shape.Bottom})"); r.Shot("aside-away"); Eq(Mode.Rest, r.Isl.Mode, "not hidden");
         r.Click(false); r.Step(5); True(r.Isl.IsAside, "it stays away while the pointer's there"); r.Away(); r.Step(0.2); True(r.Isl.IsAside, "not at once"); r.Step(1); True(r.Out, "then it's back"); r.Shot("aside-back");
 
@@ -100,10 +100,14 @@ public static partial class Scenarios
     public static void AsideWhileTyping()
     {
         Box caret = new(330, 16, 1, 18), below = new(330, 90, 1, 18), far = new(-100, 16, 1, 18);
-        using var r = new DeskRig(); r.Away(); r.Isl.CaretAt(below, 10); r.Step(1); True(r.Out, "typing lower down"); r.Isl.CaretAt(far, 10); r.Step(1); True(r.Out, "in the same row, but far off");
+        using var r = new DeskRig(); r.Away(); r.Isl.CaretAt(below, 10); r.Step(1); True(r.Out, "typing lower down"); r.Isl.CaretAt(far, 10); r.Step(1); True(r.Out, "in the same row, but far off"); r.Isl.CaretAt(new Box(330, r.Isl.Spot.Bottom + 10, 1, 17), 10); r.Step(1); True(r.Out, "an address bar, under a browser's tabs"); r.Isl.CaretAt(new Box(330, r.Isl.Spot.Bottom + 5, 1, 17), 10); r.Step(0.1); True(r.Isl.IsAside, "a box whose top edge it covers"); r.Isl.CaretAt(below, 10); r.Step(1);
         r.Isl.CaretAt(caret, 10); r.Step(0.05); True(r.Isl.IsAside, "typing behind it: off it goes"); r.Step(20); r.OnIsland(); r.Step(0.2); r.Away(); r.Step(3); True(r.Isl.IsAside, "for as long as it lasts, though the pointer came and went");
         r.Isl.CaretAt(null, 10); r.Step(1); True(r.Isl.IsAside, "one look without a cursor is a blink"); r.Isl.CaretAt(null, 10); r.Step(1); True(r.Out, "two: done typing");
         r.Isl.CaretAt(caret, 10); r.Step(0.5); r.Window = 11; r.Step(1); True(r.Out, "another window in front: done too"); r.Window = 10;
+
+        // a browser goes on telling of a cursor in the box that was left
+        r.Isl.CaretAt(caret, 10); r.Step(0.5); True(r.Isl.IsAside, "typing"); r.To(450, 300); r.Click(false); for (int i = 0; i < 5; i++) { r.Isl.CaretAt(caret, 10); r.Step(0.3); } True(r.Out, "clicked elsewhere: back, whatever it says");
+        r.Isl.CaretAt(caret with { X = 341 }, 10); r.Step(0.3); True(r.Isl.IsAside, "it moves: typed in again"); r.Click(false); r.Step(1); r.Isl.CaretAt(null, 10); r.Isl.CaretAt(null, 10); r.Step(0.5); True(r.Out, "and over");
 
         // the two together, in an app that never says where its cursor is: sent off, clicked, typed in with the pointer away
         r.OnIsland(); r.TapCtrl(); r.Click(true); r.Away(); r.Step(30); True(r.Isl.IsAside, "Ctrl, click the search box, type: it doesn't come back over it");
@@ -188,7 +192,7 @@ public static partial class Scenarios
         HideAndBack(r); Eq((1, 1), (told, saved), "hidden and right back"); r.Isl.Toggle(); r.Step(200); r.Isl.Toggle(); r.Step(1); Eq(1, told, "hidden for minutes: meant"); HideAndBack(r); HideAndBack(r); HideAndBack(r); Eq(3, told, "three times at most");
         using var p = New(); void PeekAndLeave() { p.OnIsland(); p.Step(0.9); Eq(Mode.Peek, p.Isl.Mode, "it opened"); p.Away(); p.Step(1.2); }
         PeekAndLeave(); PeekAndLeave(); Eq(0, told, "twice says nothing"); PeekAndLeave(); Eq(1, told, "a third in a row"); p.Step(40); PeekAndLeave(); p.Step(30); PeekAndLeave(); p.Step(30); PeekAndLeave(); Eq(1, told, "now and then: looked at, not in the way");
-        p.OnIsland(); p.TapCtrl(); Eq(0, p.Isl.Cfg.AsideTips, "used: known"); p.Away(); p.Step(2); HideAndBack(p); Eq(1, told, "and never told again");
+        p.OnIsland(); p.TapCtrl(); Eq(0, p.Isl.Cfg.AsideTips, "used: known"); p.Away(); p.Step(2); HideAndBack(p); Eq((1, 0), (told, p.Isl.Cfg.AsideTips), "and never told again");
         using var n = New(new Config { AsideCtrl = false, AsideShake = false }); HideAndBack(n); Eq(0, told, "both turned off: nothing to tell");
         Eq("Point at it and tap Ctrl, or shake the mouse", Alerts.InTheWay(true, true).Subtitle, "the words"); Eq("Shake the mouse over it", Alerts.InTheWay(false, true).Subtitle, "without Ctrl");
         p.Isl.Alert(Alerts.InTheWay(true, true)); p.Step(1); p.Shot("aside-told");

@@ -617,7 +617,7 @@ public static unsafe partial class TextCursor
             var t = new Thread(() =>
             {
                 CoInitializeEx(0, 0);
-                try { got = Described(focus) is { } d && Seen(d, focus) != null ? d : deep && CaretReader.Asks(kind) ? CaretReader.Read() : null; }
+                try { got = Described(focus, shownOnly: !deep) is { } d && Seen(d, focus) != null ? d : deep && CaretReader.Asks(kind) ? CaretReader.Read() : null; }
                 catch (Exception ex) { Log.D("clip", "no text cursor: " + ex.Message); }
                 finally { CoUninitialize(); }
             }) { IsBackground = true, Name = "text cursor" };
@@ -648,13 +648,19 @@ public static unsafe partial class TextCursor
 
     [StructLayout(LayoutKind.Sequential)] struct Variant { public ushort Type, R1, R2, R3; public nint Value, Rest; }
 
-    static RECT? Described(nint window)
+    /// <param name="shownOnly">not one that's hidden: a browser goes on telling where the cursor was after its box was left</param>
+    static RECT? Described(nint window, bool shownOnly = false)
     {
         nint acc = 0;
         try
         {
             if (AccessibleObjectFromWindow(window, 0xFFFFFFF8 /*OBJID_CARET*/, new Guid("618736E0-3C3D-11CF-810C-00AA00389B71"), out acc) != 0 || acc == 0) return null;
             int x, y, w, h; Variant self = new() { Type = 3 /*VT_I4: itself*/ };
+            if (shownOnly)
+            {
+                Variant state = default;   // IAccessible::get_accState
+                if (((delegate* unmanaged<nint, Variant*, Variant*, int>)(*(void***)acc)[14])(acc, &self, &state) == 0 && state.Type == 3 && ((long)state.Value & 0x8000 /*invisible*/) != 0) return null;
+            }
             // IAccessible::accLocation
             if (((delegate* unmanaged<nint, int*, int*, int*, int*, Variant*, int>)(*(void***)acc)[22])(acc, &x, &y, &w, &h, &self) != 0 || h <= 0) return null;
             return new RECT(x, y, x + Math.Max(1, w), y + h);
