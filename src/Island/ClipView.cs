@@ -191,6 +191,8 @@ public sealed partial class ClipView
     }
 
     float Total => rows.Sum(RowH);
+    /// <summary>How far a notch of the wheel goes: as in Settings.</summary>
+    internal const float Notch = 90;
     float listH = 300;
 
     // ---- keys --------------------------------------------------------------------------------------------------
@@ -457,9 +459,9 @@ public sealed partial class ClipView
     {
         float max = Math.Max(0, total - list.H);
         top = Math.Clamp(top, 0, max);
-        float sc = Ux.Place("scroll", top, SpringSpec.Snappy, 0.05);
+        float sc = Ux.Place("scroll", top, SpringSpec.Scroll, 0.05);
         var z = Ux.Add("list", list, null, 0, CursorKind.Arrow);
-        z.ScrollPx = 54; z.Wheel = (d, _) => { top = Math.Clamp(top - d / 120f * 54, 0, max); Redraw(); };
+        z.ScrollPx = Notch; z.Wheel = (d, _) => { top = Math.Clamp(top - d / 120f * Notch, 0, max); Ux.Place("scroll", top, SpringSpec.Scroll, 0.05); Redraw(); };   // off now, not a frame later
         Paint.ScrollBar(c, Ux, "list", new Box(list.X, list.Y, list.W + 5, list.H), sc, top, total, 1, v => { top = v; Redraw(); }, "scroll");
         c.FadeScroll(list, sc, max);
         return sc;
@@ -668,19 +670,40 @@ public sealed partial class ClipView
         return (l > 1 ? $"{s}, {l.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} lines" : s) + " \u00b7 " + when;
     }
 
+    /// <summary>The app it was copied in, by its icon and name, beside what it is.</summary>
+    void From(Canvas c, ClipFrom app, float x, float cy, float right)
+    {
+        c.Text("from", new Box(x, cy - 9, 40, 18), 13, Col.White.A(0.5f)); x += c.Measure("from", 13).w + 7;
+        if (app.Path != null)
+        {
+            // its icon comes a moment later the first time: the name keeps its place meanwhile
+            if (AppIcon(c, app.Path) is { } icon) c.Image(icon, Box.Centered(x + 8, cy, 16, 16), 1, 0, true);
+            else if (askedIcon != app.Path) { askedIcon = app.Path; askedAt = clock.Now; }
+            bool soon = askedIcon == app.Path && clock.Now - askedAt < 1.5;
+            if (soon) Redraw();
+            if (soon || AppIcon(c, app.Path) != null) x += 21;   // (none for an app that's gone: no gap either)
+        }
+        if (right - x > 24) c.Text(app.Name, new Box(x, cy - 9, right - x, 18), 13, Col.White.A(0.85f), FontWeight.Medium);
+    }
+    string askedIcon; double askedAt;
+    internal Func<Canvas, string, Vortice.Direct2D1.ID2D1Bitmap1> AppIcon = (c, path) => DashboardPage.AppIcon(c, path, 16);
+
     void LookPage(Canvas c, Box b)
     {
         var r = Row(sel); if (r?.Item == null) return;
         var it = r.Item;
         Ux.IconButton("back", b.X + 24, b.Y + 25, 28, Glyph.Back, () => { look = false; Redraw(); }, null, 12);
+        float right = b.Right - 14;
         string title = ClipRows.KindOf(it) switch { ClipRows.Image => "Image", ClipRows.Link => "Link", ClipRows.Files => "Files", _ => "Text" };
         c.Text(title, new Box(b.X + 46, b.Y + 8, b.W - 60, 18), 13, Col.White, FontWeight.SemiBold);
         if (it.Kind is "text" or "image")
         {
             string l = CopyOnly ? "Copy as" : "Paste as"; float w = Ux.PillWidth(l, false, 12) - 4;
+            right = b.Right - 20 - w;
             Ux.Pill("do:as", new Box(b.Right - 12 - w, b.Y + 11, w, 28), l, () => { PasteAs(); Redraw(); }, Col.White, '\0', false, 12);
         }
-        c.Text(Details(it, DateTime.Now, Hour24()), new Box(b.X + 46, b.Y + 25, b.W - 60, 16), 11, Col.White.A(0.5f), FontWeight.Medium);
+        c.Text(Details(it, DateTime.Now, Hour24()), new Box(b.X + 46, b.Y + 25, right - b.X - 46, 16), 11, Col.White.A(0.5f), FontWeight.Medium);
+        if (it.From is { } app) From(c, app, b.X + 46 + c.Measure(title, 13, FontWeight.SemiBold).w + 8, b.Y + 17, right);
         const float bar = 40;
         var v = new Box(b.X + 16, b.Y + 50, b.W - 32, b.H - 50 - bar);
         lookH = v.H;
@@ -703,8 +726,8 @@ public sealed partial class ClipView
             float h = c.Measure(s, 13, FontWeight.Normal, v.W, true).h;
             lookMax = Math.Max(0, h - v.H + 8);
             lookTop = Math.Clamp(lookTop, 0, lookMax);
-            float sc = Ux.Anim("look:scroll", lookTop, SpringSpec.Snappy, 0.05);
-            var z = Ux.Add("look:list", v, null, 0, CursorKind.Arrow); z.ScrollPx = 54; z.Wheel = (d, _) => LookBy(-d / 120f * 54);
+            float sc = Ux.Anim("look:scroll", lookTop, SpringSpec.Scroll, 0.05);
+            var z = Ux.Add("look:list", v, null, 0, CursorKind.Arrow); z.ScrollPx = Notch; z.Wheel = (d, _) => LookBy(-d / 120f * Notch);
             Paint.ScrollBar(c, Ux, "look", new Box(v.X, v.Y, v.W + 13, v.H), sc, lookTop, h + 8, 1, y => { lookTop = y; Redraw(); }, "look:scroll");
             string cover = "coverlook:" + it.Id; bool hidden = Covered(it);
             float seen = Ux.AnimValue("covered:" + cover) is var got && !float.IsNaN(got) ? Math.Clamp(got, 0, 1) : 0;

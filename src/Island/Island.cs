@@ -702,7 +702,7 @@ public sealed partial class Island : ITouchTarget
     void Play(Alert a)
     {
         if (double.IsNaN(a.FirstShown)) a.FirstShown = Clock.Now;
-        if (SoundOn == null || a.Quiet || a.Heard && a.Kind is not ("call" or "timer")) return;
+        if (SoundOn == null || a.Quiet || a.Silenced || a.Heard && a.Kind is not ("call" or "timer")) return;
         a.Heard = true;
         Ui.Guard("alert sound", () => SoundOn(a));
     }
@@ -1190,6 +1190,8 @@ public sealed partial class Island : ITouchTarget
     public Action PreviewPopups;
     /// <summary>An alert came on screen / left it: the app plays its sound, and stops a looping one.</summary>
     public Action<Alert> SoundOn, SoundOff;
+    /// <summary>The island was sent off by hand (Ctrl, a shake): whatever it's playing or saying stops too.</summary>
+    public Action SentAway;
     /// <summary>A notice's key as someone puts it away (clicked, swiped, its app cleared it), rather than its time running out.</summary>
     public Action<string> PutAway;
     /// <summary>This one is being read out, or is about to be.</summary>

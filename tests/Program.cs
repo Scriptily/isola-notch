@@ -223,6 +223,7 @@ public static class Program
         // screen recording for real with Isola's FFmpeg: every way this PC has, the fallback, a GIF, a discard, and
         // a window left out of captures missing from the recording
         // what the clipboard and emoji panel costs to draw: --panel-perf [scale] [warp]
+        if (args.Length >= 1 && args[0] == "--switch-perf") return PanelPerf.Switcher();
         if (args.Length >= 1 && args[0] == "--panel-perf") return PanelPerf.Run(args.Contains("warp"), args.Length > 1 && float.TryParse(args[1], System.Globalization.CultureInfo.InvariantCulture, out float ps) ? ps : 2, args.Contains("kept"));
         if (args.Length == 2 && args[0] == "--record-check") return RecordCheck.Run(args[1]);
         if (args.Length == 2 && args[0] == Isola.Services.Voice.VoiceHost.Verb) return Isola.Tests.FakeHelper.Run(args[1]);

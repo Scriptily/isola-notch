@@ -27,7 +27,7 @@ public readonly record struct PanelMoment(ExclusiveScreen.Answer Alone, bool Dra
 /// window runs as administrator (Windows keeps its keys from Isola), the language is typed through Windows' own input
 /// window (Chinese, Japanese, Korean), or the search field is clicked. Never over a game.
 /// </summary>
-public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
+public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposable
 {
     readonly ClipboardHistory history; readonly ClipPins pins;
     readonly Func<Config> cfg;
@@ -194,7 +194,8 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         from = new Vector2(Math.Clamp((at.Left - r.Left + edge) / k, panel.X, panel.Right), Math.Clamp((at.Top - r.Top + edge) / k, panel.Y, panel.Bottom));
         Win32.SetWindowPos(hwnd, Win32.HWND_TOPMOST, r.Left - edge, r.Top - edge, r.Width + 2 * edge, r.Height + 2 * edge, Win32.SWP_NOACTIVATE);
         // the island's device: a picture shown there is on it already, and the two never move at once for long
-        surface = new Surface(hwnd, r.Width + 2 * edge, r.Height + 2 * edge) { Dpi = 96 * k, Lane = Gfx.Main };
+        surface = new Surface(hwnd, r.Width + 2 * edge, r.Height + 2 * edge) { Dpi = 96 * k, Lane = Gfx.Main, Queue = SettingsWindow.FrameQueue };
+        period = RefreshOf(hwnd);
         open = true; focused = false; leaving = false; coverChecks = 0;
         View.Ux.Forget("panel:");
         lastStep = clock.Now;
@@ -438,6 +439,11 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
     /// <summary>Its vsync signal while something in it moves, for the main loop to wait on; 0 when it's still.</summary>
     public nint FrameWait => Moving && surface != null ? surface.FrameWaitHandle : 0;
     public void VsyncTaken() => vsync = true;
+    public bool PresentWaits => surface?.PresentWaits == true;
+    public bool WaitForScreenRefresh() => surface?.WaitForScreenRefresh() == true;
+    /// <summary>One refresh of a window's screen, in seconds (0: not known).</summary>
+    public Func<nint, double> RefreshOf = _ => 0;
+    double period; readonly FrameLog frames = new("clipboard panel");
 
     /// <summary>When the main loop must wake for it: the caret's blink (never over a game, where every frame drawn can flicker a G-Sync screen), a skeleton, something said going away.</summary>
     public double NextWake()
@@ -455,12 +461,14 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IDisposable
         if (hwnd == 0) return;
         double now = clock.Now;
         bool due = open && (!game && now - lastFrame >= 0.5 || now >= View.SaidUntil || canvas.LoaderDrawn && now - lastFrame >= 1 / 30.0);
-        if (!Moving && !due) { lastStep = now; return; }
-        if (surface.FrameWaitHandle != 0 && !vsync && Win32.WaitForSingleObject(surface.FrameWaitHandle, 0) != 0) return;   // not this refresh yet
+        if (!Moving && !due) { lastStep = now; frames.Still(now); return; }
+        if (surface.FrameWaitHandle != 0 && !vsync && !surface.PresentWaits && Win32.WaitForSingleObject(surface.FrameWaitHandle, 0) != 0) return;   // not this refresh yet
         vsync = false;
         View.Ux.Step(Math.Clamp(now - lastStep, 0, 0.05));
         lastStep = now;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         Draw();
+        frames.Drew(now, period, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
         if (leaving && View.Ux.AnimValue("panel:in") < 0.02f) Destroy();
     }
 

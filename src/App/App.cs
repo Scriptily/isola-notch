@@ -347,6 +347,7 @@ public sealed unsafe partial class App
         svc.Mirror.Changed += () => host.RequestFrame();
         svc.Clipboard = new ClipboardHistory { Max = cfg.ClipboardHistory };
         svc.ClipPins = new ClipPins(Paths.ClipPins);
+        svc.Clipboard.PinFrom = i => svc.ClipPins.Find(i)?.From;
         Ui.After(30, () => Task.Run(() => { ShelfStore.SweepTemp(); Isola.Shared.SafeFile.Sweep(Path.Combine(Paths.Home, "shelf")); Isola.Shared.SafeFile.Sweep(Paths.Captures); }));
         if (!Showcasing) Ui.After(30, SettleCaptures);
         if (!Showcasing) { var left = ScreenRecorder.Left(Paths.RecordingNotes); if (left.Count > 0) Ui.After(6, () => FinishRecordings(left)); }
@@ -596,6 +597,7 @@ public sealed unsafe partial class App
         if (!Showcasing) Ui.After(12, GetVoices);
         island.SoundOn = a => announcer.On(a, sounds.On);
         island.SoundOff = sounds.Off;
+        island.SentAway = () => { sounds.Quiet(); announcer.Quiet("the island was sent away"); };
         island.TellAside = () => island.Alert(Alerts.InTheWay(cfg.AsideCtrl, cfg.AsideShake));
         island.TipsChanged = SaveConfig;
         island.SoundNear = sounds.Near;
@@ -1275,6 +1277,7 @@ public sealed unsafe partial class App
             : h == settings?.Window ? settings.Caret : null;
         switcher = new WindowSwitcher(clip.Keys, () => cfg, clock)
         {
+            RefreshOf = RefreshPeriodOf,
             Beneath = () => CaptureOverlay.Window,
             ScreenState = () => exclusive.State(), ScreenTaken = () => exclusive.State() == 3, Monitors = () => displays?.Monitors ?? [], IsGame = games.Known.Contains,
             Covered = () => clip.Open, KeysTaken = () => clip.Keys.Open, Uncover = (why, now) => { if (clip.Open) clip.Close(why, now); }, Accent = () => Paint.Accent(island),
@@ -1318,6 +1321,7 @@ public sealed unsafe partial class App
     {
         clip = new ClipPanel(svc.Clipboard, svc.ClipPins, new RecentGlyphs(Paths.RecentGlyphs), () => cfg, clock)
         {
+            RefreshOf = RefreshPeriodOf,
             Under = () => CaptureOverlay.Window, Front = host.Front, HandedBack = w => w == host.Input && !host.HasKeyboard, Hold = () => games.Front != 0, Moment = PanelMomentOf, ScreenTaken = () => exclusive.State() == 3,
             Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
             Accent = () => Paint.Accent(island), KeepsKeyboard = h => h == host.Input || h == switcher?.Stage, Beside = at => switcher?.ClickedAt(at),
@@ -2560,10 +2564,18 @@ public sealed unsafe partial class App
                 // pace to the display: wait on the swap chain, but wake for input (where Present waits for the
                 // refresh itself, it keeps the time: see Surface.PresentWaits)
                 nint h = host.Surface.FrameWaitHandle;
-                bool settingsMoving = settings?.FrameWait is not (0 or null);
-                // the refresh of the island's own screen (Settings', when it's moving too: one wait per pass)
-                if (settingsMoving ? settings.WaitForScreenRefresh() : host.Surface.WaitForScreenRefresh()) { if (settingsMoving) { settings.VsyncTaken(); settingsPace.Known = RefreshPeriodOf(settings.Window); settingsPace.Refreshed(clock.Now); } }
-                else if (h != 0 && !host.Surface.PresentWaits && !settingsMoving)   // Settings moving: its Present keeps the time
+                var beside = Beside; bool settingsMoving = beside != null && ReferenceEquals(beside, settings);
+                if (!ReferenceEquals(beside, pacedFor)) { settingsPace.Clear(); pacedFor = beside; }
+                // the refresh of the island's own screen (or of the window beside it that's moving too: one wait per pass)
+                if (beside != null ? beside.WaitForScreenRefresh() : host.Surface.WaitForScreenRefresh()) { if (beside != null) { beside.VsyncTaken(); settingsPace.Known = RefreshPeriodOf(beside.Hwnd); settingsPace.Refreshed(clock.Now); } }
+                else if (beside != null && !settingsMoving && !beside.PresentWaits)
+                {
+                    nint bh = beside.FrameWait;
+                    uint r = bh == 0 ? 0 : Win32.MsgWaitForMultipleObjectsEx(1, &bh, 100, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
+                    if (r == 1) continue;
+                    if (r == 0) beside.VsyncTaken();
+                }
+                else if (h != 0 && !host.Surface.PresentWaits && beside == null)   // Settings moving: its Present keeps the time
                 {
                     uint r = Win32.MsgWaitForMultipleObjectsEx(1, &h, 100, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
                     if (r == 1) continue;   // input first; render on the next pass
@@ -2574,15 +2586,15 @@ public sealed unsafe partial class App
                     if (trimmed) Log.D("perf", $"active again: requested={req} continuous={cont} animating={anim} ({island.MovingWhat()}), mode {island.Mode}, page {island.CurrentPage?.Key}");
                     lastActive = clock.Now; trimmed = false;   // blinks and the waveform don't count as activity
                 }
-                if (!settingsMoving) { settingsPace.Clear(); islandEased = false; }
-                // Settings is moving and missing refreshes (a slower computer, or two screens at different rates): a
+                if (beside == null) { settingsPace.Clear(); islandEased = false; }
+                // Settings (or the panel, or the switcher) is moving and missing refreshes (a slower computer, or two screens at different rates): a
                 // resting island draws every other refresh so the window being used keeps up. Hovered, opening or
                 // changing, it's full rate again; on a computer that keeps up, it never changes.
-                bool ease = settingsMoving && settingsPace.Behind && island.Mode is Mode.Rest or Mode.Hidden && !island.Transitioning;
+                bool ease = beside != null && settingsPace.Behind && island.Mode is Mode.Rest or Mode.Hidden && !island.Transitioning;
                 if (ease != islandEased)
                 {
                     islandEased = ease;
-                    Log.D("perf", ease ? $"island at half its rate while Settings catches up ({settingsPace.Missed} of the last refreshes missed)" : "island back to its full rate");
+                    Log.D("perf", ease ? $"island at half its rate while {(settingsMoving ? "Settings" : "the window beside it")} catches up ({settingsPace.Missed} of the last refreshes missed)" : "island back to its full rate");
                 }
                 if (ease && clock.Now - lastIslandFrame < 1.75 * settingsPace.Period) continue;
                 Frame();
@@ -2591,31 +2603,16 @@ public sealed unsafe partial class App
                 if (amb > 0) nextAmbient = clock.Now + island.AmbientInterval;
                 continue;
             }
-            // the island is still but Settings is moving (a scroll, a popup): wait on Settings' own vsync, so its
-            // frames come with the display's refresh
-            nint sw = settings?.FrameWait ?? 0;
-            if (sw != 0 && settings.WaitForScreenRefresh()) { settings.VsyncTaken(); continue; }   // its own screen's refresh
-            if (sw != 0 && settings.PresentWaits) continue;   // its Present keeps the time
-            if (sw != 0)
+            // the island is still but a window beside it is moving (a scroll, a popup): wait on that window's own vsync,
+            // so its frames come with the display's refresh
+            if (Beside is { } moves)
             {
+                if (moves.WaitForScreenRefresh()) { moves.VsyncTaken(); continue; }   // its own screen's refresh
+                if (moves.PresentWaits) continue;   // its Present keeps the time
+                nint sw = moves.FrameWait;
                 double untilAmbient = amb > 0 ? nextAmbient - now : double.PositiveInfinity;
                 uint cap = (uint)Math.Clamp(Math.Min(Math.Min(Ui.NextDue(), untilAmbient), 0.1) * 1000, 0, 100);
-                if (Win32.MsgWaitForMultipleObjectsEx(1, &sw, cap, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE) == 0) settings.VsyncTaken();
-                continue;
-            }
-            // the same for the clipboard panel, on its own signal
-            nint cw = clip?.FrameWait ?? 0;
-            if (cw != 0)
-            {
-                uint cap = (uint)Math.Clamp(Math.Min(Math.Min(Ui.NextDue(), amb > 0 ? nextAmbient - now : double.PositiveInfinity), 0.1) * 1000, 0, 100);
-                if (Win32.MsgWaitForMultipleObjectsEx(1, &cw, cap, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE) == 0) clip.VsyncTaken();
-                continue;
-            }
-            nint tw = switcher?.FrameWait ?? 0;
-            if (tw != 0)
-            {
-                uint cap = (uint)Math.Clamp(Math.Min(Math.Min(Ui.NextDue(), amb > 0 ? nextAmbient - now : double.PositiveInfinity), 0.1) * 1000, 0, 100);
-                if (Win32.MsgWaitForMultipleObjectsEx(1, &tw, cap, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE) == 0) switcher.VsyncTaken();
+                if (sw != 0 && Win32.MsgWaitForMultipleObjectsEx(1, &sw, cap, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE) == 0) moves.VsyncTaken();
                 continue;
             }
             // idle: sleep until a message, a timer, ambient work or the cursor poll
@@ -2646,7 +2643,9 @@ public sealed unsafe partial class App
     }
 
     bool AnythingMoving() => island.Step(0) || false;
-    readonly RefreshWatch settingsPace = new();
+    readonly RefreshWatch settingsPace = new(); IMoving pacedFor;
+    /// <summary>The window beside the island that's moving now, whose screen's refresh keeps the time; null when none is.</summary>
+    IMoving Beside => settings?.FrameWait is not (0 or null) ? settings : clip?.FrameWait is not (0 or null) ? clip : switcher?.FrameWait is not (0 or null) ? switcher : null;
     /// <summary>GUID_BATTERY_PERCENTAGE_REMAINING: Windows tells the window each time the battery's percentage changes.</summary>
     static readonly Guid BatteryPercentGuid = new("A7AD8041-B45A-4CAE-87A3-EECBB468A9E1");
 
@@ -2676,6 +2675,9 @@ public sealed unsafe partial class App
     void MaybeTrim(double now)
     {
         if (switcher?.Open == true) lastActive = now;
+        // nor while the clipboard panel is open: given back in the middle of a scroll, all of it had to be read in again.
+        // What it used goes a few seconds after it closes
+        if (clip?.Alive == true) { lastActive = now; trimmed = false; }
         if (trimmed || now - lastActive < 4) return;
         trimmed = true;
         switcher?.Rehearse();
@@ -2748,7 +2750,7 @@ public sealed unsafe partial class App
         // while Settings is moving, the island's frame goes out only if that doesn't wait for the display: two
         // waiting Presents in one pass took two refreshes, and a scroll in Settings missed one each time the
         // island drew (its eyes, its waveform). A dropped island frame is redrawn on the next pass.
-        host.Surface.End(noWait: settings?.FrameWait is not (0 or null) && settings.PresentWaits && host.Surface.PresentWaits);
+        host.Surface.End(noWait: Beside is { PresentWaits: true } && host.Surface.PresentWaits);
         if (moving) host.RequestFrame();
         frameCost += System.Diagnostics.Stopwatch.GetElapsedTime(ft0).TotalMilliseconds; frameEnd += host.Surface.LastEndDrawMs; framePresent += host.Surface.LastPresentMs; frameCostN++;
         // how evenly frames came during a burst of motion, for the verbose log

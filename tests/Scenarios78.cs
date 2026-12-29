@@ -59,7 +59,7 @@ public static partial class Scenarios
         public void Shot(string name) { if (Environment.GetEnvironmentVariable("ISOLA_SHOTS") is { Length: > 0 } s) Off.SavePng(Path.Combine(s, "panel-" + name + ".png")); }
         public void Dispose() { Tiles.Dispose(); EmojiTiles.AtOnce = false; Off.Dispose(); try { Directory.Delete(dir, true); } catch { } }
 
-        static byte[] Picture(int w, int h, uint a, uint b)
+        public static byte[] Picture(int w, int h, uint a, uint b)
         {
             string f = Path.Combine(Path.GetTempPath(), "isola-pic-" + Guid.NewGuid().ToString("N") + ".png");
             using (var o = new Offscreen(w, h)) { o.Draw(c => { c.Fill(new Box(0, 0, w, h), Col.Hex(a), 0); c.Fill(new Box(w * 0.1f, h * 0.2f, w * 0.5f, h * 0.5f), Col.Hex(b), 12); }); o.SavePng(f); }

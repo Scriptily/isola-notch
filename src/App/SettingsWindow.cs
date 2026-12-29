@@ -16,7 +16,7 @@ namespace Isola.App;
 /// tint and grain, dark title bar) drawn by the island's own renderer. Every change applies immediately and is
 /// saved a moment later; there is no Apply button to forget.
 /// </summary>
-public sealed unsafe partial class SettingsWindow
+public sealed unsafe partial class SettingsWindow : IMoving
 {
     readonly App app;
     readonly Hub svc;
@@ -282,6 +282,7 @@ public sealed unsafe partial class SettingsWindow
     /// scroll got a frame every one or two refreshes, unevenly: choppy.
     /// </summary>
     public nint Window => hwnd;
+    public nint Hwnd => hwnd;
     /// <summary>Where the text cursor is on the screen, null when nothing is typed in.</summary>
     public RECT? Caret => hwnd != 0 && canvas.Caret is { } b ? TextCursor.OnScreen(hwnd, b, scale) : null;
     public nint FrameWait => Alive && Win32.IsWindowVisible(hwnd) && (dirty || ux.Step(0)) ? surface.FrameWaitHandle : 0;
@@ -687,7 +688,7 @@ public sealed unsafe partial class SettingsWindow
         c.Text("Changes apply instantly", new Box(24, H - 34, 190, 20), 11, Col.White.A(0.35f), FontWeight.Medium);
 
         // content: the scroll position follows its target on a spring
-        scrollY = ux.Anim("set:scroll", scrollTarget, new SpringSpec(0.24, 1.0), 0.05);
+        scrollY = ux.Anim("set:scroll", scrollTarget, SpringSpec.Scroll, 0.05);
         var area = new Box(220 + 32, 0, W - 220 - 64, H);
         // the page fades where there's more to scroll, rather than slicing a card in half
         // its scroll bar sits in the page's right margin (32 px), so the cards needn't narrow for it
@@ -3359,7 +3360,7 @@ public sealed unsafe partial class SettingsWindow
             return;
         }
 
-        notesScroll = ux.Anim("notes:scroll", notesScrollTarget, new SpringSpec(0.24, 1.0), 0.05);
+        notesScroll = ux.Anim("notes:scroll", notesScrollTarget, SpringSpec.Scroll, 0.05);
         // the scroll bar first: it lets the text glide while the list moves (drawn after, the text hopped a pixel at a time)
         Paint.ScrollBar(canvas, ux, "notes", new Box(view.X, view.Y, view.W - 4, view.H), notesScroll, notesScrollTarget, notesContentH, 1, v => { notesScrollTarget = v; dirty = true; }, "notes:scroll");
         canvas.FadeScroll(view, notesScroll, notesContentH - view.H, 20);

@@ -17,6 +17,9 @@ public sealed class KeptClip
     public DateTime At { get; set; }
     public string Key { get; set; }
     public string File { get; set; }
+    /// <summary>The app it was copied in, and its program.</summary>
+    public string App { get; set; }
+    public string AppPath { get; set; }
 }
 public sealed class KeptClips
 {
@@ -72,7 +75,7 @@ public sealed partial class ClipKept
             bool same = kept.Session == Session();
             foreach (var k in kept.Items)
             {
-                var ci = new ClipItem { Id = k.Id, Kind = k.Kind, Text = k.Text ?? "", At = k.At, PinKey = k.Key, WindowsHad = same };
+                var ci = new ClipItem { Id = k.Id, Kind = k.Kind, Text = k.Text ?? "", At = k.At, PinKey = k.Key, WindowsHad = same, From = k.App == null ? null : new(k.App, k.AppPath) };
                 if (k.Kind == "image")
                 {
                     if (Picture(k.File) is not { } whole) continue;
@@ -132,7 +135,7 @@ public sealed partial class ClipKept
         long pictures = 0; int text = 0;
         foreach (var i in list)
         {
-            var k = new KeptClip { Id = i.Id, Kind = i.Kind, Text = i.Text, At = i.At };
+            var k = new KeptClip { Id = i.Id, Kind = i.Kind, Text = i.Text, At = i.At, App = i.From?.Name, AppPath = i.From?.Path };
             if (i.Kind == "image")
             {
                 k.Key = ClipPins.KeyOf(i);

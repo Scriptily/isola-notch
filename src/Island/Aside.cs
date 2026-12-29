@@ -231,6 +231,13 @@ public sealed partial class Island
         else if (Mode == Mode.Peek) SetMode(Mode.Rest, "stepped aside");
         if (Mode is not (Mode.Rest or Mode.Alert)) return;   // it was hidden before the volume came up
         aside = true; asideFor = why; asideNotice = byHand ? CurrentAlert ?? UnderAlert : null;
+        if (byHand)
+        {
+            // sending it off says "not now" to what it was telling too: its chime, its ringing and the voice reading it
+            // out went on with nothing on screen to stop them by. (The voice can be behind, still on one that has left.)
+            foreach (var a in new[] { CurrentAlert, UnderAlert }) if (a != null) { a.Silenced = true; if (SoundOff != null) Ui.Guard("alert sound", () => SoundOff(a)); }
+            if (SentAway != null) Ui.Guard("sent away", SentAway);
+        }
         // sent off with the eyes out: they're startled as they go
         if (byHand && page == P.Idle) P.Idle.Face.React(Feeling.Surprised, Clock.Now);
         leftSpot = false; clearSince = atEdgeSince = ctrlAt = double.NaN; across.Reset(); upDown.Reset();
@@ -242,8 +249,10 @@ public sealed partial class Island
     {
         if (!aside) return;
         Log.D("island", "back from aside: " + why);
-        bool typing = TypingThere;
+        bool typing = TypingThere; var sent = asideNotice;
         EndAside();
+        // a notice sent off was dismissed (it's in Recent); a call, an alarm or a reminder is still to be answered
+        if (sent is { Sticky: false, Priority: < 2 }) { if (ReferenceEquals(UnderAlert, sent)) EndUnderAlert("sent away"); else if (SameNotice(CurrentAlert, sent) && Mode == Mode.Alert) EndTransient("sent away"); }
         refused = typing;   // asked back over a box still typed in: it stays until that's over
         MarkActive();
         Retarget();

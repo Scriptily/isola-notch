@@ -21,7 +21,7 @@ namespace Isola.App;
 ///
 /// Everything that goes wrong ends the same way: it closes, and you're in the window you were in.
 /// </summary>
-public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
+public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisposable
 {
     readonly PanelKeys keys; SwitchKeys Alt => keys.Switch;
     readonly Func<Config> cfg;
@@ -105,7 +105,14 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     nint under, over;                    // the two layers
     Surface low, high; readonly Canvas lowCanvas = new(), highCanvas = new();
     SeaGlass glass; bool glassFailed;
-    readonly Dictionary<string, nint> live = new();
+    /// <summary>A live picture, and what Windows was last told of it and said of its window.</summary>
+    sealed class Live { public nint Id; public THUMBNAIL Set; public SIZE Size; public double Asked = double.NegativeInfinity; }
+    readonly Dictionary<string, Live> live = new();
+    /// <summary>How often a window that stays where it is in the switcher is asked for its size again: it can be resized meanwhile.</summary>
+    const double SizeEvery = 0.25;
+    /// <summary>One refresh of a window's screen, in seconds (0: not known).</summary>
+    public Func<nint, double> RefreshOf = _ => 0;
+    double period; readonly FrameLog frames = new("switcher");
     readonly TouchInput touch; uint touchId;
     float k = 1; Box panel, rest; RECT screen; nint monitor;
     bool open, shown, again, dirty, vsync, stays, focused, ctrlOpened; int round;
@@ -349,7 +356,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         foreach (nint l in new[] { under, over }) Win32.SetWindowPos(l, Win32.HWND_TOPMOST, x, y, pw, ph, Win32.SWP_NOACTIVATE);
         panel = rest = new Box((edge + MathF.Round((allW - w) / 2 * k)) / k, (edge + MathF.Round((allH - h) / 2 * k)) / k, w, h);   // on whole pixels, or its edges and text are soft
         low = new Surface(under, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main };
-        high = new Surface(over, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main };
+        high = new Surface(over, pw, ph) { Dpi = 96 * k, Lane = Gfx.Main }; period = RefreshOf(over);
         View.Ux.Forget("in"); underKey = null; lastStep = clock.Now;
         Draw();   // drawn before it shows, so nothing empty flashes
         Log.D("switch", $"made {(clock.Now - began) * 1000:0} ms after the press, {pw}x{ph} at {x},{y}, {dpi} dpi, on {screen.Width}x{screen.Height}");
@@ -506,7 +513,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     {
         Ui.Cancel(ref leave);
         fade++; shown = false;
-        foreach (nint t in live.Values) DwmUnregisterThumbnail(t);
+        foreach (var t in live.Values) if (t.Id != 0) DwmUnregisterThumbnail(t.Id);
         live.Clear();
         glass?.Dispose(); glass = null;
         high?.Dispose(); low?.Dispose(); high = low = null;
@@ -659,18 +666,22 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
     bool Moving => shown && (dirty || View.Ux.Step(0));
     public nint FrameWait => Moving && high != null ? high.FrameWaitHandle : 0;
     public void VsyncTaken() => vsync = true;
+    public bool PresentWaits => high?.PresentWaits == true;
+    public bool WaitForScreenRefresh() => high?.WaitForScreenRefresh() == true;
     public double NextWake() => !shown ? double.PositiveInfinity : Moving ? 0.002 : double.PositiveInfinity;
 
     public void Tick()
     {
         if (!shown) return;
         double now = clock.Now;
-        if (!Moving) { lastStep = now; return; }
-        if (high.FrameWaitHandle != 0 && !vsync && Win32.WaitForSingleObject(high.FrameWaitHandle, 0) != 0) return;   // not this refresh yet
+        if (!Moving) { lastStep = now; frames.Still(now); return; }
+        if (high.FrameWaitHandle != 0 && !vsync && !high.PresentWaits && Win32.WaitForSingleObject(high.FrameWaitHandle, 0) != 0) return;   // not this refresh yet
         vsync = false;
         View.Ux.Step(Math.Clamp(now - lastStep, 0, 0.05));
         lastStep = now;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         Draw();
+        frames.Drew(now, period, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
     }
 
     /// <summary>Hardly there: it's opened hundreds of times a day.</summary>
@@ -725,10 +736,18 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
             if (!live.TryGetValue(p.Key, out var t))
             {
                 if (DwmRegisterThumbnail(under, p.Of.Hwnd, out nint made) != 0) made = 0;   // closed meanwhile
-                live[p.Key] = t = made;
+                live[p.Key] = t = new Live { Id = made };
             }
-            if (t == 0) continue;
-            if (DwmQueryThumbnailSourceSize(t, out SIZE size) != 0 || size.cx <= 0 || size.cy <= 0) continue;
+            if (t.Id == 0) continue;
+            // with dozens of windows on several desktops, asking after each and placing it again took most of every frame,
+            // for pictures that hadn't moved (Windows keeps what's in them up to date by itself)
+            if (clock.Now - t.Asked >= SizeEvery)
+            {
+                if (DwmQueryThumbnailSourceSize(t.Id, out SIZE now) != 0) continue;
+                t.Size = now; t.Asked = clock.Now;
+            }
+            var size = t.Size;
+            if (size.cx <= 0 || size.cy <= 0) { t.Asked = double.NegativeInfinity; continue; }
             var (dest, source) = Cut(p.At, p.Clip, size.cx, size.cy, k, p.Of.BorderX, p.Of.BorderY);
             bool real = !Blank(p.Of.Minimized, size.cx, size.cy, p.Of.Rect);
             if (real && p.Key[0] == 'w') pictured.Add(p.Of.Hwnd);
@@ -737,9 +756,10 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
                 flags = 1 | 2 | 4 | 8, dest = dest, source = source, opacity = (byte)Math.Clamp(MathF.Round(p.Alpha * 255), 0, 255),
                 visible = dest.Width > 0 && dest.Height > 0 && real ? 1 : 0,
             };
-            DwmUpdateThumbnailProperties(t, &set);
+            if (set.Equals(t.Set)) continue;
+            if (DwmUpdateThumbnailProperties(t.Id, &set) == 0) t.Set = set;
         }
-        foreach (var gone in had) { DwmUnregisterThumbnail(live[gone]); live.Remove(gone); }
+        foreach (var gone in had) { if (live[gone].Id != 0) DwmUnregisterThumbnail(live[gone].Id); live.Remove(gone); }
     }
 
     /// <summary>
@@ -874,7 +894,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IDisposable
         return Win32.DefWindowProcW(h, m, w, l);
     }
 
-    [StructLayout(LayoutKind.Sequential, Pack = 1)] struct THUMBNAIL { public uint flags; public RECT dest, source; public byte opacity; public int visible, clientOnly; }
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] record struct THUMBNAIL { public uint flags; public RECT dest, source; public byte opacity; public int visible, clientOnly; }
     [StructLayout(LayoutKind.Sequential)] struct SIZE { public int cx, cy; }
     [LibraryImport("dwmapi.dll")] private static partial int DwmRegisterThumbnail(nint dest, nint source, out nint thumb);
     [LibraryImport("dwmapi.dll")] private static partial int DwmUnregisterThumbnail(nint thumb);

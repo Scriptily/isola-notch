@@ -17,6 +17,10 @@ public sealed class PinnedClip
     /// <summary>What it's the same clip as, when the picture was packed smaller than it was copied (<see cref="ClipPins.Key"/>).</summary>
     public string Of { get; set; }
     public DateTime At { get; set; } = DateTime.Now;
+    /// <summary>The app it was copied in, and its program.</summary>
+    public string App { get; set; }
+    public string AppPath { get; set; }
+    internal ClipFrom From => App == null ? null : new(App, AppPath);
 }
 
 /// <summary>
@@ -59,7 +63,7 @@ public sealed class ClipPins
     {
         if (Find(i) is { } have) { Remove(have); return true; }
         if (!CanPin(i) || Items.Count >= Max) return false;
-        var pin = new PinnedClip { Kind = i.Kind, Text = i.Kind == "image" ? "Image" : i.Text, Image = i.Kind == "image" ? i.Image : null, At = DateTime.Now };
+        var pin = new PinnedClip { Kind = i.Kind, Text = i.Kind == "image" ? "Image" : i.Text, Image = i.Kind == "image" ? i.Image : null, At = DateTime.Now, App = i.From?.Name, AppPath = i.From?.Path };
         if (i.Whole != null) { pin.Of = KeyOf(i); _ = Fill(pin, i.Whole); }   // pinned at once, with its small copy until the whole one is read
         Items.Insert(0, pin);
         Save();
@@ -96,7 +100,7 @@ public sealed class ClipPins
     public void Remove(PinnedClip p) { Items.Remove(p); keys.Remove(p.Id); Save(); }
 
     /// <summary>A pin as a clipboard row, so the tab draws both the same way.</summary>
-    public static ClipItem AsItem(PinnedClip p) => new() { Id = "pin:" + p.Id, Kind = p.Kind, Text = p.Text, Image = p.Image, At = p.At };
+    public static ClipItem AsItem(PinnedClip p) => new() { Id = "pin:" + p.Id, Kind = p.Kind, Text = p.Text, Image = p.Image, At = p.At, From = p.From };
 
     /// <summary>Puts a pin back on the clipboard: its text, or its picture as a bitmap and PNG.</summary>
     public static bool Copy(PinnedClip p, Func<string, bool> setText, Func<Shot, byte[], bool> setImage)

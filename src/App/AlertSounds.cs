@@ -56,6 +56,14 @@ internal sealed class AlertSounds
         return over;
     }
 
+    /// <summary>Whatever is playing or about to, a chime or a ringtone.</summary>
+    public void Quiet()
+    {
+        Ui.Cancel(ref pending);
+        if (pendingFor != null) { ducker?.Release(pendingFor); pendingFor = null; }
+        Stop();
+    }
+
     public void Off(Alert a)
     {
         if (pendingFor == a) { Ui.Cancel(ref pending); pendingFor = null; }   // gone before its sound started

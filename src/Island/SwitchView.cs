@@ -59,6 +59,9 @@ public sealed class SwitchView
     string keys = "", was = "", latin;         // the same keys as Latin letters; what it said before; and the key going in now
     readonly Dictionary<nint, double> closing = new();
     float top, listH, totalH;
+    /// <summary>Where the list is drawn on its way to <see cref="top"/>: the wheel glides there, the keys go at once.</summary>
+    float rolled; bool gliding;
+    internal (float drawn, float to) TopForTest => (rolled, top);
 
     public bool Stays { get => stays; set { stays = value; Redraw(); } }
     internal OpenWindow Selected => onDesks ? null : shown.ElementAtOrDefault(sel);
@@ -95,7 +98,7 @@ public sealed class SwitchView
         // the app you're in; or on the desktop, the one you were in last
         if (app && (all.Find(w => w.Hwnd == front) ?? all.FirstOrDefault()) is { } mine) only = AppOf(mine);
         desk = Math.Max(0, desktops.FindIndex(d => d.Current)); onDesks = false; ctrl = false;
-        box = Box0(); keys = was = ""; closing.Clear(); top = 0; fit = null;
+        box = Box0(); keys = was = ""; closing.Clear(); top = 0; gliding = false; fit = null;
         Ux.Forget(""); Ux.ClearZones(); Ux.MouseInside = false;
         List();
         sel = back ? Math.Max(0, shown.Count - 1) : First();
@@ -212,7 +215,7 @@ public sealed class SwitchView
     public void OneApp(bool back, bool repeats)
     {
         if (only != null || Selected is not { } w) { Step(back); return; }
-        if (typed.Length > 0) box.Set(""); only = AppOf(w); onDesks = false; top = 0;
+        if (typed.Length > 0) box.Set(""); only = AppOf(w); onDesks = false; top = 0; gliding = false;
         List(); sel = Math.Max(0, shown.IndexOf(w));
         Relay(); Redraw();
     }
@@ -253,7 +256,7 @@ public sealed class SwitchView
         string put = now[a..^z];
         keys = keys[..a] + (latin?.Length == put.Length ? latin : put) + keys[^z..];
         was = now;
-        onDesks = false; top = 0;
+        onDesks = false; top = 0; gliding = false;
         if (typed.Length == 0) desk = Math.Max(0, desktops.FindIndex(d => d.Current));
         sel = 0; List(); if (typed.Length == 0) sel = First();
         Relay(); Redraw();
@@ -324,7 +327,7 @@ public sealed class SwitchView
         if (!DeskRow || typed.Length > 0) return;
         int last = desktops.Count - 1 + (onRow && stays ? 1 : 0);   // the one that makes a new desktop
         d = Math.Clamp(d, 0, last);
-        onDesks = onRow; desk = d; top = 0;
+        onDesks = onRow; desk = d; top = 0; gliding = false;
         if (d < desktops.Count) { sel = 0; List(); sel = desktops[d].Current ? First() : 0; Relay(); }
         Redraw();
     }
@@ -406,6 +409,8 @@ public sealed class SwitchView
         home = at; var (w, h) = KeysSize(at.W, at.H); keysAt = Box.Centered(at.CX, at.CY, w, h);
         float t = Math.Clamp(Ux.AnimFrom("keys", help ? 1 : 0, help ? 1 : 0, help ? SpringSpec.Content : SpringSpec.Snappy), 0, 1);
         keysIn = animate ? t : help ? 1 : 0;
+        if (!animate || !gliding) { Ux.Forget("list:top"); rolled = top; }
+        else { rolled = Ux.Anim("list:top", top, SpringSpec.Scroll, 0.05); if (Math.Abs(rolled - top) < 0.05f) { rolled = top; gliding = false; } }
         return Box.Centered(at.CX, at.CY, at.W + (w - at.W) * keysIn, at.H + (h - at.H) * keysIn);
     }
     const float Slide = 26;
@@ -423,6 +428,7 @@ public sealed class SwitchView
     {
         if (fit == null || sel >= fit.Tiles.Count) return;
         var t = fit.Tiles[sel];
+        if (t.Y < top || t.Bottom > top + listH) gliding = false;
         if (t.Y < top) top = t.Y; else if (t.Bottom > top + listH) top = t.Bottom - listH;
         top = Math.Clamp(top, 0, Math.Max(0, totalH - listH));
     }
@@ -435,7 +441,7 @@ public sealed class SwitchView
     {
         if (fit == null) yield break;
         var list = ListIn(b);
-        float x = list.X + (list.W - fit.W) / 2, y = list.Y - top;
+        float x = list.X + (list.W - fit.W) / 2, y = list.Y - rolled;
         for (int i = 0; i < fit.Tiles.Count && i < shown.Count; i++)
         {
             var t = fit.Tiles[i].Offset(x, y);
@@ -496,7 +502,7 @@ public sealed class SwitchView
     static Color4 PanelColor(bool glass) => Col.Hex(0x1c1c20, glass ? 0.62f : 1);
 
     /// <summary>What the lower layer depends on: drawn again only when it changes.</summary>
-    public string UnderKey(Box b, bool glass, float a) => $"{b} {glass} {a:0.00} {top:0.0} {desk} {pictures} {keysIn:0.000} {IconsUnder} {string.Join(',', shown.Select(w => w.Hwnd))} {fit?.Pic} {all.Count} {string.Join(',', shown.Where(w => Pictured(w.Hwnd)).Select(w => w.Hwnd))}";
+    public string UnderKey(Box b, bool glass, float a) => $"{b} {glass} {a:0.00} {rolled:0.0} {desk} {pictures} {keysIn:0.000} {IconsUnder} {string.Join(',', shown.Select(w => w.Hwnd))} {fit?.Pic} {all.Count} {string.Join(',', shown.Where(w => Pictured(w.Hwnd)).Select(w => w.Hwnd))}";
     int pictures;   // goes up as an icon or wallpaper arrives
 
     /// <summary>Under the live pictures: the panel, the cards, and each app's icon where a picture may not come.</summary>
@@ -561,14 +567,19 @@ public sealed class SwitchView
             c.Text(typed.Length > 0 ? "No window by that name" : hereLabel != null ? hereLabel == "This screen" ? "Nothing open on this screen" : "Nothing open on the pointer's screen" : DeskRow ? "Nothing open on this desktop" : "Nothing open", list, 14, Col.White.A(0.55f), FontWeight.Normal, HAlign.Center);
         var z = Ux.Add("list", list, null, 0, CursorKind.Arrow);
         float max = Math.Max(0, totalH - listH);
-        z.ScrollPx = 90; z.Wheel = (d, _) => { top = Math.Clamp(top - d / 120f * 90, 0, max); Redraw(); };
+        z.ScrollPx = 90; z.Wheel = (d, _) =>
+        {
+            if (!gliding) { Ux.Forget("list:top"); Ux.Anim("list:top", rolled, SpringSpec.Scroll, 0.05); gliding = true; }   // from where it is
+            top = Math.Clamp(top - d / 120f * 90, 0, max);
+            Ux.Anim("list:top", top, SpringSpec.Scroll, 0.05); Redraw();   // off now, not a frame later
+        };
         if (max > 0) c.ClipRect(list);
         foreach (var (w, n, tile, pic) in Cards(b)) WindowCard(c, w, n, tile, pic, list);
         if (max > 0)
         {
             // more above or below: it goes under the panel's own color, as Windows' pictures can't be faded at an edge
-            Edge(c, new Box(list.X, list.Y - 1, list.W, 22), Math.Min(1, top / 22), true);
-            Edge(c, new Box(list.X, list.Bottom - 22, list.W, 23), Math.Min(1, (max - top) / 22), false);
+            Edge(c, new Box(list.X, list.Y - 1, list.W, 22), Math.Min(1, rolled / 22), true);
+            Edge(c, new Box(list.X, list.Bottom - 22, list.W, 23), Math.Min(1, (max - rolled) / 22), false);
             c.Unclip();
         }
     }

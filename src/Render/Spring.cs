@@ -19,6 +19,8 @@ public readonly record struct SpringSpec(double Response, double Damping)
     public static readonly SpringSpec Smooth = new(0.32, 1.0);
     public static readonly SpringSpec Content = new(0.26, 1.0);
     public static readonly SpringSpec Snappy = new(0.22, 0.82);
+    /// <summary>A list following the wheel: no bounce, or every notch swings back a little.</summary>
+    public static readonly SpringSpec Scroll = new(0.24, 1.0);
     public static readonly SpringSpec Press = new(0.18, 0.62);
     public static readonly SpringSpec Wobbly = new(0.55, 0.5);
     public static readonly SpringSpec Slow = new(0.9, 1.0);

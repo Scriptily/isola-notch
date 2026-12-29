@@ -184,6 +184,8 @@ public sealed class Alert
     public bool Quiet;
     /// <summary>Its sound has played: moving to another place (under the strip as you click into a game, and back) doesn't play it again.</summary>
     public bool Heard;
+    /// <summary>Sent off with the island while it rang: it stays to be answered, without ringing again.</summary>
+    public bool Silenced;
     /// <summary>When it first came up (NaN: it hasn't); moving to another place, it goes on from there.</summary>
     public double FirstShown = double.NaN;
     /// <summary>How long it shows when nothing cuts it short (0: nothing has).</summary>

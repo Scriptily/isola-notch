@@ -708,6 +708,8 @@ public sealed class ClipItem
     /// <summary>Reads a picture as it was copied, when <see cref="Image"/> is only a small copy of it.</summary>
     internal Func<Task<byte[]>> Whole;
     public DateTime At;
+    /// <summary>The app it was copied in; null when that isn't known.</summary>
+    public ClipFrom From;
     internal Windows.ApplicationModel.DataTransfer.ClipboardHistoryItem Source;
     /// <summary>What it's the same clip as, for its pin (worked out once: a picture's is a hash of its bytes).</summary>
     internal string PinKey;
@@ -740,6 +742,21 @@ public sealed class ClipboardHistory
     bool busy, pending;
     /// <summary>The history has been read once (whatever came back), so an empty list really is empty.</summary>
     public bool Loaded { get; private set; }
+
+    internal readonly ClipSources Sources = new();
+    /// <summary>The app that has just put something on the clipboard.</summary>
+    internal Func<ClipFrom> Copier = ClipSources.Now;
+    /// <summary>The app a pinned item is from: put back on the clipboard, it isn't "from Isola".</summary>
+    public Func<ClipItem, ClipFrom> PinFrom = _ => null;
+    /// <summary>Whose it is, of something copied now or again; one that Isola put back is still from where it was first.</summary>
+    ClipFrom Whose(ClipItem i)
+    {
+        var f = Sources.At(i.At);
+        if (f != ClipSources.Own) return f ?? i.From;
+        if (i.From != null) return i.From;
+        string key = ClipPins.KeyOf(i);
+        return Items.FirstOrDefault(q => q != i && q.From != null && q.Kind == i.Kind && ClipPins.KeyOf(q) == key)?.From ?? PinFrom(i) ?? f;
+    }
 
     ClipKept kept; bool reading;
 
@@ -809,6 +826,8 @@ public sealed class ClipboardHistory
         var oldest = now.Count == 0 ? DateTime.MaxValue : now.Min(i => i.At);
         foreach (var i in had)
         {
+            // Windows' list, read anew after a restart, doesn't know what each is from; what was kept does
+            if (i.From != null && ClipKept.Keeps(i) && now.FirstOrDefault(n => n.From == null && (n.Id == i.Id || ClipKept.Keeps(n) && ClipPins.KeyOf(n) == ClipPins.KeyOf(i))) is { } twin) twin.From = i.From;
             if (ids.Contains(i.Id) || !ClipKept.Keeps(i) || !same.Add(ClipPins.KeyOf(i))) continue;
             if (full != null && i.WindowsHad)
             {
@@ -868,12 +887,12 @@ public sealed class ClipboardHistory
         {
             var r = await Windows.ApplicationModel.DataTransfer.Clipboard.GetHistoryItemsAsync().AsTask().ConfigureAwait(false);
             if (r.Status != Windows.ApplicationModel.DataTransfer.ClipboardHistoryItemsResultStatus.Success) { Log.D("clip", "history read: " + r.Status); return; }
-            var list = new List<ClipItem>();
+            var list = new List<ClipItem>(); var fresh = new List<ClipItem>();
             foreach (var it in r.Items.Take(Max))
             {
                 if (known.TryGetValue(it.Id, out var have)) {
                     have.Source = it; have.WindowsHad = true; list.Add(have);
-                    if (it.Timestamp.LocalDateTime is var again && again > have.At) have.At = again;   // copied again: its age starts over
+                    if (it.Timestamp.LocalDateTime is var again && again > have.At) { have.At = again; fresh.Add(have); }   // copied again: its age starts over
                     continue;
                 }
                 var ci = new ClipItem { Id = it.Id, At = it.Timestamp.LocalDateTime, Source = it, WindowsHad = true };
@@ -897,10 +916,10 @@ public sealed class ClipboardHistory
                     else { ci.Kind = "other"; ci.Text = string.Join(", ", c.AvailableFormats.Take(2)); }
                 }
                 catch (Exception ex) { ci.Kind = "other"; ci.Text = "(unreadable: " + ex.Message + ")"; }
-                list.Add(ci);
+                list.Add(ci); fresh.Add(ci);
             }
             bool full = r.Items.Count >= Math.Min(Max, WindowsHolds);
-            Ui.Post(() => { Items = kept == null ? list : Merge(list, Items, full); Loaded = true; Note(); });
+            Ui.Post(() => { foreach (var i in fresh) i.From = Whose(i); Items = kept == null ? list : Merge(list, Items, full); Loaded = true; Note(); });
         }
         catch (Exception ex) { Log.D("clip", "history read failed: " + ex.Message); }
         // on the UI thread too: a change noted between "not busy" and the look at it here was forgotten
@@ -947,6 +966,7 @@ public sealed class ClipboardHistory
     /// </summary>
     public void OnUpdate()
     {
+        try { Sources.Note(Today(), Copier()); } catch (Exception ex) { Log.D("clip", "can't tell which app copied: " + ex.Message); }
         if (WindowsHistory || Sequence() == lastSeq) return;
         double now = Ui.Clock.Now;
         if (readTimer == 0) readBy = now + SettlesBy;
@@ -965,8 +985,9 @@ public sealed class ClipboardHistory
         string s = null;
         try { s = Reader(); } catch { }
         if (string.IsNullOrWhiteSpace(s) || s.Length > 20000) return;
+        var one = new ClipItem { Id = Guid.NewGuid().ToString(), Kind = "text", Text = s, At = Today() }; one.From = Whose(one);
         Items.RemoveAll(i => i.Kind == "text" && i.Text == s);
-        Items.Insert(0, new ClipItem { Id = Guid.NewGuid().ToString(), Kind = "text", Text = s, At = Today() });
+        Items.Insert(0, one);
         if (Items.Count > Max) Items.RemoveRange(Max, Items.Count - Max);
         Note();
     }
