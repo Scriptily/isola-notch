@@ -21,9 +21,8 @@ notes.
   when you move off. Sending it off also dismisses the notification it was showing
   and stops the voice, the chime or the ringing; a call comes back, silent, to be
   answered. New notifications and calls still show meanwhile, and nothing changes
-  over a game. Over the resting eyes, only a shake that goes past both
-  sides of the island counts, because they like being stroked. Settings ->
-  Behavior turns each of these off.
+  over a game. The resting eyes like being stroked, so shake quickly over them:
+  slow strokes are petting. Settings -> Behavior turns each of these off.
 - Crash reports. When Isola crashes, stops responding or is stopped by an
   antivirus, its next start sends the developer what went wrong, the log of that
   run and the computer's specs, so it can be fixed without you having to write in.

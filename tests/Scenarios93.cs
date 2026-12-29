@@ -95,4 +95,29 @@ public static partial class Scenarios
         for (int i = 0; i < 5; i++) { At(WindowSwitcher.LowDevice, () => { low.Step(0.05); layers++; }); At(WindowSwitcher.HighDevice, () => { high.Step(0.05); layers++; }); own.Step(0.02); }
         Eq(10, layers, "every frame drawn"); True(Gfx.On == null, "and the island's device is the one in use again");
     }
+
+    [Scenario("shaking the eyes off without leaving the island: it goes before they take it for petting, at any width, also in the middle of petting; strokes at a petting pace never do it, however many, nor does a stroke past both sides now and then")]
+    public static void AsideFromTheEyes()
+    {
+        using var r = new DeskRig(new Config { IdleFace = "eyes" }, song: false); r.Step(1); float half = r.Isl.Shape.W / 2; var face = r.Isl.P.Idle.Face;
+        bool Liked() => face.Now is Feeling.Petted or Feeling.Tickled or Feeling.Adoring;
+        foreach (var (reach, each) in new[] { (26f, 0.07), (26f, 0.1), (26f, 0.14), (half - 8, 0.1), (half - 8, 0.14), (half + 10, 0.12) })
+        {
+            r.OnIsland(); r.Step(0.3); bool petted = false; int n = 0;
+            for (; n < 7 && !r.Isl.IsAside; n++) { r.To(450 + (n % 2 == 0 ? reach : -reach), 24, each); petted |= Liked(); }
+            True(r.Isl.IsAside, $"{reach:0} to each side, {each} s a stroke: off"); False(petted, "and not petted on the way"); r.Away(); r.Step(2); True(r.Out, "back");
+        }
+        foreach (var (reach, each) in new[] { (26f, 0.2), (half - 8, 0.2), (half - 8, 0.27), (26f, 0.34) })
+        {
+            r.OnIsland(); r.Step(0.3); bool petted = false;
+            for (int i = 0; i < 24; i++) { r.To(450 + (i % 2 == 0 ? reach : -reach), 24, each); petted |= Liked(); False(r.Isl.IsAside, $"{reach:0} to each side, {each} s a stroke: it stays"); }
+            True(petted, "they like it"); r.Away(); r.Step(3);
+        }
+        // petted, with a stroke past both sides now and then
+        r.OnIsland(); for (int i = 0; i < 30; i++) { float w = i % 6 < 2 ? half + 12 : half - 8; r.To(450 + (i % 2 == 0 ? w : -w), 24, 0.24); False(r.Isl.IsAside, "a stroke that goes past it"); } r.Away(); r.Step(3);
+        // petted, then shaken
+        r.OnIsland(); for (int i = 0; i < 10; i++) r.To(450 + (i % 2 == 0 ? 40 : -40), 24, 0.24); True(Liked(), "petted"); r.Shake(30, 8, 0.1); True(r.Isl.IsAside, "then shaken: off"); r.Away(); r.Step(2);
+        r.OnIsland(); r.Step(0.3); for (int i = 0; i < 20; i++) r.To(450 + (i % 2 == 0 ? 12 : -12), 24, 0.06); False(r.Isl.IsAside, "a hand that trembles"); r.Away(); r.Step(1);
+        using var no = new DeskRig(new Config { IdleFace = "eyes", AsideShake = false }, song: false); no.Step(1); no.OnIsland(); no.Shake(30, 10, 0.1); False(no.Isl.IsAside, "turned off in Settings");
+    }
 }

@@ -105,8 +105,8 @@ public sealed class Face
     int strokes, strokeDir; float strokeRun, strokeRise; double strokesFrom, strokeAt = -10, petSince = double.NaN, pettedAt = -10, heartAt = -10;
     readonly List<(double born, int side, float size)> hearts = new();
     internal int Hearts => hearts.Count;
-    /// <summary>Strokes this many within this long tickle; petted this long, it's in love.</summary>
-    internal const int TickleStrokes = 6; internal const double TickleWithin = 0.9, AdoreAfter = 4;
+    /// <summary>Strokes this many within this long tickle (faster still is a shake, which sends the island off: <see cref="Island.Shake.Brisk"/>); petted this long, it's in love.</summary>
+    internal const int TickleStrokes = 6; internal const double TickleWithin = 1.0, AdoreAfter = 4;
     readonly Queue<double> quick = new(); double tickledAt = -10;
 
     // something carried past it (a button held, the pointer moving): a file on its way somewhere

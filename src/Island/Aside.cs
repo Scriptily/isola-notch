@@ -33,7 +33,7 @@ public sealed partial class Island
     Alert asideNotice;                        // the notice sent away with it; another one shows
     double clearSince = double.NaN, atEdgeSince = double.NaN, ctrlAt = double.NaN;
     bool ctrlClean, buttonWas;
-    readonly Shake across = new(), upDown = new();
+    readonly Shake across = new(), upDown = new(), brisk = new();
 
     // typing behind it: a text cursor the app read there, or a click on text there when the cursor can't be read
     bool caretThere, caretKnown, clickedText; Box? lastCaret, leftCaret; int caretMisses; nint typingIn;
@@ -93,7 +93,7 @@ public sealed partial class Island
         bool pressed = a.Button && !buttonWas; buttonWas = a.Button;
         if (StripInGame || Blocked || Mode is Mode.Off or Mode.Hidden or Mode.Hello or Mode.Expanded or Mode.Search)
         {
-            ctrlAt = double.NaN; across.Reset(); upDown.Reset(); return;
+            ctrlAt = double.NaN; NoShake(); return;
         }
         bool over = a.OnScreen && AtSpot(a.X, a.Y);
 
@@ -121,7 +121,7 @@ public sealed partial class Island
             if (Cfg.AsideCtrl) Tapped(a, over, now);
             if (Cfg.AsideShake && !IsAside) Shaken(a, now);
         }
-        else { ctrlAt = double.NaN; across.Reset(); upDown.Reset(); }
+        else { ctrlAt = double.NaN; NoShake(); }
 
         if (!aside)
         {
@@ -176,18 +176,23 @@ public sealed partial class Island
     }
 
     /// <summary>
-    /// The mouse shaken across it. The eyes are petted by strokes back and forth too, so over them only sweeps that go
-    /// past both sides count: strokes that stay on the island are for the eyes.
+    /// The mouse shaken across it. The eyes are petted by strokes back and forth too, and what tells the two apart is
+    /// speed: a hand strokes once or twice a second, and shakes three times or more. So over them a shake has to be
+    /// brisk, and is over before the petting begins (<see cref="Face.PetAfter"/>); or go past both sides each time. Only
+    /// the second used to count, and a shake that stayed on the island was taken for petting however hard it was.
     /// </summary>
     void Shaken(Look a, double now)
     {
         var s = Spot;
-        if (!a.OnScreen || a.Button || a.Ctrl || a.Y > s.Bottom + 90) { across.Reset(); upDown.Reset(); return; }
+        if (!a.OnScreen || a.Button || a.Ctrl || a.Y > s.Bottom + 90) { NoShake(); return; }
         bool eyes = Mode == Mode.Rest && page == P.Idle && Cfg.IdleFace == "eyes";
-        bool on = across.Step(now, a.X, a.Y <= s.Bottom + 30, s.X, s.Right, eyes ? s.W : Shake.Small, eyes ? 90 : Shake.Small, eyes ? Shake.Enough / 3f : 0);
-        bool up = !eyes && upDown.Step(now, a.Y, a.X >= s.X - 20 && a.X <= s.Right + 20, s.CY, s.Bottom + 20, s.Bottom + 20 - s.CY, 45, Shake.Enough / 4f);
-        if (on || up) StepAway($"a shake ({(on ? across : upDown).Told})");
+        bool near = a.Y <= s.Bottom + 30; double pace = eyes ? Shake.Brisk : double.PositiveInfinity;
+        bool on = brisk.Step(now, a.X, near, s.X, s.Right, Shake.Small, Shake.Small, 0, pace);
+        bool past = eyes && across.Step(now, a.X, near, s.X, s.Right, s.W, 90, Shake.Enough / 3f, Shake.Within);
+        bool up = upDown.Step(now, a.Y, a.X >= s.X - 20 && a.X <= s.Right + 20, s.CY, s.Bottom + 20, s.Bottom + 20 - s.CY, 45, Shake.Enough / 4f, pace);
+        if (on || past || up) StepAway($"a shake ({(on ? brisk : past ? across : upDown).Told})");
     }
+    void NoShake() { across.Reset(); upDown.Reset(); brisk.Reset(); }
 
     /// <summary>
     /// Quick strokes back and forth over a stretch, along one axis. Three firm ones are a shake, or four easy ones, or five
@@ -199,23 +204,28 @@ public sealed partial class Island
         /// <summary>What a shake has to add up to: a firm stroke (long and fast) is a third of it, an easy one a quarter, a small quick one a fifth.</summary>
         internal const float Enough = 60;
         /// <summary>No stroke may be slower than this; a firm one, and a small one, has to be this quick.</summary>
-        internal const double Within = 0.35, Quick = 0.22; internal const float Firm = 160, Easy = 90, Small = 40, Turn = 6;
-        float from = float.NaN, peak, sum, worth, least, most; int dir, count; double since, peakAt, began; bool through;
+        internal const double Within = 0.35, Quick = 0.22;
+        /// <summary>Over the eyes the strokes that make a shake take no longer than this each, one with another: slower is petting.</summary>
+        internal const double Brisk = 0.17;
+        internal const float Firm = 160, Easy = 90, Small = 40, Turn = 6;
+        float from = float.NaN, peak, worth; int dir; double since, peakAt; bool through;
+        readonly List<(double began, float worth, float length)> done = new();   // the strokes before this one, those that count
 
         /// <summary>What the last shake was made of, for the log.</summary>
         public string Told { get; private set; }
-        public void Reset() { from = float.NaN; dir = count = 0; sum = worth = 0; }
-        string Tell(double now) => $"{count} strokes of {least:0} to {most:0} in {now - began:0.00} s";
+        public void Reset() { from = float.NaN; dir = 0; worth = 0; done.Clear(); }
+        string Tell(double now) => $"{done.Count} strokes of {done.Min(s => s.length):0} to {done.Max(s => s.length):0} in {now - done[0].began:0.00} s";
 
         /// <param name="near">at the island's height (or width): each stroke has to pass it</param>
         /// <param name="over">how much of the stretch from <paramref name="lo"/> to <paramref name="hi"/> each stroke has to cover</param>
         /// <param name="each">what every stroke is worth; 0: as long and quick as it is</param>
+        /// <param name="pace">the strokes that add up to it take at most this long each, one with another</param>
         /// <returns>true once, at the stroke that makes it a shake</returns>
-        public bool Step(double now, float v, bool near, float lo, float hi, float over, float shortest, float each = 0)
+        public bool Step(double now, float v, bool near, float lo, float hi, float over, float shortest, float each = 0, double pace = double.PositiveInfinity)
         {
             if (float.IsNaN(from) || now - since > Within)   // slowed down, or stopped
             {
-                if (count > 1) Log.D("island", $"not a shake: {Tell(now)}, then too slow");
+                if (done.Count > 1) Log.D("island", $"not a shake: {Tell(now)}, then too slow");
                 Reset(); from = peak = v; since = peakAt = now; through = near; return false;
             }
             if (dir == 0)
@@ -226,8 +236,9 @@ public sealed partial class Island
             else if ((v - peak) * dir > 0) { peak = v; peakAt = now; }
             else if (MathF.Abs(v - peak) >= Turn)   // turned back (a hand trembles by less)
             {
-                if (worth > 0) { float l = MathF.Abs(peak - from); least = count == 1 ? l : MathF.Min(least, l); most = count == 1 ? l : MathF.Max(most, l); }
-                sum += worth; worth = 0;
+                if (worth > 0) done.Add((since, worth, MathF.Abs(peak - from)));
+                if (done.Count > 12) done.RemoveAt(0);
+                worth = 0;
                 from = peak; since = peakAt; dir = -dir; peak = v; peakAt = now; through = near;
             }
             through |= near;
@@ -236,9 +247,14 @@ public sealed partial class Island
             // (a stroke is worth more as it goes on, never less: a small one that grows long is an easy one)
             bool quick = peakAt - since <= Quick;
             float now_ = each > 0 ? each : length >= Firm && quick ? Enough / 3 : length >= Easy ? Enough / 4 : quick ? Enough / 5 : 0;
-            if (now_ > worth) { if (worth == 0 && count++ == 0) began = since; worth = now_; }
-            if (sum + worth < Enough - 3) return false;   // (four with a small one among them will do)
-            least = count == 1 ? length : MathF.Min(least, length); most = MathF.Max(most, length);
+            worth = MathF.Max(worth, now_); if (worth == 0) return false;
+            // the last few that add up to it (four with a small one among them will do)
+            float sum = worth; int first = done.Count;
+            while (sum < Enough - 3 && first > 0) sum += done[--first].worth;
+            if (sum < Enough - 3) return false;
+            // (this one isn't over yet, so it's timed by itself: counted as a whole one it made room for slower ones before it)
+            if (peakAt - since > pace || first < done.Count && since - done[first].began > pace * (done.Count - first)) return false;
+            done.RemoveRange(0, first); done.Add((since, worth, length));
             Told = Tell(now); Reset(); return true;
         }
     }
@@ -265,7 +281,7 @@ public sealed partial class Island
         }
         // sent off with the eyes out: they're startled as they go
         if (byHand && page == P.Idle) P.Idle.Face.React(Feeling.Surprised, Clock.Now);
-        leftSpot = false; clearSince = atEdgeSince = ctrlAt = double.NaN; across.Reset(); upDown.Reset();
+        leftSpot = false; clearSince = atEdgeSince = ctrlAt = double.NaN; NoShake();
         Host.SetHitArea(default, 0);   // the next click is for what's under it, though it's still sliding away
         Retarget();
     }

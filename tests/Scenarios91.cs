@@ -89,12 +89,12 @@ public static partial class Scenarios
         using var no = new DeskRig(new Config { AsideShake = false }); no.OnIsland(); no.Shake(160); False(no.Isl.IsAside, "turned off"); no.TapCtrl(); True(no.Isl.IsAside, "Ctrl still works");
     }
 
-    [Scenario("the eyes: strokes that stay on the island pet them and it stays; a shake that goes past both its sides sends it off")]
+    [Scenario("the eyes: slow strokes that stay on the island pet them and it stays; a shake that goes past both its sides sends it off")]
     public static void AsideOrPetted()
     {
         using var r = new DeskRig(new Config { IdleFace = "eyes" }, song: false); r.Step(1); float half = r.Isl.Shape.W / 2;
         r.OnIsland(); bool petted = false;
-        for (int i = 0; i < 16; i++) { r.To(450 + (i % 2 == 0 ? 1 : -1) * (half - 8), 24, 0.14); petted |= r.Isl.P.Idle.Face.Now is Feeling.Petted or Feeling.Tickled or Feeling.Adoring; False(r.Isl.IsAside, "stroked: it stays"); }
+        for (int i = 0; i < 16; i++) { r.To(450 + (i % 2 == 0 ? 1 : -1) * (half - 8), 24, 0.22); petted |= r.Isl.P.Idle.Face.Now is Feeling.Petted or Feeling.Tickled or Feeling.Adoring; False(r.Isl.IsAside, "stroked: it stays"); }
         True(petted, "and they like it"); Eq(Mode.Rest, r.Isl.Mode, "not opened"); r.Away(); r.Step(3);
         r.OnIsland(); r.Shake(half + 60); True(r.Isl.IsAside, "past both sides: off"); False(r.Isl.P.Idle.Face.Now is Feeling.Petted, "that isn't petting"); r.Away(); r.Step(1.5); True(r.Out, "back");
         r.OnIsland(); r.TapCtrl(); True(r.Isl.IsAside, "Ctrl as anywhere");
