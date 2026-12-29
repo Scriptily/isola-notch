@@ -228,7 +228,8 @@ Keep holding Alt to do more:
 
 Alt and the key above Tab go through the windows of the app you're in. In an
 exclusive fullscreen game, or next to an anti-cheat, Alt+Tab stays Windows' own.
-It's also Windows' own while a program running as administrator is in front.
+It's also Windows' own while a program running as administrator, or one that has
+stopped responding, is in front: Windows keeps those keys from other apps.
 
 ### Screenshots, recordings, text and colors
 
