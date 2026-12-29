@@ -607,7 +607,7 @@ public static class Launcher
         if ((head is "vol" or "volume") && int.TryParse(rest.TrimEnd('%'), out int vol) && isl.Svc?.Audio is { } audio)
         {
             vol = Math.Clamp(vol, 0, 100);
-            var it = new LItem { Title = $"Set volume to {vol}%", Subtitle = "The current output", Tag = "Sound", Icon = "\uE767", Score = 960, Answer = true };
+            var it = new LItem { Title = $"Set volume to {vol}%", Subtitle = audio.Fixed ? "This device has a fixed volume" : "The current output", Tag = "Sound", Icon = "\uE767", Score = 960, Answer = true };
             it.Run = () => audio.SetVolume(vol / 100f);
             it.Actions.Add(("Set", Render.Glyph.Play, "Enter", it.Run));
             list.Add(it);

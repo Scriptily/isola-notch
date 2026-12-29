@@ -2295,8 +2295,8 @@ public sealed partial class Island : ITouchTarget
         float v = Math.Clamp(MathF.Round((au.Volume + notches * 0.02f) * 50) / 50, 0, 1);
         if (au.Muted && notches > 0) au.ToggleMute();
         au.SetVolume(v);
-        Log.D("island", $"wheel volume {v:P0}");
-        if (Cfg.VolumeHud) Hud(au.Muted ? HudKind.Mute : HudKind.Volume, v);
+        Log.D("island", $"wheel volume {v:P0}{(au.Fixed ? ", fixed" : "")}");
+        if (Cfg.VolumeHud) Hud(au.Muted ? HudKind.Mute : HudKind.Volume, au.Volume);   // where it is: on a device with a fixed volume, unchanged
     }
     float wheelRest;
 

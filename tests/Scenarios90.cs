@@ -270,5 +270,12 @@ public static partial class Scenarios
         r.Isl.MouseMove(z.Box.CX, z.Box.CY); r.Tick(1); Eq("This microphone has a fixed volume", ux.Tip(r.Clock.Now)?.zone.Tooltip, "it says why"); r.Shot("sound-fixed");
         ux.FocusOn("in:m2"); r.Tick(0.2); ux.FocusKey(0x27, false, false); r.Tick(0.3); Eq("inmute:m2", ux.Focused, "Right: past it, to its mute"); ux.Find("inmute:m2").Click(); True(mic.Muted, "which works");
         True(ux.Find("invol:m1").Drag != null, "the other one's as ever");
+
+        // speakers and headphones the same: in the Sound tab, in Controls, and scrolling over the resting island
+        r.Au.SetVolume(1); r.Au.Outputs[0].Volume = 1; r.Au.Outputs[0].Fixed = r.Au.Fixed = true; r.Tick(0.3);
+        Eq("This device has a fixed volume", ux.Find("outvol:o1").Tooltip, "an output"); r.Au.SetDeviceVolume(r.Au.Outputs[0], 0.5f); Eq(1f, r.Au.Outputs[0].Volume, "not set either");
+        r.Isl.CloseToRest("test"); r.Isl.MouseLeave(); r.Tick(1.5); r.Isl.Wheel(r.Isl.Shape.CX, r.Isl.Shape.CY, -120, false); r.Tick(0.1); Eq((Island.Mode.Hud, 1f, 1f), (r.Isl.Mode, r.Isl.CurrentHud.value, r.Au.Volume), "over the island: the bar shows it's still at 100%");
+        using var c = new LevelRig(new Config { HiddenTabs = new() { "sound" } }); c.Isl.Svc.Switches = new FakeSwitches(); c.Au.SetVolume(1); c.Au.Fixed = true; c.Isl.CloseToRest("test"); c.Tick(1); c.Isl.Expand(c.Isl.P.Dashboard.TabIndex("controls")); c.Tick(1);
+        var v = c.Isl.Ux.Find("ctl:vol"); True(v.Drag == null && v.Adjust == null && v.Wheel == null, "the Controls tab's"); Eq("This device has a fixed volume", v.Tooltip, "with the reason"); True(c.Isl.Ux.Find("ctl:bright").Drag != null, "the brightness as ever");
     }
 }

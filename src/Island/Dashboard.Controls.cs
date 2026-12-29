@@ -102,7 +102,7 @@ public sealed partial class DashboardPage
         if (ControlsVolume)
             SliderRow(c, ux, "ctl:vol", new Box(p.X, y, p.W, 34), au.Muted ? Glyph.Mute : Glyph.Volume3, au.Volume,
                 (v, fin) => { if (au.Muted && v > au.Volume) au.ToggleMute(); au.SetVolume(v); }, au.ToggleMute, $"{Math.Round(au.Volume * 100)}", t,
-                iconTint: au.Muted ? Col.Hex(0xff453a) : null, off: au.Muted);   // turned up, it's heard again, as with the volume keys
+                iconTint: au.Muted ? Col.Hex(0xff453a) : null, off: au.Muted || au.Fixed, locked: au.Fixed ? "This device has a fixed volume" : null);   // turned up, it's heard again, as with the volume keys
     }
 
     /// <summary>A switch as a tile: its icon, name and state, filled with the accent while on.</summary>
@@ -129,11 +129,11 @@ public sealed partial class DashboardPage
 
     /// <summary>An icon (a button when <paramref name="iconClick"/> is given), a slider and its value.</summary>
     void SliderRow(Canvas c, Ux ux, string id, Box row, char glyph, float value, Action<float, bool> set, Action iconClick, string shown, float t,
-        Color4? iconTint = null, bool off = false)
+        Color4? iconTint = null, bool off = false, string locked = null)
     {
         if (iconClick != null) ux.IconButton(id + ":icon", row.X + 16, row.CY, 32, glyph, iconClick, iconTint, 14);
         else c.Icon(glyph, row.X + 16, row.CY, 14, Col.White.A(0.75f * t));
-        ux.Slider(id, new Box(row.X + 42, row.CY - 6, row.W - 42 - 48, 12), value, set, (off ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 5, wheelStep: 0.02f);
+        ux.Slider(id, new Box(row.X + 42, row.CY - 6, row.W - 42 - 48, 12), value, set, (off ? Col.Gray(0.5f) : Col.White).A(0.9f * t), 5, wheelStep: 0.02f, locked: locked);
         c.Text(shown, new Box(row.Right - 40, row.Y, 40, row.H), 12, Col.White.A(0.55f * t), FontWeight.Medium, HAlign.Right);
     }
 }

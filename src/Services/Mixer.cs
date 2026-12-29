@@ -183,6 +183,7 @@ public sealed partial class AudioService
         catch (Exception ex) { Log.W("audio", "mixer refresh failed: " + ex.Message); }
     }
 
+    static bool NoRange(IAudioEndpointVolume v) => v.GetVolumeRange(out float lo, out float hi, out _) >= 0 && NoRange(lo, hi);
     internal static bool NoRange(float min, float max) => max - min < 0.001f;
 
     static Func<float> PeakOf(IAudioMeterInformation m) => m == null ? () => 0 : () => { try { return m.GetPeakValue(out float p) >= 0 ? p : 0; } catch { return 0; } };
@@ -208,7 +209,7 @@ public sealed partial class AudioService
                 {
                     od.Vol = (IAudioEndpointVolume)cw.GetOrCreateObjectForComInstance(pv, CreateObjectFlags.None); Marshal.Release(pv);
                     od.Vol.GetMasterVolumeLevelScalar(out od.Volume); od.Vol.GetMute(out od.Muted);
-                    od.Fixed = od.Vol.GetVolumeRange(out float lo, out float hi, out _) >= 0 && NoRange(lo, hi);
+                    od.Fixed = NoRange(od.Vol);
                 }
                 if (od.Default && d.Activate(typeof(IAudioMeterInformation).GUID, 23, 0, out nint pm) >= 0)
                 {
@@ -256,7 +257,7 @@ public sealed partial class AudioService
         return name.Length > 28 ? name[..28].Trim() : name;
     }
 
-    public void SetDeviceVolume(OutputDevice d, float v) { try { d.Vol?.SetMasterVolumeLevelScalar(Math.Clamp(v, 0, 1), volCb.Ours); d.Volume = v; if (d.Default && !d.Input) Volume = v; } catch { } }
+    public void SetDeviceVolume(OutputDevice d, float v) { if (d.Fixed) return; try { d.Vol?.SetMasterVolumeLevelScalar(Math.Clamp(v, 0, 1), volCb.Ours); d.Volume = v; if (d.Default && !d.Input) Volume = v; } catch { } }
     public void ToggleDeviceMute(OutputDevice d) { try { d.Vol?.SetMute(!d.Muted, volCb.Ours); d.Muted = !d.Muted; if (d.Default && !d.Input) Muted = d.Muted; } catch { } }
     public void SetAppVolume(AppSession a, float v) 
     {

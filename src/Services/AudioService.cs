@@ -138,6 +138,8 @@ public sealed partial class AudioService
     readonly DeviceCallback devCb = new();
     public float Volume { get; private set; }
     public bool Muted { get; private set; }
+    /// <summary>The output in use has a volume that can't be changed (<see cref="OutputDevice.Fixed"/>).</summary>
+    public bool Fixed { get; internal set; }
     public string DeviceName { get; private set; } = "";
     /// <summary>The default output's bus ("HDAUDIO", "BTHENUM", "INTELAUDIO", ...) and the physical device it belongs to.</summary>
     public string Bus { get; private set; } = "";
@@ -200,13 +202,13 @@ public sealed partial class AudioService
     void Bind()
     {
         try { vol?.UnregisterControlChangeNotify(volCb); } catch { }
-        vol = null; meter = null;
+        vol = null; meter = null; Fixed = false;
         if (enumr.GetDefaultAudioEndpoint(0, 1, out var dev) < 0 || dev == null) { DeviceName = "No output"; boundId = null; return; }
         dev.GetId(out boundId);
         if (dev.Activate(typeof(IAudioEndpointVolume).GUID, 23, 0, out nint pv) >= 0)
         {
             vol = (IAudioEndpointVolume)cw.GetOrCreateObjectForComInstance(pv, CreateObjectFlags.None); Marshal.Release(pv);
-            vol.GetMasterVolumeLevelScalar(out float v); vol.GetMute(out bool m); Volume = v; Muted = m;
+            vol.GetMasterVolumeLevelScalar(out float v); vol.GetMute(out bool m); Volume = v; Muted = m; Fixed = NoRange(vol);
             vol.RegisterControlChangeNotify(volCb);
         }
         if (dev.Activate(typeof(IAudioMeterInformation).GUID, 23, 0, out nint pm) >= 0)
@@ -291,6 +293,6 @@ public sealed partial class AudioService
     /// <summary>The output's peak right now, unsmoothed: above zero means it's playing (so it's awake).</summary>
     public float PeakNow() { float p = 0; try { meter?.GetPeakValue(out p); } catch { } return p; }
 
-    public void SetVolume(float v) { try { vol?.SetMasterVolumeLevelScalar(Math.Clamp(v, 0, 1), volCb.Ours); Volume = v; } catch { } }
+    public void SetVolume(float v) { if (Fixed) return; try { vol?.SetMasterVolumeLevelScalar(Math.Clamp(v, 0, 1), volCb.Ours); Volume = v; } catch { } }
     public void ToggleMute() { try { vol?.SetMute(!Muted, volCb.Ours); Muted = !Muted; } catch { } }
 }
