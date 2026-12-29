@@ -254,8 +254,9 @@ Change any shortcut in Settings: click it and press the keys.
 In a game, the island becomes a slim strip: frames a second, processor,
 graphics, memory and the time, each over a graph of its last minute.
 Temperatures, network, disk and battery can join them. Your song and any
-notification hang under it, and the theme's glow stays on, holding still. Nothing is injected into the game, so anti-cheat
-isn't touched. It shows over borderless fullscreen games too. Over Minecraft's F11
+notification hang under it, and the theme's glow stays on, holding still. If the
+game is on another screen, the strip goes there while you play. Nothing is
+injected into the game, so anti-cheat isn't touched. It shows over borderless fullscreen games too. Over Minecraft's F11
 that adds a little input delay, and you can turn it off. A game set to exclusive
 fullscreen keeps the screen to itself, so Isola stays out of its way.
 `Ctrl+Alt+F` shows or hides it.

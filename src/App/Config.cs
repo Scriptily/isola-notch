@@ -212,7 +212,7 @@ public sealed class Config
     /// <summary>An OpenGL game in fullscreen (Minecraft's F11) gets a window one pixel taller, so the strip can show over it.</summary>
     public bool StripOverFullscreen { get; set; } = true;   // costs 5 to 10 ms of input delay at 120 Hz; a strip gone on F11 looks broken
     /// <summary>The strip goes to whichever screen the game is on (the island comes back to its own screen after).</summary>
-    public bool StripFollowsGame { get; set; } = false;
+    public bool StripFollowsGame { get; set; } = true;
     /// <summary>Shows or hides the strip, in a game or anywhere.</summary>
     public string StripHotkey { get; set; } = "Ctrl+Alt+F";
     /// <summary>A call in an app (Discord, Teams, Zoom, a meeting in a browser) shows on the island with its time and the microphone's mute.</summary>

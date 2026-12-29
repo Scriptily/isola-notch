@@ -55,6 +55,10 @@ notes.
 - The performance strip keeps the theme's glow while you play. It went out over a
   game, though the README showed it. It holds still there, so it adds no frames.
   Settings -> Games -> Glow on the strip turns it off.
+- On a new install, the performance strip goes to whichever screen your game is on,
+  and the island comes back after. It used to stay away from games on another screen
+  unless you turned that on. If you already use Isola, your setting stays as it is:
+  Settings -> Games -> Move the strip to the game's screen.
 - Feedback and crash reports are signed by the released app, and the feedback
   service refuses anything else, so nobody can flood it with made-up ones. A copy
   you build from the source can't send them. Versions before this one can send

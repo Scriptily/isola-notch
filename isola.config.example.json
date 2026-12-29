@@ -132,7 +132,7 @@
   "GlowOverGames": true,
   "StripStacked": true,
   "StripOverFullscreen": true,
-  "StripFollowsGame": false,
+  "StripFollowsGame": true,
   "StripHotkey": "Ctrl\u002BAlt\u002BF",
   "AppCalls": true,
   "MuteHotkey": "Ctrl\u002BAlt\u002BM",

@@ -34,6 +34,22 @@ public static partial class Scenarios
         Eq(0, given, "taken again before the keys were up: nothing goes back");
     }
 
+    [Scenario("a new install's strip goes to the game's screen; settings saved with that off keep it off")]
+    public static void StripFollowsByDefault()
+    {
+        True(new Config().StripFollowsGame, "the default");
+        var dir = Path.Combine(Path.GetTempPath(), "isola-follow-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var f = Path.Combine(dir, "isola.config.json");
+            True(Config.Load(f).StripFollowsGame, "the first start");
+            new Config { StripFollowsGame = false }.Save(f);
+            False(Config.Load(f).StripFollowsGame, "saved off: kept");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Scenario("a new install starts as the notch; a config that chose the pill keeps it")]
     public static void NotchIsTheDefault()
     {
