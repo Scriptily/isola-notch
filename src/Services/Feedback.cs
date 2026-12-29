@@ -95,6 +95,12 @@ public sealed partial class Feedback
     /// <summary>Set by tests in place of this computer's GUID.</summary>
     internal static string HardwareOverride { set => hardware = value; }
 
+    /// <summary>This computer as every hub feature knows it (crash reports go by the same ID as feedback).</summary>
+    internal static string MachineUser => UserIdFrom(Hardware);
+    internal static string MachineVerifier => VerifierFrom(Hardware);
+    /// <summary>The hub named this computer's ID in answer to something other than feedback: kept only when it isn't the one already shown.</summary>
+    public void Given(string id) { if (ValidUserId(id) && id != UserId) { assignedId = id; Save(); } }
+
     /// <summary>The ID the service gave this computer, once it has answered; until then the one this computer derives.</summary>
     public string UserId => assignedId ?? UserIdFrom(Hardware);
 
@@ -222,7 +228,8 @@ public sealed partial class Feedback
     }
     [GeneratedRegex(@"\b(?:https?|wss?)://[^\s'""<>)]+", RegexOptions.IgnoreCase)] private static partial Regex UrlRx();
     [GeneratedRegex(@"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")] private static partial Regex EmailRx();
-    [GeneratedRegex(@"\b(?:\d{1,3}\.){3}\d{1,3}\b")] private static partial Regex IpRx();
+    // not Isola's own version, which has four parts too: the log's first line said "Isola <ip> starting"
+    [GeneratedRegex(@"(?<!\bIsola )\b(?:\d{1,3}\.){3}\d{1,3}\b")] private static partial Regex IpRx();
     [GeneratedRegex(@"\b[A-Za-z0-9_\-]{40,}\b")] private static partial Regex LongTokenRx();
 
     // ---- sending ---------------------------------------------------------------

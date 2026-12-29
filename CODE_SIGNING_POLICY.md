@@ -32,5 +32,6 @@ for that release file, and never runs anything else.
 
 ## Privacy
 
-Isola sends no telemetry. What it connects to, and why, is in the
+Isola doesn't track how you use it. It sends a crash report when it crashes, unless
+you turn that off. What it connects to, and why, is in the
 [privacy policy](PRIVACY.md).

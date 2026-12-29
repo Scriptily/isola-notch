@@ -178,6 +178,7 @@
   "HiddenTabs": [],
   "FirstRun": null,
   "Introduce": [],
+  "CrashReports": true,
   "AutoUpdate": true,
   "Revision": 0
 }

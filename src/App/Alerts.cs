@@ -449,6 +449,13 @@ public static class Alerts
         Accent = Col.Hex(0xffcc00), Seconds = ReviewAsk.ShowFor, Opens = open,
     };
 
+    /// <summary>The first crash report that went by itself: that it did, and a click to where that's turned off.</summary>
+    public static Alert CrashSent(bool blocked, Action open) => new()
+    {
+        Key = "crash", Kind = "info", Title = blocked ? "An antivirus stopped Isola" : "Isola crashed", Subtitle = "We got a report. Click to change that", Glyph = Glyph.Message,
+        Accent = Col.Hex(0x0a84ff), Sound = Sounds.Notice, Seconds = 7, Opens = open,
+    };
+
     /// <summary>How long a download runs before the island says one is coming (a quick one just shows "Updated to").</summary>
     internal const double AnnounceUpdateAfter = 6;
     /// <summary>Whether the update found is still downloading: installing, done or given up, it isn't news any more.</summary>

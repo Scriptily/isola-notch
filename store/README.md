@@ -142,7 +142,7 @@ submission made with `STORE_SUBMIT=manual` (see Releasing above).
 >
 > Isola shows your notifications from the start, in place of Windows' own popups. It tells you so once, and one click brings Windows' popups back. For downloading and converting it gets three open-source tools (yt-dlp, FFmpeg and QuickJS) from GitHub on first start, about 130 MB, and keeps them up to date; Settings -> Downloads removes them.
 >
-> It's light (about 35 MB of memory, under 0.1% CPU at rest), has no account, no ads and no telemetry, and is free and open source under GPL-3.0.
+> It's light (about 35 MB of memory, under 0.1% CPU at rest), has no account, no ads and no usage tracking, and is free and open source under GPL-3.0.
 
 **Product features** (one per line)
 
@@ -162,7 +162,7 @@ submission made with `STORE_SUBMIT=manual` (see Releasing above).
 - Download a video or its audio from a link; convert, compress or zip videos, songs and pictures
 - AI coding agents: progress, and Allow or Deny their requests from the island
 - Bluetooth devices and AirPods battery as they connect
-- About 35 MB of memory, no account, no ads, no telemetry, open source
+- About 35 MB of memory, no account, no ads, no usage tracking, open source
 
 **Search terms** (seven at most, 30 characters each)
 

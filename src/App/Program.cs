@@ -58,7 +58,7 @@ public static class Program
         bool console = args.Contains("--console");
         Log.Echo = console;
         Log.Init(Paths.LogFile);
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.Crash("unhandled", e.ExceptionObject as Exception); Log.Flush(); LaterFile.Flush(1500); };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.Crash("unhandled", e.ExceptionObject as Exception); Services.Crashes.Note(Paths.Home, e.ExceptionObject as Exception, DateTime.UtcNow); Log.Flush(); LaterFile.Flush(1500); };
         TaskScheduler.UnobservedTaskException += (_, e) => { Log.E("task", "unobserved task fault", e.Exception); e.SetObserved(); };
 
         // never as administrator: a plain Isola is started in this one's place (AsYourself), before it counts as the one island
@@ -109,10 +109,13 @@ public static class Program
         catch (Exception ex)
         {
             Log.Crash("fatal", ex);
+            Services.Crashes.Note(Paths.Home, ex, DateTime.UtcNow);
             Log.Flush();
             LaterFile.Flush(1500);   // a note added a moment ago is still on its way
-            code = 1;
+            // the exit code of a crash, not Task Manager's 1: the watcher left the island gone after this
+            code = unchecked((int)0xE0434352);
         }
+        if (code == 0) Services.Crashes.End(Paths.Home);
         Log.I("app", $"exit {code}");
         Log.Flush();
         GC.KeepAlive(mutex);

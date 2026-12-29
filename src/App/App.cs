@@ -64,7 +64,7 @@ public sealed unsafe partial class App
         var files = new List<string>
         {
             Paths.Config, Paths.Notes, Paths.Shelf, Paths.SpotifyToken, Paths.TimerFile, Paths.BannerJournal, Paths.State,
-            Paths.FeedbackState, Paths.ReviewState, Paths.DownloadsHistory,
+            Paths.FeedbackState, Paths.CrashState, Paths.ReviewState, Paths.DownloadsHistory,
             Path.Combine(Paths.Home, "feedback.id"), Path.Combine(Paths.Home, "ducked.txt"), Path.Combine(Paths.Home, "restarts.txt"),
         };
         try { files.AddRange(Directory.GetFiles(Paths.Home, "*.broken")); } catch { }
@@ -72,6 +72,56 @@ public sealed unsafe partial class App
         foreach (var f in files) if (Isola.Shared.Vault.SealInPlace(f)) n++;
         if (n > 0) Log.I("vault", $"encrypted {n} file(s) an older Isola saved unencrypted");
         return n;
+    }
+
+    static string OwnVersion => Updater.Short(typeof(App).Assembly.GetName().Version ?? new Version(1, 0, 0));
+    /// <summary>What a report's log mustn't hold, as Settings has it now.</summary>
+    static string[] Secrets(Config c) => new[] { c.HaBaseUrl, c.HaToken, c.SpotifyClientId, c.City };
+
+    /// <summary>
+    /// How the last run ended, and a report on its way if it crashed (Crashes). In the background, as Windows' event
+    /// log can take a moment. After a crash in the first seconds this start may go the same way, so there it's given
+    /// a few seconds to get out first: a version that can't start still says why.
+    /// </summary>
+    void LookBack()
+    {
+        var left = Crashes.Begin(Paths.Home, OwnVersion, DateTime.UtcNow);
+        var crashes = svc.Crashes = new Crashes(Paths.CrashState);
+        if (!cfg.CrashReports) { crashes.Forget(); return; }
+        if (string.IsNullOrEmpty(Paths.CrashHub)) return;
+        crashes.Given = id => Ui.Post(() => svc.Feedback?.Given(id));
+        crashes.Sent += kind => Ui.Post(() => Ui.After(6, () => TellOfReport(kind)));
+        string log = left == null ? null : Log.Tail(Feedback.LogMaxChars);
+        var c = cfg;
+        var first = Task.Run(() =>
+        {
+            if (left != null) crashes.Report(left, log, SystemDetails, OwnVersion, Packaging.IsStore, Secrets(c));
+            return crashes.SendAsync(Paths.CrashHub);
+        });
+        first.ContinueWith(t =>
+        {
+            if (t.IsFaulted) Log.E("crash", "couldn't report the last run", t.Exception);
+            else if (!t.Result) _ = crashes.KeepTrying(Paths.CrashHub, () => cfg.CrashReports);
+        });
+        if (left != null && (left.Noted != null || left.Code is { } code && WindowsBanners.Crashed(code)) && left.Ran(left.Noted?.At) is { } ran && ran < TimeSpan.FromSeconds(30))
+            try { first.Wait(4000); } catch { }
+    }
+
+    /// <summary>The first report that goes is mentioned, with where to turn them off; the ones after go quietly.</summary>
+    void TellOfReport(string kind)
+    {
+        if (svc.Crashes.Told || !cfg.CrashReports) return;
+        svc.Crashes.SetTold();
+        island.Alert(Alerts.CrashSent(kind == "blocked", () => OpenSettings("About")));
+    }
+
+    /// <summary>An antivirus took the setup of an update before it could start.</summary>
+    void UpdateBlocked(string name)
+    {
+        if (!cfg.CrashReports || string.IsNullOrEmpty(Paths.CrashHub) || svc.Crashes == null) return;
+        string log = Log.Tail(Feedback.LogMaxChars);
+        if (svc.Crashes.Blocked(name, log, SystemDetails, OwnVersion, Packaging.IsStore, Secrets(cfg)))
+            _ = svc.Crashes.SendAsync(Paths.CrashHub);
     }
 
     [LibraryImport("uxtheme.dll", EntryPoint = "#135")] private static partial int SetPreferredAppMode(int mode);
@@ -82,6 +132,8 @@ public sealed unsafe partial class App
         Isola.Shared.Vault.Warn = m => Log.W("vault", m);
         cfg = Config.Load(Paths.Config);
         HideFromLog(cfg);
+        // before this run's first line: what's in the log now is the last run's
+        LookBack();
         // always the full log: a report about a glitch is only useful with what the island decided along the way
         Log.MinLevel = LogLevel.Debug;
         Log.I("app", $"Isola {typeof(App).Assembly.GetName().Version} starting · home {Paths.Home} · {Environment.OSVersion.VersionString} · .NET {Environment.Version}");
@@ -436,6 +488,7 @@ public sealed unsafe partial class App
         svc.Tools.Fetched += got => { if (cfg.Downloads) island.Alert(Alerts.ToolsFetched(got)); };
         svc.Tools.Removed += freed => island.Alert(Alerts.ToolsRemoved(freed));
         // a moment of "Installing v..." on the island first (the setup waits for Isola to close anyway)
+        svc.Updates.Blocked += UpdateBlocked;
         svc.Updates.Installing += v => { Log.I("update", "handing over to the installer"); island.Host.RequestFrame(); Ui.After(Updater.ShowInstallingFor, () => { Log.Flush(); quit = true; }); };
         // never in the middle of something its few seconds away would spoil
         svc.Updates.WaitsFor = () => recorder is { Recording: true } or { Starting: true } ? "the recording ends" : CaptureOverlay.Active ? "the capture is done"
@@ -1896,6 +1949,7 @@ public sealed unsafe partial class App
                     // Windows may end Isola any time from here: what mustn't be left as it is, now. A recording is
                     // finished off so it plays, and nothing turns Windows' banners off again in the meantime
                     ending = true;
+                    Crashes.End(Paths.Home);   // ended by Windows from here on, however it looks
                     Log.I("app", "Windows is shutting down");
                     banners?.Restore("signing out");
                     ducker?.RestoreAll("signing out");
@@ -2219,6 +2273,7 @@ public sealed unsafe partial class App
         c.Introduce = cfg.Introduce; c.FirstRun = cfg.FirstRun;   // not Settings' to change: its copy may be from before the last one was said
         cfg = c;
         SaveConfig();
+        if (!cfg.CrashReports) svc.Crashes?.Forget();
         island.ApplyConfig(cfg);
         if (!cfg.DuckMedia || !cfg.Sounds && !cfg.Announce) ducker?.RestoreAll("turned off");
         if (announceWas && !(cfg.Announce && cfg.Notifications)) { announcer?.Quiet("turned off"); svc.Voice?.Close(); svc.Voices?.Stop(); }

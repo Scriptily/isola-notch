@@ -325,6 +325,8 @@ public sealed class WindowsBanners
         uint code = 0;
         nint h = Win32.OpenProcess(0x00100000 /*SYNCHRONIZE*/ | 0x1000 /*QUERY_LIMITED_INFORMATION*/, false, (uint)pid);
         if (h != 0) { Win32.WaitForSingleObject(h, 0xFFFFFFFF); Win32.GetExitCodeProcess(h, out code); Win32.CloseHandle(h); }
+        // how it ended, for the next start to tell a crash from being ended (Crashes)
+        Crashes.Saw(Path.GetDirectoryName(path)!, pid, code, DateTime.UtcNow);
         RestoreJournal(new RegistryBanners(), path);
         // A crash brings the island back (a quit, Task Manager or setup ending it doesn't)
         if (Crashed(code) && Environment.ProcessPath is { } exe && AllowRestart(Path.Combine(Path.GetDirectoryName(path)!, "restarts.txt"), DateTime.Now))
@@ -347,8 +349,7 @@ public sealed class WindowsBanners
     /// 2026-12-11 the watcher started the island again the moment Microsoft
     /// Defender stopped it, which is just what malware does.
     /// </summary>
-    internal static bool Crashed(uint code) =>
-        code == 0xE0434352 || ((code & 0xF0000000) == 0xC0000000 && code is not (0xC000013A or 0xC0000906 or 0xC0000907));
+    internal static bool Crashed(uint code) => Crashes.IsCrash(code);
 
     /// <summary>At most three crash restarts in ten minutes: a crash at startup mustn't loop forever.</summary>
     internal static bool AllowRestart(string file, DateTime now)

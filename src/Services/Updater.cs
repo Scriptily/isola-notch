@@ -46,6 +46,10 @@ public sealed class Updater
     public event Action<Version> Installing;
     /// <summary>A newer version was found and is about to download (the island says so).</summary>
     public event Action<Version> Found;
+    /// <summary>An antivirus took the downloaded setup before it could run: its file name, without the version.</summary>
+    public event Action<string> Blocked;
+    /// <summary>ERROR_VIRUS_INFECTED or ERROR_VIRUS_DELETED, from opening a file or starting one.</summary>
+    internal static bool Antivirus(Exception ex) => ex is System.ComponentModel.Win32Exception { NativeErrorCode: 225 or 226 } || (uint)ex.HResult is 0x800700E1 or 0x800700E2;
     /// <summary>"downloading" or "installing" while an update is under way (the island shows it), else null.</summary>
     public string Phase { get; private set; }
     /// <summary>How much of the update has downloaded, 0 to 1; -1 when the size isn't known.</summary>
@@ -186,11 +190,17 @@ public sealed class Updater
             if (!userAsked) await Clear(ver).ConfigureAwait(false);
             bool started;
             try { started = StartInstaller(file, $"/update /wait {Environment.ProcessId}"); }
-            catch (Exception ex) { Log.W("update", "couldn't start the installer: " + ex.Message); started = false; }
+            catch (Exception ex) { Log.W("update", "couldn't start the installer: " + ex.Message); started = false; if (Antivirus(ex)) Ui.Post(() => Blocked?.Invoke(Asset)); }
             if (!started) { Set("Couldn't start the installer; will retry later"); return; }
             Phase = "installing"; Progress = 1;
             Set($"Installing v{Short(ver)}…");
             Ui.Post(() => Installing?.Invoke(ver));
+        }
+        catch (Exception ex) when (Antivirus(ex))
+        {
+            Log.W("update", "an antivirus took the setup: " + ex.Message);
+            Set("Your antivirus blocked the update; will retry later");
+            Ui.Post(() => Blocked?.Invoke(Asset));
         }
         catch (Exception ex) { Log.W("update", "check failed: " + ex.Message); Set("Couldn't reach GitHub; will retry later"); }
         finally

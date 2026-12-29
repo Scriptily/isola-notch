@@ -47,6 +47,7 @@ public sealed class Hub
     public StoreUpdates StoreUpdates;
     public SpotifyService Spotify;
     public Feedback Feedback;
+    public Crashes Crashes;
     public ReleaseNotes Releases;
     public LyricsService Lyrics;
     public DownloadTools Tools;

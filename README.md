@@ -40,7 +40,7 @@ download, a timer. Hover it for a glance, click it for its tabs, and press
   rest. [The numbers](#light-on-your-computer).
 * **Open source.** GPL-3.0. Every release is built in public by GitHub
   Actions and scanned on VirusTotal, with the report in its notes.
-* **Private.** No telemetry. What goes online is listed in
+* **Private.** No account, no usage tracking. What goes online is listed in
   [Privacy](#privacy), and each part can be turned off.
 * **Works on its own.** Nothing else to install. It finds your music,
   notifications and devices by itself, and follows Windows for the clock and
@@ -382,9 +382,11 @@ Security problems go through
 
 ## Privacy
 
-Isola has no account, no telemetry and no analytics. Notifications, media,
+Isola has no account, no usage tracking and no analytics. Notifications, media,
 the clipboard, the camera and Bluetooth stay on your computer. Your settings
-and notes are encrypted to your Windows account. It talks only to:
+and notes are encrypted to your Windows account. If Isola crashes, it sends the
+developer a report with personal details removed, unless you turn off
+Settings -> About -> Send crash reports. It talks only to:
 
 | Service | When |
 |---|---|
@@ -397,7 +399,7 @@ and notes are encrypted to your Windows account. It talks only to:
 | Google, Wikipedia, Free Dictionary | only with web answers on, for what you typed |
 | Hugging Face, PyPI | for the voices, if you turn on Announce notifications |
 | The site a link points to | when you download from it |
-| Isola's feedback service | when you send feedback or open its page |
+| Isola's feedback service | when you send feedback or open its page, and after a crash |
 
 [PRIVACY.md](PRIVACY.md) lists exactly what each one gets and how to turn it
 off.

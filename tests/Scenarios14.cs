@@ -439,6 +439,9 @@ public static partial class Scenarios
         upd.StartInstaller = (file, args) => false;
         upd.CheckAsync(true).Wait(); clock.Advance(0.1);
         True(upd.Phase == null, "a setup that wouldn't start leaves nothing on the island");
+        (upd, gh, clock, events) = NewUpdater(setup, sha); var took = new List<string>(); upd.Blocked += took.Add;
+        upd.StartInstaller = (file, args) => throw new System.ComponentModel.Win32Exception(5); upd.CheckAsync(true).Wait(); clock.Advance(0.1); Eq(0, took.Count, "refused for another reason isn't an antivirus");
+        upd.StartInstaller = (file, args) => throw new System.ComponentModel.Win32Exception(225); upd.CheckAsync(true).Wait(); clock.Advance(0.1); Eq("IsolaSetup.exe", took.Single(), "one an antivirus took is reported (Crashes)");
 
         var (isl, host, _) = NewIsland();
         (upd, gh, clock, events) = NewUpdater(setup, sha);

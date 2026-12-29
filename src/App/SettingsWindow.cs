@@ -2751,7 +2751,7 @@ public sealed unsafe partial class SettingsWindow
             fbKind == FeedbackKind.Bug ? BugHint : "Tell us how you'd use it and why it would help.", 132,
             $"{text.Text.Length:N0} / {Feedback.TextMax:N0}");
         Toggle(L, "fblogs", "Attach logs for diagnostics", "Isola's log and your computer's specs, with your name, folders, addresses and tokens removed", fbLogs, v => fbLogs = v);
-        var idRow = LabeledRow(L, "fbid", "Your feedback ID", "A one-way number made from this computer, so we can tell your reports apart", 290, 52);
+        var idRow = LabeledRow(L, "fbid", "Your ID", "A one-way number made from this computer. It goes with your feedback and crash reports", 290, 52);
         canvas.Text(Feedback.Handle(fb.UserId), new Box(idRow.Right - 290, idRow.Y, 210, idRow.H), 12.5f, Col.White.A(0.9f), FontWeight.SemiBold, HAlign.Right);
         bool copied = Ui.Clock.Now - fbCopiedAt < 1.6;
         float ct = ux.Anim("fb:copied", copied ? 1 : 0, SpringSpec.Snappy);
@@ -3135,6 +3135,7 @@ public sealed unsafe partial class SettingsWindow
                 svc.Updates?.Busy == true || svc.Tools?.Busy == true || Spinning(checkAt));
         }
         L.Header("Logs");
+        Toggle(L, "crashes", "Send crash reports", "When Isola crashes or an antivirus stops it: the error, its log and your computer's specs, with anything personal removed", work.CrashReports, v => work.CrashReports = v);
         Unlisted(() => Button(L, "log", "Log file", Services.OutsidePackage.Outside(Paths.LogFile), "Open log", () => { Log.Flush(); Services.Shell.Open(Paths.LogFile); }));
         Unlisted(() => Button(L, "folder", "Data folder", "Settings, notes, shelf and logs", "Open folder", () => Services.Shell.Open(Paths.Home)));
         L.Header("Reset");
@@ -3540,7 +3541,7 @@ public sealed unsafe partial class SettingsWindow
     /// <summary>What's on a page besides settings, so the search can find the page by it.</summary>
     static readonly Dictionary<string, string> PageWords = new()
     {
-        ["About"] = "log logs version updates sponsor credits data folder",
+        ["About"] = "crash reports privacy telemetry antivirus log logs version updates sponsor credits data folder",
         ["Feedback"] = "report bug feature request",
         ["Clipboard & Emoji"] = "copy paste win+v win+. kaomoji symbols",
     };

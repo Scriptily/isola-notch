@@ -12,6 +12,21 @@ notes.
 
 ## [Unreleased]
 
+### Added
+
+- Crash reports. When Isola crashes, stops responding or is stopped by an
+  antivirus, its next start sends the developer what went wrong, the log of that
+  run and the computer's specs, so it can be fixed without you having to write in.
+  Names, folders, file names, addresses and quoted text are taken out first.
+  Quitting it or ending it in Task Manager sends nothing. It's on by default, the
+  island says so the first time one is sent, and Settings -> About -> Send crash
+  reports turns it off. The [privacy policy](PRIVACY.md) lists what's in one.
+
+### Changed
+
+- "Your feedback ID" in Settings -> Feedback is now "Your ID", as crash reports go
+  by the same number.
+
 ### Fixed
 
 - A quick `Alt+Tab` with Isola's window switcher changed windows without showing
@@ -36,6 +51,11 @@ notes.
 - Reduce motion had no effect on the Settings window, and left transitions over
   games on. It now covers both, and "Smooth transitions over games" is greyed out
   while it's on.
+- After some errors in Isola's own code the island didn't come back by itself, as it
+  does after any other crash.
+- When an antivirus takes the setup of an update, Settings -> About says so. It used
+  to say it couldn't reach GitHub.
+- A log attached to feedback hid Isola's version number, taking it for an address.
 - Temperature steps of half a degree, or of one degree in Fahrenheit, could jump
   back on the tile for a moment.
 - An air conditioner's buttons stop at the lowest and highest temperature it takes.

@@ -40,6 +40,13 @@ public static class Paths
     public static bool Apart { get { _ = Home; return apart; } }
 
     /// <summary>
+    /// Where crash reports go. Nowhere from a test run or a development build: their crashes are made on purpose.
+    /// ISOLA_CRASH_HUB names another place for those only, never for a real install.
+    /// </summary>
+    public static string CrashHub => Environment.GetEnvironmentVariable("ISOLA_HOME") is { Length: > 0 } || DevelopmentHome(new DirectoryInfo(AppContext.BaseDirectory.TrimEnd('\\'))) != null
+        ? Environment.GetEnvironmentVariable("ISOLA_CRASH_HUB") : Services.Crashes.Endpoint;
+
+    /// <summary>
     /// The folder, made if it isn't there. One that can't be (its drive is gone, Windows refuses) is replaced by a
     /// temporary one: Isola closed at once without a word, where running on fresh settings is still an island.
     /// </summary>
@@ -90,6 +97,8 @@ public static class Paths
     public static string State => Path.Combine(Home, "state.json");
     /// <summary>When feedback was last sent and what (as fingerprints), for the once-a-day and no-repeat limits.</summary>
     public static string FeedbackState => Path.Combine(Home, "feedback.json");
+    /// <summary>Crash reports still to send, and what was sent today.</summary>
+    public static string CrashState => Path.Combine(Home, "crashes.json");
     public static string ReviewState => Path.Combine(Home, "review.json");
     /// <summary>The downloads and conversions so far (the last hundred).</summary>
     public static string DownloadsHistory => Path.Combine(Home, "downloads.json");

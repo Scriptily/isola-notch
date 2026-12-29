@@ -27,7 +27,7 @@ x0, cy = 56, 572                                             # GitHub asks for 4
 card.alpha_composite(logo, (x0, cy - logo.height // 2))
 
 f = logos.font(22, 450, 14)
-line = "Free · Open source · No account · No telemetry"
+line = "Free · Open source · No account · No tracking"
 dr = ImageDraw.Draw(card)
 w = dr.textlength(line, font=f)
 dr.text((W - 56 - w, cy), line, font=f, fill=(214, 214, 224, 255), anchor="lm")

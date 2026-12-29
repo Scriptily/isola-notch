@@ -1,7 +1,10 @@
 # Privacy policy
 
-Isola has no account, no telemetry, no analytics and no ads. Nobody, including
-the people who make it, receives anything about you or how you use it.
+Isola has no account, no usage tracking, no analytics and no ads. Nobody, including
+the people who make it, is told how you use it. When Isola crashes or an
+antivirus stops it, it sends the developer a crash report with personal details
+removed. You can turn that off in Settings -> About -> Send crash reports, and the
+[table below](#what-it-sends-and-where) says what's in one.
 
 ## What stays on your computer
 
@@ -131,7 +134,13 @@ queries appear only as their length and a short fingerprint. It records which
 app a notification came from, never who sent it or what it said, and that a
 reminder, a meeting or a download was shown, never its words. The log is
 always the detailed one, kept for three days, and it stays on your PC unless
-you attach it to a report yourself.
+you attach it to a report yourself or Isola crashes with crash reports on.
+
+To tell a crash from being closed, Isola keeps a small note in its folder while
+it runs. If the last run ended without a word, it looks in Windows' own event
+log for a crash of Isola's, and in Microsoft Defender's for a block of Isola's
+files, on your computer. Quitting Isola, ending it in Task Manager or losing
+power isn't a crash, and nothing is sent.
 
 ## What it sends, and where
 
@@ -147,7 +156,8 @@ Isola connects only to these, and only for the reason given:
 | [Microsoft Store](https://privacy.microsoft.com/privacystatement) | the Store version only: when Isola starts and once a day | Windows asks the Store whether an update for Isola is waiting, through the Store's own connection; nothing beyond what the Store already has | none: the GitHub version updates itself instead |
 | [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) | when you open What's new (the version number in Settings -> About), at most every ten minutes; the Store version too | a request for this project's list of releases, to show their changelogs; nothing about you | don't open What's new |
 | [LRCLIB](https://lrclib.net) | with Lyrics on (the default), when you hover the island or open Now Playing on a song from a music app or web player; once per song | the song's title, artist, album and length, to find its timed lyrics; nothing about you | Settings -> Live Activities -> Lyrics |
-| Isola's feedback service, on [Cloudflare](https://www.cloudflare.com/privacypolicy/) | only when you press Send feedback (what you've written and not sent yet stays on this computer, encrypted) | your subject and description, Feature request or Bug, your feedback ID (a one-way 16-digit number made from this computer, shown as @User and the digits, the same in every app by this developer; Windows' machine ID itself never leaves it, and a second one-way number lets the service tell computers apart), the Isola and Windows versions, your time zone's offset from UTC, whether it's the Store or GitHub version, and, unless you turn off Attach logs, the log, with your computer's specs at its top (the Windows version, the maker and model, the processor, graphics, memory, drives with their size and free space, the screens with their resolution, refresh rate, scaling and HDR, and whether it's on battery) and your account and computer names, folders, addresses, emails and tokens removed first. It's kept in a private database that only the developer, and anyone they give access to Isola's reports, can open (each with a password and a code from their phone); your IP address is kept only as a salted hash, to limit how often reports can be sent | don't send feedback |
+| Isola's feedback service, on [Cloudflare](https://www.cloudflare.com/privacypolicy/) | only when you press Send feedback (what you've written and not sent yet stays on this computer, encrypted) | your subject and description, Feature request or Bug, your ID (a one-way 16-digit number made from this computer, shown as @User and the digits, the same in every app by this developer; Windows' machine ID itself never leaves it, and a second one-way number lets the service tell computers apart), the Isola and Windows versions, your time zone's offset from UTC, whether it's the Store or GitHub version, and, unless you turn off Attach logs, the log, with your computer's specs at its top (the Windows version, the maker and model, the processor, graphics, memory, drives with their size and free space, the screens with their resolution, refresh rate, scaling and HDR, and whether it's on battery) and your account and computer names, folders, addresses, emails and tokens removed first. It's kept in a private database that only the developer, and anyone they give access to Isola's reports, can open (each with a password and a code from their phone); your IP address is kept only as a salted hash, to limit how often reports can be sent | don't send feedback |
+| Isola's crash reports, to the same service | when Isola starts again after a crash, after Windows closed it for not responding, or after an antivirus stopped it or took its update; at most five a day, the same crash once a day. One that can't be sent waits on this computer, encrypted | what went wrong and where in Isola's code (or in which driver or system file), or the antivirus' name for it; the log of that run alone, with your computer's specs, cleaned as for feedback, and with file paths and anything quoted in an error taken out too; how long Isola had run; the same ID, versions, time zone offset and source as feedback. Kept in the same private database: each report for 90 days, and logs for the newest 20 of the same crash | Settings -> About -> Send crash reports |
 | Isola's feedback service | when you open Settings, and once a minute at most while its Feedback page is open | nothing about you: it only asks whether feedback is open, so the page can say when it's paused | don't open Settings |
 | Isola's feedback service | only once this computer has sent feedback: a minute after Isola starts, every six hours (every half hour while it can't be reached), and when you open Settings -> Feedback (at most once a minute) | the second one-way number described above, so the service can list the reports this computer sent with their status and the developer's reply. Nothing else is sent, and what came back is kept on this computer only as which status you were last told of | don't send feedback |
 | [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) | with downloads on (the default): at the end of the setup wizard, or when Isola starts without them (never on a metered connection, and not after you've removed them in Settings until something needs them); then when Isola starts, once a day (with Update automatically on) and when you press Check now; and when you record the screen without FFmpeg, for FFmpeg alone | requests for the latest releases of yt-dlp, FFmpeg (Gyan's builds) and QuickJS, and their files; nothing about you | Settings -> Downloads |

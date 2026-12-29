@@ -298,6 +298,10 @@ public sealed class Config
     /// <summary>The settings a first start begins with: the defaults, with the clock and temperature as Windows has them.</summary>
     public static Config FirstStart() => new() { Use24Hour = Region.Uses24Hour(), Fahrenheit = Region.UsesFahrenheit() };
 
+    // ---- crash reports --------------------------------------------------------
+    /// <summary>A crash, or an antivirus stopping Isola, is reported to the developer at the next start (Crashes).</summary>
+    public bool CrashReports { get; set; } = true;
+
     // ---- updates ------------------------------------------------------------
     public bool AutoUpdate { get; set; } = true;
 
