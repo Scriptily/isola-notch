@@ -54,7 +54,11 @@ $app = Join-Path $out 'app'
 $payload = Join-Path $out 'payload.zip'
 Step "island $version (NativeAOT)" { dotnet publish Isola.csproj -c Release -p:Aot=true -p:Version=$version -o $app -nologo -v q }
 
-# Only what the island needs at run time: no debug symbols.
+# Only what the island needs at run time: no debug symbols. This build's own are kept aside: a crash report names
+# a spot in Isola.exe, and only they say which code is there.
+$symbols = Join-Path $PSScriptRoot 'dist\symbols\setup'
+New-Item -ItemType Directory -Force $symbols | Out-Null
+Copy-Item (Join-Path $app 'Isola.pdb') $symbols -Force
 Get-ChildItem $app -Recurse -Include *.pdb, *.dbg | Remove-Item
 Compress-Archive -Path (Join-Path $app '*') -DestinationPath $payload
 Write-Host ("   payload {0:0.0} MB" -f ((Get-Item $payload).Length / 1MB))

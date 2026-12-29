@@ -41,6 +41,10 @@ if (-not $SkipBuild) {
     Get-ChildItem (Join-Path $root 'publish') -Directory -Filter 'msix-*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
     & { $ErrorActionPreference = 'Continue'; dotnet publish Isola.csproj -c Release -p:Aot=true -p:Version=$version -o $layout -nologo -v q }
     if ($LASTEXITCODE) { throw "dotnet publish failed ($LASTEXITCODE)" }
+    # out of the package, but kept: they turn a spot in a crash report into a line of code
+    $symbols = Join-Path $root 'dist\symbols\store'
+    New-Item -ItemType Directory -Force $symbols | Out-Null
+    Copy-Item (Join-Path $layout 'Isola.pdb') $symbols -Force
     Get-ChildItem $layout -Recurse -Include *.pdb, *.dbg | Remove-Item
 }
 

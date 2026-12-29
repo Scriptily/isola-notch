@@ -148,6 +148,15 @@ jobs:
           path: ${{ steps.msix.outputs.path }}
           if-no-files-found: error
 
+      # Both builds' debug symbols, to read the crash reports of this version
+      # (a tag from before crash reports has none).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Isola-${{ env.VERSION }}-symbols
+          path: src/dist/symbols
+          if-no-files-found: ignore
+          retention-days: 90
+
       # The repo variable STORE_SUBMIT=manual skips the Store steps for a while:
       # the package is still built and kept as this run's artifact, to upload
       # by hand with a listing update (a release while that submission is open

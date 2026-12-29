@@ -545,6 +545,7 @@ public static partial class Scenarios
         nint h = Win32.CreateWindowExW(Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE, "Static", "picture", 0x00CF0000, 60, 60, 640, 420, 0, 0, 0, 0);
         try
         {
+            int hidden = 1; Eq(0, Win32.DwmSetWindowAttribute(h, 13 /*DWMWA_CLOAK*/, &hidden, sizeof(int)), "never drawn: it flashed in the corner of the screen on every run");
             Win32.ShowWindow(h, 4 /*as it is, without the keyboard*/);
             RECT seen; if (Win32.DwmGetWindowAttribute(h, Win32.DWMWA_EXTENDED_FRAME_BOUNDS, &seen, (uint)sizeof(RECT)) != 0) return;
             var open = OpenWindows.Placed(h); Eq(seen, open, "open: what's seen of it");
