@@ -78,7 +78,7 @@ public static partial class Scenarios
     public static void AsideWithShake()
     {
         using var r = new DeskRig(); r.OnIsland(); r.Shake(140); True(r.Isl.IsAside, "shaken off"); r.Away(); r.Step(1.5); True(r.Out, "and back");
-        r.OnIsland(); r.Shake(140, 2); r.Away(); False(r.Isl.IsAside, "there and back once"); r.Step(1); r.OnIsland(); r.Shake(140, 8, 0.5); False(r.Isl.IsAside, "slowly"); r.Isl.CloseToRest("test"); r.Away(); r.Step(2);
+        r.OnIsland(); r.Shake(140, 3); r.Away(); False(r.Isl.IsAside, "over it, back and over again"); r.Step(1); r.OnIsland(); r.Shake(140, 8, 0.5); False(r.Isl.IsAside, "slowly"); r.Isl.CloseToRest("test"); r.Away(); r.Step(2);
         r.To(450, 300); for (int i = 0; i < 8; i++) r.To(450 + (i % 2 == 0 ? 160 : -160), 300, 0.12); False(r.Isl.IsAside, "down the screen"); r.To(150, 24); for (int i = 0; i < 8; i++) r.To(150 + (i % 2 == 0 ? 100 : -100), 24, 0.12); False(r.Isl.IsAside, "beside it");
         r.Away(); r.OnIsland(); r.Button = true; r.Shake(140); False(r.Isl.IsAside, "dragging something"); r.Button = false; r.Isl.CloseToRest("test"); r.Away(); r.Step(1);
         r.OnIsland(); for (int i = 0; i < 6 && !r.Isl.IsAside; i++) r.To(450, i % 2 == 0 ? 100 : 2, 0.13); True(r.Isl.IsAside, "up and down works too");
