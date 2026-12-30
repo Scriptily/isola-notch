@@ -165,6 +165,15 @@ notes.
   back on the tile for a moment.
 - An air conditioner's buttons stop at the lowest and highest temperature it takes.
 
+### VirusTotal
+
+2 of 69 security vendors flagged `IsolaSetup.exe` on 2026-12-30. [Full report](https://www.virustotal.com/gui/file/a08e2d193397e18fcf659278de89f4436e702c8538cbe0f55694d63695d4daa6)
+
+- Bkav: W32.Malware.A5F796A7
+- Trapmine: suspicious.low.ml.score
+
+The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
+
 ## [1.23] - 2026-12-28
 
 ### Added
