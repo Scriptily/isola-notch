@@ -100,6 +100,8 @@ notes.
 - The performance strip could hide by itself a moment after a game came to the front,
   until you left the game and came back. The island had been about to tuck itself away
   for lack of use, and took the strip with it.
+- The bars of a song's waveform stayed on the performance strip for up to half a minute
+  after you went into a game, barely moving.
 - With Sea glass and Frosted glass over games on, the song or notice under the
   performance strip was solid. It's frosted like the strip now.
 - Opening Settings from the island made it close in jerks. It now closes once the
@@ -118,6 +120,8 @@ notes.
   card now, marked Not Responding, and it keeps its pin and its place in the list.
 - For the first seconds of a browser video in fullscreen, `Alt+Tab` opened Windows'
   switcher instead of Isola's, and the clipboard panel didn't open.
+- With Isola's window switcher on, Windows could go on taking `Tab` for held after a
+  slow moment, like a game loading, until you pressed it again.
 - Pressing `Ctrl` after `Alt+Tab`, with Alt still held, made the window switcher stay
   open. Only `Ctrl+Alt+Tab` does that now.
 - Some microphones, headsets and speakers have a volume Windows can't change. Their

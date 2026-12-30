@@ -133,14 +133,21 @@ public sealed unsafe partial class PanelKeys : IDisposable
 
     static bool ForNotices(int vk, bool down) => down ? vk == 0x14 : vk is 0x20 or 0x10 or 0xA0 or 0xA1 or 0x12 or 0xA4 or 0xA5 or 0x5B or 0x5C;
 
+    /// <summary>
+    /// Windows takes this key for held, though its press was kept: it lets one through all the same when the hook answers
+    /// too late (a game loading). Its release goes on then, or the key would seem to be held from there on, and every
+    /// Ctrl or Shift pressed after it to be part of a shortcut.
+    /// </summary>
+    bool SawItDown(int vk) => IsDown(vk);
+
     /// <summary>True keeps the key from everyone else.</summary>
     internal bool OnKey(int vk, int scan, bool down, nint extra, long now)
     {
         if (extra == Win32.OwnButton) return false;   // the paste Isola sends itself
         if (Seen != null && ForNotices(vk, down)) Post(() => Seen(vk, !down));
         if ((Switch.On || Switch.Up || Switch.Holding) && Switch.OnKey(vk, scan, down, IsDown(0x11), IsDown(0x10), IsDown(0x12), IsDown(0x5B) || IsDown(0x5C), taken,
-            waitingSince is var s && s != 0 ? now - s : 0, a => Tell(a, now), Mask)) return true;
-        if (!down) { if (open && vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(false), now); if (open && vk is 0x10 or 0xA0 or 0xA1) Tell(() => ShiftKey?.Invoke(false), now); return taken.Remove(vk); }
+            waitingSince is var s && s != 0 ? now - s : 0, a => Tell(a, now), Mask)) return down || !SawItDown(vk);
+        if (!down) { if (open && vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(false), now); if (open && vk is 0x10 or 0xA0 or 0xA1) Tell(() => ShiftKey?.Invoke(false), now); return taken.Remove(vk) && !SawItDown(vk); }
         if (vk == spent) { if (IsDown(vk)) return true; spent = 0; }
         bool ctrl = IsDown(0x11), shift = IsDown(0x10), alt = IsDown(0x12), win = IsDown(0x5B) || IsDown(0x5C);
         if (caught is { } to && !Modifier(vk) && Front() == CatchFor)

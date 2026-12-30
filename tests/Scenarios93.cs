@@ -554,4 +554,34 @@ public static partial class Scenarios
         waits = 0; turn.Wait(Refresh, () => now); now += 0.05; turn.Wait(Refresh, () => now); Eq(2, waits, "an old one isn't kept");
         turn.Drawn(); False(turn.Wait(() => false, () => now), "a screen that isn't this GPU's"); False(turn.Wait(() => false, () => now), "asked again");
     }
+
+    [Scenario("a key Windows takes for held is let go: an Alt+Tab left to Windows stays Windows' while it's held down, and a release Windows waits for is never kept, or Ctrl would seem to be pressed with Tab from then on")]
+    public static void NoKeyLeftHeld()
+    {
+        var down = new HashSet<int>(); bool theirs = false; int began = 0; const int Alt = 0xA4, Tab = 0x09;
+        using var k = new PanelKeys { Mask = () => { }, Post = a => a() }; k.IsDown = vk => vk == 0x12 ? down.Contains(Alt) : down.Contains(vk); k.Switch.On = true; k.Switch.Theirs = () => theirs; k.Switch.Began = a => { began++; k.Switch.Ended(a.Round); };
+        // Windows notes a key down or up only when the hook lets it through
+        bool Key(int vk, bool d) { bool kept = k.OnKey(vk, 0, d, 0, 1000); if (!kept) { if (d) down.Add(vk); else down.Remove(vk); } return kept; }
+        Key(Alt, true); True(Key(Tab, true) && Key(Tab, false), "Isola's: press and release"); Key(Alt, false); Eq(1, began, "opened"); Eq(0, down.Count, "nothing held");
+        // a game may have the screen as it's pressed, and a repeat later it's known that it hasn't
+        theirs = true; Key(Alt, true); False(Key(Tab, true), "Windows'"); theirs = false; False(Key(Tab, true), "its repeats too: not half of two switchers"); Eq(1, began, "Isola's stays away");
+        False(Key(Tab, false), "and the release"); Key(Alt, false); Eq(0, down.Count, "nothing held"); Key(Alt, true); True(Key(Tab, true), "the next one is Isola's again"); Key(Tab, false); Key(Alt, false); Eq(2, began, "opened");
+        // the hook answered too late: Windows let the press through all the same
+        Key(Alt, true); True(Key(Tab, true), "kept, as far as Isola knows"); down.Add(Tab); False(Key(Tab, false), "Windows saw it go down, so it sees it come up"); Key(Alt, false); Eq(0, down.Count, "nothing held");
+        k.Open = true; True(Key(0x0D, true), "the panel's Enter"); down.Add(0x0D); False(Key(0x0D, false), "the same with its keys"); Eq(0, down.Count, "nothing held");
+    }
+
+    [Scenario("a song's bars don't stay behind on the strip: they fade a little with every frame, and over a game there's one a second")]
+    public static void NoBarsLeftOnStrip()
+    {
+        foreach (string theme in new[] { "aurora", "ink" })
+        {
+            var (isl, host, clock) = NewIsland(new Config { Glow = true, Theme = theme, StripItems = new() { "fps", "cpu", "gpu", "ram" } }); isl.Svc.Perf = new PerfService(new FakePerf());
+            isl.Svc.Media = new FakeMedia(clock) { Level = 0.5f, Spectrum = Enumerable.Repeat(0.8f, SpectrumAnalyzer.Bands).ToArray(), Current = new MediaInfo { AppName = "Spotify", SessionId = "Spotify.exe", Title = "Sample Song", Artist = "Example Band", Playing = true, Duration = 200 } };
+            using var off = new Offscreen(900, 160, 2); void Step(double s) { for (double t = 0; t < s; t += 1 / 60.0) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); } }
+            isl.ActivityChanged(); Step(3); True(isl.BeatNow > 0.1, $"{theme}: the bars move with the song ({isl.BeatNow:0.00})");
+            isl.SetStrip(true, true, "Sample Game"); clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); Eq(0f, isl.BeatNow, $"{theme}: none in the strip's first frame");
+            Shot(off, "strip-nobars-" + theme); isl.SetStrip(false, false, ""); Step(3); True(isl.BeatNow > 0.1, $"{theme}: and they're back after the game");
+        }
+    }
 }

@@ -47,6 +47,8 @@ public sealed class SwitchKeys
 
     /// <summary>Alt is held from an Alt+Tab that was Isola's.</summary>
     volatile bool holding; volatile int round;
+    /// <summary>The key of a press left to Windows, still down (the hook's thread only): its repeats are Windows' too, or its switcher and Isola's would share one press.</summary>
+    int left;
     internal bool Holding => holding;
 
     /// <summary>
@@ -82,6 +84,7 @@ public sealed class SwitchKeys
         if (!on && !holding && !up) return false;
         if (!down)
         {
+            if (vk == left) left = 0;
             // never kept: Windows would think Alt is still down
             // (whatever Ctrl does by then: which of the two shortcuts it was is settled as it opens)
             if (Alt(vk) && holding) { holding = false; tell(() => Released()); }
@@ -116,9 +119,9 @@ public sealed class SwitchKeys
         if (!holding && !up)
         {
             if (again) return true;   // held down from one that has closed since, or that stays open and is on its way
-            if (!on) return false;
+            if (!on || vk == left) return false;
             if (app && AppKeyTaken()) return false;
-            if (unanswered > Answers || Theirs()) { Interlocked.Exchange(ref leftAt, Environment.TickCount64); tell(() => Left(unanswered)); return false; }
+            if (unanswered > Answers || Theirs()) { left = vk; Interlocked.Exchange(ref leftAt, Environment.TickCount64); tell(() => Left(unanswered)); return false; }
             // one app's windows are always held: that shortcut has no other to swap with
             bool stays = !app && ctrl != Stay;
             round++; holding = !stays;

@@ -2884,6 +2884,7 @@ public sealed partial class Island : ITouchTarget
     float beatSmooth;
     /// <summary>The glow's visualizer is rising from the island's lower edge right now (media playing, shown, the settings on).</summary>
     internal bool VisualizerShowing => ReactiveShowing();
+    internal float BeatNow => beatSmooth;
     bool ReactiveShowing() => VisualizerRoom && Svc.Media.Current.Playing;
     /// <summary>
     /// Whether the visualizer belongs in this view, playing or paused: the room kept for it goes by this, so a
@@ -2910,6 +2911,8 @@ public sealed partial class Island : ITouchTarget
         // a small floor keeps it breathing between beats, but only while sound plays: silent, it lies still
         float lv = ReactiveShowing() ? m.Loudness : 0;   // against the song's own peak: quiet playback pulses too
         float target = ReactiveShowing() && m.Sounding ? Math.Clamp(0.12f + lv * 1.6f, 0, 1) : 0;
+        // over a game a frame comes once a second: fading by the frame, the bars of the song would stay for half a minute
+        if (StripInGame && target == 0) return beatSmooth = 0;
         // fast attack, slower release, like a VU needle
         beatSmooth = target > beatSmooth ? beatSmooth + (target - beatSmooth) * 0.6f : beatSmooth + (target - beatSmooth) * 0.12f;
         if (beatSmooth < 0.002f) beatSmooth = 0;
