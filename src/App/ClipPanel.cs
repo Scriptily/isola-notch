@@ -498,7 +498,7 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
     internal static bool Solid(Config c, bool game, nint gameOn, nint on) => game && !c.GlassOverGames && gameOn == on;
 
     /// <summary>Out quicker than in, and both quick: it's opened many times a day.</summary>
-    static readonly SpringSpec In = new(0.17, 1), Out = new(0.11, 1);
+    internal static readonly SpringSpec In = new(0.17, 1), Out = new(0.11, 1);
 
     internal void Render(Canvas c, Box b)
     {

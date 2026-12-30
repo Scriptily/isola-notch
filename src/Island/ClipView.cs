@@ -360,13 +360,19 @@ public sealed partial class ClipView
     /// <summary>Too long for its row's one line (a guess good enough to give it two, without measuring every row).</summary>
     static bool Long(string s) => s.Length > 44;
 
+    /// <summary>
+    /// The panel's color, the window switcher's too. Over the glass it's dark enough that the small grey words can be
+    /// read with a white page behind it, and light enough that a wallpaper still shows through.
+    /// </summary>
+    internal static Color4 Back(bool glass) => Col.Hex(0x1c1c20, glass ? 0.74f : 1);
+
     public void Draw(Canvas c, Box b, bool glass, bool animate)
     {
         List();
         Ux.BeginFrame(c);
         Tiles?.Begin(c.C, c.C.Dpi.Width / 96f, clock.Now);
         Ux.ReduceMotion = !animate;
-        c.Fill(b, Col.Hex(0x1c1c20, glass ? 0.62f : 1), Radius);
+        c.Fill(b, Back(glass), Radius);
         c.Stroke(b.Inset(0.5f), Col.White.A(0.12f), Radius - 0.5f, 1);
         Ux.Add("panel", b, () => { }, Radius, CursorKind.Arrow).Backing = true;
         // the whole of one item slides over the list from the right, and back

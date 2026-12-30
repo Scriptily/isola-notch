@@ -584,4 +584,13 @@ public static partial class Scenarios
             Shot(off, "strip-nobars-" + theme); isl.SetStrip(false, false, ""); Step(3); True(isl.BeatNow > 0.1, $"{theme}: and they're back after the game");
         }
     }
+
+    [Scenario("the frosted panel over a white page: its small grey words stand out from it, and a wallpaper still shows through")]
+    public static void FrostedReadable()
+    {
+        static double Lin(double v) => v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        var back = ClipView.Back(true); True(back.A < 0.8f, "see-through"); Eq(1f, ClipView.Back(false).A, "solid without the glass");
+        double over = back.G * back.A + (1 - back.A), word = over + 0.5 * (1 - over);   // half white: the times, and what each key does
+        double contrast = (Lin(word) + 0.05) / (Lin(over) + 0.05); True(contrast >= 3, $"over white: {contrast:0.0} to 1");
+    }
 }

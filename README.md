@@ -256,10 +256,10 @@ graphics, memory and the time, each over a graph of its last minute.
 Temperatures, network, disk and battery can join them. Your song and any
 notification hang under it, and the theme's glow stays on, holding still. If the
 game is on another screen, the strip goes there while you play. Nothing is
-injected into the game, so anti-cheat isn't touched. It shows over borderless fullscreen games too. Over Minecraft's F11
-that adds a little input delay, and you can turn it off. A game set to exclusive
-fullscreen keeps the screen to itself, so Isola stays out of its way.
-`Ctrl+Alt+F` shows or hides it.
+injected into the game, so anti-cheat isn't touched. It shows over borderless
+fullscreen games too. Over Minecraft's F11 that adds a little input delay, and
+you can turn it off. A game set to exclusive fullscreen keeps the screen to
+itself, so Isola stays out of its way. `Ctrl+Alt+F` shows or hides it.
 
 ### Downloads and conversion
 
@@ -306,17 +306,17 @@ your own Windows account can send one.
 
 ### Make it your own
 
-Notch or pill, the theme, what sits beside the resting island, what pops up
-and for how long, sounds, shortcuts: it's all in Settings, which has its own
-search (`Ctrl+F`). Scroll over the island to change the volume, or hold Shift
-and scroll over any slider on it. Right-click the island or press `Ctrl+Alt+I`
-to hide it. If it covers something you need, tap `Ctrl` while pointing at it or
-shake the mouse across it, and it moves out of the way until you're done, quiet if
-it was ringing or reading something out. It
-also makes room by itself while you type in a box behind it. Prefer the keyboard? `Win+Alt+I` opens the island, and the arrows,
-Tab, Enter and Esc work everything on it, in Settings too. Shift with Left or
-Right changes a slider. It steps aside for fullscreen videos and games, and Settings ->
-Behavior can keep it out of screen shares and recordings.
+Notch or pill, the theme, what sits beside the resting island, what pops up and
+for how long, sounds, shortcuts: it's all in Settings, which has its own search
+(`Ctrl+F`). Scroll over the island to change the volume, or hold Shift and
+scroll over any slider on it. Right-click the island or press `Ctrl+Alt+I` to
+hide it. If it covers something you need, tap `Ctrl` while pointing at it or
+shake the mouse across it, and it moves out of the way until you're done, quiet
+if it was ringing or reading something out. It also makes room by itself while
+you type in a box behind it. Prefer the keyboard? `Win+Alt+I` opens the island,
+and the arrows, Tab, Enter and Esc work everything on it, in Settings too. Shift
+with Left or Right changes a slider. It steps aside for fullscreen videos and
+games, and Settings -> Behavior can keep it out of screen shares and recordings.
 
 The resting eyes are good company. They watch the pointer, smile when you
 stroke them, get dizzy when you circle them, and react to what happens on

@@ -590,7 +590,6 @@ public sealed class SwitchView
     // ---- drawing -----------------------------------------------------------------------------------------------
 
     static readonly Color4 Card = Col.Hex(0x2a2a2f);
-    static Color4 PanelColor(bool glass) => Col.Hex(0x1c1c20, glass ? 0.62f : 1);
 
     /// <summary>What the lower layer depends on: drawn again only when it changes.</summary>
     public string UnderKey(Box b, bool glass, float a) => $"{b} {glass} {a:0.00} {Rolled:0.0} {moveT:0.000} {desk} {pictures} {keysIn:0.000} {IconsUnder} {string.Join(',', shown.Select(w => w.Hwnd))} {fit?.Pic} {all.Count} {string.Join(',', shown.Where(w => Pictured(w.Hwnd)).Select(w => w.Hwnd))}";
@@ -599,7 +598,7 @@ public sealed class SwitchView
     /// <summary>Under the live pictures: the panel, the cards, and each app's icon where a picture may not come.</summary>
     public void DrawUnder(Canvas c, Box b, bool glass)
     {
-        c.Fill(b, PanelColor(glass), Radius);
+        c.Fill(b, ClipView.Back(glass), Radius);
         if (keysIn > 0.99f) return;
         bool sliding = keysIn > 0.001f;
         if (sliding) { c.ClipRect(b.Inset(1)); c.Push(null, 1 - keysIn); }
@@ -678,7 +677,7 @@ public sealed class SwitchView
     static void Edge(Canvas c, Box b, float a, bool above)
     {
         if (a <= 0.01f) return;
-        var solid = PanelColor(false);
+        var solid = ClipView.Back(false);
         using var g = c.Linear(new Vector2(0, above ? b.Y : b.Bottom), new Vector2(0, above ? b.Bottom : b.Y), (0, solid.A(a)), (0.5f, solid.A(a * 0.55f)), (1, solid.A(0)));
         c.C.FillRectangle(b.Raw, g);
     }

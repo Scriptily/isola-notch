@@ -89,7 +89,7 @@ static class PanelReel
             while (next < steps.Count && steps[next].at <= t) steps[next++].go();
             clock.Advance(1.0 / Fps); panel.View.Ux.Step(1.0 / Fps);
             if (shown && (bool)leaving.GetValue(panel)! && panel.View.Ux.AnimValue("panel:in") < 0.02f) shown = false;
-            off.Draw(c =>
+            void Email(Canvas c)
             {
                 c.Image(desk, new Box(0, 0, W / k, H / k));
                 // what's written so far, and the text cursor after it
@@ -106,7 +106,17 @@ static class PanelReel
                 caret = new Vector2(x + 1, y - 28 + 4);
                 if (((t - typedAt) % 1.06) < 0.53) c.Fill(new Box(x + 1, y - 28 + 4, 1.5f, 19), ink, 0);
                 if (keys != null) Caps(c, keys, W / k - bx - 34, H / k - 88, Ease(t - keysAt, keysFor), dark);
-                if (shown) panel.Render(c, box);
+            }
+            off.Draw(c =>
+            {
+                Email(c);
+                if (!shown) return;
+                // as the panel draws itself (ClipPanel.Render), over what Windows does on the real screen: what's behind it, blurred
+                bool going = (bool)leaving.GetValue(panel)!;
+                float a = Math.Clamp(panel.View.Ux.AnimFrom("panel:in", 0, going ? 0 : 1, going ? ClipPanel.Out : ClipPanel.In), 0, 1), s = 0.97f + 0.03f * a;
+                var scale = Matrix3x2.CreateScale(s, s, (Vector2)corner.GetValue(panel)!); var tl = Vector2.Transform(new Vector2(box.X, box.Y), scale);
+                Frosted(c, new Box(tl.X, tl.Y, box.W * s, box.H * s), ClipView.Radius * s, a, Email);
+                var was = c.Transform; c.Transform = scale * was; c.Push(null, a); panel.View.Draw(c, box, true, true); c.Pop(); c.Transform = was;
             });
             off.SavePng(Path.Combine(dir, $"f{frame:D4}.png"));
             t += 1.0 / Fps;
@@ -114,6 +124,13 @@ static class PanelReel
         EmojiTiles.AtOnce = false;
         Console.WriteLine($"{frame} frames at {Fps} a second; panel at {at.Left},{at.Top}-{at.Right},{at.Bottom}");
         return 0;
+    }
+
+    /// <summary>Windows' glass as it looks: what's behind, blurred, in the panel's shape (as in the theme pictures).</summary>
+    internal static void Frosted(Canvas c, Box b, float r, float a, Action<Canvas> behind)
+    {
+        using var shape = Island.Island.PillGeometry(b, r);
+        c.Push(shape, a); c.Blurred(22, () => behind(c)); c.Pop();
     }
 
     /// <summary>In over 0.12 s, held, out over 0.2 s.</summary>

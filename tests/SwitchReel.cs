@@ -91,7 +91,7 @@ static class SwitchReel
         {
             while (next < steps.Count && steps[next].at <= t) steps[next++].go();
             clock.Advance(1.0 / Fps); view.Ux.Step(1.0 / Fps);
-            off.Draw(c =>
+            void Windows(Canvas c)
             {
                 c.Image(desk, new Box(0, 0, W / k, H / k));
                 foreach (var w in order.Where(w => w.Desktop == ids[0]).Reverse())
@@ -102,10 +102,13 @@ static class SwitchReel
                     if (halved) c.Fill(new Box(b.X, b.Y, 1, b.H), Col.Hex(0x808080, 0.35f), 0);
                     else c.Stroke(b.Inset(0.5f), Col.Black.A(0.22f), 7.5f, 1);
                 }
+            }
+            off.Draw(c =>
+            {
+                Windows(c);
                 Caps(c, W / k / 2, (work.Bottom + H) / 2 / k);
                 if (!open) return;
-                c.DropShadow(12, Col.Black.A(0.55f), 6, () => c.Fill(panel, Col.Black, SwitchView.Radius));
-                panel = view.Panel(rest, true); view.DrawUnder(c, panel, false);
+                panel = view.Panel(rest, true); PanelReel.Frosted(c, panel, SwitchView.Radius, 1, Windows); view.DrawUnder(c, panel, true);
                 // what Windows draws in the real one
                 foreach (var p in view.Previews(panel, screen, 1)) { c.ClipRect(p.Clip); c.Image(made[p.Of.Hwnd].At(t), p.At, p.Alpha, 0, true); c.Unclip(); }
                 view.DrawOver(c, panel, true);
