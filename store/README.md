@@ -119,7 +119,7 @@ Certification Kit (as administrator):
 
 ## Listing text
 
-The listing as of 1.23. Partner Center takes it by hand, in a
+The listing as of 1.24. Partner Center takes it by hand, in a
 submission made with `STORE_SUBMIT=manual` (see Releasing above).
 
 **Name**
