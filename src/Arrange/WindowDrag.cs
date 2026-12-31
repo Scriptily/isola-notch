@@ -202,7 +202,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         const long Caption = 0x00C00000;   // (a game over the whole screen has none, and isn't asked anything)
         if (Win32.GetAncestor(h, 2 /*GA_ROOT*/) != h || (Win32.GetWindowLongPtr(h, Win32.GWL_STYLE) & Caption) != Caption || Frame(h) is not { } f) return;
         Win32.GetCursorPos(out var p); if (Then(p, time) is { } then) p = then;
-        if (p.Y >= f.Top && p.Y < f.Top + 64 * ScaleOf(Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST))) grip.Taken(Hit(h, p));
+        if (p.Y >= f.Top && p.Y < f.Top + 64 * ScaleOf(Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST))) grip.Taken(Hit(h, p, 300));   // (a busy browser gets the time: nothing's moving yet, and later it says something else)
     }
 
     // ---- a drag begins -----------------------------------------------------------------------------------------
@@ -449,10 +449,10 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         return (x, y) switch { (1, 0) => 10, (2, 0) => 11, (0, 1) => 12, (1, 1) => 13, (2, 1) => 14, (0, 2) => 15, (1, 2) => 16, (2, 2) => 17, _ => 0 };
     }
 
-    static int Hit(nint h, POINT p)
+    static int Hit(nint h, POINT p, uint wait = 40)
     {
         nint l = (nint)((p.Y << 16) | (p.X & 0xFFFF));
-        int Ask(nint w) => Win32.SendMessageTimeoutW(w, 0x84 /*WM_NCHITTEST*/, 0, l, 2 /*SMTO_ABORTIFHUNG*/, 40, out nint r) == 0 ? 0 : (int)r;
+        int Ask(nint w) => Win32.SendMessageTimeoutW(w, 0x84 /*WM_NCHITTEST*/, 0, l, 2 /*SMTO_ABORTIFHUNG*/, wait, out nint r) == 0 ? 0 : (int)r;
         int hit = Ask(h);
         if (hit is 2 or >= 10 and <= 17) return hit;
         // Explorer and Store apps have their title bar in a window of its own, over the rest
