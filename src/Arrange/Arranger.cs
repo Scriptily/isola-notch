@@ -282,7 +282,7 @@ public sealed class Arranger : IDisposable
             var at = g.At.Select(a => sizing ? desk.Frame(a.Key) ?? a.Value : a.Value).ToList();
             float k = Places.ScreenAt(at[0].Left + at[0].Width / 2, at[0].Top + at[0].Height / 2)?.Scale ?? 1;
             var l = new List<Goo.Drop>(); GlassModel.Still(l, at, k, Round);
-            glass.Under(Lowest(g.At.Keys)); glass.Show(l, [], Round, k, 1, null);
+            glass.Under(Lowest(g.At.Keys)); glass.Show(l, [], Round, k, 1, null, !sizing);
         }
         return sizing;
     }

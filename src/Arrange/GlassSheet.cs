@@ -15,14 +15,15 @@ public readonly record struct ZonePane(float L, float T, float R, float B, float
 public interface IGlass : IDisposable
 {
     /// <param name="holes">the windows it goes around: they stay seen</param>
-    void Show(IReadOnlyList<Goo.Drop> drops, IEnumerable<RECT> holes, float round, float scale, float opacity, ZonePane? zone);
+    /// <param name="still">it's at rest</param>
+    void Show(IReadOnlyList<Goo.Drop> drops, IEnumerable<RECT> holes, float round, float scale, float opacity, ZonePane? zone, bool still = false);
     /// <summary>Right under that window.</summary>
     void Under(nint h);
     void Hide();
 }
 
 /// <summary>
-/// A window over all screens with nothing in it but the glass between windows. It takes no clicks and no keyboard, and is
+/// A window with nothing in it but the glass between windows (how much it covers: <see cref="GlassArea"/>). It takes no clicks and no keyboard, and is
 /// kept right under the window it's about, so it never covers one.
 /// </summary>
 public sealed unsafe partial class GlassSheet : IGlass
@@ -30,19 +31,20 @@ public sealed unsafe partial class GlassSheet : IGlass
     const string Class = "Isola.Glass";
     static bool registered;
     readonly nint hwnd; readonly SeaGlass glass; readonly SeaGlass.Slab pane, zone;
-    readonly Action<nint, bool> window; readonly Func<bool> solid;
+    readonly Action<nint, bool> window; readonly Func<RECT, bool> solid;
     readonly Goo goo = new(); readonly List<Goo.Drop> last = new(); readonly List<RECT> lastHoles = new(); ZonePane? lastZone; bool shown; bool? lastSee;
-    int x, y, w, h; nint under;
+    List<Vector2[]> lines = new(); RECT glassAt, area; long judged; nint under;
 
     /// <param name="window">told of the window as it comes and goes</param>
-    public static GlassSheet Make(Action<nint, bool> window, Func<bool> solid)
+    /// <param name="solid">whether what's behind it mustn't show through there (a game)</param>
+    public static GlassSheet Make(Action<nint, bool> window, Func<RECT, bool> solid)
     {
         var s = new GlassSheet(window, solid);
         if (s.glass != null) return s;
         s.Dispose(); return null;
     }
 
-    GlassSheet(Action<nint, bool> window, Func<bool> solid)
+    GlassSheet(Action<nint, bool> window, Func<RECT, bool> solid)
     {
         this.window = window; this.solid = solid;
         nint inst = Win32.GetModuleHandleW(null);
@@ -56,34 +58,53 @@ public sealed unsafe partial class GlassSheet : IGlass
         if (hwnd == 0) { Log.W("arrange", $"the glass's window couldn't be made ({Marshal.GetLastPInvokeError()})"); return; }
         SetLayeredWindowAttributes(hwnd, 0, 255, 2 /*LWA_ALPHA*/);
         window(hwnd, true);
-        Cover();
         glass = SeaGlass.For(hwnd);
         if (glass == null) return;
         pane = glass.AddSlab(); zone = glass.AddSlab();   // (the place it would get lies over the rims of what's under it)
     }
 
-    /// <summary>All of the screens, but for a line at the bottom: a window that covers a screen exactly is taken for a fullscreen one.</summary>
-    void Cover()
+    /// <summary>Everything in it is drawn anew when it's somewhere else.</summary>
+    bool Cover(RECT need, bool still)
     {
-        int l = Win32.GetSystemMetrics(76), t = Win32.GetSystemMetrics(77), cx = Win32.GetSystemMetrics(78), cy = Win32.GetSystemMetrics(79) - 1;
-        if (l == x && t == y && cx == w && cy == h) return;
-        (x, y, w, h) = (l, t, cx, cy);
-        Win32.SetWindowPos(hwnd, 0, x, y, w, h, Win32.SWP_NOACTIVATE | Win32.SWP_NOZORDER);
-        last.Clear(); lastZone = null;
+        var to = GlassArea.Of(need, shown ? area : null, still, new Isola.Shell.RealDisplays().Monitors().Select(m => Win32.MonitorRect(m.Handle)).ToList());
+        if (to.Equals(area)) return false;
+        area = to; judged = 0;
+        Win32.SetWindowPos(hwnd, 0, to.Left, to.Top, to.Width, to.Height, Win32.SWP_NOACTIVATE | Win32.SWP_NOZORDER);
+        return true;
+    }
+
+    static RECT Bounds(List<Vector2[]> lines, float more)
+    {
+        float l = float.MaxValue, t = float.MaxValue, r = float.MinValue, b = float.MinValue;
+        foreach (var line in lines) foreach (var p in line) { l = Math.Min(l, p.X); t = Math.Min(t, p.Y); r = Math.Max(r, p.X); b = Math.Max(b, p.Y); }
+        return l > r ? default : new((int)MathF.Floor(l - more), (int)MathF.Floor(t - more), (int)MathF.Ceiling(r + more), (int)MathF.Ceiling(b + more));
     }
 
     [UnmanagedCallersOnly] static nint Proc(nint h, uint m, nint w, nint l) => m == 0x84 /*WM_NCHITTEST*/ ? -1 /*HTTRANSPARENT*/ : Win32.DefWindowProcW(h, m, w, l);
 
-    public void Show(IReadOnlyList<Goo.Drop> drops, IEnumerable<RECT> holes, float round, float scale, float opacity, ZonePane? place)
+    public void Show(IReadOnlyList<Goo.Drop> drops, IEnumerable<RECT> holes, float round, float scale, float opacity, ZonePane? place, bool still = false)
     {
-        Cover();
-        bool see = !solid() && SeaGlass.Effects(); if (see != lastSee) { lastSee = see; last.Clear(); lastHoles.Clear(); lastZone = null; }
         var cut = holes.ToList();
-        if (drops.Count > 0 && !(last.SequenceEqual(drops) && lastHoles.SequenceEqual(cut)))
+        bool anew = drops.Count > 0 && !(last.SequenceEqual(drops) && lastHoles.SequenceEqual(cut));
+        if (anew)
         {
             last.Clear(); last.AddRange(drops); lastHoles.Clear(); lastHoles.AddRange(cut);
             goo.Set(drops);
-            var lines = goo.Lines(MathF.Max(3, 3.5f * scale));
+            lines = goo.Lines(MathF.Max(3, 3.5f * scale)); glassAt = Bounds(lines, 2 * scale);
+        }
+        RECT need = drops.Count > 0 ? glassAt : default;
+        if (place is { } pl) { var q = new RECT((int)pl.L - 2, (int)pl.T - 2, (int)pl.R + 3, (int)pl.B + 3); need = need.Width > 0 ? GlassArea.Both(need, q) : q; }
+        if (need.Width > 0 && Cover(need, still)) { anew = drops.Count > 0; lastZone = null; }
+        // looked at again as the glass goes over the screen, but not with every frame
+        long now = Environment.TickCount64;
+        if (lastSee is not { } see || judged == 0 || now - judged > 400 || still)
+        {
+            judged = now; see = !solid(area) && SeaGlass.Effects();
+            if (see != lastSee) { lastSee = see; anew = drops.Count > 0; lastZone = null; }
+        }
+        int x = area.Left, y = area.Top;
+        if (anew)
+        {
             using var around = Path(lines, new(x, y)); using var inside = Cut(around, cut, new(x, y), round * scale);
             pane.Shape(around, inside, scale, see);
         }

@@ -1927,7 +1927,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
         using (When("gameglow", work.GameStrip && work.Glow && work.Theme != "ink"))
             Toggle(L, "gameglow", "Glow on the strip", work.Theme == "ink" ? "The Ink theme has no glow" : !work.Glow ? "Off with the glow, in Settings -> Appearance" : "The theme's glow along the strip while you play. It holds still, so it adds no frames over the game",
                 work.GlowOverGames, v => work.GlowOverGames = v);
-        Toggle(L, "gameglass", "Frosted glass over games", "The clipboard panel, the window switcher and Sea glass stay see-through over a game. Off, they turn solid there. On, a game can lose some frames, and a G-Sync or FreeSync screen can flicker",
+        Toggle(L, "gameglass", "Frosted glass over games", "The clipboard panel, the window switcher, the glass around windows and Sea glass stay see-through over a game. Off, they turn solid there. On, a game can lose some frames, and a G-Sync or FreeSync screen can flicker",
             work.GlassOverGames, v => work.GlassOverGames = v);
         // frames are counted without asking for anything; only a game Windows keeps to itself needs its permission, so the
         // row waits until one has run, and goes once it's given

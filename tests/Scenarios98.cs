@@ -11,7 +11,7 @@ public static partial class Scenarios
     /// <summary>A hand, windows and screens, with what's drawn written down.</summary>
     internal sealed class ArrangeRig
     {
-        internal sealed class Sheet : IGlass { public List<Goo.Drop> Drops = new(); public ZonePane? Zone; public nint Below; public bool Shown, Gone; public int Holes; public void Show(IReadOnlyList<Goo.Drop> d, IEnumerable<RECT> h, float r, float s, float o, ZonePane? z) { Drops = d.ToList(); Holes = h.Count(); Zone = z; Shown = true; } public void Under(nint h) => Below = h; public void Hide() => Shown = false; public void Dispose() { Shown = false; Gone = true; } }
+        internal sealed class Sheet : IGlass { public List<Goo.Drop> Drops = new(); public ZonePane? Zone; public nint Below; public bool Shown, Gone; public int Holes; public bool Still; public void Show(IReadOnlyList<Goo.Drop> d, IEnumerable<RECT> h, float r, float s, float o, ZonePane? z, bool still) { Still = still; Drops = d.ToList(); Holes = h.Count(); Zone = z; Shown = true; } public void Under(nint h) => Below = h; public void Hide() => Shown = false; public void Dispose() { Shown = false; Gone = true; } }
         internal sealed class Panel : IPicker { public PickerShape Shape; public (int, int)? Over; public void Show(PickerShape s, (int layout, int cell)? o) { Shape = s; Over = o; } public bool Step(double dt) => false; public void Dispose() { Shape = null; } }
         public readonly FakeScreens D; public readonly FakeDesk Desk = new(); public readonly DragRun Run; public readonly Arranger A; public readonly Config C = new() { Arrange = true }; public readonly FakeClock Clock = new();
         public readonly List<Sheet> Sheets = new(); public Panel Picker; public POINT P; public string Rooms = "";
@@ -214,5 +214,26 @@ public static partial class Scenarios
         h.To(1440, 80, 0.05); Eq("", h.Log, "it waits for it"); h.Desk.Max.Remove(1); h.Desk.At[1] = Win(1065, 18, 500, 400);
         h.To(1400, 200, 0.2); Eq("taken ", h.Log, "then it's in the hand"); True(!h.Desk.Took, "its program isn't told of a button it never heard of"); Eq(Win(1025, 188, 500, 400), h.Desk.At[1], "held where it was held");
         h.To(990, 112, 0.4); Eq(Win(608, 100, 500, 400), h.Desk.At[1], "and it sticks beside the other");
+    }
+
+    [Scenario("the glass's window takes no more than the glass needs at rest, and only the screens it's on while it moves: it never lies over a game on the other one")]
+    public static void GlassKeepsToItself()
+    {
+        RECT one = new(0, 0, 1920, 1080), two = new(1920, 0, 4480, 1440); RECT[] all = [one, two]; var g = Win(2100, 100, 900, 600);
+        Eq(g, GlassArea.Of(g, null, true, all), "at rest"); Eq(new RECT(1920, 0, 4480, 1439), GlassArea.Of(g, null, false, all), "in motion: its screen, but for a line");
+        var a = GlassArea.Of(g, null, false, all); Eq(a, GlassArea.Of(Win(3000, 300, 900, 600), a, false, all), "it stays as it goes about there"); Eq(a, GlassArea.Of(g, a, true, all), "and as it comes to rest");
+        Eq(new RECT(0, 0, 4480, 1439), GlassArea.Of(Win(1800, 300, 900, 600), a, false, all), "over to the other: both"); Eq(new RECT(1920, 0, 2820, 600), GlassArea.Of(new RECT(1920, -8, 2820, 600), null, true, all), "nothing off the screen");
+        Eq(new RECT(0, 0, 1920, 1079), GlassArea.Of(new RECT(-4, -4, 1924, 1084), null, true, all), "a group that fills a screen isn't fullscreen"); var off = Win(9000, 9000, 50, 50); Eq(off, GlassArea.Of(off, null, true, all), "on no screen at all");
+        var r = new ArrangeRig((1, Win(300, 100, 500, 700)), (2, Win(1100, 100, 600, 700))); r.Press(1, 500, 110); r.To(760, 112, 0.5); r.Wait(0.3); True(r.Sheets.Any(s => s.Shown && !s.Still), "in motion"); r.Up(); r.Wait(1.2); True(r.Sheets.Any(s => s.Shown && s.Still), "then at rest");
+    }
+
+    [Scenario("the glass is solid where a game is in sight, though the window in the hand is the one in front; on another screen, over a browser or with no game it isn't")]
+    public static void GlassSolidOverGames()
+    {
+        RECT here = Win(0, 0, 1920, 1080), there = Win(1920, 0, 1920, 1080), small = Win(200, 200, 800, 600); int asked = 0;
+        (uint, RECT, Func<bool>) W(uint pid, RECT r, bool full = false) => (pid, r, () => { asked++; return full; });
+        True(GlassArea.Game([W(5, small), W(7, here)], [7], true, small), "under it"); True(GlassArea.Game([W(7, small)], [7], true, here), "in a window"); True(!GlassArea.Game([W(7, there)], [7], true, small), "on the other screen");
+        True(!GlassArea.Game([W(5, here, true)], [], true, small), "no game is known"); True(!GlassArea.Game([W(5, here, true)], [7], true, small), "something else"); Eq(0, asked, "nothing more is asked while games are looked for");
+        True(GlassArea.Game([W(5, small), W(6, here, true)], [], false, small), "with the strip off, what fills its screen is taken for one"); True(!GlassArea.Game([W(5, small), W(6, here)], [], false, small), "and nothing else is");
     }
 }

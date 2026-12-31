@@ -85,13 +85,13 @@ public sealed unsafe partial class PickerWindow : IPicker
 {
     const string Class = "Isola.Layouts"; const float Margin = 26;
     static bool registered;
-    readonly Func<Config> cfg; readonly Func<Color4> accent; readonly Action<nint, bool> window; readonly bool solid;
+    readonly Func<Config> cfg; readonly Func<Color4> accent; readonly Action<nint, bool> window; readonly Func<RECT, bool> covers; bool solid;
     readonly Canvas canvas = new(); readonly Animator anim = new(); readonly Spring shown; readonly Dictionary<(int, int), Spring> lit = new();
     nint hwnd; Surface surface; SeaGlass glass; bool glassFailed, leaving, dirty; PickerShape shape;
 
     static readonly SpringSpec In = new(0.24, 1), Out = new(0.15, 1), Light = new(0.13, 1);
 
-    public PickerWindow(Func<Config> cfg, Func<Color4> accent, Action<nint, bool> window, bool solid) { this.cfg = cfg; this.accent = accent; this.window = window; this.solid = solid; shown = anim.Make(0, In, 0.004); }
+    public PickerWindow(Func<Config> cfg, Func<Color4> accent, Action<nint, bool> window, Func<RECT, bool> solid) { this.cfg = cfg; this.accent = accent; this.window = window; covers = solid; shown = anim.Make(0, In, 0.004); }
 
     public void Show(PickerShape s, (int layout, int cell)? over)
     {
@@ -111,7 +111,7 @@ public sealed unsafe partial class PickerWindow : IPicker
                 var wc = new WNDCLASSEXW { cbSize = (uint)sizeof(WNDCLASSEXW), lpfnWndProc = &Proc, hInstance = inst, lpszClassName = name };
                 Win32.RegisterClassExW(&wc); registered = true;
             }
-        var r = shape.On; int m = shape.Screen.Px(Margin); int up = Math.Min(m, r.Top - shape.Screen.Bounds.Top);
+        var r = shape.On; solid = covers(r); int m = shape.Screen.Px(Margin); int up = Math.Min(m, r.Top - shape.Screen.Bounds.Top);
         hwnd = Win32.CreateWindowExW(Win32.WS_EX_NOREDIRECTIONBITMAP | Win32.WS_EX_LAYERED | Win32.WS_EX_TRANSPARENT | Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE, Class, "Isola layouts", Win32.WS_POPUP,
             r.Left - m, r.Top - up, r.Width + 2 * m, r.Height + up + m, 0, 0, inst, 0);
         if (hwnd == 0) return false;
