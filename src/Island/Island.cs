@@ -2669,6 +2669,8 @@ public sealed partial class Island : ITouchTarget
         }
     }
     public float Radius => (float)Math.Min(R.Value, H.Value / 2);
+    /// <summary>How far down it reaches now, with the pill under the strip as far as that has come.</summary>
+    public float Lowest { get { var b = Shape; return underK < 0.01f ? b.Bottom : Math.Max(b.Bottom, b.Bottom + (underNow.Bottom - b.Bottom) * Math.Min(underK, 1)); } }
     public float Presence => (float)presence.Value;
 
     bool loaderShown;

@@ -74,6 +74,17 @@ public sealed class Arranger : IDisposable
     /// <summary>The size it had before it was dragged anywhere.</summary>
     static RECT Was(DragNow n) => n.Start.Before ?? (n.Frame.Width == n.Start.Frame.Width && n.Frame.Height == n.Start.Frame.Height ? n.Start.Frame : n.Frame);
 
+    /// <summary>
+    /// The place the hand is on. The layouts slide with the island: with the hand still, what it was on stays chosen,
+    /// or letting go at that moment would put the window somewhere nobody asked for.
+    /// </summary>
+    (int layout, int cell)? Chosen(POINT p)
+    {
+        if (chosen is { } c && c.top != shape.Top && Math.Abs(p.X - c.at.X) + Math.Abs(p.Y - c.at.Y) < 12 * shape.Screen.Scale) return c.on;
+        var on = shape.At(p); chosen = (on, p, shape.Top); return on;
+    }
+    ((int, int)? on, POINT at, float top)? chosen;
+
     void Look(DragNow n, double dt)
     {
         last = n;
@@ -84,14 +95,16 @@ public sealed class Arranger : IDisposable
         // the layouts, once the pointer has been there a moment: not for one that only passes
         if (s != null && c.ArrangeEdges && !Covered())
         {
-            if (shape == null || shape.Screen != s) { shape = new PickerShape(s, IslandOn(s) + 10); picking = false; dwell = 0; }
-            // under what the island shows by now (a notification); once it's there it stays put, someone is aiming at it
-            else if (!picking && Math.Abs(shape.Top - IslandOn(s) - 10) > 0.5f) shape = new PickerShape(s, IslandOn(s) + 10);
+            float top = IslandOn(s) + 10;
+            if (shape == null || shape.Screen != s) { shape = new PickerShape(s, top); picking = false; dwell = 0; chosen = null; }
+            // under what the island shows by now: it goes down and up with a notification, or as the island opens
+            else if (Math.Abs(shape.Top - top) > 0.25f) shape = new PickerShape(s, top);
             if (!shape.Wanted(n.Cursor, picking)) { picking = false; dwell = 0; }
             else if (!picking && (dwell += dt) > 0.09) picking = true;
         }
         else { picking = false; dwell = 0; }
-        var over = picking ? shape.At(n.Cursor) : null;
+        if (!picking) chosen = null;
+        var over = picking ? Chosen(n.Cursor) : null;
         var was = aim;
         aim = over is { } o ? Places.For(s, shape.All[o.layout][o.cell], shape.All[o.layout]) : s != null && c.ArrangeEdges ? Places.AtEdge(n.Cursor, held) : null;
         if (aim != null && !aim.Cell.All && !desk.Sizes(held)) aim = null;   // it couldn't be made to fit

@@ -75,7 +75,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     public void Leave(nint h) => Do(() => { Run.Stop(h); settling.RemoveAll(s => s.h == h); });
     /// <summary>A window came forward, went away or was maximized: whether there's a maximized one to be pulled out of it is looked at again.</summary>
     /// <param name="quiet">a game is in front: nothing of the mouse is listened to</param>
-    public void Look(bool quiet) => Do(() => Listen(!quiet && !new NativeSnap().Windows && AnyMaximized()));
+    public void Look(bool quiet) => Do(() => Listen(!quiet && NativeSnap.Here.Ours && AnyMaximized()));
     /// <summary>Esc while a window is held.</summary>
     public void GiveUp() => Do(() => Run.GiveUp(clock.Now));
 
@@ -118,7 +118,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         {
             bool still = Run.Dragging, busy = Run.Busy || sizing != null || settled != null || settling.Count > 0;
             // held: at once when the mouse says so. On its way by itself: with the screen
-            if (!busy) Win32.MsgWaitForMultipleObjectsEx(0, null, Win32.INFINITE, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
+            if (!busy) Win32.MsgWaitForMultipleObjectsEx(0, null, finger.Wait(clock.Now) is var w && double.IsPositiveInfinity(w) ? Win32.INFINITE : (uint)(w * 1000) + 1, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
             else if (still || sizing != null) Win32.MsgWaitForMultipleObjectsEx(0, null, 4, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
             else { long t0 = Stopwatch.GetTimestamp(); if (Win32.DwmFlush() != 0 || Stopwatch.GetElapsedTime(t0).TotalMilliseconds < 0.5) Thread.Sleep(4); }
             while (Win32.PeekMessageW(out var m, 0, 0, 0, Win32.PM_REMOVE)) { if (m.message == Win32.WM_INPUT) { try { Raw(m.lParam); } catch (Exception ex) { Log.E("arrange", "reading the mouse failed", ex); press.Drop(); } } Win32.DispatchMessageW(m); }
@@ -128,6 +128,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
                 if (set is { } s) Run.Set = s;
                 while (todo.TryDequeue(out var a)) a();
                 Turn();
+                if (!Run.Dragging && finger.Due(clock.Now)) NativeSnap.Here.Finger(true);
             }
             catch (Exception ex) { Log.E("arrange", "a drag failed", ex); EndLooking(); sizing = null; settled = null; Sizes = false; settling.Clear(); Run.Begin(new DragStart(0, default, default, null, 1, new Dictionary<nint, RECT>(), None, None, [])); Run.Release(default, clock.Now); }
         }
@@ -241,10 +242,15 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         if (on && (ear = Win32.CreateWindowExW(0, "Static", "Isola.Ear", 0, 0, 0, 0, 0, Win32.HWND_MESSAGE, 0, 0, 0)) == 0) return;
         var dev = new RAWINPUTDEVICE { usUsagePage = 1, usUsage = 2 /*mouse*/, dwFlags = on ? Win32.RIDEV_INPUTSINK : Win32.RIDEV_REMOVE, hwndTarget = on ? ear : 0 };
         bool ok = Win32.RegisterRawInputDevices(&dev, 1, (uint)sizeof(RAWINPUTDEVICE));
+        if (on ? ok : finger.On) { if (on && Touchable()) finger.Begin(clock.Now); else if (finger.End()) NativeSnap.Here.Finger(false); }
         if (!ok) Log.W("arrange", "Windows doesn't tell of the mouse: a maximized window can't be dragged out of it");
         if (on && ok) return;
         Win32.DestroyWindow(ear); ear = 0; press.Drop();
     }
+
+    readonly FingerReady finger = new();
+    /// <summary>A touchscreen, or a pen's, that's there now.</summary>
+    static bool Touchable() => Win32.GetSystemMetrics(94 /*SM_DIGITIZER*/) is var d && (d & 0x80) != 0 && (d & 0xF) != 0 || Win32.GetSystemMetrics(95 /*SM_MAXIMUMTOUCHES*/) > 0;
 
     void Raw(nint l)
     {
@@ -253,6 +259,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         if (size < head + sizeof(RAWMOUSE) || size > 256) return;
         byte* buf = stackalloc byte[(int)size];
         if (Win32.GetRawInputData(l, Win32.RID_INPUT, buf, ref size, head) != size || ((RAWINPUTHEADER*)buf)->dwType != Win32.RIM_TYPEMOUSE) return;
+        if (finger.Mouse(clock.Now)) NativeSnap.Here.Finger(false);
         // this says which button it was itself: Windows' own word of what's down comes after it as often as before
         switch (BigPress.Main(((RAWMOUSE*)(buf + head))->Buttons, Win32.GetSystemMetrics(SM_SWAPBUTTON) != 0))
         {

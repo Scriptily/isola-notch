@@ -1316,8 +1316,8 @@ public sealed unsafe partial class App
         {
             Now = () => drag.Now, Aimed = on => drag.Run.Aimed = on, GroupsChanged = g => drag.Groups = g, Sizing = () => drag.Sizes,
             MakeGlass = () => GlassSheet.Make(Ours, Solid), MakePicker = () => new PickerWindow(() => cfg, () => Paint.Accent(island), Ours, Solid),
-            Covered = () => switcher?.Open == true || island.Mode is Mode.Expanded, Follow = RealDesk.Follow, Lowest = RealDesk.Lowest,
-            IslandOn = s => host.Shown && host.Monitor is { } m && m.Handle == s.Handle ? Math.Clamp(island.Shape.Bottom, 0, 240) : 0,
+            Covered = () => switcher?.Open == true, Follow = RealDesk.Follow, Lowest = RealDesk.Lowest,
+            IslandOn = s => host.Shown && host.Monitor is { } m && m.Handle == s.Handle ? Math.Clamp(island.Lowest, 0, s.Bounds.Height / s.Scale * 0.6f) : 0,
             Round = Environment.OSVersion.Version.Build >= 22000 ? 8 : 0,
         };
         arranger.Places.Room = OfferRoom;
@@ -1345,7 +1345,7 @@ public sealed unsafe partial class App
         void Try(Action a) { try { a(); } catch (Exception ex) { Log.E("arrange", "arranging a window failed", ex); arranger.Clear(); } }
     }
 
-    readonly NativeSnap snap = new();
+    readonly NativeSnap snap = NativeSnap.Here;
     /// <summary>Windows' own snapping stands aside while Isola arranges. With the Slick Window Arrangement mod on, dragging is the mod's, and Windows' edges stay.</summary>
     void SyncSnap() { if (quit || ending) return; snap.Sync(cfg.Arrange && !Showcasing && !Slick.On); LookMaximized(); }
     /// <summary>With Windows' snapping aside, a maximized window is only pulled out of that by Isola.</summary>

@@ -45,13 +45,14 @@ public sealed class PickerShape
     }
     (float x, float y) To(POINT p) { var r = On; return ((p.X - r.Left) / Screen.Scale, (p.Y - r.Top) / Screen.Scale); }
 
-    /// <summary>The place under the pointer; between two, the nearer one, so there's no dead stripe in a layout.</summary>
+    /// <summary>The place under the pointer, or the nearest one anywhere on the panel: a finger covers what it's on, and there's no dead stripe between two.</summary>
     public (int layout, int cell)? At(POINT p)
     {
         var (x, y) = To(p);
         for (int i = 0; i < All.Count; i++)
         {
-            var t = Tile(i); if (!new Box(t.X - Between / 2, t.Y, t.W + Between, t.H).Contains(x, y)) continue;   // (the gap between two layouts too: the preview would blink on the way across)
+            var t = Tile(i); float l = i == 0 ? 0 : t.X - Between / 2, r = i == All.Count - 1 ? W : t.Right + Between / 2;   // (the gap between two layouts too: the preview would blink on the way across)
+            if (!new Box(l, 0, r - l, H).Contains(x, y)) continue;
             float Away(Box b) => Math.Max(Math.Max(b.X - x, x - b.Right), 0) + Math.Max(Math.Max(b.Y - y, y - b.Bottom), 0);
             return (i, Enumerable.Range(0, All[i].Length).MinBy(c => Away(Place(i, c))));
         }
@@ -96,7 +97,8 @@ public sealed unsafe partial class PickerWindow : IPicker
     public void Show(PickerShape s, (int layout, int cell)? over)
     {
         if (s == null) { if (!leaving && hwnd != 0) { leaving = true; shown.To(0, Out); dirty = true; } return; }
-        if (shape == null || shape.Screen != s.Screen || shape.Top != s.Top) { Close(); shape = s; if (!Make()) return; }
+        if (shape == null || shape.Screen != s.Screen) { Close(); shape = s; if (!Make()) return; }
+        else if (shape.Top != s.Top) { shape = s; var r = s.On; int m = s.Screen.Px(Margin); Win32.SetWindowPos(hwnd, 0, r.Left - m, r.Top - above, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE); }
         if (leaving || shown.Target == 0) { leaving = false; shown.To(1, In); dirty = true; }
         for (int i = 0; i < s.All.Count; i++) for (int c = 0; c < s.All[i].Length; c++) At(i, c).To(over is { } o && o.layout == i && o.cell == c ? 1 : 0);
     }
@@ -111,7 +113,7 @@ public sealed unsafe partial class PickerWindow : IPicker
                 var wc = new WNDCLASSEXW { cbSize = (uint)sizeof(WNDCLASSEXW), lpfnWndProc = &Proc, hInstance = inst, lpszClassName = name };
                 Win32.RegisterClassExW(&wc); registered = true;
             }
-        var r = shape.On; solid = covers(r); int m = shape.Screen.Px(Margin); int up = Math.Min(m, r.Top - shape.Screen.Bounds.Top);
+        var r = shape.On; solid = covers(r); int m = shape.Screen.Px(Margin); int up = above = Math.Min(m, r.Top - shape.Screen.Bounds.Top);
         hwnd = Win32.CreateWindowExW(Win32.WS_EX_NOREDIRECTIONBITMAP | Win32.WS_EX_LAYERED | Win32.WS_EX_TRANSPARENT | Win32.WS_EX_TOPMOST | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE, Class, "Isola layouts", Win32.WS_POPUP,
             r.Left - m, r.Top - up, r.Width + 2 * m, r.Height + up + m, 0, 0, inst, 0);
         if (hwnd == 0) return false;
@@ -123,7 +125,7 @@ public sealed unsafe partial class PickerWindow : IPicker
         Win32.ShowWindow(hwnd, 4 /*SW_SHOWNOACTIVATE*/);
         return true;
     }
-    Box at;
+    Box at; int above;   // how much of its window is over the panel, for the shadow
 
     [UnmanagedCallersOnly] static nint Proc(nint h, uint m, nint w, nint l) => m == 0x84 ? -1 : Win32.DefWindowProcW(h, m, w, l);
 

@@ -136,12 +136,12 @@ public static partial class Scenarios
         m = new GlassModel(); m.Begin(1, a, [(2, b), (3, c)]); for (int i = 0; i < 150; i++) m.Step(0.01, far, 0, [], false, true); Eq(2, m.Others.Count(), "two still stand together");
     }
 
-    [Scenario("the layouts come out under a notification the island shows by then, still only at the screen's edge, and stay put once they're there")]
+    [Scenario("the layouts come out under a notification the island shows by then, still only at the screen's edge, with no gap between two of them")]
     public static void PickerUnderNotice()
     {
         var r = new ArrangeRig((1, Win(300, 400, 500, 400))); float island = 30; r.A.IslandOn = _ => island;
         r.Press(1, 400, 410); r.To(900, 500, 0.3); island = 160; r.To(960, 160, 0.3); r.Wait(0.3); True(r.Picker?.Shape == null, "not yet at the notification's lower edge");
-        r.To(960, 60, 0.2); r.Wait(0.3); Eq(170f, r.Picker?.Shape?.Top ?? 0, "under it"); island = 30; r.Wait(0.3); r.To(960, 200, 0.2); Eq(170f, r.Picker?.Shape?.Top ?? 0, "where it was"); True(r.Picker.Over != null, "a place under the pointer"); for (int x = 700; x <= 1220; x += 4) { r.To(x, 210, 0.01); True(r.Picker.Over != null, $"nothing at {x}"); } r.Up();
+        r.To(960, 60, 0.2); r.Wait(0.3); Eq(170f, r.Picker?.Shape?.Top ?? 0, "under it"); r.To(960, 200, 0.2); True(r.Picker.Over != null, "a place under the pointer"); for (int x = 700; x <= 1220; x += 4) { r.To(x, 210, 0.01); True(r.Picker.Over != null, $"nothing at {x}"); } r.Up();
     }
 
     [Scenario("windows that are moved together with Shift take their glass along, in one piece")]
@@ -163,7 +163,7 @@ public static partial class Scenarios
         Eq(2, WindowDrag.Holds(1, () => Now(2)), "it came under the pointer"); Eq(1, WindowDrag.Holds(1, () => Now(1)), "a browser's tab"); Eq(1, WindowDrag.Holds(1, () => Now(12)), "not its edge by chance");
     }
 
-    sealed class FakeSnap : ISnapSwitch { bool on; public int Sets; public FakeSnap(bool chosen) { on = Chosen = chosen; } public bool On { get => on; set { on = value; Sets++; } } public bool Chosen { get; set; } }
+    sealed class FakeSnap : ISnapSwitch { bool on; public int Sets; public FakeSnap(bool chosen) { on = Chosen = chosen; } public bool On { get => on; set { on = value; Sets++; } } public bool Chosen { get; set; } public bool Docking { get; set; } = true; public bool DockingChosen { get; set; } = true; public void Quietly(bool v) => on = v; }
 
     [Scenario("Windows' own snapping is off while Isola arranges, and after it's as the user had it: on, off, or changed meanwhile, also when Isola never got to put it back")]
     public static void WindowsSnapStandsAside()
@@ -362,5 +362,40 @@ public static partial class Scenarios
         Eq("3", string.Join(",", WindowDrag.Along([G(1, 2, 3), G(4, 5)], 1, h => h != 2)), "the other window comes along, the game doesn't");
         Eq("", string.Join(",", WindowDrag.Along([G(1, 2)], 1, h => h != 2)), "beside the game alone, it goes by itself");
         Eq("5", string.Join(",", WindowDrag.Along([G(1, 2, 3), G(4, 5)], 4, _ => true)), "others as ever");
+    }
+
+    [Scenario("a finger pulls a maximized window out: Windows' part of it is ready while the mouse lies still, gone at its next move, and never left behind")]
+    public static void FingerPullsMaximized()
+    {
+        var w = new FakeSnap(true); var s = new NativeSnap(w); var f = new FingerReady(); double t = 10;
+        True(!f.Due(t) && double.IsPositiveInfinity(f.Wait(t)), "no maximized window or no touchscreen: nothing"); s.Finger(true); True(w.On && w.Docking, "not while Windows snaps by itself");
+        s.Sync(true); int told = w.Sets; f.Begin(t); True(!f.Due(t + 0.5) && f.Wait(t + 0.5) is > 0.6 and < 0.8, "the mouse was just there"); True(f.Due(t + 1.3) && !f.Due(t + 1.4), "once");
+        s.Finger(true); True(w.On && !w.Docking && s.Ours, "Windows lets it go, and snaps nothing at the edges"); s.Sync(true); True(w.On && !w.Docking, "and that isn't undone for being on"); 
+        True(f.Mouse(t + 2), "the mouse moved"); s.Finger(false); True(!w.On && w.Docking, "all of it aside again"); Eq(told, w.Sets, "without a word to every program"); True(!f.Mouse(t + 2.1) && !f.Due(t + 3) && f.Due(t + 3.4), "and ready again after");
+        s.Finger(true); s.Sync(false); True(w.On && w.Docking && !s.Ours, "turned off: as the user had it"); True(f.End() && !f.End(), "no maximized one left"); s.Finger(false); True(w.On && w.Docking, "nothing after that");
+        w = new FakeSnap(false); s = new NativeSnap(w); s.Sync(true); s.Finger(true); True(w.On, "ready too with Windows' snapping off by choice"); s.Sync(false); True(!w.On && w.Docking, "and off again after");
+        w = new FakeSnap(false); s = new NativeSnap(w); s.Sync(true); s.Finger(true); new NativeSnap(w).Sync(false); True(!w.On && w.Docking, "Isola was ended meanwhile: put back by who looks after it");
+    }
+
+    [Scenario("the layouts under the island slide with it as it grows and shrinks, and what a still hand is on stays chosen meanwhile")]
+    public static void PickerSlidesWithIsland()
+    {
+        var r = new ArrangeRig((1, Win(300, 300, 500, 400))); float island = 34; r.A.IslandOn = _ => island;
+        r.Press(1, 400, 310); r.To(960, 3, 0.4); r.Wait(0.3); True(r.A.PickingForTest, "there"); Eq(44f, r.A.ShapeForTest.Top, "under it");
+        var b = r.A.ShapeForTest.On; var place = r.A.ShapeForTest.Place(1, 0); int x = b.Left + (int)(place.X + place.W / 2), y = b.Top + (int)place.Y + 6; r.To(x, y, 0.3); r.Wait(0.1); Eq((1, 0), r.Picker.Over, "on the second one's left part"); var aim = r.A.AimForTest;
+        float last = r.Picker.Shape.Top; for (int i = 0; i < 60; i++) { island = 34 + 96 * Math.Min(1, i / 40f); r.Wait(0.008); float at = r.Picker.Shape.Top; Near(island + 10, at, 3, "in step with it"); True(at >= last, "no jump back"); last = at; Eq((1, 0), r.Picker.Over, $"still chosen, {at:0} down"); }
+        Eq(aim, r.A.AimForTest, "and that's where it would go"); r.To(x + 40, y + 100, 0.2); r.Wait(0.05); True(r.Picker.Over is { } o && o != (1, 0) || r.Picker.Over == null, "the hand moves on: what's under it");
+        for (int i = 0; i < 50; i++) { island = Math.Max(34, island - 4); r.Wait(0.008); } Eq(44f, r.Picker.Shape.Top, "and up again");
+        var p = r.Picker.Shape; Eq((0, 0), p.At(new POINT(p.On.Left + 2, p.On.Top + 2)), "the panel's corner is its nearest place"); Eq(null, p.At(new POINT(p.On.Left + 2, p.On.Bottom + 6)), "beside it is nothing");
+    }
+
+    [Scenario("the other windows offered beside one that took two thirds: the panel fits a narrow place, and doesn't come where it couldn't be read")]
+    public static void OfferFitsNarrow()
+    {
+        foreach (var (w, h) in new[] { (427f, 672f), (340f, 500f), (629f, 672f) })
+        {
+            var v = new Isola.Island.SwitchView(new FakeClock()); v.Open(Enumerable.Range(0, 3).Select(i => SwitchRig.Win(i)).ToList(), [], 0, true, false); (float pw, float ph) = v.Size(w, h); True(pw > 200 && pw <= w && ph <= h, $"{pw}x{ph} in {w}x{h}");
+        }
+        True(WindowSwitcher.Roomy(640, 144) && !WindowSwitcher.Roomy(420, 144) && WindowSwitcher.Roomy(420, 96), "a third of a 1280 screen at 150% is too narrow");
     }
 }

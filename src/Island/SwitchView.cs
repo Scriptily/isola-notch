@@ -480,7 +480,8 @@ public sealed class SwitchView
             w = Math.Max(w, f.W); h = one ? f.H : Math.Max(h, f.H); one = false;
         }
         if (DeskRow) w = Math.Max(w, Math.Min(inW, (desktops.Count + (stays ? 1 : 0)) * (DeskW + Gap) - Gap));
-        wide = Math.Clamp(w, 360, inW); listH = Math.Min(h, inH);
+        wide = Math.Min(Math.Max(w, 360), inW);   // (beside a window that took two thirds there may be less than that)
+        listH = Math.Min(h, inH);
         Relay();
         return (wide + 2 * Pad, listH + 2 * Pad + Bar + (DeskRow ? DeskH + DeskGap : 0));
     }

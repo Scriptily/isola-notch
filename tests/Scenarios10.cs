@@ -281,8 +281,9 @@ public static partial class Scenarios
         isl.Svc.Media = media; media.LastPlayingAt = clock.Now; isl.ActivityChanged();
         isl.SetStrip(true, false, "");
         using var off = new Offscreen(1200, 300);
-        for (int i = 0; i < 180; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); }
+        float low = 0, step = 0; for (int i = 0; i < 180; i++) { clock.Advance(1 / 60.0, isl); off.Draw(c => isl.Render(c)); if (i > 0) step = Math.Max(step, Math.Abs(isl.Lowest - low)); low = isl.Lowest; }
         Eq("media", isl.UnderKind, "the song under the strip");
+        True(low > isl.Shape.Bottom + 15 && step < 12, $"what hangs under the island goes under the song too, sliding ({isl.Shape.Bottom:0}, {low:0}, by {step:0.0} at most)");
         var box = isl.Shape;
         // the glow's line along the strip's lower edge, where the song's pill hangs and beside it
         int Lum((int r, int g, int b) p) => p.r + p.g + p.b;

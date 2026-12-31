@@ -244,6 +244,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     sealed record Free(RECT In, Action<OpenWindow> Picked);
     Free offer;
 
+    /// <summary>A third of a small screen at a large scale has no room for a panel with windows to pick from.</summary>
+    internal static bool Roomy(int width, uint dpi) => width * 96f / dpi >= 320;
+
     /// <summary>
     /// The same pictures of windows, for a free place beside one that was just arranged: it opens there, with nothing
     /// held, and the window picked goes to that place. Anything else (Esc, a click beside it, another window) closes it.
@@ -253,6 +256,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     public bool Offer(nint on, RECT place, nint beside, Func<OpenWindow, bool> which, Action<OpenWindow> picked)
     {
         if (open || Broken || Win32.GetForegroundWindow() != beside) return false;
+        if (!Roomy(place.Width, Win32.GetDpiForMonitor(on, 0, out uint d, out _) == 0 ? d : 96)) return false;
         var windows = Windows.List().Where(w => w.Desktop == Guid.Empty && which(w)).ToList();
         if (windows.Count == 0) return false;
         Try("offering windows", () =>
