@@ -254,7 +254,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
         // the tab chosen from outside (the island, search) is scrolled into view in a short sidebar
         if (sideBox.H > 0) sideTarget = Math.Clamp(sideTarget, i * 40f + 48 - sideBox.H, i * 40f);
         StopListening();
-        section = i; scrollTarget = 0; focusField = null; helpOpen = null; choiceOpen = null; colorOpen = -1; notesOpen = resetOpen = false; ux.Forget("reset:in"); dirty = true;
+        section = i; scrollTarget = appsTarget = 0; ux.Forget("apps:scroll"); focusField = null; helpOpen = null; choiceOpen = null; colorOpen = -1; notesOpen = resetOpen = false; ux.Forget("reset:in"); dirty = true;
         if (name == "About" && Environment.GetEnvironmentVariable("ISOLA_SETTINGS_NOTES") == "1") OpenNotes();   // testing: a screenshot of it
         // testing: open scrolled down, for a screenshot without touching the wheel
         if (float.TryParse(Environment.GetEnvironmentVariable("ISOLA_SETTINGS_SCROLL"), out float sy)) scrollTarget = sy;
@@ -396,13 +396,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
                     // over the sidebar: it scrolls if its tabs don't fit, and the page never does
                     if (wy >= sideBox.Y && wy < sideBox.Bottom) sideTarget = Math.Clamp(sideTarget - Win32.HiWord(w) / 120f * 80, 0, sideMax);
                 }
-                else if (!ux.WheelAt(wx, wy, Win32.HiWord(w), false, shift: Win32.GetAsyncKeyState(0x10) < 0))
-                {
-                    Win32.GetClientRect(hwnd, out var rc);
-                    // precision touchpads send small deltas; mouse wheels 120 per notch
-                    choiceOpen = null; colorOpen = -1;   // an open list stays with its row, so scrolling closes it
-                    scrollTarget = Math.Clamp(scrollTarget - Win32.HiWord(w) / 120f * 110, 0, Math.Max(0, contentH - (rc.Height / scale - GlassCaption.H)));
-                }
+                else WheelPage(wx, wy, Win32.HiWord(w), Win32.GetAsyncKeyState(0x10) < 0);
                 dirty = true; return 0;
             }
             case Win32.WM_KEYDOWN or Win32.WM_KEYUP or Win32.WM_CHAR or Win32.WM_SYSKEYDOWN or 0x105 /*WM_SYSKEYUP*/ or Win32.WM_SYSCHAR
@@ -430,7 +424,16 @@ public sealed unsafe partial class SettingsWindow : IMoving
         return null;
     }
 
-    // ---- a finger: taps press, sideways on a slider drags it, up and down scrolls the page ----
+    /// <summary>The wheel over the page: the list under it, or the page.</summary>
+    internal void WheelPage(float x, float y, float delta, bool shift = false)
+    {
+        if (ux.WheelAt(x, y, delta, false, PopupOpen ? double.NaN : Ui.Clock.Now, shift)) return;
+        // precision touchpads send small deltas; mouse wheels 120 per notch
+        choiceOpen = null; colorOpen = -1;   // an open list stays with its row, so scrolling closes it
+        scrollTarget = Math.Clamp(scrollTarget - delta / 120f * 110, 0, MaxScroll()); dirty = true;
+    }
+
+    // ---- a finger: taps press, sideways on a slider drags it, up and down scrolls the page, or the list on it ----
     uint touchId; float touchX0, touchY0; int touchKind;   // 0 undecided, 1 dragging a control, 2 scrolling
     readonly PagePan pan = new();
 
@@ -444,7 +447,12 @@ public sealed unsafe partial class SettingsWindow : IMoving
         if (!Win32.GetPointerInfo(id, out var pi) || pi.pointerType == Win32.PT_MOUSE) return false;
         var p = pi.ptPixelLocation; Win32.ScreenToClient(hwnd, ref p);
         float x = p.X / scale, y = p.Y / scale - GlassCaption.H;   // the page sits below the title bar
-        double now = Ui.Clock.Now;
+        Touched(m, id, x, y, Ui.Clock.Now);
+        return true;
+    }
+
+    internal void Touched(uint m, uint id, float x, float y, double now)
+    {
         switch (m)
         {
             case Win32.WM_POINTERDOWN:
@@ -462,26 +470,29 @@ public sealed unsafe partial class SettingsWindow : IMoving
                     if (!vertical && ux.PressedZone?.Drag != null) touchKind = 1;
                     else if (resetOpen) { touchKind = 4; ux.CancelPress(); }
                     else if (notesOpen) { touchKind = notesCard.Contains(touchX0, touchY0) ? 3 : 4; ux.CancelPress(); if (touchKind == 3) pan.Begin(notesScroll, NotesMax(), touchY0, now); }
+                    // the apps' list, unless it's at its end that way: then the page, as with the wheel
+                    else if (appsView.Contains(touchX0, touchY0) && AppsGo(y - touchY0)) { touchKind = 5; ux.CancelPress(); helpOpen = null; pan.Begin(appsScroll, appsMax, touchY0, now); }
                     else { touchKind = 2; ux.CancelPress(); helpOpen = null; pan.Begin(scrollY, MaxScroll(), touchY0, now); }
                 }
                 if (touchKind == 1) ux.Move(x, y);
                 else if (touchKind == 2) { scrollTarget = pan.Move(y, now); ux.Snap("set:scroll", scrollTarget); }
                 else if (touchKind == 3) { notesScrollTarget = pan.Move(y, now); ux.Snap("notes:scroll", notesScrollTarget); }
+                else if (touchKind == 5) { appsTarget = pan.Move(y, now); ux.Snap("apps:scroll", appsTarget); }
                 break;
             case Win32.WM_POINTERUP:
                 if (id != touchId) break;
                 if (touchKind == 2) { var (to, v) = pan.End(now); scrollTarget = to; ux.SetVelocity("set:scroll", v); }
                 else if (touchKind == 3) { var (to, v) = pan.End(now); notesScrollTarget = to; ux.SetVelocity("notes:scroll", v); }
+                else if (touchKind == 5) { var (to, v) = pan.End(now); appsTarget = to; ux.SetVelocity("apps:scroll", v); }
                 else if (touchKind == 4) ux.CancelPress();   // a swipe beside the open popup scrolls nothing
                 else { ux.Up(x, y); TouchKeyboard.Want(hwnd, focusField != null); }
-                ux.Slop = 0; ux.Leave(); touchId = 0;
+                ux.Slop = 0; ux.Leave(); touchId = 0; touchKind = 0;
                 break;
         }
         dirty = true;
-        return true;
     }
 
-    float MaxScroll() { Win32.GetClientRect(hwnd, out var rc); return Math.Max(0, contentH - (rc.Height / scale - GlassCaption.H)); }
+    float MaxScroll() => Math.Max(0, contentH - pageH);
 
     void Changed()
     {
@@ -696,6 +707,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
         // the page fades where there's more to scroll, rather than slicing a card in half
         // its scroll bar sits in the page's right margin (32 px), so the cards needn't narrow for it
         Paint.ScrollBar(c, ux, "settings", new Box(220, 0, W - 220 - 6, H), scrollY, scrollTarget, contentH, 1, v => { scrollTarget = v; dirty = true; }, "set:scroll");
+        if (touchKind == 2) c.MovingText = true;   // under a finger the page is always where it's going, and still moves
         c.FadeScroll(new Box(220, 0, W - 220, H), scrollY, contentH - H, 28);
         float y = 24 - scrollY;
         // under the release notes the page, its title too, goes out of focus (its controls can't be reached then)
@@ -716,7 +728,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
         c.Blurred(7 * nt, () => c.Text(title, new Box(area.X, ty, area.W, 36), 26, Col.White, FontWeight.SemiBold));
         y += 52;
         var L = new Layout(this, c, area.X, y, area.W);
-        pageH = H;
+        pageH = H; appsView = default;
         // under a popup the page goes out of focus, every page alike: only the title did on most pages, the rows
         // stayed sharp under "Forget what search has learned?" (About and the search results did it themselves)
         string name = Sections[section].name;

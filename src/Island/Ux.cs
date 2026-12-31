@@ -40,6 +40,11 @@ public sealed partial class Ux
         public bool Notched;
         /// <summary>A scroll area with more than fits (the default): the keyboard scrolls it.</summary>
         public bool Overflows = true;
+        /// <summary>Whether it has anywhere left to go that way (the wheel's sign: up is positive). A scroll that starts where it hasn't is for the page around it.</summary>
+        public Func<float, bool> Goes;
+        /// <summary>The part of a list that shows: pressed past it, a row half scrolled out isn't the one meant.</summary>
+        internal Box? Seen;
+        internal bool Away(float x, float y) => Seen is { } s && !s.Contains(x, y);
         /// <summary>Its wheel changes a value (a slider, a light's brightness) and scrolls nothing: only with Shift held.</summary>
         public bool WheelSets;
         /// <summary>A popup's surroundings: a press on them closes it, and the keyboard stays in what's above them.</summary>
@@ -128,6 +133,8 @@ public sealed partial class Ux
         for (int i = building.Count - 1; i >= from; i--)
             if (!b.Contains(building[i].Box.CX, building[i].Box.CY)) building.RemoveAt(i);
     }
+    /// <summary>The zones added since <paramref name="from"/> are rows of a list: the pointer finds them only where the list shows, the keyboard past its ends too.</summary>
+    public void SeenWithin(int from, Box b) { for (int i = from; i < building.Count; i++) building[i].Seen = b; }
     public void ClearZones() { live = new List<Zone>(); Pressed = null; Dragging = null; Hot = null; }
     /// <summary>
     /// Test harness only (ISOLA_ZONES): after each frame whose click
@@ -295,7 +302,7 @@ public sealed partial class Ux
         for (int i = live.Count - 1; i >= 0; i--)
         {
             var z = live[i];
-            if (z.Click == null && z.Drag == null || z.KeysOnly) continue;
+            if (z.Click == null && z.Drag == null || z.KeysOnly || z.Away(x, y)) continue;
             if (!z.Box.Contains(x, y)) continue;
             return Small(z) ? Nearest(z, i, x, y) : z.Backing ? Beside(x, y, i + 1) ?? z : z;
         }
@@ -310,7 +317,7 @@ public sealed partial class Ux
         for (int i = live.Count - 1; i >= from; i--)
         {
             var z = live[i];
-            if (z.Click == null && z.Drag == null || z.Backing || z.KeysOnly) continue;
+            if (z.Click == null && z.Drag == null || z.Backing || z.KeysOnly || z.Away(x, y)) continue;
             float dx = Math.Max(0, Math.Max(z.Box.X - x, x - z.Box.Right)), dy = Math.Max(0, Math.Max(z.Box.Y - y, y - z.Box.Bottom));
             float d = MathF.Sqrt(dx * dx + dy * dy);
             if (d <= bestD) { best = z; bestD = d; }
@@ -503,7 +510,8 @@ public sealed partial class Ux
     /// <summary>
     /// The wheel scrolls the topmost list under the pointer, and never changes a slider or a light it passes on the way:
     /// with Shift held it does that, and only that. Given <paramref name="now"/>, a scroll keeps going to the zone it
-    /// started on while the notches keep coming (as browsers do).
+    /// started on while the notches keep coming (as browsers do): a list that comes under the pointer doesn't stop the
+    /// page, and a list at its end doesn't send the rest of the scroll to the page.
     /// </summary>
     public bool WheelAt(float x, float y, float delta, bool horizontal, double now = double.NaN, bool shift = false)
     {
@@ -515,18 +523,20 @@ public sealed partial class Ux
             if (live[i].Covers && live[i].Box.Contains(x, y)) break;
         }
         var z = shift ? set : null;
+        if (!shift && wheelPage && now - wheelAt < LatchSeconds && Math.Abs(x - wheelX) + Math.Abs(y - wheelY) < 12 && Layer(live) < 0) { wheelAt = now; return false; }
         if (z == null && !double.IsNaN(now) && now - wheelAt < LatchSeconds && wheelZone != null) z = live.FirstOrDefault(q => q.Id == wheelZone && !q.WheelSets && Takes(q));
-        for (int i = live.Count - 1; z == null && i >= 0; i--) if (!live[i].WheelSets && Takes(live[i])) z = live[i];
+        for (int i = live.Count - 1; z == null && i >= 0; i--) if (!live[i].WheelSets && Takes(live[i]) && live[i].Goes?.Invoke(delta) != false) z = live[i];
         // the wheel did nothing at all: the slider under it says what would
         if (!shift && set != null && Page == null && z is not { Overflows: true }) { hintOn = set.Id; RequestFrame(); }
         else if (shift && z == set) hintOn = null;
-        wheelZone = z?.Id; wheelAt = now;
+        wheelZone = z?.Id; wheelAt = now; wheelX = x; wheelY = y; wheelPage = z == null && Page != null;
         if (z == null) return false;
         z.Wheel(delta, horizontal); RequestFrame(); return true;
     }
     /// <summary>How long after its last notch a scroll still belongs to the zone it started on.</summary>
     public const double LatchSeconds = 0.5;
     bool shifted;   // a slider was changed with Shift and an arrow: no more need to say how
+    bool wheelPage; float wheelX, wheelY;   // the scroll is the page's, and where the pointer was
     string wheelZone, hintOn; double wheelAt = double.NegativeInfinity;
     /// <summary>
     /// The wheel was tried on this one without Shift: said until the pointer leaves it. On a timer, coming back to the

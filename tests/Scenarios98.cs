@@ -523,17 +523,97 @@ public static partial class Scenarios
         void Tap(SettingsRig g, string id) { var z = g.W.UxForTest.Find(id); True(z?.Click != null, id + " can be pressed"); z.Click(); g.Frames(3); }
         NotificationApps.Learn(c, pcs.Select(n => From(n)).Concat(phones.Select(n => From(n, bundle: "com." + n.Replace(" ", "")))).Append(From("Phone Link", PhoneLinkApp)));
         using var r = new SettingsRig(new Hub(), c); int asked = 0; r.W.AppIconOf = a => { Interlocked.Increment(ref asked); return a.Name == "Slack" ? null : Dot(a.Name); }; r.W.GoTo("Notifications");
-        r.Frames(60); for (int i = 0; i < 100 && asked < 7; i++) { Thread.Sleep(10); r.Frame(); } r.Frames(40); r.ScrollShot(230, "apps-first"); Eq(SettingsWindow.AppsAtFirst, r.W.UxForTest.LiveForTest.Count(z => z.Id.StartsWith("app:show:") && z.Id != "app:show:new"), "the first ones");
+        r.Frames(60); for (int i = 0; i < 100 && asked < 7; i++) { Thread.Sleep(10); r.Frame(); } r.Frames(40); r.ScrollShot(230, "apps-first"); Eq(SettingsWindow.AppsShown, InView(r), "ten of them, and the rest a scroll away");
         Tap(r, "app:show:phone:com.Discord"); True(r.Cfg.NotificationApps.Count(a => !a.Show) == 1 && r.Cfg.NotificationApps.First(a => !a.Show) is { Phone: true, Name: "Discord" }, "the phone's Discord off, the PC's on");
         Tap(r, "app:say:Calendar.id"); False(r.Cfg.NotificationApps.First(a => a.Name == "Calendar").Announce, "not read out"); r.Frames(30); var held = r.W.UxForTest.Find("app:say:phone:com.Discord"); True(held?.Click == null, "one that isn't shown can't be read out");
-        Tap(r, "apps:all"); r.Frames(90); Eq(11, r.W.UxForTest.LiveForTest.Count(z => z.Id.StartsWith("app:show:") && z.Id != "app:show:new"), "all of them"); r.ScrollShot(330, "apps-all"); Tap(r, "app:typed:Teams"); Eq(0, r.Cfg.NotificationMutedApps.Count, "the typed one on again"); r.Frames(5); False(r.Has("app:typed:Teams"), "and gone");
+        r.ScrollShot(330, "apps-all"); Tap(r, "app:typed:Teams"); Eq(0, r.Cfg.NotificationMutedApps.Count, "the typed one on again"); r.Frames(5); False(r.Has("app:typed:Teams"), "and gone");
         Tap(r, "apps:announce"); True(!r.Cfg.NewAppsAnnounce && r.Cfg.NotificationApps.All(a => !a.Announce), "none read out"); r.Frames(40); Tap(r, "app:say:Mail.id"); True(r.Cfg.NotificationApps.Single(a => a.Announce).Name == "Mail", "but one"); Tap(r, "apps:announce"); True(!r.Cfg.NotificationApps.Any(a => a.Announce), "all off again"); Tap(r, "apps:announce"); True(r.Cfg.NewAppsAnnounce && r.Cfg.NotificationApps.All(a => a.Announce), "all on");
         Tap(r, "app:show:new"); False(r.Cfg.NewAppsShow, "new apps start off"); r.W.SetFieldForTest("appsearch", "phone"); r.Frames(90); Eq(5, r.W.UxForTest.LiveForTest.Count(z => z.Id.StartsWith("app:show:")), "what comes through the phone"); r.ScrollShot(330, "apps-search");
         // no voice: one column. An app that comes while Settings is open joins the list there
         r.W.SetFieldForTest("appsearch", ""); r.W.WorkForTest.Announce = false; r.W.ChangedForTest(); r.Frames(90); False(r.W.UxForTest.LiveForTest.Any(z => z.Id.StartsWith("app:say:")), "nothing to announce"); r.ScrollShot(230, "apps-quiet");
         r.W.ChangedElsewhere(r.Cfg); var now = r.Cfg.Clone(); NotificationApps.Learn(now, [From("Aardvark")]); r.Cfg = now; r.W.ChangedElsewhere(now); r.Frames(60); True(r.Has("app:show:Aardvark.id"), "there at once");
-        using var e = new SettingsRig(new Hub(), new Config()); e.W.GoTo("Notifications"); e.Frames(30); e.ScrollShot(230, "apps-none"); True(e.Has("app:show:new") && !e.Has("apps:all") && !e.Has("f:appsearch"), "none yet");
+        using var e = new SettingsRig(new Hub(), new Config()); e.W.GoTo("Notifications"); e.Frames(30); e.ScrollShot(230, "apps-none"); True(e.Has("app:show:new") && !e.Has("apps:list") && !e.Has("f:appsearch"), "none yet");
         e.W.GoTo("Notifications"); e.W.WorkForTest.Announce = true; e.W.ChangedForTest(); e.Frames(40); var sl = e.W.UxForTest.Find("s:annvol"); e.ScrollShot(560, "apps-volume"); True(sl?.Adjust != null, "the voice's volume"); sl.Adjust(1); e.Frames(3); Eq(1.05, e.Cfg.AnnounceLevel, "a step up");
+    }
+
+    static int InView(SettingsRig r) => r.W.UxForTest.LiveForTest.Count(z => z.Id.StartsWith("app:show:") && z.Id != "app:show:new" && r.W.AppsViewForTest.Contains(z.Box.CX, z.Box.CY));
+    static SettingsRig ManyApps(int n)
+    {
+        var c = new Config { Announce = true }; NotificationApps.Learn(c, Enumerable.Range(1, n).Select(i => From($"App {i:000}")));
+        var r = new SettingsRig(new Hub(), c); r.W.AppIconOf = _ => null; r.W.GoTo("Notifications"); r.Frames(60);
+        if (r.W.UxForTest.Find("app:show:App 001.id") is { } z) { r.W.ScrollForTest(z.Box.Y - 130); r.Frames(60); }
+        return r;
+    }
+
+    [Scenario("the apps' list: ten show in full, more scroll in the room of ten; the wheel moves the list and then, after a pause, the page; a page being scrolled isn't stopped by the list coming under the pointer; only the rows that show are drawn and pressed")]
+    public static void AppsScrollInside()
+    {
+        using (var ten = ManyApps(10)) { False(ten.Has("apps:list"), "ten: nothing to scroll"); Eq(10, ten.W.UxForTest.LiveForTest.Count(z => z.Id.StartsWith("app:show:App")), "all there"); }
+        using var r = ManyApps(60); var w = r.W; var ux = w.UxForTest; Box V() => w.AppsViewForTest; float Page() => ux.Find("app:show:new").Box.Y;
+        Eq(10, InView(r), "ten in view"); Near(10 * 51 - 3, V().H, 0.6, "in the room of ten"); True(ux.LiveForTest.Count(z => z.Id.StartsWith("app:show:App")) <= 13, "and no more drawn"); r.Shot("apps-inside-top");
+        void Wheel(int d, float dy = 0) { w.WheelPage(V().CX, V().CY + dy, d); r.Frames(4); }
+        float page = Page(); Wheel(-120); r.Frames(60); Near(102, w.AppsScrollForTest, 0.5, "two rows on"); Near(page, Page(), 0.1, "the page stays"); r.Shot("apps-inside-mid");
+        // a row half scrolled out isn't pressed past the list's edge, and one in view is the right one
+        w.WheelPage(V().CX, V().CY, -30); r.Frames(60); var top = V(); foreach (var z in ux.LiveForTest.Where(z => z.Id.StartsWith("app:s") && z.Box.Y < top.Y && z.Box.Bottom > top.Y - 30)) True(ux.HitTest(z.Box.CX, top.Y - 2)?.Id.StartsWith("app:s") != true, "nothing of the list above it");
+        var sw = ux.Find("app:show:App 007.id"); Eq(sw.Id, ux.HitTest(sw.Box.CX, sw.Box.CY)?.Id, "found where it's drawn"); sw.Click(); r.Frames(3); Eq("App 007", r.Cfg.NotificationApps.Single(a => !a.Show).Name, "that one"); Near(127.5, w.AppsScrollForTest, 0.5, "and the list stays where it was");
+        // to its end in one go: the rest of the same scroll doesn't throw the page
+        for (int i = 0; i < 40; i++) Wheel(-120); Near(50 * 51, w.AppsScrollForTest, 1, "at its end"); Near(page, Page(), 0.1, "with the page still there"); Eq(10, InView(r), "the last ten"); r.Shot("apps-inside-end");
+        r.Frames(40); Wheel(-120); r.Frames(60); True(Page() < page - 20, "after a pause, the page goes on");
+        // the page is on its way: the list under the pointer lets it pass, until a pause
+        w.GoTo("Glow"); r.Frames(5); w.GoTo("Notifications"); r.Frames(60); const float at = 120; True(V().Y > at, "the list is further down"); for (int i = 0; i < 12 && !V().Contains(V().CX, at); i++) { w.WheelPage(V().CX, at, -120); r.Frames(6); }
+        True(V().Contains(V().CX, at), "the list came under the pointer"); float before = Page(); w.WheelPage(V().CX, at, -120); r.Frames(12); True(Page() < before - 50, "still the page's"); Near(0, w.AppsScrollForTest, 0.5, "the list didn't move");
+        r.Frames(40); before = Page(); w.WheelPage(V().CX, at, -120); r.Frames(60); Near(102, w.AppsScrollForTest, 0.5, "a new scroll there is the list's"); Near(before, Page(), 0.5, "not the page's");
+        // looked for: from the top, and as tall as what's found
+        w.SetFieldForTest("appsearch", "App 00"); r.Frames(90); Near(0, w.AppsScrollForTest, 0.01, "from the top"); False(r.Has("apps:list"), "nine found: no scrolling"); w.SetFieldForTest("appsearch", ""); r.Frames(90); Eq(10, InView(r), "all again");
+        w.WheelPage(V().CX, V().CY, -240); r.Frames(60); w.GoTo("Glow"); r.Frames(5); True(V() == default, "no list elsewhere"); w.GoTo("Notifications"); r.Frames(30); Near(0, w.AppsScrollForTest, 0.01, "and from its top when come back to");
+    }
+
+    /// <summary>What a frame of Settings costs with 400 apps in the list: still, the list scrolled, the page scrolled, both a flick (--apps-perf [warp]).</summary>
+    public static int AppsPerf(bool warp)
+    {
+        Gfx.Init(warp); byte[] Dot(string n) { var px = new byte[64 * 64 * 4]; for (int i = 0; i < px.Length; i += 4) { px[i] = (byte)(n.GetHashCode() + i / 64); px[i + 1] = (byte)(i >> 6); px[i + 2] = 90; px[i + 3] = 255; } return Services.Png.Encode(px, 64, 64); }
+        foreach (int n in new[] { 10, 400 })
+        {
+            using var r = ManyApps(n); var w = r.W; w.AppIconOf = a => Dot(a.Name); r.Frames(60); var times = new List<double>(); float x = 500, y = w.AppsViewForTest is { H: > 0 } v ? v.CY : 300;
+            void Run(string what, Action<int> each) { times.Clear(); GC.Collect(); long mem = GC.GetAllocatedBytesForCurrentThread(); for (int i = 0; i < 360; i++) { each(i); long t = System.Diagnostics.Stopwatch.GetTimestamp(); r.Frame(1 / 120.0); times.Add(System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds); Thread.Sleep(2); } mem = GC.GetAllocatedBytesForCurrentThread() - mem; times.Sort(); Console.WriteLine($"{n,4} apps  {what,-22} median {times[180]:0.00}  95% {times[342]:0.00}  worst {times[^1]:0.00} ms  {mem / 360 / 1024} KB a frame"); }
+            Run("still", _ => w.Invalidate()); Run("the page scrolled", i => { if (i % 6 == 0) w.WheelPage(x, y + (n > 10 ? 1e4f : 0), i < 180 ? -120 : 120); });
+            if (n > 10) { r.Frames(90); Run("the list scrolled", i => { if (i % 6 == 0) w.WheelPage(x, y, i < 180 ? -120 : 120); }); r.Frames(90); Run("the list flung", i => { if (i % 3 == 0) w.WheelPage(x, y, i < 180 ? -960 : 960); }); }
+        }
+        return 0;
+    }
+
+    [Scenario("the apps' list by finger and by keyboard: it follows the finger and coasts, at its end the finger moves the page; the arrows go through every app, the list and the page following, and on past it")]
+    public static void AppsTouchAndKeys()
+    {
+        using var r = ManyApps(40); var w = r.W; var ux = w.UxForTest; Box V() => w.AppsViewForTest; float Page() => ux.Find("app:show:new").Box.Y;
+        void Swipe(float from, float to, int frames = 12, int hold = 12) { float x = V().X + 200; w.Touched(Win32.WM_POINTERDOWN, 7, x, from, r.Clock.Now); r.Frame(); for (int i = 1; i <= frames; i++) { w.Touched(Win32.WM_POINTERUPDATE, 7, x, from + (to - from) * i / frames, r.Clock.Now); r.Frame(); } r.Frames(hold); w.Touched(Win32.WM_POINTERUP, 7, x, to, r.Clock.Now); r.Frames(90); }
+        float page = Page(), y = V().CY; Swipe(y, y - 150); Near(150, w.AppsScrollForTest, 8, "as far as the finger"); Near(page, Page(), 0.1, "not the page"); True(r.Cfg.NotificationApps.All(a => a.Show), "and nothing pressed");
+        float was = w.AppsScrollForTest; Swipe(y, y - 150, 5, 0); True(w.AppsScrollForTest > was + 200, "thrown, it coasts on");
+        w.WheelPage(V().CX, y, 120 * 60); r.Frames(90); Near(0, w.AppsScrollForTest, 0.5, "at the top"); Swipe(y, y + 120); Near(0, w.AppsScrollForTest, 0.5, "pulled down there, it stays"); True(Page() > page + 60, "and the page comes down");
+        // by keyboard from the first switch to the last, and out of the list
+        var ids = new List<string>(); ux.FocusOn("app:show:App 001.id"); r.Frames(30);
+        for (int i = 0; i < 41; i++)
+        {
+            ids.Add(ux.Focused); var z = ux.Find(ux.Focused); True(z.Box.CY > 0 && z.Box.CY < SetH, ux.Focused + " is in the window");
+            if (z.Id != "app:show:new") True(V().Contains(z.Box.CX, z.Box.CY), z.Id + " is in the list's box"); w.KeyForTest(0x28); r.Frames(24);
+        }
+        Eq(string.Join(" ", Enumerable.Range(1, 40).Select(i => $"app:show:App {i:000}.id").Append("app:show:new")), string.Join(" ", ids), "one by one, then the row after the list");
+        ux.FocusOn("app:show:new"); r.Frames(40); w.KeyForTest(0x26); r.Frames(40); Eq("app:show:App 040.id", ux.Focused, "and back up into it"); w.KeyForTest(0x20); r.Frames(3); Eq("App 040", r.Cfg.NotificationApps.Single(a => !a.Show).Name, "Space turns it off");
+        // the page's own controls aren't taken for the list's
+        ux.FocusOn("app:show:new"); r.Frames(30); float sc = w.AppsScrollForTest; w.KeyForTest(0x28); r.Frames(30); True(ux.Focused != "app:show:new", "on down the page"); Near(sc, w.AppsScrollForTest, 0.5, "the list stays");
+    }
+
+    [Scenario("a still list on a page that glides: its text glides with the page, and so does what comes after it; the page is the scrolling part again when the list ends")]
+    public static void ListInAPage()
+    {
+        using var off = new Offscreen(400, 400); Box page = new(0, 0, 400, 400), list = new(20, 100, 300, 200);
+        off.Draw(c =>
+        {
+            c.MovingText = true; c.FadeScroll(page, 40, 400); True(c.MovingText, "the page glides"); Eq(page, c.Scrolling, "in the page");
+            c.FadeScroll(list, 10, 100); c.MovingText = false; True(c.MovingText, "with the still list on it"); Eq(list, c.Scrolling, "in the list");
+            c.Unfade(); True(c.MovingText, "and what comes after it"); Eq(page, c.Scrolling, "back in the page"); c.Unfade(); False(c.MovingText, "until the page ends"); Eq(null, c.Scrolling, "in nothing");
+            c.FadeScroll(page, 40, 400); c.FadeScroll(list, 10, 100); c.MovingText = true; True(c.MovingText, "the list alone glides"); c.Unfade(); False(c.MovingText, "not the page"); c.Unfade();
+        });
     }
 
     [Scenario("the selected item in the clipboard panel is outlined in the island's accent color, whatever that is")]

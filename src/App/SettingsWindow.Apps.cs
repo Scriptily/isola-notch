@@ -10,9 +10,15 @@ namespace Isola.App;
 public sealed unsafe partial class SettingsWindow
 {
     const float AppRowH = 48, AppGap = 3, AppCol = 84;
-    /// <summary>So many rows before "Show all": the ones that notified last, without the page being all apps.</summary>
-    internal const int AppsAtFirst = 8;
-    bool appsAll;
+    /// <summary>So many apps show; with more, the list scrolls in the room these take, so the page isn't all apps.</summary>
+    internal const int AppsShown = 10;
+    // the list's own scroll, where it is on the page, and how far it goes (nothing to scroll: no box)
+    float appsScroll, appsTarget, appsMax; Box appsView; string appsQuery = "";
+    internal float AppsScrollForTest => appsScroll;
+    internal Box AppsViewForTest => appsView;
+    /// <summary>Whether the list has more that way (up is positive, as the wheel's).</summary>
+    bool AppsGo(float up) => up > 0 ? appsTarget > 0.5f : appsTarget < appsMax - 0.5f;
+    void AppsTo(float y) { appsTarget = Math.Clamp(y, 0, appsMax); dirty = true; }
 
     void AppsSection(Layout L)
     {
@@ -21,7 +27,7 @@ public sealed unsafe partial class SettingsWindow
         // Announce's switches come in beside the others' once there's a voice to turn off
         float aloud = ux.Anim("apps:aloud", on && work.Announce ? 1 : 0, SpringSpec.Snappy);
         var tb = Field("appsearch", fields.TryGetValue("appsearch", out var f) ? f.Text : "");
-        bool search = work.NotificationApps.Count > AppsAtFirst;
+        bool search = work.NotificationApps.Count > AppsShown;
         string query = search ? tb.Text.Trim() : "";
         using (When("apps", on))
         {
@@ -32,27 +38,11 @@ public sealed unsafe partial class SettingsWindow
             if (aloud > 0.02f) AnnounceAll(new Box(AnnounceX(head) - 40, labelY, 80, 18), aloud);
 
             if (search) AppSearch(L, tb);
-            var list = NotificationApps.Sorted(work, query);
+            var list = AppsSorted(query);
             if (work.NotificationApps.Count == 0) Said(L, "No app has notified you yet");
             else if (list.Count == 0) Said(L, $"No app called \"{query}\"");
 
-            // the rows, in a height that follows them: Show all lets the list down, a search closes it up
-            int count = appsAll || query.Length > 0 ? list.Count : Math.Min(list.Count, AppsAtFirst);
-            float step = AppRowH + AppGap, h = OffScreen ? count * step : ux.Anim("apps:h", count * step, SpringSpec.Content), top = L.Y;
-            if (h > 0.5f)
-            {
-                canvas.ClipRect(new Box(L.X, top, L.W, h));
-                for (int i = 0; i < list.Count && i * step < h; i++) AppRow(list[i], new Box(L.X, top + i * step, L.W, AppRowH), aloud);
-                canvas.Unclip();
-                L.Y = top + h;
-            }
-            if (query.Length == 0 && list.Count > AppsAtFirst)
-            {
-                var more = L.Row(40);
-                ux.Add("apps:all", more, () => { appsAll = !appsAll; dirty = true; }, 8);
-                canvas.Fill(more, Col.White.A(0.04f * ux.HoverT("apps:all")), 8);
-                canvas.Text(appsAll ? "Show fewer" : $"Show all {list.Count}", more, 12.5f, Col.Hex(0x0a84ff), FontWeight.SemiBold, HAlign.Center);
-            }
+            AppRows(L, list, query, aloud);
             if (query.Length == 0)
             {
                 foreach (var name in NotificationApps.TypedOnly(work)) TypedRow(L.Row(AppRowH), name, aloud);
@@ -60,6 +50,65 @@ public sealed unsafe partial class SettingsWindow
             }
         }
         L.End();
+    }
+
+    /// <summary>
+    /// The rows: ten at most, then they scroll in their own box, on a page that scrolls too. The wheel and a finger move
+    /// the list until it ends, and whichever of the two a scroll started on keeps it (<see cref="Ux.WheelAt"/>). Only the
+    /// rows that show are drawn, however many there are.
+    /// </summary>
+    void AppRows(Layout L, List<NotificationApp> list, string query, float aloud)
+    {
+        const float step = AppRowH + AppGap;
+        // in a short window, less: there's always some of the page around it to scroll by
+        float full = list.Count * step, most = Math.Min(AppsShown * step, Math.Max(4 * step, pageH - 150));
+        if (list.Count <= AppsShown) most = full;
+        // (measured, or a row of the page shown in the search: only the room it takes)
+        if (OffScreen || showOnly != null) { L.Y += most; return; }
+        if (query != appsQuery) { appsQuery = query; appsTarget = 0; ux.Forget("apps:scroll"); }
+        float h = ux.Anim("apps:h", most, SpringSpec.Content), top = L.Y;   // a search closes it up
+        appsMax = Math.Max(0, full - most);
+        if (touchKind != 5) appsTarget = Math.Clamp(appsTarget, 0, appsMax);
+        float sc = appsScroll = ux.Anim("apps:scroll", appsTarget, SpringSpec.Scroll, 0.05);
+        L.Y = top + h;
+        if (h < AppGap + 1) return;
+        var view = new Box(L.X, top, L.W, h - AppGap);
+        bool scrolls = appsMax > 0;
+        if (scrolls)
+        {
+            appsView = view;
+            var z = ux.Add("apps:list", view, null, 0, CursorKind.Arrow);
+            z.ScrollPx = 2 * step; z.Goes = AppsGo; z.Wheel = (d, _) => AppsTo(appsTarget - d / 120f * 2 * step);
+            canvas.FadeScroll(view, sc, appsMax);
+            canvas.MovingText = Math.Abs(sc - appsTarget) > 0.5f || touchKind == 5;
+        }
+        else canvas.ClipRect(view);
+        appsFast = Math.Abs(sc - appsTarget) > 2 * step; appIconsNow = 0;
+        int z0 = ux.ZoneCount, first = Math.Max(0, (int)(sc / step) - 1), last = Math.Min(list.Count - 1, (int)((sc + view.H) / step) + 1);
+        // the one the keyboard is on is always there, or a scroll would take the focus from it
+        int at = ux.Focused is { } on && (on.StartsWith("app:show:") || on.StartsWith("app:say:")) ? list.FindIndex(a => on.EndsWith(":" + a.Key, StringComparison.Ordinal)) : -1;
+        void Row(int i) => AppRow(list[i], new Box(L.X, top - sc + i * step, L.W, AppRowH), aloud);
+        if (at >= 0 && at < first) Row(at);
+        for (int i = first; i <= last; i++) Row(i);
+        if (at > last) Row(at);
+        ux.SeenWithin(z0, view);
+        if (!scrolls) { canvas.Unclip(); return; }
+        canvas.Unfade();
+        // over the rows, in the room right of their switches
+        bool moving = canvas.MovingText;
+        Paint.ScrollBar(canvas, ux, "apps", view, sc, appsTarget, view.H + appsMax, 1, AppsTo, "apps:scroll");
+        canvas.MovingText = moving;
+    }
+
+    // sorted when something it's sorted by changed, not every frame
+    List<NotificationApp> appsSorted = new(); int appsStamp; string appsFor;
+    List<NotificationApp> AppsSorted(string query)
+    {
+        var h = new HashCode();
+        foreach (var a in work.NotificationApps) { h.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(a)); h.Add(a.Last); h.Add(a.Name); }
+        int stamp = h.ToHashCode();
+        if (appsFor != query || stamp != appsStamp) { appsSorted = NotificationApps.Sorted(work, query); appsStamp = stamp; appsFor = query; }
+        return appsSorted;
     }
 
     static float AnnounceX(Box b) => b.Right - 40;
@@ -147,7 +196,7 @@ public sealed unsafe partial class SettingsWindow
     internal Func<NotificationApp, byte[]> AppIconOf = NotificationApps.Icon;
     readonly Dictionary<string, byte[]> appIconData = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, Vortice.Direct2D1.ID2D1Bitmap1> appIconBmps = new(StringComparer.OrdinalIgnoreCase);
-    int appIconsGen = -1;
+    int appIconsGen = -1, appIconsNow; bool appsFast;
     Task appIconWork = Task.CompletedTask;
 
     void AppPicture(NotificationApp a, Box b, float lit)
@@ -173,8 +222,13 @@ public sealed unsafe partial class SettingsWindow
     {
         if (appIconsGen != Gfx.Generation) { foreach (var x in appIconBmps.Values) x?.Dispose(); appIconBmps.Clear(); appIconsGen = Gfx.Generation; }
         if (appIconBmps.TryGetValue(a.Key, out var bmp)) return bmp;
-        if (appIconData.TryGetValue(a.Key, out var data)) return data == null ? null : appIconBmps[a.Key] = Canvas.Decode(canvas.C, data);
-        if (OffScreen || b.Bottom < -200 || b.Y > pageH + 200) return null;   // not looked at yet
+        if (appIconData.TryGetValue(a.Key, out var data))
+        {
+            if (data == null) return null;
+            if (++appIconsNow > 2) { dirty = true; return null; }   // a few came at once: over the next frames, or this one is late
+            return appIconBmps[a.Key] = Canvas.Decode(canvas.C, data);
+        }
+        if (OffScreen || appsFast || b.Bottom < -200 || b.Y > pageH + 200) return null;   // not looked at yet, or flying past
         appIconData[a.Key] = null;   // asked for
         var of = new NotificationApp { Key = a.Key, Name = a.Name, Phone = a.Phone };
         appIconWork = appIconWork.ContinueWith(_ =>

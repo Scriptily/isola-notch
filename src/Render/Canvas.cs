@@ -228,7 +228,7 @@ public sealed class Canvas
     public void Begin(ID2D1DeviceContext ctx)
     {
         Frame++;
-        movingText = false; scrolling = null;
+        moving.Clear(); scrolling.Clear();
         if (C != ctx || brushGen != Gfx.Generation)
         {
             brush?.Dispose(); DropEffects();
@@ -720,11 +720,12 @@ public sealed class Canvas
     {
         var (top, bottom) = ScrollFade(scroll, maxScroll, edge);
         FadeClip(view, top, bottom, edge);
-        scrolling = (view, fades.Count);
+        scrolling.Push((view, fades.Count));
     }
-    (Box view, int depth)? scrolling;
+    // (a list can be in a page that scrolls itself: when the list ends, what follows is the page's again)
+    readonly Stack<(Box view, int depth)> scrolling = new();
     /// <summary>The scrolling list being drawn into, if any: what's added now moves with it, even scrolled out of its box.</summary>
-    public Box? Scrolling => scrolling?.view;
+    public Box? Scrolling => scrolling.TryPeek(out var s) ? s.view : null;
 
     /// <summary>How faded a list's top and bottom are, scrolled <paramref name="scroll"/> of <paramref name="maxScroll"/>.</summary>
     public static (float top, float bottom) ScrollFade(float scroll, float maxScroll, float edge = 18)
@@ -982,17 +983,21 @@ public sealed class Canvas
     /// <summary>
     /// A list is gliding to a new scroll position: its text is drawn unsnapped until the list's fade ends. A fade
     /// inside it (a row's sliding title) ending used to turn this off, and every row after it hopped a pixel at a
-    /// time while the rest of the list glided: choppy scrolling.
+    /// time while the rest of the list glided: choppy scrolling. A still list inside a page that glides moves with the
+    /// page, and what comes after it still does too.
     /// </summary>
-    public bool MovingText { get => movingText; set { movingText = value; movingDepth = fades.Count; } }
-    bool movingText;
-    int movingDepth;
+    public bool MovingText
+    {
+        get => moving.TryPeek(out var m) && m.on;
+        set { while (moving.TryPeek(out var m) && m.depth >= fades.Count) moving.Pop(); moving.Push((value || MovingText, fades.Count)); }
+    }
+    readonly Stack<(bool on, int depth)> moving = new();
 
     public void Unfade()
     {
         var f = fades.Pop();
-        if (scrolling is { } s && fades.Count < s.depth) scrolling = null;
-        if (fades.Count <= movingDepth) movingText = false;
+        while (scrolling.TryPeek(out var s) && fades.Count < s.depth) scrolling.Pop();
+        while (moving.TryPeek(out var m) && fades.Count <= m.depth) moving.Pop();
         if (f?.List != null) EndRecordedFade(f);
         else if (f != null) Pop();
         f?.Brush.Dispose();

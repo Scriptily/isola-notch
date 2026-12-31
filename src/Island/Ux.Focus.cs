@@ -99,8 +99,10 @@ public sealed partial class Ux
     static bool IsList(Zone l) => l is { Wheel: not null, Drag: null, Horizontal: false } && (l.Click == null || l.Cursor == CursorKind.Arrow);
     /// <summary>The scrolling list a control is in, if any.</summary>
     Zone ListOf(Zone z) => ListOf(live, z);
-    static Zone ListOf(List<Zone> zones, Zone z)
+    Zone ListOf(List<Zone> zones, Zone z)
     {
+        // on the page itself (the middle of the page can lie in a list that's on it)
+        if (Page is { } p && z.In == p.view) return null;
         // (scrolled out of the list, it's still in it)
         float x = z.In?.CX ?? z.Box.CX, y = z.In?.CY ?? z.Box.CY;
         for (int i = zones.Count - 1; i >= 0; i--)
@@ -312,12 +314,23 @@ public sealed partial class Ux
     {
         list = ListOf(z);
         Box view; float edge, top;
-        if (list != null) (view, edge, top) = (list.Box, Math.Min(10, (list.Box.H - z.Box.H) / 2), Math.Min(10, (list.Box.H - z.Box.H) / 2));
-        else if (InPage(z)) (view, edge, top) = (Page.Value.view, 64, 116);   // (enough for the page's title, and a heading under it, to come back with its first row)
+        if (list != null)
+        {
+            float room = Math.Min(10, (list.Box.H - z.Box.H) / 2), by = Past(list.Box, room, room);
+            // in view in its list, or as far as the list goes: then the list itself may be past the page's edge
+            if (!InPage(z) || by != 0 && list.Goes?.Invoke(-by) != false) return by;
+            list = null;
+        }
+        if (InPage(z)) (view, edge, top) = (Page.Value.view, 64, 116);   // (enough for the page's title, and a heading under it, to come back with its first row)
         else return 0;
-        if (z.Box.Bottom > view.Bottom - edge && z.Box.Y > view.Y + top) return Math.Min(z.Box.Bottom - (view.Bottom - edge), z.Box.Y - (view.Y + top));
-        if (z.Box.Y < view.Y + top && z.Box.Bottom < view.Bottom - edge) return Math.Max(z.Box.Y - (view.Y + top), z.Box.Bottom - (view.Bottom - edge));
-        return 0;
+        return Past(view, edge, top);
+
+        float Past(Box view, float edge, float top)
+        {
+            if (z.Box.Bottom > view.Bottom - edge && z.Box.Y > view.Y + top) return Math.Min(z.Box.Bottom - (view.Bottom - edge), z.Box.Y - (view.Y + top));
+            if (z.Box.Y < view.Y + top && z.Box.Bottom < view.Bottom - edge) return Math.Max(z.Box.Y - (view.Y + top), z.Box.Bottom - (view.Bottom - edge));
+            return 0;
+        }
     }
 
     void Reveal(Zone z)
