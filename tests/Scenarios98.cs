@@ -199,4 +199,19 @@ public static partial class Scenarios
         d = new FakeScreens((1, a), (4, Win(0, 0, 800, 600))); got = d.A.Share(d.All[0], [1, 4], h => h != 4); d.Land(); Eq((d.Cell(6, 0, 12, 12), false), (got[1].at, got[1].sent), "a game's: its part is said"); Eq(Win(0, 0, 800, 600), d.At[4], "and it's left to whoever asked"); Eq(d.Cell(0, 0, 6, 12), d.At[1], "beside it");
         True(d.A.On(1) != null && d.A.On(77) == null, "on the switcher's screen");
     }
+
+    [Scenario("a maximized window is pulled out of that by its title bar with Windows' snapping aside: not by a click or a shaking hand, with its own size and held where it was held, and then it sticks like any other")]
+    public static void PulledOutOfMaximized()
+    {
+        var full = new RECT(0, 0, 1920, 1040); var b = new BigPress(); b.Down(1, new(1440, 12), full, 8);
+        True(b.Moved(new(1443, 14), true) == null && b.Held, "a hand that shakes"); True(b.Moved(new(1443, 14), false) == null && !b.Held && b.Moved(new(1500, 90), true) == null, "a click is over when the button comes up");
+        b.Down(1, new(1440, 12), full, 8); Eq(((nint)1, 1440, 0), b.Moved(new(1440, 30), true) is { } m ? (m.h, m.at.X, m.frame.Left) : default, "pulled"); True(!b.Held, "once");
+        var g = BigPress.Grab(new(1440, 12), full); Eq((0.75, 12), g, "three quarters along"); Eq(Win(1065, 18, 500, 400), BigPress.Under(new(1440, 30), g, 500, 400), "its own size under the pointer");
+        // the pointer goes on before the program has got to it
+        var h = new Hand(); h.Desk.At[1] = full; h.Desk.Max.Add(1); h.Desk.At[2] = Win(100, 100, 500, 400); h.P = new(1440, 30);
+        h.Run.Begin(new DragStart(1, new(1440, 12), full, null, 1, new Dictionary<nint, RECT>(), h.Edges(1), h.Edges(1), [h.Work], g));
+        h.To(1440, 80, 0.05); Eq("", h.Log, "it waits for it"); h.Desk.Max.Remove(1); h.Desk.At[1] = Win(1065, 18, 500, 400);
+        h.To(1400, 200, 0.2); Eq("taken ", h.Log, "then it's in the hand"); True(!h.Desk.Took, "its program isn't told of a button it never heard of"); Eq(Win(1025, 188, 500, 400), h.Desk.At[1], "held where it was held");
+        h.To(990, 112, 0.4); Eq(Win(608, 100, 500, 400), h.Desk.At[1], "and it sticks beside the other");
+    }
 }

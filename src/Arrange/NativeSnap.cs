@@ -24,6 +24,9 @@ public sealed class NativeSnap
     readonly ISnapSwitch windows;
     public NativeSnap(ISnapSwitch windows = null) { this.windows = windows ?? new Real(); }
 
+    /// <summary>Whether Windows snaps now, and so takes a maximized window out of that by itself.</summary>
+    public bool Windows { get { try { return windows.On; } catch { return true; } } }
+
     /// <param name="ours">Isola arranges the windows now</param>
     public void Sync(bool ours)
     {

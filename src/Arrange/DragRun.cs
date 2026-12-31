@@ -21,8 +21,9 @@ public sealed record DragSettings(int Reach, int FreeKey, bool Slide, bool Anima
 /// <param name="Before">the size it had before it was arranged: it gets it back as it's taken away; null when it wasn't</param>
 /// <param name="Scale">of the screen it's on</param>
 /// <param name="With">the others in its group, and where they are</param>
+/// <param name="Grab">where on it the pointer holds it, when it's known better than from where the two are; its program isn't dragging it then</param>
 /// <param name="Magnet">the edges of everything else; without the group when that comes along</param>
-public sealed record DragStart(nint Hwnd, POINT Cursor, RECT Frame, RECT? Before, float Scale, IReadOnlyDictionary<nint, RECT> With, Magnet Magnet, Magnet MagnetTogether, IReadOnlyList<RECT> Works);
+public sealed record DragStart(nint Hwnd, POINT Cursor, RECT Frame, RECT? Before, float Scale, IReadOnlyDictionary<nint, RECT> With, Magnet Magnet, Magnet MagnetTogether, IReadOnlyList<RECT> Works, (double x, int y)? Grab = null);
 
 /// <summary>A drag as it is now, for whoever draws it. Never changed once it's handed out.</summary>
 /// <param name="Speed">of the window, in pixels a second at 100%</param>
@@ -122,16 +123,17 @@ public sealed class DragRun
     {
         // Windows gives a maximized window its size back first, once it's pulled far enough
         if (windows.Maximized(start.Hwnd) || windows.Frame(start.Hwnd) is not { } f) return;
-        if (f.Left == start.Frame.Left && f.Top == start.Frame.Top) return;
+        if (start.Grab == null && f.Left == start.Frame.Left && f.Top == start.Frame.Top) return;
         bool kept = f.Width == start.Frame.Width && f.Height == start.Frame.Height;
         if (!kept && !large) { var s = start; start = null; now = null; Sized(s); return; }
         taken = true;
         together = start.With.Count > 0 && windows.Held(DragSettings.TogetherKey);
-        windows.Take(start.Hwnd);
+        if (start.Grab == null) windows.Take(start.Hwnd);
         // (one that came out of being maximized is where Windows put it under the pointer)
         var from = kept ? start.Frame : f; var at = kept ? start.Cursor : cursor;
         grabX = from.Width > 0 ? Math.Clamp((double)(at.X - from.Left) / from.Width, 0, 1) : 0.5; grabY = at.Y - from.Top;
-        size = (from.Width, from.Height); place = asked = f; sent = double.NegativeInfinity;
+        if (start.Grab is { } g) (grabX, grabY) = g;
+        size = (kept ? from.Width : f.Width, kept ? from.Height : f.Height); place = asked = f; sent = double.NegativeInfinity;
         loose = !kept || start.With.Count == 0 && start.Before == null || together;
         Publish(t);
         Taken(now);

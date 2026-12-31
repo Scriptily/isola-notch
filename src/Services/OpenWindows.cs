@@ -305,6 +305,19 @@ public sealed unsafe partial class OpenWindows
     /// <summary>The border nobody sees at a window's sides and under it, by its screen's scale: a maximized one has none to measure.</summary>
     static int Hidden(nint h) { uint dpi = Win32.GetDpiForWindow(h); return dpi == 0 ? 7 : (GetSystemMetricsForDpi(32 /*SM_CXSIZEFRAME*/, dpi) + GetSystemMetricsForDpi(92 /*SM_CXPADDEDBORDER*/, dpi)) - 1; }
 
+    /// <summary>Out of being maximized, straight to there, as seen. The program does it when it gets to it.</summary>
+    public static bool Unmaximize(nint h, RECT to)
+    {
+        h = Shown(h);
+        var p = new WINDOWPLACEMENT { length = (uint)sizeof(WINDOWPLACEMENT) };
+        if (!GetWindowPlacement(h, ref p)) return false;
+        nint on = Win32.MonitorFromRect(in to, Win32.MONITOR_DEFAULTTONEAREST);
+        RECT all = Win32.MonitorRect(on), work = Win32.MonitorRect(on, work: true); int dx = work.Left - all.Left, dy = work.Top - all.Top, b = Hidden(h);
+        p.rcNormalPosition = new RECT(to.Left - dx - b, to.Top - dy, to.Right - dx + b, to.Bottom - dy + b);
+        p.showCmd = 4 /*SW_SHOWNOACTIVATE*/; p.flags = 4 /*WPF_ASYNCWINDOWPLACEMENT*/;
+        return SetWindowPlacement(h, ref p);
+    }
+
     /// <summary>All of the screen it's on, with <paramref name="own"/> as the size its own button gives it back.</summary>
     public static bool Maximize(nint h, RECT own)
     {

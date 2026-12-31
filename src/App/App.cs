@@ -908,7 +908,11 @@ public sealed unsafe partial class App
     {
         if (ev == Win32.EVENT_OBJECT_LOCATIONCHANGE)
         {
-            if (hwnd == Win32.GetForegroundWindow()) LookOverFullscreen(hwnd);
+            if (hwnd == Win32.GetForegroundWindow())
+            {
+                LookOverFullscreen(hwnd);
+                if (lastFront != (hwnd, Win32.IsZoomed(hwnd))) { lastFront = (hwnd, Win32.IsZoomed(hwnd)); LookMaximized(); }
+            }
             // the window in front moved or changed size: maximizing Photos put it above the island (2026-12-08),
             // with no foreground change to look again after. A drag sends this every frame, so it starts a run of
             // checks at most every tenth of a second; the last run carries on past the end of the drag
@@ -939,6 +943,7 @@ public sealed unsafe partial class App
             // move between the two would be missed
             WatchMoves(hwnd);
             LookOverFullscreen(hwnd);
+            lastFront = (hwnd, Win32.IsZoomed(hwnd)); LookMaximized();
             switcher?.Windows.Came(hwnd);
             if (cfg.Arrange && arranger != null && !fullscreen.Ours.Contains(hwnd))
             {
@@ -1127,7 +1132,7 @@ public sealed unsafe partial class App
     /// <summary>Every two seconds, whether the island sank under an app's window (see Host.Resurface).</summary>
     void WatchSinking()
     {
-        Ui.After(2, () => { try { host.Resurface(); } catch (Exception ex) { Log.E("host", "checking the window order failed", ex); } WatchSinking(); });
+        Ui.After(2, () => { try { host.Resurface(); LookMaximized(); } catch (Exception ex) { Log.E("host", "checking the window order failed", ex); } WatchSinking(); });
     }
 
     static string Trim(string s) => s.Length > 40 ? s[..40] + "…" : s;
@@ -1340,7 +1345,10 @@ public sealed unsafe partial class App
 
     readonly NativeSnap snap = new();
     /// <summary>Windows' own snapping stands aside while Isola arranges. With the Slick Window Arrangement mod on, dragging is the mod's, and Windows' edges stay.</summary>
-    void SyncSnap() { if (!quit && !ending) snap.Sync(cfg.Arrange && !Showcasing && !Slick.On); }
+    void SyncSnap() { if (quit || ending) return; snap.Sync(cfg.Arrange && !Showcasing && !Slick.On); LookMaximized(); }
+    /// <summary>With Windows' snapping aside, a maximized window is only pulled out of that by Isola.</summary>
+    void LookMaximized() { if (cfg.Arrange) drag?.Look(games.Front != 0); }
+    (nint h, bool max) lastFront;
     void SyncArranging()
     {
         if (arranger == null) return;

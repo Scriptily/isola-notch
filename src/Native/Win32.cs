@@ -45,6 +45,7 @@ public unsafe struct MONITORINFOEXW
 [StructLayout(LayoutKind.Sequential)] public struct COPYDATASTRUCT { public nint dwData; public int cbData; public nint lpData; }
 [StructLayout(LayoutKind.Sequential)] public struct RAWINPUTDEVICE { public ushort usUsagePage, usUsage; public uint dwFlags; public nint hwndTarget; }
 [StructLayout(LayoutKind.Sequential)] public struct RAWINPUTHEADER { public uint dwType, dwSize; public nint hDevice, wParam; }
+[StructLayout(LayoutKind.Sequential)] public struct RAWMOUSE { public ushort Flags; public ushort Pad; public ushort Buttons, Data; public uint Raw; public int X, Y; public uint Extra; }
 [StructLayout(LayoutKind.Sequential)] public struct RAWKEYBOARD { public ushort MakeCode, Flags, Reserved, VKey; public uint Message, ExtraInformation; }
 [StructLayout(LayoutKind.Sequential)] public struct POWERBROADCAST_SETTING { public Guid PowerSetting; public uint DataLength; public byte Data; }
 [StructLayout(LayoutKind.Sequential)]
@@ -135,7 +136,7 @@ public static unsafe partial class Win32
     /// <summary>When the message being handled was posted, in milliseconds (it wraps around).</summary>
     [LibraryImport("user32.dll")] public static partial int GetMessageTime();
     public const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_SHIFT = 4, MOD_WIN = 8, MOD_NOREPEAT = 0x4000;
-    public const uint RIDEV_INPUTSINK = 0x100, RIDEV_REMOVE = 1, RID_INPUT = 0x10000003, RIM_TYPEKEYBOARD = 1;
+    public const uint RIDEV_INPUTSINK = 0x100, RIDEV_REMOVE = 1, RID_INPUT = 0x10000003, RIM_TYPEKEYBOARD = 1, RIM_TYPEMOUSE = 0;
     public const uint QS_ALLINPUT = 0x4FF, MWMO_INPUTAVAILABLE = 4, WAIT_OBJECT_0 = 0, WAIT_TIMEOUT = 258, INFINITE = 0xFFFFFFFF;
     public const uint PM_REMOVE = 1;
     public const uint MONITOR_DEFAULTTONULL = 0, MONITOR_DEFAULTTONEAREST = 2, MONITORINFOF_PRIMARY = 1;

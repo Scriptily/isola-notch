@@ -73,6 +73,9 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         }
     });
     public void Leave(nint h) => Do(() => { Run.Stop(h); settling.RemoveAll(s => s.h == h); });
+    /// <summary>A window came forward, went away or was maximized: whether there's a maximized one to be pulled out of it is looked at again.</summary>
+    /// <param name="quiet">a game is in front: nothing of the mouse is listened to</param>
+    public void Look(bool quiet) => Do(() => Listen(!quiet && !new NativeSnap().Windows && AnyMaximized()));
     /// <summary>Esc while a window is held.</summary>
     public void GiveUp() => Do(() => Run.GiveUp(clock.Now));
 
@@ -118,7 +121,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
             if (!busy) Win32.MsgWaitForMultipleObjectsEx(0, null, Win32.INFINITE, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
             else if (still || sizing != null) Win32.MsgWaitForMultipleObjectsEx(0, null, 4, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
             else { long t0 = Stopwatch.GetTimestamp(); if (Win32.DwmFlush() != 0 || Stopwatch.GetElapsedTime(t0).TotalMilliseconds < 0.5) Thread.Sleep(4); }
-            while (Win32.PeekMessageW(out var m, 0, 0, 0, Win32.PM_REMOVE)) Win32.DispatchMessageW(m);
+            while (Win32.PeekMessageW(out var m, 0, 0, 0, Win32.PM_REMOVE)) { if (m.message == Win32.WM_INPUT) { try { Raw(m.lParam); } catch (Exception ex) { Log.E("arrange", "reading the mouse failed", ex); press.Drop(); } } Win32.DispatchMessageW(m); }
             if (leaving) break;
             try
             {
@@ -129,6 +132,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
             catch (Exception ex) { Log.E("arrange", "a drag failed", ex); EndLooking(); sizing = null; settled = null; Sizes = false; settling.Clear(); Run.Begin(new DragStart(0, default, default, null, 1, new Dictionary<nint, RECT>(), None, None, [])); Run.Release(default, clock.Now); }
         }
         EndLooking(); sizing = null; settled = null; Sizes = false; settling.Clear();
+        Listen(false);
         if (begins != 0) Win32.UnhookWinEvent(begins);
         begins = 0;
         lock (gate) { thread = null; todo.Clear(); if (set != null) { leaving = false; Ui.Post(Sync); } }
@@ -181,6 +185,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     void Began(nint h, uint time)
     {
         if (set is not { } s) return;
+        press.Drop();   // Windows does it after all
         if (Run.Dragging) { Log.D("arrange", $"{Win32.ClassName(h)} moves while another is held"); return; }
         sizing = null;
         Win32.GetCursorPos(out var p);
@@ -198,7 +203,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         BeginDrag(h, f, p, s);
     }
 
-    void BeginDrag(nint h, RECT f, POINT p, DragSettings s)
+    void BeginDrag(nint h, RECT f, POINT p, DragSettings s, (double x, int y)? grab = null)
     {
         long t0 = Stopwatch.GetTimestamp(); up = null; heard = 0; seen = p;
         nint monitor = Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST);
@@ -209,9 +214,69 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         var with = new Dictionary<nint, RECT>();
         foreach (var g in Groups) if (g.At.ContainsKey(h)) foreach (var o in g.At.Keys) if (o != h && Frame(o) is { } r) with[o] = r;
         Run.Begin(new DragStart(h, p, f, Before.TryGetValue(h, out var b) ? b : null, scale, with,
-            new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works));
+            new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works, grab));
         if (mouse == 0) mouse = SetWindowsHookExW(14 /*WH_MOUSE_LL*/, &Mouse, Win32.GetModuleHandleW(null), 0);
         Log.D("arrange", $"{Win32.ClassName(h)} dragged: {others.Count} others, {with.Count} with it, looked at in {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms" + (mouse == 0 ? "; no mouse hook" : ""));
+    }
+
+    // ---- out of being maximized --------------------------------------------------------------------------------
+
+    readonly BigPress press = new(); nint ear;   // the window the mouse's own reports come to, while they do
+
+    static bool AnyMaximized()
+    {
+        int guard = 0;
+        for (nint h = Win32.GetTopWindow(0); h != 0 && guard++ < 3000; h = Win32.GetWindow(h, 2 /*GW_HWNDNEXT*/)) if (Win32.IsZoomed(h) && Counts(h)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Raw input, not a hook: it's a copy of what the mouse says, and can't hold it up. Only while there's a maximized
+    /// window in sight and no game in front.
+    /// </summary>
+    void Listen(bool on)
+    {
+        if (on == (ear != 0)) return;
+        if (on && (ear = Win32.CreateWindowExW(0, "Static", "Isola.Ear", 0, 0, 0, 0, 0, Win32.HWND_MESSAGE, 0, 0, 0)) == 0) return;
+        var dev = new RAWINPUTDEVICE { usUsagePage = 1, usUsage = 2 /*mouse*/, dwFlags = on ? Win32.RIDEV_INPUTSINK : Win32.RIDEV_REMOVE, hwndTarget = on ? ear : 0 };
+        bool ok = Win32.RegisterRawInputDevices(&dev, 1, (uint)sizeof(RAWINPUTDEVICE));
+        if (!ok) Log.W("arrange", "Windows doesn't tell of the mouse: a maximized window can't be dragged out of it");
+        if (on && ok) return;
+        Win32.DestroyWindow(ear); ear = 0; press.Drop();
+    }
+
+    void Raw(nint l)
+    {
+        uint size = 0, head = (uint)sizeof(RAWINPUTHEADER);
+        Win32.GetRawInputData(l, Win32.RID_INPUT, null, ref size, head);
+        if (size < head + sizeof(RAWMOUSE) || size > 256) return;
+        byte* buf = stackalloc byte[(int)size];
+        if (Win32.GetRawInputData(l, Win32.RID_INPUT, buf, ref size, head) != size || ((RAWINPUTHEADER*)buf)->dwType != Win32.RIM_TYPEMOUSE) return;
+        const int down = 1 | 4;   // the left one or the right: with them swapped it's the other
+        if ((((RAWMOUSE*)(buf + head))->Buttons & down) != 0) { press.Drop(); if (ButtonDown()) Pressed(); }
+        else if (press.Held) Pulled();
+    }
+
+    void Pressed()
+    {
+        if (set == null || Run.Dragging || sizing != null) return;
+        Win32.GetCursorPos(out var p);
+        nint at = Win32.WindowFromPoint(p), h = at == 0 ? 0 : Win32.GetAncestor(at, 2 /*GA_ROOT*/);
+        if (h == 0 || !Win32.IsZoomed(h) || !Counts(h) || Hit(h, p) != 2 /*HTCAPTION*/) return;
+        if (Slick.On || new NativeSnap().Windows || !May(h) || Frame(h) is not { } f) return;
+        press.Down(h, p, f, Math.Max(4, Win32.GetSystemMetrics(68 /*SM_CXDRAG*/)) * 2);
+    }
+
+    void Pulled()
+    {
+        Win32.GetCursorPos(out var p);
+        if (press.Moved(p, ButtonDown()) is not { } m || set is not { } s) return;
+        if (!Win32.IsZoomed(m.h) || OpenWindows.Own(m.h) is not { } own) return;   // (its program did something with it itself)
+        var work = Win32.MonitorRect(Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST), work: true);
+        var grab = BigPress.Grab(m.at, m.frame);
+        BeginDrag(m.h, m.frame, m.at, s, grab);   // before it changes: that it was maximized is part of it
+        if (OpenWindows.Unmaximize(m.h, BigPress.Under(p, grab, Math.Min(own.Width, work.Width), Math.Min(own.Height, work.Height)))) return;
+        Log.W("arrange", $"{Win32.ClassName(m.h)} can't be taken out of being maximized"); Run.Release(p, clock.Now);
     }
 
     [StructLayout(LayoutKind.Sequential)] struct MOUSEMOVEPOINT { public int x, y; public uint time; public nuint extra; }
