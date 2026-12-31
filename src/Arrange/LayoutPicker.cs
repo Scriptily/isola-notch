@@ -67,7 +67,7 @@ public sealed class PickerShape
     {
         var (x, y) = To(p);
         if (y < -Top - 1) return false;
-        float side = there ? 48 : 0, low = there ? H + 56 : Math.Max(Math.Min(14, 114 - Top), 30 - Top);   // (under a tall notification it still takes going up to the edge)
+        float side = there ? 48 : 0, low = there ? H + 56 : Math.Max(Math.Min(30, 114 - Top), 44 - Top);   // (under a tall notification it still takes going up to the edge)
         return x > -side && x < W + side && y < low;
     }
 }

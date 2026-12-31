@@ -25,7 +25,7 @@ public sealed unsafe partial class RealDesk(WindowDrag drag, Func<IReadOnlyList<
     public bool Sizes(nint h) => (Win32.GetWindowLongPtr(h, Win32.GWL_STYLE) & 0x40000 /*WS_THICKFRAME*/) != 0;
     public RECT? Normal(nint h) => OpenWindows.Own(h);
     public void Send(IReadOnlyList<(nint h, RECT to)> places, RECT? within) => drag.Send(places, within);
-    public void Maximize(nint h, RECT normal) { drag.Leave(h); if (!OpenWindows.Maximize(h, normal)) Log.D("arrange", $"{Win32.ClassName(h)} can't be maximized"); }
+    public void Maximize(nint h, RECT normal, Screen on) { drag.Leave(h); if (!OpenWindows.Maximize(h, normal, on?.Handle ?? 0)) Log.D("arrange", $"{Win32.ClassName(h)} can't be maximized"); }
     public void Minimize(nint h) { drag.Leave(h); Win32.PostMessageW(OpenWindows.Shown(h), 0x112 /*WM_SYSCOMMAND*/, 0xF020 /*SC_MINIMIZE*/, 0); }
 
     public void Return(nint h) => OpenWindows.GoTo(h);

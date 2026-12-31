@@ -207,7 +207,8 @@ and joins. Let go, and the window moves up beside the other at the
 same height, with one outline around the two.
 
 Joined windows act as one. Drag the edge between them and both change size. Click
-one and the others come forward. Pull one away and it gets its old size back.
+one and the others come forward. Pull one away and it keeps the size it
+has. Windows also stick one above the other, and line up with one they lie over.
 
 | While dragging a window | |
 | --- | --- |

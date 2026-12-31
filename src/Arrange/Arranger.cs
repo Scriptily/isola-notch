@@ -84,7 +84,8 @@ public sealed class Arranger : IDisposable
         var on = shape.At(p); chosen = (on, p, shape.Top); return on;
     }
     ((int, int)? on, POINT at, float top)? chosen;
-    DragStart downFrom;   // the drag that has left where its window's title bar was, when that was up there
+    DragStart downFrom, began;   // the drag that has left where its window's title bar was, when that was up there
+    int deep; double lingers;    // how far down the pointer has been since, and for how long it's been up there
 
     void Look(DragNow n, double dt)
     {
@@ -101,11 +102,15 @@ public sealed class Arranger : IDisposable
             // under what the island shows by now: it goes down and up with a notification, or as the island opens
             else if (Math.Abs(shape.Top - top) > 0.25f) shape = new PickerShape(s, top);
             // a title bar that's up there already (a maximized window's) is on its way down: they come once it's brought up
-            if (downFrom != n.Start) { var q = n.Start.Cursor; if (n.Cursor.Y < q.Y - 4 * s.Scale || !shape.Wanted(n.Cursor, false) || !shape.Wanted(q, false)) downFrom = n.Start; }
-            if (downFrom != n.Start || !shape.Wanted(n.Cursor, picking)) { picking = false; dwell = 0; }
-            else if (!picking && (dwell += dt) > 0.09) picking = true;
+            // again, or stays around there: then it's them that are looked for
+            if (began != n.Start) { began = n.Start; deep = n.Start.Cursor.Y; lingers = 0; }
+            deep = Math.Max(deep, n.Cursor.Y);
+            if (downFrom != n.Start && (n.Cursor.Y < deep - 6 * s.Scale || !shape.Wanted(n.Cursor, false) || !shape.Wanted(n.Start.Cursor, false) || (lingers += dt) > 0.4)) downFrom = n.Start;
+            bool there = downFrom == n.Start && shape.Wanted(n.Cursor, picking);
+            if (!there) { if (picking) Picks(false); dwell = Math.Max(0, dwell - dt / 2); }   // (shaken about up there, it's in and out all the time)
+            else if (!picking && (dwell += dt) > 0.09) Picks(true);
         }
-        else { picking = false; dwell = 0; }
+        else { if (picking) Picks(false); dwell = 0; }
         if (!picking) chosen = null;
         var over = picking ? Chosen(n.Cursor) : null;
         var was = aim;
@@ -137,6 +142,7 @@ public sealed class Arranger : IDisposable
         near.Clear(); foreach (var (h, r) in n.Start.With) near.Add((h, Magnet.Moved(r, dx, dy)));
         model.Step(dt, f, 0, near, true, Animated);
     }
+    void Picks(bool on) { picking = on; if (!on) dwell = 0; Log.D("arrange", on ? "the layouts come" : "the layouts go"); }
     static bool Over(RECT a, RECT b) => a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top;
 
     public void Dropped(DragNow n, bool slides)
@@ -156,7 +162,7 @@ public sealed class Arranger : IDisposable
         {
             done = h; stands = h; until = clock.Now + 0.9; partner = n.Start.Magnet.Window(x.Of).Value;
             near = [(x.Of, partner)];
-            Places.Join(h, at, x.Of, Was(n)); Places.Held = 0;
+            Places.Join(h, at, x.Of); Places.Held = 0;
             return;
         }
         if (!slides) return;
@@ -179,6 +185,7 @@ public sealed class Arranger : IDisposable
     /// <summary>The drag was given up (Esc), or its window is gone.</summary>
     public void Over(nint h)
     {
+        if (thrown == h && held == 0) { Places.Held = 0; EndGlass(); Places.Look(); Wake(); return; }
         if (held != h) return;
         held = 0; aim = null; bridge = null; picking = false; shape = null; picker?.Show(null, null); Aimed(false);
         if (last != null) ZoneAway(last.Frame);

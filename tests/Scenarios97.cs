@@ -17,7 +17,7 @@ public static partial class Scenarios
         public bool Exists(nint h) => At.ContainsKey(h); public bool Maximized(nint h) => Max.Contains(h); public bool Minimized(nint h) => Min.Contains(h); public bool Sizes(nint h) => !Fixed.Contains(h);
         public RECT? Normal(nint h) => At.TryGetValue(h, out var r) ? r : null;
         public void Send(IReadOnlyList<(nint h, RECT to)> p, RECT? within) { foreach (var (h, to) in p) On[h] = to; }
-        public void Maximize(nint h, RECT normal) { Max.Add(h); At[h] = normal; Log += $"max{h} "; } public void Minimize(nint h) { Min.Add(h); Log += $"min{h} "; } public void Return(nint h) { Min.Remove(h); Log += $"back{h} "; }
+        public nint MaxOn; public void Maximize(nint h, RECT normal, Screen on) { MaxOn = on?.Handle ?? 0; Max.Add(h); At[h] = normal; Log += $"max{h} "; } public void Minimize(nint h) { Min.Add(h); Log += $"min{h} "; } public void Return(nint h) { Min.Remove(h); Log += $"back{h} "; }
         public void Land() { foreach (var (h, r) in On.ToList()) { Max.Remove(h); Min.Remove(h); At[h] = r; On.Remove(h); A.Arrived(h, r); } }
         public void Press(nint h, params ArrangeKey[] keys) { foreach (var k in keys) { A.Key(k, h); Land(); } }
         public string Groups => string.Join(" ", A.Groups.Select(g => string.Join("+", g.At.Keys.OrderBy(x => x))));
@@ -42,7 +42,7 @@ public static partial class Scenarios
     public static void KeysAcrossScreens()
     {
         var d = new FakeScreens((1, Win(300, 200, 800, 600))); d.All.Add(new(2, new RECT(1920, 0, 5760, 2160), new RECT(1920, 0, 5760, 2088), 2)); d.All.Add(new(3, new RECT(0, 1080, 1920, 2160), new RECT(0, 1080, 1920, 2120), 1));
-        d.Press(1, ArrangeKey.Right, ArrangeKey.Right); Eq(d.Cell(0, 0, 6, 12, 1), d.At[1], "the near half of the next one"); Eq(1936, d.At[1].Left, "with twice the gap there");
+        d.Press(1, ArrangeKey.Right, ArrangeKey.Right); Eq(d.Cell(0, 0, 6, 12, 1), d.At[1], "the near half of the next one"); Eq((1920, 16), (d.At[1].Left, d.Cell(6, 0, 12, 12, 1).Left - d.At[1].Right), "from its edge, with twice the gap after it");
         d.Press(1, ArrangeKey.Right, ArrangeKey.Right); True(d.At[1].Equals(d.Cell(6, 0, 12, 12, 1)) || d.At[1].Left > 1920, "on along it"); d.Press(1, ArrangeKey.Down, ArrangeKey.Up);
         d.Press(1, ArrangeKey.Down, ArrangeKey.Down); True(d.Min.Contains(1), "down to the taskbar");
     }
@@ -74,10 +74,10 @@ public static partial class Scenarios
     {
         var a = Win(300, 100, 600, 700); var f = Win(930, 150, 500, 400); var d = new FakeScreens((1, a), (2, f)); var all = new Dictionary<nint, RECT> { [1] = a };
         Eq(Win(908, 100, 500, 700), d.A.Joined(2, f, new(1, Side.Left, 30), all), "as tall as it, the gap away");
-        Eq(Win(300, 808, 600, 1032 - 808), d.A.Joined(2, Win(350, 830, 500, 400), new(1, Side.Top, 30), all), "under it as wide, and no further than the screen");
+        Eq(Win(300, 808, 600, 1040 - 808), d.A.Joined(2, Win(350, 830, 500, 400), new(1, Side.Top, 30), all), "under it as wide, and no further than the screen");
         Eq(null, d.A.Joined(2, Win(20, 150, 500, 400), new(1, Side.Right, 10), new Dictionary<nint, RECT> { [1] = Win(200, 100, 600, 700) }), "no room to its left");
         d.A.Match = false; Eq(Win(908, 150, 500, 400), d.A.Joined(2, f, new(1, Side.Left, 30), all), "its own size, if that's wanted"); d.A.Match = true;
-        d.A.Join(2, Win(908, 100, 500, 700), 1, f); Eq("", d.Groups, "on its way"); d.Land(); Eq("1+2", d.Groups, "then they stand together"); Eq(f, d.Before[2], "and it has its size back when it's taken away");
+        d.A.Join(2, Win(908, 100, 500, 700), 1); Eq("", d.Groups, "on its way"); d.Land(); Eq("1+2", d.Groups, "then they stand together"); True(!d.Before.ContainsKey(2), "and the size it got there is its own");
         // two over each other on the right side of a third
         var two = new FakeScreens((1, Win(900, 100, 500, 300)), (3, Win(900, 408, 500, 292)), (2, Win(300, 200, 560, 400))); two.A.Rested(3, two.At[3], new Pull(0, 0, true, true, 0, 1)); Eq("1+3", two.Groups, "one over the other");
         var both = two.A.Joined(2, two.At[2], new(1, Side.Right, 40), two.At); Eq(Win(332, 100, 560, 600), both, "as tall as both of them");

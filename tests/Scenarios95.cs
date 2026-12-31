@@ -24,7 +24,7 @@ public static partial class Scenarios
         var under = m.Snap(Win(230, 590, 500, 300), 25);
         True(under.Y && under.OfY == 1 && under.Dy == 18, "under it, though it was over its edge a little");
         var wall = m.Snap(Win(12, 500, 150, 300), 25);
-        True(wall.X && wall.Dx == -4 && wall.OfX == 0, "a screen's edge, the same gap away");
+        True(wall.X && wall.Dx == -12 && wall.OfX == 0, "a screen's edge, right up to it");
         // the same edges of two windows aren't for sticking: only ones that face each other
         Eq(false, m.Snap(Win(205, 700, 500, 200), 25).X, "left to left does nothing");
         Eq(default, m.Snap(Win(820, 110, 500, 400), 0), "with no reach nothing pulls");
@@ -86,7 +86,7 @@ public static partial class Scenarios
 
     // ---- places ------------------------------------------------------------------------------------------------
 
-    [Scenario("the places of every layout fill the screen: none overlap, and the gap is the same everywhere")]
+    [Scenario("the places of every layout fill the screen: none overlap, and the gap between them is the same everywhere, with none at the screen's edges")]
     public static void LayoutsFill()
     {
         foreach (var work in new[] { Desk, new RECT(1920, -200, 3000, 1720), new RECT(-2560, 0, 0, 1399) })
@@ -95,8 +95,8 @@ public static partial class Scenarios
                 {
                     Eq(144, l.Sum(c => (c.R - c.L) * (c.B - c.T)), "all of the screen");
                     var r = l.Select(c => c.On(work, gap)).ToArray();
-                    Eq(work.Left + gap, r.Min(x => x.Left), "from its left"); Eq(work.Right - gap, r.Max(x => x.Right), "to its right");
-                    Eq(work.Top + gap, r.Min(x => x.Top), "from its top"); Eq(work.Bottom - gap, r.Max(x => x.Bottom), "to its bottom");
+                    Eq(work.Left, r.Min(x => x.Left), "from its left"); Eq(work.Right, r.Max(x => x.Right), "to its right");
+                    Eq(work.Top, r.Min(x => x.Top), "from its top"); Eq(work.Bottom, r.Max(x => x.Bottom), "to its bottom");
                     for (int i = 0; i < l.Length; i++) for (int j = 0; j < l.Length; j++)
                     {
                         if (i == j) continue;

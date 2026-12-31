@@ -25,7 +25,7 @@ public interface IDesk
     /// <summary>On its way to a place already, it's not where it will be.</summary>
     void Send(IReadOnlyList<(nint h, RECT to)> places, RECT? within);
     /// <summary>All of the screen, with the size it's given back to later.</summary>
-    void Maximize(nint h, RECT normal);
+    void Maximize(nint h, RECT normal, Screen on);
     void Minimize(nint h);
     /// <summary>One that was put away comes back, to the front.</summary>
     void Return(nint h);
@@ -144,7 +144,7 @@ public sealed class Arranged
     /// <summary>Into a place on a screen. <paramref name="was"/>: where it lay before the hand took it.</summary>
     public void Put(nint h, Screen s, Cell c, Cell[] layout = null, RECT? was = null, bool offer = true)
     {
-        if (c.All) { Maximize(h, was); return; }
+        if (c.All) { Maximize(h, was, s); return; }
         if (layout == null) c = Layouts.Rest(c, Taken(s, h));
         Remember(h, was);
         var to = c.On(s.Work, s.Px(Gap));
@@ -167,11 +167,12 @@ public sealed class Arranged
         }).ToArray();
     }
 
-    void Maximize(nint h, RECT? was = null)
+    /// <param name="on">the screen; null: the one it's on</param>
+    void Maximize(nint h, RECT? was = null, Screen on = null)
     {
         Remember(h, was);
         places.Remove(h); going.Remove(h); filled.Add(h);
-        desk.Maximize(h, Before.TryGetValue(h, out var b) ? b : was ?? desk.Frame(h) ?? default);
+        desk.Maximize(h, Before.TryGetValue(h, out var b) ? b : was ?? desk.Frame(h) ?? default, on);
         Regroup();
     }
 
@@ -183,11 +184,13 @@ public sealed class Arranged
         {
             // it comes back on the screen it's on now, all of it in sight
             var s = desk.Frame(h) is { } f ? ScreenOf(f) : ScreenOf(b);
-            if (s != null) b = ScreenOf(b)?.Handle == s.Handle ? Into(b, s.Work) : Into(Magnet.Moved(b, s.Work.Left + (s.Work.Width - b.Width) / 2 - b.Left, s.Work.Top + (s.Work.Height - b.Height) / 2 - b.Top), s.Work);
+            if (s != null) b = ScreenOf(b)?.Handle == s.Handle ? Into(b, s.Work) : Into(Magnet.Moved(b = Scaled(b, ScreenOf(b)?.Scale ?? s.Scale, s.Scale), s.Work.Left + (s.Work.Width - b.Width) / 2 - b.Left, s.Work.Top + (s.Work.Height - b.Height) / 2 - b.Top), s.Work);
             going.Remove(h); desk.Send([(h, b)], null);
         }
         Regroup();
     }
+    /// <summary>A size it had on a screen with one scale, as it is with another.</summary>
+    internal static RECT Scaled(RECT r, float from, float to) => from == to || from <= 0 ? r : new(r.Left, r.Top, r.Left + (int)MathF.Round(r.Width * to / from), r.Top + (int)MathF.Round(r.Height * to / from));
     static RECT Into(RECT r, RECT work) => Magnet.Moved(r, Math.Max(work.Left - r.Left, Math.Min(0, work.Right - r.Right)), Math.Max(work.Top - r.Top, Math.Min(0, work.Bottom - r.Bottom)));
 
     /// <summary>It got where it was sent, or as near as it would go.</summary>
@@ -301,23 +304,25 @@ public sealed class Arranged
         int w = f.Width, t = f.Height;
         if (upright)
         {
-            int room = b.Side == Side.Left ? s.Work.Right - gap - (o.Right + gap) : o.Left - gap - (s.Work.Left + gap);
+            int room = b.Side == Side.Left ? s.Work.Right - (o.Right + gap) : o.Left - gap - s.Work.Left;
             if (sizes) { if (room < Math.Min(least, w)) return null; w = Math.Min(w, room); t = edge.Height; } else if (room < w) return null;
             int x = b.Side == Side.Left ? o.Right + gap : o.Left - gap - w;
             return new RECT(x, sizes ? edge.Top : f.Top, x + w, (sizes ? edge.Top : f.Top) + t);
         }
-        int high = b.Side == Side.Top ? s.Work.Bottom - gap - (o.Bottom + gap) : o.Top - gap - (s.Work.Top + gap);
+        int high = b.Side == Side.Top ? s.Work.Bottom - (o.Bottom + gap) : o.Top - gap - s.Work.Top;
         int leastHigh = s.Px(160);
         if (sizes) { if (high < Math.Min(leastHigh, t)) return null; t = Math.Min(t, high); w = edge.Width; } else if (high < t) return null;
         int y = b.Side == Side.Top ? o.Bottom + gap : o.Top - gap - t;
         return new RECT(sizes ? edge.Left : f.Left, y, (sizes ? edge.Left : f.Left) + w, y + t);
     }
 
-    /// <summary>Sends it there, standing with that one from now on.</summary>
-    public void Join(nint h, RECT to, nint with, RECT was)
+    /// <summary>
+    /// Sends it there, standing with that one from now on. The size it gets there is its own: it was put there by hand,
+    /// and moved on a little, it would jump back to one that may not even fit there.
+    /// </summary>
+    public void Join(nint h, RECT to, nint with)
     {
         Before.Remove(h);   // it has come off whatever place it had
-        Before[h] = was;
         places[h] = new Place(ScreenOf(to)?.Handle ?? 0, null, to); going.Add(h);
         if (!places.ContainsKey(with) && desk.Frame(with) is { } f) places[with] = new Place(ScreenOf(f)?.Handle ?? 0, null, f);
         desk.Send([(h, to)], null);

@@ -14,14 +14,26 @@ public static partial class Scenarios
         /// <summary>A program that moves its own window again after it was told to stop would show here.</summary>
         public void Press(nint h, POINT p) { looping = h; from = p; was = At[h]; Took = false; }
         public void Pointer(POINT p) { if (looping != 0) { int dx = p.X - from.X, dy = p.Y - from.Y; if (Math.Max(Math.Abs(dx), Math.Abs(dy)) >= 3) At[looping] = Magnet.Moved(was, dx, dy); } }
-        public void Tick() { tick++; foreach (var w in waiting.Where(w => w.due <= tick).ToList()) { waiting.Remove(w); At[w.h] = w.r; } }
+        public void Tick() { tick++; foreach (var w in waiting.Where(w => w.due <= tick).ToList()) { waiting.Remove(w); At[w.h] = w.r; Rescale(w.h); } }
+        /// <summary>Screens with their scales: a window gets the scale of the one most of it is on, and its program sizes it for that, from its corner.</summary>
+        public Pane[] Panes = []; public readonly Dictionary<nint, float> Scale = new(); public int Rescaled; public bool Misses;   // a program that doesn't get to the second change
+        void Rescale(nint h)
+        {
+            if (Panes.Length == 0) return; var r = At[h];
+            long On(Pane p) => (long)Math.Max(0, Math.Min(r.Right, p.Bounds.Right) - Math.Max(r.Left, p.Bounds.Left)) * Math.Max(0, Math.Min(r.Bottom, p.Bounds.Bottom) - Math.Max(r.Top, p.Bounds.Top));
+            float now = Panes.MaxBy(On).Scale; if (!Scale.TryGetValue(h, out float was)) { Scale[h] = now; return; }
+            if (was == now) return; Scale[h] = now; Rescaled++; if (Misses && Rescaled == 2) return;
+            At[h] = new RECT(r.Left, r.Top, r.Left + (int)Math.Round(r.Width * now / was), r.Top + (int)Math.Round(r.Height * now / was));
+        }
         public RECT? Frame(nint h) => At.TryGetValue(h, out var r) ? r : null;
         public void Put(nint h, RECT f, bool sized)
         {
             Puts++; var now = At[h]; if (!sized) f = new RECT(f.Left, f.Top, f.Left + now.Width, f.Top + now.Height);
             if (Least.TryGetValue(h, out var l)) { f.Right = Math.Max(f.Right, f.Left + l.w); f.Bottom = Math.Max(f.Bottom, f.Top + l.h); }
-            if (Late == 0) At[h] = f; else waiting.Add((tick + Late, h, f));
+            if (Late == 0) { At[h] = f; Rescale(h); } else waiting.Add((tick + Late, h, f));
         }
+        /// <summary>The button came up, for a program that moves its window itself.</summary>
+        public void Let() => looping = 0;
         public void Take(nint h) { if (looping == h) { looping = 0; Took = true; } }
         public bool Maximized(nint h) => Max.Contains(h); public bool Held(int vk) => Keys.Contains(vk);
     }

@@ -225,6 +225,7 @@ public static class Program
         // what the clipboard and emoji panel costs to draw: --panel-perf [scale] [warp]
         // how evenly a window scrolls beside the island, on one graphics device and on one each
         if (args.Length == 1 && args[0] == "--pace-perf") return PacePerf.Run();
+        if (args.Length == 1 && args[0] == "--crossing") { Isola.Native.Win32.SetThreadDpiAwarenessContext(-4); CrossingLive.Go(); return 0; }
         if (args.Length >= 1 && args[0] == "--apps-perf") return Scenarios.AppsPerf(args.Contains("warp"));
         if (args.Length >= 1 && args[0] == "--switch-perf") return PanelPerf.Switcher();
         if (args.Length >= 1 && args[0] == "--panel-perf") return PanelPerf.Run(args.Contains("warp"), args.Length > 1 && float.TryParse(args[1], System.Globalization.CultureInfo.InvariantCulture, out float ps) ? ps : 2, args.Contains("kept"));

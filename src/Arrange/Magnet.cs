@@ -16,7 +16,8 @@ public enum Side { Left, Top, Right, Bottom }
 /// The edges a window sticks to while it's moved: those of the other windows, as far as they can be seen, and of every
 /// screen. What sticks to what follows m417z's "Slick Window Arrangement" for Windhawk (GPL-3.0): only edges that face
 /// each other, the nearest one within reach, and only where the two overlap along the edge. Added here: a gap between
-/// them, and once beside a window, lining up with its top or bottom.
+/// them, once beside a window, lining up with its top or bottom, and over one, lining up with the sides of it that are
+/// seen: two windows can be put exactly one over the other.
 ///
 /// Built once as the drag begins and never changed, so any thread may ask.
 /// </summary>
@@ -49,10 +50,10 @@ public sealed class Magnet
         }
         foreach (var w in works)
         {
-            edges[(int)Side.Left].Add(new(w.Left, w.Left + gap, w.Top, w.Bottom, 0));
-            edges[(int)Side.Right].Add(new(w.Right, w.Right - gap, w.Top, w.Bottom, 0));
-            edges[(int)Side.Top].Add(new(w.Top, w.Top + gap, w.Left, w.Right, 0));
-            edges[(int)Side.Bottom].Add(new(w.Bottom, w.Bottom - gap, w.Left, w.Right, 0));
+            edges[(int)Side.Left].Add(new(w.Left, w.Left, w.Top, w.Bottom, 0));
+            edges[(int)Side.Right].Add(new(w.Right, w.Right, w.Top, w.Bottom, 0));
+            edges[(int)Side.Top].Add(new(w.Top, w.Top, w.Left, w.Right, 0));
+            edges[(int)Side.Bottom].Add(new(w.Bottom, w.Bottom, w.Left, w.Right, 0));
         }
     }
 
@@ -93,7 +94,8 @@ public sealed class Magnet
     }
 
     /// <summary>How far a window there is pulled, with edges reaching <paramref name="reach"/> pixels.</summary>
-    public Pull Snap(RECT w, int reach)
+    /// <param name="over">also to the sides of windows it lies over; one that slides on by itself would be caught by every one on its way</param>
+    public Pull Snap(RECT w, int reach, bool over = false)
     {
         if (reach <= 0) return default;
         var (dx, x, ofX) = Nearest(w, Side.Left, Side.Right, reach);
@@ -101,9 +103,26 @@ public sealed class Magnet
         // beside a window: level with it at the top or at the bottom, whichever is nearer
         if (x && !y && ofX != 0) (dy, y) = Level(w.Top, w.Bottom, windows[ofX].Top, windows[ofX].Bottom, reach);
         if (y && !x && ofY != 0) (dx, x) = Level(w.Left, w.Right, windows[ofY].Left, windows[ofY].Right, reach);
+        if (over && !x) (dx, x) = Over(w, Side.Left, Side.Right, reach);
+        if (over && !y) (dy, y) = Over(w, Side.Top, Side.Bottom, reach);
         // never where its title bar can't be reached any more
         if (y && !Reachable(Moved(w, x ? dx : 0, dy))) (dy, y, ofY) = (0, false, 0);
         return new Pull(dx, dy, x, y, ofX, ofY);
+    }
+
+    /// <summary>To the same side of a window under it. They don't stand together for it.</summary>
+    (int by, bool any) Over(RECT w, Side a, Side b, int reach)
+    {
+        int best = int.MaxValue;
+        // what's left to see of a window's left side is what a right one sticks to, and so on
+        foreach (var (mine, list) in new[] { (a, edges[(int)b]), (b, edges[(int)a]) })
+            foreach (var e in list)
+            {
+                if (e.Of == 0 || windows[e.Of] is var r && (r.Left >= w.Right || r.Right <= w.Left || r.Top >= w.Bottom || r.Bottom <= w.Top)) continue;
+                int by = e.Line - Of(w, mine);
+                if (Math.Abs(by) <= reach && Math.Abs((long)by) < Math.Abs((long)best)) best = by;
+            }
+        return best == int.MaxValue ? default : (best, true);
     }
 
     static (int by, bool any) Level(int a, int b, int to, int until, int reach)

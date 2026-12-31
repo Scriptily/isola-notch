@@ -15,14 +15,14 @@ public readonly record struct Cell(int L, int T, int R, int B)
     public bool Meets(Cell o) => L < o.R && R > o.L && T < o.B && B > o.T;
 
     /// <summary>
-    /// Where that is on a screen, in pixels. The gap is the same between two windows as between a window and the screen's
-    /// edge, and two cells that share a line are exactly that far apart.
+    /// Where that is on a screen, in pixels. Two cells that share a line are the gap apart. At the screen's edges there's
+    /// none: a window sent to a corner goes into it, or it looks as if it had missed.
     /// </summary>
     public RECT On(RECT work, int gap)
     {
-        int w = work.Width - gap, h = work.Height - gap;   // each cell with the gap after it
-        int X(int c) => work.Left + gap + (int)Math.Round(w * (double)c / Full);
-        int Y(int c) => work.Top + gap + (int)Math.Round(h * (double)c / Full);
+        int w = work.Width + gap, h = work.Height + gap;   // each cell with the gap after it
+        int X(int c) => work.Left + (int)Math.Round(w * (double)c / Full);
+        int Y(int c) => work.Top + (int)Math.Round(h * (double)c / Full);
         return new RECT(X(L), Y(T), X(R) - gap, Y(B) - gap);
     }
 }

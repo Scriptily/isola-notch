@@ -10,6 +10,8 @@ namespace Isola.Arrange;
 /// </summary>
 public static class GlassArea
 {
+    /// <summary>More than the rim and its shine reach past a window, at any scale there is.</summary>
+    const int Spill = 40;
     static bool Inside(RECT a, RECT b) => a.Left >= b.Left && a.Top >= b.Top && a.Right <= b.Right && a.Bottom <= b.Bottom;
     internal static bool Over(RECT a, RECT b) => a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top;
     internal static RECT Both(RECT a, RECT b) => new(Math.Min(a.Left, b.Left), Math.Min(a.Top, b.Top), Math.Max(a.Right, b.Right), Math.Max(a.Bottom, b.Bottom));
@@ -19,7 +21,9 @@ public static class GlassArea
     public static RECT Of(RECT need, RECT? now, bool still, IReadOnlyList<RECT> screens)
     {
         if (now is { } n && Inside(need, n)) return n;
-        var on = screens.Where(s => Over(s, need)).ToList();
+        // the rim of a window at the edge of its screen isn't shown on the next one
+        var on = screens.Where(s => Math.Min(s.Right, need.Right) - Math.Max(s.Left, need.Left) > Spill && Math.Min(s.Bottom, need.Bottom) - Math.Max(s.Top, need.Top) > Spill).ToList();
+        if (on.Count == 0) on = screens.Where(s => Over(s, need)).ToList();
         if (on.Count == 0) return need;
         // a line less at the bottom: a window that covers a screen exactly is taken for a fullscreen one
         var all = on.Aggregate(Both); all.Bottom--;

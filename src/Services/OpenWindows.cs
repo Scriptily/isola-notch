@@ -318,13 +318,13 @@ public sealed unsafe partial class OpenWindows
         return SetWindowPlacement(h, ref p);
     }
 
-    /// <summary>All of the screen it's on, with <paramref name="own"/> as the size its own button gives it back.</summary>
-    public static bool Maximize(nint h, RECT own)
+    /// <summary>All of a screen (0: the one it's on), with <paramref name="own"/> as the size its own button gives it back.</summary>
+    public static bool Maximize(nint h, RECT own, nint on = 0)
     {
         h = Shown(h);
-        nint on = Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST);
+        if (on == 0) on = Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST);
         // Windows maximizes a window on the screen its own place is on
-        if (Win32.MonitorFromRect(in own, Win32.MONITOR_DEFAULTTONEAREST) != on) own = Moved(own, Win32.MonitorRect(Win32.MonitorFromRect(in own, Win32.MONITOR_DEFAULTTONEAREST), work: true), Win32.MonitorRect(on, work: true), 1);
+        if (Win32.MonitorFromRect(in own, Win32.MONITOR_DEFAULTTONEAREST) is var had && had != on) own = Moved(own, Win32.MonitorRect(had, work: true), Win32.MonitorRect(on, work: true), Win32.GetDpiForMonitor(had, 0, out uint a, out _) == 0 && Win32.GetDpiForMonitor(on, 0, out uint c, out _) == 0 && a > 0 ? (float)c / a : 1);
         var p = new WINDOWPLACEMENT { length = (uint)sizeof(WINDOWPLACEMENT) };
         if (!GetWindowPlacement(h, ref p)) return false;
         RECT all = Win32.MonitorRect(on), work = Win32.MonitorRect(on, work: true); int dx = work.Left - all.Left, dy = work.Top - all.Top, b = Hidden(h);

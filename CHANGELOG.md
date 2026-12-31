@@ -18,13 +18,17 @@ notes.
   out of both, bends toward the other and joins; let go and the window moves up
   beside it, takes its height, and one outline runs around the two. From then on
   they belong together: drag the edge between them to size both, click one and the
-  others come forward too, hold `Shift` to move them all, or pull one away to get
-  it back in the size it had. Windows also stick to each other and to the screen's
-  edges, and slide on when you let go in motion.
+  others come forward too, hold `Shift` to move them all, or pull one away in the
+  size it has by then. Windows also stick to each other, side by side or one above
+  the other, line up with one they lie over, stick to the screen's edges, and
+  slide on when you let go in motion.
   - A side of the screen gives a window half of it, a corner a quarter, the top
-    all of it. At the top middle six layouts come out under the island, and move
-    down with it when a notification arrives. The place it would get shows before
-    you let go, and Isola then offers your other windows for the space that's left.
+    all of it, right up to the edges; the gap is only between windows. Pulled out
+    of its place, a window has the size it had before. At the top middle six
+    layouts come out under the island, and move down with it when a notification
+    arrives. The place it would get shows before you let go, and Isola then offers
+    your other windows for the space that's left. All of that works for a window
+    dragged by a browser's tab too.
   - `Win` and the arrow keys do the same from the keyboard, in place of Windows'
     own. The same arrow again goes on to the next screen, or with one screen to a
     third and two thirds.

@@ -47,6 +47,8 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     public volatile bool Sizes;
     public Action SizingBegan = () => { };
 
+    static List<Pane> Panes() => new RealDisplays().Monitors().Select(m => new Pane(Win32.MonitorRect(m.Handle), ScaleOf(m.Handle))).ToList();
+
     public WindowDrag(IClock clock)
     {
         this.clock = clock;
@@ -57,6 +59,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
             Over = h => Ui.Post(() => Over(h)),
             Rested = (h, r, p) => Ui.Post(() => Rested(h, r, p)),
             Arrived = (h, r) => Ui.Post(() => Arrived(h, r)),
+            Slid = s => Log.D("arrange", "slid: " + s),
         };
     }
 
@@ -201,14 +204,16 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         int hit = large ? 2 : Holds(Hit(h, p), () => Hit(h, here));
         if (hit == 0) { hit = Edge(f, p, (int)(12 * ScaleOf(Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST)))); Log.D("arrange", $"{Win32.ClassName(h)} doesn't say what it's held by at {p.X - f.Left},{p.Y - f.Top} (now {here.X - f.Left},{here.Y - f.Top}) of {f.Width}x{f.Height}: {hit}"); }
         if (hit is >= 10 and <= 17) { BeginSize(h, f, hit, p); return; }
-        // held by something else than its title bar (a browser's tab, on its way out of the window): its own business
-        if (hit != 2 /*HTCAPTION*/) { Log.D("arrange", $"{Win32.ClassName(h)} isn't held by its title bar ({hit}): left alone"); Ui.Post(() => MovedItself(h)); return; }
         if (Slick.On) { Log.D("arrange", "left to the Slick Window Arrangement mod"); Ui.Post(() => MovedItself(h)); return; }
         if (!May(h)) { Log.D("arrange", $"{Win32.ClassName(h)} is a game's or an administrator's: left alone"); Ui.Post(() => MovedItself(h)); return; }
-        BeginDrag(h, f, p, s, large: large);
+        // Held by something else than its title bar: a browser's tab, which may be the window's only one, or on its way to
+        // another window. Only its program can put it in there, so it goes on moving the window, and everything but the
+        // sticking works all the same: the layouts, the sides, the throw.
+        if (hit != 2 /*HTCAPTION*/) Log.D("arrange", $"{Win32.ClassName(h)} isn't held by its title bar ({hit}): its program moves it");
+        BeginDrag(h, f, p, s, large: large, theirs: hit != 2);
     }
 
-    void BeginDrag(nint h, RECT f, POINT p, DragSettings s, (double x, int y)? grab = null, bool large = false)
+    void BeginDrag(nint h, RECT f, POINT p, DragSettings s, (double x, int y)? grab = null, bool large = false, bool theirs = false)
     {
         long t0 = Stopwatch.GetTimestamp(); up = null; heard = 0; seen = p;
         nint monitor = Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST);
@@ -218,10 +223,18 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         var others = Others(h);
         var with = new Dictionary<nint, RECT>();
         foreach (var o in Along(Groups, h, May)) if (Frame(o) is { } r) with[o] = r;
-        Run.Begin(new DragStart(h, p, f, Before.TryGetValue(h, out var b) ? b : null, scale, with,
-            new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works, grab, large));
+        var panes = Panes(); RECT? before = Before.TryGetValue(h, out var b) ? Fits(b, f) : null;
+        Run.Begin(new DragStart(h, p, f, before, scale, with,
+            new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works, grab, large, panes, theirs));
         if (mouse == 0) mouse = SetWindowsHookExW(14 /*WH_MOUSE_LL*/, &Mouse, Win32.GetModuleHandleW(null), 0);
         Log.D("arrange", $"{Win32.ClassName(h)} dragged: {others.Count} others, {with.Count} with it, looked at in {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms" + (mouse == 0 ? "; no mouse hook" : ""));
+    }
+
+    /// <summary>The size it had, for the scale of the screen it's on now: it may have been given its place from another one.</summary>
+    static RECT Fits(RECT had, RECT now)
+    {
+        nint a = Win32.MonitorFromRect(in had, Win32.MONITOR_DEFAULTTONEAREST), b = Win32.MonitorFromRect(in now, Win32.MONITOR_DEFAULTTONEAREST);
+        return a == b ? had : Arranged.Scaled(Magnet.Moved(had, now.Left - had.Left, now.Top - had.Top), ScaleOf(a), ScaleOf(b));
     }
 
     // ---- out of being maximized --------------------------------------------------------------------------------
@@ -319,7 +332,8 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
 
     void Ended(nint h)
     {
-        // (a drag that was taken over ends here too, right after)
+        // its program gave up a drag it does itself (Esc): the button is still down. (One that was taken over ends here too, right after)
+        if (Run.Theirs == h && h != 0 && up == null && ButtonDown()) { Log.D("arrange", "its program ended the drag"); Run.GiveUp(clock.Now); return; }
         if (sizing?.Who != h) return;
         Size();
         var z = sizing; sizing = null;

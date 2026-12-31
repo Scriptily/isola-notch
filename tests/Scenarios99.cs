@@ -1,0 +1,119 @@
+using Isola.App;
+using Isola.Arrange;
+using Isola.Native;
+
+namespace Isola.Tests;
+
+public static partial class Scenarios
+{
+    [Scenario("a window whose program is slow to move it slides on all the same after it's thrown, as far as with the mod, and the throw ends: nothing is left waiting for it")]
+    public static void ThrowBusyWindow()
+    {
+        foreach (int late in new[] { 0, 1, 3, 8 })
+        {
+            var h = new Hand(); h.Work = new(0, 0, 8000, 1040); h.Desk.At[1] = Win(300, 300, 400, 300); h.Desk.Late = late;
+            h.Press(1, 400, 310); h.To(700, 330, 0.2); int at = h.Desk.At[1].Left; h.Up(); True(h.Log.EndsWith("thrown "), $"{late} late: {h.Log}");
+            h.Wait(1.5); int went = h.Desk.At[1].Left - 600; True(went is > 130 and < 175, $"{late} late it slid {went}, the mod 156"); True(h.Log.EndsWith("thrown rested ") && !h.Run.Busy, $"{late} late, and lies still: {h.Log}");
+        }
+        // hardly anybody lets go at full speed
+        var s = new Hand(); s.Work = new(0, 0, 8000, 1040); s.Desk.At[1] = Win(300, 300, 400, 300); s.Press(1, 400, 310); s.To(800, 310, 0.25); s.Wait(0.05); s.Up(); s.Wait(1.5); True(s.Desk.At[1].Left - 700 is > 120 and < 190, $"let go just after the hand stopped: {s.Desk.At[1].Left - 700}");
+        s.Log = ""; s.Press(1, s.Desk.At[1].Left + 100, 310); s.To(s.P.X + 300, 310, 0.2); s.Wait(0.15); s.Up(); True(s.Log.EndsWith("dropped rested "), $"held still it's put down: {s.Log}");
+        // its window goes, or is taken hold of again, on the way
+        foreach (bool gone in new[] { true, false })
+        {
+            var g = new Hand(); string over = ""; g.Run.Over = w => over += w; g.Desk.At[1] = Win(300, 300, 400, 300); g.Press(1, 400, 310); g.To(800, 310, 0.2); g.Up(); g.Wait(0.04); if (gone) { g.Desk.At.Remove(1); g.Wait(0.1); } else g.Press(1, g.Desk.At[1].Left + 50, 310);
+            Eq("1", over, $"said once (gone: {gone})");
+        }
+    }
+
+    [Scenario("thrown hard, a window goes past the edges on its way and off the one it lies at; slowly, it's caught")]
+    public static void ThrowPastEdges()
+    {
+        Hand Make() { var h = new Hand(); h.Work = new(0, 0, 8000, 1040); h.Desk.At[1] = Win(300, 300, 400, 300); h.Desk.At[2] = Win(1300, 100, 300, 800); return h; }
+        var a = Make(); a.Press(1, 400, 310); a.To(1000, 310, 0.2); a.Up(); a.Wait(1.5); True(a.Desk.At[1].Left > 1100, $"3000 a second takes it past: {a.Desk.At[1]}");
+        var b = Make(); b.Press(1, 400, 310); b.To(900, 310, 0.5); b.Up(); b.Wait(1.5); Eq(1292, b.Desk.At[1].Right, "1000 a second and it stays beside the other");
+        // let go right where it sticks: the hand was fast, so it goes on
+        var c = Make(); c.Press(1, 400, 310); c.To(995, 310, 0.2); c.Up(); c.Wait(1.5); True(c.Desk.At[1].Left > 1100, $"off the edge it was at for an instant: {c.Desk.At[1]}");
+        var d = Make(); d.Press(1, 400, 310); d.To(995, 310, 0.7); d.Up(); d.Wait(1.5); Eq(1292, d.Desk.At[1].Right, "slowly it stays there");
+    }
+
+    [Scenario("between two screens with different scales a dragged window changes its size once, wherever it's held and however the hand shakes, and stays with the pointer; a thrown one too")]
+    public static void CrossesOnce()
+    {
+        RECT left = new(0, 0, 2880, 1800), right = new(2880, -183, 6720, 1977);
+        foreach (var (from, k1, to, k2) in new[] { (left, 1.5f, right, 2f), (right, 2f, left, 1.5f), (left, 2f, right, 1f) })
+            foreach (double grab in new[] { 0.05, 0.3, 0.5, 0.7, 0.95 })
+                foreach (int late in new[] { 0, 3 })
+                {
+                    string what = $"{k1} to {k2}, held at {grab}, {late} late"; bool way = to.Left > from.Left;
+                    var h = new Hand(reach: 0); h.Desk.Panes = [new(from, k1), new(to, k2)]; h.Desk.Late = late;
+                    int w = (int)(950 * k1 / 1.5), t = (int)(1000 * k1 / 1.5); int x = way ? from.Right - w - 700 : from.Left + 700; h.Desk.At[1] = Win(x, 100, w, t); h.Desk.Scale[1] = k1;
+                    void Hold(int px, int py) { h.P = new(px, py); h.Desk.Press(1, h.P); var none = new Magnet([], [], 0); h.Run.Begin(new DragStart(1, h.P, h.Desk.At[1], null, k1, new Dictionary<nint, RECT>(), none, none, [from, to], Panes: h.Desk.Panes)); }
+                    Hold(x + (int)(grab * w), 110); int step = way ? 6 : -6; var rnd = new Random(7); int seen = 0, settle = 0;
+                    // a slow hand that shakes, all the way over the edge
+                    for (int i = 0; i < 400; i++) { h.To(h.P.X + step + rnd.Next(-9, 10), 110 + rnd.Next(-3, 4), 0.008); var f = h.Desk.At[1]; if (h.Desk.Rescaled != seen) { seen = h.Desk.Rescaled; settle = 5; } if (settle-- > 0) continue;   // (it's put back under the pointer a moment after it has sized itself)
+                        int off = Math.Max(f.Left - h.P.X, h.P.X - f.Right); True(off < (grab is 0.05 or 0.95 ? 0.45 * Math.Abs(w - w * k2 / k1) + 40 : 40), $"{what}: {off} away from the pointer"); }
+                    Eq(1, h.Desk.Rescaled, what); h.Wait(0.3); h.Up(); int puts = h.Desk.Puts; h.Wait(1); Eq((1, puts), (h.Desk.Rescaled, h.Desk.Puts), $"{what}, and at rest"); True(Math.Abs(h.Desk.At[1].Width - w * k2 / k1) <= 1, $"{what}: {h.Desk.At[1].Width} wide");
+                    // held right at the edge
+                    int edge = way ? from.Right : from.Left; h.Desk.Rescaled = 0; var at = h.Desk.At[1]; Hold(at.Left + (int)(grab * at.Width), at.Top + 10); double middle(RECT r) => (r.Left + r.Right) / 2.0; for (int i = 0; i < 600 && Math.Abs(middle(h.Desk.At[1]) - edge) > 8; i++) h.To(h.P.X + Math.Sign(edge - middle(h.Desk.At[1])) * 6, h.P.Y, 0.008);
+                    for (int i = 0; i < 250; i++) h.To(h.P.X + rnd.Next(-4, 5), h.P.Y, 0.004); True(h.Desk.Rescaled <= 2, $"{what}: held over the edge it changed {h.Desk.Rescaled} times"); h.Up(); h.Wait(1);
+                    // thrown over it
+                    h.Desk.Rescaled = 0; float k = h.Desk.Scale[1]; bool back = k == k2; int go = back == way ? -1 : 1; at = h.Desk.At[1]; Hold(at.Left + at.Width / 2, at.Top + 10); h.To(h.P.X + go * 60, h.P.Y, 0.1); h.To(h.P.X + go * 500, h.P.Y, 0.15); h.Up(); h.Wait(2); True(h.Desk.Rescaled <= 1 && !h.Run.Busy, $"{what}: thrown it changed {h.Desk.Rescaled} times");
+                }
+    }
+
+    [Scenario("a window joined to another keeps the size it got there as it's moved on; one from a layout gets its own back, never scaled for a screen it only reaches over to")]
+    public static void SizeBackAtTheEdge()
+    {
+        RECT left = new(0, 0, 2880, 1800), right = new(2880, -183, 6720, 1977);
+        foreach (var (late, misses) in new[] { (0, false), (3, false), (0, true), (3, true) })
+        {
+            // a third of the left screen, at the edge to the other; its own size reaches far over it
+            var h = new Hand(reach: 0); h.Desk.Panes = [new(left, 1.5f), new(right, 2f)]; h.Desk.Late = late; h.Desk.Misses = misses; h.Desk.At[1] = Win(2216, 263, 652, 1109); h.Desk.Scale[1] = 1.5f; h.P = new(2300, 280); h.Desk.Press(1, h.P); var none = new Magnet([], [], 0);
+            h.Run.Begin(new DragStart(1, h.P, h.Desk.At[1], Win(371, 263, 1833, 1109), 1.5f, new Dictionary<nint, RECT>(), none, none, [left, right], Panes: h.Desk.Panes));
+            h.To(2330, 300, 0.3); h.Wait(0.1); h.To(1500, 330, 0.8); h.Wait(0.2); h.Up(); h.Wait(1); var f = h.Desk.At[1]; True(Math.Abs(f.Width - 1833) <= 2 && Math.Abs(f.Height - 1109) <= 2, $"{late} late, misses one: {misses}: {f.Width}x{f.Height}, changed {h.Desk.Rescaled} times"); True(!h.Run.Busy && h.Desk.Rescaled == 2, "and that's all");
+        }
+    }
+
+    [Scenario("a window dragged by a browser's tab is left to its program, and has the layouts, the sides and the throw all the same")]
+    public static void DraggedByItsTab()
+    {
+        ArrangeRig Make() { var r = new ArrangeRig((1, Win(300, 300, 500, 400)), (2, Win(1200, 300, 500, 600))) { Theirs = true }; return r; }
+        var a = Make(); a.Press(1, 400, 310); a.To(960, 8, 0.4); a.Wait(0.3); True(a.A.PickingForTest, "the layouts come"); True(!a.Desk.Took && a.Desk.Puts == 0, "nobody else moves it, or ends its drag");
+        var p = a.Picker.Shape; var c = p.Place(1, 0); a.To(p.On.Left + (int)c.CX, p.On.Top + (int)c.CY, 0.2); a.Wait(0.1); var aim = a.A.AimForTest; a.Up(); a.Desk.Pointer(a.P); a.Desk.Let(); a.Wait(1); Eq(aim.At, a.Desk.At[1], "and one of them takes it"); True(!a.A.Moving, "all still");
+        var b = Make(); b.Press(1, 400, 310); b.To(700, 510, 0.15); int at = b.Desk.At[1].Left; b.Up(); b.Desk.Let(); b.Wait(1.5); True(b.Desk.At[1].Left - at > 60 && !b.A.Moving, $"thrown it slides: {b.Desk.At[1].Left - at}");
+        var e = Make(); e.Press(1, 400, 310); e.To(780, 330, 0.8); e.Wait(0.2); e.C.ArrangeGlass = false; e.Up(); e.Desk.Let(); e.Wait(1); Eq(1192, e.Desk.At[1].Right, "let go beside another it goes up to it");
+        var g = Make(); g.Press(1, 400, 310); g.To(960, 8, 0.4); g.Wait(0.2); g.Run.GiveUp(g.T); g.Desk.Let(); int puts = g.Desk.Puts; g.Wait(1); True(!g.A.PickingForTest && !g.A.Moving && g.Desk.Puts == puts, "Esc is its program's: nothing is moved, nothing left on the screen");
+        var d = Make(); d.Press(1, 400, 310); d.To(960, 8, 0.4); d.Wait(0.2); d.Desk.Let(); d.Desk.At.Remove(1); d.D.At.Remove(1); d.Wait(1); True(!d.Run.Busy && !d.A.PickingForTest && !d.A.Moving, "the tab went into another window");
+    }
+
+    [Scenario("a window dragged over another lines up with its sides, up to lying exactly over it; one above the other they stick as they do side by side")]
+    public static void LinesUpOverAnother()
+    {
+        var h = new Hand(); h.Desk.At[1] = Win(100, 60, 500, 400); h.Desk.At[2] = Win(800, 300, 500, 400);
+        h.Press(1, 200, 70); h.To(915, 322, 0.6); Eq(h.Desk.At[2], h.Desk.At[1], "exactly over it"); h.To(915, 420, 0.4); Eq((800, 410), (h.Desk.At[1].Left, h.Desk.At[1].Top), "further down, still level at its side"); h.To(980, 420, 0.3); Eq(880, h.Desk.At[1].Left, "and off again"); h.Up(); h.Wait(1);
+        // under one that covers that side there's nothing to line up with
+        var m = new Magnet([(3, Win(700, 200, 300, 600)), (2, Win(800, 300, 500, 400))], [new(0, 0, 1920, 1040)], 8); Eq(false, m.Snap(Win(810, 340, 300, 200), 25, over: true).X, "a side nobody sees"); Eq((0, false), (m.Snap(Win(990, 310, 300, 200), 25).Dy, m.Snap(Win(990, 310, 300, 200), 25).Y), "not for one that slides on its own"); Eq(-10, m.Snap(Win(990, 310, 300, 200), 25, over: true).Dy, "for one in the hand");
+        // one above the other
+        var v = new Hand(); v.Desk.At[1] = Win(780, 60, 500, 300); v.Desk.At[2] = Win(800, 500, 500, 400); v.Press(1, 900, 70); v.To(900, 190, 0.5); v.Wait(0.2); Eq(Win(800, 192, 500, 300), v.Desk.At[1], "right over it, level at the side"); v.Up(); True(v.Log.EndsWith("rested-beside "), v.Log);
+    }
+
+    [Scenario("the layouts come for a window that's shaken or held at the top middle, also one whose title bar was up there already")]
+    public static void PickerForAShake()
+    {
+        // in and out of the place where they come, 50 ms at a time
+        var r = new ArrangeRig((1, Win(300, 300, 500, 400))); r.A.IslandOn = _ => 34; r.Press(1, 400, 310); r.To(960, 90, 0.4); bool came = false;
+        for (int i = 0; i < 8; i++) { r.To(960 + i * 5, 50, 0.05); r.To(955, 85, 0.05); came |= r.A.PickingForTest; } True(came, "shaken up and down"); r.Up(); r.Wait(1);
+        // from one of the layouts, its title bar beside the island already
+        r = new ArrangeRig((1, Win(645, 8, 630, 1024))); r.A.IslandOn = _ => 34; r.Press(1, 960, 20); came = false; for (int i = 0; i < 4; i++) { r.To(900, 24, 0.08); r.To(1020, 22, 0.08); came |= r.A.PickingForTest; } True(came, "shaken sideways"); r.Up(); r.Wait(1);
+        r = new ArrangeRig((1, Win(645, 8, 630, 1024))); r.A.IslandOn = _ => 34; r.Press(1, 960, 20); for (int i = 0; i < 20; i++) { r.To(960, 20 + i * 10, 0.012); True(!r.A.PickingForTest, "not on its way down"); } r.Up();
+    }
+
+    [Scenario("dropped to fill a screen it fills the one the pointer is on, and its own size comes back in the scale of the screen it's on")]
+    public static void FillsThePointersScreen()
+    {
+        var own = Win(300, 200, 800, 600); var d = new FakeScreens((1, own)); d.All.Add(new(2, new RECT(1920, 0, 5760, 2160), new RECT(1920, 0, 5760, 2088), 2));
+        d.A.Put(1, d.All[1], new Cell(0, 0, 12, 12)); Eq((nint)2, d.MaxOn, "the pointer's, not the one most of it is on"); d.Max.Clear();
+        d.A.Put(1, d.All[1], new Cell(0, 0, 6, 12)); d.Land(); d.Press(1, ArrangeKey.Right); Eq((1600, 1200), (d.At[1].Width, d.At[1].Height), "at 200% its size is twice as many pixels");
+    }
+}

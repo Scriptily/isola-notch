@@ -15,13 +15,19 @@ public sealed class Throw
     /// <summary>Slower than this (pixels a second, at 100%) it was put down, not thrown.</summary>
     public const double Least = 120;
 
+    /// <summary>
+    /// How long a hand may have rested, or slowed down, as it let go, and still have thrown: hardly anybody lets go at full
+    /// speed. The speed is the one of the stretch before that, as the mod has it.
+    /// </summary>
+    const double Rest = 0.1, Stretch = 0.15;
+
     readonly List<(double t, double x, double y)> path = new();
 
     public void Clear() => path.Clear();
     public void Add(double t, double x, double y)
     {
         path.Add((t, x, y));
-        while (path.Count > 2 && t - path[1].t > Span) path.RemoveAt(0);
+        while (path.Count > 2 && t - path[1].t > Stretch) path.RemoveAt(0);
     }
 
     /// <summary>How fast it goes now, in pixels a second. Held still for a moment and it doesn't, however fast it came there.</summary>
@@ -34,6 +40,24 @@ public sealed class Throw
         double over = now - path[i].t;
         return over < 0.012 ? default : ((last.x - path[i].x) / Math.Max(over, 0.03), (last.y - path[i].y) / Math.Max(over, 0.03));
     }
+
+    /// <summary>The speed a window is let go of with: none if it was put down.</summary>
+    public (double x, double y) Thrown(double now, double scale)
+    {
+        if (path.Count < 2 || now - path[^1].t >= Rest) return default;
+        var (sx, sy) = Speed(now);
+        if (Math.Sqrt(sx * sx + sy * sy) < Least * scale) return default;
+        var last = path[^1];
+        int i = 0; while (i + 1 < path.Count - 1 && last.t - path[i + 1].t >= Stretch) i++;
+        double over = Math.Max(last.t - path[i].t, 0.03);
+        return ((last.x - path[i].x) / over, (last.y - path[i].y) / over);
+    }
+
+    /// <summary>
+    /// Whether an edge that reaches so far catches a window that passes it this fast. One that goes further than that
+    /// between two of the mod's steps (15.6 ms) is past it before it's looked at, and slides on.
+    /// </summary>
+    public static bool Caught(double speed, int reach) => Math.Abs(speed) * 0.0156 <= reach;
 
     /// <summary>One step of the slide along one axis: how far it goes in <paramref name="dt"/> seconds, and the speed that's left.</summary>
     public static (double by, double left) Step(double speed, double dt)

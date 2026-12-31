@@ -24,7 +24,9 @@ public sealed record DragSettings(int Reach, int FreeKey, bool Slide, bool Anima
 /// <param name="Grab">where on it the pointer holds it, when it's known better than from where the two are; its program isn't dragging it then</param>
 /// <param name="Large">it was maximized; by the time anybody looks Windows may have given it its size back</param>
 /// <param name="Magnet">the edges of everything else; without the group when that comes along</param>
-public sealed record DragStart(nint Hwnd, POINT Cursor, RECT Frame, RECT? Before, float Scale, IReadOnlyDictionary<nint, RECT> With, Magnet Magnet, Magnet MagnetTogether, IReadOnlyList<RECT> Works, (double x, int y)? Grab = null, bool Large = false);
+/// <param name="Panes">the screens and their scales</param>
+/// <param name="Theirs">its program goes on moving it (a browser's tab, which may go back into another window): it's only watched until it's let go</param>
+public sealed record DragStart(nint Hwnd, POINT Cursor, RECT Frame, RECT? Before, float Scale, IReadOnlyDictionary<nint, RECT> With, Magnet Magnet, Magnet MagnetTogether, IReadOnlyList<RECT> Works, (double x, int y)? Grab = null, bool Large = false, IReadOnlyList<Pane> Panes = null, bool Theirs = false);
 
 /// <summary>A drag as it is now, for whoever draws it. Never changed once it's handed out.</summary>
 /// <param name="Speed">of the window, in pixels a second at 100%</param>
@@ -78,6 +80,8 @@ public sealed class DragRun
     public Action<nint, RECT, Pull> Rested = (_, _, _) => { };
     /// <summary>It was given up, or its window is gone.</summary>
     public Action<nint> Over = _ => { };
+    /// <summary>A slide is over: how fast it began, how far it went and what ended it, for the log.</summary>
+    public Action<string> Slid = _ => { };
     /// <summary>A window sent somewhere (<see cref="Glide"/>) is there, or as near as it goes.</summary>
     public Action<nint, RECT> Arrived = (_, _) => { };
 
@@ -88,7 +92,10 @@ public sealed class DragRun
     (int w, int h) size; double sent; RECT asked; readonly Throw path = new(), hand = new();
     bool large;                     // it was maximized as it began
     RECT place;                     // where the window is wanted now
-    Pull pull;
+    (int w, int h) own; float ownScale;   // the size it was given last, and the scale that was for
+    Pull pull; readonly Crossing crossing = new();
+    /// <summary>How many times the held window went to a screen with another scale, for the log.</summary>
+    public int Crossed => crossing.Times;
 
     /// <summary>How far an arranged window has to be pulled before it comes off, in pixels at 100%: a click that slips doesn't undo a layout.</summary>
     internal const int Sticks = 16;
@@ -96,7 +103,9 @@ public sealed class DragRun
     const int Buttons = 150;
 
     public bool Dragging => start != null;
-    public bool Busy => start != null || glides.Count > 0 || slide != null;
+    /// <summary>The window that's held while its own program moves it; 0: none is.</summary>
+    public nint Theirs => start is { Theirs: true } s ? s.Hwnd : 0;
+    public bool Busy => start != null || glides.Count > 0 || slide != null || check != null;
 
     public void Begin(DragStart s)
     {
@@ -126,16 +135,17 @@ public sealed class DragRun
         if (windows.Maximized(start.Hwnd) || windows.Frame(start.Hwnd) is not { } f) return;
         if (start.Grab == null && f.Left == start.Frame.Left && f.Top == start.Frame.Top) return;
         bool kept = f.Width == start.Frame.Width && f.Height == start.Frame.Height;
-        if (!kept && !large) { var s = start; start = null; now = null; Sized(s); return; }
+        if (!kept && !large && !start.Theirs) { var s = start; start = null; now = null; Sized(s); return; }
         taken = true;
         together = start.With.Count > 0 && windows.Held(DragSettings.TogetherKey);
-        if (start.Grab == null) windows.Take(start.Hwnd);
+        if (start.Theirs) together = false; else if (start.Grab == null) windows.Take(start.Hwnd);
         // (one that came out of being maximized is where Windows put it under the pointer)
         var from = kept ? start.Frame : f; var at = kept ? start.Cursor : cursor;
         grabX = from.Width > 0 ? Math.Clamp((double)(at.X - from.Left) / from.Width, 0, 1) : 0.5; grabY = at.Y - from.Top;
         if (start.Grab is { } g) (grabX, grabY) = g;
         size = (kept ? from.Width : f.Width, kept ? from.Height : f.Height); place = asked = f; sent = double.NegativeInfinity;
-        loose = !kept || start.With.Count == 0 && start.Before == null || together;
+        loose = !kept || start.With.Count == 0 && start.Before == null || together || start.Theirs;
+        crossing.Begin(start.Panes, f); own = (f.Width, f.Height); ownScale = crossing.ScaleAt(f);
         Publish(t);
         Taken(now);
     }
@@ -148,7 +158,7 @@ public sealed class DragRun
     }
 
     Magnet Edges => together ? start.MagnetTogether : start.Magnet;
-    int Reach => (int)MathF.Round(Set.Reach * start.Scale);
+    int Reach(DragStart s) => (int)MathF.Round(Set.Reach * s.Scale);
 
     /// <summary>The window, and with it the others that come along: what sticks is all of it.</summary>
     RECT Outer(RECT w)
@@ -167,6 +177,13 @@ public sealed class DragRun
     {
         if (!taken) { if (windows.Frame(start.Hwnd) == null) Cancel(); return; }
         if (windows.Frame(start.Hwnd) is not { } f) { Cancel(); return; }
+        if (start.Theirs)
+        {
+            bool still = !pending && f.Left == place.Left && f.Top == place.Top && f.Width == size.w && f.Height == size.h;
+            pending = false; place = asked = f; size = (f.Width, f.Height);
+            if (!still || path.Speed(t) is var v && v.x == 0 && v.y == 0 && now.Speed > 0) Publish(t);
+            return;
+        }
         // one that hasn't come to where it was last asked to be is still busy with that: more would only pile up
         if ((f.Left != asked.Left || f.Top != asked.Top) && t - sent < Patience) return;
         bool resized = f.Width != size.w || f.Height != size.h;
@@ -185,16 +202,17 @@ public sealed class DragRun
                 f = new RECT(f.Left, f.Top, f.Left + b.Width, f.Top + b.Height);
                 double most = Math.Max(0, b.Width - Buttons * start.Scale);
                 grabX = Math.Min(grabX * b.Width, most) / Math.Max(1, b.Width);
-                size = (f.Width, f.Height); place = At(f); windows.Put(start.Hwnd, place, true); asked = place; sent = t; pending = true;
+                size = (f.Width, f.Height); own = size; ownScale = crossing.ScaleAt(start.Frame); place = crossing.Stay(At(f)); windows.Put(start.Hwnd, place, true); asked = place; sent = t; pending = true;
                 Publish(t); return;
             }
         }
-        // a program that sizes itself for the screen it came to is held at the same part of its title bar
-        if (resized) { grabY *= size.h > 0 && Math.Abs((double)f.Width / size.w - (double)f.Height / size.h) < 0.05 ? (double)f.Height / size.h : 1; size = (f.Width, f.Height); }
+        // a program that sizes itself for the screen it came to is held at the same part of its title bar, as long as that leaves it there
+        if (resized) { if (!crossing.Holds(At(f))) grabX = Crossing.Grab(grabX, size.w, f.Width); asked = f; grabY *= size.h > 0 && Math.Abs((double)f.Width / size.w - (double)f.Height / size.h) < 0.05 ? (double)f.Height / size.h : 1; size = (f.Width, f.Height); }
         var to = At(f);
         bool free = windows.Held(Set.FreeKey);
-        pull = free || Aimed ? default : Edges.Snap(Outer(to), Reach);
+        pull = free || Aimed ? default : Edges.Snap(Outer(to), Reach(start), over: true);
         place = Magnet.Moved(to, pull.Dx, pull.Dy);
+        if (crossing.Keep(place, cursor) is var over && !Same(over, place)) { place = over; pull = default; }
         Ask(place, t);
         Publish(t);
     }
@@ -222,14 +240,20 @@ public sealed class DragRun
         sent = double.NegativeInfinity;
         Follow(t);
         if (start == null) return;
+        if (crossing.Times > 0 && ownScale > 0) { var sizes = new Crossing(); sizes.Begin(start.Panes, place); check = (start.Hwnd, own, ownScale, sizes, t + 0.25); }
         Publish(t);
         var s = start; var last = now;
         start = null; now = null;
-        var (vx, vy) = hand.Speed(t);
-        // where it's stuck, it stays
-        if (pull.X) vx = 0; if (pull.Y) vy = 0;
+        var (vx, vy) = hand.Thrown(t, s.Scale);
+        // where it's stuck, it stays, unless it's thrown hard enough to come off
+        if (pull.X && Throw.Caught(vx, Reach(s))) vx = 0; if (pull.Y && Throw.Caught(vy, Reach(s))) vy = 0;
         bool slides = Set.Slide && Set.Animated && !Aimed && !last.Free && loose && Math.Sqrt(vx * vx + vy * vy) >= Throw.Least * s.Scale;
-        if (slides) slide = new Sliding(s, last, place.Left, place.Top, vx, vy, cursor.X - place.Left, cursor.Y - place.Top, t);
+        // its program moved it, so nothing pulled at it on the way: it goes up to an edge it was let go beside
+        if (s.Theirs && !slides && !Aimed && !last.Free && s.Magnet.Snap(place, Reach(s), over: true) is { } p0 && (p0.X || p0.Y))
+        {
+            pull = p0; place = Magnet.Moved(place, p0.Dx, p0.Dy); windows.Put(s.Hwnd, place, false); last = last with { Frame = place, Pull = pull };
+        }
+        if (slides) { slide = new Sliding(s, last, place.Left, place.Top, vx, vy, cursor.X - place.Left, cursor.Y - place.Top, t); slide.Crossing.Begin(s.Panes, place); }
         Dropped(last, slides);
         if (!slides) Rested(s.Hwnd, place, pull);
     }
@@ -238,7 +262,7 @@ public sealed class DragRun
     public void GiveUp(double t)
     {
         if (start == null) return;
-        var s = start; bool was = taken;
+        var s = start; bool was = taken && !s.Theirs;   // (its program puts that one back itself)
         Cancel();
         if (was) { Glide(s.Hwnd, s.Frame, t); if (together) foreach (var (h, r) in s.With) Glide(h, r, t); }
     }
@@ -250,17 +274,21 @@ public sealed class DragRun
     sealed class Sliding(DragStart start, DragNow last, double x, double y, double vx, double vy, double holdX, double holdY, double t)
     {
         public readonly DragStart Start = start; public readonly DragNow Last = last;
-        public double X = x, Y = y, Vx = vx, Vy = vy, At = t; public readonly double HoldX = holdX, HoldY = holdY; public Pull Pull = last.Pull; public RECT Asked = last.Frame; public double Sent;
+        public double X = x, Y = y, Vx = vx, Vy = vy, At = t; public readonly double HoldX = holdX, HoldY = holdY; public Pull Pull = last.Pull; public RECT Asked = last.Frame; public double Sent = t;
+        public readonly double First = Math.Sqrt(vx * vx + vy * vy), X0 = x, Y0 = y, Began = t; public (int w, int h) Size = (last.Frame.Width, last.Frame.Height); public readonly Crossing Crossing = new();
     }
     Sliding slide;
 
     void Slide(double t)
     {
         var s = slide;
-        if (windows.Frame(s.Start.Hwnd) is not { } f) { slide = null; return; }
+        void End(string why, RECT lies, Pull p) { slide = null; Slid($"{s.First:0} px/s, {Math.Sqrt((lies.Left - s.X0) * (lies.Left - s.X0) + (lies.Top - s.Y0) * (lies.Top - s.Y0)):0} px in {(t - s.Began) * 1000:0} ms: {why}"); Rested(s.Start.Hwnd, lies, p); }
+        if (windows.Frame(s.Start.Hwnd) is not { } f) { slide = null; Slid("its window is gone"); Over(s.Start.Hwnd); return; }
         bool there = f.Left == s.Asked.Left && f.Top == s.Asked.Top;
-        // somewhere else than it was put: its program, or the hand again, has it
-        if (!there && t - s.Sent > 0.15) { slide = null; return; }
+        // it sized itself for the screen it came to: its middle stays where it is
+        if (f.Width != s.Size.w || f.Height != s.Size.h) { s.X += (s.Size.w - f.Width) / 2.0; s.Size = (f.Width, f.Height); s.Asked = f; there = true; }
+        // somewhere else than it was put, for longer than a busy program takes: that program has it
+        if (!there && t - s.Sent > 0.3) { End("moved by its program", f, default); return; }
         double dt = Math.Clamp(t - s.At, 0, 0.05); s.At = t;
         var (dx, vx) = Throw.Step(s.Vx, dt); var (dy, vy) = Throw.Step(s.Vy, dt);
         var (hx, hy, wallX, wallY) = Throw.Within(s.X + dx + s.HoldX, s.Y + dy + s.HoldY, s.X + s.HoldX, s.Y + s.HoldY, s.Start.Works);
@@ -270,11 +298,14 @@ public sealed class DragRun
         var edges = s.Last.Together ? s.Start.MagnetTogether : s.Start.Magnet;
         int dxAll = to.Left - s.Start.Frame.Left, dyAll = to.Top - s.Start.Frame.Top;
         var outer = to; if (s.Last.Together) foreach (var r in s.Start.With.Values) outer = Union(outer, Magnet.Moved(r, dxAll, dyAll));
-        var p = edges.Snap(outer, (int)MathF.Round(Set.Reach * s.Start.Scale));
+        int reach = Reach(s.Start); var p = edges.Snap(outer, reach);
+        if (!Throw.Caught(s.Vx, reach)) p = p with { X = false, Dx = 0, OfX = 0 };
+        if (!Throw.Caught(s.Vy, reach)) p = p with { Y = false, Dy = 0, OfY = 0 };
         // caught on the way: that axis is where it ends
         if (p.X) { to = Magnet.Moved(to, p.Dx, 0); s.X = to.Left; s.Vx = 0; }
         if (p.Y) { to = Magnet.Moved(to, 0, p.Dy); s.Y = to.Top; s.Vy = 0; }
         s.Pull = p;
+        if (s.Crossing.Keep(to, new((to.Left + to.Right) / 2, (to.Top + to.Bottom) / 2)) is var over && !Same(over, to)) { to = over; s.X = to.Left; s.Y = to.Top; }
         if (to.Left != s.Asked.Left || to.Top != s.Asked.Top)
         {
             windows.Put(s.Start.Hwnd, to, false);
@@ -282,7 +313,7 @@ public sealed class DragRun
             s.Asked = to; s.Sent = t;
         }
         if (Math.Sqrt(s.Vx * s.Vx + s.Vy * s.Vy) > 14 * s.Start.Scale) return;
-        slide = null; Rested(s.Start.Hwnd, to, p);
+        End(p.X || p.Y ? "caught by an edge" : "came to rest", to, p);
     }
 
     sealed class Gliding { public nint Hwnd; public RECT From, To, Asked; public double Began, Sent; public double Vx, Vy; public RECT? Within; public int Fixes; public bool Sized; }
@@ -308,8 +339,8 @@ public sealed class DragRun
     /// <summary>It's somebody else's now.</summary>
     public void Stop(nint h)
     {
-        glides.RemoveAll(g => g.Hwnd == h);
-        if (slide?.Start.Hwnd == h) slide = null;
+        glides.RemoveAll(g => g.Hwnd == h); if (check?.h == h) check = null;
+        if (slide?.Start.Hwnd == h) { slide = null; Slid("taken hold of again"); Over(h); }
     }
 
     /// <summary>Fast away, slow to rest.</summary>
@@ -351,11 +382,23 @@ public sealed class DragRun
     }
     static bool Same(RECT a, RECT b, int by = 0) => Math.Abs(a.Left - b.Left) <= by && Math.Abs(a.Top - b.Top) <= by && Math.Abs(a.Right - b.Right) <= by && Math.Abs(a.Bottom - b.Bottom) <= by;
 
+    (nint h, (int w, int h) own, float scale, Crossing screens, double at)? check;
+    /// <summary>It lies still, and its program has had the time to size itself.</summary>
+    void Check(double t)
+    {
+        var c = check.Value; if (t < c.at || slide?.Start.Hwnd == c.h) return;
+        check = null;
+        if (windows.Maximized(c.h) || windows.Frame(c.h) is not { } f || c.screens.Right(f, c.own, c.scale) is not { } to) return;
+        windows.Put(c.h, new RECT(f.Left, f.Top, f.Left + to.w, f.Top + to.h), true);
+        Slid($"{f.Width}x{f.Height} is its size for another screen: {to.w}x{to.h}");
+    }
+
     /// <summary>Everything that's due now.</summary>
     public void Step(double t)
     {
         if (start != null) Follow(t);
         if (slide != null) Slide(t);
         if (glides.Count > 0) Glides(t);
+        if (check != null) Check(t);
     }
 }
