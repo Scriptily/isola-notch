@@ -1,0 +1,385 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Isola.App;
+using Isola.Native;
+using Isola.Services;
+using Isola.Shell;
+
+namespace Isola.Arrange;
+
+/// <summary>The windows that stand beside each other, as they last lay still.</summary>
+public sealed record Standing(IReadOnlyDictionary<nint, RECT> At);
+
+/// <summary>
+/// Windows being dragged, followed and moved on a thread of its own: a busy moment in the island never holds a window up.
+///
+/// Windows itself says when a window's drag begins and ends (an event, out of context: nothing is loaded into any other
+/// program). A mouse hook is there only while the button is down on a title bar, and only looks: nothing is ever kept
+/// from another program or sent in its place. What a drag then does is <see cref="DragRun"/>.
+/// </summary>
+public sealed unsafe partial class WindowDrag : IDisposable, IMovable
+{
+    public readonly DragRun Run;
+    readonly IClock clock;
+    volatile DragSettings set;
+    /// <summary>How to arrange, or null while that's off: then there's no thread and no hook.</summary>
+    public DragSettings Set { get => set; set { if (Equals(set, value)) return; set = value; Sync(); } }
+
+    /// <summary>The size each arranged window had before, for when it's taken away.</summary>
+    public readonly ConcurrentDictionary<nint, RECT> Before = new();
+    /// <summary>The groups of windows standing together, from the UI thread.</summary>
+    public volatile IReadOnlyList<Standing> Groups = [];
+    /// <summary>Whether a window may be moved from here at all. On the drag's thread.</summary>
+    public Func<nint, bool> May = _ => true;
+
+    /// <summary>All of these on the UI thread. A window's drag begins; the glass and the layouts may be needed.</summary>
+    public Action<DragNow> Taken = _ => { };
+    public Action<DragNow, bool> Dropped = (_, _) => { };
+    public Action<nint, RECT, Pull> Rested = (_, _, _) => { };
+    public Action<nint, RECT> Arrived = (_, _) => { };
+    /// <summary>One of a group was made bigger or smaller at an edge, and the others with it: where they all are now.</summary>
+    public Action<IReadOnlyDictionary<nint, RECT>> Resized = _ => { };
+    /// <summary>A window was moved or sized by its own means: whatever place it had is over.</summary>
+    public Action<nint> MovedItself = _ => { };
+
+    public WindowDrag(IClock clock)
+    {
+        this.clock = clock;
+        Run = new DragRun(this, new DragSettings(0, 0x11, false, false, 0))
+        {
+            Taken = n => Ui.Post(() => Taken(n)),
+            Dropped = (n, on) => Ui.Post(() => Dropped(n, on)),
+            Rested = (h, r, p) => Ui.Post(() => Rested(h, r, p)),
+            Arrived = (h, r) => Ui.Post(() => Arrived(h, r)),
+        };
+    }
+
+    public DragNow Now => Run.Now;
+
+    /// <summary>Sends windows to their places. The first is the one it's about.</summary>
+    public void Send(IReadOnlyList<(nint h, RECT to)> places, RECT? within = null) => Do(() =>
+    {
+        foreach (var (h, to) in places)
+        {
+            // Windows gives a maximized or put-away window its size back by itself, and moves it there in one go
+            if (Win32.IsIconic(OpenWindows.Shown(h)) || Win32.IsZoomed(OpenWindows.Shown(h))) settling.Add((h, to, 0, 0));
+            else Run.Glide(h, to, clock.Now, within);
+        }
+    });
+    public void Leave(nint h) => Do(() => { Run.Stop(h); settling.RemoveAll(s => s.h == h); });
+    /// <summary>Esc while a window is held.</summary>
+    public void GiveUp() => Do(() => Run.GiveUp(clock.Now));
+
+    // ---- its thread --------------------------------------------------------------------------------------------
+
+    static WindowDrag current;
+    readonly object gate = new(); readonly ConcurrentQueue<Action> todo = new();
+    Thread thread; volatile uint threadId; volatile bool leaving;
+    nint begins, mouse;
+
+    void Do(Action a) { lock (gate) { if (thread == null) return; todo.Enqueue(a); PostThreadMessageW(threadId, Win32.WM_APP + 1, 0, 0); } }
+
+    void Sync()
+    {
+        lock (gate)
+        {
+            if (set != null && thread == null)
+            {
+                current = this; leaving = false;
+                using var ready = new ManualResetEventSlim();
+                thread = new Thread(() => Loop(ready)) { IsBackground = true, Name = "window drag", Priority = ThreadPriority.AboveNormal };
+                thread.Start(); ready.Wait(500);
+            }
+            else if (thread != null)
+            {
+                if (set == null) leaving = true;
+                PostThreadMessageW(threadId, Win32.WM_APP + 1, 0, 0);
+            }
+        }
+    }
+
+    void Loop(ManualResetEventSlim ready)
+    {
+        threadId = Win32.GetCurrentThreadId();
+        Win32.PeekMessageW(out _, 0, 0, 0, 0);   // makes its message queue
+        begins = Win32.SetWinEventHook(EVENT_SYSTEM_MOVESIZESTART, Win32.EVENT_SYSTEM_MOVESIZEEND, 0, &Event, 0, 0, Win32.WINEVENT_OUTOFCONTEXT | Win32.WINEVENT_SKIPOWNPROCESS);
+        if (begins == 0) Log.W("arrange", "Windows doesn't say when windows are dragged");
+        try { ready.Set(); } catch { }
+        while (true)
+        {
+            bool still = Run.Dragging, busy = Run.Busy || sizing != null || settling.Count > 0;
+            // held: at once when the mouse says so. On its way by itself: with the screen
+            if (!busy) Win32.MsgWaitForMultipleObjectsEx(0, null, Win32.INFINITE, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
+            else if (still || sizing != null) Win32.MsgWaitForMultipleObjectsEx(0, null, 4, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
+            else { long t0 = Stopwatch.GetTimestamp(); if (Win32.DwmFlush() != 0 || Stopwatch.GetElapsedTime(t0).TotalMilliseconds < 0.5) Thread.Sleep(4); }
+            while (Win32.PeekMessageW(out var m, 0, 0, 0, Win32.PM_REMOVE)) Win32.DispatchMessageW(m);
+            if (leaving) break;
+            try
+            {
+                if (set is { } s) Run.Set = s;
+                while (todo.TryDequeue(out var a)) a();
+                Turn();
+            }
+            catch (Exception ex) { Log.E("arrange", "a drag failed", ex); EndLooking(); sizing = null; settling.Clear(); Run.Begin(new DragStart(0, default, default, null, 1, new Dictionary<nint, RECT>(), None, None, [])); Run.Release(default, clock.Now); }
+        }
+        EndLooking(); sizing = null; settling.Clear();
+        if (begins != 0) Win32.UnhookWinEvent(begins);
+        begins = 0;
+        lock (gate) { thread = null; todo.Clear(); if (set != null) { leaving = false; Ui.Post(Sync); } }
+    }
+    static readonly Magnet None = new([], [], 0);
+
+    void Turn()
+    {
+        double t = clock.Now;
+        if (up is { } let) { up = null; Run.Release(let, t); }
+        // or the hook missed it (Windows drops one that once answered late)
+        else if (Run.Dragging && !ButtonDown()) { Win32.GetCursorPos(out var p); Run.Release(p, t); }
+        Run.Step(t);
+        if (!Run.Dragging && mouse != 0) EndLooking();
+        if (sizing != null) Size();
+        for (int i = settling.Count - 1; i >= 0; i--)
+        {
+            var (h, to, n, at) = settling[i];
+            if (t < at) continue;
+            if (n < 8 && OpenWindows.Settle(h, to)) { settling[i] = (h, to, n + 1, t + 0.06); continue; }
+            settling.RemoveAt(i);
+            if (Frame(h) is { } f) Ui.Post(() => Arrived(h, f));
+        }
+    }
+    readonly List<(nint h, RECT to, int tries, double at)> settling = new();
+
+    const int SM_SWAPBUTTON = 23;
+    static bool ButtonDown() => Win32.GetAsyncKeyState(Win32.GetSystemMetrics(SM_SWAPBUTTON) != 0 ? 2 : 1) < 0;
+
+    const uint EVENT_SYSTEM_MOVESIZESTART = 0xA;
+    [UnmanagedCallersOnly]
+    static void Event(nint hook, uint ev, nint hwnd, int obj, int child, uint thread, uint time)
+    {
+        if (current is not { } me || hwnd == 0 || obj != Win32.OBJID_WINDOW) return;
+        try { if (ev == EVENT_SYSTEM_MOVESIZESTART) me.Began(hwnd); else me.Ended(hwnd); }
+        catch (Exception ex) { Log.E("arrange", "following a window failed", ex); }
+    }
+
+    // ---- a drag begins -----------------------------------------------------------------------------------------
+
+    void Began(nint h)
+    {
+        if (set is not { } s || Run.Dragging) return;
+        sizing = null;
+        Win32.GetCursorPos(out var p);
+        // with the keyboard, a finger or a pen, it's left as it is
+        if (!ButtonDown() || !Win32.IsWindow(h) || Frame(h) is not { } f) return;
+        int hit = Hit(h, p);
+        if (hit is >= 10 and <= 17) { BeginSize(h, f, hit); return; }
+        // held by something else than its title bar (a browser's tab, on its way out of the window): its own business
+        if (hit != 2 /*HTCAPTION*/) { Log.D("arrange", $"{Win32.ClassName(h)} isn't held by its title bar ({hit}): left alone"); Ui.Post(() => MovedItself(h)); return; }
+        if (!May(h)) { Ui.Post(() => MovedItself(h)); return; }
+        long t0 = Stopwatch.GetTimestamp(); up = null;
+        nint monitor = Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST);
+        float scale = ScaleOf(monitor);
+        int gap = (int)MathF.Round(s.Gap * scale);
+        var works = Works();
+        var others = Others(h);
+        var with = new Dictionary<nint, RECT>();
+        foreach (var g in Groups) if (g.At.ContainsKey(h)) foreach (var o in g.At.Keys) if (o != h && Frame(o) is { } r) with[o] = r;
+        Run.Begin(new DragStart(h, p, f, Before.TryGetValue(h, out var b) ? b : null, scale, with,
+            new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works));
+        if (mouse == 0) mouse = SetWindowsHookExW(14 /*WH_MOUSE_LL*/, &Mouse, Win32.GetModuleHandleW(null), 0);
+        Log.D("arrange", $"{Win32.ClassName(h)} dragged: {others.Count} others, {with.Count} with it, looked at in {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms" + (mouse == 0 ? "; no mouse hook" : ""));
+    }
+
+    void Ended(nint h)
+    {
+        if (sizing?.Who == h) { Size(); var z = sizing; sizing = null; if (z.Moved) { var now = z.At.Keys.Where(k => Frame(k) != null).ToDictionary(k => k, k => Frame(k).Value); Ui.Post(() => Resized(now)); } else if (z.Alone) Ui.Post(() => MovedItself(h)); }
+        // (a drag that was taken over ends here too, right after)
+    }
+
+    static List<RECT> Works() => new RealDisplays().Monitors().Select(m => Win32.MonitorRect(m.Handle, work: true)).ToList();
+
+    /// <summary>
+    /// Another window came forward while one is held (Alt+Tab with the button down): what there is to stick to is
+    /// something else now, and the held one stays over all of it, or it would be gone from under the pointer.
+    /// </summary>
+    public void CameForward() => Do(() =>
+    {
+        if (!Run.Dragging || Run.Now is not { } n) return;
+        nint h = n.Start.Hwnd; int gap = (int)MathF.Round(set.Gap * n.Start.Scale);
+        var works = Works(); var others = Others(h);
+        Run.Renew(new Magnet(others, works, gap), new Magnet(others.Where(o => !n.Start.With.ContainsKey(o.h)), works, gap), works);
+        if (Win32.GetForegroundWindow() is var front && front != h && front != 0) Raise(h);
+    });
+
+    /// <summary>
+    /// Over the window in front, without taking the keyboard from it. Windows lets only the program in front do that in
+    /// one step, but putting that one under it is allowed to anybody.
+    /// </summary>
+    internal static void Raise(nint h)
+    {
+        const uint only = Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | 0x4000 /*SWP_ASYNCWINDOWPOS*/;
+        Win32.SetWindowPos(h, 0 /*HWND_TOP*/, 0, 0, 0, 0, only);
+        nint front = Win32.GetForegroundWindow();
+        if (front != 0 && front != h && (Win32.GetWindowLongPtr(front, Win32.GWL_EXSTYLE) & Win32.WS_EX_TOPMOST) == 0) Win32.SetWindowPos(front, h, 0, 0, 0, 0, only);
+    }
+
+    void EndLooking() { if (mouse != 0) UnhookWindowsHookEx(mouse); mouse = 0; }
+
+    [StructLayout(LayoutKind.Sequential)] struct MSLLHOOKSTRUCT { public POINT pt; public uint mouseData, flags, time; public nint extra; }
+
+    [UnmanagedCallersOnly]
+    static nint Mouse(int code, nint w, nint l)
+    {
+        if (code >= 0 && current is { } me)
+        {
+            try
+            {
+                var p = ((MSLLHOOKSTRUCT*)l)->pt;
+                if (w == Win32.WM_MOUSEMOVE) me.Run.Move(p, me.clock.Now);
+                else if (w == Win32.WM_LBUTTONUP && Win32.GetSystemMetrics(SM_SWAPBUTTON) == 0) me.up = p;   // (with the buttons swapped, Turn sees it)
+            }
+            catch { }
+        }
+        return CallNextHookEx(0, code, w, l);
+    }
+    /// <summary>Where the button came up, until the loop gets to it: letting go decides a lot, and a hook has to answer at once.</summary>
+    POINT? up;
+
+    static int Hit(nint h, POINT p)
+    {
+        nint l = (nint)((p.Y << 16) | (p.X & 0xFFFF));
+        int Ask(nint w) => Win32.SendMessageTimeoutW(w, 0x84 /*WM_NCHITTEST*/, 0, l, 2 /*SMTO_ABORTIFHUNG*/, 40, out nint r) == 0 ? 0 : (int)r;
+        int hit = Ask(h);
+        if (hit is 2 or >= 10 and <= 17) return hit;
+        // Explorer and Store apps have their title bar in a window of its own, over the rest
+        nint at = Win32.WindowFromPoint(p);
+        return at != 0 && at != h && Win32.GetAncestor(at, 2 /*GA_ROOT*/) == h ? Ask(at) : hit;
+    }
+
+    static float ScaleOf(nint monitor) => (Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 && dpi > 0 ? dpi : 96) / 96f;
+
+    /// <summary>The other windows there are to stick to, the topmost first.</summary>
+    internal static List<(nint h, RECT r)> Others(nint but)
+    {
+        var l = new List<(nint, RECT)>(); int guard = 0;
+        for (nint h = Win32.GetTopWindow(0); h != 0 && guard++ < 3000; h = Win32.GetWindow(h, 2 /*GW_HWNDNEXT*/))
+            if (h != but && Counts(h) && FrameOf(h) is { } r && r.Width > 40 && r.Height > 40) l.Add((h, r));
+        return l;
+    }
+
+    static readonly string[] shell = { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow" };
+    /// <summary>A window somebody has open, and can see.</summary>
+    internal static bool Counts(nint h)
+    {
+        if (!Win32.IsWindowVisible(h) || Win32.IsIconic(h)) return false;
+        long ex = Win32.GetWindowLongPtr(h, Win32.GWL_EXSTYLE);
+        if ((ex & (Win32.WS_EX_TRANSPARENT | Win32.WS_EX_NOACTIVATE)) != 0 || (ex & Win32.WS_EX_TOOLWINDOW) != 0 && (ex & Win32.WS_EX_APPWINDOW) == 0) return false;
+        if (Win32.IsCloaked(h)) return false;
+        string c = Win32.ClassName(h);
+        return !shell.Contains(c) && c != "Isola.Input";
+    }
+
+    // ---- one of a group made bigger or smaller -----------------------------------------------------------------
+
+    sealed class Sizing { public nint Who; public RECT First, Last; public Dictionary<nint, RECT> At; public int Gap, Least; public bool Moved, Alone; public List<Side> Sides; public Dictionary<nint, RECT> Now; }
+    Sizing sizing;
+
+    void BeginSize(nint h, RECT f, int hit)
+    {
+        var g = Groups.FirstOrDefault(x => x.At.ContainsKey(h));
+        var at = new Dictionary<nint, RECT> { [h] = f };
+        if (g != null) foreach (var o in g.At.Keys) if (o != h && Frame(o) is { } r) at[o] = r;
+        float scale = ScaleOf(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST));
+        var sides = new List<Side>();
+        if (hit is 10 or 13 or 16) sides.Add(Side.Left); if (hit is 11 or 14 or 17) sides.Add(Side.Right);
+        if (hit is 12 or 13 or 14) sides.Add(Side.Top); if (hit is 15 or 16 or 17) sides.Add(Side.Bottom);
+        sizing = new Sizing { Who = h, First = f, Last = f, At = at, Now = new(at), Gap = (int)MathF.Round(set.Gap * scale), Least = (int)(220 * scale), Alone = at.Count == 1, Sides = sides };
+    }
+
+    /// <summary>The others go where the edge leaves them. Its own program moves the one that's pulled at.</summary>
+    void Size()
+    {
+        var z = sizing;
+        if (Frame(z.Who) is not { } f) { sizing = null; return; }
+        if (f.Equals(z.Last) || z.Alone) return;
+        z.Last = f; z.Moved = true;
+        var at = new Dictionary<nint, RECT>(z.At);
+        foreach (var s in z.Sides)
+        {
+            int to = s switch { Side.Left => f.Left, Side.Top => f.Top, Side.Right => f.Right, _ => f.Bottom };
+            foreach (var (h, r) in Seams.Pull(at, z.Who, s, to, z.Gap, z.Least)) at[h] = r;
+        }
+        foreach (var (h, r) in at) if (h != z.Who && !r.Equals(z.Now[h])) { Put(h, r, true); z.Now[h] = r; }
+    }
+
+    // ---- the windows themselves --------------------------------------------------------------------------------
+
+    /// <summary>
+    /// What's seen of a window and what Windows moves differ by a border nobody sees. The two are asked for one after the
+    /// other, and a window in motion is somewhere else by then: the border is taken only when it stood still between.
+    /// </summary>
+    readonly Dictionary<nint, (int w, int h, int l, int t, int r, int b)> borders = new();
+
+    static RECT? FrameOf(nint h)
+    {
+        RECT f;
+        return Win32.DwmGetWindowAttribute(h, Win32.DWMWA_EXTENDED_FRAME_BOUNDS, &f, (uint)sizeof(RECT)) == 0 ? f : Win32.GetWindowRect(h, out f) ? f : null;
+    }
+
+    bool Edges(nint h, RECT whole, out (int w, int h, int l, int t, int r, int b) e)
+    {
+        if (borders.TryGetValue(h, out e) && e.w == whole.Width && e.h == whole.Height) return true;
+        for (int i = 0; i < 4; i++)
+        {
+            if (FrameOf(h) is not { } f || !Win32.GetWindowRect(h, out var again)) return false;
+            if (again.Equals(whole))
+            {
+                if (borders.Count > 200) borders.Clear();
+                borders[h] = e = (whole.Width, whole.Height, f.Left - whole.Left, f.Top - whole.Top, whole.Right - f.Right, whole.Bottom - f.Bottom);
+                return true;
+            }
+            whole = again;
+        }
+        return false;
+    }
+
+    public RECT? Frame(nint h)
+    {
+        h = OpenWindows.Shown(h);
+        if (!Win32.IsWindowVisible(h) || Win32.IsIconic(h) || !Win32.GetWindowRect(h, out var w)) return null;
+        return Edges(h, w, out var e) && e.w == w.Width && e.h == w.Height ? new RECT(w.Left + e.l, w.Top + e.t, w.Right - e.r, w.Bottom - e.b) : FrameOf(h);
+    }
+
+    public void Put(nint h, RECT f, bool sized)
+    {
+        h = OpenWindows.Shown(h);
+        if (!Win32.GetWindowRect(h, out var w) || !Edges(h, w, out var e)) return;
+        uint flags = Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | 0x4000 /*SWP_ASYNCWINDOWPOS*/ | 0x200 /*SWP_NOOWNERZORDER*/;
+        if (sized && (Win32.GetWindowLongPtr(h, Win32.GWL_STYLE) & 0x40000 /*WS_THICKFRAME*/) == 0) sized = false;
+        if (!sized) flags |= Win32.SWP_NOSIZE;
+        Win32.SetWindowPos(h, 0, f.Left - e.l, f.Top - e.t, f.Width + e.l + e.r, f.Height + e.t + e.b, flags);
+    }
+
+    /// <summary>The program that moves it is told the button came up, and its drag is over; the button is still down.</summary>
+    public void Take(nint h)
+    {
+        var g = new GUITHREADINFO { cbSize = (uint)sizeof(GUITHREADINFO) };
+        uint thread = Win32.GetWindowThreadProcessId(h, out _);
+        nint to = GetGUIThreadInfo(thread, ref g) && g.hwndMoveSize != 0 ? g.hwndMoveSize : h;
+        Win32.GetCursorPos(out var p); Win32.ScreenToClient(to, ref p);
+        Win32.PostMessageW(to, Win32.WM_LBUTTONUP, 0, (nint)((p.Y << 16) | (p.X & 0xFFFF)));
+    }
+
+    public bool Maximized(nint h) => Win32.IsZoomed(h);
+    public bool Held(int vk) => vk != 0 && Win32.GetAsyncKeyState(vk) < 0;
+
+    public void Dispose() { Set = null; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct GUITHREADINFO { public uint cbSize, flags; public nint hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret; public RECT rcCaret; }
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO i);
+    [LibraryImport("user32.dll", SetLastError = true)] private static partial nint SetWindowsHookExW(int id, delegate* unmanaged<int, nint, nint, nint> proc, nint mod, uint thread);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool UnhookWindowsHookEx(nint h);
+    [LibraryImport("user32.dll")] private static partial nint CallNextHookEx(nint h, int code, nint w, nint l);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PostThreadMessageW(uint thread, uint msg, nint w, nint l);
+}
