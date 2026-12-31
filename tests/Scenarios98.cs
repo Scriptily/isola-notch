@@ -343,4 +343,15 @@ public static partial class Scenarios
     }
     [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern nint VirtualAlloc(nint at, nuint size, uint type, uint protect);
     [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool VirtualFree(nint at, nuint size, uint type);
+
+    [Scenario("the edge between two joined windows pulled, and one of them slow to follow: they're where they belong once both lie still, not after a fixed moment, and they stay together")]
+    public static void SlowNeighborStays()
+    {
+        var c = new Coming([1, 2], 10); var fast = Win(0, 0, 700, 800);
+        Dictionary<nint, RECT> At(double t) => new() { [1] = fast, [2] = Win(700 + Math.Max(0, (int)(200 - (t - 10) * 500)), 0, 900, 800) };   // 0.4 s until it's there
+        double t = 10; while (!c.Still(At(t), t) && t < 14) t += 0.008;
+        True(t is > 10.5 and < 10.62, $"a moment after the last of them: {t - 10:0.00} s"); Eq(700, At(t)[2].Left, "where it belongs");
+        var never = new Coming([1], 10); int n = 0; t = 10; while (!never.Still(new() { [1] = Win(n++, 0, 500, 500) }, t)) t += 0.008; True(t is > 11.9 and < 12.1, $"one that never rests isn't waited for: {t - 10:0.00} s");
+        var there = new Coming([1], 10); t = 10; while (!there.Still(new() { [1] = fast }, t)) t += 0.008; True(t < 10.2, "there already: no wait to speak of");
+    }
 }

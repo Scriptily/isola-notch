@@ -151,11 +151,12 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         Run.Step(t);
         if (!Run.Dragging && mouse != 0) EndLooking();
         if (sizing != null) Size();
-        if (settled != null && t >= settledAt)
+        if (settled is { } s)
         {
             var now = new Dictionary<nint, RECT>();
-            foreach (var k in settled) if (Frame(k) is { } f) now[k] = f;
-            settled = null; Ui.Post(() => Resized(now));
+            foreach (var k in s.Who) if (Frame(k) is { } f) now[k] = f;
+            // (the glass goes on following them until then, and nobody asks whether they're still where they were)
+            if (sizing != null || Run.Dragging || s.Still(now, t)) { settled = null; Ui.Post(() => { Resized(now); if (sizing?.Moved != true) Sizes = false; }); }
         }
         for (int i = settling.Count - 1; i >= 0; i--)
         {
@@ -307,13 +308,14 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         // (a drag that was taken over ends here too, right after)
         if (sizing?.Who != h) return;
         Size();
-        var z = sizing; sizing = null; Sizes = false;
+        var z = sizing; sizing = null;
+        if (z == null || !z.Moved) Sizes = false;
         if (z == null) return;
         if (z.Alone) { Ui.Post(() => MovedItself(h)); return; }
         if (!z.Moved) return;
-        settled = z.At.Keys.ToList(); settledAt = clock.Now + 0.05;   // the others may still be on their way there
+        settled = new Coming(z.At.Keys.ToList(), clock.Now);   // the others may still be on their way there
     }
-    List<nint> settled; double settledAt;
+    Coming settled;
 
     static List<RECT> Works() => new RealDisplays().Monitors().Select(m => Win32.MonitorRect(m.Handle, work: true)).ToList();
 
@@ -443,7 +445,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     void Size()
     {
         var z = sizing;
-        if (Frame(z.Who) is not { } f) { sizing = null; return; }
+        if (Frame(z.Who) is not { } f) { sizing = null; Sizes = false; return; }
         if (f.Equals(z.Last)) return;
         // moved, not sized: it was a drag after all
         if (!z.Moved && f.Width == z.First.Width && f.Height == z.First.Height) { sizing = null; if (set is { } s0 && ButtonDown() && May(z.Who)) BeginDrag(z.Who, z.First, z.Press, s0); return; }
