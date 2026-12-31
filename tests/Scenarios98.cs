@@ -410,7 +410,7 @@ public static partial class Scenarios
     [Scenario("a window whose title bar is at the top already doesn't bring the layouts on its way down, only when it's brought up again")]
     public static void PickerNotOnTheWayDown()
     {
-        var r = new ArrangeRig((1, Win(400, 0, 1100, 700))); r.Press(1, 960, 14); r.To(960, 60, 0.25); r.Wait(0.3); True(!r.A.PickingForTest, "slowly down"); r.To(960, 180, 0.3); r.Wait(0.2); True(!r.A.PickingForTest && r.Picker?.Shape == null, "and further");
+        var r = new ArrangeRig((1, Win(400, 0, 1100, 700))); r.A.IslandOn = _ => 34; r.Press(1, 960, 14); r.To(960, 50, 0.4); r.Wait(0.3); True(!r.A.PickingForTest, "slowly down"); r.To(960, 180, 0.3); r.Wait(0.2); True(!r.A.PickingForTest && r.Picker?.Shape == null, "and further");
         r.To(960, 20, 0.3); r.Wait(0.3); True(r.A.PickingForTest, "up again"); r.To(960, 500, 0.2); r.Up(); r.Wait(1);
         r = new ArrangeRig((1, Win(400, 0, 1100, 700))); r.Press(1, 960, 14); r.To(970, 1, 0.1); r.Wait(0.3); True(r.A.PickingForTest, "to the very edge from there");
         True(WindowDrag.OfTouch(3, 0xFF51578F) && WindowDrag.OfTouch(3, 0xFF515702) && WindowDrag.OfTouch(0x13, 0x9C86) && WindowDrag.OfTouch(0x13, 0x86) && !WindowDrag.OfTouch(0, 0) && !WindowDrag.OfTouch(1, 0) && !WindowDrag.OfTouch(1, 0xFFC3D449), "a finger that's told of as a mouse isn't one");
