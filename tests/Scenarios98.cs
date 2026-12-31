@@ -560,12 +560,12 @@ public static partial class Scenarios
         for (int i = 0; i < 40; i++) Wheel(-120); Near(50 * 51, w.AppsScrollForTest, 1, "at its end"); Near(page, Page(), 0.1, "with the page still there"); Eq(10, InView(r), "the last ten"); r.Shot("apps-inside-end");
         r.Frames(40); Wheel(-120); r.Frames(60); True(Page() < page - 20, "after a pause, the page goes on");
         // the page is on its way: the list under the pointer lets it pass, until a pause
-        w.GoTo("Glow"); r.Frames(5); w.GoTo("Notifications"); r.Frames(60); const float at = 120; True(V().Y > at, "the list is further down"); for (int i = 0; i < 12 && !V().Contains(V().CX, at); i++) { w.WheelPage(V().CX, at, -120); r.Frames(6); }
+        w.GoTo("About"); r.Frames(5); w.GoTo("Notifications"); r.Frames(60); const float at = 120; True(V().Y > at, "the list is further down"); for (int i = 0; i < 12 && !V().Contains(V().CX, at); i++) { w.WheelPage(V().CX, at, -120); r.Frames(6); }
         True(V().Contains(V().CX, at), "the list came under the pointer"); float before = Page(); w.WheelPage(V().CX, at, -120); r.Frames(12); True(Page() < before - 50, "still the page's"); Near(0, w.AppsScrollForTest, 0.5, "the list didn't move");
         r.Frames(40); before = Page(); w.WheelPage(V().CX, at, -120); r.Frames(60); Near(102, w.AppsScrollForTest, 0.5, "a new scroll there is the list's"); Near(before, Page(), 0.5, "not the page's");
         // looked for: from the top, and as tall as what's found
         w.SetFieldForTest("appsearch", "App 00"); r.Frames(90); Near(0, w.AppsScrollForTest, 0.01, "from the top"); False(r.Has("apps:list"), "nine found: no scrolling"); w.SetFieldForTest("appsearch", ""); r.Frames(90); Eq(10, InView(r), "all again");
-        w.WheelPage(V().CX, V().CY, -240); r.Frames(60); w.GoTo("Glow"); r.Frames(5); True(V() == default, "no list elsewhere"); w.GoTo("Notifications"); r.Frames(30); Near(0, w.AppsScrollForTest, 0.01, "and from its top when come back to");
+        w.WheelPage(V().CX, V().CY, -240); r.Frames(60); w.GoTo("About"); r.Frames(5); True(V() == default, "no list elsewhere"); w.GoTo("Notifications"); r.Frames(30); Near(0, w.AppsScrollForTest, 0.01, "and from its top when come back to");
     }
 
     /// <summary>What a frame of Settings costs with 400 apps in the list: still, the list scrolled, the page scrolled, both a flick (--apps-perf [warp]).</summary>
@@ -600,7 +600,7 @@ public static partial class Scenarios
         Eq(string.Join(" ", Enumerable.Range(1, 40).Select(i => $"app:show:App {i:000}.id").Append("app:show:new")), string.Join(" ", ids), "one by one, then the row after the list");
         ux.FocusOn("app:show:new"); r.Frames(40); w.KeyForTest(0x26); r.Frames(40); Eq("app:show:App 040.id", ux.Focused, "and back up into it"); w.KeyForTest(0x20); r.Frames(3); Eq("App 040", r.Cfg.NotificationApps.Single(a => !a.Show).Name, "Space turns it off");
         // the page's own controls aren't taken for the list's
-        ux.FocusOn("app:show:new"); r.Frames(30); float sc = w.AppsScrollForTest; w.KeyForTest(0x28); r.Frames(30); True(ux.Focused != "app:show:new", "on down the page"); Near(sc, w.AppsScrollForTest, 0.5, "the list stays");
+        ux.FocusOn("app:show:new"); r.Frames(30); float sc = w.AppsScrollForTest; w.KeyForTest(0x28); r.Frames(30); True(ux.Focused != "app:show:new", "on down the page"); Near(sc, w.AppsScrollForTest, 0.5, "the list stays"); True(sc > 1000, "at its end"); ux.FocusOn("f:appsearch"); r.Frames(60); Near(sc, w.AppsScrollForTest, 0.5, "nor for the search box above it"); True(ux.Find("f:appsearch").Box.Y > 0, "which the page shows");
     }
 
     [Scenario("a still list on a page that glides: its text glides with the page, and so does what comes after it; the page is the scrolling part again when the list ends")]

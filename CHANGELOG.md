@@ -46,7 +46,8 @@ notes.
   of the box to type names in. An app joins it with its first notification, and
   apps on your phone are listed apart from the ones on your PC. Each has a switch to
   show its notifications on the island and one to have them read out, and "New apps"
-  sets how the next ones start. Names you had typed still count. An app that's
+  sets how the next ones start. Past ten apps, the list scrolls in its own box.
+  Names you had typed still count. An app that's
   turned off doesn't pop up in Windows either now; its notifications only wait in
   the notification center.
 - A volume for the voice that announces notifications, from 50% to 150% (Settings ->
