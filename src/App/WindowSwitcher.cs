@@ -268,7 +268,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
             solid = ClipPanel.Solid(cfg(), GameWindow(beside), on, on);
             TakeKeyboard();
             icons.Refresh(windows); apps.Clear();
-            View.Open(windows, [], 0, true, false);
+            View.Open(windows, [], 0, true, false); View.One = true;
             Alt.Up = true;
             Log.D("switch", $"{windows.Count} windows offered for a free place");
             buttons.Start(); Show(); Watch();

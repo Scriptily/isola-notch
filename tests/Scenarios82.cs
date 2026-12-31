@@ -311,7 +311,7 @@ public static partial class Scenarios
     {
         using var r = new SwitchRig(6); void Space() { r.View.Space(false); r.Step(0.02); }
         Space(); Eq("Notes,Browser", string.Join(",", r.View.Group().Select(w => w.App)), "Alt+Tab, Space: beside the one you're in"); r.Shot("together"); r.View.Go(); Eq("together Notes+Browser on Browser", r.Last, "let go");
-        r.View.Space(true); Eq(1, r.View.Marked.Count, "held, it doesn't flicker"); Space(); Eq(0, r.View.Marked.Count, "pressed again: taken off"); r.View.Go(); Eq("go Browser", r.Last, "and one window is a switch");
+        r.View.Space(true); Eq(1, r.View.Marked.Count, "held, it doesn't flicker"); r.View.One = true; r.View.Space(false); Eq(1, r.View.Marked.Count, "offered for one place, nothing is marked or unmarked"); r.View.One = false; Space(); Eq(0, r.View.Marked.Count, "pressed again: taken off"); r.View.Go(); Eq("go Browser", r.Last, "and one window is a switch");
         Space(); r.View.Step(false); r.View.Go(); Eq("together Browser+Files on Files", r.Last, "one marked and another one: those two");
         r.View.Step(false); Space(); r.Shot("together-three"); r.View.Go(); Eq("together Browser+Editor on Editor", r.Last, "in the order they were marked"); r.View.Step(false); r.View.Go(); Eq("together Browser+Editor+Player on Player", r.Last, "three");
         r.Key(0x26, shift: true); Eq("top Browser|top Editor", string.Join("|", r.Did), "kept on top, the marked ones"); r.Did.Clear(); r.Shot("on-top"); r.Key(0x26, shift: true); Eq("let go of Browser|let go of Editor", string.Join("|", r.Did), "and no more"); r.Did.Clear();

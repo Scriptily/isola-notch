@@ -90,6 +90,9 @@ public sealed class SwitchView
     /// <summary>The row of desktops, for those who use them: with one there's nothing to go to, and the row would only be in the way.</summary>
     bool DeskRow => desktops.Count > 1;
 
+    /// <summary>One window is picked, for one place: nothing is marked to share the screen.</summary>
+    public bool One;
+
     /// <summary>
     /// Opens anew. The first window is the one you're in, so the next is selected, as Alt+Tab has always done; the last
     /// one with Shift; the first when you're in none of them (the desktop).
@@ -104,7 +107,7 @@ public sealed class SwitchView
         tapped = false; handled = false;
         // the cards stay where they are while it's pressed again and again
         if (inRow) all = OpenWindows.InOrder(all, order, w => w.Hwnd, _ => false); else order = all.Select(w => w.Hwnd).ToList();
-        moved.Clear(); said = null; this.desktops = desktops; this.front = front; this.stays = stays;
+        moved.Clear(); said = null; this.desktops = desktops; this.front = front; this.stays = stays; One = false;
         hereLabel = onScreen != null ? screen : null;
         marks.Clear(); help = false; only = null;
         // the app you're in; or on the desktop, the one you were in last
@@ -288,7 +291,7 @@ public sealed class SwitchView
     public void Space(bool repeats)
     {
         if (typed.Length > 0) { Key(new PanelKey(0x20, false, false, " ")); return; }
-        if (!repeats && !onDesks) Mark(Selected);
+        if (!repeats && !onDesks && !One) Mark(Selected);
     }
 
     void Mark(OpenWindow w)
@@ -709,7 +712,7 @@ public sealed class SwitchView
         }
         Hint("F1", "Keys", () => Help(true));
         if (label != null) c.Text(label, new Box(Math.Max(left, right - 230), b.Y, right - Math.Max(left, right - 230), 26), 12, Col.White.A(marks.Count > 0 || saying ? 0.95f : 0.6f), FontWeight.SemiBold, HAlign.Right);
-        else if (!any) Hint("Space", "Side by side", null);
+        else if (!any && !One) Hint("Space", "Side by side", null);
     }
 
     /// <summary>Rounds a live picture's corners: Windows draws it square, so the card is drawn back over them.</summary>
@@ -751,7 +754,7 @@ public sealed class SwitchView
         string id = "win:" + w.Hwnd;
         bool on = n == sel && !onDesks, going = closing.ContainsKey(w.Hwnd);
         var hit = new Box(t.X, Math.Max(t.Y, list.Y), t.W, Math.Min(t.Bottom, list.Bottom) - Math.Max(t.Y, list.Y));
-        if (hit.H > 4) Ux.Add(id, hit, () => { if (ctrl) Mark(w); else if (marks.Count > 0) { Select(n); Go(); } else { handled = true; Choose(w); } }, TileRadius, CursorKind.Arrow);   // (the plain pointer, as over windows anywhere; its buttons have the hand)
+        if (hit.H > 4) Ux.Add(id, hit, () => { if (ctrl && !One) Mark(w); else if (marks.Count > 0) { Select(n); Go(); } else { handled = true; Choose(w); } }, TileRadius, CursorKind.Arrow);   // (the plain pointer, as over windows anywhere; its buttons have the hand)
         float hv = Ux.HoverT(id), a = going ? 0.4f : 1;
         Corners(c, pic, PicRadius);
         float x = t.X + In + 3, cy = t.Y + Head / 2 + 1;
