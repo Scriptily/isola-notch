@@ -35,6 +35,7 @@ public static partial class Scenarios
         /// <summary>The button came up, for a program that moves its window itself.</summary>
         public void Let() => looping = 0;
         public void Take(nint h) { if (looping == h) { looping = 0; Took = true; } }
+        public bool? Title = true; public int Asked; public readonly List<POINT> AskedAt = new(); public bool? Titled(nint h, POINT p) { Asked++; AskedAt.Add(new(p.X - At[h].Left, p.Y - At[h].Top)); return Title; }
         public bool Maximized(nint h) => Max.Contains(h); public bool Held(int vk) => Keys.Contains(vk);
     }
 
@@ -50,10 +51,16 @@ public static partial class Scenarios
             P = new(x, y); Desk.Press(h, P);
             Run.Begin(new DragStart(h, P, Desk.At[h], before, 1, with.ToDictionary(w => w, w => Desk.At[w]), Edges(h), Edges(h, with), [Work]));
         }
+        /// <summary>Pressed at a spot, and by the time Windows says a drag began, the hand is somewhere else.</summary>
+        public void PressLate(nint h, int x, int y, int byX, int byY, bool unsure = true)
+        {
+            P = new(x, y); Desk.Press(h, P); var f = Desk.At[h]; P = new(x + byX, y + byY);
+            Run.Begin(new DragStart(h, P, f, null, 1, new Dictionary<nint, RECT>(), Edges(h), Edges(h), [Work], Theirs: unsure, Unsure: unsure));
+        }
         public void To(int x, int y, double seconds)
         {
             int n = Math.Max(1, (int)(seconds / 0.004)); var a = P;
-            for (int i = 1; i <= n; i++) { P = new(a.X + (x - a.X) * i / n, a.Y + (y - a.Y) * i / n); T += 0.004; Desk.Pointer(P); Run.Move(P, T); Desk.Tick(); Run.Step(T); }
+            for (int i = 1; i <= n; i++) { P = new(a.X + (x - a.X) * i / n, a.Y + (y - a.Y) * i / n); T += 0.004; Run.Move(P, T); Desk.Pointer(P); Desk.Tick(); Run.Step(T); }   // (the hook tells of a move before the window follows it)
         }
         public void Wait(double s) { for (double e = T + s; T < e;) { T += 0.004; Desk.Tick(); Run.Step(T); } }
         public void Up() { T += 0.002; Run.Release(P, T); }

@@ -32,7 +32,7 @@ public static partial class Scenarios
             var works = D.All.Select(s => s.Work).ToList(); Magnet M(Func<nint, bool> also) => new(Desk.At.Where(w => w.Key != h && !D.Min.Contains(w.Key) && also(w.Key)).Select(w => (w.Key, w.Value)), works, 8);
             Run.Begin(new DragStart(h, P, Desk.At[h], D.Before.TryGetValue(h, out var b) ? b : null, 1, with, M(_ => true), M(o => !with.ContainsKey(o)), works, Theirs: Theirs));
         }
-        public void To(int x, int y, double s) { int n = Math.Max(1, (int)(s / 0.004)); var a = P; for (int i = 1; i <= n; i++) { P = new(a.X + (x - a.X) * i / n, a.Y + (y - a.Y) * i / n); Desk.Pointer(P); Run.Move(P, T); Tick(); } }
+        public void To(int x, int y, double s) { int n = Math.Max(1, (int)(s / 0.004)); var a = P; for (int i = 1; i <= n; i++) { P = new(a.X + (x - a.X) * i / n, a.Y + (y - a.Y) * i / n); Run.Move(P, T); Desk.Pointer(P); Tick(); } }
         public void Wait(double s) { for (double e = T + s; T < e;) Tick(); }
         public void Up() { Run.Release(P, T); }
         public Sheet Shown => Sheets.LastOrDefault(s => s.Shown && s.Drops.Count > 0);

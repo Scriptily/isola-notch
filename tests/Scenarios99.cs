@@ -97,6 +97,25 @@ public static partial class Scenarios
         g.Let(down: false); True(!g.Tab, "let go"); g.Taken(2); True(!g.Tab, "the title bar the next time"); g.Taken(1); True(!g.Tab, "and it stays that for the whole press");
     }
 
+    [Scenario("a quick hand is off the title bar before Windows says a drag began: the window is held where it was pressed all the same, sticks, and flies when it's flicked")]
+    public static void QuickHand()
+    {
+        foreach (var (dx, dy) in new[] { (64, 30), (-90, -30), (3, 0) })
+            foreach (bool unsure in new[] { true, false })
+            {
+                var h = new Hand(slide: false); h.Desk.At[1] = Win(500, 300, 400, 300); h.PressLate(1, 700, 310, dx, dy, unsure); h.To(900, 500, 0.2);
+                Eq((700, 490), (h.Desk.At[1].Left, h.Desk.At[1].Top), $"under the hand where it was pressed ({dx},{dy})"); True(h.Desk.Took, "and moved from here");
+                Eq(unsure ? 1 : 0, h.Desk.Asked, "asked once what that is, when it wasn't clear"); if (unsure) Eq(new POINT(200, 10), h.Desk.AskedAt[0], "at the spot that was pressed"); h.Up();
+            }
+        var tab = new Hand(); tab.Desk.At[1] = Win(500, 300, 400, 300); tab.Desk.Title = false; tab.PressLate(1, 700, 310, 40, 20); tab.To(900, 500, 0.2); True(!tab.Desk.Took && tab.Desk.Asked == 1, "not its title bar: its program goes on moving it"); Eq((nint)1, tab.Run.Theirs, "and it's watched");
+        var mute = new Hand(); mute.Desk.At[1] = Win(500, 300, 400, 300); mute.Desk.Title = null; mute.PressLate(1, 700, 310, 40, 20); mute.To(900, 500, 0.2); True(!mute.Desk.Took && mute.Desk.Asked == 3, "one that doesn't answer is asked three times, and left to its program");
+        var stop = new Hand(slide: false); stop.Desk.At[1] = Win(500, 300, 400, 300); stop.PressLate(1, 700, 310, 40, 20, false); stop.P = new(740, 330); stop.Desk.Pointer(stop.P); stop.Wait(0.02); True(!stop.Desk.Took, "not moved since"); stop.Run.Move(new(741, 330), stop.T); stop.P = new(741, 330); stop.Desk.Pointer(stop.P); stop.Wait(0.06); stop.To(841, 430, 0.2);
+        Eq((641, 420), (stop.Desk.At[1].Left, stop.Desk.At[1].Top), "one that stopped for a moment too");
+        var flick = new Hand(); flick.Work = new(0, 0, 8000, 1040); flick.Desk.At[1] = Win(500, 300, 400, 300); flick.T = 100; flick.PressLate(1, 700, 310, 30, 0);
+        for (int i = 0; i < 6; i++) { flick.P = new(flick.P.X + 10, 310); flick.T += 0.004; flick.Run.Move(flick.P, flick.T); flick.Desk.Pointer(flick.P); }   // over before the drag's loop came round
+        int at = flick.Desk.At[1].Left; flick.Desk.Let(); flick.Up(); flick.Wait(1); True(flick.Desk.At[1].Left > at + 60, $"a flick of 24 ms: {flick.Desk.At[1].Left - at} px on");
+    }
+
     [Scenario("a window dragged over another lines up with its sides, up to lying exactly over it; one above the other they stick as they do side by side")]
     public static void LinesUpOverAnother()
     {

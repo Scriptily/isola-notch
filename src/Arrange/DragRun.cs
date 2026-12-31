@@ -16,7 +16,7 @@ public sealed record DragSettings(int Reach, int FreeKey, bool Slide, bool Anima
 
 /// <summary>What a drag needs to know as it begins.</summary>
 /// <param name="Hwnd">the window</param>
-/// <param name="Cursor">where the button went down</param>
+/// <param name="Cursor">where the pointer was as Windows said so: for a quick hand, well past where the button went down</param>
 /// <param name="Frame">where the window was then</param>
 /// <param name="Before">the size it had before it was arranged: it gets it back as it's taken away; null when it wasn't</param>
 /// <param name="Scale">of the screen it's on</param>
@@ -26,7 +26,8 @@ public sealed record DragSettings(int Reach, int FreeKey, bool Slide, bool Anima
 /// <param name="Magnet">the edges of everything else; without the group when that comes along</param>
 /// <param name="Panes">the screens and their scales</param>
 /// <param name="Theirs">its program goes on moving it (a browser's tab, which may go back into another window): it's only watched until it's let go</param>
-public sealed record DragStart(nint Hwnd, POINT Cursor, RECT Frame, RECT? Before, float Scale, IReadOnlyDictionary<nint, RECT> With, Magnet Magnet, Magnet MagnetTogether, IReadOnlyList<RECT> Works, (double x, int y)? Grab = null, bool Large = false, IReadOnlyList<Pane> Panes = null, bool Theirs = false);
+/// <param name="Unsure">what it's held by couldn't be told yet, and is asked once it's under the hand again</param>
+public sealed record DragStart(nint Hwnd, POINT Cursor, RECT Frame, RECT? Before, float Scale, IReadOnlyDictionary<nint, RECT> With, Magnet Magnet, Magnet MagnetTogether, IReadOnlyList<RECT> Works, (double x, int y)? Grab = null, bool Large = false, IReadOnlyList<Pane> Panes = null, bool Theirs = false, bool Unsure = false);
 
 /// <summary>A drag as it is now, for whoever draws it. Never changed once it's handed out.</summary>
 /// <param name="Speed">of the window, in pixels a second at 100%</param>
@@ -44,6 +45,8 @@ public interface IMovable
     /// <summary>Ends the window's own drag: from here on it's moved from outside.</summary>
     void Take(nint h);
     bool Maximized(nint h);
+    /// <summary>Whether that spot of it is its title bar; null when it doesn't answer.</summary>
+    bool? Titled(nint h, POINT p);
     bool Held(int vk);
 }
 
@@ -91,6 +94,7 @@ public sealed class DragRun
     double grabX, grabY;            // where in the window the pointer holds it, as a share of its width, and in pixels
     (int w, int h) size; double sent; RECT asked; readonly Throw path = new(), hand = new();
     bool large;                     // it was maximized as it began
+    (int x, int y)? grip; int asks; double moved;   // where on the window the pointer has it, seen as it follows; how often it was asked about; the pointer's last move
     RECT place;                     // where the window is wanted now
     (int w, int h) own; float ownScale;   // the size it was given last, and the scale that was for
     Pull pull; readonly Crossing crossing = new();
@@ -111,7 +115,7 @@ public sealed class DragRun
     {
         Stop(s.Hwnd);
         start = s; large = s.Large || s.Hwnd != 0 && windows.Maximized(s.Hwnd); cursor = s.Cursor; taken = false; loose = false; pending = false; pull = default; Aimed = false;
-        path.Clear(); hand.Clear(); now = null;
+        path.Clear(); hand.Clear(); now = null; grip = null; asks = 0; moved = double.PositiveInfinity;
     }
 
     /// <summary>The other windows aren't the ones there were, or lie differently.</summary>
@@ -124,9 +128,36 @@ public sealed class DragRun
     public void Move(POINT p, double t)
     {
         if (start == null) return;
-        cursor = p; pending = true;
-        if (!taken) TryTake(t);
+        var was = cursor; cursor = p; pending = true; moved = t;
+        if (!taken && Grasp(was) && !start.Unsure) TryTake(t);   // (a window isn't asked anything from here: the mouse waits)
         hand.Add(t, p.X, p.Y);
+    }
+
+    /// <summary>
+    /// Windows says that a drag begins some 30 ms after the hand moved off, and by then a quick one is far from where it
+    /// took hold. But Windows moves the window by that spot, so once it has moved, the two tell it: a move of the pointer
+    /// is told before the window follows it, so it's where it was before this one.
+    /// </summary>
+    bool Grasp(POINT was)
+    {
+        if (start.Grab != null) return true;
+        if (windows.Frame(start.Hwnd) is not { } f || f.Left == start.Frame.Left && f.Top == start.Frame.Top) return false;
+        grip = (Math.Clamp(was.X - f.Left, 0, Math.Max(0, f.Width - 1)), Math.Clamp(was.Y - f.Top, 0, Math.Max(0, f.Height - 1)));
+        return true;
+    }
+
+    /// <summary>What Windows moves so far, from the drag's own loop: what it's held by is asked here, and a pointer that stopped again gives no more moves.</summary>
+    void Settle(double t, bool last = false)
+    {
+        if ((last || t - moved > 0.03) && !Grasp(cursor)) return;
+        if (start.Unsure)
+        {
+            if (grip is not { } g || windows.Frame(start.Hwnd) is not { } f) return;
+            bool? title = windows.Titled(start.Hwnd, new(f.Left + g.x, f.Top + g.y));
+            if (title == null && ++asks < 3 && !last) return;
+            start = start with { Theirs = title != true, Unsure = false };
+        }
+        if (grip != null || start.Grab != null) TryTake(t);
     }
 
     void TryTake(double t)
@@ -140,10 +171,9 @@ public sealed class DragRun
         together = start.With.Count > 0 && windows.Held(DragSettings.TogetherKey);
         if (start.Theirs) together = false; else if (start.Grab == null) windows.Take(start.Hwnd);
         // (one that came out of being maximized is where Windows put it under the pointer)
-        var from = kept ? start.Frame : f; var at = kept ? start.Cursor : cursor;
-        grabX = from.Width > 0 ? Math.Clamp((double)(at.X - from.Left) / from.Width, 0, 1) : 0.5; grabY = at.Y - from.Top;
         if (start.Grab is { } g) (grabX, grabY) = g;
-        size = (kept ? from.Width : f.Width, kept ? from.Height : f.Height); place = asked = f; sent = double.NegativeInfinity;
+        else { var (x, y) = grip ?? (cursor.X - f.Left, cursor.Y - f.Top); grabX = f.Width > 0 ? Math.Clamp((double)x / f.Width, 0, 1) : 0.5; grabY = y; }
+        size = (f.Width, f.Height); place = asked = f; sent = double.NegativeInfinity;
         loose = !kept || start.With.Count == 0 && start.Before == null || together || start.Theirs;
         crossing.Begin(start.Panes, f); own = (f.Width, f.Height); ownScale = crossing.ScaleAt(f);
         Publish(t);
@@ -175,7 +205,7 @@ public sealed class DragRun
 
     void Follow(double t)
     {
-        if (!taken) { if (windows.Frame(start.Hwnd) == null) Cancel(); return; }
+        if (!taken) { if (windows.Frame(start.Hwnd) == null) Cancel(); else Settle(t); return; }
         if (windows.Frame(start.Hwnd) is not { } f) { Cancel(); return; }
         if (start.Theirs)
         {
@@ -235,6 +265,7 @@ public sealed class DragRun
     public void Release(POINT p, double t)
     {
         if (start == null) return;
+        if (!taken) { cursor = p; Settle(t, last: true); if (start == null) return; }   // a flick may be over before it was looked at
         if (!taken) { start = null; now = null; return; }
         if (p.X != cursor.X || p.Y != cursor.Y) { cursor = p; pending = true; }
         sent = double.NegativeInfinity;

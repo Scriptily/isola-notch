@@ -229,11 +229,12 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         // Held by something else than its title bar: a browser's tab, which may be the window's only one, or on its way to
         // another window. Only its program can put it in there, so it goes on moving the window, and everything but the
         // sticking works all the same: the layouts, the sides, the throw.
-        if (hit != 2 /*HTCAPTION*/) Log.D("arrange", $"{Win32.ClassName(h)} isn't held by its title bar ({hit}): its program moves it");
-        BeginDrag(h, f, p, s, large: large, theirs: hit != 2);
+        // Only what was seen at the press is sure: a quick hand is off the title bar before anybody hears of the drag.
+        if (grip.Tab) Log.D("arrange", $"{Win32.ClassName(h)} is held by a tab: its program moves it");
+        BeginDrag(h, f, p, s, large: large, theirs: hit != 2, unsure: hit != 2 && !grip.Tab);
     }
 
-    void BeginDrag(nint h, RECT f, POINT p, DragSettings s, (double x, int y)? grab = null, bool large = false, bool theirs = false)
+    void BeginDrag(nint h, RECT f, POINT p, DragSettings s, (double x, int y)? grab = null, bool large = false, bool theirs = false, bool unsure = false)
     {
         long t0 = Stopwatch.GetTimestamp(); up = null; heard = 0; seen = p;
         nint monitor = Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST);
@@ -245,7 +246,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         foreach (var o in Along(Groups, h, May)) if (Frame(o) is { } r) with[o] = r;
         var panes = Panes(); RECT? before = Before.TryGetValue(h, out var b) ? Fits(b, f) : null;
         Run.Begin(new DragStart(h, p, f, before, scale, with,
-            new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works, grab, large, panes, theirs));
+            new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works, grab, large, panes, theirs, unsure));
         if (mouse == 0) mouse = SetWindowsHookExW(14 /*WH_MOUSE_LL*/, &Mouse, Win32.GetModuleHandleW(null), 0);
         Log.D("arrange", $"{Win32.ClassName(h)} dragged: {others.Count} others, {with.Count} with it, looked at in {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms" + (mouse == 0 ? "; no mouse hook" : ""));
     }
@@ -592,6 +593,12 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         Win32.PostMessageW(to, Win32.WM_LBUTTONUP, 0, (nint)((p.Y << 16) | (p.X & 0xFFFF)));
     }
 
+    public bool? Titled(nint h, POINT p)
+    {
+        int hit = Hit(h, p);
+        Log.D("arrange", $"{Win32.ClassName(h)} is held at {hit switch { 2 or 5 => "its title bar", 0 => "a place it doesn't tell", _ => $"something else ({hit}): its program moves it" }}");
+        return hit switch { 2 or 5 /*HTMENU*/ => true, 0 => null, _ => false };
+    }
     public bool Maximized(nint h) => Win32.IsZoomed(h);
     public bool Held(int vk) => vk != 0 && Win32.GetAsyncKeyState(vk) < 0;
 
