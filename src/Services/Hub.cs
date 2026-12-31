@@ -715,6 +715,11 @@ public sealed class ClipItem
     internal string PinKey;
     /// <summary>Windows' own history had it in this sign-in: gone from there, it was deleted there.</summary>
     internal bool WindowsHad;
+    /// <summary>
+    /// The whole of a big picture, packed, in memory: Windows throws its own away as soon as the next few copies need the
+    /// room (its history holds about 4 MB in all). Null once it's on the disk, when the history is kept there.
+    /// </summary>
+    internal byte[] Held;
     /// <summary><see cref="Whole"/> reads Isola's own encrypted copy.</summary>
     internal bool OnDisk;
     string line, folded;
@@ -730,12 +735,15 @@ public sealed class ClipItem
 /// it there. If clipboard history is switched off in Windows, a memory-only list
 /// of copied text stands in. Neither touches the disk, unless you ask for the
 /// history to be kept (<see cref="ClipKept"/>).
+/// Windows' list has room for about 4 MB in all: a new screenshot throws out the
+/// ones before it, and the texts, and one that's bigger alone never gets in. What
+/// it only had no room for stays here, and what it turned away is read by Isola.
 /// </summary>
 public sealed class ClipboardHistory
 {
     public List<ClipItem> Items { get; private set; } = new();
     public int Max = 24;
-    public bool WindowsHistory { get; private set; }
+    public bool WindowsHistory { get; internal set; }
     public event Action Changed;
     uint lastSeq;
     long refreshTimer, readTimer; double readBy;
@@ -809,6 +817,7 @@ public sealed class ClipboardHistory
     {
         // (a list of its own when some go: the old one may be being drawn or written)
         if (Items.Any(Old)) { int n = Items.Count; Items = Items.Where(i => !Old(i)).ToList(); Log.I("clip", $"{n - Items.Count} item(s) older than {keepDays} days deleted"); }
+        Fit();
         if (!reading) kept?.Save(Items);
         Changed?.Invoke();
     }
@@ -817,8 +826,10 @@ public sealed class ClipboardHistory
     /// What Windows has now, with what was kept from before among it by age, each clip once. One Windows had in this
     /// sign-in and hasn't now was deleted there (Win+V), so it goes here too, unless its list was full and it only fell
     /// off the end. <paramref name="full"/>: whether it was; null when it isn't Windows' list that changed.
+    /// <paramref name="room"/>: something was copied just now, so Windows made room for it: what's gone wasn't deleted by
+    /// anyone, unless it says it was.
     /// </summary>
-    internal List<ClipItem> Merge(List<ClipItem> now, List<ClipItem> had, bool? full)
+    internal List<ClipItem> Merge(List<ClipItem> now, List<ClipItem> had, bool? full, Func<ClipItem, bool> room = null)
     {
         var list = new List<ClipItem>(now);
         var ids = now.Select(i => i.Id).ToHashSet();
@@ -831,8 +842,8 @@ public sealed class ClipboardHistory
             if (ids.Contains(i.Id) || !ClipKept.Keeps(i) || !same.Add(ClipPins.KeyOf(i))) continue;
             if (full != null && i.WindowsHad)
             {
-                if (full == false || i.At > oldest) continue;
-                i.WindowsHad = false;
+                if (room?.Invoke(i) != true && (full == false || i.At > oldest)) continue;
+                i.WindowsHad = false; i.Source = null;
             }
             int at = list.FindIndex(q => q.At < i.At);
             list.Insert(at < 0 ? list.Count : at, i);
@@ -876,6 +887,9 @@ public sealed class ClipboardHistory
         refreshTimer = Ui.After(0.15, () => _ = Load());
     }
 
+    /// <summary>Windows' own list (tests give one, so they never read the real one).</summary>
+    internal Func<Task<Windows.ApplicationModel.DataTransfer.ClipboardHistoryItemsResult>> List = () => Windows.ApplicationModel.DataTransfer.Clipboard.GetHistoryItemsAsync().AsTask();
+
     async Task Load()
     {
         if (busy) { pending = true; return; }
@@ -885,7 +899,7 @@ public sealed class ClipboardHistory
         foreach (var i in Items) known[i.Id] = i;
         try
         {
-            var r = await Windows.ApplicationModel.DataTransfer.Clipboard.GetHistoryItemsAsync().AsTask().ConfigureAwait(false);
+            var r = await List().ConfigureAwait(false);
             if (r.Status != Windows.ApplicationModel.DataTransfer.ClipboardHistoryItemsResultStatus.Success) { Log.D("clip", "history read: " + r.Status); return; }
             var list = new List<ClipItem>(); var fresh = new List<ClipItem>();
             foreach (var it in r.Items.Take(Max))
@@ -919,11 +933,129 @@ public sealed class ClipboardHistory
                 list.Add(ci); fresh.Add(ci);
             }
             bool full = r.Items.Count >= Math.Min(Max, WindowsHolds);
-            Ui.Post(() => { foreach (var i in fresh) i.From = Whose(i); Items = kept == null ? list : Merge(list, Items, full); Loaded = true; Note(); });
+            Ui.Post(() => Take(list, fresh, full));
         }
         catch (Exception ex) { Log.D("clip", "history read failed: " + ex.Message); }
         // on the UI thread too: a change noted between "not busy" and the look at it here was forgotten
         finally { Ui.Post(() => { busy = false; if (!Loaded) { Loaded = true; Changed?.Invoke(); } if (pending) { pending = false; Refresh(); } }); }
+    }
+
+    /// <summary>How long after a copy a change to Windows' list is still put down to it.</summary>
+    const double JustNow = 3;
+
+    /// <summary>Windows' list as it is now; <paramref name="fresh"/>: what's new in it, or copied again.</summary>
+    internal void Take(List<ClipItem> list, List<ClipItem> fresh, bool full)
+    {
+        foreach (var i in fresh) i.From = Whose(i);
+        // one Isola had read itself, thinking Windows had turned it away
+        foreach (var i in fresh) if (i.Kind == "image") Items.RemoveAll(o => o.Kind == "image" && o.Source == null && !o.WindowsHad && Math.Abs((o.At - i.At).TotalSeconds) < Same && Alike(o, i));
+        // Windows makes room only for something new. The list emptied is always somebody clearing it, and what was copied a
+        // moment ago is never what it throws out
+        var now = Today(); bool copied = Sources.Last > now.AddSeconds(-JustNow);
+        bool Room(ClipItem i) => list.Count > 0 && (fresh.Count > 0 || copied && i.At < now.AddSeconds(-JustNow));
+        int had = list.Count;
+        Items = Merge(list, Items, full, Room); Loaded = true;
+        if (Items.Count > had) Log.D("clip", $"{had} in Windows' list, {Items.Count} here");
+        Note();
+        var hold = kept == null ? fresh.Where(i => i.Whole != null && i.Held == null).ToList() : null;
+        if (hold?.Count > 0) _ = Task.Run(() => Hold(hold));
+    }
+
+    /// <summary>What the whole pictures may take in memory together: past it the oldest go.</summary>
+    internal long MaxHeld = 150_000_000;
+    /// <summary>One bigger than this, packed, isn't held.</summary>
+    internal const int MaxOneHeld = 60_000_000;
+
+    /// <summary>Takes the pictures whole while Windows still has them.</summary>
+    async Task Hold(List<ClipItem> fresh)
+    {
+        foreach (var i in fresh)
+            try { if (ClipPins.Packed(await i.Whole().ConfigureAwait(false), MaxOneHeld) is { } b) Ui.Post(() => { if (!i.OnDisk) i.Held = b; Fit(); }); }
+            catch (Exception ex) { Log.D("clip", "a picture couldn't be held whole: " + ex.Message); }
+    }
+
+    /// <summary>Lets go of the oldest whole pictures past what they may take; one there's no other copy of goes from the list too.</summary>
+    void Fit()
+    {
+        long sum = 0; List<ClipItem> gone = null;
+        foreach (var i in Items)
+            if (i.Held is { } b && (sum += b.Length) > MaxHeld) { i.Held = null; if (i.Source == null && !i.OnDisk) (gone ??= new()).Add(i); }
+        if (gone == null) return;
+        Items = Items.Where(i => !gone.Contains(i)).ToList();
+    }
+
+    // ---- pictures Windows turned away --------------------------------------------------------------------------------
+
+    /// <summary>How long Windows gets to put a picture in its history before Isola looks whether it did, and how near to the copy its time is.</summary>
+    internal const double TurnedAway = 0.7, Same = 2;
+    long ownTimer;
+    /// <summary>A picture and nothing else is on the clipboard (a cell copied in Excel is one too, beside its text).</summary>
+    internal Func<bool> PictureThere = Win32.ClipboardIsPicture;
+    /// <summary>The picture on the clipboard, as PNG; null when there's none, or it asked not to be kept.</summary>
+    internal Func<byte[]> PictureReader = () => Win32.ClipboardPrivate() ? null : Win32.GetClipboardPng();
+
+    void LookForPicture()
+    {
+        Ui.Cancel(ref ownTimer);
+        if (!PictureThere()) return;
+        var at = Today(); int tries = 0;
+        void Look()
+        {
+            ownTimer = 0;
+            if (Items.Any(i => i.Kind == "image" && Math.Abs((i.At - at).TotalSeconds) < Same)) return;
+            if ((busy || pending || refreshTimer != 0) && tries++ < 10) { ownTimer = Ui.After(TurnedAway, Look); return; }   // it's still reading Windows' list
+            uint seq = Sequence();
+            Task.Run(() =>
+            {
+                try
+                {
+                    var b = PictureReader();
+                    if (b == null || b.Length > MaxOneHeld || Sequence() != seq) return;
+                    var ci = new ClipItem { Id = Guid.NewGuid().ToString(), Kind = "image", Text = "Image", At = at };
+                    Slim(ci, b, () => Task.FromResult<byte[]>(null));
+                    if (ci.Image == null) return;
+                    if (ci.Whole != null) ci.Held = b;   // a small one is kept whole as it is
+                    Ui.Post(() => Add(ci));
+                }
+                catch (Exception ex) { Log.W("clip", "the copied picture couldn't be read: " + ex.Message); }
+            });
+        }
+        ownTimer = Ui.After(TurnedAway, Look);
+    }
+
+    void Add(ClipItem ci)
+    {
+        if (!WindowsHistory) return;
+        // put back on the clipboard from Win+V, or copied again: it's in the list
+        if (Items.FirstOrDefault(i => i.Kind == "image" && Alike(i, ci)) is { } have)
+        {
+            if (have.WindowsHad || have.At > ci.At) return;
+            Items.Remove(have); have.At = ci.At; ci = have;
+        }
+        else { ci.From = Whose(ci); Log.D("clip", $"a picture Windows' history had no room for: {(ci.Held ?? ci.Image).Length / 1000} KB"); }
+        int at = Items.FindIndex(q => q.At <= ci.At);
+        Items.Insert(at < 0 ? Items.Count : at, ci);
+        if (Items.Count > Max) Items.RemoveRange(Max, Items.Count - Max);
+        Note();
+    }
+
+    /// <summary>
+    /// The same picture, though its bytes aren't: Windows hands it out as a bitmap, the app that copied it as PNG. By a small
+    /// copy of each, which is the same but for rounding.
+    /// </summary>
+    internal static bool Alike(ClipItem a, ClipItem b)
+    {
+        if (ClipPins.KeyOf(a) == ClipPins.KeyOf(b)) return true;
+        if (a.Image == null || b.Image == null) return false;
+        try
+        {
+            using var wic = new Vortice.WIC.IWICImagingFactory();
+            var (p, w, h) = PictureLoader.Small(wic, null, a.Image); var (q, w2, h2) = PictureLoader.Small(wic, null, b.Image);
+            if (w != w2 || h != h2) return false;
+            long off = 0; for (int i = 0; i < p.Length; i++) if ((i & 3) != 3) { int d = Math.Abs(p[i] - q[i]); if (d > 24) return false; off += d; }
+            return off <= p.Length;
+        }
+        catch (Exception ex) { Log.D("clip", "two pictures couldn't be compared: " + ex.Message); return false; }
     }
 
     static async Task<byte[]> ReadPicture(Windows.ApplicationModel.DataTransfer.DataPackageView c)
@@ -951,7 +1083,7 @@ public sealed class ClipboardHistory
         {
             using var wic = new Vortice.WIC.IWICImagingFactory();
             var (px, w, h) = PictureLoader.Small(wic, null, whole);
-            ci.Image = Png.Encode(px, w, h); ci.Whole = read;
+            ci.Image = Png.Encode(px, w, h); ci.Whole = async () => ci.Held ?? await read().ConfigureAwait(false);
         }
         catch (Exception ex) { Log.D("clip", "a copied picture didn't open: " + ex.Message); }
     }
@@ -967,7 +1099,8 @@ public sealed class ClipboardHistory
     public void OnUpdate()
     {
         try { Sources.Note(Today(), Copier()); } catch (Exception ex) { Log.D("clip", "can't tell which app copied: " + ex.Message); }
-        if (WindowsHistory || Sequence() == lastSeq) return;
+        if (WindowsHistory) { if (Sequence() != lastSeq) LookForPicture(); return; }
+        if (Sequence() == lastSeq) return;
         double now = Ui.Clock.Now;
         if (readTimer == 0) readBy = now + SettlesBy;
         Ui.Cancel(ref readTimer);

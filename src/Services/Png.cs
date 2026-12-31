@@ -46,6 +46,23 @@ public static class Png
         return o;
     }
 
+    /// <summary>
+    /// Packed by Windows' own encoder, which works out for each row what it packs best as: a screenshot of a game comes out a
+    /// good deal smaller than by <see cref="Encode"/>, and sooner.
+    /// </summary>
+    public static unsafe byte[] Pack(Vortice.WIC.IWICImagingFactory wic, byte[] bgra, int w, int h)
+    {
+        using var ms = new MemoryStream();
+        fixed (byte* p = bgra)
+        {
+            using var bmp = wic.CreateBitmapFromMemory((uint)w, (uint)h, Vortice.WIC.PixelFormat.Format32bppBGRA, (uint)(w * 4), (uint)bgra.Length, (nint)p);
+            using var enc = wic.CreateEncoder(Vortice.WIC.ContainerFormat.Png, ms);
+            using var f = enc.CreateNewFrame(out _);
+            f.Initialize(); f.WriteSource(bmp); f.Commit(); enc.Commit();
+        }
+        return ms.ToArray();
+    }
+
     public static byte[] Encode(byte[] bgra, int w, int h, bool premultiplied = true)
     {
         var raw = new byte[h * (w * 4 + 1)];

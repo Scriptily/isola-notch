@@ -26,7 +26,7 @@ public static partial class Scenarios
             ("password", "sam@example.com\nTr0ub4dor&3"), ("password", "postgres://app:" + "otter9lamp@db.example.com:5432/shop"),
             ("key", "gh" + "p_" + Junk(36)), ("key", "sk" + "-" + Junk(40)), ("key", "AK" + "IA" + "QWERTYUIOPASDFGH"), ("key", "api_key=" + Junk(24)), ("key", "Authorization: Bearer " + Junk(40)),
             ("key", "ey" + "J" + Junk(20) + ".ey" + "J" + Junk(30) + "." + Junk(30)), ("key", "-----BEGIN OPENSSH " + "PRIVATE KEY-----\nabc\n"), ("key", "https://example.com/reset?token=" + Junk(24)),
-            ("key", "QWERT-12345-ASDFG-67890-ZXCVB"), ("key", Junk(64, "0123456789abcdef")), ("key", Junk(44)), ("key", "111111-222222-333333-444444-555555-666666-777777-888888"),
+            ("key", "QWERT-12345-ASDFG-67890-ZXCVB"), ("key", Junk(64, "0123456789abcdef")), ("key", Junk(44)), ("password", "qX7/Rk2pLm9T"), ("key", "aK7/" + Junk(40)), ("key", "111111-222222-333333-444444-555555-666666-777777-888888"),
             ("card", "4111 1111 1111 1111"), ("card", "4111111111111111"), ("card", "Card: 5555-5555-5555-4444 exp 04/31"), ("card", "3782 822463 10005"),
             ("phrase", "maple river candle orbit sugar velvet tunnel copper lemon ribbon cactus window"),
         };
@@ -38,7 +38,7 @@ public static partial class Scenarios
             "getElementById", "Win32Exception", "ConvertToInt32", "IMG_20310412_101455.jpg", "v1.22.3-beta.1", "2031-04-12T10:14:55Z", "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "9fceb02d0ae598e95dc970b74767f19372d61af8", "9fceb02", "1Z999AA10123456784", "AB-20418-X",
             "I forgot my password, can you reset it?", "The password is incorrect", "Password: required", "Enter your password", "password: string;", "const token = getToken();", "token: options.token,", "var password = input.value;", "api_key = \"your_api_key_here\"", "PASSWORD=${DB_PASSWORD}", "password=********",
             "The secret is to add the butter slowly.", "pass: the salt please", "4111 1111 1111 1112", "1234567890123", "Order 2041 8831 7720 1193 shipped", "1,250,000.00", "50% off today!", "@media (max-width: 600px)", "npm install --save-dev typescript@5.9.2", "dotnet build -c Release", "border-radius:12px;", "H2O", "Q3 2031",
-            "Can't wait! See you at 7:30?", "https://example.com/a/b?utm_source=mail&utm_medium=link", "ISBN 978-3-16-148410-0", "the quick brown fox jumps over the lazy dog and then sleeps", "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd", "Hello", "",
+            "Can't wait! See you at 7:30?", "https://example.com/a/b?utm_source=mail&utm_medium=link", "ISBN 978-3-16-148410-0", "204183177201193/Lampsprint", "Lampsprint/204183177201193", "/games/204183177201193/Grow-Lampsprint-RP", "204183177201193-Lampsprint", "the quick brown fox jumps over the lazy dog and then sleeps", "\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd", "Hello", "",
         };
         foreach (var text in plain) Eq(null, Sensitive.What(text), "as it is: " + text.Replace("\n", " / "));
         // a whole book of it, and one endless word, don't hold up the panel

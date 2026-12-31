@@ -20,6 +20,8 @@ public sealed class KeptClip
     /// <summary>The app it was copied in, and its program.</summary>
     public string App { get; set; }
     public string AppPath { get; set; }
+    /// <summary>Windows' own history no longer had it, so its not being there says nothing.</summary>
+    public bool Own { get; set; }
 }
 public sealed class KeptClips
 {
@@ -75,7 +77,7 @@ public sealed partial class ClipKept
             bool same = kept.Session == Session();
             foreach (var k in kept.Items)
             {
-                var ci = new ClipItem { Id = k.Id, Kind = k.Kind, Text = k.Text ?? "", At = k.At, PinKey = k.Key, WindowsHad = same, From = k.App == null ? null : new(k.App, k.AppPath) };
+                var ci = new ClipItem { Id = k.Id, Kind = k.Kind, Text = k.Text ?? "", At = k.At, PinKey = k.Key, WindowsHad = same && !k.Own, From = k.App == null ? null : new(k.App, k.AppPath) };
                 if (k.Kind == "image")
                 {
                     if (Picture(k.File) is not { } whole) continue;
@@ -135,7 +137,7 @@ public sealed partial class ClipKept
         long pictures = 0; int text = 0;
         foreach (var i in list)
         {
-            var k = new KeptClip { Id = i.Id, Kind = i.Kind, Text = i.Text, At = i.At, App = i.From?.Name, AppPath = i.From?.Path };
+            var k = new KeptClip { Id = i.Id, Kind = i.Kind, Text = i.Text, At = i.At, App = i.From?.Name, AppPath = i.From?.Path, Own = !i.WindowsHad };
             if (i.Kind == "image")
             {
                 k.Key = ClipPins.KeyOf(i);
@@ -149,7 +151,7 @@ public sealed partial class ClipKept
                 }
                 if ((pictures += new FileInfo(path).Length) > MaxPictures) continue;
                 // from here on it's read from here: Windows forgets it once it falls off the end of its own list
-                if (i.Whole is { } was && !i.OnDisk) { i.OnDisk = true; string file = k.File; i.Whole = async () => Picture(file) ?? await was().ConfigureAwait(false); }
+                if (i.Whole is { } was && !i.OnDisk) { i.OnDisk = true; string file = k.File; i.Whole = async () => Picture(file) ?? await was().ConfigureAwait(false); i.Held = null; }
             }
             else if ((text += i.Text.Length) > MaxText) continue;
             kept.Items.Add(k);

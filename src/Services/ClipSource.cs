@@ -22,6 +22,9 @@ internal sealed class ClipSources
     /// <summary>The clipboard changed; null when it can't be told by whom, which is known then too.</summary>
     public void Note(DateTime at, ClipFrom from) { if (seen.Count >= Keep) seen.RemoveAt(0); seen.Add((at, from)); }
 
+    /// <summary>When the clipboard last changed.</summary>
+    public DateTime Last => seen.Count == 0 ? DateTime.MinValue : seen[^1].at;
+
     /// <summary>The app of what was copied at <paramref name="at"/>: of the change nearest to it.</summary>
     public ClipFrom At(DateTime at)
     {

@@ -82,7 +82,7 @@ public sealed class ClipPins
     }
 
     /// <summary>A bitmap as PNG, a tenth of the size; anything already packed as it is. Null when it's still too big to keep.</summary>
-    internal static byte[] Packed(byte[] image)
+    internal static byte[] Packed(byte[] image, int most = MaxImageBytes)
     {
         if (image is { Length: > 2 } && image[0] == 'B' && image[1] == 'M')
         {
@@ -92,9 +92,9 @@ public sealed class ClipPins
             conv.Initialize(frame, PixelFormat.Format32bppBGRA, BitmapDitherType.None, null, 0, BitmapPaletteType.Custom).CheckError();
             var size = frame.Size; var px = new byte[size.Width * size.Height * 4];
             conv.CopyPixels((uint)(size.Width * 4), px);
-            image = Png.Encode(px, size.Width, size.Height, false);
+            image = Png.Pack(wic, px, size.Width, size.Height);
         }
-        return image is { Length: <= MaxImageBytes } ? image : null;
+        return image?.Length <= most ? image : null;
     }
 
     public void Remove(PinnedClip p) { Items.Remove(p); keys.Remove(p.Id); Save(); }

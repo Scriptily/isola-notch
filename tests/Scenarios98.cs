@@ -1,3 +1,4 @@
+using Isola.Services;
 using Isola.Render;
 using Isola.App;
 using Isola.Arrange;
@@ -223,7 +224,7 @@ public static partial class Scenarios
         Eq(g, GlassArea.Of(g, null, true, all), "at rest"); Eq(new RECT(1920, 0, 4480, 1439), GlassArea.Of(g, null, false, all), "in motion: its screen, but for a line");
         var a = GlassArea.Of(g, null, false, all); Eq(a, GlassArea.Of(Win(3000, 300, 900, 600), a, false, all), "it stays as it goes about there"); Eq(a, GlassArea.Of(g, a, true, all), "and as it comes to rest");
         Eq(new RECT(0, 0, 4480, 1439), GlassArea.Of(Win(1800, 300, 900, 600), a, false, all), "over to the other: both"); Eq(new RECT(1920, 0, 2820, 600), GlassArea.Of(new RECT(1920, -8, 2820, 600), null, true, all), "nothing off the screen");
-        Eq(new RECT(0, 0, 1920, 1079), GlassArea.Of(new RECT(-4, -4, 1924, 1084), null, true, all), "a group that fills a screen isn't fullscreen"); var off = Win(9000, 9000, 50, 50); Eq(off, GlassArea.Of(off, null, true, all), "on no screen at all");
+        Eq(new RECT(0, 0, 1920, 1079), GlassArea.Of(new RECT(-4, -4, 1924, 1084), null, true, [one]), "a group that fills a screen isn't fullscreen"); var off = Win(9000, 9000, 50, 50); Eq(off, GlassArea.Of(off, null, true, all), "on no screen at all");
         var r = new ArrangeRig((1, Win(300, 100, 500, 700)), (2, Win(1100, 100, 600, 700))); r.Press(1, 500, 110); r.To(760, 112, 0.5); r.Wait(0.3); True(r.Sheets.Any(s => s.Shown && !s.Still), "in motion"); r.Up(); r.Wait(1.2); True(r.Sheets.Any(s => s.Shown && s.Still), "then at rest");
     }
 
@@ -235,5 +236,65 @@ public static partial class Scenarios
         True(GlassArea.Game([W(5, small), W(7, here)], [7], true, small), "under it"); True(GlassArea.Game([W(7, small)], [7], true, here), "in a window"); True(!GlassArea.Game([W(7, there)], [7], true, small), "on the other screen");
         True(!GlassArea.Game([W(5, here, true)], [], true, small), "no game is known"); True(!GlassArea.Game([W(5, here, true)], [7], true, small), "something else"); Eq(0, asked, "nothing more is asked while games are looked for");
         True(GlassArea.Game([W(5, small), W(6, here, true)], [], false, small), "with the strip off, what fills its screen is taken for one"); True(!GlassArea.Game([W(5, small), W(6, here)], [], false, small), "and nothing else is");
+    }
+
+    [Scenario("Windows' clipboard history has room for about 4 MB: what a new screenshot throws out of it stays in Isola's, whole; what's deleted or cleared in Win+V still goes")]
+    public static void ClipThrownOutStays()
+    {
+        var was = Ui.Clock; Ui.Clock = new FakeClock();
+        try
+        {
+            var day = new DateTime(2031, 4, 12, 9, 0, 0); var now = day; var h = new ClipboardHistory { WindowsHistory = true, Today = () => now, Copier = () => null, PictureThere = () => false, List = () => throw new Exception("not the real one") }; uint seq = 1; h.Sequence = () => seq;
+            ClipItem Win(string id, string kind, byte seed = 0)
+            {
+                var i = new ClipItem { Id = id, Kind = kind, Text = kind == "image" ? "Image" : id, At = now, WindowsHad = true };
+                if (kind == "image") { var b = Screenshot(900, 500, seed); ClipboardHistory.Slim(i, b, () => { var r = b; b = null; return Task.FromResult(r); }); }
+                return i;
+            }
+            string J() => string.Join(",", h.Items.Select(i => i.Id));
+            void Copied(double later) { now = now.AddSeconds(later); seq++; h.OnUpdate(); }
+            Copied(1); var words = Win("words", "text"); h.Take([words], [words], false);
+            Copied(120); var one = Win("one", "image", 10); h.Take([one, words], [one], false); Until(() => one.Held != null, "held whole"); True(one.Held.Length < 900 * 500 * 4 / 4, "and packed");
+            Copied(180); var two = Win("two", "image", 90); h.Take([two], [two], false); Until(() => two.Held != null, "the next one too"); Eq("two,one,words", J(), "the first picture and the text are only out of Windows' list");
+            True(!one.WindowsHad && one.Source == null, "Isola's own now"); var whole = one.Whole().Result; Eq((900, 500), Size(whole), "the picture in its full size");
+            h.Take([two], [], false); Eq("two,one,words", J(), "and stay when the list is read again");
+            // Windows may say it in two steps
+            Copied(60); var three = Win("three", "image", 170); now = now.AddSeconds(0.2); h.Take([three, two], [three], false); now = now.AddSeconds(0.5); h.Take([three], [], false); Eq("three,two,one,words", J(), "thrown out a moment after");
+            // deleted there, with nothing copied
+            now = now.AddSeconds(20); var four = Win("four", "text"); Copied(0); h.Take([four, three], [four], false); now = now.AddSeconds(20); h.Take([four], [], false); Eq("four,two,one,words", J(), "deleted in Win+V: gone here");
+            Copied(5); var five = Win("five", "text"); h.Take([five, four], [five], false); now = now.AddSeconds(1); h.Take([four], [], false); Eq("four,two,one,words", J(), "deleted right after it was copied: gone too");
+            now = now.AddSeconds(30); h.Take([], [], false); Eq("two,one,words", J(), "cleared there: what it still had goes");
+            // no more of them than fit in the memory they may take
+            h.MaxHeld = two.Held.Length + 10; Copied(9); var six = Win("six", "text"); h.Take([six], [six], false); Eq("six,two,words", J(), "the oldest picture goes, whole or not at all");
+        }
+        finally { Ui.Clock = was; }
+    }
+    static (int, int) Size(byte[] b) { using var wic = new Vortice.WIC.IWICImagingFactory(); using var ms = new MemoryStream(b); using var d = wic.CreateDecoderFromStream(ms, Vortice.WIC.DecodeOptions.CacheOnDemand); using var f = d.GetFrame(0); return (f.Size.Width, f.Size.Height); }
+
+    [Scenario("a copied picture too big for Windows' clipboard history is in Isola's all the same, once; one Windows took is left to it, and one marked private isn't touched")]
+    public static void ClipTurnedAwayRead()
+    {
+        var was = Ui.Clock; Ui.Clock = new FakeClock(); string dir = Path.Combine(Path.GetTempPath(), "isola-kept-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            byte[] Png(byte seed) => ClipPins.Packed(Screenshot(1200, 800, seed)); var paint = new ClipFrom("Paint", null);
+            byte[] there = Png(10); int reads = 0; uint seq = 1; bool picture = true;
+            var h = new ClipboardHistory { WindowsHistory = true, Copier = () => paint, List = () => throw new Exception("not the real one") }; h.Sequence = () => seq; h.PictureThere = () => picture; h.PictureReader = () => { reads++; return there; };
+            void Copy(byte[] b) { there = b; seq++; h.OnUpdate(); }
+            Copy(there); Pass(0.4); Eq(0, reads, "Windows gets its time"); Pass(0.9); Eq(1, h.Items.Count, "read by Isola"); Eq(paint, h.Items[0].From, "and from where"); Eq((1200, 800), Size(h.Items[0].Whole?.Invoke().Result ?? h.Items[0].Image), "whole");
+            // Windows took this one
+            Copy(Png(90)); var took = new ClipItem { Id = "w", Kind = "image", Text = "Image", At = DateTime.Now, WindowsHad = true }; ClipboardHistory.Slim(took, Screenshot(1200, 800, 90), () => Task.FromResult(Screenshot(1200, 800, 90)));
+            h.Take([took], [took], false); Pass(1.3); Eq(1, reads, "not read twice"); Eq(2, h.Items.Count, "both");
+            // the first again: it moves up
+            Pass(2.2); string first = h.Items[1].Id; Copy(Png(10)); Pass(1.3); Eq(2, h.Items.Count, "still once"); Eq(first, h.Items[0].Id, "first in the list again");
+            // Windows only got round to it after Isola had read it
+            Pass(2.2); Copy(Png(170)); Pass(1.3); Eq(3, h.Items.Count, "read"); var late = new ClipItem { Id = "late", Kind = "image", Text = "Image", At = h.Items[0].At.AddSeconds(0.1), WindowsHad = true }; ClipboardHistory.Slim(late, Screenshot(1200, 800, 170), () => Task.FromResult<byte[]>(null));
+            h.Take([late, took], [late], false); Eq(3, h.Items.Count, "once"); Eq("late", h.Items[0].Id, "Windows' own");
+            Pass(2.2); int n = reads; Copy(null); Pass(1.3); Eq(n + 1, reads, "one marked private is asked for"); Eq(3, h.Items.Count, "and not kept"); picture = false; Copy(Png(200)); Pass(1.3); Eq(n + 1, reads, "text beside it: not a picture");
+            // through a restart of Isola in the same sign-in, they're not taken for deleted
+            h.Keep(new ClipKept(dir)); Pass(0.6); True(h.FlushKept(8000), "written"); Pass(0.1); var back = new ClipKept(dir).Read(); Eq(3, back.Count, "all three saved"); Eq(1, back.Count(i => !i.WindowsHad), "one is Isola's own");
+            True(h.Items.All(i => i.Held == null), "nothing in memory twice"); var m = new ClipboardHistory(); Eq(1, m.Merge([], back, false).Count, "Windows' list empty: that one stays");
+        }
+        finally { Ui.Clock = was; try { Directory.Delete(dir, true); } catch { } }
     }
 }

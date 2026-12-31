@@ -58,7 +58,7 @@ public static partial class Sensitive
     {
         if (w.Length is < 8 or > 512 || w.Any(ch => ch is <= ' ' or > '~')) return null;
         if (ProductKey().IsMatch(w) || DriveKey().IsMatch(w)) return "key";
-        if (Ordinary().IsMatch(w)) return null;
+        if (Ordinary().IsMatch(w) || Piece().IsMatch(w)) return null;
         bool lower = w.Any(char.IsAsciiLetterLower), upper = w.Any(char.IsAsciiLetterUpper), digit = w.Any(char.IsAsciiDigit), strong = w.Any(Strong);
         int kinds = (lower ? 1 : 0) + (upper ? 1 : 0) + (digit ? 1 : 0) + (strong ? 1 : 0);
         double words = Worded(w);
@@ -127,6 +127,8 @@ public static partial class Sensitive
     [GeneratedRegex(@"^(?:\d{6}-){7}\d{6}$")] private static partial Regex DriveKey();
     // an address, a path, a file, a GUID, a version, a date, a color: none of them a secret
     [GeneratedRegex(@"^(?:[a-z][a-z0-9+.-]*:(?://|(?=\S)).*|www\..*|[^@\s]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+|[A-Za-z]:[\\/].*|(?:\\\\|/|\./|\.\./|~/|\$[A-Z]|%[A-Z]).*|[\w.()+-]*\.[A-Za-z][A-Za-z0-9]{0,5}|\{?[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\}?|v?\d+(?:[.\-:/T]\d+)+\S{0,8}|#[0-9a-fA-F]{3,8}|[@#][A-Za-z_][\w-]*|[+\d()\-. ]+|0x[0-9a-fA-F]+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/:?].*)?)$", RegexOptions.IgnoreCase)] private static partial Regex Ordinary();
+    // a piece of a link: a number and names, each on its own between the signs (a game's id and its name, an order's page)
+    [GeneratedRegex(@"^(?=.*/|.*(?<!\w)\d{8,}(?!\w))/?(?:(?:\d+|[A-Z]?[a-z]+(?:[A-Z][a-z]+){0,4}|[A-Z]+)(?:[/_-]|$)){2,16}$")] private static partial Regex Piece();
     [GeneratedRegex(@"^[A-Za-z0-9+/=_.\-]+$")] private static partial Regex KeyLetters();
     [GeneratedRegex(@"[A-Z]?[a-z]{3,}|[A-Z]{4,}")] private static partial Regex Run();
     [GeneratedRegex(@"^(?:null|nil|none|true|false|undefined|string|str|text|number|int|bool|boolean|required|optional|empty|unknown|invalid|incorrect|wrong|expired|missing|changeme|example|placeholder|redacted|hidden|password|secret|token|value|(?:your|my|the|some|enter|insert|new|old|current|forgot|reset)[ _-]?\S*|x{3,}\S*|\*+|\.{3,}|<.*>|\[.*\]|\{\{.*)$", RegexOptions.IgnoreCase)] private static partial Regex Stand();

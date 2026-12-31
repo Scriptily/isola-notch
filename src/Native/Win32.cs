@@ -584,10 +584,14 @@ public static unsafe partial class Win32
         return list;
     }
 
+    /// <summary>A picture, with no text or files beside it.</summary>
+    public static bool ClipboardIsPicture() => !IsClipboardFormatAvailable(CF_UNICODETEXT) && !IsClipboardFormatAvailable(CF_HDROP)
+        && (IsClipboardFormatAvailable(CF_DIB) || IsClipboardFormatAvailable(RegisterClipboardFormatW("PNG")));
+
     /// <summary>A copied picture as PNG: the PNG format when an app offers it, else Windows' bitmap (CF_DIB) converted.</summary>
     public static byte[] GetClipboardPng()
     {
-        uint png = RegisterClipboardFormatW("PNG");
+        uint png = RegisterClipboardFormatW("PNG"); byte[] bytes;
         bool hasPng = IsClipboardFormatAvailable(png), hasDib = IsClipboardFormatAvailable(CF_DIB);
         if ((!hasPng && !hasDib) || !ClipboardOpen()) return null;
         try
@@ -599,14 +603,15 @@ public static unsafe partial class Win32
             if (p == null || size == 0) return null;
             try
             {
-                var bytes = new ReadOnlySpan<byte>(p, (int)Math.Min(size, (nuint)int.MaxValue)).ToArray();
-                if (hasPng) return bytes;
-                var bgra = Services.Png.DibToBgra(bytes, out int w, out int hgt);
-                return bgra == null ? null : Services.Png.Encode(bgra, w, hgt, false);
+                bytes = new ReadOnlySpan<byte>(p, (int)Math.Min(size, (nuint)int.MaxValue)).ToArray();
             }
             finally { GlobalUnlock(h); }
         }
         finally { CloseClipboard(); }
+        // with the clipboard closed again: packing a big one takes a moment, and nothing could be copied or pasted meanwhile
+        if (hasPng) return bytes;
+        var bgra = Services.Png.DibToBgra(bytes, out int w, out int hgt);
+        return bgra == null ? null : Services.Png.Encode(bgra, w, hgt, false);
     }
 
     [LibraryImport("kernel32.dll")] public static partial uint SetThreadExecutionState(uint flags);
