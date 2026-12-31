@@ -141,6 +141,19 @@ public static partial class Scenarios
         e.A.Join(1, Win(792, 500, 400, 300), 2); e.Land(); e.A.Look(); Eq("1+2", e.Groups, "one that had a half"); Eq(null, e.A.CellOf(2), "which it hasn't any more");
     }
 
+    [Scenario("a program's dialog isn't offered for the room beside its own window")]
+    public static void DialogStaysOut()
+    {
+        nint Make(nint owner, bool shown, int size) => Win32.CreateWindowExW(Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE, "Static", "", Win32.WS_POPUP | (shown ? 0x10000000u /*WS_VISIBLE*/ : 0), -30000, -30000, size, size, owner, 0, Win32.GetModuleHandleW(null), 0);
+        nint main = Make(0, true, 50), dialog = Make(main, true, 20), hidden = Make(0, false, 50), its = Make(hidden, true, 20), empty = Make(0, true, 0), whose = Make(empty, true, 20);
+        try
+        {
+            True(main != 0 && dialog != 0 && its != 0 && whose != 0, "windows"); True(OpenWindows.Dialog(dialog), "a window's dialog"); True(!OpenWindows.Dialog(main), "not the window itself");
+            True(!OpenWindows.Dialog(its) && !OpenWindows.Dialog(whose), "a program's main window may belong to one nobody sees: that's no dialog");
+        }
+        finally { foreach (var h in new[] { dialog, its, whose, main, hidden, empty }) Win32.DestroyWindow(h); }
+    }
+
     [Scenario("a side shared with another screen is the way over, and half the screen only for a hand that stops at it")]
     public static void SharedSide()
     {

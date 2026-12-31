@@ -288,6 +288,9 @@ public sealed unsafe partial class OpenWindows
         return Win32.SetWindowPos(h, 0, x, y, right - x, bottom - y, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Async);
     }
 
+    /// <summary>A program's question over a window of its own that can be seen: it goes with that one, not beside it.</summary>
+    public static bool Dialog(nint h) => Win32.GetWindow(h, 4 /*GW_OWNER*/) is var o && o != 0 && Win32.IsWindowVisible(o) && !Win32.IsIconic(o) && Win32.GetWindowRect(o, out var r) && r.Width > 0 && r.Height > 0;
+
     /// <summary>A window with a title bar that's really there: not the desktop, the taskbar or a menu.</summary>
     public static bool Arrangeable(nint h) => h != 0 && Win32.IsWindow(h) && Isola.Arrange.WindowDrag.Lists(h) && ((long)Win32.GetWindowLongPtr(h, -16) & 0xC00000 /*WS_CAPTION*/) != 0;
 

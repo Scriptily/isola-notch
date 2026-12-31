@@ -1417,7 +1417,7 @@ public sealed unsafe partial class App
             offering = 0;
             if (drag.Now != null || clip.Open || !Win32.IsWindow(h)) return;
             var place = arranger.Places.For(s, free[0], layout);
-            switcher.Offer(s.Handle, place.At, h, w => w.Hwnd != h && arranger.Places.CellOf(w.Hwnd) == null && OpenWindows.Arrangeable(w.Hwnd) && Arrangeable(w.Hwnd),
+            switcher.Offer(s.Handle, place.At, h, w => w.Hwnd != h && !OpenWindows.Dialog(w.Hwnd) && arranger.Places.CellOf(w.Hwnd) == null && OpenWindows.Arrangeable(w.Hwnd) && Arrangeable(w.Hwnd),
                 w => arranger.Places.Put(w.Hwnd, s, free[0], layout));
         });
     }
