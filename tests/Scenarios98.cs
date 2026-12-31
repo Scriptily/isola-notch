@@ -1,3 +1,4 @@
+using Isola.Render;
 using Isola.App;
 using Isola.Arrange;
 using Isola.Native;
@@ -119,7 +120,7 @@ public static partial class Scenarios
     [Scenario("the glass is around the windows and never over one, not where two of them overlap either")]
     public static void GlassGoesAround()
     {
-        RECT a = Win(100, 100, 400, 300), b = Win(300, 200, 400, 300); var goo = new Goo(); goo.Set([new(a, 8, 6, 60), new(b, 8, 6, 60)]);
+        Gfx.Init(true); RECT a = Win(100, 100, 400, 300), b = Win(300, 200, 400, 300); var goo = new Goo(); goo.Set([new(a, 8, 6, 60), new(b, 8, 6, 60)]);
         using var all = GlassSheet.Path(goo.Lines(), new(50, 50)); using var g = GlassSheet.Cut(all, [a, b], new(50, 50), 8);
         bool In(int x, int y) => g.FillContainsPoint(new System.Numerics.Vector2(x - 50, y - 50));
         True(!In(400, 300), "in both"); True(!In(150, 150) && !In(650, 450), "in one"); True(In(97, 250) && In(703, 350), "the rims"); True(!In(80, 250) && !In(720, 350), "outside");
