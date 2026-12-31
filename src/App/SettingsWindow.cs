@@ -71,7 +71,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
     internal static readonly (string name, char glyph)[] Sections =
     {
         ("Appearance", ''), ("Behavior", ''), ("Live Activities", ''), ("Games", ''), ("Notifications", Glyph.Bell), ("Sounds", ''),
-        ("Widgets", ''), ("Capture", ''), ("Downloads", Glyph.Download), ("Windows", '\uE7C4'), ("Search & Keys", Glyph.Keyboard), ("Clipboard & Emoji", Glyph.Clipboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About", ''), ("Feedback", Glyph.Message),
+        ("Widgets", ''), ("Capture", ''), ("Downloads", Glyph.Download), ("Windows", '\uE90C'), ("Search & Keys", Glyph.Keyboard), ("Clipboard & Emoji", Glyph.Clipboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About", ''), ("Feedback", Glyph.Message),
     };
 
     public SettingsWindow(App a, Hub s, Func<Config> cfg, Action<Config> onApply, Action<Config> onPreview = null)
@@ -2096,7 +2096,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
         using (When("arredges", work.Arrange))
             Toggle(L, "arredges", "Sides and layouts", "Drag to a side for half the screen, to a corner for a quarter, to the top middle for layouts", work.ArrangeEdges, v => work.ArrangeEdges = v);
         using (When("arrkeys", work.Arrange))
-            Toggle(L, "arrkeys", "Win and the arrow keys", "In place of Windows' own. The same arrow again goes to the next screen, or to a third and two thirds", work.ArrangeKeys, v => work.ArrangeKeys = v);
+            Toggle(L, "arrkeys", "Win and the arrow keys", "In place of Windows' own. The same arrow again: the next screen, or other widths", work.ArrangeKeys, v => work.ArrangeKeys = v);
         using (When("arrassist", work.Arrange && (work.ArrangeEdges || work.ArrangeKeys)))
             Toggle(L, "arrassist", "Fill the space that's left", "Offers your other windows for the free part of the screen", work.ArrangeAssist, v => work.ArrangeAssist = v);
         using (When("arrfree", work.Arrange))
