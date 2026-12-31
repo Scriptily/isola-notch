@@ -185,11 +185,11 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         sizing = null;
         Win32.GetCursorPos(out var p);
         // the word of it comes a moment late, and a quick hand is somewhere else by then: over the window's edge, or off it
-        if (Then(p, time) is { } then) p = then;
+        var here = p; if (Then(p, time) is { } then) p = then;
         // with the keyboard, a finger or a pen, it's left as it is
         if (!ButtonDown()) { Log.D("arrange", $"{Win32.ClassName(h)} is moved without the mouse: left alone"); return; }
         if (!Win32.IsWindow(h) || Frame(h) is not { } f) return;
-        int hit = Hit(h, p);
+        int hit = Holds(Hit(h, p), () => Hit(h, here));
         if (hit is >= 10 and <= 17) { BeginSize(h, f, hit, p); return; }
         // held by something else than its title bar (a browser's tab, on its way out of the window): its own business
         if (hit != 2 /*HTCAPTION*/) { Log.D("arrange", $"{Win32.ClassName(h)} isn't held by its title bar ({hit}): left alone"); Ui.Post(() => MovedItself(h)); return; }
@@ -305,6 +305,17 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     /// <summary>Where the button came up, until the loop gets to it: letting go decides a lot, and a hook has to answer at once.</summary>
     POINT? up;
     double heard; POINT seen;   // the last the hook told, and where the pointer was
+
+    /// <summary>
+    /// What a window is held by, from what's under the pointer as the drag began and, asked only when that says little,
+    /// under it now. A window coming out of maximized moves at that very moment, and Windows 10's title bars are thin: it
+    /// may say the menu, right under one. No drag starts there, so that's the title bar too.
+    /// </summary>
+    internal static int Holds(int then, Func<int> now)
+    {
+        if (then is 2 or >= 10 and <= 17) return then;
+        return then == 5 /*HTMENU*/ || now() is 2 or 5 ? 2 : then;
+    }
 
     static int Hit(nint h, POINT p)
     {
@@ -426,13 +437,20 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         Win32.SetWindowPos(h, 0, f.Left - e.l, f.Top - e.t, f.Width + e.l + e.r, f.Height + e.t + e.b, flags);
     }
 
+    /// <summary>
+    /// The place told with it is on the screen, not in the window as for any other such message: Windows' drag takes it
+    /// for that, and one over a window's contents (a title bar is) would be past the screen's upper edge, where letting
+    /// go maximizes. Kept off the edges too, they're Isola's.
+    /// </summary>
+    internal static POINT Off(POINT p, RECT screen) => new(Math.Clamp(p.X, screen.Left + 8, screen.Right - 9), Math.Clamp(p.Y, screen.Top + 8, screen.Bottom - 9));
+
     /// <summary>The program that moves it is told the button came up, and its drag is over; the button is still down.</summary>
     public void Take(nint h)
     {
         var g = new GUITHREADINFO { cbSize = (uint)sizeof(GUITHREADINFO) };
         uint thread = Win32.GetWindowThreadProcessId(h, out _);
         nint to = GetGUIThreadInfo(thread, ref g) && g.hwndMoveSize != 0 ? g.hwndMoveSize : h;
-        Win32.GetCursorPos(out var p); Win32.ScreenToClient(to, ref p);
+        Win32.GetCursorPos(out var p); p = Off(p, Win32.MonitorRect(Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST)));
         Win32.PostMessageW(to, Win32.WM_LBUTTONUP, 0, (nint)((p.Y << 16) | (p.X & 0xFFFF)));
     }
 

@@ -151,4 +151,14 @@ public static partial class Scenarios
         for (int i = 1; i <= 40; i++) { r.To(r.P.X - 5, r.P.Y + 3, 0.016); var s = r.Shown; if (i < 4) continue; True(s != null, $"glass at step {i}"); goo.Set(s.Drops); Eq(1, goo.Lines().Count, $"one piece at step {i}"); foreach (var h in new nint[] { 1, 2 }) True(s.Drops.Any(d => Math.Abs(d.L - r.Desk.At[h].Left) < 12 && Math.Abs(d.T - r.Desk.At[h].Top) < 12), $"around {h} at step {i}"); }
         r.Up(); for (int i = 0; i < 100; i++) { r.Wait(0.012); True(r.Shown != null, $"on its way by itself, {i * 12} ms after"); goo.Set(r.Shown.Drops); Eq(1, goo.Lines().Count, $"one piece {i * 12} ms after"); } True(r.D.Groups != "", "and still together after");
     }
+
+    [Scenario("Windows' own drag is ended where the pointer is on the screen, never at an edge of it (it would maximize the window), and a thin title bar is still one when the window has moved on")]
+    public static void TakenOverCleanly()
+    {
+        var s = new RECT(-1920, 0, 0, 1080);
+        Eq((-900, 244), (WindowDrag.Off(new(-900, 244), s).X, WindowDrag.Off(new(-900, 244), s).Y), "where it is"); Eq((-1912, 8), (WindowDrag.Off(new(-1920, 0), s).X, WindowDrag.Off(new(-1920, 0), s).Y), "a corner"); Eq((-9, 1071), (WindowDrag.Off(new(-1, 1079), s).X, WindowDrag.Off(new(-1, 1079), s).Y), "the other");
+        int asked = 0; int Now(int hit) { asked++; return hit; }
+        Eq(2, WindowDrag.Holds(2, () => Now(1)), "its title bar"); Eq(13, WindowDrag.Holds(13, () => Now(2)), "its corner"); Eq(2, WindowDrag.Holds(5, () => Now(1)), "the menu under it"); Eq(0, asked, "not asked twice");
+        Eq(2, WindowDrag.Holds(1, () => Now(2)), "it came under the pointer"); Eq(1, WindowDrag.Holds(1, () => Now(1)), "a browser's tab"); Eq(1, WindowDrag.Holds(1, () => Now(12)), "not its edge by chance");
+    }
 }
