@@ -1,6 +1,7 @@
 using Isola.App;
 using Isola.Arrange;
 using Isola.Native;
+using Isola.Services;
 
 namespace Isola.Tests;
 
