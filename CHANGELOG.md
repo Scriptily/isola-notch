@@ -36,7 +36,9 @@ notes.
   maximize button, stands aside while this is on. Turn it off, or quit Isola, and
   it's back as you had it. It's on by default: Settings -> Windows -> Arrange
   windows with Isola. How far windows stick, the gap between them and each part of
-  it can be set there. Games and programs running as administrator are left alone.
+  it can be set there. Dragging a game's window is left alone, though `Win` and the
+  arrow keys place one that runs in a window; programs running as administrator are
+  never moved.
   The sticking and sliding are modeled on m417z's Slick Window Arrangement for
   Windhawk; with that mod on, dragging is left to it.
 

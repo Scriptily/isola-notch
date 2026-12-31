@@ -217,7 +217,10 @@ one and the others come forward. Pull one away and it gets its old size back.
 `Win` and the arrow keys do it from the keyboard: halves, quarters, all of the
 screen and back. The same arrow again goes to the next screen, or with one screen
 to a third and two thirds. When space is left beside a window, Isola offers your
-other windows for it. Games and programs running as administrator are left alone.
+other windows for it.
+
+Dragging a game's window is left alone, and programs running as administrator are
+never moved.
 
 Windows' own snapping and its layouts stand aside meanwhile. Turn Isola's off, or
 quit Isola, and they're back as you had them.
