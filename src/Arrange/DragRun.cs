@@ -22,8 +22,9 @@ public sealed record DragSettings(int Reach, int FreeKey, bool Slide, bool Anima
 /// <param name="Scale">of the screen it's on</param>
 /// <param name="With">the others in its group, and where they are</param>
 /// <param name="Grab">where on it the pointer holds it, when it's known better than from where the two are; its program isn't dragging it then</param>
+/// <param name="Large">it was maximized; by the time anybody looks Windows may have given it its size back</param>
 /// <param name="Magnet">the edges of everything else; without the group when that comes along</param>
-public sealed record DragStart(nint Hwnd, POINT Cursor, RECT Frame, RECT? Before, float Scale, IReadOnlyDictionary<nint, RECT> With, Magnet Magnet, Magnet MagnetTogether, IReadOnlyList<RECT> Works, (double x, int y)? Grab = null);
+public sealed record DragStart(nint Hwnd, POINT Cursor, RECT Frame, RECT? Before, float Scale, IReadOnlyDictionary<nint, RECT> With, Magnet Magnet, Magnet MagnetTogether, IReadOnlyList<RECT> Works, (double x, int y)? Grab = null, bool Large = false);
 
 /// <summary>A drag as it is now, for whoever draws it. Never changed once it's handed out.</summary>
 /// <param name="Speed">of the window, in pixels a second at 100%</param>
@@ -100,7 +101,7 @@ public sealed class DragRun
     public void Begin(DragStart s)
     {
         Stop(s.Hwnd);
-        start = s; large = s.Hwnd != 0 && windows.Maximized(s.Hwnd); cursor = s.Cursor; taken = false; loose = false; pending = false; pull = default; Aimed = false;
+        start = s; large = s.Large || s.Hwnd != 0 && windows.Maximized(s.Hwnd); cursor = s.Cursor; taken = false; loose = false; pending = false; pull = default; Aimed = false;
         path.Clear(); hand.Clear(); now = null;
     }
 

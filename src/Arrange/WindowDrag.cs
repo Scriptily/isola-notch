@@ -128,7 +128,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
                 if (set is { } s) Run.Set = s;
                 while (todo.TryDequeue(out var a)) a();
                 Turn();
-                if (!Run.Dragging && finger.Due(clock.Now)) NativeSnap.Here.Finger(true);
+                if (!Run.Dragging && finger.Due(clock.Now, Touchable)) NativeSnap.Here.Finger(true);
             }
             catch (Exception ex) { Log.E("arrange", "a drag failed", ex); EndLooking(); sizing = null; settled = null; Sizes = false; settling.Clear(); Run.Begin(new DragStart(0, default, default, null, 1, new Dictionary<nint, RECT>(), None, None, [])); Run.Release(default, clock.Now); }
         }
@@ -195,17 +195,20 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         var here = p; if (Then(p, time) is { } then) p = then;
         // with the keyboard, a finger or a pen, it's left as it is
         if (!ButtonDown()) { Log.D("arrange", $"{Win32.ClassName(h)} is moved without the mouse: left alone"); return; }
+        bool large = Win32.IsZoomed(h);
         if (!Win32.IsWindow(h) || Frame(h) is not { } f) return;
-        int hit = Holds(Hit(h, p), () => Hit(h, here));
+        // (maximized it has no edges to pull at: it's moved. A finger that's past its thin title bar by now says otherwise)
+        int hit = large ? 2 : Holds(Hit(h, p), () => Hit(h, here));
+        if (hit == 0) { hit = Edge(f, p, (int)(12 * ScaleOf(Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST)))); Log.D("arrange", $"{Win32.ClassName(h)} doesn't say what it's held by at {p.X - f.Left},{p.Y - f.Top} (now {here.X - f.Left},{here.Y - f.Top}) of {f.Width}x{f.Height}: {hit}"); }
         if (hit is >= 10 and <= 17) { BeginSize(h, f, hit, p); return; }
         // held by something else than its title bar (a browser's tab, on its way out of the window): its own business
         if (hit != 2 /*HTCAPTION*/) { Log.D("arrange", $"{Win32.ClassName(h)} isn't held by its title bar ({hit}): left alone"); Ui.Post(() => MovedItself(h)); return; }
         if (Slick.On) { Log.D("arrange", "left to the Slick Window Arrangement mod"); Ui.Post(() => MovedItself(h)); return; }
         if (!May(h)) { Log.D("arrange", $"{Win32.ClassName(h)} is a game's or an administrator's: left alone"); Ui.Post(() => MovedItself(h)); return; }
-        BeginDrag(h, f, p, s);
+        BeginDrag(h, f, p, s, large: large);
     }
 
-    void BeginDrag(nint h, RECT f, POINT p, DragSettings s, (double x, int y)? grab = null)
+    void BeginDrag(nint h, RECT f, POINT p, DragSettings s, (double x, int y)? grab = null, bool large = false)
     {
         long t0 = Stopwatch.GetTimestamp(); up = null; heard = 0; seen = p;
         nint monitor = Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST);
@@ -216,7 +219,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         var with = new Dictionary<nint, RECT>();
         foreach (var o in Along(Groups, h, May)) if (Frame(o) is { } r) with[o] = r;
         Run.Begin(new DragStart(h, p, f, Before.TryGetValue(h, out var b) ? b : null, scale, with,
-            new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works, grab));
+            new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works, grab, large));
         if (mouse == 0) mouse = SetWindowsHookExW(14 /*WH_MOUSE_LL*/, &Mouse, Win32.GetModuleHandleW(null), 0);
         Log.D("arrange", $"{Win32.ClassName(h)} dragged: {others.Count} others, {with.Count} with it, looked at in {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms" + (mouse == 0 ? "; no mouse hook" : ""));
     }
@@ -242,7 +245,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         if (on && (ear = Win32.CreateWindowExW(0, "Static", "Isola.Ear", 0, 0, 0, 0, 0, Win32.HWND_MESSAGE, 0, 0, 0)) == 0) return;
         var dev = new RAWINPUTDEVICE { usUsagePage = 1, usUsage = 2 /*mouse*/, dwFlags = on ? Win32.RIDEV_INPUTSINK : Win32.RIDEV_REMOVE, hwndTarget = on ? ear : 0 };
         bool ok = Win32.RegisterRawInputDevices(&dev, 1, (uint)sizeof(RAWINPUTDEVICE));
-        if (on ? ok : finger.On) { if (on && Touchable()) finger.Begin(clock.Now); else if (finger.End()) NativeSnap.Here.Finger(false); }
+        if (on ? ok : finger.On) { if (on) finger.Begin(clock.Now); else if (finger.End()) NativeSnap.Here.Finger(false); }
         if (!ok) Log.W("arrange", "Windows doesn't tell of the mouse: a maximized window can't be dragged out of it");
         if (on && ok) return;
         Win32.DestroyWindow(ear); ear = 0; press.Drop();
@@ -252,6 +255,8 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     /// <summary>A touchscreen, or a pen's, that's there now.</summary>
     static bool Touchable() => Win32.GetSystemMetrics(94 /*SM_DIGITIZER*/) is var d && (d & 0x80) != 0 && (d & 0xF) != 0 || Win32.GetSystemMetrics(95 /*SM_MAXIMUMTOUCHES*/) > 0;
 
+    internal static bool OfTouch(uint extra) => (extra & 0xFFFFFF00) == 0xFF515700;   // (MI_WP_SIGNATURE)
+
     void Raw(nint l)
     {
         uint size = 0, head = (uint)sizeof(RAWINPUTHEADER);
@@ -259,6 +264,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         if (size < head + sizeof(RAWMOUSE) || size > 256) return;
         byte* buf = stackalloc byte[(int)size];
         if (Win32.GetRawInputData(l, Win32.RID_INPUT, buf, ref size, head) != size || ((RAWINPUTHEADER*)buf)->dwType != Win32.RIM_TYPEMOUSE) return;
+        if (OfTouch(((RAWMOUSE*)(buf + head))->Extra)) return;   // a finger or a pen, which Windows passes on as a mouse too
         if (finger.Mouse(clock.Now)) NativeSnap.Here.Finger(false);
         // this says which button it was itself: Windows' own word of what's down comes after it as often as before
         switch (BigPress.Main(((RAWMOUSE*)(buf + head))->Buttons, Win32.GetSystemMetrics(SM_SWAPBUTTON) != 0))
@@ -394,6 +400,18 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     {
         if (then is 2 or >= 10 and <= 17) return then;
         return then == 5 /*HTMENU*/ || now() is 2 or 5 ? 2 : then;
+    }
+
+    /// <summary>
+    /// The edge or corner at that place, for a window that didn't say (under a finger some don't answer): the strip
+    /// around it that Windows takes hold of. 0 is none.
+    /// </summary>
+    internal static int Edge(RECT f, POINT p, int reach)
+    {
+        if (p.X < f.Left - reach || p.X > f.Right + reach || p.Y < f.Top - reach || p.Y > f.Bottom + reach) return 0;
+        const int In = 3;
+        int x = p.X < f.Left + In ? 1 : p.X >= f.Right - In ? 2 : 0, y = p.Y < f.Top + In ? 1 : p.Y >= f.Bottom - In ? 2 : 0;
+        return (x, y) switch { (1, 0) => 10, (2, 0) => 11, (0, 1) => 12, (1, 1) => 13, (2, 1) => 14, (0, 2) => 15, (1, 2) => 16, (2, 2) => 17, _ => 0 };
     }
 
     static int Hit(nint h, POINT p)

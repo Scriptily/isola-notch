@@ -367,11 +367,12 @@ public static partial class Scenarios
     [Scenario("a finger pulls a maximized window out: Windows' part of it is ready while the mouse lies still, gone at its next move, and never left behind")]
     public static void FingerPullsMaximized()
     {
-        var w = new FakeSnap(true); var s = new NativeSnap(w); var f = new FingerReady(); double t = 10;
-        True(!f.Due(t) && double.IsPositiveInfinity(f.Wait(t)), "no maximized window or no touchscreen: nothing"); s.Finger(true); True(w.On && w.Docking, "not while Windows snaps by itself");
-        s.Sync(true); int told = w.Sets; f.Begin(t); True(!f.Due(t + 0.5) && f.Wait(t + 0.5) is > 0.6 and < 0.8, "the mouse was just there"); True(f.Due(t + 1.3) && !f.Due(t + 1.4), "once");
+        var w = new FakeSnap(true); var s = new NativeSnap(w); var f = new FingerReady(); double t = 10; bool there = true; bool Due(double at) => f.Due(at, () => there);
+        True(!Due(t) && double.IsPositiveInfinity(f.Wait(t)), "no maximized window or no touchscreen: nothing"); s.Finger(true); True(w.On && w.Docking, "not while Windows snaps by itself");
+        s.Sync(true); int told = w.Sets; f.Begin(t); True(!Due(t + 0.5) && f.Wait(t + 0.5) is > 0.6 and < 0.8, "the mouse was just there"); True(Due(t + 1.3) && !Due(t + 1.4), "once");
         s.Finger(true); True(w.On && !w.Docking && s.Ours, "Windows lets it go, and snaps nothing at the edges"); s.Sync(true); True(w.On && !w.Docking, "and that isn't undone for being on"); 
-        True(f.Mouse(t + 2), "the mouse moved"); s.Finger(false); True(!w.On && w.Docking, "all of it aside again"); Eq(told, w.Sets, "without a word to every program"); True(!f.Mouse(t + 2.1) && !f.Due(t + 3) && f.Due(t + 3.4), "and ready again after");
+        True(f.Mouse(t + 2), "the mouse moved"); s.Finger(false); True(!w.On && w.Docking, "all of it aside again"); Eq(told, w.Sets, "without a word to every program"); True(!f.Mouse(t + 2.1) && !Due(t + 3) && Due(t + 3.4), "and ready again after");
+        f.Mouse(t + 4); there = false; True(!Due(t + 6) && double.IsPositiveInfinity(f.Wait(t + 6)), "no touchscreen: nothing to wait for"); there = true; True(!Due(t + 7), "until"); f.Mouse(t + 7); True(Due(t + 9), "one was plugged in");
         s.Finger(true); s.Sync(false); True(w.On && w.Docking && !s.Ours, "turned off: as the user had it"); True(f.End() && !f.End(), "no maximized one left"); s.Finger(false); True(w.On && w.Docking, "nothing after that");
         w = new FakeSnap(false); s = new NativeSnap(w); s.Sync(true); s.Finger(true); True(w.On, "ready too with Windows' snapping off by choice"); s.Sync(false); True(!w.On && w.Docking, "and off again after");
         w = new FakeSnap(false); s = new NativeSnap(w); s.Sync(true); s.Finger(true); new NativeSnap(w).Sync(false); True(!w.On && w.Docking, "Isola was ended meanwhile: put back by who looks after it");
@@ -397,5 +398,35 @@ public static partial class Scenarios
             var v = new Isola.Island.SwitchView(new FakeClock()); v.Open(Enumerable.Range(0, 3).Select(i => SwitchRig.Win(i)).ToList(), [], 0, true, false); (float pw, float ph) = v.Size(w, h); True(pw > 200 && pw <= w && ph <= h, $"{pw}x{ph} in {w}x{h}");
         }
         True(WindowSwitcher.Roomy(640, 144) && !WindowSwitcher.Roomy(420, 144) && WindowSwitcher.Roomy(420, 96), "a third of a 1280 screen at 150% is too narrow");
+    }
+
+    [Scenario("a window that doesn't say what it's held by is held by the edge the hand is at")]
+    public static void EdgeByPlace()
+    {
+        var f = new RECT(1284, 12, 1908, 996); foreach (var (x, y, hit) in new[] { (1276, 600, 10), (1285, 600, 10), (1300, 600, 0), (1600, 40, 0), (1915, 500, 11), (1600, 1000, 15), (1600, 5, 12), (1280, 5, 13), (1912, 1002, 17), (1910, 8, 14), (1280, 1000, 16), (1200, 600, 0) })
+            Eq(hit, WindowDrag.Edge(f, new POINT(x, y), 18), $"at {x},{y}");
+    }
+
+    [Scenario("a window whose title bar is at the top already doesn't bring the layouts on its way down, only when it's brought up again")]
+    public static void PickerNotOnTheWayDown()
+    {
+        var r = new ArrangeRig((1, Win(400, 0, 1100, 700))); r.Press(1, 960, 14); r.To(960, 60, 0.25); r.Wait(0.3); True(!r.A.PickingForTest, "slowly down"); r.To(960, 180, 0.3); r.Wait(0.2); True(!r.A.PickingForTest && r.Picker?.Shape == null, "and further");
+        r.To(960, 20, 0.3); r.Wait(0.3); True(r.A.PickingForTest, "up again"); r.To(960, 500, 0.2); r.Up(); r.Wait(1);
+        r = new ArrangeRig((1, Win(400, 0, 1100, 700))); r.Press(1, 960, 14); r.To(970, 1, 0.1); r.Wait(0.3); True(r.A.PickingForTest, "to the very edge from there");
+        True(WindowDrag.OfTouch(0xFF51578F) && WindowDrag.OfTouch(0xFF515702) && !WindowDrag.OfTouch(0) && !WindowDrag.OfTouch(0xFF000000), "a finger that's told of as a mouse isn't one");
+    }
+
+    [Scenario("in the switcher the selection is in the island's accent color, whatever that is, and the pointer is the plain one over windows and desktops, a hand over their buttons")]
+    public static void SwitcherAccentAndPointer()
+    {
+        foreach (uint hex in new[] { 0x30d158u, 0xff6b9du })
+        {
+            using var r = new SwitchRig(5, SwitchRig.Three(), stays: true); var accent = Col.Legible(Col.Hex(hex)); r.View.Accent = () => accent; r.Step(0.3);
+            var on = r.View.Selected; var b = r.View.Ux.Find("win:" + on.Hwnd).Box; float k = 1.5f; var (pr, pg, pb) = r.Off.Pixel((int)((b.X + 1.2f) * k), (int)(b.CY * k));
+            True(Math.Abs(pr - accent.R * 255) < 25 && Math.Abs(pg - accent.G * 255) < 25 && Math.Abs(pb - accent.B * 255) < 25, $"its outline is {pr},{pg},{pb}, not {accent.R * 255:0},{accent.G * 255:0},{accent.B * 255:0}");
+            Eq(Isola.Island.CursorKind.Arrow, r.View.Ux.CursorAt(b.CX, b.CY), "over a window"); var d = r.View.Ux.Find("desk:1").Box; Eq(Isola.Island.CursorKind.Arrow, r.View.Ux.CursorAt(d.CX, d.CY), "over a desktop");
+            r.View.Ux.Move(b.CX, b.CY); r.Step(0.4); var pin = r.View.Ux.Find("win:" + on.Hwnd + ":pin").Box; Eq(Isola.Island.CursorKind.Hand, r.View.Ux.CursorAt(pin.CX, pin.CY), "over its pin");
+            r.Shot("accent-" + hex.ToString("x"));
+        }
     }
 }

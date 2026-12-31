@@ -84,6 +84,7 @@ public sealed class Arranger : IDisposable
         var on = shape.At(p); chosen = (on, p, shape.Top); return on;
     }
     ((int, int)? on, POINT at, float top)? chosen;
+    DragStart downFrom;   // the drag that has left where its window's title bar was, when that was up there
 
     void Look(DragNow n, double dt)
     {
@@ -99,7 +100,9 @@ public sealed class Arranger : IDisposable
             if (shape == null || shape.Screen != s) { shape = new PickerShape(s, top); picking = false; dwell = 0; chosen = null; }
             // under what the island shows by now: it goes down and up with a notification, or as the island opens
             else if (Math.Abs(shape.Top - top) > 0.25f) shape = new PickerShape(s, top);
-            if (!shape.Wanted(n.Cursor, picking)) { picking = false; dwell = 0; }
+            // a title bar that's up there already (a maximized window's) is on its way down: they come once it's brought up
+            if (downFrom != n.Start) { var q = n.Start.Cursor; if (n.Cursor.Y < q.Y - 4 * s.Scale || !shape.Wanted(n.Cursor, false) || !shape.Wanted(q, false)) downFrom = n.Start; }
+            if (downFrom != n.Start || !shape.Wanted(n.Cursor, picking)) { picking = false; dwell = 0; }
             else if (!picking && (dwell += dt) > 0.09) picking = true;
         }
         else { picking = false; dwell = 0; }

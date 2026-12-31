@@ -45,7 +45,7 @@ public sealed class NativeSnap
         lock (gate)
         {
             if (!Ours || finger == ready) return;
-            try { if (ready) { windows.Docking = false; windows.Quietly(true); } else { windows.Quietly(false); windows.Docking = windows.DockingChosen; } finger = ready; }
+            try { if (ready) { windows.Docking = false; windows.Quietly(true); } else { windows.Quietly(false); windows.Docking = windows.DockingChosen; } finger = ready; Log.D("arrange", ready ? "ready for a finger on a maximized window" : "no longer ready for a finger"); }
             catch (Exception ex) { Log.E("arrange", "Windows' snapping couldn't be readied for touch", ex); }
         }
     }

@@ -728,7 +728,7 @@ public sealed class SwitchView
     {
         string id = "desk:" + n;
         bool looked = n == desk && typed.Length == 0, on = looked && onDesks;
-        Ux.Add(id, card, () => { if (d == null) NewDesktop(); else if (d.Current) { ToDesk(n, false); } else GoTo(d); }, TileRadius);
+        Ux.Add(id, card, () => { if (d == null) NewDesktop(); else if (d.Current) { ToDesk(n, false); } else GoTo(d); }, TileRadius, CursorKind.Arrow);
         float hv = Ux.HoverT(id);
         var name = new Box(card.X + 6, pic.Bottom + 3, card.W - 12, 20);
         if (d == null)
@@ -741,7 +741,7 @@ public sealed class SwitchView
             Corners(c, pic, PicRadius);
             c.Text(d.Name, name, 12, Col.White.A(looked ? 1 : 0.6f + 0.3f * hv), FontWeight.SemiBold, HAlign.Center);
         }
-        if (on) c.Stroke(card.Inset(1), Col.White.A(0.95f), TileRadius - 1, 2);
+        if (on) c.Stroke(card.Inset(1), Accent(), TileRadius - 1, 2);
         else if (looked) c.Stroke(card.Inset(0.75f), Col.White.A(0.35f), TileRadius - 0.75f, 1.5f);
         else if (hv > 0.01f) c.Stroke(card.Inset(0.5f), Col.White.A(0.22f * hv), TileRadius - 0.5f, 1);
     }
@@ -751,7 +751,7 @@ public sealed class SwitchView
         string id = "win:" + w.Hwnd;
         bool on = n == sel && !onDesks, going = closing.ContainsKey(w.Hwnd);
         var hit = new Box(t.X, Math.Max(t.Y, list.Y), t.W, Math.Min(t.Bottom, list.Bottom) - Math.Max(t.Y, list.Y));
-        if (hit.H > 4) Ux.Add(id, hit, () => { if (ctrl) Mark(w); else if (marks.Count > 0) { Select(n); Go(); } else { handled = true; Choose(w); } }, TileRadius);
+        if (hit.H > 4) Ux.Add(id, hit, () => { if (ctrl) Mark(w); else if (marks.Count > 0) { Select(n); Go(); } else { handled = true; Choose(w); } }, TileRadius, CursorKind.Arrow);   // (the plain pointer, as over windows anywhere; its buttons have the hand)
         float hv = Ux.HoverT(id), a = going ? 0.4f : 1;
         Corners(c, pic, PicRadius);
         float x = t.X + In + 3, cy = t.Y + Head / 2 + 1;
@@ -784,7 +784,7 @@ public sealed class SwitchView
             if (marked) c.Fill(b, Col.White, 13); else c.Stroke(b.Inset(0.75f), Col.White.A(0.75f), 12.25f, 1.5f);
             c.Text((m + 1).ToString(), b, 13, marked ? Col.Hex(0x1c1c20) : Col.White, FontWeight.Bold, HAlign.Center);
         }
-        if (on) c.Stroke(t.Inset(1), Col.White.A(0.95f), TileRadius - 1, 2);
+        if (on) c.Stroke(t.Inset(1), Accent(), TileRadius - 1, 2);
         else c.Stroke(t.Inset(0.5f), Col.White.A(0.06f + 0.16f * hv), TileRadius - 0.5f, 1);
     }
 
