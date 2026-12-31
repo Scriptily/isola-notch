@@ -208,7 +208,7 @@ one and the others come forward. Pull one away and it gets its old size back.
 | While dragging a window | |
 | --- | --- |
 | To a side, a corner or the top | Half the screen, a quarter, or all of it |
-| To the top middle | Six layouts to drop it into |
+| To the top middle | Six layouts to drop it into, under the island |
 | Let go in motion | It slides on and sticks to what it meets |
 | `Ctrl` | Nothing sticks |
 | `Shift`, held from the start | The joined windows come along |
@@ -217,7 +217,7 @@ one and the others come forward. Pull one away and it gets its old size back.
 `Win` and the arrow keys do it from the keyboard: halves, quarters, all of the
 screen and back. The same arrow again goes to the next screen, or with one screen
 to a third and two thirds. When space is left beside a window, Isola offers your
-other windows for it.
+other windows for it. On a touchscreen a finger does what the mouse does.
 
 Dragging a game's window is left alone, and programs running as administrator are
 never moved.

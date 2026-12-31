@@ -22,15 +22,16 @@ notes.
   it back in the size it had. Windows also stick to each other and to the screen's
   edges, and slide on when you let go in motion.
   - A side of the screen gives a window half of it, a corner a quarter, the top
-    all of it. At the top middle six layouts come out under the island. The place
-    it would get shows before you let go, and Isola then offers your other
-    windows for the space that's left.
+    all of it. At the top middle six layouts come out under the island, and move
+    down with it when a notification arrives. The place it would get shows before
+    you let go, and Isola then offers your other windows for the space that's left.
   - `Win` and the arrow keys do the same from the keyboard, in place of Windows'
     own. The same arrow again goes on to the next screen, or with one screen to a
     third and two thirds.
   - `Ctrl` while dragging moves a window freely, and `Esc` puts it back where it
     was. Alt+Tab in the middle of a drag works: the window stays in your hand,
     over the one you went to.
+  - All of it works with a finger on a touchscreen, except the keys.
 
   Windows' own snapping, with its layouts at the top of the screen and over the
   maximize button, stands aside while this is on. Turn it off, or quit Isola, and
@@ -49,6 +50,8 @@ notes.
   pull it away.
 - Isola's window switcher is on by default in new installations. If you already
   use Isola, it stays as you have it.
+- The selected window in Isola's window switcher is outlined in the island's
+  accent color, and the pointer stays an arrow over windows.
 - "Frosted glass over games" covers the glass around arranged windows too: with it
   off, that glass is solid wherever a game is in sight.
 - Huge pictures no longer hold Isola up. Pasting one from the clipboard history,
