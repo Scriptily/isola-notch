@@ -311,12 +311,12 @@ public sealed partial class Ux
     float Hidden(Zone z, out Zone list)
     {
         list = ListOf(z);
-        Box view; float edge;
-        if (list != null) (view, edge) = (list.Box, Math.Min(10, (list.Box.H - z.Box.H) / 2));
-        else if (InPage(z)) (view, edge) = (Page.Value.view, 64);   // (enough for the page's title to come back with its first row)
+        Box view; float edge, top;
+        if (list != null) (view, edge, top) = (list.Box, Math.Min(10, (list.Box.H - z.Box.H) / 2), Math.Min(10, (list.Box.H - z.Box.H) / 2));
+        else if (InPage(z)) (view, edge, top) = (Page.Value.view, 64, 116);   // (enough for the page's title, and a heading under it, to come back with its first row)
         else return 0;
-        if (z.Box.Bottom > view.Bottom - edge && z.Box.Y > view.Y + edge) return Math.Min(z.Box.Bottom - (view.Bottom - edge), z.Box.Y - (view.Y + edge));
-        if (z.Box.Y < view.Y + edge && z.Box.Bottom < view.Bottom - edge) return z.Box.Y - (view.Y + edge);
+        if (z.Box.Bottom > view.Bottom - edge && z.Box.Y > view.Y + top) return Math.Min(z.Box.Bottom - (view.Bottom - edge), z.Box.Y - (view.Y + top));
+        if (z.Box.Y < view.Y + top && z.Box.Bottom < view.Bottom - edge) return Math.Max(z.Box.Y - (view.Y + top), z.Box.Bottom - (view.Bottom - edge));
         return 0;
     }
 

@@ -155,7 +155,7 @@ public static partial class Scenarios
     /// <summary>Settings with something on every page, for walking it with the keys.</summary>
     static SettingsRig KeySettings()
     {
-        var cfg = new Config { Glow = true, Clipboard = true };
+        var cfg = new Config { Glow = true, Clipboard = true, Arrange = true, AltTab = true };
         cfg.HaEntities.AddRange(new[] { "light.a", "light.b", "light.c" });
         return new SettingsRig(new Hub(), cfg);
     }
