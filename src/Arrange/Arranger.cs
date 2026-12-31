@@ -100,6 +100,7 @@ public sealed class Arranger : IDisposable
         if (was == null != (aim == null) || was != null && !was.At.Equals(aim.At)) if (aim != null) Zone(aim, n.Frame); else ZoneAway(n.Frame);
 
         near.Clear(); bridge = null;
+        if (n.Together && c.ArrangeGlass && n.Start.With.Count > 0) { Along(n, dt); return; }
         if (!may || !c.ArrangeGlass || aim != null) { model.Step(dt, n.Frame, 0, near, false, Animated); return; }
         var all = n.Start.Magnet; int reach = (int)(GlassModel.Near * scale);
         var beside = all.Near(n.Frame, reach, (int)(40 * scale));
@@ -112,6 +113,13 @@ public sealed class Arranger : IDisposable
         }
         model.Step(dt, n.Frame, n.Speed, near, false, Animated);
         bridge = beside.FirstOrDefault(b => near.Any(x => x.h == b.Of) && model.Bridges(b.Apart, scale)) is { Of: not 0 } to ? to : null;
+    }
+    /// <summary>All of them are in the hand, or were thrown together: their glass goes along as it is.</summary>
+    void Along(DragNow n, double dt)
+    {
+        var f = desk.Frame(n.Start.Hwnd) ?? n.Frame; int dx = f.Left - n.Start.Frame.Left, dy = f.Top - n.Start.Frame.Top;
+        near.Clear(); foreach (var (h, r) in n.Start.With) near.Add((h, Magnet.Moved(r, dx, dy)));
+        model.Step(dt, f, 0, near, true, Animated);
     }
     static bool Over(RECT a, RECT b) => a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top;
 
@@ -236,7 +244,7 @@ public sealed class Arranger : IDisposable
             if (desk.Frame(stands) is not { } f || t > until) EndGlass();
             else { near = near.Select(x => (x.h, desk.Frame(x.h) ?? x.at)).ToList(); moving = model.Step(dt, f, 0, near, true, Animated); if (!moving && Places.Groups.Any(g => g.At.ContainsKey(stands))) EndGlass(); moving = true; }
         }
-        else if (thrown != 0) { if (desk.Frame(thrown) is { } f) model.Step(dt, f, GlassModel.Fast, [], false, Animated); moving = true; }
+        else if (thrown != 0) { if (last is { Together: true } l && cfg().ArrangeGlass) Along(l, dt); else if (desk.Frame(thrown) is { } f) model.Step(dt, f, GlassModel.Fast, [], false, Animated); moving = true; }
         else if (model.Held != 0) { moving = model.Step(dt, desk.Frame(model.Held) ?? default, GlassModel.Fast, [], false, Animated); if (!moving || !model.Any) { moving = true; EndGlass(); } }
         if (zoneFor != 0 && t > until) { zoneFor = 0; ZoneDone(); }
         foreach (var z in Zones) if (Animated) moving |= z.Step(dt); else z.Snap(z.Target);

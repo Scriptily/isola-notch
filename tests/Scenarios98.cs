@@ -142,4 +142,13 @@ public static partial class Scenarios
         r.Press(1, 400, 410); r.To(900, 500, 0.3); island = 160; r.To(960, 160, 0.3); r.Wait(0.3); True(r.Picker?.Shape == null, "not yet at the notification's lower edge");
         r.To(960, 60, 0.2); r.Wait(0.3); Eq(170f, r.Picker?.Shape?.Top ?? 0, "under it"); island = 30; r.Wait(0.3); r.To(960, 200, 0.2); Eq(170f, r.Picker?.Shape?.Top ?? 0, "where it was"); True(r.Picker.Over != null, "a place under the pointer"); for (int x = 700; x <= 1220; x += 4) { r.To(x, 210, 0.01); True(r.Picker.Over != null, $"nothing at {x}"); } r.Up();
     }
+
+    [Scenario("windows that are moved together with Shift take their glass along, in one piece")]
+    public static void GlassGoesAlong()
+    {
+        var r = new ArrangeRig((1, Win(300, 100, 500, 700)), (2, Win(1100, 100, 600, 700))); r.Press(1, 500, 110); r.To(760, 112, 0.5); r.Wait(0.3); r.Up(); r.Wait(1.2); True(r.D.Groups != "", "together");
+        r.Desk.Keys.Add(0x10); r.Press(1, r.Desk.At[1].Left + 100, 110); var goo = new Goo();
+        for (int i = 1; i <= 40; i++) { r.To(r.P.X - 5, r.P.Y + 3, 0.016); var s = r.Shown; if (i < 4) continue; True(s != null, $"glass at step {i}"); goo.Set(s.Drops); Eq(1, goo.Lines().Count, $"one piece at step {i}"); foreach (var h in new nint[] { 1, 2 }) True(s.Drops.Any(d => Math.Abs(d.L - r.Desk.At[h].Left) < 12 && Math.Abs(d.T - r.Desk.At[h].Top) < 12), $"around {h} at step {i}"); }
+        r.Up(); for (int i = 0; i < 100; i++) { r.Wait(0.012); True(r.Shown != null, $"on its way by itself, {i * 12} ms after"); goo.Set(r.Shown.Drops); Eq(1, goo.Lines().Count, $"one piece {i * 12} ms after"); } True(r.D.Groups != "", "and still together after");
+    }
 }
