@@ -131,9 +131,27 @@ internal sealed unsafe partial class ProcessCapture : IDisposable
     /// <summary>The app's sound by frequency (<see cref="SpectrumAnalyzer"/>), all zero while it's silent; null until it's first read.</summary>
     public float[] Bands { get { Interlocked.Exchange(ref bandsWanted, Environment.TickCount64); return alive ? bands : null; } }
 
+    [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool ReadProcessMemory(nint process, nint from, void* into, nuint size, out nuint read);
+
+    /// <summary>
+    /// The samples Windows points to, in <paramref name="into"/>; false when they aren't there. The memory is Windows' own,
+    /// shared with its sound service, and as an app ends one stream and starts the next (a browser going on to another video)
+    /// it can be taken away between being handed over and being read. Read directly, that ended Isola, and nothing here can
+    /// catch it; asked for this way, Windows only says no.
+    /// </summary>
+    internal static bool Samples(nint data, uint frames, ref float[] into)
+    {
+        if (data == 0 || frames is 0 or > MostFrames) return false;
+        if (into == null || into.Length < frames * 2) into = new float[frames * 2];
+        nuint size = frames * 2 * sizeof(float);
+        fixed (float* to = into) return ReadProcessMemory(-1 /* this one */, data, to, size, out nuint read) && read == size;
+    }
+    /// <summary>Two seconds of sound: far more than Windows ever keeps for one that reads it every 15 ms.</summary>
+    const uint MostFrames = 96_000;
+
     void Run()
     {
-        float block = 0; int blockFrames = 0;
+        float block = 0; int blockFrames = 0; float[] f = null;
         long analyzedAt = 0;
         try
         {
@@ -143,12 +161,15 @@ internal sealed unsafe partial class ProcessCapture : IDisposable
                 bool any = false;
                 while (alive && capture.GetNextPacketSize(out uint n) >= 0 && n > 0)
                 {
-                    if (capture.GetBuffer(out nint data, out uint frames, out uint flags, out _, out _) < 0) { alive = false; break; }
+                    int hr = capture.GetBuffer(out nint data, out uint frames, out uint flags, out _, out _);
+                    if (hr < 0) { alive = false; break; }
+                    if (hr != 0 || frames == 0) break;   // nothing in it after all: there's nothing to give back either
                     any = true;
                     bool wanted = Environment.TickCount64 - Interlocked.Read(ref bandsWanted) < 1000;
                     if ((flags & 2) == 0)   // not flagged silent
                     {
-                        float* f = (float*)data;
+                        // gone: this one is over, and the next look at the app's sound starts another
+                        if (!Samples(data, frames, ref f)) { Log.I("audio", $"the sound of pid {Pid} was taken away while it was read: measured anew"); alive = false; break; }
                         for (uint i = 0; i < frames * 2; i++) { float v = f[i] < 0 ? -f[i] : f[i]; if (v > block) block = v; }
                         if (wanted) for (uint i = 0; i < frames; i++) analyzer.Push((f[2 * i] + f[2 * i + 1]) * 0.5f);
                     }

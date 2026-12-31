@@ -912,7 +912,7 @@ public sealed class ClipboardHistory
         // it comes. Not counted as read, the tab showed placeholders for a list that was never coming
         if (!WindowsHistory) { if (!Loaded) { Loaded = true; Changed?.Invoke(); } return; }
         Ui.Cancel(ref refreshTimer);
-        refreshTimer = Ui.After(0.15, () => _ = Load());
+        refreshTimer = Ui.After(0.15, () => { refreshTimer = 0; _ = Load(); });
     }
 
     /// <summary>Windows' own list (tests give one, so they never read the real one).</summary>
@@ -1043,7 +1043,8 @@ public sealed class ClipboardHistory
                 try
                 {
                     var b = PictureReader();
-                    if (b == null || b.Length > MaxOneHeld || Sequence() != seq) return;
+                    if (b == null || b.Length > MaxOneHeld) return;
+                    if (Sequence() != seq) { Log.D("clip", "something else was copied as a picture was read"); return; }
                     var ci = new ClipItem { Id = Guid.NewGuid().ToString(), Kind = "image", Text = "Image", At = at };
                     Slim(ci, b, () => Task.FromResult<byte[]>(null));
                     if (ci.Image == null) return;

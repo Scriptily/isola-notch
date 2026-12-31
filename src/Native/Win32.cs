@@ -457,9 +457,10 @@ public static unsafe partial class Win32
     /// Opens the clipboard, trying again for a moment: only one program can have it open, and right after a copy the
     /// others that watch it (a clipboard manager, Windows' own history, a remote desktop) are often still reading it.
     /// </summary>
-    public static bool ClipboardOpen()
+    /// <param name="wait">milliseconds; only off the island's thread more than a moment</param>
+    public static bool ClipboardOpen(int wait = 40)
     {
-        for (int i = 0; ; i++) { if (OpenClipboard(0)) return true; if (i == 8) return false; Thread.Sleep(5); }
+        for (int i = 0; ; i += 5) { if (OpenClipboard(0)) return true; if (i >= wait) return false; Thread.Sleep(5); }
     }
     /// <summary>The files as CF_HDROP lists them, by paths the program they're pasted into can open.</summary>
     internal static string FileList(IReadOnlyList<string> files) => string.Join('\0', files.Select(Services.OutsidePackage.Outside)) + "\0\0";
@@ -597,11 +598,13 @@ public static unsafe partial class Win32
     {
         uint png = RegisterClipboardFormatW("PNG"); byte[] bytes;
         bool hasPng = IsClipboardFormatAvailable(png), hasDib = IsClipboardFormatAvailable(CF_DIB);
-        if ((!hasPng && !hasDib) || !ClipboardOpen()) return null;
+        if (!hasPng && !hasDib) return null;
+        // Windows' own history has it open for as long as it takes to look at a big picture
+        if (!ClipboardOpen(3000)) { Isola.App.Log.I("clip", "a copied picture can't be read: another program has the clipboard open"); return null; }
         try
         {
             nint h = GetClipboardData(hasPng ? png : CF_DIB);
-            if (h == 0) return null;
+            if (h == 0) { Isola.App.Log.I("clip", $"a copied picture wasn't handed over: {Marshal.GetLastPInvokeError()}"); return null; }
             nuint size = GlobalSize(h);
             byte* p = (byte*)GlobalLock(h);
             if (p == null || size < 40) return null;

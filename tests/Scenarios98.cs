@@ -281,7 +281,7 @@ public static partial class Scenarios
             byte[] there = Png(10); int reads = 0; uint seq = 1; bool picture = true;
             var h = new ClipboardHistory { WindowsHistory = true, Copier = () => paint, List = () => throw new Exception("not the real one") }; h.Sequence = () => seq; h.PictureThere = () => picture; h.PictureReader = () => { reads++; return there; };
             void Copy(byte[] b) { there = b; seq++; h.OnUpdate(); }
-            Copy(there); Pass(0.4); Eq(0, reads, "Windows gets its time"); Pass(0.9); Eq(1, h.Items.Count, "read by Isola"); Eq(paint, h.Items[0].From, "and from where"); Eq((1200, 800), Size(h.Items[0].Whole?.Invoke().Result ?? h.Items[0].Image), "whole");
+            h.Refresh(); Pass(0.4); Copy(there); Pass(0.4); Eq(0, reads, "Windows gets its time"); Pass(0.9); Eq(1, h.Items.Count, "read by Isola"); Eq(paint, h.Items[0].From, "and from where"); Eq((1200, 800), Size(h.Items[0].Whole?.Invoke().Result ?? h.Items[0].Image), "whole");
             // Windows took this one
             Copy(Png(90)); var took = new ClipItem { Id = "w", Kind = "image", Text = "Image", At = DateTime.Now, WindowsHad = true }; ClipboardHistory.Slim(took, Screenshot(1200, 800, 90), () => Task.FromResult(Screenshot(1200, 800, 90)));
             h.Take([took], [took], false); Pass(1.3); Eq(1, reads, "not read twice"); Eq(2, h.Items.Count, "both");
@@ -327,4 +327,20 @@ public static partial class Scenarios
         finally { Ui.Clock = was; Services.ShelfStore.Passing = passing; Services.ShelfStore.Heavy = heavy; LaterFile.Flush(); try { Directory.Delete(dir, true); } catch { } }
     }
     static uint Crc32(ReadOnlySpan<byte> b) { uint c = ~0u; foreach (byte x in b) { c ^= x; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1; } return ~c; }
+
+    [Scenario("an app's sound taken away as it's read (a browser going on to its next video) is an ended measurement, not the end of Isola")]
+    public static void SoundTakenAway()
+    {
+        float[] f = null; nint page = VirtualAlloc(0, 8192, 0x3000, 4);
+        try
+        {
+            unsafe { for (int i = 0; i < 2048; i++) ((float*)page)[i] = i; }
+            True(ProcessCapture.Samples(page, 480, ref f), "there: read"); Eq(959f, f[959], "all of it");
+            True(VirtualFree(page + 4096, 4096, 0x4000), "half of it taken back"); False(ProcessCapture.Samples(page + 2048, 480, ref f), "the end of it is gone"); True(ProcessCapture.Samples(page, 480, ref f), "the start isn't");
+        }
+        finally { VirtualFree(page, 0, 0x8000); }
+        False(ProcessCapture.Samples(page, 480, ref f), "all of it gone"); False(ProcessCapture.Samples(0, 480, ref f), "nothing handed over"); False(ProcessCapture.Samples(page, 0, ref f), "no sound in it"); False(ProcessCapture.Samples(page, uint.MaxValue, ref f), "a length that can't be");
+    }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern nint VirtualAlloc(nint at, nuint size, uint type, uint protect);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool VirtualFree(nint at, nuint size, uint type);
 }
