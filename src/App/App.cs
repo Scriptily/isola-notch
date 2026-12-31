@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Isola.Arrange;
 using Isola.Island;
 using Isola.Native;
 using Isola.Render;
@@ -370,6 +371,7 @@ public sealed unsafe partial class App
         KeepClips();
         MakeClipPanel();
         MakeSwitcher();
+        MakeArranger();
 
         svc.Ha = new HomeAssistant(clock) { BaseUrl = () => HomeAssistant.CleanUrl(cfg.HaBaseUrl), Token = () => cfg.HaToken, Wanted = () => cfg.HaEntities };
         svc.Ha.Changed += () => { host.RequestFrame(); island.ActivityChanged(); };   // its tab can appear, its tiles change the height
@@ -938,6 +940,11 @@ public sealed unsafe partial class App
             WatchMoves(hwnd);
             LookOverFullscreen(hwnd);
             switcher?.Windows.Came(hwnd);
+            if (cfg.Arrange && arranger != null && !fullscreen.Ours.Contains(hwnd))
+            {
+                if (drag.Now != null) { if (!FullscreenDetector.Switching(Win32.ClassName(hwnd)) && exclusive.State() != 3) drag.CameForward(); }
+                else arranger.Came(hwnd);
+            }
             if (FullscreenDetector.Switching(Win32.ClassName(hwnd))) switcher?.WindowsCame(); else JudgeFront();
             UpdateHotkeys();
             UpdateRawInput();
@@ -1253,6 +1260,7 @@ public sealed unsafe partial class App
             clip.Keys.Switch.On = alt;
             if (!alt) switcher?.Close("turned off", now: true);
         }
+        SyncArranging();
     }
 
     // ---- the window switcher ------------------------------------------------------------------------------------
@@ -1286,6 +1294,84 @@ public sealed unsafe partial class App
         };
     }
 
+    // ---- arranging windows ---------------------------------------------------------------------------------------
+
+    WindowDrag drag; Arranger arranger; ArrangePace arrangePace;
+    volatile uint[] gamePids = [];   // for the drag's thread
+
+    void MakeArranger()
+    {
+        drag = new WindowDrag(clock) { May = Arrangeable };
+        var desk = new RealDesk(drag, () => displays?.Monitors ?? []);
+        void Ours(nint h, bool on) { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); }
+        bool Solid() => games.Front != 0 && !cfg.GlassOverGames;
+        arranger = new Arranger(desk, drag.Before, () => cfg, clock)
+        {
+            Now = () => drag.Now, Aimed = on => drag.Run.Aimed = on, GroupsChanged = g => drag.Groups = g, Sizing = () => drag.Sizes,
+            MakeGlass = () => GlassSheet.Make(Ours, Solid), MakePicker = () => new PickerWindow(() => cfg, () => Paint.Accent(island), Ours, Solid()),
+            Covered = () => switcher?.Open == true || island.Mode is Mode.Expanded, Follow = RealDesk.Follow, Lowest = RealDesk.Lowest,
+            IslandOn = s => host.Shown && host.Monitor is { } m && m.Handle == s.Handle ? Math.Clamp(island.Shape.Bottom, 0, 90) : 0,
+            Round = Environment.OSVersion.Version.Build >= 22000 ? 8 : 0,
+        };
+        arranger.Places.Room = OfferRoom;
+        arrangePace = new ArrangePace(arranger);
+        drag.Taken = n => { clip.Keys.Arrange.Held = true; Try(() => arranger.Taken(n)); };
+        drag.Dropped = (n, slides) => { clip.Keys.Arrange.Held = false; Try(() => arranger.Dropped(n, slides)); };
+        drag.Over = h => { clip.Keys.Arrange.Held = false; Try(() => arranger.Over(h)); };
+        drag.Rested = (h, r, p) => Try(() => arranger.Rested(h, r, p));
+        drag.Arrived = (h, r) => Try(() => arranger.Arrived(h, r));
+        drag.MovedItself = h => Try(() => arranger.MovedItself(h));
+        drag.Resized = at => Try(() => arranger.Resized(at));
+        drag.SizingBegan = () => Try(() => arranger.Resized(new Dictionary<nint, RECT>()));
+        var keys = clip.Keys.Arrange;
+        keys.Theirs = switcher.IsTheirs;
+        keys.GivenUp = () => { Log.D("arrange", "Esc: back to where it was"); drag.GiveUp(); };
+        keys.Pressed = k =>
+        {
+            if (switcher.Open) switcher.Close("a window is arranged");
+            nint h = OpenWindows.Root(Win32.GetForegroundWindow());
+            if (!OpenWindows.Arrangeable(h) || drag.Now != null) return;
+            Log.D("arrange", $"Win+{k}: {Win32.ClassName(h)}"); Try(() => arranger.Key(k, h));
+        };
+        // whatever goes wrong with it, the island and every window go on
+        void Try(Action a) { try { a(); } catch (Exception ex) { Log.E("arrange", "arranging a window failed", ex); arranger.Clear(); } }
+    }
+
+    void SyncArranging()
+    {
+        if (arranger == null) return;
+        bool on = cfg.Arrange && !Showcasing;
+        arranger.Places.Gap = cfg.ArrangeGap; arranger.Places.Match = cfg.ArrangeMatch;
+        clip.Keys.Arrange.On = on && cfg.ArrangeKeys;
+        drag.Set = on ? new DragSettings(cfg.ArrangeDistance, cfg.ArrangeFree == "alt" ? 0x12 : 0x11, cfg.ArrangeSlide, !cfg.ReduceMotion, cfg.ArrangeGap) : null;
+        if (!on) { clip.Keys.Arrange.Held = false; arranger.Places.Reset(); }
+        arranger.Clear();
+        if (on) JudgeFront();
+    }
+
+    /// <summary>On the drag's thread: not a game's window, nor an administrator's, which Windows lets nobody else move.</summary>
+    bool Arrangeable(nint h)
+    {
+        Win32.GetWindowThreadProcessId(h, out uint pid);
+        return pid != 0 && !gamePids.Contains(pid) && (pid == Environment.ProcessId || !Isola.Shared.AsYourself.Outranks(pid));
+    }
+
+    /// <summary>Room is left beside a window that was just arranged: the other windows are offered for it, once it has arrived.</summary>
+    void OfferRoom(nint h, Screen s, List<Cell> free, Cell[] layout)
+    {
+        if (!cfg.ArrangeAssist || free.Count == 0 || guarded == true) return;
+        Ui.Cancel(ref offering);
+        offering = Ui.After(DragRun.Way + 0.04, () =>
+        {
+            offering = 0;
+            if (drag.Now != null || clip.Open || !Win32.IsWindow(h)) return;
+            var place = arranger.Places.For(s, free[0], layout);
+            switcher.Offer(s.Handle, place.At, h, w => w.Hwnd != h && arranger.Places.CellOf(w.Hwnd) == null && OpenWindows.Arrangeable(w.Hwnd) && Arrangeable(w.Hwnd),
+                w => arranger.Places.Put(w.Hwnd, s, free[0], layout));
+        });
+    }
+    long offering;
+
     uint guardedPid; bool? guarded; double guardedAt;
     /// <summary>
     /// Whether Alt+Tab is Isola's over the window in front (see <see cref="WindowSwitcher.Judge"/>). Looking for an
@@ -1293,7 +1379,8 @@ public sealed unsafe partial class App
     /// </summary>
     void JudgeFront()
     {
-        if (switcher == null || !cfg.AltTab || displays == null) return;
+        gamePids = games.Known.ToArray();
+        if (switcher == null || !cfg.AltTab && !cfg.Arrange || displays == null) return;
         nint fg = Win32.GetForegroundWindow();
         // (a capture fills its screen as a game does, and is only Isola's)
         if (fg != 0 && fg == CaptureOverlay.Window) { switcher.Judge(fg, null); return; }
@@ -2558,6 +2645,7 @@ public sealed unsafe partial class App
             settings?.Tick();
             clip?.Tick();
             switcher?.Tick();
+            arrangePace?.Tick();
             Lap(Part.Windows);
             PollCursor();
             Lap(Part.Pointer);
@@ -2655,6 +2743,7 @@ public sealed unsafe partial class App
             if (settings?.Alive == true) wait = Math.Min(wait, settings.NextWake());
             if (clip?.Alive == true) wait = Math.Min(wait, clip.NextWake());
             if (switcher?.Alive == true) wait = Math.Min(wait, switcher.NextWake());
+            if (arranger != null) wait = Math.Min(wait, arranger.NextWake);
             wait = Math.Min(wait, CursorPollInterval());
             uint ms = double.IsInfinity(wait) ? Win32.INFINITE : (uint)Math.Clamp(wait * 1000, 0, 60_000);
             Win32.MsgWaitForMultipleObjectsEx(0, null, ms, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
@@ -2669,6 +2758,7 @@ public sealed unsafe partial class App
         settings?.Tick();
         clip?.Tick();
         switcher?.Tick();
+        arrangePace?.Tick();
         if (!host.Shown || !(host.FrameRequested || island.NeedsContinuousFrames || AnythingMoving())) return;
         if (island.ClicksPassThrough && !island.Transitioning && clock.Now - lastGameFrame < 0.5) return;
         Frame();
@@ -2678,7 +2768,7 @@ public sealed unsafe partial class App
     bool AnythingMoving() => island.Step(0) || false;
     readonly RefreshWatch settingsPace = new(); IMoving pacedFor;
     /// <summary>The window beside the island that's moving now, whose screen's refresh keeps the time; null when none is.</summary>
-    IMoving Beside => settings?.FrameWait is not (0 or null) ? settings : clip?.FrameWait is not (0 or null) ? clip : switcher?.FrameWait is not (0 or null) ? switcher : null;
+    IMoving Beside => settings?.FrameWait is not (0 or null) ? settings : clip?.FrameWait is not (0 or null) ? clip : switcher?.FrameWait is not (0 or null) ? switcher : arranger?.Moving == true ? arrangePace : null;
     /// <summary>GUID_BATTERY_PERCENTAGE_REMAINING: Windows tells the window each time the battery's percentage changes.</summary>
     static readonly Guid BatteryPercentGuid = new("A7AD8041-B45A-4CAE-87A3-EECBB468A9E1");
 
@@ -2707,7 +2797,7 @@ public sealed unsafe partial class App
     /// </summary>
     void MaybeTrim(double now)
     {
-        if (switcher?.Open == true) lastActive = now;
+        if (switcher?.Open == true || arranger?.Moving == true) lastActive = now;
         // nor while the clipboard panel is open: given back in the middle of a scroll, all of it had to be read in again.
         // What it used goes a few seconds after it closes
         if (clip?.Alive == true) { lastActive = now; trimmed = false; }
@@ -2975,6 +3065,7 @@ public sealed unsafe partial class App
         Win32.UnregisterHotKey(host.Input, HK_SEARCH); Win32.UnregisterHotKey(host.Input, HK_TOGGLE); Win32.UnregisterHotKey(host.Input, HK_MUTE);
         Win32.RevokeDragDrop(host.Input);
         settings?.Close();
+        arranger?.Dispose(); drag?.Dispose();
         switcher?.Dispose();
         clip?.Dispose();
         Win32.DestroyWindow(host.Input); Win32.DestroyWindow(host.Visual);

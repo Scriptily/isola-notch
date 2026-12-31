@@ -48,6 +48,11 @@ public sealed class Arranged
     readonly HashSet<nint> going = new();   // on their way
     /// <summary>The size each had before, shared with the drag: it gives it back.</summary>
     public readonly IDictionary<nint, RECT> Before;
+    /// <summary>The window that's in the hand, off its place: it's in no group meanwhile, and its place is kept for when the drag is given up.</summary>
+    public nint Held { get => held; set { if (held == value) return; held = value; Regroup(); } }
+    nint held;
+    /// <summary>Maximized from here; the size each had is kept until it isn't any more.</summary>
+    readonly HashSet<nint> filled = new();
     /// <summary>Pixels between windows, at 100%.</summary>
     public int Gap = 8;
     /// <summary>Windows that are joined get the same height, or width.</summary>
@@ -89,21 +94,30 @@ public sealed class Arranged
         foreach (var h in places.Keys.ToList())
         {
             if (!desk.Exists(h)) { places.Remove(h); Before.Remove(h); going.Remove(h); continue; }
-            if (going.Contains(h) || desk.Minimized(h)) continue;   // put away it comes back to the same place
+            if (h == held || going.Contains(h) || desk.Minimized(h)) continue;   // put away it comes back to the same place
             if (desk.Maximized(h)) { places.Remove(h); continue; }   // what it had before stays: it's given back to it
             if (desk.Frame(h) is { } f && !Same(f, places[h].At, 2)) Forget(h);
         }
-        foreach (var h in Before.Keys.ToList()) if (!desk.Exists(h)) Before.Remove(h);
+        foreach (var h in Before.Keys.ToList())
+        {
+            if (!desk.Exists(h)) { Before.Remove(h); filled.Remove(h); continue; }
+            if (places.ContainsKey(h) || h == held || desk.Minimized(h) || going.Contains(h)) continue;
+            // given its size back by its own button: that's its size now (a moment passes until Windows says it's maximized)
+            if (desk.Maximized(h)) filled.Remove(h); else if (!filled.Contains(h)) Before.Remove(h);
+        }
         Regroup();
     }
 
     /// <summary>It was moved or sized by its own means.</summary>
-    public void Forget(nint h) { places.Remove(h); Before.Remove(h); going.Remove(h); }
+    public void Forget(nint h) { places.Remove(h); Before.Remove(h); going.Remove(h); filled.Remove(h); }
+
+    /// <summary>Arranging was turned off: windows stay where they are, and nothing is known of them.</summary>
+    public void Reset() { places.Clear(); Before.Clear(); going.Clear(); filled.Clear(); held = 0; Regroup(); }
 
     void Regroup()
     {
         var at = new Dictionary<nint, RECT>();
-        foreach (var h in places.Keys) if (!going.Contains(h) && !desk.Minimized(h) && desk.Frame(h) is { } f) at[h] = f;
+        foreach (var h in places.Keys) if (h != held && !going.Contains(h) && !desk.Minimized(h) && desk.Frame(h) is { } f) at[h] = f;
         var groups = new List<Standing>();
         foreach (var on in at.Keys.GroupBy(h => ScreenOf(at[h])))
         {
@@ -140,14 +154,14 @@ public sealed class Arranged
     void Maximize(nint h, RECT? was = null)
     {
         Remember(h, was);
-        places.Remove(h); going.Remove(h);
+        places.Remove(h); going.Remove(h); filled.Add(h);
         desk.Maximize(h, Before.TryGetValue(h, out var b) ? b : was ?? desk.Frame(h) ?? default);
         Regroup();
     }
 
     void Restore(nint h)
     {
-        places.Remove(h);
+        places.Remove(h); filled.Remove(h);
         RECT? own = Before.Remove(h, out var had) ? had : desk.Normal(h);
         if (own is { } b)
         {
@@ -167,6 +181,9 @@ public sealed class Arranged
         if (places.TryGetValue(h, out var p)) places[h] = p with { At = at };
         Regroup();
     }
+
+    /// <summary>The drag was given up, and it goes back to where it was.</summary>
+    public void GivenUp(nint h) { if (places.ContainsKey(h)) going.Add(h); Held = 0; }
 
     /// <summary>The Windows key and an arrow.</summary>
     public void Key(ArrangeKey k, nint h)

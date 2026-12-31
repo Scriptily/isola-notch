@@ -72,6 +72,8 @@ public sealed class DragRun
     public Action<DragNow, bool> Dropped = (_, _) => { };
     /// <summary>It lies still, and what it stuck to.</summary>
     public Action<nint, RECT, Pull> Rested = (_, _, _) => { };
+    /// <summary>It was given up, or its window is gone.</summary>
+    public Action<nint> Over = _ => { };
     /// <summary>A window sent somewhere (<see cref="Glide"/>) is there, or as near as it goes.</summary>
     public Action<nint, RECT> Arrived = (_, _) => { };
 
@@ -234,7 +236,7 @@ public sealed class DragRun
         if (was) { Glide(s.Hwnd, s.Frame, t); if (together) foreach (var (h, r) in s.With) Glide(h, r, t); }
     }
 
-    void Cancel() { start = null; now = null; pull = default; }
+    void Cancel() { nint h = start.Hwnd; start = null; now = null; pull = default; if (taken) Over(h); }
 
     // ---- after it --------------------------------------------------------------------------------------------------
 

@@ -65,7 +65,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     internal static bool Theirs(int screenState, nint front, nint judgedFront, bool judgedTheirs, Func<bool> covers) =>
         screenState == 3 || (front == judgedFront ? judgedTheirs : front != 0 && covers());
 
-    bool IsTheirs()
+    internal bool IsTheirs()
     {
         nint fg = Win32.GetForegroundWindow(); var v = judged;
         return Theirs(ScreenState(), fg, v.Front, v.Theirs, () =>
@@ -240,6 +240,38 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         Watch();
     }
 
+    /// <summary>A place on the screen that's free, and what happens with the window that's picked for it.</summary>
+    sealed record Free(RECT In, Action<OpenWindow> Picked);
+    Free offer;
+
+    /// <summary>
+    /// The same pictures of windows, for a free place beside one that was just arranged: it opens there, with nothing
+    /// held, and the window picked goes to that place. Anything else (Esc, a click beside it, another window) closes it.
+    /// </summary>
+    /// <param name="beside">the window that was arranged: it has the keyboard back after</param>
+    /// <param name="which">the windows that are offered</param>
+    public bool Offer(nint on, RECT place, nint beside, Func<OpenWindow, bool> which, Action<OpenWindow> picked)
+    {
+        if (open || Broken || Win32.GetForegroundWindow() != beside) return false;
+        var windows = Windows.List().Where(w => w.Desktop == Guid.Empty && which(w)).ToList();
+        if (windows.Count == 0) return false;
+        Try("offering windows", () =>
+        {
+            if (over != 0) Destroy();
+            again = false; found = from = beside; overGame = false; ctrlOpened = false; fromUp = true; gaveWay = false; stays = true; lastVk = 0; asked = 0;
+            round = -1; began = clock.Now; open = true; offer = new(place, picked); monitor = on;
+            Win32.GetCursorPos(out lastPointer);
+            solid = ClipPanel.Solid(cfg(), GameWindow(beside), on, on);
+            TakeKeyboard();
+            icons.Refresh(windows); apps.Clear();
+            View.Open(windows, [], 0, true, false);
+            Alt.Up = true;
+            Log.D("switch", $"{windows.Count} windows offered for a free place");
+            buttons.Start(); Show(); Watch();
+        });
+        return open;
+    }
+
     /// <summary>
     /// The window the list starts from. From the open island it's none of them: the first is the one under the island,
     /// and that's where Alt+Tab goes.
@@ -333,7 +365,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     {
         if (over != 0) Destroy();
         screen = Win32.MonitorRect(monitor);
-        var work = Win32.MonitorRect(monitor, work: true);
+        var work = offer?.In ?? Win32.MonitorRect(monitor, work: true);
         if (work.Width <= 0) { Close("no screen to show on"); return; }
         k = Math.Max(0.5f, (Win32.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi : 96) / 96f);
         var (w, h) = View.Size(work.Width / k, work.Height / k);
@@ -401,6 +433,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
             if (ScreenTaken()) { Close("a game took the screen", now: true); return; }
             if (shown && Win32.MonitorRect(monitor) is var now && (now.Left != screen.Left || now.Top != screen.Top || now.Width != screen.Width || now.Height != screen.Height))
             {
+                if (offer != null) { Close("the screen it offered a place on changed", now: true); return; }
                 // unplugged, or another resolution or place: shown anew where it belongs now
                 Log.D("switch", $"the screen it's on went or changed ({now.Width}x{now.Height})");
                 monitor = ScreenFor(cfg().AltTabScreen, lastPointer);
@@ -477,7 +510,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     void End(bool now)
     {
         Uncover("the switcher closed", now);
-        open = false; covered = false; Alt.Up = false; Alt.Ended(round);
+        open = false; covered = false; offer = null; Alt.Up = false; Alt.Ended(round);
         Ui.Cancel(ref poll); Ui.Cancel(ref making);
         View.Ux.CancelPress();
     }
@@ -555,6 +588,12 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     {
         if (!open) return;
         double t = clock.Now;
+        if (offer is { } o)
+        {
+            End(false); Leave(false);
+            o.Picked(w); Bring(w.Hwnd); Windows.Came(w.Hwnd);
+            return;
+        }
         bool alone = TakesTheScreen(w.Hwnd);
         End(alone);
         if (alone) Destroy(); else if (shown) Leave(false);   // first: how long Windows takes to bring a window isn't seen

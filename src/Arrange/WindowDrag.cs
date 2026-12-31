@@ -36,12 +36,16 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     /// <summary>All of these on the UI thread. A window's drag begins; the glass and the layouts may be needed.</summary>
     public Action<DragNow> Taken = _ => { };
     public Action<DragNow, bool> Dropped = (_, _) => { };
+    public Action<nint> Over = _ => { };
     public Action<nint, RECT, Pull> Rested = (_, _, _) => { };
     public Action<nint, RECT> Arrived = (_, _) => { };
     /// <summary>One of a group was made bigger or smaller at an edge, and the others with it: where they all are now.</summary>
     public Action<IReadOnlyDictionary<nint, RECT>> Resized = _ => { };
     /// <summary>A window was moved or sized by its own means: whatever place it had is over.</summary>
     public Action<nint> MovedItself = _ => { };
+    /// <summary>A window standing with others is being sized by hand: they and the glass follow. Any thread may read it.</summary>
+    public volatile bool Sizes;
+    public Action SizingBegan = () => { };
 
     public WindowDrag(IClock clock)
     {
@@ -50,6 +54,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         {
             Taken = n => Ui.Post(() => Taken(n)),
             Dropped = (n, on) => Ui.Post(() => Dropped(n, on)),
+            Over = h => Ui.Post(() => Over(h)),
             Rested = (h, r, p) => Ui.Post(() => Rested(h, r, p)),
             Arrived = (h, r) => Ui.Post(() => Arrived(h, r)),
         };
@@ -103,12 +108,12 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     {
         threadId = Win32.GetCurrentThreadId();
         Win32.PeekMessageW(out _, 0, 0, 0, 0);   // makes its message queue
-        begins = Win32.SetWinEventHook(EVENT_SYSTEM_MOVESIZESTART, Win32.EVENT_SYSTEM_MOVESIZEEND, 0, &Event, 0, 0, Win32.WINEVENT_OUTOFCONTEXT | Win32.WINEVENT_SKIPOWNPROCESS);
+        begins = Win32.SetWinEventHook(EVENT_SYSTEM_MOVESIZESTART, Win32.EVENT_SYSTEM_MOVESIZEEND, 0, &Event, 0, 0, Win32.WINEVENT_OUTOFCONTEXT);   // (Isola's own Settings window is arranged like any other)
         if (begins == 0) Log.W("arrange", "Windows doesn't say when windows are dragged");
         try { ready.Set(); } catch { }
         while (true)
         {
-            bool still = Run.Dragging, busy = Run.Busy || sizing != null || settling.Count > 0;
+            bool still = Run.Dragging, busy = Run.Busy || sizing != null || settled != null || settling.Count > 0;
             // held: at once when the mouse says so. On its way by itself: with the screen
             if (!busy) Win32.MsgWaitForMultipleObjectsEx(0, null, Win32.INFINITE, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
             else if (still || sizing != null) Win32.MsgWaitForMultipleObjectsEx(0, null, 4, Win32.QS_ALLINPUT, Win32.MWMO_INPUTAVAILABLE);
@@ -121,9 +126,9 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
                 while (todo.TryDequeue(out var a)) a();
                 Turn();
             }
-            catch (Exception ex) { Log.E("arrange", "a drag failed", ex); EndLooking(); sizing = null; settling.Clear(); Run.Begin(new DragStart(0, default, default, null, 1, new Dictionary<nint, RECT>(), None, None, [])); Run.Release(default, clock.Now); }
+            catch (Exception ex) { Log.E("arrange", "a drag failed", ex); EndLooking(); sizing = null; settled = null; Sizes = false; settling.Clear(); Run.Begin(new DragStart(0, default, default, null, 1, new Dictionary<nint, RECT>(), None, None, [])); Run.Release(default, clock.Now); }
         }
-        EndLooking(); sizing = null; settling.Clear();
+        EndLooking(); sizing = null; settled = null; Sizes = false; settling.Clear();
         if (begins != 0) Win32.UnhookWinEvent(begins);
         begins = 0;
         lock (gate) { thread = null; todo.Clear(); if (set != null) { leaving = false; Ui.Post(Sync); } }
@@ -139,6 +144,12 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         Run.Step(t);
         if (!Run.Dragging && mouse != 0) EndLooking();
         if (sizing != null) Size();
+        if (settled != null && t >= settledAt)
+        {
+            var now = new Dictionary<nint, RECT>();
+            foreach (var k in settled) if (Frame(k) is { } f) now[k] = f;
+            settled = null; Ui.Post(() => Resized(now));
+        }
         for (int i = settling.Count - 1; i >= 0; i--)
         {
             var (h, to, n, at) = settling[i];
@@ -192,9 +203,16 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
 
     void Ended(nint h)
     {
-        if (sizing?.Who == h) { Size(); var z = sizing; sizing = null; if (z.Moved) { var now = z.At.Keys.Where(k => Frame(k) != null).ToDictionary(k => k, k => Frame(k).Value); Ui.Post(() => Resized(now)); } else if (z.Alone) Ui.Post(() => MovedItself(h)); }
         // (a drag that was taken over ends here too, right after)
+        if (sizing?.Who != h) return;
+        Size();
+        var z = sizing; sizing = null; Sizes = false;
+        if (z == null) return;
+        if (z.Alone) { Ui.Post(() => MovedItself(h)); return; }
+        if (!z.Moved) return;
+        settled = z.At.Keys.ToList(); settledAt = clock.Now + 0.05;   // the others may still be on their way there
     }
+    List<nint> settled; double settledAt;
 
     static List<RECT> Works() => new RealDisplays().Monitors().Select(m => Win32.MonitorRect(m.Handle, work: true)).ToList();
 
@@ -269,14 +287,15 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
 
     static readonly string[] shell = { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow" };
     /// <summary>A window somebody has open, and can see.</summary>
-    internal static bool Counts(nint h)
+    internal static bool Counts(nint h) => !Win32.IsIconic(h) && Lists(h);
+    internal static bool Lists(nint h)
     {
-        if (!Win32.IsWindowVisible(h) || Win32.IsIconic(h)) return false;
+        if (!Win32.IsWindowVisible(h)) return false;
         long ex = Win32.GetWindowLongPtr(h, Win32.GWL_EXSTYLE);
         if ((ex & (Win32.WS_EX_TRANSPARENT | Win32.WS_EX_NOACTIVATE)) != 0 || (ex & Win32.WS_EX_TOOLWINDOW) != 0 && (ex & Win32.WS_EX_APPWINDOW) == 0) return false;
         if (Win32.IsCloaked(h)) return false;
         string c = Win32.ClassName(h);
-        return !shell.Contains(c) && c != "Isola.Input";
+        return !shell.Contains(c) && c is not ("Isola.Input" or "Isola.Switcher");
     }
 
     // ---- one of a group made bigger or smaller -----------------------------------------------------------------
@@ -302,7 +321,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         var z = sizing;
         if (Frame(z.Who) is not { } f) { sizing = null; return; }
         if (f.Equals(z.Last) || z.Alone) return;
-        z.Last = f; z.Moved = true;
+        z.Last = f; if (!z.Moved) { z.Moved = Sizes = true; Ui.Post(() => SizingBegan()); }
         var at = new Dictionary<nint, RECT>(z.At);
         foreach (var s in z.Sides)
         {
@@ -326,7 +345,8 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         return Win32.DwmGetWindowAttribute(h, Win32.DWMWA_EXTENDED_FRAME_BOUNDS, &f, (uint)sizeof(RECT)) == 0 ? f : Win32.GetWindowRect(h, out f) ? f : null;
     }
 
-    bool Edges(nint h, RECT whole, out (int w, int h, int l, int t, int r, int b) e)
+    bool Edges(nint h, RECT whole, out (int w, int h, int l, int t, int r, int b) e) { lock (borders) return Find(h, whole, out e); }   // both threads ask
+    bool Find(nint h, RECT whole, out (int w, int h, int l, int t, int r, int b) e)
     {
         if (borders.TryGetValue(h, out e) && e.w == whole.Width && e.h == whole.Height) return true;
         for (int i = 0; i < 4; i++)

@@ -308,6 +308,40 @@ public sealed unsafe partial class OpenWindows
         return Win32.SetWindowPos(h, 0, x, y, right - x, bottom - y, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Async);
     }
 
+    /// <summary>A window with a title bar that's really there: not the desktop, the taskbar or a menu.</summary>
+    public static bool Arrangeable(nint h) => h != 0 && Win32.IsWindow(h) && Isola.Arrange.WindowDrag.Lists(h) && ((long)Win32.GetWindowLongPtr(h, -16) & 0xC00000 /*WS_CAPTION*/) != 0;
+
+    /// <summary>The size and place it has when it's neither maximized nor put away, as seen; null when Windows won't say.</summary>
+    public static RECT? Own(nint h)
+    {
+        h = Shown(h);
+        var p = new WINDOWPLACEMENT { length = (uint)sizeof(WINDOWPLACEMENT) };
+        if (!GetWindowPlacement(h, ref p)) return null;
+        if (p.showCmd is not (2 or 3)) return Placed(h);
+        // Windows counts from the corner beside the taskbar, not the screen's
+        var screen = Win32.MonitorFromRect(ref p.rcNormalPosition, Win32.MONITOR_DEFAULTTONEAREST); RECT all = Win32.MonitorRect(screen), work = Win32.MonitorRect(screen, work: true);
+        var r = p.rcNormalPosition; int dx = work.Left - all.Left, dy = work.Top - all.Top, b = ((long)Win32.GetWindowLongPtr(h, -16) & 0x40000) != 0 ? Hidden(h) : 0;
+        return new RECT(r.Left + dx + b, r.Top + dy, r.Right + dx - b, r.Bottom + dy - b);
+    }
+    /// <summary>The border nobody sees at a window's sides and under it, by its screen's scale: a maximized one has none to measure.</summary>
+    static int Hidden(nint h) { uint dpi = Win32.GetDpiForWindow(h); return dpi == 0 ? 7 : (GetSystemMetricsForDpi(32 /*SM_CXSIZEFRAME*/, dpi) + GetSystemMetricsForDpi(92 /*SM_CXPADDEDBORDER*/, dpi)) - 1; }
+
+    /// <summary>All of the screen it's on, with <paramref name="own"/> as the size its own button gives it back.</summary>
+    public static bool Maximize(nint h, RECT own)
+    {
+        h = Shown(h);
+        nint on = Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST);
+        // Windows maximizes a window on the screen its own place is on
+        if (Win32.MonitorFromRect(ref own, Win32.MONITOR_DEFAULTTONEAREST) != on) own = Moved(own, Win32.MonitorRect(Win32.MonitorFromRect(ref own, Win32.MONITOR_DEFAULTTONEAREST), work: true), Win32.MonitorRect(on, work: true), 1);
+        var p = new WINDOWPLACEMENT { length = (uint)sizeof(WINDOWPLACEMENT) };
+        if (!GetWindowPlacement(h, ref p)) return false;
+        RECT all = Win32.MonitorRect(on), work = Win32.MonitorRect(on, work: true); int dx = work.Left - all.Left, dy = work.Top - all.Top, b = Hidden(h);
+        p.rcNormalPosition = new RECT(own.Left - dx - b, own.Top - dy, own.Right - dx + b, own.Bottom - dy + b);
+        p.showCmd = 3; p.flags = 4 /*WPF_ASYNCWINDOWPLACEMENT*/;
+        return SetWindowPlacement(h, ref p);
+    }
+    [LibraryImport("user32.dll")] private static partial int GetSystemMetricsForDpi(int index, uint dpi);
+
     /// <summary>Over the other windows, without the keyboard. Only the program in front may.</summary>
     public static void ToFront(nint h) => Win32.SetWindowPos(Shown(h), 0 /*HWND_TOP*/, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Async);
     const uint Async = 0x4000;   // SWP_ASYNCWINDOWPOS: one that doesn't answer isn't waited for

@@ -87,6 +87,27 @@ public sealed class Config
     /// <summary>With it, Alt and the key over Tab goes through the windows of the app in front.</summary>
     public bool AltTabSameApp { get; set; } = true;
 
+    /// <summary>Isola arranges windows: they stick to each other as they're dragged, and go to sides and layouts (see src/Arrange).</summary>
+    public bool Arrange { get; set; } = false;
+    /// <summary>How near an edge has to be to pull a dragged window, in pixels at 100%; 0: they don't stick.</summary>
+    public int ArrangeDistance { get; set; } = 25;
+    /// <summary>Held while dragging, nothing pulls and nothing is offered: "ctrl" or "alt".</summary>
+    public string ArrangeFree { get; set; } = "ctrl";
+    /// <summary>Let go of in motion, a window slides on.</summary>
+    public bool ArrangeSlide { get; set; } = true;
+    /// <summary>Pixels between windows that stand beside each other, at 100%.</summary>
+    public int ArrangeGap { get; set; } = 8;
+    /// <summary>The glass between windows near each other, and around ones that stand together.</summary>
+    public bool ArrangeGlass { get; set; } = true;
+    /// <summary>A window let go with the glass joined gets the other's height, or its width.</summary>
+    public bool ArrangeMatch { get; set; } = true;
+    /// <summary>The sides of the screen, and the layouts at its top.</summary>
+    public bool ArrangeEdges { get; set; } = true;
+    /// <summary>The Windows key and the arrows are Isola's.</summary>
+    public bool ArrangeKeys { get; set; } = true;
+    /// <summary>With room left beside a window that got a place, the other windows are offered for it.</summary>
+    public bool ArrangeAssist { get; set; } = true;
+
     // ---- live activities --------------------------------------------------
     public bool Media { get; set; } = true;
     public bool MediaWaveform { get; set; } = true;
@@ -493,6 +514,7 @@ public sealed class Config
         // a hand-edited null is an empty one
         SearchHotkey ??= ""; ToggleHotkey ??= ""; IslandHotkey ??= ""; StripHotkey ??= ""; MuteHotkey ??= "";
         CaptureHotkey ??= ""; RecordHotkey ??= ""; TextHotkey ??= ""; ColorHotkey ??= ""; ClipboardHotkey ??= ""; EmojiHotkey ??= ""; ClipboardAt = ClipboardAt == "pointer" ? "pointer" : "caret"; EmojiTone = Math.Clamp(EmojiTone, 0, 5);
+        ArrangeDistance = Math.Clamp(ArrangeDistance, 0, 60); ArrangeGap = Math.Clamp(ArrangeGap, 0, 32); ArrangeFree = ArrangeFree == "alt" ? "alt" : "ctrl";
         AltTabScreen = AltTabScreen == "main" ? "main" : "pointer"; AltTabWindows = AltTabWindows == "screen" ? "screen" : "all";
         City ??= ""; WeatherEntity ??= ""; ShowOn ??= "laptop"; GlowColors ??= "auto";
         HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();

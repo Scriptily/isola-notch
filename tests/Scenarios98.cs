@@ -1,0 +1,110 @@
+using Isola.App;
+using Isola.Arrange;
+using Isola.Native;
+using Isola.Shell;
+
+namespace Isola.Tests;
+
+public static partial class Scenarios
+{
+    /// <summary>A hand, windows and screens, with what's drawn written down.</summary>
+    internal sealed class ArrangeRig
+    {
+        internal sealed class Sheet : IGlass { public List<Goo.Drop> Drops = new(); public ZonePane? Zone; public nint Below; public bool Shown, Gone; public int Holes; public void Show(IReadOnlyList<Goo.Drop> d, IEnumerable<RECT> h, float r, float s, float o, ZonePane? z) { Drops = d.ToList(); Holes = h.Count(); Zone = z; Shown = true; } public void Under(nint h) => Below = h; public void Hide() => Shown = false; public void Dispose() { Shown = false; Gone = true; } }
+        internal sealed class Panel : IPicker { public PickerShape Shape; public (int, int)? Over; public void Show(PickerShape s, (int layout, int cell)? o) { Shape = s; Over = o; } public bool Step(double dt) => false; public void Dispose() { Shape = null; } }
+        public readonly FakeScreens D; public readonly FakeDesk Desk = new(); public readonly DragRun Run; public readonly Arranger A; public readonly Config C = new() { Arrange = true }; public readonly FakeClock Clock = new();
+        public readonly List<Sheet> Sheets = new(); public Panel Picker; public POINT P; public string Rooms = "";
+        public double T => Clock.Now;
+        public ArrangeRig(params (nint h, RECT r)[] windows)
+        {
+            D = new FakeScreens(windows); A = new Arranger(D, D.Before, () => C, Clock); D.A = A.Places;
+            Run = new DragRun(Desk, new DragSettings(25, 0x11, true, true, 8)) { Taken = n => A.Taken(n), Dropped = (n, on) => A.Dropped(n, on), Rested = (h, r, p) => { Sync(); A.Rested(h, r, p); }, Arrived = (h, r) => { Sync(); D.On.Remove(h); A.Arrived(h, r); }, Over = h => A.Over(h) };
+            A.Now = () => Run.Now; A.Aimed = on => Run.Aimed = on; A.MakeGlass = () => { var s = new Sheet(); Sheets.Add(s); return s; }; A.MakePicker = () => Picker = new Panel(); A.Places.Room = (h, s, l, _) => Rooms = string.Join(" ", l);
+            foreach (var (h, r) in windows) Desk.At[h] = r;
+        }
+        void Sync() { foreach (var (h, r) in Desk.At) if (!D.Max.Contains(h)) D.At[h] = r; }
+        public void Tick() { Clock.Advance(0.004); Desk.Tick(); Run.Step(T); foreach (var (h, r) in D.On.ToList()) { Run.Glide(h, r, T); D.On.Remove(h); } Sync(); if (((int)(T * 250)) % 2 == 0) A.Tick(); }
+        public void Press(nint h, int x, int y)
+        {
+            P = new(x, y); Desk.Press(h, P); var with = new Dictionary<nint, RECT>(); foreach (var g in A.Places.Groups) if (g.At.ContainsKey(h)) foreach (var o in g.At.Keys) if (o != h) with[o] = Desk.At[o];
+            var works = D.All.Select(s => s.Work).ToList(); Magnet M(Func<nint, bool> also) => new(Desk.At.Where(w => w.Key != h && !D.Min.Contains(w.Key) && also(w.Key)).Select(w => (w.Key, w.Value)), works, 8);
+            Run.Begin(new DragStart(h, P, Desk.At[h], D.Before.TryGetValue(h, out var b) ? b : null, 1, with, M(_ => true), M(o => !with.ContainsKey(o)), works));
+        }
+        public void To(int x, int y, double s) { int n = Math.Max(1, (int)(s / 0.004)); var a = P; for (int i = 1; i <= n; i++) { P = new(a.X + (x - a.X) * i / n, a.Y + (y - a.Y) * i / n); Desk.Pointer(P); Run.Move(P, T); Tick(); } }
+        public void Wait(double s) { for (double e = T + s; T < e;) Tick(); }
+        public void Up() { Run.Release(P, T); }
+        public Sheet Shown => Sheets.LastOrDefault(s => s.Shown && s.Drops.Count > 0);
+    }
+
+    [Scenario("brought near another slowly the glass comes out of both and joins; let go, the window goes up to it at its height and they share an outline that stays")]
+    public static void GlassJoins()
+    {
+        var r = new ArrangeRig((1, Win(100, 150, 500, 400)), (2, Win(900, 100, 600, 700)));
+        r.Press(1, 200, 160); r.To(330, 160, 0.3); Eq(null, r.Shown, "170 away there's none"); True(r.Run.Now.Off, "it's in the hand");
+        r.To(440, 160, 0.6); r.Wait(0.3); var s = r.Shown; True(s != null && s.Drops.Count == 2 && s.Holes == 1, "60 away both have a rim"); Eq((nint)1, s.Below, "right under the held one");
+        var goo = new Goo(); goo.Set(s.Drops); Eq(2, goo.Lines().Count, "each its own"); r.To(462, 160, 0.3); r.Wait(0.3); goo.Set(r.Shown.Drops); Eq(1, goo.Lines().Count, "38 away it's one"); Eq(362, r.Desk.At[1].Left, "before it sticks");
+        r.Up(); r.Wait(1.5); Eq(Win(392, 100, 500, 700), r.Desk.At[1], "beside it, as tall"); Eq("1+2", r.D.Groups, "together"); True(r.Shown is { Drops.Count: 2 } && r.Sheets.Count(x => x.Shown) == 1, "and the glass stays, once");
+        int moves = r.Desk.Puts; r.Wait(1); True(!r.A.Moving && r.Desk.Puts == moves, "with nothing left to do");
+        // pulled off again
+        r.Press(1, 500, 110); r.To(506, 112, 0.1); Eq(Win(392, 100, 500, 700), r.Desk.At[1], "it takes a pull"); r.To(500, 300, 0.4); Eq((500, 400), (r.Desk.At[1].Width, r.Desk.At[1].Height), "then it's its own size"); r.To(300, 420, 0.4); r.Wait(0.4); r.Up(); r.Wait(1);
+        Eq(("", null), (r.D.Groups, r.Shown), "apart, and no glass"); True(!r.A.Moving, "still");
+    }
+
+    [Scenario("past another window quickly there's no glass, with Ctrl there's none either, nor with it turned off, and put down it's no taller than it was")]
+    public static void GlassOnlyWhenMeant()
+    {
+        var r = new ArrangeRig((1, Win(100, 750, 300, 200)), (2, Win(700, 100, 500, 600))); int seen = 0;
+        r.Press(1, 200, 760); r.To(260, 740, 0.05); for (int i = 0; i < 30; i++) { r.To(r.P.X + 40, 740, 0.012); if (r.Shown != null) seen++; } True(seen < 6, $"on its way past: {seen}"); r.Wait(0.3); r.Up(); r.Wait(1.5);
+        foreach (var how in new[] { "ctrl", "off" })
+        {
+            var q = new ArrangeRig((1, Win(100, 150, 500, 400)), (2, Win(900, 100, 600, 700))); if (how == "off") q.C.ArrangeGlass = false;
+            q.Press(1, 200, 160); if (how == "ctrl") q.Desk.Keys.Add(0x11); q.To(480, 160, 0.8); q.Wait(0.5); Eq(null, q.Shown, how); q.Up(); q.Wait(1.2); Eq(400, q.Desk.At[1].Height, $"{how}: only put down"); True(!q.A.Moving, how);
+        }
+    }
+
+    [Scenario("at a side the place shows and letting go there takes it, with the size kept for later; the layouts come out at the top middle and a place in them works the same")]
+    public static void DroppedInPlaces()
+    {
+        var r = new ArrangeRig((1, Win(300, 300, 500, 400)), (2, Win(900, 200, 600, 700)));
+        r.Press(1, 400, 310); r.To(3, 500, 0.4); r.Wait(0.4); var z = r.Sheets.Last(x => x.Shown).Zone; True(z is { Opacity: > 0.95f, L: > 7 and < 9, R: > 955 and < 965 }, $"half of the screen: {z}"); True(r.Run.Aimed, "nothing pulls meanwhile");
+        r.Up(); r.Wait(1); Eq(r.D.Cell(0, 0, 6, 12), r.Desk.At[1], "there"); Eq("6,0-12,12", r.Rooms, "with room offered"); Eq(Win(300, 300, 500, 400), r.D.Before[1], "and its size kept"); True(!r.Run.Aimed && !r.A.Moving && r.Sheets.All(x => !x.Shown || x.Zone == null), "nothing left over");
+        // to the layouts
+        r.Press(2, 1000, 210); r.To(960, 8, 0.4); True(r.Picker?.Shape == null, "not for one passing by"); r.Wait(0.15); True(r.Picker?.Shape != null, "they're there"); var pick = r.Picker.Shape; var cell = pick.Place(3, 2); var at = new POINT(pick.On.Left + (int)cell.CX, pick.On.Top + (int)cell.CY);
+        r.To(at.X, at.Y, 0.2); r.Wait(0.3); Eq(((int, int)?)(3, 2), r.Picker.Over, "the lower right one of the fourth"); r.Up(); r.Wait(1); Eq(r.D.Cell(6, 6, 12, 12), r.Desk.At[2], "there"); Eq("6,0-12,6", r.Rooms, "the place left in that layout: the left half is taken");
+        // away again before letting go: nothing
+        var q = new ArrangeRig((1, Win(300, 300, 500, 400))); q.Press(1, 400, 310); q.To(3, 500, 0.4); q.To(700, 500, 0.4); q.Wait(0.5); True(q.Sheets.All(x => !x.Shown), "the pane is gone"); q.Up(); q.Wait(0.5); Eq(500, q.Desk.At[1].Width, "as it was"); True(!q.Run.Aimed, "and it sticks again");
+        q.D.Fixed.Add(1); q.Press(1, 700, 410); q.To(3, 500, 0.4); q.Wait(0.2); True(!q.Run.Aimed, "one that can't be sized is offered no half"); q.Run.GiveUp(q.T); q.Wait(1); True(!q.A.Moving && q.A.Places.Held == 0, "and given up it's all over");
+    }
+
+    [Scenario("a window closed, or given up with Esc, in the middle of a drag leaves nothing on the screen, and one of a group goes back to it")]
+    public static void DragEndsAnyhow()
+    {
+        var r = new ArrangeRig((1, Win(300, 100, 500, 700)), (2, Win(808, 100, 600, 700))); r.A.Places.Rested(1, r.Desk.At[1], new Pull(0, 0, true, true, 2, 0)); Eq("1+2", r.D.Groups, "together"); r.Wait(0.2);
+        r.Press(1, 400, 110); r.To(300, 300, 0.4); r.Wait(0.2); Eq("", r.D.Groups, "in the hand it's out"); r.Run.GiveUp(r.T); r.Wait(1); Eq(("1+2", Win(300, 100, 500, 700)), (r.D.Groups, r.Desk.At[1]), "Esc: back in it"); True(r.Shown != null && !r.A.Moving, "with its glass");
+        r.Press(1, 400, 110); r.To(300, 300, 0.4); r.Desk.At.Remove(1); r.D.At.Remove(1); r.Wait(1); True(!r.A.Moving && r.Shown == null && r.A.Places.Held == 0 && r.D.Groups == "", "closed: nothing left");
+        var q = new ArrangeRig((1, Win(300, 300, 500, 400))); q.Press(1, 400, 310); q.To(3, 500, 0.4); q.A.Clear(); q.Wait(0.3); q.Up(); q.Wait(1); True(!q.A.Moving && q.Sheets.All(x => !x.Shown), "turned off in the middle");
+    }
+
+    [Scenario("the Windows key and the arrows are Isola's when it's on, once per press, and everybody else's otherwise")]
+    public static void ArrowKeysTaken()
+    {
+        var k = new ArrangeKeys(); var taken = new HashSet<int>(); string got = ""; int masks = 0; bool theirs = false; k.Pressed = a => got += a + " "; k.GivenUp = () => got += "esc "; k.Theirs = () => theirs;
+        bool Key(int vk, bool down, bool win = true, bool ctrl = false, bool shift = false, bool alt = false, long late = 0) => k.OnKey(vk, down, ctrl, shift, alt, win, taken, late, a => a(), () => masks++);
+        True(!Key(0x25, true), "off"); k.On = true; True(Key(0x25, true) && Key(0x25, true) && Key(0x25, false), "kept, with its repeats and its release"); Eq(("Left ", 1), (got, masks), "one step");
+        got = ""; True(!Key(0x25, true, win: false) && !Key(0x27, true, shift: true) && !Key(0x27, true, ctrl: true) && !Key(0x26, true, alt: true) && !Key('A', true), "an arrow alone, or with more held, is something else");
+        True(Key(0x26, true) && Key(0x26, false, win: false), "the Windows key let go first"); Eq("Up ", got, ""); got = "";
+        theirs = true; True(!Key(0x28, true), "over a game"); theirs = false; True(!Key(0x28, true), "and so are its repeats"); True(!Key(0x28, false) && Key(0x28, true) && Key(0x28, false), "the next is Isola's"); Eq("Down ", got, ""); got = "";
+        True(!Key(0x27, true, late: 900) && !Key(0x27, false), "Isola isn't answering: Windows'"); True(!Key(0x1B, true, win: false), "Esc is the window's"); k.Held = true; True(Key(0x1B, true, win: false) && Key(0x1B, false, win: false), "but for one in the hand"); Eq("esc ", got, "");
+    }
+
+    [Scenario("the layouts fit every screen, each place can be hit, and the panel doesn't come for a window that's nowhere near")]
+    public static void PickerFits()
+    {
+        foreach (var (w, t, k) in new[] { (1920, 1080, 1f), (3840, 2160, 1.5f), (1024, 768, 1f), (1080, 1920, 1f), (2880, 1800, 2f), (1280, 720, 1.5f) })
+        {
+            var s = new Screen(1, new RECT(100, 50, 100 + w, 50 + t), new RECT(100, 50, 100 + w, 10 + t), k); var p = new PickerShape(s, 44); True(p.On.Left >= s.Bounds.Left && p.On.Right <= s.Bounds.Right, $"{w}x{t} at {k}");
+            for (int i = 0; i < p.All.Count; i++) for (int c = 0; c < p.All[i].Length; c++) { var b = p.Place(i, c); True(b.W > 4 && b.H > 4 && p.Tile(i).Contains(b.X, b.Y) && p.Tile(i).Contains(b.Right - 0.1f, b.Bottom - 0.1f), $"{w}: {i},{c} {b}"); Eq(((int, int)?)(i, c), p.At(new POINT(p.On.Left + (int)(b.CX * k), p.On.Top + (int)(b.CY * k))), "it's hit"); }
+            int cx = s.Bounds.Left + w / 2; True(p.Wanted(new POINT(cx, 55), false) && p.Wanted(new POINT(cx, p.On.Bottom - 2), true) && !p.Wanted(new POINT(cx, p.On.Bottom - 2), false) && !p.Wanted(new POINT(s.Bounds.Left + 5, 55), false) && !p.Wanted(new POINT(cx, 50 + t / 2), true), "comes at the top, stays while used");
+        }
+    }
+}

@@ -132,6 +132,7 @@ public static partial class Scenarios
             StripItems = new[] { "fps", "cpu", "cputemp", "gpu", "gputemp", "ram", "down", "up", "time" }.Where(_ => r.Next(3) > 0).ToList(),
             Downloads = B(), Weather = B(), Fahrenheit = B(), Use24Hour = B(),
             Notes = B(), Shelf = B(), Clipboard = B(), Timer = B(), Search = B(), HomeAssistant = B(), SearchResults = P(4, 8, 12),
+            Arrange = B(), ArrangeDistance = P(0, 25, 60, -5), ArrangeFree = P("ctrl", "alt", "bogus"), ArrangeSlide = B(), ArrangeGap = P(0, 8, 32, 99), ArrangeGlass = B(), ArrangeMatch = B(), ArrangeEdges = B(), ArrangeKeys = B(), ArrangeAssist = B(),
             Sounds = B(), SoundsWhilePlaying = P("full", "quiet", "mute"), DuckMedia = B(),
         };
         c.Normalize();

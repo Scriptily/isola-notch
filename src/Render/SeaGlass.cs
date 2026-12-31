@@ -109,6 +109,50 @@ public sealed unsafe class SeaGlass : IDisposable
     }
 
     /// <summary>
+    /// One more pane, in any shape: the blur with a light tint, a bright line along its outer edge and a soft shade
+    /// around it. The glass between arranged windows, drawn by Windows' composition alone: a moving outline costs one
+    /// small path a frame, and a sheet as big as the screens has no picture to keep.
+    /// </summary>
+    public Slab AddSlab() => new(compositor, root);
+
+    public sealed class Slab
+    {
+        readonly Compositor compositor; readonly ContainerVisual box; readonly SpriteVisual blur;
+        readonly CompositionPathGeometry around, inside;
+        readonly CompositionSpriteShape tint, line; readonly CompositionSpriteShape[] shade;
+        float opacity = -1, scale = -1; bool? see;
+
+        static Windows.UI.Color Of(byte a, byte v) => Windows.UI.Color.FromArgb(a, v, v, v);
+
+        internal Slab(Compositor c, ContainerVisual root)
+        {
+            compositor = c;
+            box = c.CreateContainerVisual(); box.RelativeSizeAdjustment = Vector2.One; box.Opacity = 0;
+            around = c.CreatePathGeometry(); inside = c.CreatePathGeometry();
+            ShapeVisual Shapes() { var v = c.CreateShapeVisual(); v.RelativeSizeAdjustment = Vector2.One; box.Children.InsertAtTop(v); return v; }
+            var under = Shapes();
+            shade = new[] { 26, 18, 12 }.Select(a => { var s = c.CreateSpriteShape(around); s.StrokeBrush = c.CreateColorBrush(Of((byte)a, 0)); s.StrokeLineJoin = CompositionStrokeLineJoin.Round; under.Shapes.Add(s); return s; }).ToArray();
+            blur = c.CreateSpriteVisual(); blur.RelativeSizeAdjustment = Vector2.One; blur.Brush = c.CreateHostBackdropBrush(); blur.Clip = c.CreateGeometricClip(inside);
+            box.Children.InsertAtTop(blur);
+            var over = Shapes();
+            tint = c.CreateSpriteShape(inside); over.Shapes.Add(tint);
+            line = c.CreateSpriteShape(around); line.StrokeBrush = c.CreateColorBrush(Of(150, 255)); over.Shapes.Add(line);
+            root.Children.InsertAtTop(box);
+        }
+
+        /// <param name="outline">its outer edge</param>
+        /// <param name="holed">the same without what's cut out of it</param>
+        /// <param name="glass">false: Windows draws no blur now, and the pane is a plain one</param>
+        public void Shape(ID2D1Geometry outline, ID2D1Geometry holed, float k, bool glass)
+        {
+            around.Path = GeometrySource.Path(outline); inside.Path = GeometrySource.Path(holed);
+            if (k != scale) { scale = k; line.StrokeThickness = MathF.Max(1, k); shade[0].StrokeThickness = 3 * k; shade[1].StrokeThickness = 6.5f * k; shade[2].StrokeThickness = 11 * k; }
+            if (glass != see) { see = glass; blur.IsVisible = glass; tint.FillBrush = compositor.CreateColorBrush(glass ? Of(46, 255) : Of(235, 74)); }
+        }
+        public void Fade(float to) { if (to != opacity) box.Opacity = Math.Clamp(opacity = to, 0, 1); }
+    }
+
+    /// <summary>
     /// Whether Windows draws its blur at all: transparency effects on, and the energy saver off (it turns them off by
     /// its own route, which the transparency switch doesn't report; Windows' own acrylic checks both). Without them
     /// the backdrop comes out flat, so Sea glass waits, greyed out, and the island stays solid. Replaceable in tests.

@@ -71,7 +71,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
     internal static readonly (string name, char glyph)[] Sections =
     {
         ("Appearance", ''), ("Behavior", ''), ("Live Activities", ''), ("Games", ''), ("Notifications", Glyph.Bell), ("Sounds", ''),
-        ("Widgets", ''), ("Capture", ''), ("Downloads", Glyph.Download), ("Search & Keys", Glyph.Keyboard), ("Clipboard & Emoji", Glyph.Clipboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About", ''), ("Feedback", Glyph.Message),
+        ("Widgets", ''), ("Capture", ''), ("Downloads", Glyph.Download), ("Windows", '\uE7C4'), ("Search & Keys", Glyph.Keyboard), ("Clipboard & Emoji", Glyph.Clipboard), ("Home Assistant", Glyph.Home), ("Spotify", Glyph.Music), ("About", ''), ("Feedback", Glyph.Message),
     };
 
     public SettingsWindow(App a, Hub s, Func<Config> cfg, Action<Config> onApply, Action<Config> onPreview = null)
@@ -2077,6 +2077,43 @@ public sealed unsafe partial class SettingsWindow : IMoving
         L.End();
     }
 
+    void WindowsSection(Layout L)
+    {
+        L.Header("Arranging windows");
+        Toggle(L, "arrange", "Arrange windows with Isola", work.Arrange ? "Drag a window to another, to a side, or to the top of the screen" : "Windows stick together as you drag them, and go to sides and ready-made layouts",
+            work.Arrange, v => work.Arrange = v, find: "snap, snapping, tiling, layout");
+        if (work.Arrange && Isola.Arrange.Slick.On) L.Note("The Slick Window Arrangement mod in Windhawk is on too, and both would move your windows. Turn the mod off to use Isola's");
+        using (When("arrdist", work.Arrange))
+            Slider(L, "arrdist", "Windows stick from", work.ArrangeDistance == 0 ? "They don't stick" : null, work.ArrangeDistance, 0, 60, v => v < 1 ? "Off" : $"{v:0} px", v => work.ArrangeDistance = (int)v, 5);
+        using (When("arrgap", work.Arrange))
+            Slider(L, "arrgap", "Gap between windows", null, work.ArrangeGap, 0, 32, v => v < 1 ? "None" : $"{v:0} px", v => work.ArrangeGap = (int)v, 2);
+        using (When("arrglass", work.Arrange))
+            Toggle(L, "arrglass", "Glass between windows", "Windows near each other melt together, and joined ones share an outline", work.ArrangeGlass, v => work.ArrangeGlass = v);
+        using (When("arrmatch", work.Arrange && work.ArrangeGlass))
+            Toggle(L, "arrmatch", "Match the window it joins", "Let go with the glass joined, a window takes the other's height or width", work.ArrangeMatch, v => work.ArrangeMatch = v);
+        using (When("arrslide", work.Arrange))
+            Toggle(L, "arrslide", "Throw windows", "Let go in motion, a window slides on and sticks to what it meets", work.ArrangeSlide, v => work.ArrangeSlide = v);
+        using (When("arredges", work.Arrange))
+            Toggle(L, "arredges", "Sides and layouts", "Drag to a side for half the screen, to a corner for a quarter, to the top middle for layouts", work.ArrangeEdges, v => work.ArrangeEdges = v);
+        using (When("arrkeys", work.Arrange))
+            Toggle(L, "arrkeys", "Win and the arrow keys", "In place of Windows' own. The same arrow again goes to the next screen, or to a third and two thirds", work.ArrangeKeys, v => work.ArrangeKeys = v);
+        using (When("arrassist", work.Arrange && (work.ArrangeEdges || work.ArrangeKeys)))
+            Toggle(L, "arrassist", "Fill the space that's left", "Offers your other windows for the free part of the screen", work.ArrangeAssist, v => work.ArrangeAssist = v);
+        using (When("arrfree", work.Arrange))
+            Seg(L, "arrfree", "Move freely with", "Held while dragging, nothing sticks. With Shift, joined windows move together", new[] { "Ctrl", "Alt" }, new[] { "ctrl", "alt" }, work.ArrangeFree, v => work.ArrangeFree = v);
+        L.Header("Isola's window switcher");
+        Toggle(L, "alttab", "Isola's window switcher", work.AltTab ? "On Alt+Tab, in place of Windows' own. Hold Alt and type to find a window" : "A different Alt+Tab, made by Isola, in place of Windows' own", work.AltTab, v => work.AltTab = v);
+        using (When("alttabon", work.AltTab))
+            Seg(L, "alttabon", "Opens on", "Alt+Tab and Win+Alt+Tab both open there", new[] { "Pointer's screen", "Main screen" }, new[] { "pointer", "main" }, work.AltTabScreen, v => work.AltTabScreen = v);
+        using (When("alttabwin", work.AltTab))
+            Seg(L, "alttabwin", "Alt+Tab shows", work.AltTabWindows == "screen" ? "Win+Alt+Tab shows them all" : "Win+Alt+Tab shows only the pointer's screen", new[] { "All windows", "Pointer's screen" }, new[] { "all", "screen" }, work.AltTabWindows, v => work.AltTabWindows = v);
+        using (When("alttabstay", work.AltTab))
+            Toggle(L, "alttabstay", "Alt+Tab stays open", work.AltTabStays ? "Enter or a click picks a window. Ctrl+Alt+Tab goes to it when you let go" : "Off: it goes to the window when you let go, and Ctrl+Alt+Tab stays open", work.AltTabStays, v => work.AltTabStays = v);
+        using (When("alttabapp", work.AltTab))
+            Toggle(L, "alttabapp", "Alt+` for one app", "Goes through the windows of the app you're in, with the key over Tab", work.AltTabSameApp, v => work.AltTabSameApp = v);
+        L.End();
+    }
+
     void Keys(Layout L)
     {
         L.Header("Search");
@@ -2110,16 +2147,6 @@ public sealed unsafe partial class SettingsWindow : IMoving
         KeyRow(L, "hkopen", "Open the island", "To use it from the keyboard, unless a game or video is fullscreen", work.IslandHotkey, v => work.IslandHotkey = v);
         KeyRow(L, "hkt", "Show / hide the island", "Unless a game or video is fullscreen", work.ToggleHotkey, v => work.ToggleHotkey = v);
         KeyRow(L, "hkmute", "Mute the microphone", "In every app at once, in games too", work.MuteHotkey, v => work.MuteHotkey = v);
-        L.Header("Isola's window switcher");
-        Toggle(L, "alttab", "Isola's window switcher", work.AltTab ? "On Alt+Tab, in place of Windows' own. Hold Alt and type to find a window" : "A different Alt+Tab, made by Isola, in place of Windows' own", work.AltTab, v => work.AltTab = v);
-        using (When("alttabon", work.AltTab))
-            Seg(L, "alttabon", "Opens on", "Alt+Tab and Win+Alt+Tab both open there", new[] { "Pointer's screen", "Main screen" }, new[] { "pointer", "main" }, work.AltTabScreen, v => work.AltTabScreen = v);
-        using (When("alttabwin", work.AltTab))
-            Seg(L, "alttabwin", "Alt+Tab shows", work.AltTabWindows == "screen" ? "Win+Alt+Tab shows them all" : "Win+Alt+Tab shows only the pointer's screen", new[] { "All windows", "Pointer's screen" }, new[] { "all", "screen" }, work.AltTabWindows, v => work.AltTabWindows = v);
-        using (When("alttabstay", work.AltTab))
-            Toggle(L, "alttabstay", "Alt+Tab stays open", work.AltTabStays ? "Enter or a click picks a window. Ctrl+Alt+Tab goes to it when you let go" : "Off: it goes to the window when you let go, and Ctrl+Alt+Tab stays open", work.AltTabStays, v => work.AltTabStays = v);
-        using (When("alttabapp", work.AltTab))
-            Toggle(L, "alttabapp", "Alt+` for one app", "Goes through the windows of the app you're in, with the key over Tab", work.AltTabSameApp, v => work.AltTabSameApp = v);
         L.End();
     }
 
@@ -3497,6 +3524,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
             case "Widgets": Widgets(L); break;
             case "Capture": CaptureSection(L); break;
             case "Downloads": DownloadsSection(L); break;
+            case "Windows": WindowsSection(L); break;
             case "Search & Keys": Keys(L); break;
             case "Clipboard & Emoji": ClipboardSection(L); break;
             case "Home Assistant": HomeAssistantSection(L); break;

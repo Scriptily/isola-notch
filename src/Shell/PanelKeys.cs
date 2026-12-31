@@ -46,7 +46,9 @@ public sealed unsafe partial class PanelKeys : IDisposable
 
     /// <summary>Alt+Tab, for the window switcher: the same hook, so a key is looked at once.</summary>
     public readonly SwitchKeys Switch = new();
-    public PanelKeys() { Switch.Changed = Sync; Switch.Panel = () => open; }
+    /// <summary>The Windows key and the arrows, for arranging windows.</summary>
+    public readonly ArrangeKeys Arrange = new();
+    public PanelKeys() { Switch.Changed = Arrange.Changed = Sync; Switch.Panel = () => open; }
 
     /// <summary>
     /// A key that reached a window of Isola's and closed it (a number or Enter in the window switcher). While it's still down its
@@ -147,6 +149,8 @@ public sealed unsafe partial class PanelKeys : IDisposable
         if (Seen != null && ForNotices(vk, down)) Post(() => Seen(vk, !down));
         if ((Switch.On || Switch.Up || Switch.Holding) && Switch.OnKey(vk, scan, down, IsDown(0x11), IsDown(0x10), IsDown(0x12), IsDown(0x5B) || IsDown(0x5C), taken,
             waitingSince is var s && s != 0 ? now - s : 0, a => Tell(a, now), Mask)) return down || !SawItDown(vk);
+        if ((Arrange.On || Arrange.Held || !down && taken.Contains(vk)) && !(open && vk == 0x1B) && Arrange.OnKey(vk, down, IsDown(0x11), IsDown(0x10), IsDown(0x12), IsDown(0x5B) || IsDown(0x5C), taken,
+            waitingSince is var u && u != 0 ? now - u : 0, a => Tell(a, now), Mask)) return down || !SawItDown(vk);
         if (!down) { if (open && vk is 0x11 or 0xA2 or 0xA3) Tell(() => Control?.Invoke(false), now); if (open && vk is 0x10 or 0xA0 or 0xA1) Tell(() => ShiftKey?.Invoke(false), now); return taken.Remove(vk) && !SawItDown(vk); }
         if (vk == spent) { if (IsDown(vk)) return true; spent = 0; }
         bool ctrl = IsDown(0x11), shift = IsDown(0x10), alt = IsDown(0x12), win = IsDown(0x5B) || IsDown(0x5C);
@@ -222,7 +226,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
     public bool Refused => refused;
     volatile bool refused;
 
-    bool Wanted => open || caught != null || winV || winDot || Switch.On || Switch.Up || Switch.Holding;
+    bool Wanted => open || caught != null || winV || winDot || Switch.On || Switch.Up || Switch.Holding || Arrange.On || Arrange.Held;
 
     void Sync()
     {
@@ -299,7 +303,7 @@ public sealed unsafe partial class PanelKeys : IDisposable
         return CallNextHookEx(0, code, w, l);
     }
 
-    public void Dispose() { winV = winDot = false; open = false; Switch.On = Switch.Up = false; lock (gate) if (thread != null) PostThreadMessageW(threadId, WM_LOOK, 0, 0); }
+    public void Dispose() { winV = winDot = false; open = false; Switch.On = Switch.Up = false; Arrange.On = Arrange.Held = false; lock (gate) if (thread != null) PostThreadMessageW(threadId, WM_LOOK, 0, 0); }
 
     // ---- sending keys -------------------------------------------------------------------------------------------
 

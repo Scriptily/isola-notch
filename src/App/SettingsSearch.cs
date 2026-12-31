@@ -60,6 +60,7 @@ public static class SettingsSearch
         (new[] { "hover", "peek" }, new[] { "hover" }),
         (new[] { "focus", "dnd", "disturb" }, new[] { "while you're focused", "hold notifications" }),
         (new[] { "alttab", "switcher", "switching", "taskview", "multitasking", "desktop", "desktops" }, new[] { "window switcher" }),
+        (new[] { "snap", "snapping", "tile", "tiling", "layout", "layouts", "zones", "fancyzones", "magnet", "arrows", "split", "half" }, new[] { "arrange windows", "sides and layouts", "win and the arrow", "stick" }),
         (new[] { "winv", "paste", "copied" }, new[] { "clipboard panel", "panel with win v", "clipboard" }),
         (new[] { "tab", "tabs", "reorder", "rearrange", "order" }, new[] { "a tab on the island" }),
     });
