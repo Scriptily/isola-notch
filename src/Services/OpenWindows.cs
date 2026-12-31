@@ -253,29 +253,8 @@ public sealed unsafe partial class OpenWindows
     /// <summary>To the taskbar, or back from it, without the keyboard going anywhere.</summary>
     public static void PutAway(nint h, bool away) => ShowWindowAsync(Shown(h), away ? 7 /*SW_SHOWMINNOACTIVE*/ : 4 /*SW_SHOWNOACTIVATE*/);
 
-    /// <summary>
-    /// A screen shared out: two halves, a half and two quarters, four quarters, and from five on rows. A tall screen is
-    /// shared from top to bottom.
-    /// </summary>
-    internal static RECT[] Shared(RECT work, int n)
-    {
-        bool tall = work.Height > work.Width;
-        int length = tall ? work.Height : work.Width, depth = tall ? work.Width : work.Height;
-        // by columns along the longer side, each with its number of windows
-        int cols = n <= 3 ? Math.Min(n, 2) : (int)MathF.Ceiling(MathF.Sqrt(n));
-        var cells = new List<RECT>();
-        for (int c = 0; c < cols; c++)
-        {
-            int rows = n / cols + (c >= cols - n % cols ? 1 : 0);   // the first ones get the bigger share
-            int a = length * c / cols, b = length * (c + 1) / cols;
-            for (int r = 0; r < rows; r++)
-            {
-                int t = depth * r / rows, u = depth * (r + 1) / rows;
-                cells.Add(tall ? new RECT(work.Left + t, work.Top + a, work.Left + u, work.Top + b) : new RECT(work.Left + a, work.Top + t, work.Left + b, work.Top + u));
-            }
-        }
-        return cells.ToArray();
-    }
+    /// <summary>A screen shared out between windows, with nothing between them.</summary>
+    internal static RECT[] Shared(RECT work, int n) => Isola.Arrange.Layouts.Shared(work, n).Select(c => c.On(work, 0)).ToArray();
 
     /// <summary>
     /// One step of putting a window where <paramref name="cell"/> is: false when there's nothing left to do. A maximized or

@@ -49,6 +49,21 @@ public static class Layouts
     // side by side, columns of a screen this narrow are too thin for a window
     static readonly Cell[][] upright = flat.Select(l => l.Select(c => c.Turned()).OrderBy(c => c.T).ThenBy(c => c.L).ToArray()).ToArray();
 
+    /// <summary>
+    /// A screen shared out between up to six windows: two halves, a half and two quarters, four quarters, and from five
+    /// on thirds. A tall screen is shared from top to bottom.
+    /// </summary>
+    public static Cell[] Shared(RECT work, int n)
+    {
+        // by columns along the longer side, each with its number of windows; the first ones get the bigger share
+        int cols = n <= 3 ? Math.Min(n, 2) : (int)Math.Ceiling(Math.Sqrt(n));
+        var cells = new List<Cell>();
+        for (int c = 0; c < cols; c++)
+            for (int r = 0, rows = n / cols + (c >= cols - n % cols ? 1 : 0); r < rows; r++)
+                cells.Add(new(Cell.Full * c / cols, Cell.Full * r / rows, Cell.Full * (c + 1) / cols, Cell.Full * (r + 1) / rows));
+        return cells.Select(c => work.Height > work.Width ? c.Turned() : c).ToArray();
+    }
+
     /// <summary>The layouts offered on a screen: six, each made of two to four places.</summary>
     public static IReadOnlyList<Cell[]> For(RECT work) => work.Height > work.Width ? upright : flat;
 

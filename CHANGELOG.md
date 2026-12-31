@@ -42,6 +42,9 @@ notes.
 
 ### Changed
 
+- Windows put side by side from Isola's window switcher (`Space`) are arranged like
+  dragged ones: joined, with the same gap, and each gets its old size back when you
+  pull it away.
 - Isola's window switcher is on by default in new installations. If you already
   use Isola, it stays as you have it.
 - The settings of Isola's window switcher moved from Search & Keys to the new

@@ -677,15 +677,22 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
 
     readonly Dictionary<nint, string> apps = new();   // which app each window is of, as asked
 
+    /// <summary>Isola's arranging, when it's on, places windows chosen together: with its gap, joined, and each with its own size kept. False: it's off.</summary>
+    public Func<nint, List<nint>, bool> Share = (_, _) => false;
+
     /// <summary>The windows share the screen it's on, all of them in sight, with <paramref name="mine"/> in front and with the keyboard.</summary>
     void Together(List<OpenWindow> l, OpenWindow mine)
     {
         if (!open) return;
         if (mine == null || !l.Contains(mine)) mine = l[^1];
-        var cells = OpenWindows.Shared(Win32.MonitorRect(monitor, work: true), l.Count);
+        nint on = monitor;
         End(false);
         Destroy();   // at once: the windows move under where it was
-        for (int i = 0; i < l.Count; i++) Settle(l[i].Hwnd, cells[i], 0);
+        if (!Share(on, l.Select(w => w.Hwnd).ToList()))
+        {
+            var cells = OpenWindows.Shared(Win32.MonitorRect(on, work: true), l.Count);
+            for (int i = 0; i < l.Count; i++) Settle(l[i].Hwnd, cells[i], 0);
+        }
         // all of them over the rest, this one last
         foreach (var w in l) if (w != mine) { Windows.Came(w.Hwnd); if (!w.OnTop) OpenWindows.ToFront(w.Hwnd); }
         Bring(mine.Hwnd);
@@ -693,7 +700,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         Log.D("switch", $"{l.Count} windows side by side {(clock.Now - began) * 1000:0} ms after the press");
     }
 
-    void Settle(nint h, RECT cell, int tries)
+    internal static void Settle(nint h, RECT cell, int tries = 0)
     {
         if (OpenWindows.Settle(h, cell) && tries < 5) Ui.After(0.06, () => Settle(h, cell, tries + 1));
     }

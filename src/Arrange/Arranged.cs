@@ -82,6 +82,7 @@ public sealed class Arranged
         }
         return near;
     }
+    public Screen On(nint monitor) => desk.Screens().FirstOrDefault(s => s.Handle == monitor);
     Screen ScreenOf(RECT r) => ScreenAt((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
 
     /// <summary>The place a window is in now; null when it's in none, or was moved out of it.</summary>
@@ -151,6 +152,19 @@ public sealed class Arranged
         desk.Send([(h, to)], s.Work);
         Regroup();
         if (offer) Room(h, s, Layouts.Left(c, Taken(s, h), layout), layout);
+    }
+
+    /// <summary>A screen shared between windows, chosen together in the switcher.</summary>
+    /// <param name="mine">whether this one may be arranged; one that mayn't leaves its part to whoever asked</param>
+    /// <returns>each one's part: where it's going, or for one that mayn't, where it would</returns>
+    public (nint h, RECT at, bool sent)[] Share(Screen s, IReadOnlyList<nint> windows, Func<nint, bool> mine)
+    {
+        var cells = Layouts.Shared(s.Work, windows.Count);
+        return windows.Select((h, i) =>
+        {
+            bool m = mine(h); if (m) Put(h, s, cells[i], cells, offer: false);
+            return (h, cells[i].On(s.Work, s.Px(Gap)), m);
+        }).ToArray();
     }
 
     void Maximize(nint h, RECT? was = null)

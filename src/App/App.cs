@@ -1286,7 +1286,7 @@ public sealed unsafe partial class App
         switcher = new WindowSwitcher(clip.Keys, () => cfg, clock)
         {
             RefreshOf = RefreshPeriodOf,
-            Beneath = () => CaptureOverlay.Window,
+            Beneath = () => CaptureOverlay.Window, Share = ShareScreen,
             ScreenState = () => exclusive.State(), ScreenTaken = () => exclusive.State() == 3, Monitors = () => displays?.Monitors ?? [], IsGame = games.Known.Contains, GameWindow = IsGameWindow,
             Covered = () => clip.Open, KeysTaken = () => clip.Keys.Open, Uncover = (why, now) => { if (clip.Open) clip.Close(why, now); }, Accent = () => Paint.Accent(island),
             Window = (h, on) => { if (on) fullscreen.Ours.Add(h); else fullscreen.Ours.Remove(h); },
@@ -1359,6 +1359,14 @@ public sealed unsafe partial class App
     {
         Win32.GetWindowThreadProcessId(h, out uint pid);
         return pid != 0 && !gamePids.Contains(pid) && (pid == Environment.ProcessId || !Isola.Shared.AsYourself.Outranks(pid));
+    }
+
+    /// <summary>Windows marked in the switcher go to their places the way a dragged one does. A game's or an administrator's isn't one of them, and is only put into its part.</summary>
+    bool ShareScreen(nint on, List<nint> windows)
+    {
+        if (!cfg.Arrange || Showcasing || arranger?.Places.On(on) is not { } s) return false;
+        foreach (var (h, at, sent) in arranger.Places.Share(s, windows, h => OpenWindows.Arrangeable(h) && Arrangeable(h))) if (!sent) WindowSwitcher.Settle(h, at);
+        return true;
     }
 
     /// <summary>Room is left beside a window that was just arranged: the other windows are offered for it, once it has arrived.</summary>

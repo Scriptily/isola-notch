@@ -245,7 +245,7 @@ Keep holding Alt to do more:
 | --- | --- |
 | Letters | Find a window by its name or app |
 | `1` to `9` | Go straight to one |
-| `Space` | Put it side by side with the one you're in, or mark up to six |
+| `Space` | Put it side by side with the one you're in, or mark up to six to share the screen |
 | `Shift+Up`, `Shift+Down` | Keep it on top, or put it away |
 | `Shift+Left`, `Shift+Right` | Move it to another screen |
 | `Ctrl+Left`, `Ctrl+Right` | Look at another desktop |

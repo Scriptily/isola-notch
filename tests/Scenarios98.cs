@@ -188,4 +188,15 @@ public static partial class Scenarios
         c.AltTab = c.Arrange = c.ClipboardPanel = false;
         var back = System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(c, ConfigJson.Default.Config), ConfigJson.Default.Config); True(!back.AltTab && !back.Arrange && !back.ClipboardPanel, "off stays off");
     }
+
+    [Scenario("windows marked in the switcher go to their places as dragged ones do: with the gap, standing together, each with its own size kept; a game's gets its part and isn't one of them")]
+    public static void SwitcherSharesByPlaces()
+    {
+        var a = Win(100, 100, 700, 500); var d = new FakeScreens((1, a), (2, Win(900, 200, 700, 500)), (3, Win(300, 300, 640, 480)), (4, Win(0, 0, 800, 600))); d.Max.Add(2); d.Min.Add(3);
+        var got = d.A.Share(d.All[0], [1, 2, 3], _ => true); d.Land(); True(got.All(g => g.sent) && got.All(g => d.At[g.h].Equals(g.at)), "each in its part");
+        Eq((d.Cell(0, 0, 6, 12), d.Cell(6, 0, 12, 6), d.Cell(6, 6, 12, 12)), (d.At[1], d.At[2], d.At[3]), "a half and two quarters, maximized or put away before or not"); Eq("1+2+3", d.Groups, "they stand together"); Eq("", d.Rooms, "nothing more is offered");
+        Eq((a, Win(900, 200, 700, 500), Win(300, 300, 640, 480)), (d.Before[1], d.Before[2], d.Before[3]), "and the size each had is kept");
+        d = new FakeScreens((1, a), (4, Win(0, 0, 800, 600))); got = d.A.Share(d.All[0], [1, 4], h => h != 4); d.Land(); Eq((d.Cell(6, 0, 12, 12), false), (got[1].at, got[1].sent), "a game's: its part is said"); Eq(Win(0, 0, 800, 600), d.At[4], "and it's left to whoever asked"); Eq(d.Cell(0, 0, 6, 12), d.At[1], "beside it");
+        True(d.A.On(1) != null && d.A.On(77) == null, "on the switcher's screen");
+    }
 }
