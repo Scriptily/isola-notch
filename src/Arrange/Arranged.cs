@@ -27,6 +27,8 @@ public interface IDesk
     /// <summary>All of the screen, with the size it's given back to later.</summary>
     void Maximize(nint h, RECT normal);
     void Minimize(nint h);
+    /// <summary>One that was put away comes back, to the front.</summary>
+    void Return(nint h);
 }
 
 /// <summary>What a window that's held would do if it were let go now.</summary>
@@ -185,6 +187,9 @@ public sealed class Arranged
     /// <summary>The drag was given up, and it goes back to where it was.</summary>
     public void GivenUp(nint h) { if (places.ContainsKey(h)) going.Add(h); Held = 0; }
 
+    /// <summary>The window the arrows put away last, for a moment.</summary>
+    public nint Away;
+
     /// <summary>The Windows key and an arrow.</summary>
     public void Key(ArrangeKey k, nint h)
     {
@@ -200,7 +205,7 @@ public sealed class Arranged
             case StepDoes.Cell: PutKey(h, step.Next ? next : s, step.Cell); break;
             case StepDoes.Maximize: Maximize(h); break;
             case StepDoes.Restore: Restore(h); break;
-            case StepDoes.Minimize: desk.Minimize(h); break;
+            case StepDoes.Minimize: desk.Minimize(h); Away = h; break;
         }
     }
 

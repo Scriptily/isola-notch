@@ -28,6 +28,8 @@ public sealed unsafe partial class RealDesk(WindowDrag drag, Func<IReadOnlyList<
     public void Maximize(nint h, RECT normal) { drag.Leave(h); if (!OpenWindows.Maximize(h, normal)) Log.D("arrange", $"{Win32.ClassName(h)} can't be maximized"); }
     public void Minimize(nint h) { drag.Leave(h); Win32.PostMessageW(OpenWindows.Shown(h), 0x112 /*WM_SYSCOMMAND*/, 0xF020 /*SC_MINIMIZE*/, 0); }
 
+    public void Return(nint h) => OpenWindows.GoTo(h);
+
     /// <summary>Right under <paramref name="front"/>, in the order they lie in now: ones that stand with it.</summary>
     public static void Follow(nint front, IReadOnlyList<nint> others)
     {

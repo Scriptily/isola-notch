@@ -107,4 +107,21 @@ public static partial class Scenarios
             int cx = s.Bounds.Left + w / 2; True(p.Wanted(new POINT(cx, 55), false) && p.Wanted(new POINT(cx, p.On.Bottom - 2), true) && !p.Wanted(new POINT(cx, p.On.Bottom - 2), false) && !p.Wanted(new POINT(s.Bounds.Left + 5, 55), false) && !p.Wanted(new POINT(cx, 50 + t / 2), true), "comes at the top, stays while used");
         }
     }
+
+    [Scenario("a window put away with the arrows comes back with Up while it's fresh, whatever is in front by then; later Up is the front window's")]
+    public static void ArrowsBringBack()
+    {
+        var r = new ArrangeRig((1, Win(300, 300, 500, 400)), (2, Win(900, 200, 600, 700))); r.A.Key(ArrangeKey.Down, 1); True(r.D.Min.Contains(1), "away"); r.Wait(0.5); r.A.Key(ArrangeKey.Up, 2); True(!r.D.Min.Contains(1) && !r.D.Max.Contains(2), "back"); 
+        r.A.Key(ArrangeKey.Down, 1); r.A.Key(ArrangeKey.Up, 0); True(!r.D.Min.Contains(1), "with nothing in front too");
+        r.A.Key(ArrangeKey.Up, 2); True(r.D.Max.Contains(2), "once"); r.A.Key(ArrangeKey.Down, 1); r.Wait(5); r.A.Key(ArrangeKey.Down, 2); r.A.Key(ArrangeKey.Up, 2); True(r.D.Min.Contains(1), "not after a while");
+    }
+
+    [Scenario("the glass is around the windows and never over one, not where two of them overlap either")]
+    public static void GlassGoesAround()
+    {
+        RECT a = Win(100, 100, 400, 300), b = Win(300, 200, 400, 300); var goo = new Goo(); goo.Set([new(a, 8, 6, 60), new(b, 8, 6, 60)]);
+        using var all = GlassSheet.Path(goo.Lines(), new(50, 50)); using var g = GlassSheet.Cut(all, [a, b], new(50, 50), 8);
+        bool In(int x, int y) => g.FillContainsPoint(new System.Numerics.Vector2(x - 50, y - 50));
+        True(!In(400, 300), "in both"); True(!In(150, 150) && !In(650, 450), "in one"); True(In(97, 250) && In(703, 350), "the rims"); True(!In(80, 250) && !In(720, 350), "outside");
+    }
 }

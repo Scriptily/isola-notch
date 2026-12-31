@@ -1330,8 +1330,9 @@ public sealed unsafe partial class App
         {
             if (switcher.Open) switcher.Close("a window is arranged");
             nint h = OpenWindows.Root(Win32.GetForegroundWindow());
-            if (!OpenWindows.Arrangeable(h) || drag.Now != null) return;
-            Log.D("arrange", $"Win+{k}: {Win32.ClassName(h)}"); Try(() => arranger.Key(k, h));
+            if (drag.Now != null) return;
+            if (!OpenWindows.Arrangeable(h)) h = 0;
+            Log.D("arrange", $"Win+{k}: {(h == 0 ? "no window" : Win32.ClassName(h))}"); Try(() => arranger.Key(k, h));
         };
         // whatever goes wrong with it, the island and every window go on
         void Try(Action a) { try { a(); } catch (Exception ex) { Log.E("arrange", "arranging a window failed", ex); arranger.Clear(); } }

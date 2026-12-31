@@ -84,7 +84,7 @@ public sealed unsafe partial class GlassSheet : IGlass
             last.Clear(); last.AddRange(drops); lastHoles.Clear(); lastHoles.AddRange(cut);
             goo.Set(drops);
             var lines = goo.Lines(MathF.Max(3, 3.5f * scale));
-            using var around = Path(lines, [], 0); using var inside = Path(lines, cut, round * scale);
+            using var around = Path(lines, new(x, y)); using var inside = Cut(around, cut, new(x, y), round * scale);
             pane.Shape(around, inside, scale, see);
         }
         pane.Fade(drops.Count == 0 ? 0 : opacity);
@@ -102,10 +102,10 @@ public sealed unsafe partial class GlassSheet : IGlass
         if (!shown) { shown = true; Win32.ShowWindow(hwnd, 4 /*SW_SHOWNOACTIVATE*/); if (under != 0) Below(under); }
     }
 
-    ID2D1PathGeometry Path(List<Vector2[]> lines, List<RECT> holes, float round)
+    internal static ID2D1PathGeometry Path(List<Vector2[]> lines, Vector2 o)
     {
         var g = Gfx.D2DFactory.CreatePathGeometry();
-        using var s = g.Open(); var o = new Vector2(x, y);
+        using var s = g.Open();
         s.SetFillMode(Vortice.Direct2D1.FillMode.Alternate);
         foreach (var l in lines)
         {
@@ -113,17 +113,23 @@ public sealed unsafe partial class GlassSheet : IGlass
             for (int i = 1; i < l.Length; i++) s.AddLine(l[i] - o);
             s.EndFigure(FigureEnd.Closed);
         }
-        foreach (var h in holes)
-        {
-            float a = h.Left - x, b = h.Top - y, c = h.Right - x, d = h.Bottom - y, r = Math.Min(round, Math.Min(c - a, d - b) / 2);
-            void Corner(float px, float py) => s.AddArc(new ArcSegment { Point = new(px, py), Size = new D2D.Size(r, r), SweepDirection = SweepDirection.Clockwise, ArcSize = ArcSize.Small });
-            s.BeginFigure(new Vector2(a + r, b), FigureBegin.Filled);
-            s.AddLine(new Vector2(c - r, b)); Corner(c, b + r); s.AddLine(new Vector2(c, d - r)); Corner(c - r, d);
-            s.AddLine(new Vector2(a + r, d)); Corner(a, d - r); s.AddLine(new Vector2(a, b + r)); Corner(a + r, b);
-            s.EndFigure(FigureEnd.Closed);
-        }
         s.Close();
         return g;
+    }
+
+    /// <summary>Without the windows in it. One after the other: windows lie over each other, and what's in two of them is no less in one.</summary>
+    internal static ID2D1Geometry Cut(ID2D1PathGeometry from, List<RECT> holes, Vector2 o, float round)
+    {
+        ID2D1Geometry left = from;
+        foreach (var h in holes)
+        {
+            using var hole = Gfx.D2DFactory.CreateRoundedRectangleGeometry(new RoundedRectangle(new System.Drawing.RectangleF(h.Left - o.X, h.Top - o.Y, h.Width, h.Height), round, round));
+            var less = Gfx.D2DFactory.CreatePathGeometry();
+            using (var s = less.Open()) { left.CombineWithGeometry(hole, CombineMode.Exclude, s); s.Close(); }
+            if (left != from) left.Dispose();
+            left = less;
+        }
+        return left;
     }
 
     public void Under(nint h)

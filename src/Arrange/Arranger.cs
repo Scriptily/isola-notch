@@ -165,7 +165,18 @@ public sealed class Arranger : IDisposable
 
     void EndGlass() { if (stands != 0 || held != 0 || model.Held != 0) still = false; model.End(); stands = thrown = 0; adopted.Clear(); near.Clear(); }
 
-    public void Key(ArrangeKey k, nint h) { if (held != 0 || h == 0) return; EndGlass(); Places.Look(); Places.Key(k, h); Wake(); }
+    /// <summary>The Windows key and an arrow, with the window in front; 0: none that can be arranged.</summary>
+    public void Key(ArrangeKey k, nint h)
+    {
+        if (held != 0) return;
+        nint away = clock.Now - putAway < 4 ? Places.Away : 0; Places.Away = 0;
+        // Up right after Down: what went away comes back, whatever is in front by now
+        if (k == ArrangeKey.Up && away != 0 && desk.Exists(away) && desk.Minimized(away)) { desk.Return(away); return; }
+        if (h == 0) return;
+        EndGlass(); Places.Look(); Places.Key(k, h); Wake();
+        if (Places.Away != 0) putAway = clock.Now;
+    }
+    double putAway = double.NegativeInfinity;
 
     /// <summary>Another window came to the front: the ones it stands with come along.</summary>
     public void Came(nint h)

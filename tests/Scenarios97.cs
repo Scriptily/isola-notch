@@ -17,7 +17,7 @@ public static partial class Scenarios
         public bool Exists(nint h) => At.ContainsKey(h); public bool Maximized(nint h) => Max.Contains(h); public bool Minimized(nint h) => Min.Contains(h); public bool Sizes(nint h) => !Fixed.Contains(h);
         public RECT? Normal(nint h) => At.TryGetValue(h, out var r) ? r : null;
         public void Send(IReadOnlyList<(nint h, RECT to)> p, RECT? within) { foreach (var (h, to) in p) On[h] = to; }
-        public void Maximize(nint h, RECT normal) { Max.Add(h); At[h] = normal; Log += $"max{h} "; } public void Minimize(nint h) { Min.Add(h); Log += $"min{h} "; }
+        public void Maximize(nint h, RECT normal) { Max.Add(h); At[h] = normal; Log += $"max{h} "; } public void Minimize(nint h) { Min.Add(h); Log += $"min{h} "; } public void Return(nint h) { Min.Remove(h); Log += $"back{h} "; }
         public void Land() { foreach (var (h, r) in On.ToList()) { Max.Remove(h); Min.Remove(h); At[h] = r; On.Remove(h); A.Arrived(h, r); } }
         public void Press(nint h, params ArrangeKey[] keys) { foreach (var k in keys) { A.Key(k, h); Land(); } }
         public string Groups => string.Join(" ", A.Groups.Select(g => string.Join("+", g.At.Keys.OrderBy(x => x))));

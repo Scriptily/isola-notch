@@ -143,6 +143,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         else if (Run.Dragging && !ButtonDown()) { Win32.GetCursorPos(out var p); Run.Release(p, t); }
         // the pointer put somewhere (a remote desktop, a tablet) passes no hook, and Windows drops one for good that once answered late
         else if (Run.Dragging && t - heard > 0.03) { Win32.GetCursorPos(out var p); if (p.X != seen.X || p.Y != seen.Y) { seen = p; Run.Move(p, t); } }
+        if (over > t && Run.Dragging && t > lifted + 0.05) { lifted = t; if (Run.Now is { } now && Covered(now.Start.Hwnd)) Raise(now.Start.Hwnd); }
         Run.Step(t);
         if (!Run.Dragging && mouse != 0) EndLooking();
         if (sizing != null) Size();
@@ -256,20 +257,31 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         nint h = n.Start.Hwnd; int gap = (int)MathF.Round(set.Gap * n.Start.Scale);
         var works = Works(); var others = Others(h);
         Run.Renew(new Magnet(others, works, gap), new Magnet(others.Where(o => !n.Start.With.ContainsKey(o.h)), works, gap), works);
-        if (Win32.GetForegroundWindow() is var front && front != h && front != 0) Raise(h);
+        over = clock.Now + 0.6; Raise(h);
     });
 
     /// <summary>
-    /// Over the window in front, without taking the keyboard from it. Windows lets only the program in front do that in
-    /// one step, but putting that one under it is allowed to anybody.
+    /// Over every other window, without taking the keyboard from the one in front. Windows lets nobody but the program in
+    /// front do that in one step; to be on top of all for an instant and then not is allowed, and ends in the same place.
     /// </summary>
     internal static void Raise(nint h)
     {
-        const uint only = Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | 0x4000 /*SWP_ASYNCWINDOWPOS*/;
-        Win32.SetWindowPos(h, 0 /*HWND_TOP*/, 0, 0, 0, 0, only);
-        nint front = Win32.GetForegroundWindow();
-        if (front != 0 && front != h && (Win32.GetWindowLongPtr(front, Win32.GWL_EXSTYLE) & Win32.WS_EX_TOPMOST) == 0) Win32.SetWindowPos(front, h, 0, 0, 0, 0, only);
+        const uint only = Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | 0x4000 /*SWP_ASYNCWINDOWPOS*/ | 0x200 /*SWP_NOOWNERZORDER*/;
+        if ((Win32.GetWindowLongPtr(h, Win32.GWL_EXSTYLE) & Win32.WS_EX_TOPMOST) != 0) return;
+        Win32.SetWindowPos(h, -1 /*HWND_TOPMOST*/, 0, 0, 0, 0, only);
+        Win32.SetWindowPos(h, -2 /*HWND_NOTOPMOST*/, 0, 0, 0, 0, only);
     }
+
+    /// <summary>Whether another program's ordinary window lies over it.</summary>
+    static bool Covered(nint h)
+    {
+        int guard = 0;
+        for (nint o = Win32.GetTopWindow(0); o != 0 && o != h && guard++ < 3000; o = Win32.GetWindow(o, 2 /*GW_HWNDNEXT*/))
+            if ((Win32.GetWindowLongPtr(o, Win32.GWL_EXSTYLE) & Win32.WS_EX_TOPMOST) == 0 && Counts(o)) return true;
+        return false;
+    }
+    double lifted;
+    double over;   // until when the held window is kept over what came forward: Windows may only be done bringing that up a moment later
 
     void EndLooking() { if (mouse != 0) UnhookWindowsHookEx(mouse); mouse = 0; }
 
