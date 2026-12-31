@@ -535,4 +535,16 @@ public static partial class Scenarios
         using var e = new SettingsRig(new Hub(), new Config()); e.W.GoTo("Notifications"); e.Frames(30); e.ScrollShot(230, "apps-none"); True(e.Has("app:show:new") && !e.Has("apps:all") && !e.Has("f:appsearch"), "none yet");
         e.W.GoTo("Notifications"); e.W.WorkForTest.Announce = true; e.W.ChangedForTest(); e.Frames(40); var sl = e.W.UxForTest.Find("s:annvol"); e.ScrollShot(560, "apps-volume"); True(sl?.Adjust != null, "the voice's volume"); sl.Adjust(1); e.Frames(3); Eq(1.05, e.Cfg.AnnounceLevel, "a step up");
     }
+
+    [Scenario("the selected item in the clipboard panel is outlined in the island's accent color, whatever that is")]
+    public static void ClipPanelAccent()
+    {
+        foreach (uint hex in new[] { 0xe08a6cu, 0x30d158u })
+        {
+            using var r = new ClipRig(); var accent = Col.Legible(Col.Hex(hex)); r.View.Accent = () => accent; r.Key(0x28); r.Step(0.4); var b = r.View.Ux.Find("row:1").Box;
+            var (pr, pg, pb) = r.Off.Pixel((int)((b.X + 0.75f) * 2), (int)(b.CY * 2)); r.Shot("accent-" + hex.ToString("x"));
+            True(Math.Abs(pr - accent.R * 255) < 25 && Math.Abs(pg - accent.G * 255) < 25 && Math.Abs(pb - accent.B * 255) < 25, $"its outline is {pr},{pg},{pb}, not {accent.R * 255:0},{accent.G * 255:0},{accent.B * 255:0}");
+            r.Open(Services.Glyphs.Emoji); r.Shot("accent-emoji-" + hex.ToString("x"));
+        }
+    }
 }

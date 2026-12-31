@@ -59,8 +59,9 @@ notes.
   pull it away.
 - Isola's window switcher is on by default in new installations. If you already
   use Isola, it stays as you have it.
-- The selected window in Isola's window switcher is outlined in the island's
-  accent color, and the pointer stays an arrow over windows.
+- The selected window in Isola's window switcher and the selected item in the
+  clipboard and emoji panel are outlined in the island's accent color. Over windows in the
+  switcher, the pointer stays an arrow.
 - "Frosted glass over games" covers the glass around arranged windows too: with it
   off, that glass is solid wherever a game is in sight.
 - Huge pictures no longer hold Isola up. Pasting one from the clipboard history,

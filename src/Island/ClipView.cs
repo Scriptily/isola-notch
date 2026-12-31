@@ -535,11 +535,11 @@ public sealed partial class ClipView
         }
     }
 
-    /// <summary>A card's surface: each thing stands on its own, and the one the keys act on is outlined.</summary>
-    static void Surface(Canvas c, Box b, bool on, float hover = 0)
+    /// <summary>A card's surface: each thing stands on its own, and the one the keys act on is outlined, in the accent color of the tab's line and the caret.</summary>
+    void Surface(Canvas c, Box b, bool on, float hover = 0)
     {
         c.Fill(b, Col.White.A(on ? 0.11f : 0.055f + 0.03f * hover), Radius - Pad);
-        if (on) c.Stroke(b.Inset(0.75f), Col.White.A(0.92f), Radius - Pad - 0.75f, 1.5f);
+        if (on) c.Stroke(b.Inset(0.75f), Accent(), Radius - Pad - 0.75f, 1.5f);
         else c.Stroke(b.Inset(0.5f), Col.White.A(0.06f), Radius - Pad - 0.5f, 1);
     }
 
