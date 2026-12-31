@@ -37,7 +37,8 @@ public static partial class Scenarios
         /// <summary>The button came up, for a program that moves its window itself.</summary>
         public void Let() => looping = 0;
         public void Take(nint h) { if (looping == h) { looping = 0; Took = true; } }
-        public bool? Title = true; public int Asked; public readonly List<POINT> AskedAt = new(); public bool? Titled(nint h, POINT p) { Asked++; AskedAt.Add(new(p.X - At[h].Left, p.Y - At[h].Top)); return Asleep ? null : Title; }
+        public Action Meanwhile;   // what the mouse does while an answer is waited for
+        public bool? Title = true; public int Asked; public readonly List<POINT> AskedAt = new(); public bool? Titled(nint h, POINT p) { Asked++; AskedAt.Add(new(p.X - At[h].Left, p.Y - At[h].Top)); Meanwhile?.Invoke(); return Asleep ? null : Title; }
         public bool Maximized(nint h) => Max.Contains(h); public bool Held(int vk) => Keys.Contains(vk);
     }
 

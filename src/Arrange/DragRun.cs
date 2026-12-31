@@ -160,7 +160,9 @@ public sealed class DragRun
         {
             if (grip is not { } g || windows.Frame(start.Hwnd) is not { } f) return;
             if (!start.Unsure && t - askedAt < 0.1 && !last) return;   // the mouse waits for the answer too
-            askedAt = t; bool? title = windows.Titled(start.Hwnd, new(f.Left + g.x, f.Top + g.y));
+            // the mouse goes on while its program is waited for: by the answer the window may be taken over, or no drag at all
+            var of = start; askedAt = t; bool? title = windows.Titled(of.Hwnd, new(f.Left + g.x, f.Top + g.y));
+            if (start != of || taken) return;
             // it went on while it was asked: that was another spot of it
             if (title == false && !last && windows.Frame(start.Hwnd) is { } then && (then.Left != f.Left || then.Top != f.Top)) return;
             if (title == null && !last && (!start.Unsure || ++asks < 3)) return;

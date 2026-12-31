@@ -142,6 +142,20 @@ public static partial class Scenarios
         e.A.Join(1, Win(792, 500, 400, 300), 2); e.Land(); e.A.Look(); Eq("1+2", e.Groups, "one that had a half"); Eq(null, e.A.CellOf(2), "which it hasn't any more");
     }
 
+    [Scenario("the mouse goes on while a program is asked what its window is held by: taken over meanwhile it's taken once, and one that turns out to be sized is left alone")]
+    public static void MovedWhileAsked()
+    {
+        foreach (bool unsure in new[] { true, false })
+        {
+            var h = new Hand(slide: false); h.Desk.At[1] = Win(500, 300, 400, 300); h.PressLate(1, 700, 310, 4, 3, unsure); h.P = new(760, 340); h.Run.Move(h.P, h.T += 0.004); h.Desk.Pointer(h.P);
+            h.Desk.Meanwhile = () => { h.Desk.Meanwhile = null; foreach (int x in new[] { 770, 780, 790 }) { h.P = new(x, 340); h.Run.Move(h.P, h.T += 0.002); h.Desk.Pointer(h.P); } };
+            h.Wait(0.3); Eq((590, 330), (h.Desk.At[1].Left, h.Desk.At[1].Top), $"where the hand is, unsure {unsure}"); True(h.Desk.Took && h.Run.Dragging, "in the hand"); h.Up(); Eq("taken dropped rested ", h.Log.Contains("rested") ? h.Log : h.Log + "rested ", "once");
+        }
+        var s = new Hand(); int sized = 0; s.Run.Sized = _ => sized++; s.Desk.At[1] = Win(500, 300, 400, 300); s.PressLate(1, 700, 310, 4, 3, false); s.P = new(760, 340); s.Run.Move(s.P, s.T += 0.004); s.Desk.Pointer(s.P);
+        s.Desk.Meanwhile = () => { s.Desk.Meanwhile = null; s.Desk.Let(); s.Desk.At[1] = Win(560, 330, 340, 270); s.Run.Move(new(761, 341), s.T); };
+        s.Wait(0.3); Eq((1, false), (sized, s.Run.Dragging), "sized: no drag, and nothing fails");
+    }
+
     [Scenario("a program's dialog isn't offered for the room beside its own window")]
     public static void DialogStaysOut()
     {
