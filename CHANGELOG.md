@@ -47,6 +47,13 @@ notes.
   pull it away.
 - Isola's window switcher is on by default in new installations. If you already
   use Isola, it stays as you have it.
+- "Frosted glass over games" covers the glass around arranged windows too: with it
+  off, that glass is solid wherever a game is in sight.
+- Huge pictures no longer hold Isola up. Pasting one from the clipboard history,
+  adding one to the Shelf or the Convert tab, and keeping a big temporary file on
+  the Shelf happen in the background. The clipboard history keeps pictures of up
+  to 64 megapixels and 60 MB each (8K fits), 150 MB in all, and saves at most
+  200 MB of them on the disk.
 - The settings of Isola's window switcher moved from Search & Keys to the new
   Windows page.
 
@@ -55,6 +62,15 @@ notes.
 - Isola could crash while a browser started and stopped videos in quick
   succession. Windows sometimes hands out what a player is doing after having
   thrown it away; Isola now reads it at the one moment it's safe to.
+- Isola could also crash as a browser went on to its next video while the
+  waveform was moving to its sound.
+- A new screenshot pushed older pictures and texts out of the clipboard history,
+  and a big one wasn't listed at all. Windows' history has room for about 4 MB in
+  all, and Isola showed only what was left in it. Isola now keeps what Windows
+  drops and adds the pictures it refuses. What you delete or clear in Windows'
+  list still goes from Isola's.
+- A number and a name copied from a link, like a game's, were blurred as if they
+  were a password.
 
 ## [1.24] - 2026-12-30
 

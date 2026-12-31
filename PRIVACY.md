@@ -29,7 +29,7 @@ anywhere:
   nothing is recorded, saved or sent
 - Your clipboard history (Win+V), while the clipboard panel or the Clipboard
   tab is on, and what you pin there, each with the name and program file of the app it was copied from
-  (never a window's title or a page's address). The history is kept in memory and gone after a restart. With
+  (never a window's title or a page's address). Pictures too big for Windows' own history are read from the clipboard by Isola. The history is kept in memory and gone after a restart. With
   Settings -> Clipboard & Emoji -> Save the clipboard history on (it's off by default),
   the text and pictures in it, and those apps, are also saved in Isola's folder, encrypted, until
   you delete them, turn the setting (or both the panel and the tab) off, or 30 days have passed since you last
