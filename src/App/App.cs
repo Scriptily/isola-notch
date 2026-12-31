@@ -1310,7 +1310,7 @@ public sealed unsafe partial class App
             Now = () => drag.Now, Aimed = on => drag.Run.Aimed = on, GroupsChanged = g => drag.Groups = g, Sizing = () => drag.Sizes,
             MakeGlass = () => GlassSheet.Make(Ours, Solid), MakePicker = () => new PickerWindow(() => cfg, () => Paint.Accent(island), Ours, Solid()),
             Covered = () => switcher?.Open == true || island.Mode is Mode.Expanded, Follow = RealDesk.Follow, Lowest = RealDesk.Lowest,
-            IslandOn = s => host.Shown && host.Monitor is { } m && m.Handle == s.Handle ? Math.Clamp(island.Shape.Bottom, 0, 90) : 0,
+            IslandOn = s => host.Shown && host.Monitor is { } m && m.Handle == s.Handle ? Math.Clamp(island.Shape.Bottom, 0, 240) : 0,
             Round = Environment.OSVersion.Version.Build >= 22000 ? 8 : 0,
         };
         arranger.Places.Room = OfferRoom;

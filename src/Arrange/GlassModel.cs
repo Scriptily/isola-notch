@@ -63,6 +63,8 @@ public sealed class GlassModel
         double slow = stands ? 1 : Math.Clamp((Fast - speed) / (Fast - Slow), 0, 1);
         if (near.Count == 0) slow = 0;
         void To(Spring s, double v) => s.To(v, v < s.Target ? Away : Out);
+        // the one a held window was pulled away from: with nobody left beside it, it's a window like any other
+        if (!stands && others.Count(o => o.Joined) == 1 && others.Find(o => o.Joined) is { } lone && !near.Any(n => n.h == lone.H)) lone.Joined = false;
         To(held.Rim, slow);
         foreach (var (h, r) in near)
         {

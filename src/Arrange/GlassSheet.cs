@@ -59,7 +59,7 @@ public sealed unsafe partial class GlassSheet : IGlass
         Cover();
         glass = SeaGlass.For(hwnd);
         if (glass == null) return;
-        zone = glass.AddSlab(); pane = glass.AddSlab();
+        pane = glass.AddSlab(); zone = glass.AddSlab();   // (the place it would get lies over the rims of what's under it)
     }
 
     /// <summary>All of the screens, but for a line at the bottom: a window that covers a screen exactly is taken for a fullscreen one.</summary>

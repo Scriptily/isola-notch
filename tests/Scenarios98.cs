@@ -125,4 +125,21 @@ public static partial class Scenarios
         bool In(int x, int y) => g.FillContainsPoint(new System.Numerics.Vector2(x - 50, y - 50));
         True(!In(400, 300), "in both"); True(!In(150, 150) && !In(650, 450), "in one"); True(In(97, 250) && In(703, 350), "the rims"); True(!In(80, 250) && !In(720, 350), "outside");
     }
+
+    [Scenario("pulled away from the only one it stood with, the glass of the one left behind goes; two left behind keep theirs")]
+    public static void LeftAloneNoGlass()
+    {
+        RECT a = Win(100, 100, 400, 400), b = Win(510, 100, 400, 400), c = Win(920, 100, 400, 400), far = Win(100, 700, 400, 300);
+        var m = new GlassModel(); m.Begin(1, a, [(2, b)]); m.Step(0.01, a, 0, [(2, b)], false, true); Eq(1, m.Others.Count(), "there while it's beside it");
+        for (int i = 0; i < 150; i++) m.Step(0.01, far, 0, [], false, true); Eq(0, m.Others.Count(), "gone with it"); True(!m.Any, "none at all");
+        m = new GlassModel(); m.Begin(1, a, [(2, b), (3, c)]); for (int i = 0; i < 150; i++) m.Step(0.01, far, 0, [], false, true); Eq(2, m.Others.Count(), "two still stand together");
+    }
+
+    [Scenario("the layouts come out under a notification the island shows by then, still only at the screen's edge, and stay put once they're there")]
+    public static void PickerUnderNotice()
+    {
+        var r = new ArrangeRig((1, Win(300, 400, 500, 400))); float island = 30; r.A.IslandOn = _ => island;
+        r.Press(1, 400, 410); r.To(900, 500, 0.3); island = 160; r.To(960, 160, 0.3); r.Wait(0.3); True(r.Picker?.Shape == null, "not yet at the notification's lower edge");
+        r.To(960, 60, 0.2); r.Wait(0.3); Eq(170f, r.Picker?.Shape?.Top ?? 0, "under it"); island = 30; r.Wait(0.3); r.To(960, 200, 0.2); Eq(170f, r.Picker?.Shape?.Top ?? 0, "where it was"); True(r.Picker.Over != null, "a place under the pointer"); for (int x = 700; x <= 1220; x += 4) { r.To(x, 210, 0.01); True(r.Picker.Over != null, $"nothing at {x}"); } r.Up();
+    }
 }

@@ -85,6 +85,8 @@ public sealed class Arranger : IDisposable
         if (s != null && c.ArrangeEdges && !Covered())
         {
             if (shape == null || shape.Screen != s) { shape = new PickerShape(s, IslandOn(s) + 10); picking = false; dwell = 0; }
+            // under what the island shows by now (a notification); once it's there it stays put, someone is aiming at it
+            else if (!picking && Math.Abs(shape.Top - IslandOn(s) - 10) > 0.5f) shape = new PickerShape(s, IslandOn(s) + 10);
             if (!shape.Wanted(n.Cursor, picking)) { picking = false; dwell = 0; }
             else if (!picking && (dwell += dt) > 0.09) picking = true;
         }

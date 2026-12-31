@@ -51,7 +51,7 @@ public sealed class PickerShape
         var (x, y) = To(p);
         for (int i = 0; i < All.Count; i++)
         {
-            if (!Tile(i).Contains(x, y)) continue;
+            var t = Tile(i); if (!new Box(t.X - Between / 2, t.Y, t.W + Between, t.H).Contains(x, y)) continue;   // (the gap between two layouts too: the preview would blink on the way across)
             float Away(Box b) => Math.Max(Math.Max(b.X - x, x - b.Right), 0) + Math.Max(Math.Max(b.Y - y, y - b.Bottom), 0);
             return (i, Enumerable.Range(0, All[i].Length).MinBy(c => Away(Place(i, c))));
         }
@@ -66,7 +66,7 @@ public sealed class PickerShape
     {
         var (x, y) = To(p);
         if (y < -Top - 1) return false;
-        float side = there ? 48 : 0, low = there ? H + 56 : Math.Max(14, 30 - Top);
+        float side = there ? 48 : 0, low = there ? H + 56 : Math.Max(Math.Min(14, 114 - Top), 30 - Top);   // (under a tall notification it still takes going up to the edge)
         return x > -side && x < W + side && y < low;
     }
 }
