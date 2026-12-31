@@ -332,7 +332,7 @@ public sealed unsafe partial class OpenWindows
         h = Shown(h);
         nint on = Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST);
         // Windows maximizes a window on the screen its own place is on
-        if (Win32.MonitorFromRect(ref own, Win32.MONITOR_DEFAULTTONEAREST) != on) own = Moved(own, Win32.MonitorRect(Win32.MonitorFromRect(ref own, Win32.MONITOR_DEFAULTTONEAREST), work: true), Win32.MonitorRect(on, work: true), 1);
+        if (Win32.MonitorFromRect(in own, Win32.MONITOR_DEFAULTTONEAREST) != on) own = Moved(own, Win32.MonitorRect(Win32.MonitorFromRect(in own, Win32.MONITOR_DEFAULTTONEAREST), work: true), Win32.MonitorRect(on, work: true), 1);
         var p = new WINDOWPLACEMENT { length = (uint)sizeof(WINDOWPLACEMENT) };
         if (!GetWindowPlacement(h, ref p)) return false;
         RECT all = Win32.MonitorRect(on), work = Win32.MonitorRect(on, work: true); int dx = work.Left - all.Left, dy = work.Top - all.Top, b = Hidden(h);

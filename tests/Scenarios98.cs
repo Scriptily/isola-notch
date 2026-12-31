@@ -43,7 +43,7 @@ public static partial class Scenarios
         r.Press(1, 200, 160); r.To(330, 160, 0.3); Eq(null, r.Shown, "170 away there's none"); True(r.Run.Now.Off, "it's in the hand");
         r.To(440, 160, 0.6); r.Wait(0.3); var s = r.Shown; True(s != null && s.Drops.Count == 2 && s.Holes == 1, "60 away both have a rim"); Eq((nint)1, s.Below, "right under the held one");
         var goo = new Goo(); goo.Set(s.Drops); Eq(2, goo.Lines().Count, "each its own"); r.To(462, 160, 0.3); r.Wait(0.3); goo.Set(r.Shown.Drops); Eq(1, goo.Lines().Count, "38 away it's one"); Eq(362, r.Desk.At[1].Left, "before it sticks");
-        r.Up(); r.Wait(1.5); Eq(Win(392, 100, 500, 700), r.Desk.At[1], "beside it, as tall"); Eq("1+2", r.D.Groups, "together"); True(r.Shown is { Drops.Count: 2 } && r.Sheets.Count(x => x.Shown) == 1, "and the glass stays, once");
+        r.Desk.Late = 25; r.Up(); for (int i = 0; i < 200; i++) { r.Wait(0.008); if (r.Shown is not { } q) { True(false, $"no glass {i * 8} ms after"); break; } goo.Set(q.Drops); Eq(1, goo.Lines().Count, $"in one piece {i * 8} ms after, {r.Desk.At[1].Right}"); } r.Wait(0.5); r.Desk.Late = 0; Eq(Win(392, 100, 500, 700), r.Desk.At[1], "beside it, as tall"); Eq("1+2", r.D.Groups, "together"); True(r.Shown is { Drops.Count: 2 } && r.Sheets.Count(x => x.Shown) == 1, "and the glass stays, once");
         int moves = r.Desk.Puts; r.Wait(1); True(!r.A.Moving && r.Desk.Puts == moves, "with nothing left to do");
         // pulled off again
         r.Press(1, 500, 110); r.To(506, 112, 0.1); Eq(Win(392, 100, 500, 700), r.Desk.At[1], "it takes a pull"); r.To(500, 300, 0.4); Eq((500, 400), (r.Desk.At[1].Width, r.Desk.At[1].Height), "then it's its own size"); r.To(300, 420, 0.4); r.Wait(0.4); r.Up(); r.Wait(1);

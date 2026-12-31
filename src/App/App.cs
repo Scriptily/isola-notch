@@ -1315,8 +1315,8 @@ public sealed unsafe partial class App
         };
         arranger.Places.Room = OfferRoom;
         arrangePace = new ArrangePace(arranger);
-        drag.Taken = n => { clip.Keys.Arrange.Held = true; Try(() => arranger.Taken(n)); };
-        drag.Dropped = (n, slides) => { clip.Keys.Arrange.Held = false; Try(() => arranger.Dropped(n, slides)); };
+        drag.Taken = n => { Log.D("arrange", $"in the hand, {n.Frame.Width}x{n.Frame.Height}"); clip.Keys.Arrange.Held = true; Try(() => arranger.Taken(n)); };
+        drag.Dropped = (n, slides) => { Log.D("arrange", $"let go{(slides ? ", sliding" : "")}: {arranger.Meant}"); clip.Keys.Arrange.Held = false; Try(() => arranger.Dropped(n, slides)); };
         drag.Over = h => { clip.Keys.Arrange.Held = false; Try(() => arranger.Over(h)); };
         drag.Rested = (h, r, p) => Try(() => arranger.Rested(h, r, p));
         drag.Arrived = (h, r) => Try(() => arranger.Arrived(h, r));

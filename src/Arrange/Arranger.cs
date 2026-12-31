@@ -50,6 +50,8 @@ public sealed class Arranger : IDisposable
     nint stands; RECT partner; double until;  // let go beside another and on its way there
     List<(nint h, RECT at)> near = new();
 
+    /// <summary>For the log: what letting go would do now.</summary>
+    internal string Meant => aim != null ? $"to {aim.Cell}" : bridge is { } b ? $"beside a window, {b.Apart} px away" : off ? "nowhere in particular" : "where it was";
     internal Aim AimForTest => aim; internal GlassModel ModelForTest => model; internal PickerShape ShapeForTest => shape; internal bool PickingForTest => picking;
     bool picking;
 

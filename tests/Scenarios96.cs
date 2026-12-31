@@ -125,4 +125,12 @@ public static partial class Scenarios
         h.Run.Renew(h.Edges(1), h.Edges(1), [h.Work]); h.Wait(0.1); Eq(held, h.Desk.At[1], "it doesn't move by itself"); True(h.Run.Dragging, "still held");
         h.To(685, 200, 0.4); Eq(592, h.Desk.At[1].Left, "beside the one that came"); h.Wait(0.2); h.Up(); True(h.Log.EndsWith("dropped rested-beside "), h.Log);
     }
+
+    [Scenario("a window that changes its size as it's pulled is being sized, not dragged: it's left to its program, and one that was maximized is still taken over")]
+    public static void DragIsNotSizing()
+    {
+        var h = new Hand(); h.Desk.At[1] = Win(300, 300, 500, 400); int sized = 0; h.Run.Sized = s => sized += (int)s.Hwnd; h.Press(1, 400, 302); h.Desk.Take(1); h.Desk.Took = false;
+        h.Desk.At[1] = new RECT(300, 280, 800, 700); h.Run.Move(new POINT(400, 282), 0.01); h.Run.Step(0.01); Eq((1, false, false), (sized, h.Run.Dragging, h.Desk.Took), "its top edge pulled");
+        h.Desk.At[1] = Win(0, 0, 1920, 1040); h.Desk.Max.Add(1); h.Press(1, 900, 10); h.Desk.Max.Remove(1); h.Desk.At[1] = Win(700, 20, 500, 400); h.Run.Move(new POINT(900, 40), 0.02); Eq((1, true, true), (sized, h.Run.Dragging, h.Desk.Took), "out of being maximized");
+    }
 }

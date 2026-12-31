@@ -68,6 +68,8 @@ public sealed class DragRun
 
     /// <summary>The window has been taken over. All of these on the drag's thread.</summary>
     public Action<DragNow> Taken = _ => { };
+    /// <summary>It isn't a drag at all: the window is being sized.</summary>
+    public Action<DragStart> Sized = _ => { };
     /// <summary>The button was let go; with whether it's sliding on.</summary>
     public Action<DragNow, bool> Dropped = (_, _) => { };
     /// <summary>It lies still, and what it stuck to.</summary>
@@ -82,6 +84,7 @@ public sealed class DragRun
     DragStart start; POINT cursor; bool taken, together, loose, pending;
     double grabX, grabY;            // where in the window the pointer holds it, as a share of its width, and in pixels
     (int w, int h) size; double sent; RECT asked; readonly Throw path = new(), hand = new();
+    bool large;                     // it was maximized as it began
     RECT place;                     // where the window is wanted now
     Pull pull;
 
@@ -96,7 +99,7 @@ public sealed class DragRun
     public void Begin(DragStart s)
     {
         Stop(s.Hwnd);
-        start = s; cursor = s.Cursor; taken = false; loose = false; pending = false; pull = default; Aimed = false;
+        start = s; large = s.Hwnd != 0 && windows.Maximized(s.Hwnd); cursor = s.Cursor; taken = false; loose = false; pending = false; pull = default; Aimed = false;
         path.Clear(); hand.Clear(); now = null;
     }
 
@@ -120,8 +123,9 @@ public sealed class DragRun
         // Windows gives a maximized window its size back first, once it's pulled far enough
         if (windows.Maximized(start.Hwnd) || windows.Frame(start.Hwnd) is not { } f) return;
         if (f.Left == start.Frame.Left && f.Top == start.Frame.Top) return;
-        taken = true;
         bool kept = f.Width == start.Frame.Width && f.Height == start.Frame.Height;
+        if (!kept && !large) { var s = start; start = null; now = null; Sized(s); return; }
+        taken = true;
         together = start.With.Count > 0 && windows.Held(DragSettings.TogetherKey);
         windows.Take(start.Hwnd);
         // (one that came out of being maximized is where Windows put it under the pointer)

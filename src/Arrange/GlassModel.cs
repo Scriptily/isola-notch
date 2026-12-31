@@ -37,7 +37,7 @@ public sealed class GlassModel
         others.Clear();
         foreach (var (o, r) in with) others.Add(new Part { H = o, At = r, Rim = new Spring(1, Out), Joined = true });
         bool any = others.Count > 0;
-        held = new Part { H = h, At = at, Rim = new Spring(any ? 1 : 0, Out) }; reach.Snap(any ? Resting : 0);
+        held = new Part { H = h, At = at, Rim = new Spring(any ? 1 : 0, Out) }; reach.Snap(any ? Resting : 0); from = -1;
     }
     public void End() { held = null; others.Clear(); reach.Snap(0); }
 
@@ -71,12 +71,19 @@ public sealed class GlassModel
             p.At = r; if (!p.Joined) To(p.Rim, slow);
         }
         foreach (var p in others) if (!p.Joined && !near.Any(n => n.h == p.H)) To(p.Rim, 0);
-        reach.To(stands ? Resting : slow * Reach, stands ? Settling : Reaching);
+        // let go, it holds on for as long as there's a way to go: the neck gets shorter, it never tears
+        double left = 0;
+        if (stands && near.Count > 0) { double apart = near.Min(n => Apart(at, n.at)); if (from < 0) from = apart; left = from > 0 ? Math.Clamp(apart / from, 0, 1) : 0; if (apart <= 14) left = 0; }
+        else from = -1;
+        reach.To(stands ? Resting + (Reach - Resting) * left : slow * Reach, stands ? Settling : Reaching);
         bool moving = false;
         foreach (var s in others.Select(o => o.Rim).Append(held.Rim).Append(reach)) if (animated) moving |= s.Step(dt); else s.Snap(s.Target);
         others.RemoveAll(o => !o.Joined && o.Rim.Target == 0 && o.Rim.Value < 0.01);
         return moving;
     }
+
+    double from = -1;   // how far there was to go when it was let go
+    static double Apart(RECT a, RECT b) => Math.Max(0, Math.Max(Math.Max(a.Left - b.Right, b.Left - a.Right), Math.Max(a.Top - b.Bottom, b.Top - a.Bottom)));
 
     /// <summary>Whether the glass between it and a window this many pixels away is in one piece now.</summary>
     public bool Bridges(int apart, float scale) => held != null && held.Rim.Value > 0.5 && apart <= Goo.Bridges((float)held.Rim.Value * Rim * scale, (float)Math.Max(0, reach.Value) * scale);

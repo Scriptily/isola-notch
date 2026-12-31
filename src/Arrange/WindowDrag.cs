@@ -52,7 +52,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         this.clock = clock;
         Run = new DragRun(this, new DragSettings(0, 0x11, false, false, 0))
         {
-            Taken = n => Ui.Post(() => Taken(n)),
+            Taken = n => Ui.Post(() => Taken(n)), Sized = NotADrag,
             Dropped = (n, on) => Ui.Post(() => Dropped(n, on)),
             Over = h => Ui.Post(() => Over(h)),
             Rested = (h, r, p) => Ui.Post(() => Rested(h, r, p)),
@@ -141,6 +141,8 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         if (up is { } let) { up = null; Run.Release(let, t); }
         // or the hook missed it (Windows drops one that once answered late)
         else if (Run.Dragging && !ButtonDown()) { Win32.GetCursorPos(out var p); Run.Release(p, t); }
+        // the pointer put somewhere (a remote desktop, a tablet) passes no hook, and Windows drops one for good that once answered late
+        else if (Run.Dragging && t - heard > 0.03) { Win32.GetCursorPos(out var p); if (p.X != seen.X || p.Y != seen.Y) { seen = p; Run.Move(p, t); } }
         Run.Step(t);
         if (!Run.Dragging && mouse != 0) EndLooking();
         if (sizing != null) Size();
@@ -169,25 +171,34 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     static void Event(nint hook, uint ev, nint hwnd, int obj, int child, uint thread, uint time)
     {
         if (current is not { } me || hwnd == 0 || obj != Win32.OBJID_WINDOW) return;
-        try { if (ev == EVENT_SYSTEM_MOVESIZESTART) me.Began(hwnd); else me.Ended(hwnd); }
+        try { if (ev == EVENT_SYSTEM_MOVESIZESTART) me.Began(hwnd, time); else me.Ended(hwnd); }
         catch (Exception ex) { Log.E("arrange", "following a window failed", ex); }
     }
 
     // ---- a drag begins -----------------------------------------------------------------------------------------
 
-    void Began(nint h)
+    void Began(nint h, uint time)
     {
-        if (set is not { } s || Run.Dragging) return;
+        if (set is not { } s) return;
+        if (Run.Dragging) { Log.D("arrange", $"{Win32.ClassName(h)} moves while another is held"); return; }
         sizing = null;
         Win32.GetCursorPos(out var p);
+        // the word of it comes a moment late, and a quick hand is somewhere else by then: over the window's edge, or off it
+        if (Then(p, time) is { } then) p = then;
         // with the keyboard, a finger or a pen, it's left as it is
-        if (!ButtonDown() || !Win32.IsWindow(h) || Frame(h) is not { } f) return;
+        if (!ButtonDown()) { Log.D("arrange", $"{Win32.ClassName(h)} is moved without the mouse: left alone"); return; }
+        if (!Win32.IsWindow(h) || Frame(h) is not { } f) return;
         int hit = Hit(h, p);
-        if (hit is >= 10 and <= 17) { BeginSize(h, f, hit); return; }
+        if (hit is >= 10 and <= 17) { BeginSize(h, f, hit, p); return; }
         // held by something else than its title bar (a browser's tab, on its way out of the window): its own business
         if (hit != 2 /*HTCAPTION*/) { Log.D("arrange", $"{Win32.ClassName(h)} isn't held by its title bar ({hit}): left alone"); Ui.Post(() => MovedItself(h)); return; }
-        if (!May(h)) { Ui.Post(() => MovedItself(h)); return; }
-        long t0 = Stopwatch.GetTimestamp(); up = null;
+        if (!May(h)) { Log.D("arrange", $"{Win32.ClassName(h)} is a game's or an administrator's: left alone"); Ui.Post(() => MovedItself(h)); return; }
+        BeginDrag(h, f, p, s);
+    }
+
+    void BeginDrag(nint h, RECT f, POINT p, DragSettings s)
+    {
+        long t0 = Stopwatch.GetTimestamp(); up = null; heard = 0; seen = p;
         nint monitor = Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST);
         float scale = ScaleOf(monitor);
         int gap = (int)MathF.Round(s.Gap * scale);
@@ -199,6 +210,25 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
             new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works));
         if (mouse == 0) mouse = SetWindowsHookExW(14 /*WH_MOUSE_LL*/, &Mouse, Win32.GetModuleHandleW(null), 0);
         Log.D("arrange", $"{Win32.ClassName(h)} dragged: {others.Count} others, {with.Count} with it, looked at in {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms" + (mouse == 0 ? "; no mouse hook" : ""));
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct MOUSEMOVEPOINT { public int x, y; public uint time; public nuint extra; }
+    /// <summary>Where the pointer was at that moment: Windows remembers its last 64 places.</summary>
+    static POINT? Then(POINT now, uint time)
+    {
+        var at = new MOUSEMOVEPOINT { x = now.X & 0xFFFF, y = now.Y & 0xFFFF }; var l = stackalloc MOUSEMOVEPOINT[64];
+        int n = GetMouseMovePointsEx((uint)sizeof(MOUSEMOVEPOINT), &at, l, 64, 1 /*GMMP_USE_DISPLAY_POINTS*/);
+        // the newest first; places left of and over the main screen come without their sign
+        for (int i = 0; i < n; i++) if ((int)(time - l[i].time) >= 0) return (int)(time - l[i].time) > 1000 ? null : new POINT((short)l[i].x, (short)l[i].y);
+        return null;
+    }
+
+    /// <summary>What was taken for a drag changes the window's size.</summary>
+    void NotADrag(DragStart s)
+    {
+        if (Frame(s.Hwnd) is not { } f) return;
+        var a = s.Frame; bool l = a.Left != f.Left, t = a.Top != f.Top, r = a.Right != f.Right, b = a.Bottom != f.Bottom;
+        BeginSize(s.Hwnd, a, t ? l ? 13 : r ? 14 : 12 : b ? l ? 16 : r ? 17 : 15 : l ? 10 : 11, s.Cursor);
     }
 
     void Ended(nint h)
@@ -253,7 +283,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
             try
             {
                 var p = ((MSLLHOOKSTRUCT*)l)->pt;
-                if (w == Win32.WM_MOUSEMOVE) me.Run.Move(p, me.clock.Now);
+                if (w == Win32.WM_MOUSEMOVE) { me.heard = me.clock.Now; me.seen = p; me.Run.Move(p, me.heard); }
                 else if (w == Win32.WM_LBUTTONUP && Win32.GetSystemMetrics(SM_SWAPBUTTON) == 0) me.up = p;   // (with the buttons swapped, Turn sees it)
             }
             catch { }
@@ -262,6 +292,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     }
     /// <summary>Where the button came up, until the loop gets to it: letting go decides a lot, and a hook has to answer at once.</summary>
     POINT? up;
+    double heard; POINT seen;   // the last the hook told, and where the pointer was
 
     static int Hit(nint h, POINT p)
     {
@@ -300,10 +331,10 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
 
     // ---- one of a group made bigger or smaller -----------------------------------------------------------------
 
-    sealed class Sizing { public nint Who; public RECT First, Last; public Dictionary<nint, RECT> At; public int Gap, Least; public bool Moved, Alone; public List<Side> Sides; public Dictionary<nint, RECT> Now; }
+    sealed class Sizing { public nint Who; public RECT First, Last; public Dictionary<nint, RECT> At; public int Gap, Least; public POINT Press; public bool Moved, Alone; public List<Side> Sides; public Dictionary<nint, RECT> Now; }
     Sizing sizing;
 
-    void BeginSize(nint h, RECT f, int hit)
+    void BeginSize(nint h, RECT f, int hit, POINT press)
     {
         var g = Groups.FirstOrDefault(x => x.At.ContainsKey(h));
         var at = new Dictionary<nint, RECT> { [h] = f };
@@ -312,7 +343,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         var sides = new List<Side>();
         if (hit is 10 or 13 or 16) sides.Add(Side.Left); if (hit is 11 or 14 or 17) sides.Add(Side.Right);
         if (hit is 12 or 13 or 14) sides.Add(Side.Top); if (hit is 15 or 16 or 17) sides.Add(Side.Bottom);
-        sizing = new Sizing { Who = h, First = f, Last = f, At = at, Now = new(at), Gap = (int)MathF.Round(set.Gap * scale), Least = (int)(220 * scale), Alone = at.Count == 1, Sides = sides };
+        sizing = new Sizing { Who = h, Press = press, First = f, Last = f, At = at, Now = new(at), Gap = (int)MathF.Round(set.Gap * scale), Least = (int)(220 * scale), Alone = at.Count == 1, Sides = sides };
     }
 
     /// <summary>The others go where the edge leaves them. Its own program moves the one that's pulled at.</summary>
@@ -320,7 +351,10 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     {
         var z = sizing;
         if (Frame(z.Who) is not { } f) { sizing = null; return; }
-        if (f.Equals(z.Last) || z.Alone) return;
+        if (f.Equals(z.Last)) return;
+        // moved, not sized: it was a drag after all
+        if (!z.Moved && f.Width == z.First.Width && f.Height == z.First.Height) { sizing = null; if (set is { } s0 && ButtonDown() && May(z.Who)) BeginDrag(z.Who, z.First, z.Press, s0); return; }
+        if (z.Alone) return;
         z.Last = f; if (!z.Moved) { z.Moved = Sizes = true; Ui.Post(() => SizingBegan()); }
         var at = new Dictionary<nint, RECT>(z.At);
         foreach (var s in z.Sides)
@@ -400,6 +434,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO i);
     [LibraryImport("user32.dll", SetLastError = true)] private static partial nint SetWindowsHookExW(int id, delegate* unmanaged<int, nint, nint, nint> proc, nint mod, uint thread);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool UnhookWindowsHookEx(nint h);
+    [LibraryImport("user32.dll")] private static partial int GetMouseMovePointsEx(uint size, MOUSEMOVEPOINT* at, MOUSEMOVEPOINT* into, int count, uint how);
     [LibraryImport("user32.dll")] private static partial nint CallNextHookEx(nint h, int code, nint w, nint l);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PostThreadMessageW(uint thread, uint msg, nint w, nint l);
 }
