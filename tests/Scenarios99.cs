@@ -116,6 +116,26 @@ public static partial class Scenarios
         int at = flick.Desk.At[1].Left; flick.Desk.Let(); flick.Up(); flick.Wait(1); True(flick.Desk.At[1].Left > at + 60, $"a flick of 24 ms: {flick.Desk.At[1].Left - at} px on");
     }
 
+    [Scenario("a side shared with another screen is the way over, and half the screen only for a hand that stops at it")]
+    public static void SharedSide()
+    {
+        ArrangeRig Make() { var r = new ArrangeRig((1, Win(300, 300, 400, 300))); r.D.All.Add(new(2, new RECT(1920, 0, 3840, 1080), new RECT(1920, 0, 3840, 1040), 1)); r.Press(1, 500, 310); r.To(1700, 500, 0.4); return r; }
+        var a = Make(); a.To(1912, 500, 0.3); True(a.A.AimForTest == null, "just come there"); a.Wait(0.3); Eq(new Cell(6, 0, 12, 12), a.A.AimForTest?.Cell, "it stops: the right half"); a.Up(); a.Wait(1); Eq((1920, 0), (a.Desk.At[1].Right, a.Desk.At[1].Top), "and there it goes");
+        var b = Make(); b.To(2300, 500, 0.6); True(b.A.AimForTest == null, $"over to the next one"); b.To(1930, 500, 0.4); b.Wait(0.3); Eq(new Cell(0, 0, 6, 12), b.A.AimForTest?.Cell, "from the other side its left half"); b.To(1800, 500, 0.2); True(b.A.AimForTest == null, "and none once it goes on");
+        var c = Make(); for (int i = 0; i < 6; i++) { c.To(1980, 500, 0.12); c.To(1860, 500, 0.12); } True(c.A.AimForTest == null, "back and forth over it doesn't count");
+    }
+
+    [Scenario("a window that Windows scales itself is told its place in its own measure: right to the pixel beside a screen with another scale, whichever one it comes from")]
+    public static void OldProgramsPlace()
+    {
+        RECT main = new(0, 0, 2880, 1800), tv = new(2880, -183, 6720, 1977);
+        // one that knows the main screen's 150%, and one that knows no scale at all
+        Eq(Win(2870, -183, 1454, 784), OldScale.Told(Win(2880, -183, 1912, 1032), (10, 0, 10, 10), 1, tv, Win(2880, -183, 2880, 1620)), "from the main screen into the other's corner");
+        Eq(Win(2870, -183, 1454, 784), OldScale.Told(Win(2880, -183, 1912, 1032), (13, 0, 13, 13), 0.75, tv, Win(2880, -183, 2880, 1620)), "the same when it's there already, with the borders it has by then");
+        Eq(Win(1920 - 7, -122, 969, 523), OldScale.Told(Win(2880, -183, 1912, 1032), (10, 0, 10, 10), 2 / 3.0, tv, Win(1920, -122, 1920, 1080)), "and by 100%");
+        Eq(Win(1190, 0, 1454, 1750), OldScale.Told(Win(1200, 0, 1434, 1740), (13, 0, 13, 13), 0.75, main, main), "and back");
+    }
+
     [Scenario("a window dragged over another lines up with its sides, up to lying exactly over it; one above the other they stick as they do side by side")]
     public static void LinesUpOverAnother()
     {

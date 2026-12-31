@@ -254,15 +254,17 @@ public sealed class Arranged
         .OrderBy(o => left ? s.Bounds.Left - o.Bounds.Right : o.Bounds.Left - s.Bounds.Right).FirstOrDefault();
 
     /// <summary>What the edge of the screen the pointer is at stands for.</summary>
-    public Aim AtEdge(POINT p, nint h)
+    /// <param name="rests">it stays there: an edge with another screen past it counts as well then, and a bit further in, as nothing stops the pointer at it</param>
+    public Aim AtEdge(POINT p, nint h, bool rests = false)
     {
         var s = ScreenAt(p.X, p.Y); if (s == null) return null;
         bool Open(Side side)
         {
+            if (rests) return false;
             var (x, y) = side switch { Side.Left => (s.Bounds.Left - 2, p.Y), Side.Right => (s.Bounds.Right + 1, p.Y), Side.Top => (p.X, s.Bounds.Top - 2), _ => (p.X, s.Bounds.Bottom + 1) };
             return desk.Screens().Any(o => o.Handle != s.Handle && x >= o.Bounds.Left && x < o.Bounds.Right && y >= o.Bounds.Top && y < o.Bounds.Bottom);
         }
-        if (Layouts.AtEdge(p, s.Bounds, s.Px(10), Open) is not { } c) return null;
+        if (Layouts.AtEdge(p, s.Bounds, s.Px(rests ? 16 : 10), Open) is not { } c) return null;
         return For(s, Layouts.Rest(c, Taken(s, h)));
     }
     public Aim For(Screen s, Cell c, Cell[] layout = null) => new(s, c, c.All ? s.Work : c.On(s.Work, s.Px(Gap)), layout);

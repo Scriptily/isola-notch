@@ -548,6 +548,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         for (int i = 0; i < 4; i++)
         {
             if (FrameOf(h) is not { } f || !Win32.GetWindowRect(h, out var again)) return false;
+            again = OldScale.Even(h, again);
             if (again.Equals(whole))
             {
                 if (borders.Count > 200) borders.Clear();
@@ -563,16 +564,18 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     {
         h = OpenWindows.Shown(h);
         if (!Win32.IsWindowVisible(h) || Win32.IsIconic(h) || !Win32.GetWindowRect(h, out var w)) return null;
+        w = OldScale.Even(h, w);
         return Edges(h, w, out var e) && e.w == w.Width && e.h == w.Height ? new RECT(w.Left + e.l, w.Top + e.t, w.Right - e.r, w.Bottom - e.b) : FrameOf(h);
     }
 
     public void Put(nint h, RECT f, bool sized)
     {
         h = OpenWindows.Shown(h);
-        if (!Win32.GetWindowRect(h, out var w) || !Edges(h, w, out var e)) return;
+        if (!Win32.GetWindowRect(h, out var w) || !Edges(h, w = OldScale.Even(h, w), out var e)) return;
         uint flags = Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | 0x4000 /*SWP_ASYNCWINDOWPOS*/ | 0x200 /*SWP_NOOWNERZORDER*/;
         if (sized && (Win32.GetWindowLongPtr(h, Win32.GWL_STYLE) & 0x40000 /*WS_THICKFRAME*/) == 0) sized = false;
         if (!sized) flags |= Win32.SWP_NOSIZE;
+        if (OldScale.Put(h, f, w, (e.l, e.t, e.r, e.b), flags)) return;
         Win32.SetWindowPos(h, 0, f.Left - e.l, f.Top - e.t, f.Width + e.l + e.r, f.Height + e.t + e.b, flags);
     }
 

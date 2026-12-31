@@ -69,7 +69,7 @@ public static class Layouts
 
     /// <summary>
     /// What letting go of a window there does: a side is half the screen, a corner a quarter, the top all of it (null:
-    /// nothing, it stays where it's dropped). A side shared with another screen has none: that's the way over.
+    /// nothing, it stays where it's dropped). An open side has none: that's the way over to another screen.
     /// </summary>
     /// <param name="screen">all of the screen the pointer is on</param>
     /// <param name="edge">how near the edge the pointer has to be, in pixels</param>

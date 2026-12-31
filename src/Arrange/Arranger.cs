@@ -58,7 +58,7 @@ public sealed class Arranger : IDisposable
     public void Taken(DragNow n)
     {
         EndGlass();
-        held = n.Start.Hwnd; off = false; last = n; scale = n.Start.Scale; done = 0; dwell = 0;
+        held = n.Start.Hwnd; off = false; last = n; scale = n.Start.Scale; done = 0; dwell = 0; rests = 0;
         Wake();
     }
 
@@ -114,7 +114,7 @@ public sealed class Arranger : IDisposable
         if (!picking) chosen = null;
         var over = picking ? Chosen(n.Cursor) : null;
         var was = aim;
-        aim = over is { } o ? Places.For(s, shape.All[o.layout][o.cell], shape.All[o.layout]) : s != null && c.ArrangeEdges ? Places.AtEdge(n.Cursor, held) : null;
+        aim = over is { } o ? Places.For(s, shape.All[o.layout][o.cell], shape.All[o.layout]) : s != null && c.ArrangeEdges ? Edge(n.Cursor, dt) : null;
         if (aim != null && !aim.Cell.All && !desk.Sizes(held)) aim = null;   // it couldn't be made to fit
         if (was != aim) Aimed(aim != null);
         if (picking || picker != null) (picker ??= MakePicker())?.Show(picking ? shape : null, over);
@@ -142,6 +142,15 @@ public sealed class Arranger : IDisposable
         near.Clear(); foreach (var (h, r) in n.Start.With) near.Add((h, Magnet.Moved(r, dx, dy)));
         model.Step(dt, f, 0, near, true, Animated);
     }
+    /// <summary>The side the hand is at. One shared with another screen is the way over, and a side only for a hand that stops there.</summary>
+    Aim Edge(POINT p, double dt)
+    {
+        if (Places.AtEdge(p, held) is { } at) { rests = 0; return at; }
+        var way = Places.AtEdge(p, held, rests: true);
+        rests = way == null ? 0 : rests + dt;
+        return rests > 0.22 ? way : null;
+    }
+    double rests;
     void Picks(bool on) { picking = on; if (!on) dwell = 0; Log.D("arrange", on ? "the layouts come" : "the layouts go"); }
     static bool Over(RECT a, RECT b) => a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top;
 

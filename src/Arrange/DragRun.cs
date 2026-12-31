@@ -215,7 +215,7 @@ public sealed class DragRun
             return;
         }
         // one that hasn't come to where it was last asked to be is still busy with that: more would only pile up
-        if ((f.Left != asked.Left || f.Top != asked.Top) && t - sent < Patience) return;
+        if (!Near(f, asked) && t - sent < Patience) return;
         bool resized = f.Width != size.w || f.Height != size.h;
         if (!pending && !resized && pull == default) { if (now != null && path.Speed(t) is var s && s.x == 0 && s.y == 0 && now.Speed > 0) Publish(t); return; }
         pending = false;
@@ -315,7 +315,7 @@ public sealed class DragRun
         var s = slide;
         void End(string why, RECT lies, Pull p) { slide = null; Slid($"{s.First:0} px/s, {Math.Sqrt((lies.Left - s.X0) * (lies.Left - s.X0) + (lies.Top - s.Y0) * (lies.Top - s.Y0)):0} px in {(t - s.Began) * 1000:0} ms: {why}"); Rested(s.Start.Hwnd, lies, p); }
         if (windows.Frame(s.Start.Hwnd) is not { } f) { slide = null; Slid("its window is gone"); Over(s.Start.Hwnd); return; }
-        bool there = f.Left == s.Asked.Left && f.Top == s.Asked.Top;
+        bool there = Near(f, s.Asked);
         // it sized itself for the screen it came to: its middle stays where it is
         if (f.Width != s.Size.w || f.Height != s.Size.h) { s.X += (s.Size.w - f.Width) / 2.0; s.Size = (f.Width, f.Height); s.Asked = f; there = true; }
         // somewhere else than it was put, for longer than a busy program takes: that program has it
@@ -384,7 +384,7 @@ public sealed class DragRun
             var g = glides[i];
             if (windows.Frame(g.Hwnd) is not { } f) { glides.RemoveAt(i); continue; }
             double p = (t - g.Began) / Way;
-            bool there = f.Left == g.Asked.Left && f.Top == g.Asked.Top && (!g.Sized || f.Width == g.Asked.Width && f.Height == g.Asked.Height);
+            bool there = Near(f, g.Asked) && (!g.Sized || Math.Abs(f.Width - g.Asked.Width) <= 2 && Math.Abs(f.Height - g.Asked.Height) <= 2);
             if (p < 1)
             {
                 if (!there && t - g.Sent < Patience) continue;   // a heavy window draws fewer steps, and isn't sent ones it can't keep up with
@@ -398,7 +398,7 @@ public sealed class DragRun
                 continue;
             }
             if (!Same(g.Asked, g.To)) { windows.Put(g.Hwnd, g.To, true); g.Asked = g.To; g.Sent = t; g.Sized = true; continue; }
-            if (Same(f, g.To, 1)) { glides.RemoveAt(i); Arrived(g.Hwnd, f); continue; }
+            if (Same(f, g.To, 2)) { glides.RemoveAt(i); Arrived(g.Hwnd, f); continue; }
             if (t - g.Sent < 0.12) continue;
             // it's not where it was sent: it may have sized itself for another screen's scale, or doesn't get that small
             if (g.Fixes++ < 2) { windows.Put(g.Hwnd, g.To, true); g.Sent = t; continue; }
@@ -411,6 +411,8 @@ public sealed class DragRun
             Arrived(g.Hwnd, f);
         }
     }
+    /// <summary>It's where it was asked to be. A program with a measure of its own counts in steps of up to two pixels here.</summary>
+    static bool Near(RECT a, RECT b) => Math.Abs(a.Left - b.Left) <= 2 && Math.Abs(a.Top - b.Top) <= 2;
     static bool Same(RECT a, RECT b, int by = 0) => Math.Abs(a.Left - b.Left) <= by && Math.Abs(a.Top - b.Top) <= by && Math.Abs(a.Right - b.Right) <= by && Math.Abs(a.Bottom - b.Bottom) <= by;
 
     (nint h, (int w, int h) own, float scale, Crossing screens, double at)? check;

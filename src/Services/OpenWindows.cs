@@ -283,6 +283,7 @@ public sealed unsafe partial class OpenWindows
         if (Math.Abs(at.Left - cell.Left) <= 1 && Math.Abs(at.Top - cell.Top) <= 1 && Math.Abs(at.Right - cell.Right) <= 1 && Math.Abs(at.Bottom - cell.Bottom) <= 1) return false;
         // the borders nobody sees go over the edge, so what's seen meets in the middle
         if (!Win32.GetWindowRect(h, out var r)) return false;
+        if (Isola.Native.OldScale.Put(h, cell, r, (at.Left - r.Left, at.Top - r.Top, r.Right - at.Right, r.Bottom - at.Bottom), Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Async)) return true;
         int x = cell.Left - (at.Left - r.Left), y = cell.Top - (at.Top - r.Top), right = cell.Right + (r.Right - at.Right), bottom = cell.Bottom + (r.Bottom - at.Bottom);
         return Win32.SetWindowPos(h, 0, x, y, right - x, bottom - y, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Async);
     }
