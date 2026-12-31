@@ -195,12 +195,36 @@ and stays out of exclusive fullscreen ones. The history is gone after a restart
 unless you turn on "Save the clipboard history", which saves it encrypted for 30
 days, or as long as you choose.
 
+### Windows that hold together
+
+Isola can arrange your windows (Settings -> Windows -> Arrange windows with
+Isola; it's off at first). Bring one slowly to another: glass comes out of both,
+bends across and joins. Let go, and the window moves up beside the other at the
+same height, with one outline around the two.
+
+Joined windows act as one. Drag the edge between them and both change size. Click
+one and the others come forward. Pull one away and it gets its old size back.
+
+| While dragging a window | |
+| --- | --- |
+| To a side, a corner or the top | Half the screen, a quarter, or all of it |
+| To the top middle | Six layouts to drop it into |
+| Let go in motion | It slides on and sticks to what it meets |
+| `Ctrl` | Nothing sticks |
+| `Shift`, held from the start | The joined windows come along |
+| `Esc` | Back to where it was |
+
+`Win` and the arrow keys do it from the keyboard: halves, quarters, all of the
+screen and back. The same arrow again goes to the next screen, or with one screen
+to a third and two thirds. When space is left beside a window, Isola offers your
+other windows for it. Games and programs running as administrator are left alone.
+
 ### A better Alt+Tab
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/switcher-dark.webp"><img src="assets/readme/switcher-light.webp" alt="Alt+Tab opens the switcher with a live picture of every window and the desktops above them: Tab goes on to a playing video, typing kyo finds a travel page, and Space puts it side by side with the trip plan"></picture></p>
 
 Isola's window switcher can take the place of Windows' `Alt+Tab` (Settings ->
-Search & Keys -> Isola's window switcher; it's off at first). It opens on the
+Windows -> Isola's window switcher; it's off at first). It opens on the
 screen your pointer is on, finds a window as you type, and arranges them without
 letting go of Alt. Your windows are shown live, the last one you used first, with
 your desktops above them if you have more than one.
@@ -467,6 +491,10 @@ Isola is free and always will be. If you'd like to say thanks, you can
 
 The emoji names and search words come from Unicode, under the
 [Unicode License](https://www.unicode.org/license.txt).
+
+Sticking and sliding windows are modeled on
+[Slick Window Arrangement](https://github.com/ramensoftware/windhawk-mods/blob/main/mods/slick-window-arrangement.wh.cpp)
+by m417z (GPL-3.0).
 
 The announcing voices are [Kitten TTS 2 Nano](https://huggingface.co/KittenML/kitten-tts-2-nano)
 (Apache-2.0). They run on [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) with

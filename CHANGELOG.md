@@ -12,6 +12,36 @@ notes.
 
 ## [Unreleased]
 
+### Added
+
+- Arrange windows with Isola. Bring one window slowly to another and glass comes
+  out of both, bends toward the other and joins; let go and the window moves up
+  beside it, takes its height, and one outline runs around the two. From then on
+  they belong together: drag the edge between them to size both, click one and the
+  others come forward too, hold `Shift` to move them all, or pull one away to get
+  it back in the size it had. Windows also stick to each other and to the screen's
+  edges, and slide on when you let go in motion.
+  - A side of the screen gives a window half of it, a corner a quarter, the top
+    all of it. At the top middle six layouts come out under the island. The place
+    it would get shows before you let go, and Isola then offers your other
+    windows for the space that's left.
+  - `Win` and the arrow keys do the same from the keyboard, in place of Windows'
+    own. The same arrow again goes on to the next screen, or with one screen to a
+    third and two thirds.
+  - `Ctrl` while dragging moves a window freely, and `Esc` puts it back where it
+    was. Alt+Tab in the middle of a drag works: the window stays in your hand,
+    over the one you went to.
+
+  It's off at first: Settings -> Windows -> Arrange windows with Isola. How far
+  windows stick, the gap between them and each part of it can be set there. Games
+  and programs running as administrator are left alone. The sticking and sliding
+  are modeled on m417z's Slick Window Arrangement for Windhawk.
+
+### Changed
+
+- The settings of Isola's window switcher moved from Search & Keys to the new
+  Windows page.
+
 ### Fixed
 
 - Isola could crash while a browser started and stopped videos in quick
