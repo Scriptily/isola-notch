@@ -308,7 +308,7 @@ public sealed partial class MediaService : IMediaSourceEx
             // without this every one left three event subscriptions behind.
             if (unhook.Remove(gone, out var off)) { try { off(); } catch { } }
             if (infos.TryGetValue(gone, out var closed)) { ClosedPlaying(closed); Closed(closed); }
-            sessions.Remove(gone); infos.Remove(gone); pacers.Remove(gone); timelineStart.Remove(gone); sessionIdentity.Remove(gone); lengthTries.Remove(gone); adProps.Remove(gone);
+            sessions.Remove(gone); infos.Remove(gone); pacers.Remove(gone); reports.Remove(gone); timelineStart.Remove(gone); sessionIdentity.Remove(gone); lengthTries.Remove(gone); adProps.Remove(gone);
             if (pinned == gone) pinned = null;
             Log.I("media", $"session closed: {gone}");
         }
@@ -318,16 +318,43 @@ public sealed partial class MediaService : IMediaSourceEx
     void Hook(GSession s, string id)
     {
         Windows.Foundation.TypedEventHandler<GSession, MediaPropertiesChangedEventArgs> props = (_, _) => _ = RefreshProps(id);
-        Windows.Foundation.TypedEventHandler<GSession, PlaybackInfoChangedEventArgs> playback = (_, _) => Ui.Post(() => { RefreshPlayback(id); Choose(); });
-        // a burst of timeline events becomes one read, a moment after it settles (TimelinePacer)
-        Windows.Foundation.TypedEventHandler<GSession, TimelinePropertiesChangedEventArgs> timeline = (_, _) => Ui.Post(() => TimelineSoon(id));
+        // what the session says is copied here, inside its event, and nowhere later: see SessionReports
+        var said = reports[id] = new SessionReports();
+        Windows.Foundation.TypedEventHandler<GSession, PlaybackInfoChangedEventArgs> playback = (from, _) => { said.PlaybackEvent(() => PlaybackOf(from)); Ui.Post(() => { if (Follows(id, said)) { RefreshPlayback(id); Choose(); } }); };
+        // a burst of timeline events becomes one look, a moment after it settles (TimelinePacer)
+        Windows.Foundation.TypedEventHandler<GSession, TimelinePropertiesChangedEventArgs> timeline = (from, _) => { said.TimelineEvent(() => TimelineOf(from)); Ui.Post(() => { if (Follows(id, said)) TimelineSoon(id); }); };
         s.MediaPropertiesChanged += props;
         s.PlaybackInfoChanged += playback;
         s.TimelinePropertiesChanged += timeline;
         unhook[id] = () => { s.MediaPropertiesChanged -= props; s.PlaybackInfoChanged -= playback; s.TimelinePropertiesChanged -= timeline; };
     }
 
-    /// <summary>A read of the session's timeline, paced with its events (TimelinePacer).</summary>
+    SessionReports Reports(string id) => reports.TryGetValue(id, out var r) ? r : reports[id] = new SessionReports();
+
+    /// <summary>What each followed session last said (SessionReports), by app.</summary>
+    readonly Dictionary<string, SessionReports> reports = new();
+
+    /// <summary>Whether a report is from the session being followed, not from one another of its app's has replaced since.</summary>
+    bool Follows(string id, SessionReports said) => reports.TryGetValue(id, out var now) && ReferenceEquals(now, said);
+
+    static PlaybackReport PlaybackOf(GSession s)
+    {
+        var pi = s.GetPlaybackInfo();
+        if (pi == null) return null;
+        var c = pi.Controls;
+        return new PlaybackReport(
+            Playing: pi.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
+            Stopped: pi.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Stopped,
+            CanNext: c.IsNextEnabled, CanPrev: c.IsPreviousEnabled, CanSeek: c.IsPlaybackPositionEnabled,
+            CanPlayPause: c.IsPlayPauseToggleEnabled || c.IsPlayEnabled || c.IsPauseEnabled,
+            Repeat: pi.AutoRepeatMode switch { Windows.Media.MediaPlaybackAutoRepeatMode.Track => 1, Windows.Media.MediaPlaybackAutoRepeatMode.List => 2, null => -1, _ => 0 },
+            Shuffle: pi.IsShuffleActive, IsVideo: pi.PlaybackType == Windows.Media.MediaPlaybackType.Video, Rate: pi.PlaybackRate);
+    }
+
+    static TimelineReport TimelineOf(GSession s) =>
+        s.GetTimelineProperties() is { } tl ? new TimelineReport(tl.StartTime.TotalSeconds, tl.EndTime.TotalSeconds, tl.Position.TotalSeconds, tl.LastUpdatedTime) : null;
+
+    /// <summary>A look at the session's timeline, paced with its events (TimelinePacer).</summary>
     void TimelineSoon(string id)
     {
         if (!sessions.ContainsKey(id) || Pacer(id).Event(clock.Now) is not double wait) return;
@@ -453,7 +480,7 @@ public sealed partial class MediaService : IMediaSourceEx
         if (!sessions.TryGetValue(id, out var s) || !infos.TryGetValue(id, out var m)) return;
         try
         {
-            var pi = s.GetPlaybackInfo();
+            var pi = Reports(id).Playback(() => PlaybackOf(s));
             if (pi == null)   // the app was mid-change: ask again in a moment, once
             {
                 if (retrying.Add(id)) Ui.After(0.3, () => { RefreshPlayback(id); Choose(); });
@@ -462,19 +489,18 @@ public sealed partial class MediaService : IMediaSourceEx
             retrying.Remove(id);
             bool was = m.Playing;
             double before = m.LivePosition(clock.Now);   // where it had got to, before this report re-anchors it
-            bool reported = pi.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            bool reported = pi.Playing;
             m.Playing = id == heldPlayingFor ? Hold<bool>(reported, heldPlaying, clock.Now, ref playingHoldUntil) ?? reported : reported;
             if (m.Playing && !was) m.PlayingSince = clock.Now;
             else if (!m.Playing) m.PlayingSince = double.NaN;
-            m.CanNext = pi.Controls.IsNextEnabled; m.CanPrev = pi.Controls.IsPreviousEnabled;
-            m.CanSeek = pi.Controls.IsPlaybackPositionEnabled; m.CanPlayPause = pi.Controls.IsPlayPauseToggleEnabled || pi.Controls.IsPlayEnabled || pi.Controls.IsPauseEnabled;
-            int? repeat = pi.AutoRepeatMode switch { Windows.Media.MediaPlaybackAutoRepeatMode.Track => 1, Windows.Media.MediaPlaybackAutoRepeatMode.List => 2, null => -1, _ => 0 };
+            m.CanNext = pi.CanNext; m.CanPrev = pi.CanPrev; m.CanSeek = pi.CanSeek; m.CanPlayPause = pi.CanPlayPause;
+            int? repeat = pi.Repeat;
             bool mine = id == heldFor;
-            m.Shuffle = Hold(pi.IsShuffleActive, mine ? heldShuffle : null, clock.Now, ref shuffleHoldUntil);
+            m.Shuffle = Hold(pi.Shuffle, mine ? heldShuffle : null, clock.Now, ref shuffleHoldUntil);
             m.Repeat = Hold(repeat, mine ? heldRepeat : null, clock.Now, ref repeatHoldUntil) ?? -1;
-            m.IsVideo = pi.PlaybackType == Windows.Media.MediaPlaybackType.Video;
-            m.Rate = ads.Holding(id) ? 0 : pi.PlaybackRate ?? 1;   // held under an ad: the video's progress waits
-            PlaybackChanged(m, was, before, pi.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Stopped && !ads.Holding(id));   // an ad stopping isn't the video ending
+            m.IsVideo = pi.IsVideo;
+            m.Rate = ads.Holding(id) ? 0 : pi.Rate ?? 1;   // held under an ad: the video's progress waits
+            PlaybackChanged(m, was, before, pi.Stopped && !ads.Holding(id));   // an ad stopping isn't the video ending
             if (was != m.Playing)
             {
                 Log.D("media", $"[{m.AppName}] {(m.Playing ? "playing" : "paused")}");
@@ -606,13 +632,13 @@ public sealed partial class MediaService : IMediaSourceEx
         {
             double predicted = m.LivePosition(clock.Now), oldDuration = m.Duration;
             Pacer(id).Read(clock.Now);
-            var tl = s.GetTimelineProperties();
+            var tl = Reports(id).Timeline(() => TimelineOf(s));
             if (tl == null) return false;   // Windows has none for a moment (a track changing): read again next time
-            double start = tl.StartTime.TotalSeconds, end = tl.EndTime.TotalSeconds;
+            double start = tl.Start, end = tl.End;
             if (ads.Holding(id))
             {
                 // the ad's timeline: the video's stays as it was
-                if (ads.Timeline(id, end - start, tl.Position.TotalSeconds - start, clock.Now)) { Log.D("media", $"[{m.AppName}] too long for an ad ({end - start:0} s): it's shown"); ReleaseAd(id); }
+                if (ads.Timeline(id, end - start, tl.Position - start, clock.Now)) { Log.D("media", $"[{m.AppName}] too long for an ad ({end - start:0} s): it's shown"); ReleaseAd(id); }
                 else WatchAd(id);
                 return false;
             }
@@ -626,10 +652,10 @@ public sealed partial class MediaService : IMediaSourceEx
                 lengthTries[id] = tries + 1;
                 Ui.After(LengthRetries[tries], () => TimelineSoon(id));
             }
-            double pos = tl.Position.TotalSeconds - start;
+            double pos = tl.Position - start;
             // Apps report the position as of LastUpdatedTime; move it to "now".
-            double age = (DateTimeOffset.Now - tl.LastUpdatedTime).TotalSeconds;
-            if (age < 0 || age > 86400 || tl.LastUpdatedTime.Year < 2000) age = 0;
+            double age = (DateTimeOffset.Now - tl.At).TotalSeconds;
+            if (age < 0 || age > 86400 || tl.At.Year < 2000) age = 0;
             if (id == seekFor)
             {
                 double target = seekTo + (m.Playing ? clock.Now - seekAt : 0), reported = pos + (m.Playing ? age : 0);
@@ -974,18 +1000,49 @@ public sealed partial class MediaService : IMediaSourceEx
     }
 }
 
+/// <summary>What a session said about its playing, copied out of Windows' object. Repeat: 1 one, 2 all, 0 off, -1 not said.</summary>
+internal sealed record PlaybackReport(bool Playing, bool Stopped, bool CanNext, bool CanPrev, bool CanSeek, bool CanPlayPause, int? Repeat, bool? Shuffle, bool IsVideo, double? Rate);
+
+/// <summary>What a session said about its timeline, in seconds, as of <paramref name="At"/>.</summary>
+internal sealed record TimelineReport(double Start, double End, double Position, DateTimeOffset At);
+
 /// <summary>
-/// Paces reads of a session's timeline (GetTimelineProperties). Windows' media component can free the timeline
-/// object twice when it's read while the player is replacing it, which killed Isola three times in a month with heap
-/// corruption, always on the finalizer thread letting go of a timeline. The race is in Windows, so Isola reads less
-/// and never mid-burst: players send timeline events in bursts (a browser several a second), and each one was a read.
-/// Now a burst is one read, a moment after it settles, and at most one a second; the position is extrapolated between.
+/// What one media session last said, copied at the only moment that's safe. Windows keeps a session's playback info and
+/// timeline as one object each: when the app reports a change it frees the old one, makes the new one, then raises the
+/// event, with no lock anywhere. Asked from another thread at that moment, it hands over freed memory, and Isola is
+/// gone (access violations in GetPlaybackInfo, heap corruption when a timeline is let go of). Isola asked after each
+/// event, on its own thread, just as the next change of a burst was on its way.
+/// A session's events come one after another, and it changes nothing until each has returned: asked inside the event,
+/// the object can't be replaced meanwhile. Nothing is lost by keeping the copy, since Windows' own answer only changes
+/// with an event too. Only what a session says before its first event is asked for outside one, once.
+/// </summary>
+internal sealed class SessionReports
+{
+    PlaybackReport playback;
+    TimelineReport timeline;
+
+    /// <summary>In the session's own event, on the thread it came on.</summary>
+    public void PlaybackEvent(Func<PlaybackReport> ask) { try { Volatile.Write(ref playback, ask()); } catch { } }
+    public void TimelineEvent(Func<TimelineReport> ask) { try { Volatile.Write(ref timeline, ask()); } catch { } }
+
+    /// <summary>What it last said; Windows is asked only while it has said nothing yet.</summary>
+    public PlaybackReport Playback(Func<PlaybackReport> ask) => Volatile.Read(ref playback) ?? FirstOf(ref playback, ask());
+    public TimelineReport Timeline(Func<TimelineReport> ask) => Volatile.Read(ref timeline) ?? FirstOf(ref timeline, ask());
+
+    /// <summary>The first answer, unless an event came with a newer one while it was asked for.</summary>
+    static T FirstOf<T>(ref T kept, T asked) where T : class => asked == null ? kept : Interlocked.CompareExchange(ref kept, asked, null) ?? asked;
+}
+
+/// <summary>
+/// Paces looks at a session's timeline: players send timeline events in bursts (a browser several a second), and each
+/// one would redo the island's progress. A burst is one look, a moment after it settles, and at most one a second; the
+/// position is extrapolated between.
 /// </summary>
 internal sealed class TimelinePacer
 {
     /// <summary>How long a burst must settle before the read.</summary>
     public const double Quiet = 0.3;
-    /// <summary>The least time between two reads of one session's timeline.</summary>
+    /// <summary>The least time between two looks at one session's timeline.</summary>
     public const double MinGap = 1.0;
     double lastRead = double.NegativeInfinity;
     bool pending;
