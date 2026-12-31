@@ -89,6 +89,14 @@ public static partial class Scenarios
         var d = Make(); d.Press(1, 400, 310); d.To(960, 8, 0.4); d.Wait(0.2); d.Desk.Let(); d.Desk.At.Remove(1); d.D.At.Remove(1); d.Wait(1); True(!d.Run.Busy && !d.A.PickingForTest && !d.A.Moving, "the tab went into another window");
     }
 
+    [Scenario("a window's only tab is told from its title bar by what was pressed, whatever the browser says once it's dragged")]
+    public static void HeldByTheTab()
+    {
+        var g = new Grip(); True(!g.Tab, "nothing pressed yet");
+        g.Taken(1); True(g.Tab, "a tab"); g.Let(down: true); g.Taken(2); True(g.Tab, "the browser takes the mouse once more as its window moves, and says title bar by then");
+        g.Let(down: false); True(!g.Tab, "let go"); g.Taken(2); True(!g.Tab, "the title bar the next time"); g.Taken(1); True(!g.Tab, "and it stays that for the whole press");
+    }
+
     [Scenario("a window dragged over another lines up with its sides, up to lying exactly over it; one above the other they stick as they do side by side")]
     public static void LinesUpOverAnother()
     {

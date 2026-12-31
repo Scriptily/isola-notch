@@ -114,7 +114,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     {
         threadId = Win32.GetCurrentThreadId();
         Win32.PeekMessageW(out _, 0, 0, 0, 0);   // makes its message queue
-        begins = Win32.SetWinEventHook(EVENT_SYSTEM_MOVESIZESTART, Win32.EVENT_SYSTEM_MOVESIZEEND, 0, &Event, 0, 0, Win32.WINEVENT_OUTOFCONTEXT);   // (Isola's own Settings window is arranged like any other)
+        begins = Win32.SetWinEventHook(EVENT_SYSTEM_CAPTURESTART, Win32.EVENT_SYSTEM_MOVESIZEEND, 0, &Event, 0, 0, Win32.WINEVENT_OUTOFCONTEXT);   // (Isola's own Settings window is arranged like any other)
         if (begins == 0) Log.W("arrange", "Windows doesn't say when windows are dragged");
         try { ready.Set(); } catch { }
         while (true)
@@ -176,13 +176,33 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     const int SM_SWAPBUTTON = 23;
     static bool ButtonDown() => Win32.GetAsyncKeyState(Win32.GetSystemMetrics(SM_SWAPBUTTON) != 0 ? 2 : 1) < 0;
 
-    const uint EVENT_SYSTEM_MOVESIZESTART = 0xA;
+    const uint EVENT_SYSTEM_CAPTURESTART = 8, EVENT_SYSTEM_CAPTUREEND = 9, EVENT_SYSTEM_MOVESIZESTART = 0xA;
     [UnmanagedCallersOnly]
     static void Event(nint hook, uint ev, nint hwnd, int obj, int child, uint thread, uint time)
     {
         if (current is not { } me || hwnd == 0 || obj != Win32.OBJID_WINDOW) return;
-        try { if (ev == EVENT_SYSTEM_MOVESIZESTART) me.Began(hwnd, time); else me.Ended(hwnd); }
+        try
+        {
+            if (ev == EVENT_SYSTEM_CAPTURESTART) me.Captured(hwnd, time);
+            else if (ev == EVENT_SYSTEM_CAPTUREEND) me.grip.Let(ButtonDown());
+            else if (ev == EVENT_SYSTEM_MOVESIZESTART) me.Began(hwnd, time);
+            else me.Ended(hwnd);
+        }
         catch (Exception ex) { Log.E("arrange", "following a window failed", ex); }
+    }
+
+    readonly Grip grip = new();
+
+    /// <summary>A window took the mouse, as a browser does when one of its tabs is pressed. Only what's in the strip at a
+    /// window's top is asked about, and only when it's the window's own: Explorer's title bar is a window inside it, says
+    /// what a tab says until it moves, and its tabs never move the window.</summary>
+    void Captured(nint h, uint time)
+    {
+        if (set == null || Run.Dragging || !ButtonDown()) return;
+        const long Caption = 0x00C00000;   // (a game over the whole screen has none, and isn't asked anything)
+        if (Win32.GetAncestor(h, 2 /*GA_ROOT*/) != h || (Win32.GetWindowLongPtr(h, Win32.GWL_STYLE) & Caption) != Caption || Frame(h) is not { } f) return;
+        Win32.GetCursorPos(out var p); if (Then(p, time) is { } then) p = then;
+        if (p.Y >= f.Top && p.Y < f.Top + 64 * ScaleOf(Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST))) grip.Taken(Hit(h, p));
     }
 
     // ---- a drag begins -----------------------------------------------------------------------------------------
@@ -201,7 +221,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         bool large = Win32.IsZoomed(h);
         if (!Win32.IsWindow(h) || Frame(h) is not { } f) return;
         // (maximized it has no edges to pull at: it's moved. A finger that's past its thin title bar by now says otherwise)
-        int hit = large ? 2 : Holds(Hit(h, p), () => Hit(h, here));
+        int hit = large ? 2 : grip.Tab ? 1 : Holds(Hit(h, p), () => Hit(h, here));
         if (hit == 0) { hit = Edge(f, p, (int)(12 * ScaleOf(Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST)))); Log.D("arrange", $"{Win32.ClassName(h)} doesn't say what it's held by at {p.X - f.Left},{p.Y - f.Top} (now {here.X - f.Left},{here.Y - f.Top}) of {f.Width}x{f.Height}: {hit}"); }
         if (hit is >= 10 and <= 17) { BeginSize(h, f, hit, p); return; }
         if (Slick.On) { Log.D("arrange", "left to the Slick Window Arrangement mod"); Ui.Post(() => MovedItself(h)); return; }
