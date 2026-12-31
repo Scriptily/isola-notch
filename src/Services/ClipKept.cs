@@ -41,7 +41,7 @@ public partial class KeptJson : JsonSerializerContext { }
 public sealed partial class ClipKept
 {
     /// <summary>What it may take on the disk: the oldest pictures, and past the second the oldest texts, aren't kept.</summary>
-    internal const long MaxPictures = 200_000_000; internal const int MaxText = 4_000_000, MaxOne = 1_000_000;
+    internal const long MaxPictures = 200_000_000; internal const int MaxPicture = ClipboardHistory.MaxOneHeld; internal const int MaxText = 4_000_000, MaxOne = 1_000_000;
     static readonly byte[] Entropy = "Isola clipboard v1"u8.ToArray();
 
     readonly string dir, index;
@@ -82,7 +82,7 @@ public sealed partial class ClipKept
                 {
                     if (Picture(k.File) is not { } whole) continue;
                     ClipboardHistory.Slim(ci, whole, () => Task.Run(() => Picture(k.File)));
-                    ci.PinKey = k.Key;
+                    ci.PinKey = k.Key; ci.Size = whole.Length;
                     if (ci.Image == null) continue;
                     ci.OnDisk = true;
                 }
@@ -147,9 +147,10 @@ public sealed partial class ClipKept
                 {
                     byte[] whole = null;
                     try { if (i.Whole != null) whole = await i.Whole().ConfigureAwait(false); } catch { }
-                    if (ClipPins.Packed(whole ?? i.Image) is not { } packed || !Put(path, packed)) continue;
+                    if (ClipPins.Packed(whole ?? i.Image, MaxPicture) is not { } packed || !Put(path, packed)) continue;
                 }
-                if ((pictures += new FileInfo(path).Length) > MaxPictures) continue;
+                i.Size = (int)new FileInfo(path).Length;
+                if ((pictures += i.Size) > MaxPictures) continue;
                 // from here on it's read from here: Windows forgets it once it falls off the end of its own list
                 if (i.Whole is { } was && !i.OnDisk) { i.OnDisk = true; string file = k.File; i.Whole = async () => Picture(file) ?? await was().ConfigureAwait(false); i.Held = null; }
             }

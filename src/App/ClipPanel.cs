@@ -343,25 +343,35 @@ public sealed unsafe partial class ClipPanel : ITouchTarget, IMoving, IDisposabl
 
     /// <summary>Puts what was chosen on the clipboard, and pastes it; <paramref name="stay"/>: the panel stays for the next one.</summary>
     void Choose(ClipItem item, PinnedClip pin, ClipUse how, bool stay) =>
-        Next(() => how == ClipUse.Plain && item.Kind == "text" ? history.CopyPlain(item.Text)
-            : pin != null ? ClipPins.Copy(pin, history.CopyText, history.ImageWriter) : history.Copy(item),
+        Next(then => { if (how == ClipUse.Plain && item.Kind == "text") then(history.CopyPlain(item.Text)); else history.Copy(item, pin, then); },
             item.Kind is "text" or "image" ? "Couldn't copy it. Try again" : "Windows can't put this one back", how, stay);
 
     /// <summary>The words in a picture, off the island's thread; from the whole of it when only a small copy is kept here.</summary>
     static void Read(ClipItem i, Action<string> done) => ClipForms.WordsIn(i).ContinueWith(t => Ui.Post(() => done(t.Result)));
 
     /// <summary>Several clips together, or one in another form: words nobody copied, so neither history keeps them.</summary>
-    void ChooseText(string text, ClipUse how) => Next(() => history.CopyPlain(text), "Couldn't copy it. Try again", how, false);
+    void ChooseText(string text, ClipUse how) => Next(then => then(history.CopyPlain(text)), "Couldn't copy it. Try again", how, false);
 
     readonly PasteLine line = new((s, then) => Ui.After(s, then));
-    void Next(Func<bool> copy, string not, ClipUse how, bool stay)
+    void Next(Action<Action<bool>> copy, string not, ClipUse how, bool stay)
     {
         if (open) line.Ask(done => { if (open) Give(copy, not, how, stay, done); else done(); });
     }
 
-    void Give(Func<bool> copy, string not, ClipUse how, bool stay, Action done)
+    void Give(Action<Action<bool>> copy, string not, ClipUse how, bool stay, Action done)
     {
-        if (!copy()) { View.Say(not, 3); done(); return; }
+        // a huge picture takes a moment to open: said, so a click isn't taken for lost
+        long slow = Ui.After(0.25, () => { if (open) View.Say("Opening the picture", 10); });
+        copy(ok =>
+        {
+            Ui.Cancel(ref slow);
+            if (open) Given(ok, not, how, stay, done); else done();   // closed meanwhile: it isn't pasted into whatever is there now
+        });
+    }
+
+    void Given(bool copied, string not, ClipUse how, bool stay, Action done)
+    {
+        if (!copied) { View.Say(not, 3); done(); return; }
         if (how == ClipUse.Copy || View.CopyOnly)
         {
             // its keys are everyone's again at once: Ctrl+V right after is the paste, not the panel's

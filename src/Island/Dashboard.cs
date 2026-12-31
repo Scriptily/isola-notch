@@ -2243,8 +2243,7 @@ public sealed partial class DashboardPage : Page
         var shelf = isl.Svc?.Shelf; if (shelf == null) return;
         var files = ClipboardFiles();
         if (files.Count > 0) { shelf.Add(files); return; }
-        var png = ClipboardPng();
-        if (png != null) { shelf.AddImage(png); return; }
+        if (ClipboardHasPicture()) { CopiedPicture(png => { if (png == null) PictureTooBig(); else shelf.AddImage(png); }); return; }
         var tx = ClipboardText();
         if (!string.IsNullOrWhiteSpace(tx)) { shelf.AddText(tx); return; }
         isl.Alert(new Alert { Key = "shelf:empty", Kind = "info", Title = "Nothing to add", Subtitle = "The clipboard is empty", Glyph = Glyph.Clipboard, Accent = Col.Gray(0.6f), Seconds = 2.2, Sound = Services.Sounds.Notice });

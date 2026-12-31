@@ -13,6 +13,8 @@ public static class PictureLoader
 {
     /// <summary>The shorter side of what's kept, enough for a tile on a screen at 200%.</summary>
     internal const int Short = 360;
+    /// <summary>One with more dots than this gets no preview; 144 million take about two seconds.</summary>
+    internal const long MaxDots = 200_000_000;
     static readonly ConcurrentDictionary<string, bool> pending = new(StringComparer.OrdinalIgnoreCase);
     static readonly BlockingCollection<(string key, string path, byte[] data)> queue = new(new ConcurrentStack<(string, string, byte[])>());   // newest first: what's on screen now
     static Thread worker;
@@ -56,6 +58,8 @@ public static class PictureLoader
             }
         using var frame = dec.GetFrame(best);
         var size = frame.Size;
+        // seconds of work for a picture the size of a stamp, with every other one waiting: its kind's icon does
+        if ((long)size.Width * size.Height > MaxDots) throw new NotSupportedException($"{size.Width} x {size.Height} is too big for a preview");
         float k = Math.Min(1, (float)Short / Math.Max(1, Math.Min(size.Width, size.Height)));
         // a panorama or a long page: its long side has an end too
         k = Math.Min(k, 2048f / Math.Max(size.Width, size.Height));

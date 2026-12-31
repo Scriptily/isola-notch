@@ -48,7 +48,7 @@ public static partial class Scenarios
             var b = Isola(); Wire(b);
             Eq("Last words,Image,Gate B12,Room 4 at noon", string.Join(",", Texts(b)), "all of it is back, newest first");
             (int, int) size = default; b.ImageAgain = (s, png) => { size = (s.W, s.H); seq++; return true; };
-            var back = b.Items.First(i => i.Kind == "image"); True(b.Copy(back), "the picture can be copied again"); Eq((900, 500), size, "whole");
+            var back = b.Items.First(i => i.Kind == "image"); bool? ok = null; b.Copy(back, null, x => ok = x); Until(() => ok != null, "opened"); True(ok == true, "the picture can be copied again"); Eq((900, 500), size, "whole");
             True(ReferenceEquals(back, b.Items[0]), "and it's the latest now"); Eq(4, b.Items.Count, "once in the list");
             True(b.FlushKept(5000), "that's written too, so nothing in the folder is on its way");
             foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
@@ -91,7 +91,7 @@ public static partial class Scenarios
             now = now.AddDays(0.2); Later(1800); Eq("hour,two,week,ten,Image,month", List(a), "not looked at every minute"); Later(1900); Eq("hour,two,week,ten,Image", List(a), "gone within the hour"); Eq(List(a), Disk(a), "from the disk too");
             now = now.AddDays(3); Later(3700); Eq(5, a.Items.Count, "and it goes on looking");
             // copied again: it's as new as any
-            var again = a.Items.First(i => i.Kind == "image"); True(a.Copy(again), "the picture again"); Eq("Image", a.Items[0].Text, "it's the latest");
+            var again = a.Items.First(i => i.Kind == "image"); bool? ok = null; a.Copy(again, null, x => ok = x); Until(() => ok != null, "opened"); True(ok == true, "the picture again"); Eq("Image", a.Items[0].Text, "it's the latest");
             a.KeepDays = 14; Eq("Image,hour,two,week,ten", List(a), "two weeks: the picture stays"); a.KeepDays = 7; Eq("Image,hour,two", List(a), "a week, at once"); Eq(List(a), Disk(a), "from the disk too");
             a.KeepDays = 0; now = now.AddDays(400); Later(4000); Eq("Image,hour,two", List(a), "never: a year later they're there");
             a.KeepDays = 1; Eq(0, a.Items.Count, "1 day: nothing's left"); Eq("", Disk(a), "nor on the disk"); False(Directory.GetFiles(dir, "*.pic").Any(), "nor the picture's file");

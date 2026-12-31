@@ -271,8 +271,8 @@ public static partial class Scenarios
             Eq("jpg", d.ConvChoiceForTest, "a PNG: JPG picked");
             // a copied picture with no file (a screenshot): saved, then in
             DashboardPage.ClipboardFiles = () => new List<string>();
-            DashboardPage.ClipboardPng = () => File.ReadAllBytes(shot);
-            Tap(isl, "conv:more", Step); Pick(isl, "Paste files", Step);
+            var hasPic = DashboardPage.ClipboardHasPicture; DashboardPage.ClipboardHasPicture = () => true; DashboardPage.ClipboardPng = () => File.ReadAllBytes(shot);
+            Tap(isl, "conv:more", Step); Pick(isl, "Paste files", Step); Until(() => d.StagedForTest.Count == 2, "saved, off the island's thread"); Step(0.1); DashboardPage.ClipboardHasPicture = hasPic;
             Eq(2, d.StagedForTest.Count, "the pasted picture joined it");
             True(d.StagedForTest[1].Contains("Pasted picture"), "saved as a picture file: " + d.StagedForTest[1]);
             Tap(isl, "conv:restart", Step);

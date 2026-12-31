@@ -53,7 +53,12 @@ public sealed class ClipPins
     public static string KeyOf(ClipItem i) => i.PinKey ??= Key(i.Kind, i.Text, i.Image);
 
     /// <summary>Text and pictures can be pinned; copied files and other formats can't be put back from here.</summary>
-    public static bool CanPin(ClipItem i) => i.Kind == "text" && i.Text.Length > 0 || i.Kind == "image" && i.Image is { Length: > 0 and <= MaxImageBytes };
+    public static bool CanPin(ClipItem i) => i.Kind == "text" && i.Text.Length > 0 || i.Kind == "image" && i.Image is { Length: > 0 and <= MaxImageBytes } && !TooBig(i);
+    /// <summary>A picture that would only be pinned as its small copy.</summary>
+    public static bool TooBig(ClipItem i) => i.Size > MaxImageBytes;
+    /// <summary>What the pinned pictures may take together: they're all in memory, and in one file.</summary>
+    internal const long MaxAll = 120_000_000;
+    public bool Full(ClipItem i) => Items.Count >= Max || i.Kind == "image" && Items.Sum(p => (long)(p.Image?.Length ?? 0)) + Math.Max(i.Size, i.Image?.Length ?? 0) > MaxAll;
 
     public PinnedClip Find(ClipItem i) { string k = KeyOf(i); return Items.FirstOrDefault(p => KeyOf(p) == k); }
     public bool IsPinned(ClipItem i) => Find(i) != null;
@@ -62,7 +67,7 @@ public sealed class ClipPins
     public bool Toggle(ClipItem i)
     {
         if (Find(i) is { } have) { Remove(have); return true; }
-        if (!CanPin(i) || Items.Count >= Max) return false;
+        if (!CanPin(i) || Full(i)) return false;
         var pin = new PinnedClip { Kind = i.Kind, Text = i.Kind == "image" ? "Image" : i.Text, Image = i.Kind == "image" ? i.Image : null, At = DateTime.Now, App = i.From?.Name, AppPath = i.From?.Path };
         if (i.Whole != null) { pin.Of = KeyOf(i); _ = Fill(pin, i.Whole); }   // pinned at once, with its small copy until the whole one is read
         Items.Insert(0, pin);

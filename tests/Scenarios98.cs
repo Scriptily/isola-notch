@@ -297,4 +297,34 @@ public static partial class Scenarios
         }
         finally { Ui.Clock = was; try { Directory.Delete(dir, true); } catch { } }
     }
+
+    [Scenario("a huge picture doesn't hold Isola still: put back on the clipboard, pasted onto the shelf and kept from the temporary folder off its thread; past the limits it isn't pinned, held, or given a preview")]
+    public static void HugePicturesSafe()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "isola-huge-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir); var (was, passing, heavy) = (Ui.Clock, Services.ShelfStore.Passing, Services.ShelfStore.Heavy); Ui.Clock = new FakeClock();
+        try
+        {
+            // back on the clipboard: the call is over before the picture is even read
+            var bmp = Screenshot(1200, 900, 10); var gate = new TaskCompletionSource<byte[]>(); int thread = 0, me = Environment.CurrentManagedThreadId; (int, int) size = default;
+            var h = new ClipboardHistory { Sequence = () => 1, ImageAgain = (s, _) => { thread = Environment.CurrentManagedThreadId; size = (s.W, s.H); return true; } };
+            ClipItem Pic(string id, Func<Task<byte[]>> read) { var i = new ClipItem { Id = id, Kind = "image", Text = "Image", At = DateTime.Now }; ClipboardHistory.Slim(i, bmp, read); return i; }
+            var big = Pic("big", () => gate.Task); var other = new ClipItem { Id = "t", Kind = "text", Text = "Gate 4", At = DateTime.Now }; h.Items.AddRange([other, big]);
+            bool? ok = null; h.Copy(big, null, x => ok = x); Eq(null, ok, "not there yet, and nothing waited"); gate.SetResult(bmp); Until(() => ok != null, "opened"); True(ok == true, "copied"); Eq((1200, 900), size, "whole"); True(thread != me, "off the island's thread"); Eq("big", h.Items[0].Id, "and first in the list");
+            var lost = Pic("lost", () => Task.FromResult<byte[]>(null)); size = default; ok = null; h.Copy(lost, null, x => ok = x); Until(() => ok != null, "an answer"); True(ok == false && size == default, "gone from everywhere: it says so rather than paste a stamp");
+            // pins
+            big.Size = ClipPins.MaxImageBytes + 1; False(ClipPins.CanPin(big), "too big to pin"); big.Size = 9_000_000; True(ClipPins.CanPin(big), "this one isn't");
+            var pins = new ClipPins(Path.Combine(dir, "pins.json")); for (int i = 0; i < 10; i++) pins.Items.Add(new PinnedClip { Kind = "image", Image = new byte[11_500_000] }); False(pins.Toggle(big), "no room for more"); True(pins.Toggle(other), "a text always fits"); LaterFile.Flush();
+            // the shelf
+            Services.ShelfStore.Heavy = 1000; string temp = Path.Combine(dir, "temp"), home = Path.Combine(dir, "home"); Directory.CreateDirectory(temp); Directory.CreateDirectory(home); Services.ShelfStore.Passing = p => p.StartsWith(temp);
+            var shelf = new ShelfStore(Path.Combine(home, "shelf.json")); True(shelf.AddImage(ClipPins.Packed(bmp)), "taken"); Eq(0, shelf.Items.Count, "still being written"); Until(() => shelf.Items.Count == 1, "then it's there"); Eq((1200, 900), Size(File.ReadAllBytes(shelf.Items[0].Path)), "whole");
+            string film = Path.Combine(temp, "film.mp4"); File.WriteAllBytes(film, new byte[50_000]); shelf.Add([film]); Eq(film, shelf.Items[0].Path, "on the shelf at once"); Until(() => shelf.Items[0].Path != film, "its own copy a moment later"); Eq(50_000L, new FileInfo(shelf.Items[0].Path).Length, "all of it");
+            string gone = Path.Combine(temp, "gone.mp4"); File.WriteAllBytes(gone, new byte[50_000]); shelf.Add([gone]); shelf.Items.RemoveAt(0); string own = Path.Combine(home, "shelf", "files"); Until(() => { Thread.Sleep(30); return Directory.GetFiles(own).Length == 1; }, "taken off meanwhile: no copy is left");
+            // a preview: by what its header says, before anything is opened
+            var head = ClipPins.Packed(Screenshot(60, 40, 1)); void Dots(int w, int hh) { System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(head.AsSpan(16), w); System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(head.AsSpan(20), hh); uint c = Crc32(head.AsSpan(12, 17)); System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(head.AsSpan(29), c); }
+            using var wic = new Vortice.WIC.IWICImagingFactory(); Dots(30000, 20000); string why = null; try { PictureLoader.Small(wic, null, head); } catch (Exception ex) { why = ex.Message; } True(why?.Contains("too big") == true, "600 million dots: " + why);
+            Dots(60, 40); Eq(60, PictureLoader.Small(wic, null, head).w, "the same one with its real size");
+        }
+        finally { Ui.Clock = was; Services.ShelfStore.Passing = passing; Services.ShelfStore.Heavy = heavy; LaterFile.Flush(); try { Directory.Delete(dir, true); } catch { } }
+    }
+    static uint Crc32(ReadOnlySpan<byte> b) { uint c = ~0u; foreach (byte x in b) { c ^= x; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1; } return ~c; }
 }

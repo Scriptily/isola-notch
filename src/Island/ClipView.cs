@@ -286,8 +286,8 @@ public sealed partial class ClipView
         if (r?.Item == null || Pins == null) return;
         string key = ClipPins.KeyOf(r.Item);
         if (r.Pin != null) { Pins.Remove(r.Pin); Say("Unpinned"); }
-        else if (!ClipPins.CanPin(r.Item)) Say(r.Item.Kind == "files" ? "Files can't be pinned" : "This can't be pinned");
-        else if (!Pins.Toggle(r.Item)) Say($"{ClipPins.Max} pins at most");
+        else if (!ClipPins.CanPin(r.Item)) Say(r.Item.Kind == "files" ? "Files can't be pinned" : ClipPins.TooBig(r.Item) ? "Too big to pin" : "This can't be pinned");
+        else if (!Pins.Toggle(r.Item)) Say(Pins.Items.Count >= ClipPins.Max ? $"{ClipPins.Max} pins at most" : "No room for more pictures. Unpin one first");
         else Say("Pinned");
         List();
         // it moved among the pins (or back to when it was copied): the selection goes with it, so the same key undoes it

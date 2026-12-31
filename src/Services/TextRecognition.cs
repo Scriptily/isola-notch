@@ -75,7 +75,11 @@ public static class TextRecognition
         if (engine == null) return null;
         using var ras = file.AsRandomAccessStream();
         var dec = await BitmapDecoder.CreateAsync(ras);
-        using var bmp = await dec.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+        // a huge one is made smaller as it's opened: whole, it would take a gigabyte, and the reader wouldn't take it anyway
+        double k = OcrEngine.MaxImageDimension / (double)Math.Max(dec.PixelWidth, dec.PixelHeight);
+        using var bmp = k >= 1 ? await dec.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied)
+            : await dec.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, new BitmapTransform { ScaledWidth = (uint)(dec.PixelWidth * k), ScaledHeight = (uint)(dec.PixelHeight * k), InterpolationMode = BitmapInterpolationMode.Fant },
+                ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage);
         int w = bmp.PixelWidth, h = bmp.PixelHeight;
         if (Math.Max(w, h) > OcrEngine.MaxImageDimension || Scale(w, h) > 1)
         {

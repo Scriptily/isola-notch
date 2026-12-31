@@ -588,8 +588,12 @@ public static unsafe partial class Win32
     public static bool ClipboardIsPicture() => !IsClipboardFormatAvailable(CF_UNICODETEXT) && !IsClipboardFormatAvailable(CF_HDROP)
         && (IsClipboardFormatAvailable(CF_DIB) || IsClipboardFormatAvailable(RegisterClipboardFormatW("PNG")));
 
-    /// <summary>A copied picture as PNG: the PNG format when an app offers it, else Windows' bitmap (CF_DIB) converted.</summary>
-    public static byte[] GetClipboardPng()
+    /// <summary>A picture is on the clipboard, whatever's beside it.</summary>
+    public static bool ClipboardHasPicture() => IsClipboardFormatAvailable(CF_DIB) || IsClipboardFormatAvailable(RegisterClipboardFormatW("PNG"));
+
+    /// <summary>A copied picture as PNG: the PNG format when an app offers it, else Windows' bitmap (CF_DIB) converted. Null past so many dots, or bytes
+    /// packed: looked at before any of it is copied. Slow for a big one, so not for the island's thread.</summary>
+    public static byte[] GetClipboardPng(long dots = 150_000_000, long most = 400_000_000)
     {
         uint png = RegisterClipboardFormatW("PNG"); byte[] bytes;
         bool hasPng = IsClipboardFormatAvailable(png), hasDib = IsClipboardFormatAvailable(CF_DIB);
@@ -600,9 +604,12 @@ public static unsafe partial class Win32
             if (h == 0) return null;
             nuint size = GlobalSize(h);
             byte* p = (byte*)GlobalLock(h);
-            if (p == null || size == 0) return null;
+            if (p == null || size < 40) return null;
             try
             {
+                // its size, where each kind says it
+                long w0 = hasPng ? System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(new(p + 16, 4)) : *(int*)(p + 4), h0 = hasPng ? System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(new(p + 20, 4)) : *(int*)(p + 8);
+                if (Math.Abs(w0 * h0) > dots || hasPng && (long)size > most) { Isola.App.Log.I("clip", $"a copied picture of {w0} x {Math.Abs(h0)} is too big to read"); return null; }
                 bytes = new ReadOnlySpan<byte>(p, (int)Math.Min(size, (nuint)int.MaxValue)).ToArray();
             }
             finally { GlobalUnlock(h); }
@@ -611,7 +618,9 @@ public static unsafe partial class Win32
         // with the clipboard closed again: packing a big one takes a moment, and nothing could be copied or pasted meanwhile
         if (hasPng) return bytes;
         var bgra = Services.Png.DibToBgra(bytes, out int w, out int hgt);
-        return bgra == null ? null : Services.Png.Encode(bgra, w, hgt, false);
+        if (bgra == null) return null;
+        using var wic = new Vortice.WIC.IWICImagingFactory();
+        return Services.Png.Pack(wic, bgra, w, hgt) is { } packed && packed.Length <= most ? packed : null;
     }
 
     [LibraryImport("kernel32.dll")] public static partial uint SetThreadExecutionState(uint flags);

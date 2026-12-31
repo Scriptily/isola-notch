@@ -576,10 +576,17 @@ public sealed class ShelfStore
         {
             Directory.CreateDirectory(imageDir);
             string f = System.IO.Path.Combine(imageDir, $"image-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png");
-            WholeFile.Write(f, png);
-            Items.Insert(0, Latest = new ShelfItem { Kind = "image", Path = f });
-            Log.I("shelf", $"kept an image ({png.Length / 1024} KB)");
-            Save();
+            void Kept() { Items.Insert(0, Latest = new ShelfItem { Kind = "image", Path = f }); Log.I("shelf", $"kept an image ({png.Length / 1024} KB)"); Save(); }
+            if (png.Length > Heavy)
+            {
+                Task.Run(() =>
+                {
+                    try { WholeFile.Write(f, png); Ui.Post(Kept); }
+                    catch (Exception ex) { Log.W("shelf", "couldn't store a big image: " + ex.Message); Ui.Post(() => Failed?.Invoke(WholeFile.InWords(ex))); }
+                });
+                return true;
+            }
+            WholeFile.Write(f, png); Kept();
             return true;
         }
         catch (Exception ex) { Log.W("shelf", "couldn't store image: " + ex.Message); Failed?.Invoke(WholeFile.InWords(ex)); return false; }
@@ -597,6 +604,7 @@ public sealed class ShelfStore
             string dir = System.IO.Path.Combine(imageDir, "files");
             Directory.CreateDirectory(dir);
             string to = Downloads.Unique(dir, System.IO.Path.GetFileNameWithoutExtension(path), System.IO.Path.GetExtension(path));
+            if (!path.StartsWith(DropFolder, StringComparison.OrdinalIgnoreCase) && new FileInfo(path).Length > Heavy) { CopyLater(path, to); return path; }
             // the shelf's is the only copy that lasts: on the disk itself before it has its name (this is the island's
             // thread, so a slow disk isn't waited for)
             string part = to + Isola.Shared.SafeFile.Part;
@@ -607,6 +615,24 @@ public sealed class ShelfStore
         }
         catch (Exception ex) { Log.W("shelf", "couldn't keep a copy of a temporary file: " + ex.Message); return path; }
     }
+    /// <summary>A file or picture bigger than this is written off the island's thread, which it would hold still.</summary>
+    internal static long Heavy = 8_000_000;
+
+    /// <summary>A big file is on the shelf at once, where it is; the shelf's own copy takes its place when it's made.</summary>
+    void CopyLater(string path, string to) => Task.Run(() =>
+    {
+        string part = to + Isola.Shared.SafeFile.Part;
+        try
+        {
+            File.Copy(path, part, true); File.Move(part, to);
+            Ui.Post(() =>
+            {
+                if (Items.FirstOrDefault(i => i.Kind == "file" && i.Path == path) is { } it) { it.Path = to; Save(); }
+                else try { File.Delete(to); } catch { }   // taken off again meanwhile
+            });
+        }
+        catch (Exception ex) { Log.W("shelf", "couldn't keep a copy of a big temporary file: " + ex.Message); try { File.Delete(part); } catch { } }
+    });
     /// <summary>Whether a path is somewhere files don't stay (tests keep theirs there).</summary>
     internal static Func<string, bool> Passing = path => path.StartsWith(System.IO.Path.GetTempPath(), StringComparison.OrdinalIgnoreCase);
     /// <summary>Clears what earlier days left in Isola's temporary folder: pictures pasted to convert, things dropped from a browser that weren't kept.</summary>
@@ -720,6 +746,8 @@ public sealed class ClipItem
     /// room (its history holds about 4 MB in all). Null once it's on the disk, when the history is kept there.
     /// </summary>
     internal byte[] Held;
+    /// <summary>How big the whole picture is, packed; 0 when that isn't known.</summary>
+    internal int Size;
     /// <summary><see cref="Whole"/> reads Isola's own encrypted copy.</summary>
     internal bool OnDisk;
     string line, folded;
@@ -965,12 +993,17 @@ public sealed class ClipboardHistory
     internal long MaxHeld = 150_000_000;
     /// <summary>One bigger than this, packed, isn't held.</summary>
     internal const int MaxOneHeld = 60_000_000;
+    /// <summary>
+    /// The most dots a picture may have to be read by Isola: 8K has 33 million. On the clipboard each is 4 bytes, and it's
+    /// there twice while it's read or put back.
+    /// </summary>
+    internal const long MaxDots = 64_000_000;
 
     /// <summary>Takes the pictures whole while Windows still has them.</summary>
     async Task Hold(List<ClipItem> fresh)
     {
         foreach (var i in fresh)
-            try { if (ClipPins.Packed(await i.Whole().ConfigureAwait(false), MaxOneHeld) is { } b) Ui.Post(() => { if (!i.OnDisk) i.Held = b; Fit(); }); }
+            try { if (ClipPins.Packed(await i.Whole().ConfigureAwait(false), MaxOneHeld) is { } b) Ui.Post(() => { i.Size = b.Length; if (!i.OnDisk) i.Held = b; Fit(); }); }
             catch (Exception ex) { Log.D("clip", "a picture couldn't be held whole: " + ex.Message); }
     }
 
@@ -992,7 +1025,7 @@ public sealed class ClipboardHistory
     /// <summary>A picture and nothing else is on the clipboard (a cell copied in Excel is one too, beside its text).</summary>
     internal Func<bool> PictureThere = Win32.ClipboardIsPicture;
     /// <summary>The picture on the clipboard, as PNG; null when there's none, or it asked not to be kept.</summary>
-    internal Func<byte[]> PictureReader = () => Win32.ClipboardPrivate() ? null : Win32.GetClipboardPng();
+    internal Func<byte[]> PictureReader = () => Win32.ClipboardPrivate() ? null : Win32.GetClipboardPng(MaxDots, MaxOneHeld);
 
     void LookForPicture()
     {
@@ -1014,6 +1047,7 @@ public sealed class ClipboardHistory
                     var ci = new ClipItem { Id = Guid.NewGuid().ToString(), Kind = "image", Text = "Image", At = at };
                     Slim(ci, b, () => Task.FromResult<byte[]>(null));
                     if (ci.Image == null) return;
+                    ci.Size = b.Length;
                     if (ci.Whole != null) ci.Held = b;   // a small one is kept whole as it is
                     Ui.Post(() => Add(ci));
                 }
@@ -1137,12 +1171,43 @@ public sealed class ClipboardHistory
         if (i.Kind == "text") return CopyText(i.Text);
         if (i.Kind != "image" || i.Image == null) return false;
         // a picture kept from before: Windows no longer has it, so it's put there whole, and not listed twice
-        byte[] whole = null;
-        try { if (i.Whole is { } read) { var t = Task.Run(read); if (t.Wait(3000)) whole = t.Result; } } catch { }
-        if (!Own(ClipPins.Copy(new PinnedClip { Kind = "image", Image = whole ?? i.Image }, null, ImageAgain))) return false;
+        return i.Whole == null && First(i, ClipPins.Copy(new PinnedClip { Kind = "image", Image = i.Image }, null, ImageAgain));
+    }
+
+    bool First(ClipItem i, bool done)
+    {
+        if (!Own(done)) return false;
         i.At = Today(); Items.Remove(i); Items.Insert(0, i); Note();
         return true;
     }
+
+    /// <summary>A picture bigger than this, packed, is opened off the island's thread: one in 8K takes a third of a second.</summary>
+    internal const int Heavy = 500_000;
+
+    /// <summary>
+    /// Puts an item, or a pin, back on the clipboard, and says whether that worked: at once, or for a big picture as soon as
+    /// it's opened. Nothing waits for it meanwhile.
+    /// </summary>
+    public void Copy(ClipItem i, PinnedClip pin, Action<bool> done)
+    {
+        if (pin != null)
+        {
+            if (pin.Kind == "image" && pin.Image?.Length > Heavy) Later(() => Task.FromResult(pin.Image), ImageWriter, done);
+            else done(ClipPins.Copy(pin, CopyText, ImageWriter));
+        }
+        else if (Copy(i)) done(true);
+        // (only the small copy is left when it can't be read: that isn't what was copied)
+        else if (i.Kind == "image" && i.Whole is { } whole) Later(whole, ImageAgain, ok => done(First(i, ok)));
+        else done(false);
+    }
+
+    static void Later(Func<Task<byte[]>> read, Func<Isola.Shell.Shot, byte[], bool> write, Action<bool> done) => Task.Run(async () =>
+    {
+        bool ok = false;
+        try { ok = await read().ConfigureAwait(false) is { } b && ClipPins.Copy(new PinnedClip { Kind = "image", Image = b }, null, write); }
+        catch (Exception ex) { Log.W("clip", "the whole picture couldn't be put back: " + ex.Message); }
+        Ui.Post(() => done(ok));
+    });
 
     /// <summary>Puts text on the clipboard, without it coming back as a new copy in the memory-only list.</summary>
     public bool CopyText(string s) => Own(TextWriter(s));

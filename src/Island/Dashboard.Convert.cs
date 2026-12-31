@@ -25,7 +25,18 @@ public sealed partial class DashboardPage
     // Windows' dialog and the clipboard, replaceable in tests (they'd open a real dialog or read the real clipboard)
     internal static Func<nint, List<string>> ChooseFiles = owner => Native.FolderPicker.PickFiles(owner, "Choose files to convert", KnownFolders.Downloads);
     internal static Func<List<string>> ClipboardFiles = Native.Win32.GetClipboardFiles;
-    internal static Func<byte[]> ClipboardPng = Native.Win32.GetClipboardPng;
+    internal static Func<byte[]> ClipboardPng = () => Native.Win32.GetClipboardPng();
+    internal static Func<bool> ClipboardHasPicture = Native.Win32.ClipboardHasPicture;
+
+    /// <summary>The copied picture, packed off the island's thread (one from an 8K screen takes seconds), then back on it; null when it can't be read, or is too big.</summary>
+    static void CopiedPicture(Action<byte[]> then) => Task.Run(() =>
+    {
+        byte[] png = null;
+        try { png = ClipboardPng(); } catch (Exception ex) { Log.W("clip", "the copied picture couldn't be read: " + ex.Message); }
+        Ui.Post(() => then(png));
+    });
+
+    void PictureTooBig() => isl.Alert(new Alert { Key = "clip:big", Kind = "info", Title = "Couldn't read the picture", Subtitle = "It may be too big. Save it as a file and drop that here", Glyph = Glyph.Clipboard, Accent = Col.Gray(0.6f), Seconds = 3.5 });
     internal static Func<string> ClipboardText = Native.Win32.GetClipboardText;
 
     internal IReadOnlyList<string> StagedForTest => staged;
@@ -96,22 +107,28 @@ public sealed partial class DashboardPage
     {
         var files = ClipboardFiles();
         if (files.Count > 0) { isl.ShowConvert(files); return; }
-        if (ClipboardPng() is { } png)
+        if (ClipboardHasPicture())
         {
-            try
-            {
-                string dir = Path.Combine(Path.GetTempPath(), "Isola", "pasted");
-                Directory.CreateDirectory(dir);
-                string f = Path.Combine(dir, $"Pasted picture {DateTime.Now:yyyy-MM-dd HHmmss}.png");
-                WholeFile.Write(f, png);
-                isl.ShowConvert(new[] { f });
-                return;
-            }
-            catch (Exception ex) { Log.W("convert", "couldn't save the pasted picture: " + ex.Message); }
+            CopiedPicture(png => { if (png == null) PictureTooBig(); else ConvertPicture(png); });
+            return;
         }
         if (ClipboardText()?.Trim().Trim('"') is { Length: > 3 } path && (File.Exists(path) || Directory.Exists(path))) { isl.ShowConvert(new[] { path }); return; }
         isl.Alert(new Alert { Key = "convert:empty", Kind = "info", Title = "Nothing to convert", Subtitle = "Copy files in File Explorer, or a picture, then paste", Glyph = Glyph.Clipboard, Accent = Col.Gray(0.6f), Seconds = 2.6, Sound = Services.Sounds.Notice });
     }
+
+    /// <summary>A copied picture with no file of its own: saved, so there's one to convert.</summary>
+    void ConvertPicture(byte[] png) => Task.Run(() =>
+    {
+        try
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "Isola", "pasted");
+            Directory.CreateDirectory(dir);
+            string f = Path.Combine(dir, $"Pasted picture {DateTime.Now:yyyy-MM-dd HHmmss}.png");
+            WholeFile.Write(f, png);
+            Ui.Post(() => isl.ShowConvert(new[] { f }));
+        }
+        catch (Exception ex) { Log.W("convert", "couldn't save the pasted picture: " + ex.Message); Ui.Post(() => isl.Alert(Isola.App.Alerts.NotKept(WholeFile.InWords(ex)))); }
+    });
 
     /// <summary>What on the shelf can be converted or zipped: kept files and folders that are still there, and pictures.</summary>
     List<ShelfItem> ShelfFiles() => isl.Svc?.Shelf?.Items.Where(i => i.Kind is "file" or "image" && i.Exists).ToList() ?? new();

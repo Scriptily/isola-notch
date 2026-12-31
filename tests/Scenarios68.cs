@@ -153,7 +153,7 @@ public static partial class Scenarios
         try
         {
             string clip = "Buy milk and bread"; List<string> copied = null;
-            DashboardPage.ClipboardFiles = () => new(); DashboardPage.ClipboardPng = () => null; DashboardPage.ClipboardText = () => clip;
+            DashboardPage.ClipboardFiles = () => new(); DashboardPage.ClipboardHasPicture = () => false; DashboardPage.ClipboardText = () => clip;
             DashboardPage.CopyFiles = f => { copied = f.ToList(); return true; };
             var shelf = isl.Svc.Shelf; var d = isl.P.Dashboard;
             isl.Expand(d.TabIndex("notes")); step(0.8);
@@ -192,7 +192,7 @@ public static partial class Scenarios
             isl.CloseToRest("test"); step(1); isl.Ux.TouchMode = true;
             isl.Expand(d.TabIndex("shelf")); step(0.8); isl.Ux.TouchMode = true; Click(isl.Shape.X + 40, isl.Shape.Bottom - 12); True(!isl.KeysLent, "nor for a finger");
         }
-        finally { (DashboardPage.ClipboardFiles, DashboardPage.ClipboardPng, DashboardPage.ClipboardText, DashboardPage.CopyFiles) = (files, png, text, copy); off.Dispose(); web.Dispose(); try { Directory.Delete(home, true); } catch { } }
+        finally { DashboardPage.ClipboardHasPicture = Isola.Native.Win32.ClipboardHasPicture; (DashboardPage.ClipboardFiles, DashboardPage.ClipboardPng, DashboardPage.ClipboardText, DashboardPage.CopyFiles) = (files, png, text, copy); off.Dispose(); web.Dispose(); try { Directory.Delete(home, true); } catch { } }
     }
 
     [Scenario("a download or conversion that ends with its own tab open isn't told a second time under the list; on another tab it is, and its sound plays either way")]
