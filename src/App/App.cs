@@ -888,6 +888,7 @@ public sealed unsafe partial class App
             if (h != 0) list.Add(h); else Log.W("app", $"WinEvent hook {a:X} failed");
         }
         hooks = list.ToArray();
+        WatchMoves(Win32.GetForegroundWindow());   // the one in front already: no event tells of it until another comes
     }
 
     [UnmanagedCallersOnly]

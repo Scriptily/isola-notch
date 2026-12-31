@@ -252,9 +252,13 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         if (size < head + sizeof(RAWMOUSE) || size > 256) return;
         byte* buf = stackalloc byte[(int)size];
         if (Win32.GetRawInputData(l, Win32.RID_INPUT, buf, ref size, head) != size || ((RAWINPUTHEADER*)buf)->dwType != Win32.RIM_TYPEMOUSE) return;
-        const int down = 1 | 4;   // the left one or the right: with them swapped it's the other
-        if ((((RAWMOUSE*)(buf + head))->Buttons & down) != 0) { press.Drop(); if (ButtonDown()) Pressed(); }
-        else if (press.Held) Pulled();
+        // this says which button it was itself: Windows' own word of what's down comes after it as often as before
+        switch (BigPress.Main(((RAWMOUSE*)(buf + head))->Buttons, Win32.GetSystemMetrics(SM_SWAPBUTTON) != 0))
+        {
+            case true: press.Drop(); Pressed(); break;
+            case false: press.Drop(); break;
+            default: if (press.Held) Pulled(); break;
+        }
     }
 
     void Pressed()
@@ -270,7 +274,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     void Pulled()
     {
         Win32.GetCursorPos(out var p);
-        if (press.Moved(p, ButtonDown()) is not { } m || set is not { } s) return;
+        if (press.Moved(p) is not { } m || set is not { } s) return;
         if (!Win32.IsZoomed(m.h) || OpenWindows.Own(m.h) is not { } own) return;   // (its program did something with it itself)
         var work = Win32.MonitorRect(Win32.MonitorFromPoint(p, Win32.MONITOR_DEFAULTTONEAREST), work: true);
         var grab = BigPress.Grab(m.at, m.frame);

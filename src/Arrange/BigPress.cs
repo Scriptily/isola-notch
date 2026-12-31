@@ -18,11 +18,13 @@ public sealed class BigPress
     public void Down(nint h, POINT p, RECT maximized, int slop) { window = h; at = p; frame = maximized; this.slop = slop; }
     public void Drop() => window = 0;
 
+    /// <summary>What the mouse's report says of the button windows are dragged with: down, up, or nothing.</summary>
+    public static bool? Main(ushort buttons, bool swapped) => (swapped ? buttons >> 2 : buttons) switch { var b when (b & 1) != 0 => true, var b when (b & 2) != 0 => false, _ => null };
+
     /// <summary>The window, where it was held and how it lay, once the pointer has gone far enough with the button down.</summary>
-    public (nint h, POINT at, RECT frame)? Moved(POINT p, bool down)
+    public (nint h, POINT at, RECT frame)? Moved(POINT p)
     {
         if (window == 0) return null;
-        if (!down) { Drop(); return null; }
         if (Math.Max(Math.Abs(p.X - at.X), Math.Abs(p.Y - at.Y)) < slop) return null;
         var h = window; Drop();
         return (h, at, frame);

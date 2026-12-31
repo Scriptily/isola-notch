@@ -204,8 +204,9 @@ public static partial class Scenarios
     public static void PulledOutOfMaximized()
     {
         var full = new RECT(0, 0, 1920, 1040); var b = new BigPress(); b.Down(1, new(1440, 12), full, 8);
-        True(b.Moved(new(1443, 14), true) == null && b.Held, "a hand that shakes"); True(b.Moved(new(1443, 14), false) == null && !b.Held && b.Moved(new(1500, 90), true) == null, "a click is over when the button comes up");
-        b.Down(1, new(1440, 12), full, 8); Eq(((nint)1, 1440, 0), b.Moved(new(1440, 30), true) is { } m ? (m.h, m.at.X, m.frame.Left) : default, "pulled"); True(!b.Held, "once");
+        True(b.Moved(new(1443, 14)) == null && b.Held, "a hand that shakes"); b.Drop(); True(b.Moved(new(1500, 90)) == null, "a click is over when the button comes up");
+        Eq((true, false, null, null), (BigPress.Main(1, false), BigPress.Main(2, false), BigPress.Main(0, false), BigPress.Main(4 | 8, false)), "the left button"); Eq((true, false, null), (BigPress.Main(4, true), BigPress.Main(8, true), BigPress.Main(1 | 2, true)), "swapped, the right one");
+        b.Down(1, new(1440, 12), full, 8); Eq(((nint)1, 1440, 0), b.Moved(new(1440, 30)) is { } m ? (m.h, m.at.X, m.frame.Left) : default, "pulled"); True(!b.Held, "once");
         var g = BigPress.Grab(new(1440, 12), full); Eq((0.75, 12), g, "three quarters along"); Eq(Win(1065, 18, 500, 400), BigPress.Under(new(1440, 30), g, 500, 400), "its own size under the pointer");
         // the pointer goes on before the program has got to it
         var h = new Hand(); h.Desk.At[1] = full; h.Desk.Max.Add(1); h.Desk.At[2] = Win(100, 100, 500, 400); h.P = new(1440, 30);
