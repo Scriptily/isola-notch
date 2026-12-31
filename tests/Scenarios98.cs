@@ -354,4 +354,13 @@ public static partial class Scenarios
         var never = new Coming([1], 10); int n = 0; t = 10; while (!never.Still(new() { [1] = Win(n++, 0, 500, 500) }, t)) t += 0.008; True(t is > 11.9 and < 12.1, $"one that never rests isn't waited for: {t - 10:0.00} s");
         var there = new Coming([1], 10); t = 10; while (!there.Still(new() { [1] = fast }, t)) t += 0.008; True(t < 10.2, "there already: no wait to speak of");
     }
+
+    [Scenario("a window put beside a game: pulling the edge between them, or moving the two with Shift, never sizes or moves the game")]
+    public static void GameBesideStays()
+    {
+        var r = Win(0, 0, 100, 100); Standing G(params nint[] w) => new(w.ToDictionary(h => h, _ => r));
+        Eq("3", string.Join(",", WindowDrag.Along([G(1, 2, 3), G(4, 5)], 1, h => h != 2)), "the other window comes along, the game doesn't");
+        Eq("", string.Join(",", WindowDrag.Along([G(1, 2)], 1, h => h != 2)), "beside the game alone, it goes by itself");
+        Eq("5", string.Join(",", WindowDrag.Along([G(1, 2, 3), G(4, 5)], 4, _ => true)), "others as ever");
+    }
 }

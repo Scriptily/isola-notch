@@ -213,7 +213,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         var works = Works();
         var others = Others(h);
         var with = new Dictionary<nint, RECT>();
-        foreach (var g in Groups) if (g.At.ContainsKey(h)) foreach (var o in g.At.Keys) if (o != h && Frame(o) is { } r) with[o] = r;
+        foreach (var o in Along(Groups, h, May)) if (Frame(o) is { } r) with[o] = r;
         Run.Begin(new DragStart(h, p, f, Before.TryGetValue(h, out var b) ? b : null, scale, with,
             new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works, grab));
         if (mouse == 0) mouse = SetWindowsHookExW(14 /*WH_MOUSE_LL*/, &Mouse, Win32.GetModuleHandleW(null), 0);
@@ -426,14 +426,20 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
 
     // ---- one of a group made bigger or smaller -----------------------------------------------------------------
 
+    /// <summary>
+    /// The windows that move and change size along with this one. A game that something was put beside stays as it is: it
+    /// would set up its picture anew for every step of the pull, and stand still meanwhile.
+    /// </summary>
+    internal static List<nint> Along(IReadOnlyList<Standing> groups, nint h, Func<nint, bool> may) =>
+        groups.Where(g => g.At.ContainsKey(h)).SelectMany(g => g.At.Keys).Where(o => o != h && may(o)).Distinct().ToList();
+
     sealed class Sizing { public nint Who; public RECT First, Last; public Dictionary<nint, RECT> At; public int Gap, Least; public POINT Press; public bool Moved, Alone; public List<Side> Sides; public Dictionary<nint, RECT> Now; }
     Sizing sizing;
 
     void BeginSize(nint h, RECT f, int hit, POINT press)
     {
-        var g = Groups.FirstOrDefault(x => x.At.ContainsKey(h));
         var at = new Dictionary<nint, RECT> { [h] = f };
-        if (g != null) foreach (var o in g.At.Keys) if (o != h && Frame(o) is { } r) at[o] = r;
+        foreach (var o in Along(Groups, h, May)) if (Frame(o) is { } r) at[o] = r;
         float scale = ScaleOf(Win32.MonitorFromWindow(h, Win32.MONITOR_DEFAULTTONEAREST));
         var sides = new List<Side>();
         if (hit is 10 or 13 or 16) sides.Add(Side.Left); if (hit is 11 or 14 or 17) sides.Add(Side.Right);
