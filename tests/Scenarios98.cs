@@ -466,17 +466,23 @@ public static partial class Scenarios
         NotificationApps.SetShow(c, c.NotificationApps[0], true); True(NotificationApps.Shows(c, pc) && NotificationApps.Shows(c, From("Discord", "another.id")), "on, and its typed name gone"); Eq(2, c.NotificationMutedApps.Count, "that one only");
     }
 
-    [Scenario("an app turned off gets Windows' own popups back at once: a phone app its own and nobody else's, texts theirs")]
-    public static void OffGetsItsPopups()
+    [Scenario("an app turned off pops up nowhere: not in Windows either while the island steps aside and Windows shows the others'; a phone app by itself, and everything's put back on the way out")]
+    public static void OffIsOffInWindowsToo()
     {
         string wa = Services.PhoneLink.Package + "!YourPhoneNotifications_net.whatsapp.WhatsApp", ig = Services.PhoneLink.Package + "!YourPhoneNotifications_com.burbn.instagram", msgs = Services.PhoneLink.Package + "!YourPhoneMessages_1f";
-        var j = TempJournal(); var s = new FakeBanners { Journal = j }; foreach (var k in new[] { wa, ig, msgs, PhoneLinkApp, "Mail.id" }) s.Values[k] = null;
-        var c = new Config(); NotificationApps.Learn(c, [From("WhatsApp", bundle: "net.whatsapp.WhatsApp"), From("Phone Link", PhoneLinkApp), From("Mail")]);
-        var b = new WindowsBanners(s, j) { Exempt = a => NotificationApps.LeftToWindows(c, a) }; b.Suppress(); True(s.Values.Values.All(v => v == 0), "all off");
+        var j = TempJournal(); var s = new FakeBanners { Journal = j }; var clock = new FakeClock(); Ui.Reset(); Ui.Clock = clock; foreach (var k in new[] { wa, ig, msgs, PhoneLinkApp, "Mail.id", "Git.id" }) s.Values[k] = null;
+        var c = new Config(); NotificationApps.Learn(c, [From("WhatsApp", bundle: "net.whatsapp.WhatsApp"), From("Phone Link", PhoneLinkApp), From("Mail"), From("Git")]); bool Off(string k) => NotificationApps.IsOff(c, k);
+        var b = new WindowsBanners(s, j) { Exempt = a => a == "Git.id" && !Off(a) };
+        void Wait() { for (int i = 0; i < 60; i++) { Thread.Sleep(5); clock.Now += 0.02; Ui.Drain(); Ui.RunTimers(); } }
         string On() => string.Join(" ", s.Values.Where(v => v.Value != 0).Select(v => v.Key == wa ? "wa" : v.Key == ig ? "ig" : v.Key == msgs ? "texts" : v.Key == PhoneLinkApp ? "link" : v.Key).Order());
-        False(b.HasLeft(k => NotificationApps.IsKey(c.NotificationApps[0], k)), "none left on"); c.NotificationApps[0].Show = false; b.ReleaseExempt(); Eq("wa", On(), "WhatsApp's alone"); True(b.HasLeft(k => NotificationApps.IsKey(c.NotificationApps[0], k)), "known to be on");
-        c.NotificationApps[1].Show = false; b.ReleaseExempt(); Eq("texts wa", On(), "texts too"); c.NotificationApps[2].Show = false; b.ReleaseExempt(); Eq("Mail.id texts wa", On(), "a PC app"); c.NotificationApps[0].Show = true; b.Suppress(); Eq("Mail.id texts", On(), "on again: the island has it");
-        var b2 = new WindowsBanners(new FakeBanners { Journal = TempJournal(), Values = { [wa] = null } }, TempJournal()) { Exempt = a => a == wa }; b2.Suppress(); True(b2.HasLeft(k => k == wa), "off from the start: left on, and known to be");
+        b.Suppress(); Eq("Git.id", On(), "the island shows them, but the one only its app can act on"); c.NotificationApps[0].Show = c.NotificationApps[3].Show = false; b.OffChanged(Off); b.Suppress(); Eq("", On(), "that one off as well");
+        b.RestoreSoon("fullscreen", Off); Wait(); Eq("Mail.id ig link texts", On(), "the island steps aside: Windows shows all but the two"); False(b.Active, "stood aside"); True(File.Exists(j), "what's still off can be put back");
+        c.NotificationApps[1].Show = false; b.SuppressSoon(() => true, () => false, Off); Wait(); Eq("Mail.id ig link", On(), "texts turned off meanwhile"); False(b.Active, "still aside");
+        c.NotificationApps[0].Show = true; b.OffChanged(Off); Eq("Mail.id ig link wa", On(), "WhatsApp turned on again: Windows shows it"); b.SuppressSoon(() => true, () => false); Wait(); Eq("", On(), "the island's back"); True(b.Active, "at it");
+        c.NotificationApps[3].Show = true; b.OffChanged(Off); Eq("Git.id", On(), "on again, left to its app"); b.RestoreSoon("fullscreen", Off); Wait(); Eq("Git.id Mail.id ig link wa", On(), "texts still off");
+        Eq(1, WindowsBanners.RestoreJournal(new FakeBanners { Journal = j, Values = { [msgs] = 0 } }, j), "a crash now: the watcher puts that one back"); b.Restore("quitting"); Eq(6, s.Values.Count(v => v.Value != 0), "quitting: all as they were");
+        // a game comes up while they're being turned off: the one that's to stay off is off
+        c.NotificationApps[2].Show = false; b.SuppressSoon(() => true, () => false); for (int i = 0; i < 100 && !b.Busy; i++) { Thread.Sleep(2); Ui.Drain(); Ui.RunTimers(); } b.RestoreSoon("a game", Off); Wait(); Eq("Git.id ig link wa", On(), "cut short: Mail and texts off, the rest back");
     }
 
     [Scenario("the list hears of every notification before the island does, and of those there before Isola started")]
@@ -497,6 +503,7 @@ public static partial class Scenarios
         var sum = new Alert { Key = "notif:summary", Sound = Services.Sounds.Notification, Folded = 3 }; False(v.A.Takes(sum), "three that aren't to be said"); sum.FoldedAloud.AddRange(["Discord", "Discord"]); True(v.A.Takes(sum), "two that are");
         var m = new VoiceRig(c); for (uint i = 10; i < 20; i++) m.R.Isl.Alert(Of(From(i % 2 == 0 ? "Mail" : "Discord", n: i))); m.Go(40); True(m.S.Made.Any(t => t.Contains("Discord")) && !m.S.Made.Any(t => t.Contains("Mail")), "never Mail: " + string.Join(" | ", m.S.Made));
         False(m.S.Made.Any(t => t.Contains("6 ") || t.Contains("7 ") || t.Contains("8 ")), "Mail's aren't in the count: " + string.Join(" | ", m.S.Made));
+        var (isl, _, clk) = NewIsland(); for (uint i = 10; i < 30; i++) { isl.Alert(Of(From(i % 2 == 0 ? "Mail" : "Discord", n: i))); clk.Advance(0.03, isl); } var many = isl.QueuedAlerts.First(q => q.Key == "notif:summary"); True(many.FoldedFrom.Contains("Mail") && many.FoldedAloud.Count > 0 && many.FoldedAloud.All(x => x == "Discord"), "shown in the summary, not said");
     }
 
     [Scenario("the voice has a volume of its own: half and half again as loud as it's heard, on top of the sounds' volume, and never past full scale")]

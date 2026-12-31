@@ -187,7 +187,7 @@ public sealed class WindowsBanners
     readonly Dictionary<string, Taken> taken = new(StringComparer.OrdinalIgnoreCase);
     internal record struct Taken(bool HadBanner, int Banner, bool HadSound, string Sound);
     public bool Active { get; private set; }
-    /// <summary>Apps left alone: Phone Link's calls (the island presses buttons on that popup) and apps muted in the island.</summary>
+    /// <summary>Apps left alone: Phone Link's calls (the island presses buttons on that popup) and apps whose notifications only they can act on.</summary>
     public Func<string, bool> Exempt = DefaultExempt;
 
     public static bool DefaultExempt(string app) => app.Contains("YourPhoneCalling", StringComparison.OrdinalIgnoreCase);
@@ -208,7 +208,8 @@ public sealed class WindowsBanners
     /// 150 ms, taken every minute and right in the middle of an animation. They're read on another thread, and when there are
     /// many to write, that waits for the island to be still (not for ever).
     /// </summary>
-    public void SuppressSoon(Func<bool> wanted, Func<bool> moving)
+    /// <param name="only">Just these (the apps turned off on the island), while Windows shows the others'.</param>
+    public void SuppressSoon(Func<bool> wanted, Func<bool> moving, Func<string, bool> only = null)
     {
         if (looking || busy || Ui.Clock.Now - failedAt < RetryAfter) return;
         looking = true;
@@ -222,7 +223,7 @@ public sealed class WindowsBanners
             {
                 if (found.Count > Few && moving() && Ui.Clock.Now < latest) { Ui.After(0.2, () => Then(latest)); return; }
                 looking = false;
-                if (wanted() && !busy) Suppress(true, found);
+                if (wanted() && !busy) Suppress(true, found, only);
             }
         });
     }
@@ -249,25 +250,29 @@ public sealed class WindowsBanners
         return found;
     }
 
-    void Suppress(bool soon, List<Found> found)
+    void Suppress(bool soon, List<Found> found, Func<string, bool> only = null)
     {
         var add = new List<string>();
         foreach (var (app, cur, snd) in found)
         {
             if (taken.ContainsKey(app)) continue;
-            if (Exempt(app)) { left.Add(app); continue; }
-            left.Remove(app);
+            if (Exempt(app) || only?.Invoke(app) == false) continue;
             taken[app] = new Taken(cur.HasValue, cur ?? 1, snd != null, snd ?? "");
             add.Add(app);
         }
-        if (add.Count == 0) { Active = true; return; }
-        bool before = Active; if (soon) Active = true;      // from here on there's something to put back
+        if (add.Count == 0) { Active |= only == null; return; }
+        bool before = Active; if (soon) Active |= only == null;      // from here on there's something to put back
         // the journal first: a crash part-way can still be undone
         var lines = Lines(); int mine = round + 1;
-        Round(soon, () => Write(lines, mine), add, app => { if (!taken.ContainsKey(app)) return; try { store.Set(app, 0); store.SetSound(app, ""); } catch (Exception ex) { Log.D("banners", $"{app}: {ex.Message}"); } }, done => Off(add, before, done));
+        Round(soon, () => Write(lines, mine), add, app => { if (taken.ContainsKey(app)) TurnOff(app); }, done => Off(add, before, done, only == null));
     }
 
-    void Off(List<string> add, bool before, bool done)
+    void TurnOff(string app)
+    {
+        try { store.Set(app, 0); store.SetSound(app, ""); } catch (Exception ex) { Log.D("banners", $"{app}: {ex.Message}"); }
+    }
+
+    void Off(List<string> add, bool before, bool done, bool all)
     {
         if (!done)
         {
@@ -279,7 +284,7 @@ public sealed class WindowsBanners
             return;
         }
         if (!Active || add.Count > 0) Log.I("banners", $"Windows banners off for {add.Count} app(s) ({taken.Count} in all)");
-        Active = true;
+        Active |= all;
     }
 
     // ---- many at once --------------------------------------------------------------------------------------------
@@ -331,50 +336,54 @@ public sealed class WindowsBanners
         try { return (store.Get(app) ?? 1) != 0; } catch { return false; }
     }
 
-    /// <summary>The apps found with their banners on, and left so (<see cref="Exempt"/>).</summary>
-    readonly HashSet<string> left = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Windows has settings for an app like this, and its banners are on.</summary>
-    public bool HasLeft(Func<string, bool> like) => left.Any(like);
-
-    /// <summary>Every app that became exempt gets its banners back.</summary>
-    public void ReleaseExempt()
+    /// <summary>
+    /// The apps turned off on the island changed. One turned on again gets its banners back where Windows is to show
+    /// them: an app left to Windows, or any while the island can't show notifications.
+    /// </summary>
+    public void OffChanged(Func<string, bool> off)
     {
-        if (busy) { Ui.After(0.3, ReleaseExempt); return; }
-        foreach (var app in taken.Keys.Where(Exempt).ToList()) Release(app);
+        if (busy) { Ui.After(0.3, () => OffChanged(off)); return; }
+        foreach (var app in taken.Keys.Where(a => Exempt(a) || !Active && !off(a)).ToList()) Release(app);
     }
 
-    /// <summary>Gives one app its banners back (it became exempt: turned off on the island).</summary>
+    /// <summary>Gives one app its banners back (it became exempt: only it can act on its notifications).</summary>
     public void Release(string app)
     {
         if (busy) { Ui.After(0.3, () => Release(app)); return; }
         if (!taken.Remove(app, out var e)) return;
         Put(store, app, e);
         if (!store.Commit()) { taken[app] = e; Log.W("banners", $"couldn't give {app} its banners back; kept for the next restore"); return; }
-        left.Add(app);
         Save();
     }
 
     /// <summary>All of them back before this returns: Isola is closing.</summary>
-    public void Restore(string why) => Restore(why, false);
+    public void Restore(string why) => Restore(why, false, null);
     /// <summary>The same without holding the island up, over the next moments.</summary>
-    public void RestoreSoon(string why) => Restore(why, true);
+    /// <param name="keep">These stay off: the apps turned off on the island don't pop up in Windows while it steps aside either.</param>
+    public void RestoreSoon(string why, Func<string, bool> keep = null) => Restore(why, true, keep);
+    /// <summary>Settings are being written, over a few moments.</summary>
+    public bool Busy => busy;
 
-    void Restore(string why, bool soon)
+    void Restore(string why, bool soon, Func<string, bool> keep)
     {
-        if (taken.Count > 0) Log.I("banners", $"Windows banners back for {taken.Count} app(s) ({why})");
+        var back = taken.Keys.Where(a => keep?.Invoke(a) != true).ToList();
+        if (back.Count > 0) Log.I("banners", $"Windows banners back for {back.Count} app(s) ({why}){(taken.Count > back.Count ? $", {taken.Count - back.Count} turned off by you" : "")}");
         Active = false;
+        // one that's to stay off may not be off yet, when this comes in the middle of turning them off
+        var stay = busy ? taken.Keys.Except(back).ToHashSet() : null;
         // (what's taken stays known until it's all back, for closing in the middle of it)
-        Round(soon, () => { }, taken.Keys.ToList(), app => { if (taken.TryGetValue(app, out var e)) Put(store, app, e); }, done => Back(done, soon));
+        Round(soon, () => { }, stay == null ? back : back.Concat(stay).ToList(), app => { if (stay?.Contains(app) == true) TurnOff(app); else if (taken.TryGetValue(app, out var e)) Put(store, app, e); }, done => Back(done, soon, back));
     }
 
-    void Back(bool done, bool soon)
+    void Back(bool done, bool soon, List<string> back)
     {
         // couldn't be written: the journal stays, for the watcher or the next start
-        if (!done) { Log.W("banners", "couldn't put Windows' banners back now; the journal keeps them"); taken.Clear(); return; }
-        taken.Clear();
+        if (!done) { Log.W("banners", "couldn't put Windows' banners back now; the journal keeps them"); foreach (var a in back) taken.Remove(a); return; }
+        foreach (var a in back) taken.Remove(a);
+        var kept = taken.Count > 0 ? Lines() : null;
         // the journal goes once Windows has it all on the disk, and only if nothing's been put in it since
         int at = ++written;
-        void Drop(Task<bool> t) { lock (saving) if (t.IsCompletedSuccessfully && t.Result && written == at) try { File.Delete(journal); } catch { } }
+        void Drop(Task<bool> t) { lock (saving) if (t.IsCompletedSuccessfully && t.Result && written == at) try { if (kept != null) Isola.Shared.Vault.WriteLines(journal, kept); else File.Delete(journal); } catch { } }
         var settle = store.Settle();
         if (settle.IsCompleted && !soon) { Drop(settle); Settled = Task.CompletedTask; }
         else Settled = settle.ContinueWith(Drop, TaskScheduler.Default);

@@ -71,7 +71,7 @@ get a Copy button. Bluetooth devices show their battery as they connect, AirPods
 per bud and case.
 
 Every app that notifies you joins a list in Settings -> Notifications -> Apps, the
-ones on your phone too, where you turn each on or off.
+ones on your phone too, where you turn each on or off. One that's off doesn't pop up in Windows either.
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/announce-dark.webp"><img src="assets/readme/announce-light.webp" alt="A message, a call and a meeting arrive on the island, with the sentence Isola says out loud for each lighting up below: Sam just messaged you on Discord, Mia Reyes is calling, Design review starts in 10 minutes"></picture></p>
 

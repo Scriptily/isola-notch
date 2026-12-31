@@ -12,7 +12,7 @@ public sealed class NotificationApp
     public string Name { get; set; } = "";
     /// <summary>It's on the phone, and comes through Phone Link.</summary>
     public bool Phone { get; set; }
-    /// <summary>Its notifications come on the island; off, Windows shows them.</summary>
+    /// <summary>Its notifications come on the island; off, they pop up nowhere, in Windows either.</summary>
     public bool Show { get; set; } = true;
     /// <summary>They're read out, while Announce notifications is on.</summary>
     public bool Announce { get; set; } = true;
@@ -87,14 +87,14 @@ internal static class NotificationApps
         if (on) c.NotificationMutedApps.RemoveAll(m => m.Equals(a.Name, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Windows' own popups stay on for this settings key of Windows': it belongs to an app that's off on the island.</summary>
-    public static bool LeftToWindows(Config c, string key) => c.NotificationApps.Any(a => !a.Show && IsKey(a, key));
+    /// <summary>This key of Windows' notification settings belongs to an app that's turned off.</summary>
+    public static bool IsOff(Config c, string key) => c.NotificationApps.Any(a => !a.Show && IsKey(a, key));
 
     /// <summary>
     /// Windows keeps a phone app's settings apart from Phone Link's own and the others' ("…!YourPhoneNotifications_" and
-    /// its bundle id), so one turned off gets its popups back without the rest coming twice.
+    /// its bundle id), so one can be kept off by itself.
     /// </summary>
-    internal static bool IsKey(NotificationApp a, string key) =>
+    static bool IsKey(NotificationApp a, string key) =>
         a.Key == Texts ? key.StartsWith(PhoneLink.Package + "!YourPhoneMessages", StringComparison.OrdinalIgnoreCase)
         : a.Key.StartsWith(OnPhone, StringComparison.Ordinal) ? key.Equals(PhoneLink.Package + "!YourPhoneNotifications_" + a.Key[OnPhone.Length..], StringComparison.OrdinalIgnoreCase)
         : a.Key.Equals(key, StringComparison.OrdinalIgnoreCase);

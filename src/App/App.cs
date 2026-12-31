@@ -556,7 +556,7 @@ public sealed unsafe partial class App
         // moved from the Store version to this one: its copy has no use here (still in use: its watcher is finishing; next time)
         if (!Packaging.IsPackaged && Directory.Exists(OutsidePackage.Dir)) try { Directory.Delete(OutsidePackage.Dir, true); } catch { }
         WindowsBanners.RestoreJournal(bannerStore, Paths.BannerJournal);
-        banners = new WindowsBanners(bannerStore, Paths.BannerJournal) { Exempt = a => WindowsBanners.DefaultExempt(a) || bannerExempt.Contains(a) || NotificationApps.LeftToWindows(cfg, a) || mutedKeys.TryGetValue(a, out var m) && !NotificationApps.Shows(cfg, m) };
+        banners = new WindowsBanners(bannerStore, Paths.BannerJournal) { Exempt = a => WindowsBanners.DefaultExempt(a) || bannerExempt.Contains(a) && !AppOff(a) };
         foreach (var app in cfg.LiveNotificationApps) bannerExempt.Add(app);   // their banners stay Windows' (OnNotification)
         Ui.After(1.0, BannerTick);
         // the watcher runs always: it also brings the island back after a crash
@@ -640,8 +640,13 @@ public sealed unsafe partial class App
     /// </summary>
     internal const uint AfterUpdateOnly = 1 | 2 | 8;
     readonly HashSet<string> bannerExempt = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Apps muted on the island, by their banner key: Windows shows theirs for as long as they are.</summary>
-    readonly Dictionary<string, NotificationItem> mutedKeys = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Apps turned off on the island whose key in Windows' settings isn't the one in the list (a browser's second
+    /// profile, a name typed before there was a list), by that key.
+    /// </summary>
+    readonly Dictionary<string, NotificationItem> offKeys = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Turned off in Settings -> Notifications -> Apps: it pops up nowhere, on the island or from Windows, and only waits in the notification center.</summary>
+    bool AppOff(string key) => NotificationApps.IsOff(cfg, key) || offKeys.TryGetValue(key, out var n) && !NotificationApps.Shows(cfg, n);
     bool bannerRescan, guardStarted;
     double bannerWantSince = -1, bannerScannedAt;
 
@@ -669,7 +674,19 @@ public sealed unsafe partial class App
         {
             bool want = !ending && BannersWanted(cfg, island.CanShowAlerts, svc.Notifications.Reading);
             double now = clock.Now;
-            if (!want) { bannerWantSince = -1; if (banners.Active) banners.RestoreSoon(!island.CanShowAlerts ? "the island can't show alerts right now" : svc.Notifications.Reading ? "setting off" : "Windows doesn't let Isola read notifications"); }
+            // the apps turned off stay off while the island steps aside (a fullscreen app), when Windows shows the others'
+            bool keep = !ending && cfg.Notifications && svc.Notifications.Reading;
+            if (!want)
+            {
+                bannerWantSince = -1;
+                if (banners.Active || !keep && banners.Count > 0 && !banners.Busy) banners.RestoreSoon(!island.CanShowAlerts ? "the island can't show alerts right now" : svc.Notifications.Reading ? "setting off" : "Windows doesn't let Isola read notifications", keep ? AppOff : null);
+                else if (keep && (bannerRescan || bannerScannedAt == 0))
+                {
+                    StartBannerGuard();
+                    banners.SuppressSoon(() => bannerWantSince < 0 && !ending, () => movedLast, AppOff);
+                    bannerScannedAt = now; bannerRescan = false;
+                }
+            }
             else
             {
                 if (bannerWantSince < 0) bannerWantSince = now;
@@ -737,11 +754,10 @@ public sealed unsafe partial class App
         if (!cfg.Notifications) return;
         if (!NotificationApps.Shows(cfg, n))
         {
-            // off here, so Windows shows it: its banners come back, until it's on again. A phone app has settings of its
-            // own there; Phone Link's, which are all the others' too, only where Windows has none for it
-            banners?.ReleaseExempt();
-            if (NotificationApps.Find(cfg, n) is not { Phone: true } off || banners?.HasLeft(k => NotificationApps.IsKey(off, k)) != true)
-                foreach (var key in BannerKeys(n)) { mutedKeys[key] = n; banners?.Release(key); }
+            // off is off: Windows' popup for it stays off too. (A phone app's key in Windows is told from its place in
+            // the list; Phone Link's own is everyone's on the phone)
+            if (NotificationApps.Of(n) is not { phone: true } && !string.IsNullOrEmpty(n.AppId) && !AppOff(n.AppId)) { offKeys[n.AppId] = n; bannerRescan = true; }
+            if (BannerKeys(n).Any(k => banners?.WouldShow(k) == true)) bannerRescan = true;
             return;
         }
         // An app whose notifications only it can act on, while it waits (Git's updater gives its Yes and No 15 s):
@@ -2445,8 +2461,7 @@ public sealed unsafe partial class App
         if (FeedWanted(cfg) && !feedWas) _ = svc.Notifications.StartAsync();
         if (!FeedWanted(cfg) && feedWas) svc.Notifications.Stop();
         if (cfg.Notifications && !notifWas) LearnApps(svc.Notifications.Known);   // read for calls alone until now
-        // an app turned off: Windows shows its very next one, not the one after; turned on again: Windows' popups go
-        if (offWas != OffApps(cfg)) { banners?.ReleaseExempt(); bannerRescan = true; }
+        if (offWas != OffApps(cfg)) { banners?.OffChanged(AppOff); bannerRescan = true; }
         if (cfg.Weather && !weatherWas) svc.Weather.Start();
         else if (cfg.Weather && cfg.Fahrenheit != fahrenheitWas) svc.Weather.UnitsChanged(cfg.Fahrenheit);
         svc.Search?.Warm();   // files back on: the index is ready by the next search

@@ -25,7 +25,7 @@ public sealed unsafe partial class SettingsWindow
         string query = search ? tb.Text.Trim() : "";
         using (When("apps", on))
         {
-            var head = LabeledRow(L, "apps", "Apps that have notified you", "Turned off here, an app's notifications come as Windows' popups", 2 * AppCol + 24, 52,
+            var head = LabeledRow(L, "apps", "Apps that have notified you", "Off, nothing pops up. They wait in Windows' notification center", 2 * AppCol + 24, 52,
                 find: "don't show these apps, mute, block, hide, silence an app, per app, Phone Link, iPhone, WhatsApp, Discord, Teams, read out");
             float labelY = head.Bottom - 26;
             canvas.Text("Show", new Box(ShowX(head, aloud) - 40, labelY, 80, 18), 11.5f, Col.White.A(0.55f), FontWeight.SemiBold, HAlign.Center);
@@ -98,7 +98,7 @@ public sealed unsafe partial class SettingsWindow
         canvas.Fill(b, Col.White.A(0.055f), 8);
         float lit = 0.5f + 0.5f * ux.Anim("app:lit:" + a.Key, a.Show ? 1 : 0, SpringSpec.Snappy);
         AppPicture(a, Box.Centered(b.X + 34, b.CY, 28, 28), lit);
-        string sub = work.LiveNotificationApps.Contains(a.Key, StringComparer.OrdinalIgnoreCase) ? "Shown by Windows, where its buttons work" : a.Phone ? "Through Phone Link" : null;
+        string sub = a.Show && work.LiveNotificationApps.Contains(a.Key, StringComparer.OrdinalIgnoreCase) ? "Shown by Windows, where its buttons work" : a.Phone ? "Through Phone Link" : null;
         AppWords(b, a.Name, sub, lit, aloud);
         AppSwitches(b, a.Key, a.Show, v => NotificationApps.SetShow(work, a, v), a.Announce, v => a.Announce = v, aloud);
     }
