@@ -11,7 +11,7 @@ public static partial class Scenarios
     {
         foreach (int late in new[] { 0, 1, 3, 8 })
         {
-            var h = new Hand(); h.Work = new(0, 0, 8000, 1040); h.Desk.At[1] = Win(300, 300, 400, 300); h.Desk.Late = late;
+            var h = new Hand { T = 1000 }; h.Work = new(0, 0, 8000, 1040); h.Desk.At[1] = Win(300, 300, 400, 300); h.Desk.Late = late;
             h.Press(1, 400, 310); h.To(700, 330, 0.2); int at = h.Desk.At[1].Left; h.Up(); True(h.Log.EndsWith("thrown "), $"{late} late: {h.Log}");
             h.Wait(1.5); int went = h.Desk.At[1].Left - 600; True(went is > 130 and < 175, $"{late} late it slid {went}, the mod 156"); True(h.Log.EndsWith("thrown rested ") && !h.Run.Busy, $"{late} late, and lies still: {h.Log}");
         }
@@ -23,6 +23,8 @@ public static partial class Scenarios
         {
             var g = new Hand(); string over = ""; g.Run.Over = w => over += w; g.Desk.At[1] = Win(300, 300, 400, 300); g.Press(1, 400, 310); g.To(800, 310, 0.2); g.Up(); g.Wait(0.04); if (gone) { g.Desk.At.Remove(1); g.Wait(0.1); } else g.Press(1, g.Desk.At[1].Left + 50, 310);
             Eq("1", over, $"said once (gone: {gone})");
+            var r = new ArrangeRig((1, Win(300, 300, 400, 300))); r.Press(1, 400, 310); r.To(800, 310, 0.2); r.Up(); r.Wait(0.04); if (gone) { r.Desk.At.Remove(1); r.D.At.Remove(1); } else { r.Press(1, r.Desk.At[1].Left + 50, 310); r.Up(); }
+            r.Wait(1); True(!r.A.Moving && r.A.Places.Held == 0, $"and nothing goes on being drawn for it (gone: {gone})");
         }
     }
 
@@ -82,7 +84,7 @@ public static partial class Scenarios
         var a = Make(); a.Press(1, 400, 310); a.To(960, 8, 0.4); a.Wait(0.3); True(a.A.PickingForTest, "the layouts come"); True(!a.Desk.Took && a.Desk.Puts == 0, "nobody else moves it, or ends its drag");
         var p = a.Picker.Shape; var c = p.Place(1, 0); a.To(p.On.Left + (int)c.CX, p.On.Top + (int)c.CY, 0.2); a.Wait(0.1); var aim = a.A.AimForTest; a.Up(); a.Desk.Pointer(a.P); a.Desk.Let(); a.Wait(1); Eq(aim.At, a.Desk.At[1], "and one of them takes it"); True(!a.A.Moving, "all still");
         var b = Make(); b.Press(1, 400, 310); b.To(700, 510, 0.15); int at = b.Desk.At[1].Left; b.Up(); b.Desk.Let(); b.Wait(1.5); True(b.Desk.At[1].Left - at > 60 && !b.A.Moving, $"thrown it slides: {b.Desk.At[1].Left - at}");
-        var e = Make(); e.Press(1, 400, 310); e.To(780, 330, 0.8); e.Wait(0.2); e.C.ArrangeGlass = false; e.Up(); e.Desk.Let(); e.Wait(1); Eq(1192, e.Desk.At[1].Right, "let go beside another it goes up to it");
+        var e = Make(); e.C.ArrangeGlass = false; e.Press(1, 400, 310); e.To(780, 330, 0.8); e.Wait(0.2); e.Up(); e.Desk.Let(); e.Wait(1); Eq(1192, e.Desk.At[1].Right, "let go beside another it goes up to it");
         var g = Make(); g.Press(1, 400, 310); g.To(960, 8, 0.4); g.Wait(0.2); g.Run.GiveUp(g.T); g.Desk.Let(); int puts = g.Desk.Puts; g.Wait(1); True(!g.A.PickingForTest && !g.A.Moving && g.Desk.Puts == puts, "Esc is its program's: nothing is moved, nothing left on the screen");
         var d = Make(); d.Press(1, 400, 310); d.To(960, 8, 0.4); d.Wait(0.2); d.Desk.Let(); d.Desk.At.Remove(1); d.D.At.Remove(1); d.Wait(1); True(!d.Run.Busy && !d.A.PickingForTest && !d.A.Moving, "the tab went into another window");
     }
