@@ -326,6 +326,8 @@ public sealed class Arranged
     {
         Before.Remove(h);   // it has come off whatever place it had
         places[h] = new Place(ScreenOf(to)?.Handle ?? 0, null, to); going.Add(h);
+        // one its own program has moved since isn't where it was known to be: left at that, it would be out of the group at the next look
+        if (desk.Frame(with) is { } now && !going.Contains(with) && places.TryGetValue(with, out var had) && !Same(now, had.At, 2)) Forget(with);
         if (!places.ContainsKey(with) && desk.Frame(with) is { } f) places[with] = new Place(ScreenOf(f)?.Handle ?? 0, null, f);
         desk.Send([(h, to)], null);
         Regroup();

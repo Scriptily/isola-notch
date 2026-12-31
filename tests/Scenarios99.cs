@@ -130,6 +130,17 @@ public static partial class Scenarios
                     }
     }
 
+    [Scenario("a window joined to one that its own program had moved is one of a group with it, and stays that")]
+    public static void JoinedToOneMoved()
+    {
+        var d = new FakeScreens((1, Win(100, 100, 400, 300)), (2, Win(508, 100, 400, 300)));
+        d.A.Join(1, Win(100, 100, 400, 300), 2); d.Land(); Eq("1+2", d.Groups, "joined");
+        d.At[2] = Win(1200, 500, 400, 300); d.A.Join(1, Win(792, 500, 400, 300), 2); d.Land(); Eq("1+2", d.Groups, "joined again somewhere else"); d.A.Look(); Eq("1+2", d.Groups, "and at the next look");
+        // one with a place on the screen that was moved out of it has lost that place
+        var e = new FakeScreens((1, Win(100, 100, 400, 300)), (2, Win(508, 100, 400, 300))); e.Press(2, ArrangeKey.Left); e.At[2] = Win(1200, 500, 400, 300);
+        e.A.Join(1, Win(792, 500, 400, 300), 2); e.Land(); e.A.Look(); Eq("1+2", e.Groups, "one that had a half"); Eq(null, e.A.CellOf(2), "which it hasn't any more");
+    }
+
     [Scenario("a side shared with another screen is the way over, and half the screen only for a hand that stops at it")]
     public static void SharedSide()
     {
