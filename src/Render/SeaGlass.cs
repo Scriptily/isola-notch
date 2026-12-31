@@ -128,7 +128,9 @@ public sealed unsafe class SeaGlass : IDisposable
         {
             compositor = c;
             box = c.CreateContainerVisual(); box.RelativeSizeAdjustment = Vector2.One; box.Opacity = 0;
-            around = c.CreatePathGeometry(); inside = c.CreatePathGeometry();
+            // never without a shape, not for a moment: a clip that has none yet brings Windows 10's compositor down, and
+            // with it the whole screen for some seconds (Windows 11 takes it for nothing)
+            using (var none = Gfx.D2DFactory.CreateRectangleGeometry(new Vortice.RawRectF(-20, -20, -10, -10))) { around = c.CreatePathGeometry(GeometrySource.Path(none)); inside = c.CreatePathGeometry(GeometrySource.Path(none)); }
             ShapeVisual Shapes() { var v = c.CreateShapeVisual(); v.RelativeSizeAdjustment = Vector2.One; box.Children.InsertAtTop(v); return v; }
             var under = Shapes();
             shade = new[] { 26, 18, 12 }.Select(a => { var s = c.CreateSpriteShape(around); s.StrokeBrush = c.CreateColorBrush(Of((byte)a, 0)); s.StrokeLineJoin = CompositionStrokeLineJoin.Round; under.Shapes.Add(s); return s; }).ToArray();
@@ -139,6 +141,9 @@ public sealed unsafe class SeaGlass : IDisposable
             line = c.CreateSpriteShape(around); line.StrokeBrush = c.CreateColorBrush(Of(150, 255)); over.Shapes.Add(line);
             root.Children.InsertAtTop(box);
         }
+
+        /// <summary>Both outlines are there: Windows 10's compositor doesn't survive one that isn't.</summary>
+        internal bool Shaped => around.Path != null && inside.Path != null;
 
         /// <param name="outline">its outer edge</param>
         /// <param name="holed">the same without what's cut out of it</param>

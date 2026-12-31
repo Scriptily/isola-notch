@@ -161,4 +161,31 @@ public static partial class Scenarios
         Eq(2, WindowDrag.Holds(2, () => Now(1)), "its title bar"); Eq(13, WindowDrag.Holds(13, () => Now(2)), "its corner"); Eq(2, WindowDrag.Holds(5, () => Now(1)), "the menu under it"); Eq(0, asked, "not asked twice");
         Eq(2, WindowDrag.Holds(1, () => Now(2)), "it came under the pointer"); Eq(1, WindowDrag.Holds(1, () => Now(1)), "a browser's tab"); Eq(1, WindowDrag.Holds(1, () => Now(12)), "not its edge by chance");
     }
+
+    sealed class FakeSnap : ISnapSwitch { bool on; public int Sets; public FakeSnap(bool chosen) { on = Chosen = chosen; } public bool On { get => on; set { on = value; Sets++; } } public bool Chosen { get; set; } }
+
+    [Scenario("Windows' own snapping is off while Isola arranges, and after it's as the user had it: on, off, or changed meanwhile, also when Isola never got to put it back")]
+    public static void WindowsSnapStandsAside()
+    {
+        var w = new FakeSnap(true); var s = new NativeSnap(w); s.Sync(false); Eq(0, w.Sets, "not touched"); s.Sync(true); True(!w.On && w.Chosen, "off, and still saved as on"); s.Sync(true); Eq(1, w.Sets, "once"); s.Sync(false); True(w.On, "back"); Eq(2, w.Sets, "and once");
+        w = new FakeSnap(false); s = new NativeSnap(w); s.Sync(true); s.Sync(false); Eq((false, 0), (w.On, w.Sets), "off before, off after");
+        w = new FakeSnap(true); s = new NativeSnap(w); s.Sync(true); w.Chosen = false; s.Sync(false); True(!w.On, "turned off by the user meanwhile");
+        w = new FakeSnap(true); new NativeSnap(w).Sync(true); new NativeSnap(w).Sync(false); True(w.On, "after a crash, from another process");
+        w = new FakeSnap(true); s = new NativeSnap(w); s.Sync(true); w.On = true; s.Sync(true); True(!w.On, "turned on by hand: aside again"); s.Sync(false); True(w.On, "and theirs after");
+    }
+
+    [Scenario("a pane of glass has a shape from the moment it's made: one without brings Windows 10's compositor down")]
+    public static void GlassAlwaysShaped()
+    {
+        Gfx.Init(true); nint h = Win32.CreateWindowExW(Win32.WS_EX_TOOLWINDOW, "Static", "t", Win32.WS_POPUP, 0, 0, 40, 40, 0, 0, 0, 0);
+        try { using var g = SeaGlass.For(h); True(g != null, "there's glass"); True(g.AddSlab().Shaped, "with a shape"); } finally { Win32.DestroyWindow(h); }
+    }
+
+    [Scenario("a new Isola has the clipboard panel, the window switcher and arranging on; what someone turned off stays off")]
+    public static void WindowFeaturesOnAtFirst()
+    {
+        var c = new Config(); True(c.ClipboardPanel && c.ClipboardWinV && c.AltTab && c.Arrange, "on at first");
+        c.AltTab = c.Arrange = c.ClipboardPanel = false;
+        var back = System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(c, ConfigJson.Default.Config), ConfigJson.Default.Config); True(!back.AltTab && !back.Arrange && !back.ClipboardPanel, "off stays off");
+    }
 }

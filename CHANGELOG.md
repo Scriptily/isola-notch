@@ -32,13 +32,18 @@ notes.
     was. Alt+Tab in the middle of a drag works: the window stays in your hand,
     over the one you went to.
 
-  It's off at first: Settings -> Windows -> Arrange windows with Isola. How far
-  windows stick, the gap between them and each part of it can be set there. Games
-  and programs running as administrator are left alone. The sticking and sliding
-  are modeled on m417z's Slick Window Arrangement for Windhawk.
+  Windows' own snapping, with its layouts at the top of the screen and over the
+  maximize button, stands aside while this is on. Turn it off, or quit Isola, and
+  it's back as you had it. It's on by default: Settings -> Windows -> Arrange
+  windows with Isola. How far windows stick, the gap between them and each part of
+  it can be set there. Games and programs running as administrator are left alone.
+  The sticking and sliding are modeled on m417z's Slick Window Arrangement for
+  Windhawk; with that mod on, dragging is left to it.
 
 ### Changed
 
+- Isola's window switcher is on by default in new installations. If you already
+  use Isola, it stays as you have it.
 - The settings of Isola's window switcher moved from Search & Keys to the new
   Windows page.
 

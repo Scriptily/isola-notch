@@ -193,6 +193,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         if (hit is >= 10 and <= 17) { BeginSize(h, f, hit, p); return; }
         // held by something else than its title bar (a browser's tab, on its way out of the window): its own business
         if (hit != 2 /*HTCAPTION*/) { Log.D("arrange", $"{Win32.ClassName(h)} isn't held by its title bar ({hit}): left alone"); Ui.Post(() => MovedItself(h)); return; }
+        if (Slick.On) { Log.D("arrange", "left to the Slick Window Arrangement mod"); Ui.Post(() => MovedItself(h)); return; }
         if (!May(h)) { Log.D("arrange", $"{Win32.ClassName(h)} is a game's or an administrator's: left alone"); Ui.Post(() => MovedItself(h)); return; }
         BeginDrag(h, f, p, s);
     }

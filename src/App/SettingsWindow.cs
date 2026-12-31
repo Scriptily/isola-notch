@@ -2080,9 +2080,9 @@ public sealed unsafe partial class SettingsWindow : IMoving
     void WindowsSection(Layout L)
     {
         L.Header("Arranging windows");
-        Toggle(L, "arrange", "Arrange windows with Isola", work.Arrange ? "Drag a window to another, to a side, or to the top of the screen" : "Windows stick together as you drag them, and go to sides and ready-made layouts",
+        Toggle(L, "arrange", "Arrange windows with Isola", work.Arrange ? "In place of Windows' own snapping, which comes back when you turn this off" : "Windows stick together as you drag them, and go to sides and ready-made layouts",
             work.Arrange, v => work.Arrange = v, find: "snap, snapping, tiling, layout");
-        if (work.Arrange && Isola.Arrange.Slick.On) L.Note("The Slick Window Arrangement mod in Windhawk is on too, and both would move your windows. Turn the mod off to use Isola's");
+        if (work.Arrange && Isola.Arrange.Slick.On) L.Note("The Slick Window Arrangement mod in Windhawk is on, so dragging is left to it. Turn the mod off to drag with Isola");
         using (When("arrdist", work.Arrange))
             Slider(L, "arrdist", "Windows stick from", work.ArrangeDistance == 0 ? "They don't stick" : null, work.ArrangeDistance, 0, 60, v => v < 1 ? "Off" : $"{v:0} px", v => work.ArrangeDistance = (int)v, 5);
         using (When("arrgap", work.Arrange))

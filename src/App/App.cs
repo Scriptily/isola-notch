@@ -1338,10 +1338,14 @@ public sealed unsafe partial class App
         void Try(Action a) { try { a(); } catch (Exception ex) { Log.E("arrange", "arranging a window failed", ex); arranger.Clear(); } }
     }
 
+    readonly NativeSnap snap = new();
+    /// <summary>Windows' own snapping stands aside while Isola arranges. With the Slick Window Arrangement mod on, dragging is the mod's, and Windows' edges stay.</summary>
+    void SyncSnap() { if (!quit && !ending) snap.Sync(cfg.Arrange && !Showcasing && !Slick.On); }
     void SyncArranging()
     {
         if (arranger == null) return;
         bool on = cfg.Arrange && !Showcasing;
+        SyncSnap();
         arranger.Places.Gap = cfg.ArrangeGap; arranger.Places.Match = cfg.ArrangeMatch;
         clip.Keys.Arrange.On = on && cfg.ArrangeKeys;
         drag.Set = on ? new DragSettings(cfg.ArrangeDistance, cfg.ArrangeFree == "alt" ? 0x12 : 0x11, cfg.ArrangeSlide, !cfg.ReduceMotion, cfg.ArrangeGap) : null;
@@ -1382,6 +1386,7 @@ public sealed unsafe partial class App
     {
         gamePids = games.Known.ToArray();
         if (switcher == null || !cfg.AltTab && !cfg.Arrange || displays == null) return;
+        if (cfg.Arrange) SyncSnap();   // that mod may have been turned on or off since
         nint fg = Win32.GetForegroundWindow();
         // (a capture fills its screen as a game does, and is only Isola's)
         if (fg != 0 && fg == CaptureOverlay.Window) { switcher.Judge(fg, null); return; }
@@ -2006,6 +2011,8 @@ public sealed unsafe partial class App
                 break;
             case Win32.WM_SETTINGCHANGE:
                 Dates.Forget();   // the region may be what changed
+                // switched on by hand, or by a watcher a moment late: it's saved as the user's, and stands aside again
+                if (w == NativeSnap.Changed && arranger != null) Ui.After(0.3, SyncSnap);
                 Ui.After(0.5, () => { displays.Refresh("setting change"); RefreshTrayIcon(); });
                 break;
             case Win32.WM_POWERBROADCAST:
@@ -2056,6 +2063,7 @@ public sealed unsafe partial class App
                     Crashes.End(Paths.Home);   // ended by Windows from here on, however it looks
                     Log.I("app", "Windows is shutting down");
                     banners?.Restore("signing out");
+                    snap.Sync(false);
                     ducker?.RestoreAll("signing out");
                     recorder?.StopForExit();
                     banners?.Settled.Wait(1500);
@@ -3056,6 +3064,7 @@ public sealed unsafe partial class App
         ducker?.RestoreAll("quitting");
         svc.Voices?.Stop(); svc.Voice?.Close();
         banners?.Restore("quitting");
+        snap.Sync(false);
         banners?.Settled.Wait(1500);
         foreach (var h in hooks) Win32.UnhookWinEvent(h);
         if (moveHook != 0) { Win32.UnhookWinEvent(moveHook); moveHook = 0; }

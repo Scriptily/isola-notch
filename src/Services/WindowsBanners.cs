@@ -435,6 +435,7 @@ public sealed class WindowsBanners
         // how it ended, for the next start to tell a crash from being ended (Crashes)
         Crashes.Saw(Path.GetDirectoryName(path)!, pid, code, DateTime.UtcNow);
         RestoreJournal(new RegistryBanners(), path);
+        new Isola.Arrange.NativeSnap().Sync(false);
         // A crash brings the island back (a quit, Task Manager or setup ending it doesn't)
         if (Crashed(code) && Environment.ProcessPath is { } exe && AllowRestart(Path.Combine(Path.GetDirectoryName(path)!, "restarts.txt"), DateTime.Now))
             try

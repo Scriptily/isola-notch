@@ -51,12 +51,12 @@ anywhere:
   running AutoHotkey script or PowerToys already uses, read from their own files
   on this PC. Nothing of it is saved
 - The names, icons and pictures of your open windows, and your desktops, while the
-  window switcher is open, if you turned it on (it's off by default). Isola
-  watches the keyboard for Alt+Tab then, and reads what you type only while the
+  window switcher is open (Settings -> Windows turns it off). While it's on, Isola
+  watches the keyboard for Alt+Tab, and reads what you type only while the
   switcher is open. Nothing of it is saved. The pictures are drawn by Windows
-- Where your open windows are and how big, and the pointer while you drag one, if
-  you turned on Arrange windows with Isola (it's off by default). It then watches
-  the keyboard for the Windows key with an arrow. Nothing of it is saved
+- Where your open windows are and how big, and the pointer while you drag one, while
+  Arrange windows with Isola is on (Settings -> Windows turns it off). It watches the
+  keyboard for the Windows key with an arrow. Nothing of it is saved
 - Bluetooth devices and battery levels, including AirPods
 - The files you drop on the shelf (a copy is kept in Isola's own folder when
   the original sits in a temporary folder or comes from a web page or an email,

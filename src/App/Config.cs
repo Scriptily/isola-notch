@@ -77,7 +77,7 @@ public sealed class Config
     public string ClipboardAt { get; set; } = "caret";
 
     /// <summary>Alt+Tab opens Isola's window switcher instead of Windows' own (see WindowSwitcher).</summary>
-    public bool AltTab { get; set; } = false;
+    public bool AltTab { get; set; } = true;
     /// <summary>The screen it shows on, with either shortcut: the "pointer"'s or the "main" one.</summary>
     public string AltTabScreen { get; set; } = "pointer";
     /// <summary>What Alt+Tab shows: "all" windows or only those on the pointer's "screen". Win+Alt+Tab shows the other of the two.</summary>
@@ -88,7 +88,7 @@ public sealed class Config
     public bool AltTabSameApp { get; set; } = true;
 
     /// <summary>Isola arranges windows: they stick to each other as they're dragged, and go to sides and layouts (see src/Arrange).</summary>
-    public bool Arrange { get; set; } = false;
+    public bool Arrange { get; set; } = true;
     /// <summary>How near an edge has to be to pull a dragged window, in pixels at 100%; 0: they don't stick.</summary>
     public int ArrangeDistance { get; set; } = 25;
     /// <summary>Held while dragging, nothing pulls and nothing is offered: "ctrl" or "alt".</summary>
