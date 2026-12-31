@@ -255,7 +255,8 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     /// <summary>A touchscreen, or a pen's, that's there now.</summary>
     static bool Touchable() => Win32.GetSystemMetrics(94 /*SM_DIGITIZER*/) is var d && (d & 0x80) != 0 && (d & 0xF) != 0 || Win32.GetSystemMetrics(95 /*SM_MAXIMUMTOUCHES*/) > 0;
 
-    internal static bool OfTouch(uint extra) => (extra & 0xFFFFFF00) == 0xFF515700;   // (MI_WP_SIGNATURE)
+    /// <summary>Windows 11 signs these with its MI_WP_SIGNATURE; Windows 10 sets a flag no mouse has (0x10) and says which finger it is.</summary>
+    internal static bool OfTouch(ushort flags, uint extra) => (extra & 0xFFFFFF00) == 0xFF515700 || (flags & 0x10) != 0 && extra != 0;
 
     void Raw(nint l)
     {
@@ -264,7 +265,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         if (size < head + sizeof(RAWMOUSE) || size > 256) return;
         byte* buf = stackalloc byte[(int)size];
         if (Win32.GetRawInputData(l, Win32.RID_INPUT, buf, ref size, head) != size || ((RAWINPUTHEADER*)buf)->dwType != Win32.RIM_TYPEMOUSE) return;
-        if (OfTouch(((RAWMOUSE*)(buf + head))->Extra)) return;   // a finger or a pen, which Windows passes on as a mouse too
+        if (OfTouch(((RAWMOUSE*)(buf + head))->Flags, ((RAWMOUSE*)(buf + head))->Extra)) return;   // a finger or a pen, which Windows passes on as a mouse too
         if (finger.Mouse(clock.Now)) NativeSnap.Here.Finger(false);
         // this says which button it was itself: Windows' own word of what's down comes after it as often as before
         switch (BigPress.Main(((RAWMOUSE*)(buf + head))->Buttons, Win32.GetSystemMetrics(SM_SWAPBUTTON) != 0))
