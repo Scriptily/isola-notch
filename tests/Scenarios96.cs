@@ -13,8 +13,10 @@ public static partial class Scenarios
         nint looping; POINT from; RECT was; public bool Took;
         /// <summary>A program that moves its own window again after it was told to stop would show here.</summary>
         public void Press(nint h, POINT p) { looping = h; from = p; was = At[h]; Took = false; }
-        public void Pointer(POINT p) { if (looping != 0) { int dx = p.X - from.X, dy = p.Y - from.Y; if (Math.Max(Math.Abs(dx), Math.Abs(dy)) >= 3) At[looping] = Magnet.Moved(was, dx, dy); } }
-        public void Tick() { tick++; foreach (var w in waiting.Where(w => w.due <= tick).ToList()) { waiting.Remove(w); At[w.h] = w.r; Rescale(w.h); } }
+        /// <summary>A busy program: its window comes along only every so many looks, and what it's asked in between has no answer.</summary>
+        public int Busy; int looks; POINT late; public bool Asleep => Busy > 0 && looks % Busy != 0;
+        public void Pointer(POINT p) { late = p; if (Asleep) return; if (looping != 0) { int dx = p.X - from.X, dy = p.Y - from.Y; if (Math.Max(Math.Abs(dx), Math.Abs(dy)) >= 3) At[looping] = Magnet.Moved(was, dx, dy); } }
+        public void Tick() { tick++; if (Busy > 0) { looks++; if (!Asleep) Pointer(late); } foreach (var w in waiting.Where(w => w.due <= tick).ToList()) { waiting.Remove(w); At[w.h] = w.r; Rescale(w.h); } }
         /// <summary>Screens with their scales: a window gets the scale of the one most of it is on, and its program sizes it for that, from its corner.</summary>
         public Pane[] Panes = []; public readonly Dictionary<nint, float> Scale = new(); public int Rescaled; public bool Misses;   // a program that doesn't get to the second change
         void Rescale(nint h)
@@ -35,7 +37,7 @@ public static partial class Scenarios
         /// <summary>The button came up, for a program that moves its window itself.</summary>
         public void Let() => looping = 0;
         public void Take(nint h) { if (looping == h) { looping = 0; Took = true; } }
-        public bool? Title = true; public int Asked; public readonly List<POINT> AskedAt = new(); public bool? Titled(nint h, POINT p) { Asked++; AskedAt.Add(new(p.X - At[h].Left, p.Y - At[h].Top)); return Title; }
+        public bool? Title = true; public int Asked; public readonly List<POINT> AskedAt = new(); public bool? Titled(nint h, POINT p) { Asked++; AskedAt.Add(new(p.X - At[h].Left, p.Y - At[h].Top)); return Asleep ? null : Title; }
         public bool Maximized(nint h) => Max.Contains(h); public bool Held(int vk) => Keys.Contains(vk);
     }
 
@@ -150,7 +152,7 @@ public static partial class Scenarios
     {
         var h = new Hand(); h.Desk.At[1] = Win(300, 300, 500, 400); int sized = 0; h.Run.Sized = s => sized += (int)s.Hwnd; h.Press(1, 400, 302); h.Desk.Take(1); h.Desk.Took = false;
         h.Desk.At[1] = new RECT(300, 280, 800, 700); h.Run.Move(new POINT(400, 282), 0.01); h.Run.Step(0.01); Eq((1, false, false), (sized, h.Run.Dragging, h.Desk.Took), "its top edge pulled");
-        h.Desk.At[1] = Win(0, 0, 1920, 1040); h.Desk.Max.Add(1); h.Press(1, 900, 10); h.Desk.Max.Remove(1); h.Desk.At[1] = Win(700, 20, 500, 400); h.Run.Move(new POINT(900, 40), 0.02); Eq((1, true, true), (sized, h.Run.Dragging, h.Desk.Took), "out of being maximized");
+        h.Desk.At[1] = Win(0, 0, 1920, 1040); h.Desk.Max.Add(1); h.Press(1, 900, 10); h.Desk.Max.Remove(1); h.Desk.At[1] = Win(700, 20, 500, 400); h.Run.Move(new POINT(900, 40), 0.02); h.P = new(900, 40); h.Wait(0.1); Eq((1, true, true), (sized, h.Run.Dragging, h.Desk.Took), "out of being maximized");
         h.Desk.At[1] = Win(700, 20, 500, 400); h.P = new(900, 30); h.Desk.Press(1, h.P); h.Run.Begin(new DragStart(1, h.P, Win(0, 0, 1920, 1040), null, 1, new Dictionary<nint, RECT>(), h.Edges(1), h.Edges(1), [h.Work], Large: true)); h.Run.Move(new POINT(900, 40), 0.03); Eq((1, true, true), (sized, h.Run.Dragging, h.Desk.Took), "Windows had given it its size back before anybody looked");
     }
 }

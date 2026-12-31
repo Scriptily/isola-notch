@@ -94,6 +94,7 @@ public sealed class DragRun
     double grabX, grabY;            // where in the window the pointer holds it, as a share of its width, and in pixels
     (int w, int h) size; double sent; RECT asked; readonly Throw path = new(), hand = new();
     bool large;                     // it was maximized as it began
+    (POINT at, bool known) looked; bool answered; double askedAt;   // where the window was at the last look; its program answered since the pointer stopped; when it was last asked
     (int x, int y)? grip; int asks; double moved;   // where on the window the pointer has it, seen as it follows; how often it was asked about; the pointer's last move
     RECT place;                     // where the window is wanted now
     (int w, int h) own; float ownScale;   // the size it was given last, and the scale that was for
@@ -115,7 +116,7 @@ public sealed class DragRun
     {
         Stop(s.Hwnd);
         start = s; large = s.Large || s.Hwnd != 0 && windows.Maximized(s.Hwnd); cursor = s.Cursor; taken = false; loose = false; pending = false; pull = default; Aimed = false;
-        path.Clear(); hand.Clear(); now = null; grip = null; asks = 0; moved = double.PositiveInfinity;
+        path.Clear(); hand.Clear(); now = null; grip = null; asks = 0; moved = double.PositiveInfinity; looked = default; answered = false; askedAt = double.NegativeInfinity;
     }
 
     /// <summary>The other windows aren't the ones there were, or lie differently.</summary>
@@ -128,20 +129,24 @@ public sealed class DragRun
     public void Move(POINT p, double t)
     {
         if (start == null) return;
-        var was = cursor; cursor = p; pending = true; moved = t;
-        if (!taken && Grasp(was) && !start.Unsure) TryTake(t);   // (a window isn't asked anything from here: the mouse waits)
+        var was = cursor; cursor = p; pending = true; moved = t; answered = false;
+        if (!taken && Grasp(was, fresh: true) && !start.Unsure) TryTake(t);   // (a window isn't asked anything from here: the mouse waits)
         hand.Add(t, p.X, p.Y);
     }
 
     /// <summary>
     /// Windows says that a drag begins some 30 ms after the hand moved off, and by then a quick one is far from where it
     /// took hold. But Windows moves the window by that spot, so once it has moved, the two tell it: a move of the pointer
-    /// is told before the window follows it, so it's where it was before this one.
+    /// is told before the window follows it, so it's where it was before this one. Only if the window came along with
+    /// that one: a busy program's hangs behind, and is held somewhere else by the look of it.
     /// </summary>
-    bool Grasp(POINT was)
+    bool Grasp(POINT was, bool fresh = false)
     {
         if (start.Grab != null) return true;
         if (windows.Frame(start.Hwnd) is not { } f || f.Left == start.Frame.Left && f.Top == start.Frame.Top) return false;
+        var before = looked; looked = (new(f.Left, f.Top), true);
+        bool sized = !large && (f.Width != start.Frame.Width || f.Height != start.Frame.Height);   // (that's no drag, and needs no spot)
+        if (fresh && !sized && (!before.known || before.at.X == f.Left && before.at.Y == f.Top)) return false;
         grip = (Math.Clamp(was.X - f.Left, 0, Math.Max(0, f.Width - 1)), Math.Clamp(was.Y - f.Top, 0, Math.Max(0, f.Height - 1)));
         return true;
     }
@@ -149,15 +154,22 @@ public sealed class DragRun
     /// <summary>What Windows moves so far, from the drag's own loop: what it's held by is asked here, and a pointer that stopped again gives no more moves.</summary>
     void Settle(double t, bool last = false)
     {
-        if ((last || t - moved > 0.03) && !Grasp(cursor)) return;
-        if (start.Unsure)
+        bool still = last || t - moved > 0.03;
+        if (still && !Grasp(cursor)) return;
+        if (start.Unsure || still && !answered && !last && start.Grab == null)
         {
             if (grip is not { } g || windows.Frame(start.Hwnd) is not { } f) return;
-            bool? title = windows.Titled(start.Hwnd, new(f.Left + g.x, f.Top + g.y));
-            if (title == null && ++asks < 3 && !last) return;
-            start = start with { Theirs = title != true, Unsure = false };
+            if (!start.Unsure && t - askedAt < 0.1 && !last) return;   // the mouse waits for the answer too
+            askedAt = t; bool? title = windows.Titled(start.Hwnd, new(f.Left + g.x, f.Top + g.y));
+            // it went on while it was asked: that was another spot of it
+            if (title == false && !last && windows.Frame(start.Hwnd) is { } then && (then.Left != f.Left || then.Top != f.Top)) return;
+            if (title == null && !last && (!start.Unsure || ++asks < 3)) return;
+            if (start.Unsure) start = start with { Theirs = title != true, Unsure = false };
+            // a program that has just answered gets to where the pointer is next, and shows then what it's held by
+            answered = still; if (!last) return;
+            Grasp(cursor);
         }
-        if (grip != null || start.Grab != null) TryTake(t);
+        if (still || start.Grab != null) TryTake(t);
     }
 
     void TryTake(double t)
