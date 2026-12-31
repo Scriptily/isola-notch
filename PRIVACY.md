@@ -17,7 +17,9 @@ anywhere:
   and its buttons are read from Windows' own notification database on your
   computer (read-only, just that notification), so a click in the island can do
   what Windows' banner would. Isola also watches that database's folder for
-  changes, to know the moment one arrives
+  changes, to know the moment one arrives. The names of the apps that notified
+  you, and the day each last did, are kept in Isola's encrypted settings for the
+  list in Settings -> Notifications -> Apps, never what they said
 - With Settings -> Notifications -> Announce notifications on (it's off by
   default), the app, title and, if you chose it, the message, to say them out loud,
   and who's calling, your reminders and events, unless you turn those off. The voice is

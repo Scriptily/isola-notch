@@ -1326,7 +1326,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
             double nv = min + v * (max - min);
             if (step > 0) nv = Math.Round(nv / step) * step;
             set(nv);
-            if (fin) { Changed(); if (id == "sndvol") app.PreviewSound(Sounds.Notification, work.NotificationTone); }
+            if (fin) { Changed(); if (id == "sndvol") app.PreviewSound(Sounds.Notification, work.NotificationTone); else if (id == "annvol") app?.HearVoice(Services.Voice.Voices.Picked(work.AnnounceVoices) is { Count: > 0 } v0 ? v0[0].Key : Services.Voice.Voices.First(Services.Voice.Voices.WindowsLanguage())); }
             else { work.Normalize(); dirty = true; if (id is "scale" or "glow" or "driftspeed" or "driftrange") Preview(); }
         }, Col.Hex(0x0a84ff), 4, true, wheelStep: (float)(keyBy / (max - min)));
         canvas.Text(fmt(value), new Box(b.Right - 20 - 54, b.Y, 54, b.H), 12.5f, Col.White.A(0.8f), FontWeight.SemiBold, HAlign.Right);
@@ -1778,10 +1778,9 @@ public sealed unsafe partial class SettingsWindow : IMoving
         using (When("notifclick", work.Notifications))
             Seg(L, "notifclick", "Clicking a notification", work.NotificationClick == "dismiss" ? "Just closes it. It stays in Recent, and its buttons still work" : "Does what clicking Windows' own popup does, usually opening the app",
                 new[] { "Open it", "Dismiss it" }, new[] { "open", "dismiss" }, work.NotificationClick, v => work.NotificationClick = v, "click, tap, press, dismiss, close, open the app");
-        using (When("muted", work.Notifications))
-            Text(L, "muted", "Don't show these apps", "Comma separated, e.g. Discord, Teams", string.Join(", ", work.NotificationMutedApps), v => work.NotificationMutedApps = v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(), "App names");
         L.End();
         L.Note("Status: " + (svc.Notifications?.Status ?? "Off"));
+        AppsSection(L);
         AnnounceSection(L);
         L.Header("Calls");
         Toggle(L, "calls", "Phone calls", "Incoming calls from Phone Link, with answer and decline", work.Calls, v => work.Calls = v);
@@ -1859,6 +1858,8 @@ public sealed unsafe partial class SettingsWindow : IMoving
                     canvas.Fill(new Box(bar.X, bar.Y, bar.W * Math.Clamp(got, 0, 1), bar.H), Col.Hex(0x0a84ff).A(shown), 1.5f);
                 }
             }
+        using (When("annvol", on))
+            Slider(L, "annvol", "Voice volume", "100% is as loud as the notification sounds", work.AnnounceLevel, 0.5, 1.5, v => $"{v * 100:0}%", v => work.AnnounceLevel = v, 0.05);
         // under the voices, so a list open on one of them stays where it is
         if (on && pack is { Busy: false, Problem.Length: > 0 }) Unlisted(() => Button(L, "voiceget", "The voice isn't here yet", pack.Problem, "Try again", () => { app.GetVoices(true); dirty = true; }));
         var more = Services.Voice.Voices.Languages.Where(l => picked.All(v => v.Language != l.Id)).ToList();

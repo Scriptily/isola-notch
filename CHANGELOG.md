@@ -42,6 +42,13 @@ notes.
   never moved.
   The sticking and sliding are modeled on m417z's Slick Window Arrangement for
   Windhawk; with that mod on, dragging is left to it.
+- A list of the apps that notify you, in Settings -> Notifications -> Apps, in place
+  of the box to type names in. An app joins it with its first notification, and
+  apps on your phone are listed apart from the ones on your PC. Each has a switch to
+  show its notifications on the island and one to have them read out, and "New apps"
+  sets how the next ones start. Names you had typed still count.
+- A volume for the voice that announces notifications, from 50% to 150% (Settings ->
+  Notifications -> Voice volume).
 
 ### Changed
 

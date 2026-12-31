@@ -61,6 +61,10 @@ public sealed partial class NotificationFeed
     readonly Dictionary<string, byte[]> icons = new();
     public readonly List<NotificationItem> Recent = new();
     public event Action<NotificationItem> Arrived;     // UI thread
+    /// <summary>Ones not seen before, those already in the notification center at the start too; before <see cref="Arrived"/>. UI thread.</summary>
+    public event Action<IReadOnlyCollection<NotificationItem>> Listed;
+    /// <summary>What's in the notification center, as last read.</summary>
+    public IReadOnlyCollection<NotificationItem> Known => seen.Values;
     public event Action<NotificationItem> Removed;     // UI thread
     public string Status { get; private set; } = "Off";
     /// <summary>Windows lets Isola read notifications, and it is reading them.</summary>
@@ -435,6 +439,7 @@ public sealed partial class NotificationFeed
             var gone = seen[id]; seen.Remove(id);
             if (primed) Removed?.Invoke(gone);
         }
+        if (items.Where(i => !seen.ContainsKey(i.Id)).ToList() is { Count: > 0 } fresh) Listed?.Invoke(fresh);
         foreach (var it in items.OrderBy(i => i.At))
         {
             if (seen.ContainsKey(it.Id)) continue;

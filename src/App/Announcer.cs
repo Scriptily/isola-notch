@@ -18,7 +18,7 @@ internal sealed class Announcer
         public string App; public int Count = 1; public double Asked; public List<string> Keys = new();   // several told as one
         public int Id; public double From, Ends; public bool Over, Started, Fading;
         public readonly Queue<short[]> Pieces = new();
-        public double Gain; public long Timer;
+        public double Gain, Most = double.MaxValue; public long Timer;
     }
 
     readonly Func<Config> cfg;
@@ -55,12 +55,12 @@ internal sealed class Announcer
     internal const double SoonAfter = 90;
     (string app, string title, double at) last;
 
-    float Volume() => App.SoundVolumeOf(cfg()) * App.WhilePlayingScale(cfg(), Sounds.Notification, media());
+    float Volume() => App.VoiceVolumeOf(cfg()) * App.WhilePlayingScale(cfg(), Sounds.Notification, media());
 
     bool Free() => cfg() is { Announce: true, Notifications: true } c && !Locked() && !InCall() && (c.AnnounceInGames || !InGame()) && (!c.AnnounceOnlyHeadphones || Headphones()) && Volume() > 0;
 
     /// <summary>This notice will be read out (one the app itself wanted silent has no sound, and isn't).</summary>
-    public bool Takes(Alert a) => a is { Quiet: false, Announced: false, Sound: not null } && (a.Spoken != null || a.Key == "notif:summary" ? a.Sound == Sounds.Notification && (a.Spoken != null || a.Folded > 0) : a.Says != null && cfg().AnnounceMore)
+    public bool Takes(Alert a) => a is { Quiet: false, Announced: false, Sound: not null } && (a.Spoken != null || a.Key == "notif:summary" ? a.Sound == Sounds.Notification && (a.Spoken != null || a.FoldedAloud.Count > 0) : a.Says != null && cfg().AnnounceMore)
         && Free() && Ready.Count > 0;
 
     /// <summary>This notification is being read out, or waits for its turn to be.</summary>
@@ -109,8 +109,9 @@ internal sealed class Announcer
         else
         {
             // the island's own "3 more notifications": one that isn't shown each can't be read each either
-            talk.App = a.FoldedFrom.Distinct().Count() == 1 ? a.FoldedFrom[0] : null; talk.Count = a.Folded;
-            (talk.Voice, talk.Text) = Wording.Many(a.Folded, talk.App, Ready);
+            // (of the apps that are read out: one that's to be shown only isn't counted out loud either)
+            talk.App = a.FoldedAloud.Distinct().Count() == 1 && a.FoldedAloud[0].Length > 0 ? a.FoldedAloud[0] : null; talk.Count = a.FoldedAloud.Count;
+            (talk.Voice, talk.Text) = Wording.Many(talk.Count, talk.App, Ready);
         }
         talk.Keys.Add(a.Key);
         if (now != null) next.Insert(rings ? 0 : next.Count, talk); else Begin(talk);
@@ -174,12 +175,14 @@ internal sealed class Announcer
             {
                 t.Started = true; Watch(t);
                 if (ducker != null && App.DuckFor(cfg(), media())) wait = Ui.Timed("turning the media down", () => ducker.Duck(1, t));
-                t.Gain = VoiceSamples.Gain(Array.ConvertAll(t.Pieces.Peek(), s => s / 32768f));
+                var first = Array.ConvertAll(t.Pieces.Peek(), s => s / 32768f);
+                t.Gain = VoiceSamples.Gain(first);
+                t.Most = 0.98 / Math.Max(0.001, first.Max(Math.Abs));   // turned all the way up, it still never clips
             }
             double lead = Math.Max(wait, Ui.Timed("whether the output is awake", Waking));
             while (t.Pieces.TryDequeue(out var pcm))
             {
-                Out(Twice(pcm), (float)(Volume() * t.Gain), (int)(lead * Sounds.Rate));
+                Out(Twice(pcm), (float)Math.Min(Volume() * t.Gain, t.Most), (int)(lead * Sounds.Rate));
                 t.Ends = Math.Max(t.Ends, at + lead) + pcm.Length / (double)Speaker.Rate;
             }
             Sounds.Heard(t.Ends);
@@ -246,7 +249,7 @@ internal sealed class Announcer
         if (VoiceSamples.Of(key) is not { } pcm) return;
         Hush();
         double wake = Waking();
-        Out(Twice(pcm), Math.Max(0.05f, App.SoundVolumeOf(cfg())), (int)(wake * Sounds.Rate));
+        Out(Twice(pcm), Math.Max(0.05f, App.VoiceVolumeOf(cfg())), (int)(wake * Sounds.Rate));
         heard = key; heardUntil = Ui.Clock.Now + wake + pcm.Length / (double)Speaker.Rate;
         Sounds.Heard(Ui.Clock.Now + wake + pcm.Length / (double)Speaker.Rate);
     }

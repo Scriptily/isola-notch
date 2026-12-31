@@ -429,4 +429,103 @@ public static partial class Scenarios
             r.Shot("accent-" + hex.ToString("x"));
         }
     }
+
+    const string PhoneLinkApp = Services.PhoneLink.Package + "!App";
+    static Services.NotificationItem From(string app, string id = null, string bundle = null, uint n = 1, int daysAgo = 0, params string[] lines)
+    {
+        var it = new Services.NotificationItem { Id = n, App = app, AppId = id ?? (bundle != null ? PhoneLinkApp : app + ".id"), At = DateTime.Now.AddDays(-daysAgo) };
+        Services.NotificationFeed.Shape(it, lines.Length > 0 ? lines.ToList() : bundle != null ? new() { app, "Sam", "hi" } : new() { "Sam", "hi" }, bundle);
+        return it;
+    }
+
+    [Scenario("the apps that notify join a list by themselves: a phone's app apart from the PC's of the same name, texts as Messages, calls not at all; a second id of the same name is the same app")]
+    public static void AppsJoinTheList()
+    {
+        var c = new Config(); var pc = From("WhatsApp", "5319.WhatsApp!App"); var phone = From("WhatsApp", bundle: "net.whatsapp.WhatsApp"); var text = From("Phone Link", PhoneLinkApp); var call = From("Phone Link", PhoneLinkApp, null, 1, 0, "Sam", "Incoming call"); call.IsCall = true;
+        True(NotificationApps.Learn(c, [pc, phone, text, call]), "to be saved"); Eq("WhatsApp:False, WhatsApp:True, Messages:True", string.Join(", ", c.NotificationApps.Select(a => $"{a.Name}:{a.Phone}")), "the list");
+        False(NotificationApps.Learn(c, [pc, phone, text]), "known: nothing to save each time"); NotificationApps.Learn(c, [From("Chrome", "Chrome"), From("Chrome", "Chrome.Profile1")]); Eq(4, c.NotificationApps.Count, "one Chrome");
+        var on = c.NotificationApps.First(a => a.Phone && a.Name == "WhatsApp"); on.Show = false; True(!NotificationApps.Shows(c, phone) && NotificationApps.Shows(c, pc) && NotificationApps.Shows(c, text), "the phone's off, the PC's and texts on");
+        c.NotificationApps.First(a => a.Name == "Chrome").Show = false; False(NotificationApps.Shows(c, From("Chrome", "Chrome.Profile2")), "off by its name with another id"); True(NotificationApps.Shows(c, From("Chrome Remote Desktop", "crd")), "not one that only starts like it");
+        True(NotificationApps.Learn(c, [From("WhatsApp Beta", "5319.WhatsApp!App")]) && c.NotificationApps[0].Name == "WhatsApp Beta" && c.NotificationApps.Count == 4, "a new name, the same app");
+        var old = new Config(); NotificationApps.Learn(old, [From("Mail", daysAgo: 3)]); True(NotificationApps.Learn(old, [From("Mail")]), "its first today"); Eq(DateTime.Now.Date, old.NotificationApps[0].Last, "when");
+        NotificationApps.Learn(old, [From("Zed"), From("Old", daysAgo: 9), From("Ann")]); Eq("Ann Mail Zed Old", string.Join(" ", NotificationApps.Sorted(old).Select(a => a.Name)), "today's first, by name"); Eq("WhatsApp Messages", string.Join(" ", NotificationApps.Sorted(c, "phone").Select(a => a.Name).Reverse()), "found by where they come through");
+        NotificationApps.Learn(old, Enumerable.Range(0, 900).Select(i => From("App " + i, "id" + i))); Eq(NotificationApps.Most, old.NotificationApps.Count, "a program with a new id each time doesn't fill the settings");
+        c.NewAppsShow = c.NewAppsAnnounce = false; var fresh = From("Fresh"); False(NotificationApps.Shows(c, fresh) || NotificationApps.Announces(c, fresh), "off before it's in the list"); NotificationApps.Learn(c, [fresh]); True(c.NotificationApps[^1] is { Show: false, Announce: false }, "and in it");
+        string file = Path.Combine(Path.GetTempPath(), "isola-apps-" + Guid.NewGuid().ToString("N") + ".json");
+        try { c.Save(file); var back = Config.Load(file); True(Config.Same(c, back) && back.NotificationApps.Count == 5 && !back.NotificationApps.First(a => a.Phone && a.Name == "WhatsApp").Show, "saved and read"); } finally { File.Delete(file); }
+        var reset = Config.Reset(c); True(reset.NotificationApps.Count == 5 && reset.NotificationApps.All(a => a.Show && a.Announce) && reset.NewAppsShow, "a reset keeps the apps, all on");
+    }
+
+    [Scenario("names typed to be left out before the list still count: found apps start turned off, and the rest are listed to be turned back on")]
+    public static void TypedNamesCarryOver()
+    {
+        var c = new Config { NotificationMutedApps = { "Discord", "phone link", "Teams" } }; var pc = From("Discord"); var phone = From("Instagram", bundle: "com.burbn.instagram");
+        False(NotificationApps.Shows(c, pc) || NotificationApps.Shows(c, phone), "off as before"); True(NotificationApps.Shows(c, From("Mail")), "others on"); NotificationApps.Learn(c, [pc, phone, From("Mail")]);
+        Eq("False False True", string.Join(" ", c.NotificationApps.Select(a => a.Show)), "off in the list too"); Eq("phone link, Teams", string.Join(", ", NotificationApps.TypedOnly(c)), "still by name");
+        NotificationApps.SetShow(c, c.NotificationApps[1], true); True(NotificationApps.Shows(c, phone) && !NotificationApps.Shows(c, From("TikTok", bundle: "com.zhiliaoapp.musically")), "one on, new ones still off");
+        NotificationApps.SetShow(c, c.NotificationApps[0], true); True(NotificationApps.Shows(c, pc) && NotificationApps.Shows(c, From("Discord", "another.id")), "on, and its typed name gone"); Eq(2, c.NotificationMutedApps.Count, "that one only");
+    }
+
+    [Scenario("an app turned off gets Windows' own popups back at once: a phone app its own and nobody else's, texts theirs")]
+    public static void OffGetsItsPopups()
+    {
+        string wa = Services.PhoneLink.Package + "!YourPhoneNotifications_net.whatsapp.WhatsApp", ig = Services.PhoneLink.Package + "!YourPhoneNotifications_com.burbn.instagram", msgs = Services.PhoneLink.Package + "!YourPhoneMessages_1f";
+        var j = TempJournal(); var s = new FakeBanners { Journal = j }; foreach (var k in new[] { wa, ig, msgs, PhoneLinkApp, "Mail.id" }) s.Values[k] = null;
+        var c = new Config(); NotificationApps.Learn(c, [From("WhatsApp", bundle: "net.whatsapp.WhatsApp"), From("Phone Link", PhoneLinkApp), From("Mail")]);
+        var b = new WindowsBanners(s, j) { Exempt = a => NotificationApps.LeftToWindows(c, a) }; b.Suppress(); True(s.Values.Values.All(v => v == 0), "all off");
+        string On() => string.Join(" ", s.Values.Where(v => v.Value != 0).Select(v => v.Key == wa ? "wa" : v.Key == ig ? "ig" : v.Key == msgs ? "texts" : v.Key == PhoneLinkApp ? "link" : v.Key).Order());
+        False(b.HasLeft(k => NotificationApps.IsKey(c.NotificationApps[0], k)), "none left on"); c.NotificationApps[0].Show = false; b.ReleaseExempt(); Eq("wa", On(), "WhatsApp's alone"); True(b.HasLeft(k => NotificationApps.IsKey(c.NotificationApps[0], k)), "known to be on");
+        c.NotificationApps[1].Show = false; b.ReleaseExempt(); Eq("texts wa", On(), "texts too"); c.NotificationApps[2].Show = false; b.ReleaseExempt(); Eq("Mail.id texts wa", On(), "a PC app"); c.NotificationApps[0].Show = true; b.Suppress(); Eq("Mail.id texts", On(), "on again: the island has it");
+        var b2 = new WindowsBanners(new FakeBanners { Journal = TempJournal(), Values = { [wa] = null } }, TempJournal()) { Exempt = a => a == wa }; b2.Suppress(); True(b2.HasLeft(k => k == wa), "off from the start: left on, and known to be");
+    }
+
+    [Scenario("the list hears of every notification before the island does, and of those there before Isola started")]
+    public static void ListedBeforeShown()
+    {
+        var clock = new FakeClock(); Ui.Reset(); Ui.Clock = clock; var f = new Services.NotificationFeed(clock); var log = new List<string>();
+        f.Listed += l => log.Add("list " + string.Join("+", l.Select(i => i.App))); f.Arrived += i => log.Add("show " + i.App); var a = From("Mail", n: 1); var b = From("Teams", n: 2); var d = From("Slack", n: 3);
+        f.Apply([a, b]); f.Apply([a, b]); f.Apply([a, b, d]); Eq("list Mail+Teams | list Slack | show Slack", string.Join(" | ", log), "in order"); Eq(3, f.Known.Count, "all known");
+    }
+
+    [Scenario("announcing one app and not another: one turned off shows without a voice, a call of its own too, and isn't counted out loud among \"more notifications\"")]
+    public static void AnnounceByApp()
+    {
+        var c = new Config(); var mail = From("Mail", n: 1); var sam = From("Discord", n: 2); NotificationApps.Learn(c, [mail, sam]); c.NotificationApps[0].Announce = false;
+        Alert Of(Services.NotificationItem n) { var a = SoundRig.Message("notif:" + n.Id); a.Subtitle = n.App; a.Seconds = 6; App.App.Aloud(c, n, a); return a; }
+        var v = new VoiceRig(c); v.R.Isl.Alert(Of(mail)); v.Go(2); Eq(0, v.Said.Count, "shown, not said"); Eq(1, v.R.Played.Count, "with its chime"); v.Go(8); v.R.Isl.Alert(Of(sam)); v.Go(2); Eq(1, v.Said.Count, "the other one is");
+        var ring = From("Mail", n: 3, lines: ["Sam", "Incoming call"]); var r = Of(ring); True(r.Says == null && r.Spoken == null && r.Unsaid, "its call neither"); c.NotificationApps[0].Announce = true; True(Of(ring).Says != null, "with it on, it is"); c.NotificationApps[0].Announce = false;
+        var sum = new Alert { Key = "notif:summary", Sound = Services.Sounds.Notification, Folded = 3 }; False(v.A.Takes(sum), "three that aren't to be said"); sum.FoldedAloud.AddRange(["Discord", "Discord"]); True(v.A.Takes(sum), "two that are");
+        var m = new VoiceRig(c); for (uint i = 10; i < 20; i++) m.R.Isl.Alert(Of(From(i % 2 == 0 ? "Mail" : "Discord", n: i))); m.Go(40); True(m.S.Made.Any(t => t.Contains("Discord")) && !m.S.Made.Any(t => t.Contains("Mail")), "never Mail: " + string.Join(" | ", m.S.Made));
+        False(m.S.Made.Any(t => t.Contains("6 ") || t.Contains("7 ") || t.Contains("8 ")), "Mail's aren't in the count: " + string.Join(" | ", m.S.Made));
+    }
+
+    [Scenario("the voice has a volume of its own: half and half again as loud as it's heard, on top of the sounds' volume, and never past full scale")]
+    public static void VoiceVolume()
+    {
+        float Vol(double level, double sounds = 1) { var v = new VoiceRig(new Config { AnnounceLevel = level, SoundLevel = sounds }); v.Send(); v.Go(2); return v.Said[0].vol; }
+        double Db(double a) => 20 * Math.Log10(Vol(a) / Vol(1)); True(Math.Abs(Db(1.5) - 5.85) < 0.1, $"150% is {Db(1.5):0.0} dB up"); True(Math.Abs(Db(0.5) + 10) < 0.1, $"50% is {Db(0.5):0.0} dB down");
+        True(Near(Vol(1, 0.5), Vol(1) / 2, 0.01f), "with the sounds' volume"); True(Vol(1.5, 1.5) * 8000 / 32768 <= 0.985f, "the loudest is still whole"); var c = new Config { AnnounceLevel = 9 }; c.Normalize(); Eq(1.5, c.AnnounceLevel, "at most"); c.AnnounceLevel = double.NaN; c.Normalize(); Eq(1.0, c.AnnounceLevel, "or as it was");
+        var h = new VoiceRig(new Config { AnnounceLevel = 0.5 }); h.A.Hear("serena"); var h2 = new VoiceRig(); h2.A.Hear("serena"); True(h.Said[0].vol < h2.Said[0].vol / 2, "a voice tried in Settings too");
+    }
+
+    [Scenario("Settings lists the apps with a switch each for showing and announcing: the first few, all of them, or the ones searched for; icons come in as they're seen")]
+    public static void AppsInSettings()
+    {
+        var c = new Config { Announce = true, NotificationMutedApps = { "Teams" } }; string[] pcs = ["Discord", "Mail", "Calendar", "Slack", "Steam", "Obsidian"]; string[] phones = ["WhatsApp", "Instagram", "Home Assistant", "Discord"];
+        byte[] Dot(string n) { var px = new byte[16 * 16 * 4]; uint h = (uint)n.Aggregate(7, (a, ch) => a * 31 + ch); for (int i = 0; i < px.Length; i += 4) { px[i] = (byte)(h >> 3 | 64); px[i + 1] = (byte)(h >> 9 | 32); px[i + 2] = (byte)(h >> 15 | 64); px[i + 3] = 255; } return Services.Png.Encode(px, 16, 16); }
+        void Tap(SettingsRig g, string id) { var z = g.W.UxForTest.Find(id); True(z?.Click != null, id + " can be pressed"); z.Click(); g.Frames(3); }
+        NotificationApps.Learn(c, pcs.Select(n => From(n)).Concat(phones.Select(n => From(n, bundle: "com." + n.Replace(" ", "")))).Append(From("Phone Link", PhoneLinkApp)));
+        using var r = new SettingsRig(new Hub(), c); int asked = 0; r.W.AppIconOf = a => { Interlocked.Increment(ref asked); return a.Name == "Slack" ? null : Dot(a.Name); }; r.W.GoTo("Notifications");
+        r.Frames(60); for (int i = 0; i < 100 && asked < 7; i++) { Thread.Sleep(10); r.Frame(); } r.Frames(40); r.ScrollShot(230, "apps-first"); Eq(SettingsWindow.AppsAtFirst, r.W.UxForTest.LiveForTest.Count(z => z.Id.StartsWith("app:show:") && z.Id != "app:show:new"), "the first ones");
+        Tap(r, "app:show:phone:com.Discord"); True(r.Cfg.NotificationApps.Count(a => !a.Show) == 1 && r.Cfg.NotificationApps.First(a => !a.Show) is { Phone: true, Name: "Discord" }, "the phone's Discord off, the PC's on");
+        Tap(r, "app:say:Calendar.id"); False(r.Cfg.NotificationApps.First(a => a.Name == "Calendar").Announce, "not read out"); r.Frames(30); var held = r.W.UxForTest.Find("app:say:phone:com.Discord"); True(held?.Click == null, "one that isn't shown can't be read out");
+        Tap(r, "apps:all"); r.Frames(90); Eq(11, r.W.UxForTest.LiveForTest.Count(z => z.Id.StartsWith("app:show:") && z.Id != "app:show:new"), "all of them"); r.ScrollShot(330, "apps-all"); Tap(r, "app:typed:Teams"); Eq(0, r.Cfg.NotificationMutedApps.Count, "the typed one on again"); r.Frames(5); False(r.Has("app:typed:Teams"), "and gone");
+        Tap(r, "apps:announce"); True(!r.Cfg.NewAppsAnnounce && r.Cfg.NotificationApps.All(a => !a.Announce), "none read out"); r.Frames(40); Tap(r, "app:say:Mail.id"); True(r.Cfg.NotificationApps.Single(a => a.Announce).Name == "Mail", "but one"); Tap(r, "apps:announce"); True(!r.Cfg.NotificationApps.Any(a => a.Announce), "all off again"); Tap(r, "apps:announce"); True(r.Cfg.NewAppsAnnounce && r.Cfg.NotificationApps.All(a => a.Announce), "all on");
+        Tap(r, "app:show:new"); False(r.Cfg.NewAppsShow, "new apps start off"); r.W.SetFieldForTest("appsearch", "phone"); r.Frames(90); Eq(5, r.W.UxForTest.LiveForTest.Count(z => z.Id.StartsWith("app:show:")), "what comes through the phone"); r.ScrollShot(330, "apps-search");
+        // no voice: one column. An app that comes while Settings is open joins the list there
+        r.W.SetFieldForTest("appsearch", ""); r.W.WorkForTest.Announce = false; r.W.ChangedForTest(); r.Frames(90); False(r.W.UxForTest.LiveForTest.Any(z => z.Id.StartsWith("app:say:")), "nothing to announce"); r.ScrollShot(230, "apps-quiet");
+        r.W.ChangedElsewhere(r.Cfg); var now = r.Cfg.Clone(); NotificationApps.Learn(now, [From("Aardvark")]); r.Cfg = now; r.W.ChangedElsewhere(now); r.Frames(60); True(r.Has("app:show:Aardvark.id"), "there at once");
+        using var e = new SettingsRig(new Hub(), new Config()); e.W.GoTo("Notifications"); e.Frames(30); e.ScrollShot(230, "apps-none"); True(e.Has("app:show:new") && !e.Has("apps:all") && !e.Has("f:appsearch"), "none yet");
+        e.W.GoTo("Notifications"); e.W.WorkForTest.Announce = true; e.W.ChangedForTest(); e.Frames(40); var sl = e.W.UxForTest.Find("s:annvol"); e.ScrollShot(560, "apps-volume"); True(sl?.Adjust != null, "the voice's volume"); sl.Adjust(1); e.Frames(3); Eq(1.05, e.Cfg.AnnounceLevel, "a step up");
+    }
 }

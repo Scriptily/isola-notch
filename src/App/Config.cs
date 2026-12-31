@@ -140,6 +140,8 @@ public sealed class Config
     public string AnnounceRead { get; set; } = "title";       // "app", "title" (the app and the title) or "message" (all of it)
     /// <summary>Calls, timers, reminders, events, a low battery and agents are said too, not only notifications.</summary>
     public bool AnnounceMore { get; set; } = true;
+    /// <summary>How loud the voice is beside the chimes, as it's heard: 0.5 is half as loud, 1.5 half as loud again.</summary>
+    public double AnnounceLevel { get; set; } = 1;
     public bool AnnounceInGames { get; set; } = false;
     public bool AnnounceOnlyHeadphones { get; set; } = false;
     /// <summary>What an output really is, where Windows has it wrong: its id, and "headphones" or "speakers".</summary>
@@ -190,6 +192,12 @@ public sealed class Config
     public string DownloadFps { get; set; } = "60";            // "60" (whatever it has) or "30" (at most)
     public string DownloadAudioQuality { get; set; } = "best"; // "best", "320", "192" or "128" kbps (lossy formats)
     public bool DownloadSubtitles { get; set; } = false;          // English subtitles kept inside the video
+    /// <summary>Every app that has sent a notification, and whether its next ones are shown and read out (NotificationApps).</summary>
+    public List<NotificationApp> NotificationApps { get; set; } = new();
+    /// <summary>How an app starts in that list.</summary>
+    public bool NewAppsShow { get; set; } = true;
+    public bool NewAppsAnnounce { get; set; } = true;
+    /// <summary>Names typed to be left out, before there was the list. They still count, until turned back on there.</summary>
     public List<string> NotificationMutedApps { get; set; } = new();
     /// <summary>
     /// Apps whose notifications only the app itself can act on, while it waits (Git's updater): their banners stay
@@ -389,6 +397,8 @@ public sealed class Config
             // (off, what's saved is deleted, and putting the settings back couldn't bring it back)
             ClipboardKeep = old.ClipboardKeep, ClipboardKeepDays = old.ClipboardKeepDays,
             PinnedApps = old.PinnedApps, LiveNotificationApps = old.LiveNotificationApps,
+            // the apps found stay in the list, all turned on
+            NotificationApps = old.NotificationApps.Select(a => new NotificationApp { Key = a.Key, Name = a.Name, Phone = a.Phone, Last = a.Last }).ToList(),
             Revision = old.Revision, Unknown = old.Unknown,
         };
     }
@@ -471,6 +481,7 @@ public sealed class Config
         if (SoundVolume is double old) { SoundLevel = double.IsFinite(old) && old > 0 ? old / 0.6 : 1; SoundVolume = null; }
         SoundLevel = double.IsFinite(SoundLevel) ? Math.Clamp(SoundLevel, 0.5, 1.5) : 1;
         AnnounceRead = AnnounceRead is "app" or "message" ? AnnounceRead : "title";
+        AnnounceLevel = double.IsFinite(AnnounceLevel) ? Math.Clamp(AnnounceLevel, 0.5, 1.5) : 1;
         AnnounceVoices = AnnounceVoices is { Count: > 0 } ? Services.Voice.Voices.Picked(AnnounceVoices).Select(v => v.Key).ToList() : new();
         NotificationTone = Services.Sounds.Valid(Services.Sounds.Notification, NotificationTone);
         Ringtone = Services.Sounds.Valid(Services.Sounds.Call, Ringtone);
@@ -517,7 +528,8 @@ public sealed class Config
         ArrangeDistance = Math.Clamp(ArrangeDistance, 0, 60); ArrangeGap = Math.Clamp(ArrangeGap, 0, 32); ArrangeFree = ArrangeFree == "alt" ? "alt" : "ctrl";
         AltTabScreen = AltTabScreen == "main" ? "main" : "pointer"; AltTabWindows = AltTabWindows == "screen" ? "screen" : "all";
         City ??= ""; WeatherEntity ??= ""; ShowOn ??= "laptop"; GlowColors ??= "auto";
-        HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); LiveNotificationApps ??= new();
+        HaEntities ??= new(); MediaIgnoredApps ??= new(); NotificationMutedApps ??= new(); NotificationApps ??= new(); NotificationApps.RemoveAll(a => string.IsNullOrWhiteSpace(a?.Key)); foreach (var a in NotificationApps) if (string.IsNullOrWhiteSpace(a.Name)) a.Name = a.Key;
+        LiveNotificationApps ??= new();
         Introduce ??= new(); TabOrder ??= new(); HiddenTabs ??= new();
         WeatherSource = WeatherSource is "homeassistant" or "openmeteo" ? WeatherSource : "auto";
     }

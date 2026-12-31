@@ -1638,6 +1638,7 @@ public sealed partial class Island : ITouchTarget
         sum.Opens = OpenRecent;
         sum.Folded += fold.Count;
         sum.FoldedFrom.AddRange(fold.Select(f => AppName(f.Subtitle)).Where(s => !string.IsNullOrEmpty(s)));
+        sum.FoldedAloud.AddRange(fold.Where(f => !f.Unsaid).Select(f => AppName(f.Subtitle) ?? ""));
         var apps = sum.FoldedFrom.Distinct().ToList();
         sum.Title = sum.Folded == 1 ? "1 more notification" : $"{sum.Folded} more notifications";
         sum.Subtitle = apps.Count == 0 ? "" : string.Join(", ", apps.Take(3)) + (apps.Count > 3 ? $" +{apps.Count - 3}" : "");

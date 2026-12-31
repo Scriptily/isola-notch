@@ -166,6 +166,10 @@ public sealed class Alert
     /// <summary>For the "N more notifications" summary: how many it stands for, and from which apps.</summary>
     public int Folded;
     public List<string> FoldedFrom = new();
+    /// <summary>The app of each one it stands for that would have been read out.</summary>
+    public List<string> FoldedAloud = new();
+    /// <summary>Its app is turned off for Announce notifications: shown, not read out.</summary>
+    public bool Unsaid;
     // AirPods-style accessory: up to three labeled battery rings
     public List<(string label, int percent, bool charging)> Batteries = new();
     /// <summary>The glow's colors while it shows (from the app icon); worked out when it first comes on screen.</summary>

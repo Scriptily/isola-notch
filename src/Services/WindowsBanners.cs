@@ -254,7 +254,9 @@ public sealed class WindowsBanners
         var add = new List<string>();
         foreach (var (app, cur, snd) in found)
         {
-            if (taken.ContainsKey(app) || Exempt(app)) continue;
+            if (taken.ContainsKey(app)) continue;
+            if (Exempt(app)) { left.Add(app); continue; }
+            left.Remove(app);
             taken[app] = new Taken(cur.HasValue, cur ?? 1, snd != null, snd ?? "");
             add.Add(app);
         }
@@ -329,13 +331,26 @@ public sealed class WindowsBanners
         try { return (store.Get(app) ?? 1) != 0; } catch { return false; }
     }
 
-    /// <summary>Gives one app its banners back (it became exempt: muted in the island).</summary>
+    /// <summary>The apps found with their banners on, and left so (<see cref="Exempt"/>).</summary>
+    readonly HashSet<string> left = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Windows has settings for an app like this, and its banners are on.</summary>
+    public bool HasLeft(Func<string, bool> like) => left.Any(like);
+
+    /// <summary>Every app that became exempt gets its banners back.</summary>
+    public void ReleaseExempt()
+    {
+        if (busy) { Ui.After(0.3, ReleaseExempt); return; }
+        foreach (var app in taken.Keys.Where(Exempt).ToList()) Release(app);
+    }
+
+    /// <summary>Gives one app its banners back (it became exempt: turned off on the island).</summary>
     public void Release(string app)
     {
         if (busy) { Ui.After(0.3, () => Release(app)); return; }
         if (!taken.Remove(app, out var e)) return;
         Put(store, app, e);
         if (!store.Commit()) { taken[app] = e; Log.W("banners", $"couldn't give {app} its banners back; kept for the next restore"); return; }
+        left.Add(app);
         Save();
     }
 

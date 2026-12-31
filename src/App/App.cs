@@ -556,13 +556,14 @@ public sealed unsafe partial class App
         // moved from the Store version to this one: its copy has no use here (still in use: its watcher is finishing; next time)
         if (!Packaging.IsPackaged && Directory.Exists(OutsidePackage.Dir)) try { Directory.Delete(OutsidePackage.Dir, true); } catch { }
         WindowsBanners.RestoreJournal(bannerStore, Paths.BannerJournal);
-        banners = new WindowsBanners(bannerStore, Paths.BannerJournal) { Exempt = a => WindowsBanners.DefaultExempt(a) || bannerExempt.Contains(a) || mutedKeys.TryGetValue(a, out var m) && Muted(cfg, m) };
+        banners = new WindowsBanners(bannerStore, Paths.BannerJournal) { Exempt = a => WindowsBanners.DefaultExempt(a) || bannerExempt.Contains(a) || NotificationApps.LeftToWindows(cfg, a) || mutedKeys.TryGetValue(a, out var m) && !NotificationApps.Shows(cfg, m) };
         foreach (var app in cfg.LiveNotificationApps) bannerExempt.Add(app);   // their banners stay Windows' (OnNotification)
         Ui.After(1.0, BannerTick);
         // the watcher runs always: it also brings the island back after a crash
         Ui.After(2.0, StartBannerGuard);
 
         svc.Notifications = new NotificationFeed(clock);
+        svc.Notifications.Listed += LearnApps;   // before it's shown: an app that starts turned off is off for its first one
         svc.Notifications.Arrived += OnNotification;
         // one is on its way: the output wakes while it's being read, so its chime doesn't wait for that after
         svc.Notifications.Stirring += () => { if (cfg.Sounds && cfg.NotificationSound) Sounds.Expect(2); announcer?.Near(); };
@@ -734,11 +735,13 @@ public sealed unsafe partial class App
             return;
         }
         if (!cfg.Notifications) return;
-        // a phone app can be muted by its own name, or all of them as "Phone Link"
-        if (Muted(cfg, n))
+        if (!NotificationApps.Shows(cfg, n))
         {
-            // muted here, so Windows shows it: its banners come back, until it's unmuted
-            foreach (var key in BannerKeys(n)) { mutedKeys[key] = n; banners?.Release(key); }
+            // off here, so Windows shows it: its banners come back, until it's on again. A phone app has settings of its
+            // own there; Phone Link's, which are all the others' too, only where Windows has none for it
+            banners?.ReleaseExempt();
+            if (NotificationApps.Find(cfg, n) is not { Phone: true } off || banners?.HasLeft(k => NotificationApps.IsKey(off, k)) != true)
+                foreach (var key in BannerKeys(n)) { mutedKeys[key] = n; banners?.Release(key); }
             return;
         }
         // An app whose notifications only it can act on, while it waits (Git's updater gives its Yes and No 15 s):
@@ -764,12 +767,10 @@ public sealed unsafe partial class App
         // an app Windows hadn't seen before has a settings key only now
         if (banners is { Active: true } && BannerKeys(n).Any(k => !banners.Exempt(k))) bannerRescan = true;
         // Phone Link's own notification with no phone app behind it is a text (a relayed app has its name)
-        var alert = PhoneLink.Is(n.AppId) && n.Bundle == null && n.Lines.Count >= 2
+        var alert = NotificationApps.IsText(n)
             ? Alerts.Text(n.Id.ToString(), n.Title, cfg.NotificationPreviews ? n.Body : "", cfg.AlertSeconds)
             : Alerts.Notification(n.Id.ToString(), n.Via.Length > 0 ? $"{n.App} · {n.Via}" : n.App, n.Title, cfg.NotificationPreviews ? n.Body : "", n.Icon, cfg.AlertSeconds);
-        alert.Spoken = (PhoneLink.Is(n.AppId) && n.Bundle == null && n.Lines.Count >= 2 ? "Messages" : n.App, n.Title, cfg.NotificationPreviews ? n.Body : "");
-        if (NotificationFeed.Ringing(n) is { } ringing) alert.Says = new("call", ringing, 0, n.App);   // WhatsApp's or Teams' own call
-        else if (n.Toast?.Scenario is "reminder" or "alarm") alert.Says = new("plain");                 // a calendar's: its title is no sender
+        Aloud(cfg, n, alert);
         // a click does what Windows' banner would, and its buttons come along (Dismiss, Stop reminders, Yes)
         alert.Opens = () => ActivateToast(n, null);
         Alerts.FromToast(alert, n.Toast, n.Avatar, ToastActions.CanReply(n.AppId),
@@ -787,9 +788,20 @@ public sealed unsafe partial class App
         }
     }
 
-    /// <summary>Muted in Settings, by its own name or by where it came through.</summary>
-    internal static bool Muted(Config cfg, NotificationItem n) => cfg.NotificationMutedApps.Any(m => !string.IsNullOrWhiteSpace(m) &&
-        (n.App.Contains(m, StringComparison.OrdinalIgnoreCase) || n.Via.Contains(m, StringComparison.OrdinalIgnoreCase)));
+    /// <summary>What's read out for a notification: nothing for an app that's turned off for it in Settings.</summary>
+    internal static void Aloud(Config cfg, NotificationItem n, Alert alert)
+    {
+        if (alert.Unsaid = !NotificationApps.Announces(cfg, n)) return;
+        alert.Spoken = (NotificationApps.IsText(n) ? "Messages" : n.App, n.Title, cfg.NotificationPreviews ? n.Body : "");
+        if (NotificationFeed.Ringing(n) is { } ringing) alert.Says = new("call", ringing, 0, n.App);   // WhatsApp's or Teams' own call
+        else if (n.Toast?.Scenario is "reminder" or "alarm") alert.Says = new("plain");                 // a calendar's: its title is no sender
+    }
+    /// <summary>The apps these are from join the list in Settings -> Notifications.</summary>
+    void LearnApps(IReadOnlyCollection<NotificationItem> items)
+    {
+        if (cfg.Notifications && NotificationApps.Learn(cfg, items)) SaveConfig();
+    }
+    static string OffApps(Config c) => string.Join('\n', c.NotificationApps.Where(a => !a.Show).Select(a => a.Key));
 
     /// <summary>An app left to Windows that has registered a handler since: it's taken off that list. True when it was on it.</summary>
     internal static bool BackFromWindows(Config cfg, string aumid, Guid? activator) =>
@@ -2401,7 +2413,8 @@ public sealed unsafe partial class App
         bool announceWas = cfg.Announce; string voicesWas = string.Join(" ", cfg.AnnounceVoices);
         bool mediaWas = cfg.Media, feedWas = FeedWanted(cfg), weatherWas = cfg.Weather, fahrenheitWas = cfg.Fahrenheit, agentsWas = cfg.AgentNotices;
         var calendarWas = (cfg.Calendar, string.Join(" ", cfg.CalendarLinks), cfg.CalendarLead);
-        string showWas = cfg.ShowOn;
+        string showWas = cfg.ShowOn, offWas = OffApps(cfg);
+        bool notifWas = cfg.Notifications;
         c.Introduce = cfg.Introduce; c.FirstRun = cfg.FirstRun; c.AsideTips = cfg.AsideTips;   // not Settings' to change: its copy may be from before the last one was said
         cfg = c;
         SaveConfig();
@@ -2431,6 +2444,9 @@ public sealed unsafe partial class App
         if (cfg.Media && !mediaWas) _ = ((MediaService)svc.Media).StartAsync();
         if (FeedWanted(cfg) && !feedWas) _ = svc.Notifications.StartAsync();
         if (!FeedWanted(cfg) && feedWas) svc.Notifications.Stop();
+        if (cfg.Notifications && !notifWas) LearnApps(svc.Notifications.Known);   // read for calls alone until now
+        // an app turned off: Windows shows its very next one, not the one after; turned on again: Windows' popups go
+        if (offWas != OffApps(cfg)) { banners?.ReleaseExempt(); bannerRescan = true; }
         if (cfg.Weather && !weatherWas) svc.Weather.Start();
         else if (cfg.Weather && cfg.Fahrenheit != fahrenheitWas) svc.Weather.UnitsChanged(cfg.Fahrenheit);
         svc.Search?.Warm();   // files back on: the index is ready by the next search
@@ -2508,6 +2524,11 @@ public sealed unsafe partial class App
     /// </summary>
     internal const double BaseSoundVolume = 0.6;
     internal static float SoundVolumeOf(Config c) => (float)(BaseSoundVolume * c.SoundLevel);
+    /// <summary>
+    /// The announcing voice's, by a slider of its own that goes by how loud it's heard: ten decibels are twice as loud, so
+    /// 150% is about 6 dB more and 50% is 10 less. Half as much again in the signal itself is hardly noticed (3.5 dB).
+    /// </summary>
+    internal static float VoiceVolumeOf(Config c) => SoundVolumeOf(c) * (float)Math.Pow(c.AnnounceLevel, 1 / (2 * Math.Log10(2)));
 
     /// <summary>
     /// How loud a sound plays while media does (Settings -> Sounds -> While media plays): full,

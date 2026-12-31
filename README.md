@@ -70,11 +70,15 @@ notification). Texts and calls from your phone come through Phone Link. Codes
 get a Copy button. Bluetooth devices show their battery as they connect, AirPods
 per bud and case.
 
+Every app that notifies you joins a list in Settings -> Notifications -> Apps, the
+ones on your phone too, where you turn each on or off.
+
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/announce-dark.webp"><img src="assets/readme/announce-light.webp" alt="A message, a call and a meeting arrive on the island, with the sentence Isola says out loud for each lighting up below: Sam just messaged you on Discord, Mia Reyes is calling, Design review starts in 10 minutes"></picture></p>
 
 Isola can also read notifications out loud after the chime, in one of 37 voices
 and eight languages (Settings -> Notifications -> Announce notifications). It
-says who's calling, and speaks up for timers, reminders and events. The
+says who's calling, and speaks up for timers, reminders and events. You choose
+which apps it reads and how loud it is. The
 voice is made on your PC. It's off until you turn it on, then downloads about 31 MB.
 
 Calls in Discord, Teams, Zoom or a browser meeting show the app and how long
