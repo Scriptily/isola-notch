@@ -10,6 +10,14 @@ and 1.12.11 is 1.12.1. Releases that used to end in .0 (1.4.0, 1.11.0) were
 renamed without it. Each release's section below is also its GitHub release
 notes.
 
+## [Unreleased]
+
+### Fixed
+
+- Isola could crash while a browser started and stopped videos in quick
+  succession. Windows sometimes hands out what a player is doing after having
+  thrown it away; Isola now reads it at the one moment it's safe to.
+
 ## [1.24] - 2026-12-30
 
 ### Added
