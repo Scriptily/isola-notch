@@ -201,6 +201,8 @@ days, or as long as you choose.
 
 ### Windows that hold together
 
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/arrange-dark.webp"><img src="assets/readme/arrange-light.webp" alt="A chat is dragged slowly toward a web page: glass comes out of both windows, bends across and joins. Let go, the chat stands beside the page at its height, the edge between them resizes both, and thrown to the left it slides to the side of the screen"></picture></p>
+
 Isola arranges your windows (Settings -> Windows -> Arrange windows with Isola
 turns it off). Bring one slowly to another: glass comes out of both, bends across
 and joins. Let go, and the window moves up beside the other at the
@@ -218,6 +220,8 @@ has. Windows also stick one above the other, and line up with one they lie over.
 | `Ctrl` | Nothing sticks |
 | `Shift`, held from the start | The joined windows come along |
 | `Esc` | Back to where it was |
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/layouts-dark.webp"><img src="assets/readme/layouts-light.webp" alt="A window dragged to the top middle brings up six layouts under the island. Dropped into one, it takes two thirds of the screen, Isola offers the other windows for the rest, and Win and the up arrow makes room for a third"></picture></p>
 
 `Win` and the arrow keys do it from the keyboard: halves, quarters, all of the
 screen and back. The same arrow again goes to the next screen, or with one screen

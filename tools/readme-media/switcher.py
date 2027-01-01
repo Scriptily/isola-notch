@@ -110,7 +110,7 @@ def page(w, h, look):
     pic = hills(w - 64, int((w - 64) * 0.36), 20)
     rounded(img, pic, 32, y, 12); y += pic.height // S + 20
     d.text((32, y), 'Kyoto in three days', font=font('segoeuib.ttf', 29), fill=look.ink); y += 50
-    words = 'Start early. The bamboo grove is empty before eight, and the light comes in low between the stems. Walk down to the river after that and have breakfast by the bridge. Leave the temples on the hill for the evening, when the lanterns are lit and most of the buses have gone.'.split()
+    words = 'Start early. The bamboo grove is empty before eight, and the light comes in low between the stems. Walk down to the river after that and have breakfast by the bridge. Leave the temples on the hill for the evening, when the lanterns are lit and most of the buses have gone. On the second day take the small train up the valley. Sit on the left for the bridges, and get off one stop early to walk the last part along the water. The tea house at the end opens at two and closes when the cakes run out. Keep the third day free. Go back to the place you liked best, or find the market behind the old station, where the cooks buy their fish and a bowl of noodles is eaten standing up.'.split()
     f = font('segoeui.ttf', 17); line = ''
     for word in words + ['']:
         if word and d.textlength(line + ' ' + word, font=f) < w - 68: line = (line + ' ' + word).strip(); continue
@@ -180,12 +180,12 @@ def video(w, h, look):
 
 def chat(w, h, look):
     img, d = frame('Weekend', w, h, look)
-    y, f = BAR + 22, font('segoeui.ttf', 16)
+    y, f = BAR + 14, font('segoeui.ttf', 16)
     for mine, text in ((False, 'Who has the tickets?'), (True, 'Me! Printed and in my bag'), (False, 'You are a star'), (False, 'Meet at the clock at 9:15?'), (True, 'See you there')):
         tw = int(d.textlength(text, font=f)) + 28
         x = w - 22 - tw if mine else 22
         d.rounded_rectangle((x, y, x + tw, y + 38), 17, fill=oklch(0.52, 0.17, 255) if mine else look.raised)
-        d.text((x + 14, y + 19), text, font=f, fill='white' if mine else look.ink, anchor='lm'); y += 50
+        d.text((x + 14, y + 19), text, font=f, fill='white' if mine else look.ink, anchor='lm'); y += 48
     d.rounded_rectangle((20, h - 56, w - 20, h - 18), 18, outline=look.edge, fill=look.raised)
     d.text((38, h - 37), 'Message', font=f, fill=look.soft, anchor='lm')
     return img

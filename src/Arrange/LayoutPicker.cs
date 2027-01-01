@@ -144,29 +144,41 @@ public sealed unsafe partial class PickerWindow : IPicker
         var c = canvas; c.Begin(surface.Begin()); c.Mono = cfg().Theme == "ink";
         try
         {
-            float a = Math.Clamp((float)shown.Value, 0, 1), still = cfg().ReduceMotion ? 0 : 1 - a, k = 1 - 0.03f * still, s = shape.Screen.Scale;   // with Reduce motion it only fades
-            // it comes down out of the edge it hangs from
-            var b = new Box(at.CX - at.W * k / 2, at.Y - still * 8, at.W * k, at.H * k);
+            float a = Math.Clamp((float)shown.Value, 0, 1), s = shape.Screen.Scale; var (b, k) = Coming(at, a, !cfg().ReduceMotion);
             bool see = !solid && SeaGlass.Effects() && !glassFailed;
             if (see && glass == null) { glass = SeaGlass.For(hwnd); glassFailed = glass == null; see = glass != null; }
             glass?.Place(b.X * s, b.Y * s, b.W * s, b.H * s, PickerShape.Radius * k * s, see ? a : 0);
-            c.C.Transform = System.Numerics.Matrix3x2.CreateScale(k) * System.Numerics.Matrix3x2.CreateTranslation(b.X, b.Y) * c.C.Transform;
-            c.Push(null, a);
-            var all = new Box(0, 0, at.W, at.H);
-            c.Fill(all, ClipView.Back(see), PickerShape.Radius);
-            c.Stroke(all.Inset(0.5f), Col.White.A(0.14f), PickerShape.Radius - 0.5f, 1);
-            var on = Col.Legible(accent(), 0.42f);
-            for (int i = 0; i < shape.All.Count; i++)
-            {
-                float any = 0; for (int n = 0; n < shape.All[i].Length; n++) any = Math.Max(any, (float)At(i, n).Value);
-                c.Fill(shape.Tile(i), Col.White.A(0.05f + 0.05f * any), PickerShape.TileRadius);
-                for (int n = 0; n < shape.All[i].Length; n++)
-                    c.Fill(shape.Place(i, n), Col.Mix(Col.White.A(0.20f), on, Math.Clamp((float)At(i, n).Value, 0, 1)), PickerShape.TileRadius - PickerShape.In);
-            }
-            c.Pop();
+            Paint(c, shape, b, k, a, see, accent(), (i, n) => (float)At(i, n).Value);
         }
         catch (Exception ex) { Log.E("arrange", "drawing the layouts failed", ex); }
         finally { surface.End(); }
+    }
+
+    /// <summary>Where it is on its way in: it comes down out of the edge it hangs from. With Reduce motion it only fades.</summary>
+    internal static (Box at, float scale) Coming(Box at, float a, bool animated)
+    {
+        float still = animated ? 1 - a : 0, k = 1 - 0.03f * still;
+        return (new Box(at.CX - at.W * k / 2, at.Y - still * 8, at.W * k, at.H * k), k);
+    }
+
+    /// <param name="lit">how much each place is lit</param>
+    internal static void Paint(Canvas c, PickerShape shape, Box b, float k, float a, bool see, Color4 accent, Func<int, int, float> lit)
+    {
+        var was = c.C.Transform;
+        c.C.Transform = System.Numerics.Matrix3x2.CreateScale(k) * System.Numerics.Matrix3x2.CreateTranslation(b.X, b.Y) * was;
+        c.Push(null, a);
+        var all = new Box(0, 0, shape.W, shape.H);
+        c.Fill(all, ClipView.Back(see), PickerShape.Radius);
+        c.Stroke(all.Inset(0.5f), Col.White.A(0.14f), PickerShape.Radius - 0.5f, 1);
+        var on = Col.Legible(accent, 0.42f);
+        for (int i = 0; i < shape.All.Count; i++)
+        {
+            float any = 0; for (int n = 0; n < shape.All[i].Length; n++) any = Math.Max(any, lit(i, n));
+            c.Fill(shape.Tile(i), Col.White.A(0.05f + 0.05f * any), PickerShape.TileRadius);
+            for (int n = 0; n < shape.All[i].Length; n++)
+                c.Fill(shape.Place(i, n), Col.Mix(Col.White.A(0.20f), on, Math.Clamp(lit(i, n), 0, 1)), PickerShape.TileRadius - PickerShape.In);
+        }
+        c.Pop(); c.C.Transform = was;
     }
 
     void Close()

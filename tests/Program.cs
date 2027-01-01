@@ -216,6 +216,8 @@ public static class Program
         if (args.Length == 3 && args[0] == "--panel-reel") return PanelReel.Run(args[1], args[2]);
         // and of its window switcher animation (tools/readme-media/switcher.py)
         if (args.Length == 3 && args[0] == "--switch-reel") return SwitchReel.Run(args[1], args[2]);
+        // and of the two of arranging windows (tools/readme-media/arrange.py)
+        if (args.Length == 3 && args[0] == "--arrange-reel") return ArrangeReel.Run(args[1], args[2]);
         // and of its Announce notifications animation (tools/readme-media/announce.py)
         if (args.Length == 3 && args[0] == "--announce-reel") return AnnounceReel.Run(args[1], args[2]);
         // the Store listing's pictures of the clipboard panel and the window switcher (store/trailer/stills.py)
