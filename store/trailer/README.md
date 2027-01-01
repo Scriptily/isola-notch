@@ -63,6 +63,7 @@ python edit.py ..\..\.work\trailer isola-trailer.mp4           # the 4K60 upload
 The Store's screenshots and its hero art come from the same takes:
 
 ```powershell
+python windows_take.py ..\..\.work\trailer --still 2.8   # the layouts without the island, for the picture of windows
 python stills.py ..\..\.work\trailer ..\..\.work\partner-center\1.20
 ```
 
