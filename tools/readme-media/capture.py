@@ -233,7 +233,7 @@ def build(theme):
             durs[-1] += 1000 / fps; continue
         kept.append(f); durs.append(1000 / fps)
     dst = ROOT / 'assets' / 'readme' / f'capture-{theme}.webp'
-    kept[0].save(dst, save_all=True, append_images=kept[1:], duration=[int(d) for d in durs], loop=0, quality=82, method=6)
+    kept[0].save(dst, save_all=True, append_images=kept[1:], duration=[int(d) for d in durs], loop=0, quality=82, method=4)
     print(f'{len(out)} frames -> {len(kept)} kept, {dst.stat().st_size // 1024} KB -> {dst}')
     return kept
 

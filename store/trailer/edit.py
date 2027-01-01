@@ -163,7 +163,10 @@ def cursor(kind, size=128):
     u.GetIconInfo.argtypes = [wt.HANDLE, ctypes.POINTER(ICONINFO)]
     h = u.LoadImageW(None, ctypes.c_void_p(kind if isinstance(kind, int) else CURSOR_IDS.get(kind, 32512)), 2, size, size, 0x8000)
     info = ICONINFO(); u.GetIconInfo(h, ctypes.byref(info))
-    hot = (info.xHotspot, info.yHotspot)
+    # the point it points with, in the pixels of the picture Windows picked (often 32 wide, whatever was asked for), brought to this size
+    bm = (ctypes.c_byte * 32)(); g.GetObjectW.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p]; g.GetObjectW(info.hbmMask, 32, bm)
+    wide = ctypes.cast(bm, ctypes.POINTER(ctypes.c_long))[1] or 32
+    hot = (info.xHotspot * size / wide, info.yHotspot * size / wide)
     for bm in (info.hbmMask, info.hbmColor):
         if bm: g.DeleteObject(bm)
     class BMI(ctypes.Structure):
