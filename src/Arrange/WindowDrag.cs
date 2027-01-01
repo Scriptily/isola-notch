@@ -146,7 +146,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
     void Turn()
     {
         double t = clock.Now;
-        if (up is { } let) { up = null; Run.Release(let, t); }
+        if (up is { } let) { up = null; if (Run.Dragging && Run.Now == null) Log.D("arrange", "let go before it was moved"); Run.Release(let, t); }
         // or the hook missed it (Windows drops one that once answered late)
         else if (Run.Dragging && !ButtonDown()) { Win32.GetCursorPos(out var p); Run.Release(p, t); }
         // the pointer put somewhere (a remote desktop, a tablet) passes no hook, and Windows drops one for good that once answered late
