@@ -598,14 +598,17 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
             o.Picked(w); Bring(w.Hwnd); Windows.Came(w.Hwnd);
             return;
         }
-        bool alone = TakesTheScreen(w.Hwnd);
+        bool alone = TakesTheScreen(w.Hwnd), made = over != 0;
         End(alone);
         if (alone) Destroy(); else if (shown) Leave(false);   // first: how long Windows takes to bring a window isn't seen
         Bring(w.Hwnd);
         Windows.Went(w.Hwnd, View.Before);
         Log.D("switch", $"to {Win32.ClassName(w.Hwnd)} (pid {w.Pid}) {(t - began) * 1000:0} ms after the press: {View.Why(w)}");
-        if (!alone && over == 0) Try("showing the switcher", () => { Prepare(); if (over != 0) { Reveal(); Leave(false); } });   // let go before it was made (the first after a rest): the window first, then this
+        if (ShowsGoing(alone, made, Animated)) Try("showing the switcher", () => { Prepare(); if (over != 0) { Reveal(); Leave(false); } });   // let go before it was made (the first after a rest): the window first, then this
     }
+
+    /// <summary>Alt let go before there was anything to see: it's shown fading out, unless it may not be over that window. With Reduce motion there's no fade, and it would only flash.</summary>
+    internal static bool ShowsGoing(bool alone, bool made, bool animated) => !alone && !made && animated;
 
     /// <summary>
     /// A window that fills its screen may be a game about to have it to itself, and one put away may come back as that:

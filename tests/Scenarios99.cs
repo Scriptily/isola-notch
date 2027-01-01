@@ -179,6 +179,13 @@ public static partial class Scenarios
         r = Rig(); r.Press(1, 200, 160); r.To(300, 500, 0.2); r.To(700, 900, 0.1); r.Up(); var at = r.Desk.At[1]; r.Wait(0.8); Eq(at, r.Desk.At[1], "it doesn't slide on");
     }
 
+    [Scenario("let go before it was made the switcher shows fading out, but not over what may be a game, nor with Reduce motion, and one that was there isn't shown a second time")]
+    public static void SwitcherShowsGoing()
+    {
+        True(WindowSwitcher.ShowsGoing(alone: false, made: false, animated: true), "a quick tap"); False(WindowSwitcher.ShowsGoing(true, false, true), "to a game");
+        False(WindowSwitcher.ShowsGoing(false, false, false), "Reduce motion: no flash"); False(WindowSwitcher.ShowsGoing(false, true, false), "it was there, and went at once");
+    }
+
     [Scenario("a window joined to one that its own program had moved is one of a group with it, and stays that")]
     public static void JoinedToOneMoved()
     {
