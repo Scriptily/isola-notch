@@ -21,6 +21,17 @@ allow sharing the track on its own, so it isn't in the repository. It runs at
 (0:06), where the island opens. Its quiet stretch runs from beat 76 to 108,
 and the closing grid comes in as the drums return.
 
+The scene of windows (`windows_take.py`: arranging, Alt+Tab and the clipboard
+panel, in one go) is drawn by `tests/ArrangeReel.cs` over made-up windows, with
+its drops, clicks and keys on the beats of `cut.json`. Its captions compare
+Isola with Windows, so they only say what was measured: on a Windows 11 test
+machine (two cores, no graphics card), the middle of eleven tries each, Win+V
+was all there after 126 ms (Windows' own: 325 ms) and Alt+Tab started to show
+after 123 ms (Windows' own: 173 ms). Measure again before changing those words.
+
+Calls, Home Assistant and reminders have no scene of their own anymore. Their
+takes still fill their tiles in the closing grid, so keep them.
+
 The wallpaper's recording is 35 s and its end doesn't meet its start, so it's
 never looped: the opening and the scenes after the game each play a stretch of
 it (`WALL_OPENING` and `WALL_REST` in `edit.py`), and the edit stops if a scene
@@ -38,12 +49,13 @@ badge as a PNG).
 # the island's takes, 4 pixels to the DIP so the close-ups stay sharp in 4K
 cd tests
 $env:TRAILER_SCALE = 4
-foreach ($s in 'music','themes','strip','reply','call','download','convert','home','notes','palette','pins','tabs') {
+foreach ($s in 'music','themes','strip','reply','call','download','convert','home','notes','palette','search','pins','tabs') {
   dotnet run -c Release -- --trailer $s ..\.work\trailer\takes\$s ..\.work\trailer\media\real
 }
 cd ..\store\trailer
 python cs2clip.py <gameplay.mkv> 912.0 5.8 ..\..\.work\trailer\cs2\cs2-clip.mp4
 python capture_take.py ..\..\.work\trailer 6.117     # the capture overlay over a made-up window
+python windows_take.py ..\..\.work\trailer            # the scene of windows, after capture_take.py
 python edit.py ..\..\.work\trailer preview.mp4 --scale 0.5     # a quick 1080p look
 python edit.py ..\..\.work\trailer isola-trailer.mp4           # the 4K60 upload
 ```

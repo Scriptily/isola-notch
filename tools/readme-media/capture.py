@@ -9,8 +9,7 @@ one the overlay would show), click rings, the shutter flash and the recording's 
     python tools\\readme-media\\capture.py            # both, into assets/readme/capture-{dark,light}.webp
     python tools\\readme-media\\capture.py dark
 """
-import ctypes, json, math, pathlib, subprocess, sys
-from ctypes import wintypes as wt
+import json, math, pathlib, subprocess, sys
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -140,62 +139,38 @@ def desktop(theme):
 
 
 # ---------- Windows' own cursors, with their alpha, at this scale ----------
-class ICONINFO(ctypes.Structure):
-    _fields_ = [('fIcon', wt.BOOL), ('xHotspot', wt.DWORD), ('yHotspot', wt.DWORD), ('hbmMask', wt.HBITMAP), ('hbmColor', wt.HBITMAP)]
-
-
-class BITMAPINFOHEADER(ctypes.Structure):
-    _fields_ = [('biSize', wt.DWORD), ('biWidth', wt.LONG), ('biHeight', wt.LONG), ('biPlanes', wt.WORD), ('biBitCount', wt.WORD),
-                ('biCompression', wt.DWORD), ('biSizeImage', wt.DWORD), ('biXPelsPerMeter', wt.LONG), ('biYPelsPerMeter', wt.LONG),
-                ('biClrUsed', wt.DWORD), ('biClrImportant', wt.DWORD)]
-
-
 _cursors = {}
+# the two pointers seen most, as outlines in a box of 32 (Windows' own are bitmaps, with edges that come out uneven): the arrow, and the one over a window's side
+SHAPES = {
+    32512: ([(1.6, 1.8), (1.6, 18.6), (5.5, 15.0), (8.1, 21.0), (10.9, 19.8), (8.3, 13.9), (13.6, 13.9)], (1.2, 1.2)),
+    32644: ([(1.5, 7.5), (6.8, 2.2), (6.8, 6.2), (17.2, 6.2), (17.2, 2.2), (22.5, 7.5), (17.2, 12.8), (17.2, 8.8), (6.8, 8.8), (6.8, 12.8)], (12, 7.5)),
+}
 
 
-def cursor(cid):
-    if cid in _cursors: return _cursors[cid]
-    u, g = ctypes.windll.user32, ctypes.windll.gdi32
-    # handles are pointer-sized: without these, ctypes passes them as 32-bit ints and fails
-    u.LoadCursorW.restype = wt.HANDLE
-    g.DeleteObject.argtypes = [wt.HGDIOBJ]
-    g.SelectObject.argtypes = [wt.HDC, wt.HGDIOBJ]; g.SelectObject.restype = wt.HGDIOBJ
-    g.CreateCompatibleDC.restype = wt.HDC
-    g.DeleteDC.argtypes = [wt.HDC]
-    g.CreateDIBSection.argtypes = [wt.HDC, ctypes.c_void_p, wt.UINT, ctypes.POINTER(ctypes.c_void_p), wt.HANDLE, wt.DWORD]
-    u.DrawIconEx.argtypes = [wt.HDC, ctypes.c_int, ctypes.c_int, wt.HANDLE, ctypes.c_int, ctypes.c_int, wt.UINT, wt.HBRUSH, wt.UINT]
-    h = u.LoadCursorW(None, ctypes.c_void_p(cid))
-    size = int(round(32 * K))
-    info = ICONINFO(); u.GetIconInfo(wt.HANDLE(h), ctypes.byref(info))
-    for bm in (info.hbmMask, info.hbmColor):
-        if bm: g.DeleteObject(bm)
-    shots = []
-    for bg in (0, 255):
-        hdc = g.CreateCompatibleDC(None)
-        bi = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), size, -size, 1, 32, 0, 0, 0, 0, 0, 0)
-        bits = ctypes.c_void_p()
-        g.CreateDIBSection.restype = wt.HBITMAP
-        dib = g.CreateDIBSection(hdc, ctypes.byref(bi), 0, ctypes.byref(bits), None, 0)
-        old = g.SelectObject(hdc, dib)
-        ctypes.memset(bits, bg, size * size * 4)
-        u.DrawIconEx(hdc, 0, 0, wt.HANDLE(h), size, size, 0, None, 3)
-        shots.append(Image.frombuffer('RGBA', (size, size), ctypes.string_at(bits, size * size * 4), 'raw', 'BGRA', 0, 1).convert('RGB'))
-        g.SelectObject(hdc, old); g.DeleteObject(dib); g.DeleteDC(hdc)
-    black, white = shots
-    # on black and on white: what differs is how see-through it is
-    diff = ImageChops.subtract(white, black).convert('L')
-    alpha = diff.point(lambda v: 255 - v)
-    rgba = black.convert('RGBA')
-    bp = black.load(); ap = alpha.load(); out = rgba.load()
-    for y in range(size):
-        for x in range(size):
-            a = ap[x, y]
-            if a == 0: out[x, y] = (0, 0, 0, 0); continue
-            r, gg, b = bp[x, y]
-            out[x, y] = (min(255, r * 255 // a), min(255, gg * 255 // a), min(255, b * 255 // a), a)
-    hot = (int(round(info.xHotspot * size / 32)), int(round(info.yHotspot * size / 32)))
-    _cursors[cid] = (rgba, hot)
-    return _cursors[cid]
+def cursor(cid, size=None):
+    """One of Windows' pointers (a color with see-through edges, and its hot spot), at the clip's scale or this many pixels.
+    Taken large and brought down: stretched up from its 32 pixels, its outline came out broken."""
+    size = size or int(round(32 * K))
+    if (cid, size) in _cursors: return _cursors[cid, size]
+    if cid in SHAPES:
+        points, tip = SHAPES[cid]; u = size * 8 / 32   # drawn at eight times the size; the outline is as thick on a slope as on a straight edge
+        p = [(x * u, y * u) for x, y in points]; edge = round(2.2 * u)
+        line, body = Image.new('L', (size * 8, size * 8), 0), Image.new('L', (size * 8, size * 8), 0)
+        d = ImageDraw.Draw(line); d.polygon(p, fill=255); d.line(p + p[:2], fill=255, width=edge, joint='curve')
+        ImageDraw.Draw(body).polygon(p, fill=255)
+        line, body = (i.resize((size, size), Image.BOX) for i in (line, body))
+        im = Image.merge('RGBA', [body] * 3 + [line])
+        _cursors[cid, size] = (im, (round(tip[0] * size / 32), round(tip[1] * size / 32)))
+        return _cursors[cid, size]
+    import numpy as np
+    sys.path.insert(0, str(ROOT / 'store' / 'trailer'))
+    import edit
+    col, alpha, hot, big = edit.cursor(cid, 128)
+    im = np.dstack([col[..., ::-1], alpha * 255]).clip(0, 255).astype('uint8')   # premultiplied, so the edges stay clean when it's brought down
+    im = np.asarray(Image.merge('RGBA', [Image.fromarray(im[..., i]).resize((size, size), Image.LANCZOS) for i in range(4)])).astype('float32')
+    a = im[..., 3:]; im = np.dstack([np.where(a > 0, im[..., :3] * 255 / np.maximum(a, 1), 0), a]).clip(0, 255).astype('uint8')
+    _cursors[cid, size] = (Image.fromarray(im, 'RGBA'), (round(hot[0] * size / big), round(hot[1] * size / big)))
+    return _cursors[cid, size]
 
 
 def ring(img, x, y, t, light):

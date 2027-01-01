@@ -467,6 +467,29 @@ static partial class Trailer
         Wrap(t);
     }
 
+    /// <summary>
+    /// The palette finding files and commands together, a still for the closing grid. The files are made up and put straight into the
+    /// index, which would otherwise hold this computer's own; the search, the ranking and the drawing are the app's.
+    /// </summary>
+    static void Search(string dir, string media)
+    {
+        var index = new LocalIndex { Roots = Array.Empty<string>(), IncludeApps = false };
+        SearchResult File(string folder, string name, int daysAgo) => new() { Name = name, Folder = @"C:\Users\Sam\" + folder, Size = 48_000, Modified = new DateTime(2026, 12, 18).AddDays(-daysAgo) };
+        void Put(string field, object value) => typeof(LocalIndex).GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(index, value);
+        Put("files", new List<SearchResult> { File(@"Videos\Band", "Recording session.mp4", 1), File(@"Documents\Music", "Record collection.xlsx", 3) });
+        Put("builtAt", DateTime.MaxValue.AddDays(-1));   // never stale, so nothing on this computer is walked
+        using var t = new Take(dir, FullLook(), new Hub { Search = new FileSearch(index) { HideNote = true } }, 5, "palette");
+        Full(t, media, dir);
+        t.Isl.Cfg.SearchResults = 4;
+        t.X = ScreenW + 100; t.Y = ScreenH / 2;
+        t.Isl.Showcase("search");
+        t.Hold(1);
+        t.Type("record");   // a few commands and some files: most words bring so many commands that the files are further down
+        for (int k = 0; k < 40; k++) { t.Hold(0.05); Thread.Sleep(25); Ui.Drain(); }   // the results and their icons arrive from their own threads
+        t.Roll();
+        t.Hold(0.3);
+    }
+
     /// <summary>The launcher as it opens, with six pinned apps under its box (for the Store's screenshot). Their icons are Windows' own, for the apps installed here.</summary>
     static void Pins(string dir, string media)
     {
@@ -534,10 +557,11 @@ static partial class Trailer
             case "home": Home(dir, media); break;
             case "notes": Notes(dir, media); break;
             case "palette": Palette(dir, media); break;
+            case "search": Search(dir, media); break;
             case "pins": Pins(dir, media); break;
             case "tabs": Tabs(dir, media); break;
             case "prompter": Prompter(dir, media); break;
-            default: Console.WriteLine("scenes: nowplaying zones music themes strip reply call download convert home notes palette pins tabs prompter"); return 1;
+            default: Console.WriteLine("scenes: nowplaying zones music themes strip reply call download convert home notes palette search pins tabs prompter"); return 1;
         }
         return 0;
     }

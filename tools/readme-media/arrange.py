@@ -16,7 +16,7 @@ import switcher as sw
 from capture import K, ROOT, oklch
 
 WORK = capture.WORK.parent / 'arrange'
-W, H, WORKAREA, OUT_W, FPS = sw.W, sw.H, sw.WORKAREA, 900, 30
+W, H, WORKAREA, OUT_W, FPS = sw.W, sw.H, sw.WORKAREA, 1280, 30   # as wide as they're drawn: brought down they came out soft on a sharp screen
 capture.W, capture.H = W, H
 STORIES = {
     'join': ('arrange', [('Browser', (660, 96, 1216, 656)), ('Chat', (120, 236, 480, 596))]),
@@ -64,9 +64,9 @@ def build(story, theme):
     look = sw.Look(theme == 'dark'); here = WORK / f'{story}-{theme}'; pics = here / 'pics'
     shutil.rmtree(here, ignore_errors=True); pics.mkdir(parents=True)
     back = capture.gradient((0.42, 0.11, 285), (0.46, 0.10, 205)) if look.dark else capture.gradient((0.80, 0.09, 265), (0.84, 0.09, 175))
-    arrow, hot = capture.cursor(32512); sizer, hot2 = capture.cursor(32644)
+    arrow, hot = capture.cursor(32512, 128); sizer, hot2 = capture.cursor(32644, 128)
     name, windows = STORIES[story]
-    layout = {'Story': story, 'W': W, 'H': H, 'Dpi': round(K * 96), 'Work': WORKAREA, 'Fps': FPS, 'Dry': True, 'Pics': str(pics), 'Pointer': POINTER[story],
+    layout = {'Story': story, 'W': W, 'H': H, 'Dpi': round(K * 96), 'Work': WORKAREA, 'PointerSize': 44, 'Fps': FPS, 'Dry': True, 'Pics': str(pics), 'Pointer': POINTER[story],
               'Backdrop': raw(back, here / 'back.bgra'), 'Arrow': raw(arrow, here / 'arrow.bgra'), 'Sizer': raw(sizer, here / 'sizer.bgra'),
               'ArrowHot': [hot[0] / arrow.width, hot[1] / arrow.height], 'SizerHot': [hot2[0] / sizer.width, hot2[1] / sizer.height],
               'Windows': [{'App': a, 'Title': DRAW[a][0], 'Rect': r, 'Video': a == 'Player', 'Icon': raw(sw.icon(*DRAW[a][2:]), here / f'{a}-icon.bgra')} for a, r in windows]}

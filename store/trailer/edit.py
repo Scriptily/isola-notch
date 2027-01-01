@@ -403,11 +403,13 @@ def shots():
     shot(*at('capture'), 'capture', cam=[(0, 960, 540, 1.0), (1, 960, 540, 1.0), (4, 880, 482, 1.25), (9, 880, 482, 1.25), (10.4, 960, 540, 1.0)],
          caps=[('Capture it. Mark it up.', 0.8, 8.9), ('Or record it.', 10, 13.7)])
     shot(*at('reply'), take='reply', cam=[(0, 960, 60, 2.3), (1.6, 960, 80, 2.4), (7, 960, 80, 2.5)], caps=[('Reply right where it lands.', 0.8, 6.7)])
-    shot(*at('call'), take='call', cam=[(0, 960, 60, 2.3), (2.8, 960, 60, 2.4), (4.6, 960, 80, 2.4), (7, 960, 80, 2.45)], caps=[('Mute any call from the top.', 2.4, 6.7)])
     shot(*at('download'), take='download', cam=[(0, 960, 140, 2.0), (6, 960, 150, 2.1)], caps=[('Paste a link. Keep the video.', 0.3, 5.8)])
     shot(*at('convert'), take='convert', cam=[(0, 960, 150, 2.1), (5, 960, 150, 2.0)], caps=[('Then compress or convert it.', 0.2, 4.8)])
-    shot(*at('home'), take='home', cam=[(0, 960, 200, 1.9), (6, 960, 200, 1.85)], caps=[('Your home, a click away.', 0.2, 5.8)])
-    shot(*at('notes'), take='notes', cam=[(0, 960, 170, 2.0), (7, 960, 175, 1.95)], caps=[('Reminders and to-dos, typed like you say them.', 0.3, 6.8)])
+    # what Isola does in Windows' place, in one go: snapping (the windows join as the quiet stretch starts), its Alt+Tab, its
+    # clipboard panel. What the words claim was timed on Windows 11, eleven tries each: Alt+Tab is on screen after 123 ms
+    # (Windows' own: 173), the panel is all there after 126 ms (Windows' own: 325)
+    shot(*at('windows'), 'windows', cam=[(0, 960, 540, 1.0), (1.6, 930, 500, 1.1), (4.2, 930, 500, 1.1), (5.4, 960, 540, 1.0), (20, 960, 540, 1.0)],
+         caps=[('Window snapping, rebuilt.', 0.3, 4.2), ('Better than Windows’ own.', 4.6, 9.6), ('Alt+Tab, faster than Windows’.', 10, 13.6), ('Win+V, over twice as fast.', 14, 19.7)])
     # the command palette on its own, then the rest in one go across the tabs
     shot(*at('palette'), take='palette', cam=[(0, 960, 130, 1.9), (8, 960, 130, 2.0)], caps=[('One box for answers and commands.', 0.3, 7.8)])
     shot(*at('tabs'), take='tabs', cam=[(0, 960, 200, 1.78), (6, 960, 200, 1.84)], caps=[('And a lot more.', 0.3, 5.8)])
@@ -547,6 +549,7 @@ def main():
     size = (3840, 2160) if a.scale > 0.5 else (1920, 1080)
     wall = Video(os.path.join(a.work, 'wallpaper.mp4'), wallpaper_vf(), size)
     game = Video(os.path.join(a.work, 'cs2', 'cs2-clip.mp4'), size=size)
+    desk_take = Video(os.path.join(a.work, 'windows', 'windows.mkv'), size=size)
     takes = {}
     def take(name):
         # one take decoding at a time: each holds two decoders of an 8K-wide picture
@@ -621,6 +624,19 @@ def main():
             return cv2.resize(im[y0:y0 + int(h), x0:x0 + int(w)], (W, H), interpolation=cv2.INTER_AREA)
         return make
 
+    def window_frame(beats):
+        """A frame of the scene of windows, this many beats in."""
+        v = Video(os.path.join(a.work, 'windows', 'windows.mkv')); im = v.at(round(beats * BEAT * FPS) / FPS).copy(); v.p.kill()
+        return im
+
+    def of_windows(beats, box):
+        """A piece of it (box: x, y and width in the DIPs of its 1440 x 810 screen), filling a tile."""
+        im = window_frame(beats); k = 3840 / 1440
+        def make(W, H):
+            x, y, w = (v * k for v in box); h = w * H / W
+            return cv2.resize(im[int(y):int(y + h), int(x):int(x + w)], (W, H), interpolation=cv2.INTER_AREA)
+        return make
+
     bento = None
 
     times = [float(x) for x in a.png.split(',')] if a.png else None
@@ -659,6 +675,8 @@ def main():
                 if u < 1:
                     title_like = compose(F, d, None, cam_at(arg['cam'], beat), desk_blur=2, desk_dim=0.62)
                     out = out * u + title_like * (1 - u)
+        elif kind == 'windows':
+            out = compose(F, desk_take.at(t - bt(b0)), None, cam_at(arg['cam'], beat))
         elif kind == 'capture':
             frame = max(0, min(len(cap_rows) - 1, take_frame('capture', beat)))
             _, cx_, cy_, cid, _, phase = cap_rows[frame]
@@ -679,18 +697,18 @@ def main():
                 d = np.clip(f + 0.5, 0, 255).astype(np.uint8)
             out = compose(F, d, None, cam_at(arg['cam'], beat), pointer_at=(int(cx_) / 2, int(cy_) / 2, int(cid)))
         elif kind in ('bento', 'end') and bento is None:
-            fr = lambda scene, n: take_frame(scene, SCENES[scene][0] + n)
+            fr = lambda scene, n: int(round(n * BEAT * FPS))   # beats into a take, in the cut or not
             tiles = [   # (x, y, w, h) in DIPs of a 1920 x 1080 page; the middle first, then outward
                 ((526, 56, 868, 400), still('music', fr('music', 9.5), fill=(0.66, 0.8)), 'Music and live lyrics', 'photo'),
                 ((526, 470, 868, 214), still('strip', fr('strip', 3.7), fill=(0.8, 0.3), game_desk=True), 'Your frame rate, over any game', 'photo'),
                 ((526, 698, 427, 326), shot_of(265, (1385, 440, 2585, 1356)), 'Screenshots, GIFs and video', 'photo'),
-                ((967, 698, 427, 326), part('palette', fr('palette', 2.8), (634, 8, 984, 172), fit=0.9, pad=4), 'A command palette', 'part'),
+                ((967, 698, 427, 326), part('home', fr('home', 4.8), (671, 102, 1106, 287), fit=0.92, pad=6), 'Home Assistant', 'part'),
                 ((92, 56, 420, 250), still('reply', fr('reply', 2), fill=(0.9, 0.62)), 'Answer notifications', 'photo'),
-                ((1408, 56, 420, 250), part('tabs', fr('tabs', 1), (671, 85, 958, 190), fit=0.9, pad=6), 'Your PC at a glance', 'part'),
-                ((92, 320, 420, 256), part('home', fr('home', 4.8), (671, 102, 1106, 287), fit=0.9, pad=6), 'Home Assistant', 'part'),
+                ((1408, 56, 420, 250), of_windows(16.5, (462, 173, 441)), 'A better clipboard', 'photo'),
+                ((92, 320, 420, 256), of_windows(1.9, (150, 60, 1180)), 'Window snapping', 'photo'),
                 ((1408, 320, 420, 200), part('convert', fr('convert', 1.2), (671, 112, 958, 192), fit=0.9, pad=6), 'Downloads and conversion', 'part'),
                 ((92, 590, 420, 200), part('call', fr('call', 6.6), (771, -2, 1149, 140), fit=0.86, keep=True), 'Calls, muted in a click', 'part'),
-                ((1408, 534, 420, 256), part('tabs', fr('tabs', 3.6), (671, 112, 985, 224), fit=0.9, pad=6), 'A shelf for your files', 'part'),
+                ((1408, 534, 420, 256), part('search', 2, (634, 8, 1040, 202), fit=0.9, pad=4), 'Files, apps and commands', 'part'),
                 ((92, 804, 420, 220), part('notes', fr('notes', 2.7), (671, 84, 960, 144), fit=0.9, pad=6), 'Reminders and to-dos', 'part'),
                 ((1408, 804, 420, 220), still('prompter', 8, fill=(0.94, 0.86)), 'A teleprompter by your camera', 'photo'),
             ]

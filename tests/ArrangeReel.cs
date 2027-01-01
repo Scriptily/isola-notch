@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Numerics;
+using System.Reflection;
 using System.Text.Json.Nodes;
 using Isola.App;
 using Isola.Arrange;
@@ -19,6 +21,8 @@ namespace Isola.Tests;
 /// own code, drawn off screen: no window of this computer is looked at, nothing is shown and no input is sent.
 /// tools/readme-media/arrange.py draws the windows and makes the WebPs. It runs this twice: first for the sizes every
 /// window has on its way (a real one lays itself out anew at each), then with the pictures of them.
+/// The Store trailer's scene of Isola's own takes on Windows' features comes from here too (the story "trailer",
+/// store/trailer/windows_take.py): arranging, the switcher and the clipboard panel in one go, in 4K, each move on a beat.
 /// </summary>
 static class ArrangeReel
 {
@@ -75,6 +79,7 @@ static class ArrangeReel
             order.Add(h); named[(string)n["App"]!] = h;
         }
 
+        var away = new HashSet<nint>(); foreach (var n in j["Windows"]!.AsArray()) if ((bool?)n["Away"] == true) away.Add(named[(string)n["App"]!]);
         // ---- the windows, the hand, and Isola's own arranging -----------------------------------------------------
         var clock = new FakeClock(); var cfg = new Config { Arrange = true };
         var screens = new Scenarios.FakeScreens(made.Select(m => (m.Key, m.Value.W.Rect)).ToArray()); screens.All.Clear(); screens.All.Add(new Screen(1, new RECT(0, 0, W, H), work, k));
@@ -86,7 +91,7 @@ static class ArrangeReel
         void Sync() { foreach (var (h, r) in moved.At) screens.At[h] = r; }
         var run = new DragRun(moved, new DragSettings(cfg.ArrangeDistance, 0x11, true, true, cfg.ArrangeGap)) { Taken = a.Taken, Dropped = a.Dropped, Rested = (h, r, l) => { Sync(); a.Rested(h, r, l); }, Arrived = (h, r) => { Sync(); a.Arrived(h, r); }, Over = a.Over };
         a.Now = () => run.Now; a.Aimed = on => run.Aimed = on;
-        void Front(nint h) { order.Remove(h); order.Insert(0, h); a.Came(h); }
+        void Front(nint h) { away.Remove(h); order.Remove(h); order.Insert(0, h); a.Came(h); }
 
         // the island, as it is with nothing going on: the layouts come out under it
         var (isl, islClock) = Scenarios.IslandForReel(new Config(), W / k); islClock.Advance(3, isl);
@@ -108,8 +113,15 @@ static class ArrangeReel
             };
         };
 
+        // ---- the trailer's: a moving desktop, windows put away, the clipboard panel, and frames straight into a video -------
+        bool rolling = true; double zero = 0, beat = (double?)j["Beat"] ?? 0.5; Process film = null, enc = null; var behind = new byte[W * H * 4];
+        if (!dry && j["Film"] is { } reel) film = Process.Start(new ProcessStartInfo("ffmpeg", (string)reel!) { RedirectStandardOutput = true, UseShellExecute = false });
+        if (!dry && j["Out"] is { } to) enc = Process.Start(new ProcessStartInfo("ffmpeg", $"-v error -y -f rawvideo -pix_fmt bgra -s {W}x{H} -r {fps} -i - {(string)j["Codec"]!} \"{(string)to!}\"") { RedirectStandardInput = true, UseShellExecute = false });
+        ClipPanel clip = null; bool clipShown = false; Box clipAt = default; string typed = (string)j["Typed"] ?? ""; double typedAt = -9; Vector2 caret = default; nint letter = named.GetValueOrDefault("Letter");
+        var leaving = typeof(ClipPanel).GetField("leaving", BindingFlags.NonPublic | BindingFlags.Instance)!; var corner = typeof(ClipPanel).GetField("from", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
         // ---- time --------------------------------------------------------------------------------------------------
-        int frame = 0; double shot = clock.Now; var need = new SortedSet<string>(); var kept = new Dictionary<string, ID2D1Bitmap1>(); var used = new List<(string key, int frame)>();
+        int frame = 0; double shot = clock.Now; string[] held = ["Win"]; var need = new SortedSet<string>(); var kept = new Dictionary<string, ID2D1Bitmap1>(); var used = new List<(string key, int frame)>();
         string second = null; double pressedAt = -9, letGo = -9; (double at, bool down) click = (-9, false); bool edge = false;
         void Tick()
         {
@@ -117,7 +129,7 @@ static class ArrangeReel
             foreach (var (h, r) in screens.On.ToList()) { run.Glide(h, r, clock.Now, work); screens.On.Remove(h); }
             Sync(); if (clock.Now >= offerAt) { offerAt = double.PositiveInfinity; offer(); }
             if (clock.Now + 1e-9 < shot) return;
-            shot += 1.0 / fps; a.Tick(); view.Ux.Step(1.0 / fps); islClock.Advance(1.0 / fps, isl); Shoot(); frame++;
+            shot += 1.0 / fps; a.Tick(); view.Ux.Step(1.0 / fps); islClock.Advance(1.0 / fps, isl); clip?.View.Ux.Step(1.0 / fps); if (!rolling) return; Shoot(); frame++;
         }
         void Wait(double s) { for (double e = clock.Now + s; clock.Now < e;) Tick(); }
         /// <summary>A hand from here to there: it sets off, slows down and bends its way a little.</summary>
@@ -136,7 +148,7 @@ static class ArrangeReel
         {
             Front(h); click = (clock.Now, true); moved.Press(h, p); var with = new Dictionary<nint, RECT>();
             foreach (var g in a.Places.Groups) if (g.At.ContainsKey(h)) foreach (var o in g.At.Keys) if (o != h) with[o] = moved.At[o];
-            Magnet M(Func<nint, bool> also) => new(moved.At.Where(w => w.Key != h && also(w.Key)).Select(w => (w.Key, w.Value)), [work], (int)MathF.Round(cfg.ArrangeGap * k));
+            Magnet M(Func<nint, bool> also) => new(moved.At.Where(w => w.Key != h && !away.Contains(w.Key) && also(w.Key)).Select(w => (w.Key, w.Value)), [work], (int)MathF.Round(cfg.ArrangeGap * k));
             run.Begin(new DragStart(h, p, moved.At[h], screens.Before.TryGetValue(h, out var b) ? b : null, k, with, M(_ => true), M(o => !with.ContainsKey(o)), [work]));
         }
         void Up() { click = (clock.Now, false); run.Release(p, clock.Now); moved.Let(); }
@@ -168,9 +180,10 @@ static class ArrangeReel
             // pulled away again, and thrown: it slides on to the side of the screen
             To(Of("Chat").Left + 170, Of("Chat").Top + title, 0.5, 0.05f); Wait(0.1); Press(chat); To(p.X - 46, p.Y + 30, 0.65); To(p.X - 30, p.Y + 20, 0.3); To(p.X - 210, p.Y + 36, 0.16, 0, true); Up(); Wait(1.7);
         }
+        else if (story == "trailer") Trailer();
         else
         {
-            nint page = named["Browser"]; var tile = new PickerShape(screens.All[0], isl.Lowest + 10); POINT Spot(int layout, int cell) { var b = tile.Place(layout, cell); var r = tile.On; return new((int)(r.Left + b.CX * k), (int)(r.Top + b.CY * k)); }
+            nint page = named["Browser"];
             Wait(0.5); To(Of("Browser").Left + 300, Of("Browser").Top + 24, 0.5, 0.05f); Wait(0.12);
             // up to the island: the layouts; over them, and dropped into two thirds
             Press(page); To(W / 2 + 30, 66, 0.75, 0.05f); Wait(0.25); var first = Spot(3, 0); To(first.X, first.Y, 0.45); Wait(0.3); var two = Spot(1, 0); To(two.X, two.Y, 0.5); Wait(0.45); Up(); Wait(0.75);
@@ -181,12 +194,66 @@ static class ArrangeReel
         }
         Console.WriteLine($"{frame} frames at {fps} a second"); foreach (var (h, m) in made) Console.WriteLine($"{m.W.App} {moved.At[h].Left},{moved.At[h].Top} {moved.At[h].Width}x{moved.At[h].Height}");
         if (dry) File.WriteAllLines(Path.Combine(pics, "need.txt"), need);
+        if (enc != null) { enc.StandardInput.Close(); enc.WaitForExit(); if (enc.ExitCode != 0) throw new InvalidOperationException("the video wasn't written"); }
+        if (film != null) { try { film.Kill(); } catch (InvalidOperationException) { } }
         return 0;
 
-        void Pick(string app)
+        POINT Spot(int layout, int cell) { var tile = new PickerShape(screens.All[0], isl.Lowest + 10); var b = tile.Place(layout, cell); var r = tile.On; return new((int)(r.Left + b.CX * k), (int)(r.Top + b.CY * k)); }
+
+        // ---- the trailer's scene: beats are counted from its first ------------------------------------------------------
+        void Until(double b) { while (clock.Now < zero + b * beat - 1e-6) Tick(); }
+        void ToBy(double x, double y, double b, float bend = 0) => To(x, y, zero + b * beat - clock.Now, bend);
+        void Cap(string[] with, string key, double lasts) { held = with; second = key; pressedAt = clock.Now; letGo = clock.Now + lasts; }
+        void Trailer()
+        {
+            nint chat = named["Chat"], page = named["Browser"]; int D(double v) => (int)Math.Round(v * k); int title = D(19);
+            // already on its way as the scene starts: let go on the drop into the quiet stretch, and it joins the page
+            rolling = false; To(Of("Chat").Left + D(150), Of("Chat").Top + title, 0.3); Press(chat); int hold = Of("Chat").Right - p.X, near = Of("Browser").Left - hold; To(p.X + D(30), p.Y - D(4), 0.35);
+            rolling = true; zero = shot = clock.Now;
+            ToBy(near - D(44), p.Y - D(26), 1.15, -0.03f); ToBy(near - D(26), p.Y - D(4), 1.75); Until(2); Up();
+            // the page up to the island: the layouts; dropped into two thirds on the next bar, and the chat picked for the rest
+            Until(2.5); ToBy(Of("Browser").Left + D(230), Of("Browser").Top + title, 3.7, 0.05f); Until(4); Press(page);
+            var two = Spot(1, 0); ToBy(two.X + D(60), D(52), 4.95, 0.05f); ToBy(two.X, two.Y, 5.6); Until(6); Up();
+            Until(6.9); Pick("Chat", 8);
+            // Alt+Tab on the bar, a window a beat, and the email comes forward
+            ToBy(W * 0.80, H * 0.60, 9.6, 0.05f); Until(10); Cap(["Alt"], "Tab", 3 * beat); Switch(); Until(11); pressedAt = clock.Now; view.Step(false); Until(12); pressedAt = clock.Now; view.Step(false); Until(13); view.Go();
+            // Win+V on the next one: found by typing, pasted on the beat
+            Until(14); Cap(["Win"], "V", 1.1 * beat); Clip();
+            foreach (var (ch, b) in new[] { ('f', 15.0), ('r', 15.25), ('i', 15.5) }) { Until(b); clip.View.Key(new PanelKey(0, false, false, ch.ToString())); }
+            Until(17); Cap([], "Enter", 0.9 * beat); clip.View.Key(new PanelKey(0x0D, false, false, null));
+            double w = 18; foreach (char ch in ". See you there!") { Until(w); typed += ch; typedAt = clock.Now; w += ch == ' ' ? 0.14 : 0.11; }
+            Until((double)j["Beats"]!);
+        }
+        void Switch()
+        {
+            foreach (var h in order) made[h].W.Rect = moved.At[h];
+            view.Chosen = w => { open = false; Front(w.Hwnd); };
+            view.Open(order.Select(h => made[h].W).ToList(), [], order[0], false, false); var (vw, vh) = view.Size(W / k, H / k); var at = WindowSwitcher.Place(work, k, vw, vh);
+            rest = new Box(at.Left / k, at.Top / k, vw, vh); open = true;
+        }
+        void Clip()
+        {
+            var now = DateTime.Now; var history = new ClipboardHistory();
+            history.Showcase(new ClipItem[]
+            {
+                new() { Id = "1", Kind = "text", Text = "https://example.com/album/saturday", At = now.AddSeconds(-40) },
+                new() { Id = "2", Kind = "image", Text = "Image", Image = File.ReadAllBytes((string)j["Picture"]!), At = now.AddMinutes(-4) },
+                new() { Id = "3", Kind = "text", Text = "Table for four, Friday at 7:30", At = now.AddMinutes(-9) },
+                new() { Id = "4", Kind = "text", Text = "#FF7A45", At = now.AddMinutes(-26) },
+                new() { Id = "5", Kind = "text", Text = "Oat milk, coffee beans, lemons, basil", At = now.AddMinutes(-48) },
+            });
+            clip = new ClipPanel(history, new ClipPins(Path.Combine(dir, "pins.json")), new RecentGlyphs(Path.Combine(dir, "recent.dat")), () => new Config(), clock);
+            clip.View.Chosen = (i, _, _, _) => { typed += i.Text; typedAt = clock.Now; leaving.SetValue(clip, true); };
+            int x = (int)(caret.X * k), top = (int)(caret.Y * k), bottom = (int)((caret.Y + 21) * k); var at = ClipPanel.Place(work, new RECT(x, top, x + 1, bottom), k, ClipView.Width, ClipView.Height);
+            clipAt = new Box(at.Left / k, at.Top / k, at.Width / k, at.Height / k); corner.SetValue(clip, new Vector2(x / k, Math.Clamp(bottom / k, clipAt.Y, clipAt.Bottom)));
+            clip.View.Open(ClipView.Clip); clip.View.Ux.Forget("panel:"); leaving.SetValue(clip, false); clipShown = true;
+        }
+
+        void Pick(string app, double on = double.NaN)
         {
             if (!open) throw new InvalidOperationException("nothing is offered");
-            var t = view.PictureOf(view.Panel(rest, true), made[named[app]].W); To(t.CX * k, t.CY * k, 0.5, 0.05f); Wait(0.3); click = (clock.Now, true); Wait(0.06); click = (clock.Now, false); view.Chosen(made[named[app]].W);
+            var t = view.PictureOf(view.Panel(rest, true), made[named[app]].W); if (double.IsNaN(on)) { To(t.CX * k, t.CY * k, 0.5, 0.05f); Wait(0.3); } else { ToBy(t.CX * k, t.CY * k, on - 0.3, 0.05f); Until(on); }
+            click = (clock.Now, true); Wait(0.06); click = (clock.Now, false); view.Chosen(made[named[app]].W);
         }
 
         // ---- drawing -----------------------------------------------------------------------------------------------
@@ -196,23 +263,30 @@ static class ArrangeReel
             if (dry) { need.Add(key); return null; }
             if (!kept.TryGetValue(key, out var b))
             {
-                if (kept.Count > 60) { foreach (var x in kept.Values) x.Dispose(); kept.Clear(); }
+                if (kept.Count > (enc == null ? 60 : 24)) { foreach (var x in kept.Values) x.Dispose(); kept.Clear(); }
                 int s = (int)(j["S"] ?? 1)!; kept[key] = b = Canvas.FromBgra(off.Ctx, File.ReadAllBytes(Path.Combine(pics, key.Replace(' ', '-') + ".bgra")), r.Width * s, r.Height * s);
             }
             return b;
+        }
+        /// <summary>The email's line being written, over its window: its text changes, the window's picture doesn't.</summary>
+        void Written(Canvas c, Box b)
+        {
+            const float size = 16; var ink = Col.Hex(0xeceef2); var line = new Box(b.X + 34, b.Y + (float)j["Line"]!, b.W - 60, 28); c.Text(typed, line, size, ink);
+            float w = c.Measure(typed.Replace(' ', '\u00a0') + "|", size).w - c.Measure("|", size).w; caret = new Vector2(line.X + w + 1, line.Y + 4);
+            if ((clock.Now - typedAt) % 1.06 < 0.53) c.Fill(new Box(caret.X, caret.Y, 1.5f, 20), ink, 0);
         }
         Box Dips(RECT r) => new(r.Left / k, r.Top / k, r.Width / k, r.Height / k);
         void One(Canvas c, nint h)
         {
             var b = Dips(moved.At[h]);
             c.DropShadow(14, Col.Black.A(h == order[0] ? 0.42f : 0.30f), 6, () => c.Fill(b, Col.Black, 8));
-            c.Image(Seen(h), b, 1, 8, true); c.Stroke(b.Inset(0.5f), Col.Black.A(0.22f), 7.5f, 1);
+            c.Image(Seen(h), b, 1, 8, true); if (h == letter) Written(c, b); c.Stroke(b.Inset(0.5f), (bool?)j["Lit"] == true ? Col.White.A(h == order[0] ? 0.24f : 0.13f) : Col.Black.A(0.22f), 7.5f, 1);   // on dark windows a light edge tells them apart
         }
         // what's behind a pane that's right under one window: the desktop and every window below that
         void Below(Canvas c, int from)
         {
             c.Image(desk, new Box(0, 0, W / k, H / k));
-            for (int i = order.Count - 1; i >= from; i--) { foreach (var s in sheets) if (s.Shown && s.Below == order[i]) Glass(c, s, i + 1); One(c, order[i]); }
+            for (int i = order.Count - 1; i >= from; i--) { if (away.Contains(order[i])) continue; foreach (var s in sheets) if (s.Shown && s.Below == order[i]) Glass(c, s, i + 1); One(c, order[i]); }
         }
         // the same as Windows draws of it (SeaGlass.Slab): a soft shade around, what's behind it blurred, a light tint and a line
         void Glass(Canvas c, Sheet s, int from)
@@ -240,7 +314,9 @@ static class ArrangeReel
 
         void Shoot()
         {
-            if (dry) { foreach (var h in made.Keys) Seen(h); return; }
+            if (dry) { foreach (var h in made.Keys) if (!away.Contains(h) || open) Seen(h); return; }
+            if (film != null) { film.StandardOutput.BaseStream.ReadExactly(behind); desk.Dispose(); desk = Canvas.FromBgra(off.Ctx, behind, W, H); }
+            if (clipShown && (bool)leaving.GetValue(clip)! && clip.View.Ux.AnimValue("panel:in") < 0.02f) clipShown = false;
             off.Draw(c =>
             {
                 void Windows(Canvas c) => Below(c, 0);
@@ -251,19 +327,27 @@ static class ArrangeReel
                     foreach (var q in view.Previews(panel, new RECT(0, 0, W, H), 1)) { c.ClipRect(q.Clip); c.Image(Seen(q.Of.Hwnd), q.At, q.Alpha, 0, true); c.Unclip(); }
                     view.DrawOver(c, panel, true);
                 }
+                if (clipShown)
+                {
+                    // as PanelReel draws it: the panel's own way in and out, over what's behind it, blurred
+                    bool going = (bool)leaving.GetValue(clip)!; float v = Math.Clamp(clip.View.Ux.AnimFrom("panel:in", 0, going ? 0 : 1, going ? ClipPanel.Out : ClipPanel.In), 0, 1), s = 0.97f + 0.03f * v;
+                    var scale = Matrix3x2.CreateScale(s, s, (Vector2)corner.GetValue(clip)!); var tl = Vector2.Transform(new Vector2(clipAt.X, clipAt.Y), scale);
+                    PanelReel.Frosted(c, new Box(tl.X, tl.Y, clipAt.W * s, clipAt.H * s), ClipView.Radius * s, v, Windows);
+                    var was = c.Transform; c.Transform = scale * was; c.Push(null, v); clip.View.Draw(c, clipAt, true, true); c.Pop(); c.Transform = was;
+                }
                 isl.Render(c); picker?.Draw(c, k, Windows);
-                Caps(c, W / k / 2, (work.Bottom + H) / 2 / k);
+                Caps(c, W / k / 2, (float?)j["CapsAt"] ?? (work.Bottom + H) / 2 / k);
                 float held = (float)Math.Clamp((clock.Now - click.at) / 0.12, 0, 1); if (!click.down) held = 1 - held;
-                var cur = edge ? sizer : arrow; var hot = j[edge ? "SizerHot" : "ArrowHot"]!; float size = (edge ? 30 : 32) * (1 - 0.08f * held);
+                var cur = edge ? sizer : arrow; var hot = j[edge ? "SizerHot" : "ArrowHot"]!; float size = ((float?)j["PointerSize"] ?? 32) * (1 - 0.08f * held);
                 c.Image(cur, new Box(p.X / k - (float)hot[0]! * size, p.Y / k - (float)hot[1]! * size, size, size), 1, 0, true);
             });
-            off.SavePng(Path.Combine(dir, $"f{frame:D4}.png"));
+            if (enc != null) enc.StandardInput.BaseStream.Write(off.Pixels(H)); else off.SavePng(Path.Combine(dir, $"f{frame:D4}.png"));
         }
         void Caps(Canvas c, float cx, float cy)
         {
             float al = second == null ? 0 : (float)Math.Clamp(Math.Min((clock.Now - pressedAt) / 0.12, 1 - (clock.Now - letGo) / 0.2), 0, 1); if (al <= 0) return;
             float Wide(string s) => Math.Max(34, c.Measure(s, 14, FontWeight.SemiBold).w + 24);
-            var caps = new[] { "Win", second }; float x = cx - (caps.Sum(Wide) + 6) / 2;
+            var caps = held.Append(second).ToArray(); float x = cx - (caps.Sum(Wide) + 6) / 2;
             foreach (var s in caps)
             {
                 var b = new Box(x, cy - 17, Wide(s), 34);
