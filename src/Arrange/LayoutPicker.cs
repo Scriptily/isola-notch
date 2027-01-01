@@ -132,9 +132,7 @@ public sealed unsafe partial class PickerWindow : IPicker
     public bool Step(double dt)
     {
         if (hwnd == 0) return false;
-        bool moving = false;
-        if (cfg().ReduceMotion) { shown.Snap(shown.Target); foreach (var s in lit.Values) { dirty |= s.Value != s.Target; s.Snap(s.Target); } }
-        else moving = anim.Step(dt);
+        bool moving = anim.Step(dt);
         if (moving || dirty) Draw();
         if (leaving && shown.Value < 0.02) { Close(); return false; }
         return moving || leaving;
@@ -146,9 +144,9 @@ public sealed unsafe partial class PickerWindow : IPicker
         var c = canvas; c.Begin(surface.Begin()); c.Mono = cfg().Theme == "ink";
         try
         {
-            float a = Math.Clamp((float)shown.Value, 0, 1), k = 0.97f + 0.03f * a, s = shape.Screen.Scale;
+            float a = Math.Clamp((float)shown.Value, 0, 1), still = cfg().ReduceMotion ? 0 : 1 - a, k = 1 - 0.03f * still, s = shape.Screen.Scale;   // with Reduce motion it only fades
             // it comes down out of the edge it hangs from
-            var b = new Box(at.CX - at.W * k / 2, at.Y - (1 - a) * 8, at.W * k, at.H * k);
+            var b = new Box(at.CX - at.W * k / 2, at.Y - still * 8, at.W * k, at.H * k);
             bool see = !solid && SeaGlass.Effects() && !glassFailed;
             if (see && glass == null) { glass = SeaGlass.For(hwnd); glassFailed = glass == null; see = glass != null; }
             glass?.Place(b.X * s, b.Y * s, b.W * s, b.H * s, PickerShape.Radius * k * s, see ? a : 0);

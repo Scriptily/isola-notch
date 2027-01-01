@@ -244,8 +244,13 @@ public sealed class Arranger : IDisposable
         ToZone(a.At, 1, ZoneIn);
     }
     void ZoneAway(RECT to) => ToZone(to, 0, ZoneOut);
-    void ZoneDone() => zo.To(0, ZoneOut);
-    void ToZone(RECT r, double o, SpringSpec s) { zl.To(r.Left, s); zt.To(r.Top, s); zr.To(r.Right, s); zb.To(r.Bottom, s); zo.To(o, s); }
+    void ZoneDone() => zo.To(0, Animated ? ZoneOut : SpringSpec.Reduced);
+    void ToZone(RECT r, double o, SpringSpec s)
+    {
+        // with Reduce motion it comes and goes where it is
+        if (!Animated) { if (o > 0) { zl.Snap(r.Left); zt.Snap(r.Top); zr.Snap(r.Right); zb.Snap(r.Bottom); } zo.To(o, SpringSpec.Reduced); return; }
+        zl.To(r.Left, s); zt.To(r.Top, s); zr.To(r.Right, s); zb.To(r.Bottom, s); zo.To(o, s);
+    }
 
     // ---- drawing -------------------------------------------------------------------------------------------------
 
@@ -279,7 +284,7 @@ public sealed class Arranger : IDisposable
         else if (thrown != 0) { if (last is { Together: true } l && cfg().ArrangeGlass) Along(l, dt); else if (desk.Frame(thrown) is { } f) model.Step(dt, f, GlassModel.Fast, [], false, Animated); moving = true; }
         else if (model.Held != 0) { moving = model.Step(dt, desk.Frame(model.Held) ?? default, GlassModel.Fast, [], false, Animated); if (!moving || !model.Any) { moving = true; EndGlass(); } }
         if (zoneFor != 0 && t > until) { zoneFor = 0; ZoneDone(); }
-        foreach (var z in Zones) if (Animated) moving |= z.Step(dt); else z.Snap(z.Target);
+        foreach (var z in Zones) moving |= z.Step(dt);
         moving |= zoneFor != 0;
 
         Drag();

@@ -20,10 +20,14 @@ public sealed class Throw
     /// speed. The speed is the one of the stretch before that, as the mod has it.
     /// </summary>
     const double Rest = 0.1, Stretch = 0.15;
+    /// <summary>No word of the hand for this long, and hardly any way since: it stood still, rather than the PC was busy.</summary>
+    const double Paused = 0.03, Tremble = 60;
 
     readonly List<(double t, double x, double y)> path = new();
 
     public void Clear() => path.Clear();
+    /// <summary>It goes on from what was seen of it before.</summary>
+    public void From(Throw seen) { path.Clear(); path.AddRange(seen.path); }
     public void Add(double t, double x, double y)
     {
         path.Add((t, x, y));
@@ -49,8 +53,12 @@ public sealed class Throw
         if (Math.Sqrt(sx * sx + sy * sy) < Least * scale) return default;
         var last = path[^1];
         int i = 0; while (i + 1 < path.Count - 1 && last.t - path[i + 1].t >= Stretch) i++;
-        double over = Math.Max(last.t - path[i].t, 0.03);
-        return ((last.x - path[i].x) / over, (last.y - path[i].y) / over);
+        var (from, fx, fy) = path[i];
+        // it rested before this, with the button down: it's thrown as fast as it went from there
+        for (int k = path.Count - 1; k > i; k--)
+            if (path[k].t - path[k - 1].t > Paused && Math.Max(Math.Abs(path[k].x - path[k - 1].x), Math.Abs(path[k].y - path[k - 1].y)) < Tremble * scale) { (from, fx, fy) = (path[k].t - 0.008, path[k - 1].x, path[k - 1].y); break; }
+        double over = Math.Max(last.t - from, 0.03);
+        return ((last.x - fx) / over, (last.y - fy) / over);
     }
 
     /// <summary>

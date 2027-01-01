@@ -56,10 +56,10 @@ public static partial class Scenarios
             Run.Begin(new DragStart(h, P, Desk.At[h], before, 1, with.ToDictionary(w => w, w => Desk.At[w]), Edges(h), Edges(h, with), [Work]));
         }
         /// <summary>Pressed at a spot, and by the time Windows says a drag began, the hand is somewhere else.</summary>
-        public void PressLate(nint h, int x, int y, int byX, int byY, bool unsure = true)
+        public void PressLate(nint h, int x, int y, int byX, int byY, bool unsure = true, Isola.Arrange.Throw came = null)
         {
             P = new(x, y); Desk.Press(h, P); var f = Desk.At[h]; P = new(x + byX, y + byY);
-            Run.Begin(new DragStart(h, P, f, null, 1, new Dictionary<nint, RECT>(), Edges(h), Edges(h), [Work], Theirs: unsure, Unsure: unsure));
+            Run.Begin(new DragStart(h, P, f, null, 1, new Dictionary<nint, RECT>(), Edges(h), Edges(h), [Work], Theirs: unsure, Unsure: unsure), came);
         }
         public void To(int x, int y, double seconds)
         {

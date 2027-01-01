@@ -138,6 +138,41 @@ public static partial class Scenarios
             }
     }
 
+    [Scenario("a flick that's half over as the drag begins is thrown as fast as the hand went")]
+    public static void FlickCounts()
+    {
+        double Thrown(double seconds, bool seen, double rest = 0)
+        {
+            var h = new Hand(reach: 0); string slid = ""; h.Run.Slid = s => slid = s; h.Desk.At[1] = Win(300, 300, 400, 300);
+            double late = Math.Min(0.04, seconds * 0.6); int by = (int)(500 * late / seconds); var came = new Isola.Arrange.Throw(); double t0 = h.T + rest; if (rest > 0) { came.Add(h.T, 400, 310); came.Add(t0, 400, 310); }
+            for (double t = 0; t <= late + 1e-9; t += 0.004) came.Add(t0 + t, 400 + by * t / late, 310);
+            h.T = t0 + late; h.PressLate(1, 400, 310, by, 0, false, seen ? came : null); h.To(900, 310, seconds - late); h.Up(); h.Wait(1.5);
+            return slid == "" ? 0 : double.Parse(slid.Split(' ')[0]);
+        }
+        foreach (double s in new[] { 0.06, 0.07, 0.1, 0.2 }) { double v = Thrown(s, true); True(Math.Abs(v - 500 / s) < 500 / s * 0.2, $"500 px in {s * 1000:0} ms is {500 / s:0} px/s, thrown with {v:0}"); }
+        foreach (double rest in new[] { 0.06, 0.1, 0.5 }) { double v = Thrown(0.07, true, rest); True(Math.Abs(v - 7143) < 1430, $"held still for {rest * 1000:0} ms first: thrown with {v:0}"); }
+        True(Thrown(0.06, false) < 6000, "(from the drag's own moves alone it would be less)");
+    }
+
+    [Scenario("with Reduce motion the glass is an outline that holds still: it doesn't reach, bend or go by the hand's speed, and windows and places come without a move")]
+    public static void ReducedMotionArranges()
+    {
+        ArrangeRig Rig() { var q = new ArrangeRig((1, Win(100, 150, 500, 400)), (2, Win(900, 100, 600, 700))); q.C.ReduceMotion = true; q.Run.Set = q.Run.Set with { Animated = false }; return q; }
+        var r = Rig(); r.Press(1, 200, 160); r.To(440, 160, 0.9); r.Wait(0.9);
+        True(r.Shown is { Drops.Count: 2 }, "60 away both have an outline"); var was = r.Shown.Drops.Select(d => (d.Rim, d.Reach)).ToList(); int others = 0, parted = 0;
+        for (int i = 0; i < 40; i++) { r.To(440 + i % 20, 160, 0.004 * (1 + i % 3)); if (!r.Shown.Drops.Select(d => (d.Rim, d.Reach)).SequenceEqual(was)) others++; var goo = new Goo(); goo.Set(r.Shown.Drops); if (goo.Lines().Count != 2) parted++; }
+        Eq((0, 0), (others, parted), "the same wherever it goes and however fast, and each window's its own");
+        r.To(478, 160, 0.3); r.Wait(0.3); var one = new Goo(); one.Set(r.Shown.Drops); Eq((392, 1), (r.Desk.At[1].Left, one.Lines().Count), "stuck to it, one outline runs around both");
+        r.Up(); r.Wait(0.05); Eq(Win(392, 100, 500, 700), r.Desk.At[1], "let go, it's there at once"); r.Wait(0.6); Eq("1+2", r.D.Groups, "together"); True(r.Shown is { Drops.Count: 2 } && !r.A.Moving, "outlined, and still");
+        // the place at the side of the screen
+        r = Rig(); r.Press(1, 200, 160); r.To(3, 500, 0.4); var z = new List<ZonePane>(); for (int i = 0; i < 80; i++) { r.Tick(); if (r.Sheets.Last().Zone is { } p) z.Add(p); }
+        True(z.Count > 10 && z.All(p => (p.L, p.T, p.R, p.B) == (z[0].L, z[0].T, z[0].R, z[0].B)) && z[^1].Opacity > 0.95f && z[0].Opacity < 0.9f, "it fades in where it is, without growing out of the window");
+        z.Clear(); int n = (int)((400 - r.P.X) / 4); for (int i = 0; i < n; i++) { r.To(r.P.X + 4, 500, 0.004); if (r.Sheets.Last().Zone is { } p) z.Add(p); }
+        True(z.Count > 0 && z.All(p => p.L == z[0].L && p.R == z[0].R), "and out the same way"); r.Up();
+        // let go in motion
+        r = Rig(); r.Press(1, 200, 160); r.To(300, 500, 0.2); r.To(700, 900, 0.1); r.Up(); var at = r.Desk.At[1]; r.Wait(0.8); Eq(at, r.Desk.At[1], "it doesn't slide on");
+    }
+
     [Scenario("a window joined to one that its own program had moved is one of a group with it, and stays that")]
     public static void JoinedToOneMoved()
     {

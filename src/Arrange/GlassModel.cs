@@ -37,7 +37,7 @@ public sealed class GlassModel
         others.Clear();
         foreach (var (o, r) in with) others.Add(new Part { H = o, At = r, Rim = new Spring(1, Out), Joined = true });
         bool any = others.Count > 0;
-        held = new Part { H = h, At = at, Rim = new Spring(any ? 1 : 0, Out) }; reach.Snap(any ? Resting : 0); from = -1;
+        lit = false; held = new Part { H = h, At = at, Rim = new Spring(any ? 1 : 0, Out) }; reach.Snap(any ? Resting : 0); from = -1;
     }
     public void End() { held = null; others.Clear(); reach.Snap(0); }
 
@@ -55,6 +55,7 @@ public sealed class GlassModel
 
     /// <param name="near">what it's beside now, and where that is</param>
     /// <param name="stands">it was let go beside them, and they stand together now</param>
+    /// <param name="animated">false with Reduce motion: an outline that's there or isn't. It doesn't reach for the other window, bend toward it or go by how fast the hand is</param>
     /// <returns>whether anything still moves by itself</returns>
     public bool Step(double dt, RECT at, double speed, IReadOnlyList<(nint h, RECT at)> near, bool stands, bool animated)
     {
@@ -62,7 +63,8 @@ public sealed class GlassModel
         held.At = at;
         double slow = stands ? 1 : Math.Clamp((Fast - speed) / (Fast - Slow), 0, 1);
         if (near.Count == 0) slow = 0;
-        void To(Spring s, double v) => s.To(v, v < s.Target ? Away : Out);
+        if (!animated) { lit = near.Count > 0 && (stands || speed < (lit ? Fast : Slow)); slow = lit ? 1 : 0; }
+        void To(Spring s, double v) => s.To(v, !animated ? SpringSpec.Reduced : v < s.Target ? Away : Out);
         // the one a held window was pulled away from: with nobody left beside it, it's a window like any other
         if (!stands && others.Count(o => o.Joined) == 1 && others.Find(o => o.Joined) is { } lone && !near.Any(n => n.h == lone.H)) lone.Joined = false;
         To(held.Rim, slow);
@@ -78,12 +80,14 @@ public sealed class GlassModel
         if (stands && near.Count > 0) { double apart = near.Min(n => Apart(at, n.at)); if (from < 0) from = apart; left = from > 0 ? Math.Clamp(apart / from, 0, 1) : 0; if (apart <= 14) left = 0; }
         else from = -1;
         reach.To(stands ? Resting + (Reach - Resting) * left : slow * Reach, stands ? Settling : Reaching);
+        if (!animated) reach.Snap(Resting);
         bool moving = false;
-        foreach (var s in others.Select(o => o.Rim).Append(held.Rim).Append(reach)) if (animated) moving |= s.Step(dt); else s.Snap(s.Target);
+        foreach (var s in others.Select(o => o.Rim).Append(held.Rim).Append(reach)) moving |= s.Step(dt);
         others.RemoveAll(o => !o.Joined && o.Rim.Target == 0 && o.Rim.Value < 0.01);
         return moving;
     }
 
+    bool lit;   // with Reduce motion: whether there's glass now
     double from = -1;   // how far there was to go when it was let go
     static double Apart(RECT a, RECT b) => Math.Max(0, Math.Max(Math.Max(a.Left - b.Right, b.Left - a.Right), Math.Max(a.Top - b.Bottom, b.Top - a.Bottom)));
 

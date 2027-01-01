@@ -246,7 +246,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         foreach (var o in Along(Groups, h, May)) if (Frame(o) is { } r) with[o] = r;
         var panes = Panes(); RECT? before = Before.TryGetValue(h, out var b) ? Fits(b, f) : null;
         Run.Begin(new DragStart(h, p, f, before, scale, with,
-            new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works, grab, large, panes, theirs, unsure));
+            new Magnet(others, works, gap), with.Count == 0 ? null : new Magnet(others.Where(o => !with.ContainsKey(o.h)), works, gap), works, grab, large, panes, theirs, unsure), came);
         if (mouse == 0) mouse = SetWindowsHookExW(14 /*WH_MOUSE_LL*/, &Mouse, Win32.GetModuleHandleW(null), 0);
         Log.D("arrange", $"{Win32.ClassName(h)} dragged: {others.Count} others, {with.Count} with it, looked at in {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms" + (mouse == 0 ? "; no mouse hook" : ""));
     }
@@ -299,6 +299,7 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
         if (size < head + sizeof(RAWMOUSE) || size > 256) return;
         byte* buf = stackalloc byte[(int)size];
         if (Win32.GetRawInputData(l, Win32.RID_INPUT, buf, ref size, head) != size || ((RAWINPUTHEADER*)buf)->dwType != Win32.RIM_TYPEMOUSE) return;
+        Came(BigPress.Main(((RAWMOUSE*)(buf + head))->Buttons, Win32.GetSystemMetrics(SM_SWAPBUTTON) != 0));
         if (OfTouch(((RAWMOUSE*)(buf + head))->Flags, ((RAWMOUSE*)(buf + head))->Extra)) return;   // a finger or a pen, which Windows passes on as a mouse too
         if (finger.Mouse(clock.Now)) NativeSnap.Here.Finger(false);
         // this says which button it was itself: Windows' own word of what's down comes after it as often as before
@@ -308,6 +309,16 @@ public sealed unsafe partial class WindowDrag : IDisposable, IMovable
             case false: press.Drop(); break;
             default: if (press.Held) Pulled(); break;
         }
+    }
+
+    /// <summary>The hand since the button went down, or null while it's up. Nothing more than a look at the pointer, at most 250 times a second.</summary>
+    Throw came; readonly Throw trail = new(); double came1;
+    void Came(bool? button)
+    {
+        if (button == false || button == null && came == null) { came = null; return; }
+        double t = clock.Now;
+        if (button == true) { came = trail; trail.Clear(); } else if (Run.Dragging || t - came1 < 0.004) return;
+        Win32.GetCursorPos(out var p); trail.Add(came1 = t, p.X, p.Y);
     }
 
     void Pressed()

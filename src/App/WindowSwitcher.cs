@@ -523,7 +523,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     void Leave(bool now)
     {
         if (over == 0) { if (under != 0) Destroy(); return; }
-        if (now || !shown) { Destroy(); return; }
+        if (now || !shown || !Animated) { Destroy(); return; }
         // clicks go through what's left of it at once
         foreach (nint h in new[] { under, over })
         {
@@ -531,8 +531,8 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
             SetLayeredWindowAttributes(h, 0, 255, 2 /*LWA_ALPHA*/);
         }
         Ui.Cancel(ref leave);
-        leave = Ui.After(Animated ? Going + 0.15 : Going, () => { leave = 0; if (!open) Destroy(); });   // whatever holds up its last frames
-        if (Animated) Fade(under, over, ++fade);
+        leave = Ui.After(Going + 0.15, () => { leave = 0; if (!open) Destroy(); });   // whatever holds up its last frames
+        Fade(under, over, ++fade);
     }
 
     /// <summary>

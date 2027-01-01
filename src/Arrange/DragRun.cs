@@ -112,11 +112,12 @@ public sealed class DragRun
     public nint Theirs => start is { Theirs: true } s ? s.Hwnd : 0;
     public bool Busy => start != null || glides.Count > 0 || slide != null || check != null;
 
-    public void Begin(DragStart s)
+    /// <param name="came">how the hand came from where the button went down: a quick flick is half over as the drag begins</param>
+    public void Begin(DragStart s, Throw came = null)
     {
         Stop(s.Hwnd);
         start = s; large = s.Large || s.Hwnd != 0 && windows.Maximized(s.Hwnd); cursor = s.Cursor; taken = false; loose = false; pending = false; pull = default; Aimed = false;
-        path.Clear(); hand.Clear(); now = null; grip = null; asks = 0; moved = double.PositiveInfinity; looked = default; answered = false; askedAt = double.NegativeInfinity;
+        path.Clear(); hand.Clear(); if (came != null) hand.From(came); now = null; grip = null; asks = 0; moved = double.PositiveInfinity; looked = default; answered = false; askedAt = double.NegativeInfinity;
     }
 
     /// <summary>The other windows aren't the ones there were, or lie differently.</summary>

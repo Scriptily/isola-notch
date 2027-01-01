@@ -2101,11 +2101,11 @@ public sealed unsafe partial class SettingsWindow : IMoving
         using (When("arrgap", work.Arrange))
             Slider(L, "arrgap", "Gap between windows", null, work.ArrangeGap, 0, 32, v => v < 1 ? "None" : $"{v:0} px", v => work.ArrangeGap = (int)v, 2);
         using (When("arrglass", work.Arrange))
-            Toggle(L, "arrglass", "Glass between windows", "Windows near each other melt together, and joined ones share an outline", work.ArrangeGlass, v => work.ArrangeGlass = v);
+            Toggle(L, "arrglass", "Glass between windows", work.ReduceMotion ? "Windows near each other get an outline, and joined ones share it. Reduce motion keeps it still" : "Windows near each other melt together, and joined ones share an outline", work.ArrangeGlass, v => work.ArrangeGlass = v);
         using (When("arrmatch", work.Arrange && work.ArrangeGlass))
             Toggle(L, "arrmatch", "Match the window it joins", "Let go with the glass joined, a window takes the other's height or width", work.ArrangeMatch, v => work.ArrangeMatch = v);
-        using (When("arrslide", work.Arrange))
-            Toggle(L, "arrslide", "Throw windows", "Let go in motion, a window slides on and sticks to what it meets", work.ArrangeSlide, v => work.ArrangeSlide = v);
+        using (When("arrslide", work.Arrange && !work.ReduceMotion))
+            Toggle(L, "arrslide", "Throw windows", work.ReduceMotion ? "Off with Reduce motion, in Settings -> Appearance" : "Let go in motion, a window slides on and sticks to what it meets", work.ArrangeSlide, v => work.ArrangeSlide = v);
         using (When("arredges", work.Arrange))
             Toggle(L, "arredges", "Sides and layouts", "Drag to a side for half the screen, to a corner for a quarter, to the top middle for layouts", work.ArrangeEdges, v => work.ArrangeEdges = v);
         using (When("arrkeys", work.Arrange))
