@@ -2,6 +2,7 @@ using Isola.App;
 using Isola.Arrange;
 using Isola.Native;
 using Isola.Services;
+using Launcher = Isola.Island.Launcher;
 
 namespace Isola.Tests;
 
@@ -282,5 +283,26 @@ public static partial class Scenarios
         var own = Win(300, 200, 800, 600); var d = new FakeScreens((1, own)); d.All.Add(new(2, new RECT(1920, 0, 5760, 2160), new RECT(1920, 0, 5760, 2088), 2));
         d.A.Put(1, d.All[1], new Cell(0, 0, 12, 12)); Eq((nint)2, d.MaxOn, "the pointer's, not the one most of it is on"); d.Max.Clear();
         d.A.Put(1, d.All[1], new Cell(0, 0, 6, 12)); d.Land(); d.Press(1, ArrangeKey.Right); Eq((1600, 1200), (d.At[1].Width, d.At[1].Height), "at 200% its size is twice as many pixels");
+    }
+
+    [Scenario("a password the palette makes is copied without going into the clipboard histories or to other devices, and always has letters of both sizes, a digit and a sign")]
+    public static void MadePasswords()
+    {
+        var was = Launcher.Copy; var copied = new List<(string Text, bool Remember)>();
+        Launcher.Copy = (s, r) => { copied.Add((s, r)); return true; };
+        try
+        {
+            foreach (var q in new[] { "password", "pw 32", "15% of 80" })
+            {
+                var it = Launcher.Answers(q, null).First(i => i.Answer); it.Run(); it.Actions.First(a => a.label == "Copy answer").run();
+                Eq(2, copied.Count, q); foreach (var (text, remember) in copied) { Eq(q[0] == '1', remember, q); if (q[0] == 'p') Eq(it.Title, text, "the one shown"); } copied.Clear();
+            }
+        }
+        finally { Launcher.Copy = was; }
+        for (int i = 0; i < 2000; i++)
+        {
+            var p = Launcher.Password(i % 2 == 0 ? 8 : 20);
+            True(p.Any(char.IsAsciiLetterUpper) && p.Any(char.IsAsciiLetterLower) && p.Any(char.IsAsciiDigit) && p.Any(c => !char.IsAsciiLetterOrDigit(c)), "every kind in it");
+        }
     }
 }

@@ -95,6 +95,10 @@ notes.
   list still goes from Isola's.
 - A number and a name copied from a link, like a game's, were blurred as if they
   were a password.
+- A password made in the command palette (type `password`) went into Windows'
+  clipboard history when you copied it, and to your other devices if Windows syncs
+  your clipboard. It's only on the clipboard now. About one in ten also had no
+  digit or no symbol in it, which many sites refuse; each has both.
 - With Reduce motion on, Isola's window switcher stayed on the screen for about a
   third of a second after you had picked a window. It's gone at once now.
 

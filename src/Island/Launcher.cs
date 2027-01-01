@@ -148,10 +148,13 @@ public static class Launcher
         return false;
     }
 
-    static LItem Copyable(string title, string sub, string tag, string icon, string copy)
+    /// <summary>Copies text; false keeps it out of the clipboard histories (a seam, so tests leave the real clipboard alone).</summary>
+    internal static Func<string, bool, bool> Copy = Win32.SetClipboardText;
+
+    static LItem Copyable(string title, string sub, string tag, string icon, string copy, bool remember = true)
     {
         var it = new LItem { Title = title, Subtitle = sub, Tag = tag, Icon = icon, Score = 1000, Answer = true };
-        it.Run = () => Win32.SetClipboardText(copy);
+        it.Run = () => Copy(copy, remember);
         it.Actions.Add(("Copy answer", Render.Glyph.Copy, "Enter", it.Run));
         return it;
     }
@@ -560,7 +563,9 @@ public static class Launcher
         const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*?-_";
         len = Math.Clamp(len, 8, 64);
         var b = new char[len];
-        for (int i = 0; i < len; i++) b[i] = chars[rng != null ? rng.Next(chars.Length) : System.Security.Cryptography.RandomNumberGenerator.GetInt32(chars.Length)];
+        // again until it has a letter of each size, a digit and a sign: about one in ten had none of some kind, and many sites refuse those
+        do for (int i = 0; i < len; i++) b[i] = chars[rng != null ? rng.Next(chars.Length) : System.Security.Cryptography.RandomNumberGenerator.GetInt32(chars.Length)];
+        while (!(b.Any(char.IsAsciiLetterUpper) && b.Any(char.IsAsciiLetterLower) && b.Any(char.IsAsciiDigit) && b.Any(c => !char.IsAsciiLetterOrDigit(c))));
         return new string(b);
     }
 
@@ -573,7 +578,7 @@ public static class Launcher
         if (w[0] is "password" or "pw" or "pass")
         {
             int len = w.Length > 1 && int.TryParse(w[1], out int n) ? n : 20;
-            var p = Password(len); list.Add(Copyable(p, $"A random {p.Length}-character password", "Generate", "\uE8D7", p));
+            var p = Password(len); list.Add(Copyable(p, $"A random {p.Length}-character password", "Generate", "\uE8D7", p, remember: false));
         }
         if (w[0] is "now" or "timestamp" or "date" or "time" && w.Length == 1)
         {
