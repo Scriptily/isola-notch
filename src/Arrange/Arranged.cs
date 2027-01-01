@@ -88,6 +88,13 @@ public sealed class Arranged
     /// <summary>The place a window is in now; null when it's in none, or was moved out of it.</summary>
     public Cell? CellOf(nint h) => places.TryGetValue(h, out var p) && (going.Contains(h) || desk.Frame(h) is { } f && Same(f, p.At, 2)) ? p.Cell : null;
 
+    /// <summary>The place it was last given, wherever it is by now; null when it was taken out of it.</summary>
+    public Cell? PlaceOf(nint h) => places.TryGetValue(h, out var p) ? p.Cell : null;
+
+    /// <summary>It has that place on that screen, and lies there or is on its way. A program that made its window a little smaller or bigger there hasn't left it.</summary>
+    public bool Stands(nint h, Screen s, Cell c) => places.TryGetValue(h, out var p) && p.Screen == s.Handle && p.Cell == c && !desk.Minimized(h) && !desk.Maximized(h)
+        && (going.Contains(h) || desk.Frame(h) is { } f && Same(f, p.At, s.Px(40)));
+
     /// <summary>The places taken on a screen by other windows that can be seen there.</summary>
     IEnumerable<Cell> Taken(Screen s, nint but) => places.Where(p => p.Key != but && p.Value.Screen == s.Handle && CellOf(p.Key) != null && !desk.Minimized(p.Key)).Select(p => p.Value.Cell.Value).ToList();
 

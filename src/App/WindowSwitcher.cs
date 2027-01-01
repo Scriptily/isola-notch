@@ -241,7 +241,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     }
 
     /// <summary>A place on the screen that's free, and what happens with the window that's picked for it.</summary>
-    sealed record Free(RECT In, Action<OpenWindow> Picked);
+    sealed record Free(RECT In, Action<OpenWindow> Picked, Func<bool> Stands);
     Free offer;
 
     /// <summary>A third of a small screen at a large scale has no room for a panel with windows to pick from.</summary>
@@ -252,8 +252,9 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
     /// held, and the window picked goes to that place. Anything else (Esc, a click beside it, another window) closes it.
     /// </summary>
     /// <param name="beside">the window that was arranged: it has the keyboard back after</param>
+    /// <param name="stands">whether that one still has its place: the offer closes once it hasn't</param>
     /// <param name="which">the windows that are offered</param>
-    public bool Offer(nint on, RECT place, nint beside, Func<OpenWindow, bool> which, Action<OpenWindow> picked)
+    public bool Offer(nint on, RECT place, nint beside, Func<bool> stands, Func<OpenWindow, bool> which, Action<OpenWindow> picked)
     {
         if (open || Broken || Win32.GetForegroundWindow() != beside) return false;
         if (!Roomy(place.Width, Win32.GetDpiForMonitor(on, 0, out uint d, out _) == 0 ? d : 96)) return false;
@@ -263,7 +264,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         {
             if (over != 0) Destroy();
             again = false; found = from = beside; overGame = false; ctrlOpened = false; fromUp = true; gaveWay = false; stays = true; lastVk = 0; asked = 0;
-            round = -1; began = clock.Now; open = true; offer = new(place, picked); monitor = on;
+            round = -1; began = clock.Now; open = true; offer = new(place, picked, stands); monitor = on;
             Win32.GetCursorPos(out lastPointer);
             solid = ClipPanel.Solid(cfg(), GameWindow(beside), on, on);
             TakeKeyboard();
@@ -495,6 +496,7 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
         });
         if (!any && offer != null) { Close("no window left to offer"); return false; }
         if (offer != null && (!Win32.IsWindow(from) || !Win32.IsWindowVisible(from) || Win32.IsIconic(from))) { Close("the window it was beside is gone"); return false; }
+        if (offer != null && !offer.Stands()) { Close("the window it was beside has left its place"); return false; }
         if (turned) View.Reshaped();
         return true;
     }

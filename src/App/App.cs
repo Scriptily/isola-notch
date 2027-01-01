@@ -1348,7 +1348,8 @@ public sealed unsafe partial class App
             IslandOn = s => host.Shown && host.Monitor is { } m && m.Handle == s.Handle ? Math.Clamp(island.Lowest, 0, s.Bounds.Height / s.Scale * 0.6f) : 0,
             Round = Environment.OSVersion.Version.Build >= 22000 ? 8 : 0,
         };
-        arranger.Places.Room = OfferRoom;
+        var offer = new RoomOffer(arranger.Places, OfferRoom);
+        arranger.Places.Room = (h, s, free, layout) => offer.Room(h, s, free, layout, cfg.ArrangeAssist && guarded != true);
         arrangePace = new ArrangePace(arranger);
         drag.Taken = n => { Log.D("arrange", $"in the hand, {n.Frame.Width}x{n.Frame.Height}"); clip.Keys.Arrange.Held = !n.Start.Theirs; Try(() => arranger.Taken(n)); };
         drag.Dropped = (n, slides) => { Log.D("arrange", $"let go{(slides ? ", sliding" : "")}: {arranger.Meant}{(drag.Run.Crossed is > 0 and var x ? $"; {x} times to a screen with another scale" : "")}"); clip.Keys.Arrange.Held = false; Try(() => arranger.Dropped(n, slides)); };
@@ -1407,21 +1408,14 @@ public sealed unsafe partial class App
         return true;
     }
 
-    /// <summary>Room is left beside a window that was just arranged: the other windows are offered for it, once it has arrived.</summary>
-    void OfferRoom(nint h, Screen s, List<Cell> free, Cell[] layout)
+    /// <summary>The other windows are offered for the room beside one that was just arranged, for as long as it stands there.</summary>
+    void OfferRoom(nint h, Screen s, Cell free, Cell[] layout, Func<bool> stands)
     {
-        if (!cfg.ArrangeAssist || free.Count == 0 || guarded == true) return;
-        Ui.Cancel(ref offering);
-        offering = Ui.After(DragRun.Way + 0.04, () =>
-        {
-            offering = 0;
-            if (drag.Now != null || clip.Open || !Win32.IsWindow(h)) return;
-            var place = arranger.Places.For(s, free[0], layout);
-            switcher.Offer(s.Handle, place.At, h, w => w.Hwnd != h && !OpenWindows.Dialog(w.Hwnd) && arranger.Places.CellOf(w.Hwnd) == null && OpenWindows.Arrangeable(w.Hwnd) && Arrangeable(w.Hwnd),
-                w => arranger.Places.Put(w.Hwnd, s, free[0], layout));
-        });
+        if (drag.Now != null || clip.Open || !Win32.IsWindow(h)) return;
+        switcher.Offer(s.Handle, arranger.Places.For(s, free, layout).At, h, stands,
+            w => w.Hwnd != h && !OpenWindows.Dialog(w.Hwnd) && arranger.Places.CellOf(w.Hwnd) == null && OpenWindows.Arrangeable(w.Hwnd) && Arrangeable(w.Hwnd),
+            w => arranger.Places.Put(w.Hwnd, s, free, layout));
     }
-    long offering;
 
     uint guardedPid; bool? guarded; double guardedAt;
     /// <summary>

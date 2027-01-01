@@ -320,7 +320,8 @@ public static partial class Scenarios
 
         using var s = new WindowSwitcher(new PanelKeys(), () => new Config(), new FakeClock());
         void Field(string name, object v) => typeof(WindowSwitcher).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(s, v);
-        var free = Activator.CreateInstance(typeof(WindowSwitcher).GetNestedType("Free", BindingFlags.NonPublic), new RECT(0, 0, 900, 900), (Action<OpenWindow>)(_ => { }));
+        bool stands = true;
+        var free = Activator.CreateInstance(typeof(WindowSwitcher).GetNestedType("Free", BindingFlags.NonPublic), new RECT(0, 0, 900, 900), (Action<OpenWindow>)(_ => { }), (Func<bool>)(() => stands));
         nint[] w = [.. Enumerable.Range(0, 4).Select(_ => Win32.CreateWindowExW(Win32.WS_EX_LAYERED | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE, "Static", "", Win32.WS_POPUP | 0x10000000 /*WS_VISIBLE*/, -9000, -9000, 9, 9, 0, 0, 0, 0))];
         try
         {
@@ -332,10 +333,44 @@ public static partial class Scenarios
                 True(s.LookAgain() && s.Open, "both are there"); Win32.DestroyWindow(w[1]); True(s.LookAgain() && s.Open, "one is left"); Eq(1, s.View.Shown.Count, "and shown");
                 Win32.DestroyWindow(w[0]); False(s.LookAgain(), "none"); False(s.Open, "the offer is over");
             }
-            // the window that was just arranged closes: there's no half left to fill
-            var one = SwitchRig.Win(0); one.Hwnd = w[3]; s.View.Open([one], [], 0, true, false); Field("open", true); Field("stays", true); Field("offer", free);
+            // the window that was just arranged closes, or is moved somewhere else: there's no half left to fill
+            var one = SwitchRig.Win(0); one.Hwnd = w[3]; void Again() { s.View.Open([one], [], 0, true, false); Field("open", true); Field("stays", true); Field("offer", free); }
+            Again(); True(s.LookAgain() && s.Open, "it stands there"); stands = false; False(s.LookAgain(), "it has left"); False(s.Open, "and the offer with it"); stands = true; Again();
             True(s.LookAgain() && s.Open, "both there"); Win32.DestroyWindow(w[2]); False(s.LookAgain(), "nothing to be beside"); False(s.Open, "the offer is over too");
         }
         finally { foreach (var h in w) Win32.DestroyWindow(h); }
+    }
+
+    [Scenario("Win and an arrow pressed quickly: windows are offered only beside where the window ends up, never beside a place it has left again")]
+    public static void OfferAfterQuickKeys()
+    {
+        var clock = new FakeClock(); var was = Ui.Clock; Ui.Clock = clock;
+        try
+        {
+            // a laptop with a TV to its right, the window on the TV's right half
+            (FakeScreens d, Func<string> shown, Func<bool> stands) Desk(bool wanted = true)
+            {
+                var d = new FakeScreens((1, Win(2500, 200, 800, 600)), (2, Win(300, 200, 700, 500))); d.All.Add(new(2, new RECT(1920, 0, 5760, 2160), new RECT(1920, 0, 5760, 2088), 2));
+                string log = ""; Func<bool> last = null; var o = new RoomOffer(d.A, (h, s, c, _, still) => { log += $"{s.Handle}:{c} "; last = still; }); d.A.Room = (h, s, free, l) => o.Room(h, s, free, l, wanted);
+                return (d, () => { string x = log.Trim(); log = ""; return x; }, () => last());
+            }
+            void Pass(double s) { clock.Advance(s); Ui.RunTimers(); }
+
+            var (d, shown, stands) = Desk();
+            d.Press(1, ArrangeKey.Left); Pass(0.13); Eq("", shown(), "on its way"); Pass(0.2); Eq("2:6,0-12,12", shown(), "there, with the half beside it"); True(stands(), "it's there");
+            d.Press(1, ArrangeKey.Left); Pass(0.14); d.A.Key(ArrangeKey.Left, 1); Eq(1, d.On.Count, "the third press gives it its own size back"); False(stands(), "the first offer is over as well");
+            Pass(0.17); Eq("", shown(), "the half it had for a moment isn't offered beside nothing"); d.Land(); Pass(1); Eq("", shown(), "nor later");
+
+            // on through a place: only the last one counts
+            (d, shown, stands) = Desk(); d.Press(1, ArrangeKey.Left); Pass(0.1); d.Press(1, ArrangeKey.Left); Pass(0.25); Eq("", shown(), "the TV's isn't offered any more"); Pass(0.1); Eq("1:0,0-6,12", shown(), "the laptop's is"); True(stands(), "where it stopped");
+            foreach (var (what, away) in new (string, Action)[] { ("maximized", () => d.Press(1, ArrangeKey.Up, ArrangeKey.Up)), ("put away", () => d.Min.Add(1)), ("moved by its own program", () => d.At[1] = Win(500, 300, 700, 500)), ("closed", () => d.At.Remove(1)) })
+            {
+                (d, shown, stands) = Desk(); d.Press(1, ArrangeKey.Left); Pass(0.1); away(); Pass(0.05); if (what == "maximized") True(d.Max.Contains(1), "filled"); Pass(0.5); Eq("", shown(), what + " before it came");
+                (d, shown, stands) = Desk(); d.Press(1, ArrangeKey.Left); Pass(0.5); Eq("2:6,0-12,12", shown(), "offered"); away(); False(stands(), what + " while it's open");
+            }
+            (d, shown, stands) = Desk(); d.Press(1, ArrangeKey.Left); d.At[1] = new(d.At[1].Left, d.At[1].Top, d.At[1].Right - 9, d.At[1].Bottom - 14); Pass(0.5); Eq("2:6,0-12,12", shown(), "a terminal that fits itself to its letters is still there"); True(stands(), "and stays");
+            (d, shown, stands) = Desk(false); d.Press(1, ArrangeKey.Left); Pass(1); Eq("", shown(), "turned off there's none");
+        }
+        finally { Ui.Clock = was; }
     }
 }

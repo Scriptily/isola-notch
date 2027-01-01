@@ -108,19 +108,14 @@ fixed. Your settings, notes and shelf carry over as they are.
   digit or no symbol in it, which many sites refuse; each has both.
 - A number and a name copied from a link, like a game's, were blurred as if they
   were a password.
+- Pressing `Win` and an arrow quickly, to take a window from one screen to
+  another, could leave the list of windows for the free half on screen after the
+  window had moved on. Windows are now offered only beside where yours ends up,
+  and the list closes if that window leaves its place.
 - With Reduce motion on, Isola's window switcher stayed on the screen for about a
   third of a second after you had picked a window. It's gone at once now.
 - Going back up a Settings page with the arrow keys left the first heading out of
   sight. The page now scrolls all the way up.
-
-### VirusTotal
-
-2 of 70 security vendors flagged `IsolaSetup.exe` on 2027-01-01. [Full report](https://www.virustotal.com/gui/file/0c001db4f0f59d2ed29aae086c16b51d5b06878b33fd85cce6495ef10110895d)
-
-- Bkav: W32.Malware.9BAD1BAF
-- Microsoft: Trojan:Win32/Wacatac.B!ml
-
-The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
 
 ## [1.24] - 2026-12-30
 
