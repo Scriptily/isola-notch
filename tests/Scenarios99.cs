@@ -321,17 +321,20 @@ public static partial class Scenarios
         using var s = new WindowSwitcher(new PanelKeys(), () => new Config(), new FakeClock());
         void Field(string name, object v) => typeof(WindowSwitcher).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(s, v);
         var free = Activator.CreateInstance(typeof(WindowSwitcher).GetNestedType("Free", BindingFlags.NonPublic), new RECT(0, 0, 900, 900), (Action<OpenWindow>)(_ => { }));
-        nint[] w = [.. Enumerable.Range(0, 2).Select(_ => Win32.CreateWindowExW(Win32.WS_EX_LAYERED | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE, "Static", "", Win32.WS_POPUP | 0x10000000 /*WS_VISIBLE*/, -9000, -9000, 9, 9, 0, 0, 0, 0))];
+        nint[] w = [.. Enumerable.Range(0, 4).Select(_ => Win32.CreateWindowExW(Win32.WS_EX_LAYERED | Win32.WS_EX_TOOLWINDOW | Win32.WS_EX_NOACTIVATE, "Static", "", Win32.WS_POPUP | 0x10000000 /*WS_VISIBLE*/, -9000, -9000, 9, 9, 0, 0, 0, 0))];
         try
         {
             foreach (var offered in new[] { true, false })
             {
-                var l = w.Select((h, i) => { var x = SwitchRig.Win(i); x.Hwnd = h; return x; }).ToList();
-                s.View.Open(offered ? l : l.Take(1).ToList(), [], 0, true, false); Field("open", true); Field("stays", true); Field("offer", offered ? free : null);
+                var l = w.Take(2).Select((h, i) => { var x = SwitchRig.Win(i); x.Hwnd = h; return x; }).ToList();
+                s.View.Open(offered ? l : l.Take(1).ToList(), [], 0, true, false); Field("open", true); Field("stays", true); Field("offer", offered ? free : null); Field("from", w[2]);
                 if (!offered) { True(s.LookAgain() && s.Open, "Alt+Tab's own list stays, and says there's nothing open"); Eq(0, s.View.Shown.Count, "with none in it"); break; }
                 True(s.LookAgain() && s.Open, "both are there"); Win32.DestroyWindow(w[1]); True(s.LookAgain() && s.Open, "one is left"); Eq(1, s.View.Shown.Count, "and shown");
                 Win32.DestroyWindow(w[0]); False(s.LookAgain(), "none"); False(s.Open, "the offer is over");
             }
+            // the window that was just arranged closes: there's no half left to fill
+            var one = SwitchRig.Win(0); one.Hwnd = w[3]; s.View.Open([one], [], 0, true, false); Field("open", true); Field("stays", true); Field("offer", free);
+            True(s.LookAgain() && s.Open, "both there"); Win32.DestroyWindow(w[2]); False(s.LookAgain(), "nothing to be beside"); False(s.Open, "the offer is over too");
         }
         finally { foreach (var h in w) Win32.DestroyWindow(h); }
     }
