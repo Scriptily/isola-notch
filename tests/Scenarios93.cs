@@ -416,10 +416,11 @@ public static partial class Scenarios
             turns.Sort(); True(turns.Count > 15 && turns[(int)(turns.Count * 0.98)] < 8, $"{at}: no turn holds the island up ({turns[(int)(turns.Count * 0.98)]:0.0} ms, {turns.Count} turns)");
 
             // in the middle of it: a game, and then Isola closing in the middle of that
-            foreach (int after in new[] { 3, 9 })
+            foreach (int after in new[] { 0, 3, 9 })
             {
                 b.SuppressSoon(() => true, () => false); Until(() => b.Active, "begun"); for (int i = 0; i < after; i++) Turn();
-                b.RestoreSoon("a game"); Until(() => Back() && !File.Exists(journal), $"cut short after {after}: all back"); for (int i = 0; i < 12; i++) Turn(); True(Back(), at + ": and they stay");
+                b.RestoreSoon("a game"); Until(() => Back() && !File.Exists(journal) && !b.Busy, $"cut short after {after}: all back");   // (cut short before anything was written it looks the same as all back)
+                for (int i = 0; i < 12; i++) Turn(); True(Back(), at + ": and they stay");
                 b.SuppressSoon(() => true, () => false); Until(() => b.Active, "begun again"); for (int i = 0; i < after; i++) Turn();
                 b.RestoreSoon("a game"); for (int i = 0; i < 4; i++) Turn(); b.Restore("quitting"); True(Back(), $"{at}: closing in the middle: back before it's closed ({s.Off} off)"); b.Settled.Wait(2000); Thread.Sleep(80); False(File.Exists(journal), at + ": no journal left"); for (int i = 0; i < 12; i++) Turn(); True(Back() && !File.Exists(journal), at + ": nothing comes after");
             }
