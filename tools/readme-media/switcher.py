@@ -9,7 +9,7 @@ writes WebPs.
     python tools\\readme-media\\switcher.py dark
 """
 import json, math, os, subprocess, sys
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageColor, ImageDraw
 
 import capture
 from capture import K, ROOT, oklch
@@ -24,15 +24,43 @@ S = 1                                    # how many pixels a pixel of these wind
 
 
 class Pen:
-    """ImageDraw at S times the size: the windows below are laid out in their own pixels whatever it is."""
-    def __init__(self, img): self.d = ImageDraw.Draw(img, 'RGBA')
+    """ImageDraw at S times the size: the windows below are laid out in their own pixels whatever it is. ImageDraw's
+    own lines and round shapes have jagged edges, so these are drawn at FINE times the size and brought down."""
+    FINE = 8
+    def __init__(self, img): self.img, self.d = img, ImageDraw.Draw(img, 'RGBA')
+    def smooth(self, xy, room, fill, paint):
+        """What paint draws in the box around xy (pixels), with soft edges, in this color."""
+        xs, ys = [v[0] for v in xy], [v[1] for v in xy]; n = self.FINE
+        x0, y0 = math.floor(min(xs) - room), math.floor(min(ys) - room); x1, y1 = math.ceil(max(xs) + room) + 1, math.ceil(max(ys) + room) + 1
+        mask = Image.new('L', ((x1 - x0) * n, (y1 - y0) * n), 0)
+        paint(ImageDraw.Draw(mask), lambda x, y: ((x - x0) * n, (y - y0) * n), n)
+        mask = mask.resize((x1 - x0, y1 - y0), Image.BOX)
+        color = ImageColor.getrgb(fill) if isinstance(fill, str) else tuple(fill)
+        if len(color) > 3: mask = mask.point(lambda v: round(v * color[3] / 255))
+        self.img.paste(Image.new('RGB', mask.size, color[:3]), (x0, y0), mask)
     def up(self, v): return type(v)(self.up(x) for x in v) if isinstance(v, (tuple, list)) else v * S
     def textlength(self, text, font): return self.d.textlength(text, font=font) / S
     def text(self, xy, *a, **k): self.d.text(self.up(xy), *a, **k)
-    def line(self, xy, fill=None, width=1): self.d.line(self.up(xy), fill=fill, width=width * S)
+    def line(self, xy, fill=None, width=1):
+        if not isinstance(xy[0], (tuple, list)): xy = list(zip(xy[::2], xy[1::2]))
+        pts = [(x * S + S / 2, y * S + S / 2) for x, y in xy]; w = width * S
+        if all(a[0] == b[0] or a[1] == b[1] for a, b in zip(pts, pts[1:])): self.d.line(self.up(tuple(map(tuple, xy))), fill=fill, width=w); return
+        def paint(d, at, n):
+            d.line([at(*p) for p in pts], fill=255, width=round(w * n))
+            for p in pts: (x, y), r = at(*p), w * n / 2; d.ellipse((x - r, y - r, x + r, y + r), fill=255)   # round ends and corners
+        self.smooth(pts, w, fill, paint)
     def rectangle(self, xy, fill=None, outline=None): self.d.rectangle(self.up(xy), fill=fill, outline=outline, width=S)
-    def ellipse(self, xy, fill=None): self.d.ellipse(self.up(xy), fill=fill)
-    def rounded_rectangle(self, xy, r, fill=None, outline=None): self.d.rounded_rectangle(self.up(xy), r * S, fill=fill, outline=outline, width=S)
+    def ellipse(self, xy, fill=None):
+        x0, y0, x1, y1 = self.up(tuple(xy))
+        self.smooth(((x0, y0), (x1, y1)), 1, fill, lambda d, at, n: d.ellipse((*at(x0, y0), *at(x1, y1)), fill=255))
+    def rounded_rectangle(self, xy, r, fill=None, outline=None):
+        x0, y0, x1, y1 = self.up(tuple(xy)); x1 += 1; y1 += 1; r *= S   # ImageDraw's far edge is part of the shape
+        def shape(d, at, n, inset, v):
+            d.rounded_rectangle((*at(x0 + inset, y0 + inset), *(q - 1 for q in at(x1 - inset, y1 - inset))), max(0, r - inset) * n, fill=v)
+        if fill is not None: self.smooth(((x0, y0), (x1, y1)), 1, fill, lambda d, at, n: shape(d, at, n, 0, 255))
+        if outline is not None:
+            def ring(d, at, n): shape(d, at, n, 0, 255); shape(d, at, n, S, 0)
+            self.smooth(((x0, y0), (x1, y1)), 1, outline, ring)
 
 
 def font(name, size): return capture.font(name, size * S)
