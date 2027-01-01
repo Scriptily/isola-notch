@@ -113,6 +113,15 @@ fixed. Your settings, notes and shelf carry over as they are.
 - Going back up a Settings page with the arrow keys left the first heading out of
   sight. The page now scrolls all the way up.
 
+### VirusTotal
+
+2 of 70 security vendors flagged `IsolaSetup.exe` on 2027-01-01. [Full report](https://www.virustotal.com/gui/file/0c001db4f0f59d2ed29aae086c16b51d5b06878b33fd85cce6495ef10110895d)
+
+- Bkav: W32.Malware.9BAD1BAF
+- Microsoft: Trojan:Win32/Wacatac.B!ml
+
+The setup isn't code-signed yet, and a new unsigned program often trips a few engines' heuristics. The source and the build are public, and the SHA-256 in the release notes is the file this report covers.
+
 ## [1.24] - 2026-12-30
 
 ### Added
