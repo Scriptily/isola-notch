@@ -129,6 +129,13 @@ public static partial class Scenarios
                         Eq((x - 200, y - 10), (h.Desk.At[1].Left, h.Desk.At[1].Top), $"one look in {busy}, {s} s, {(unsure ? "not clear" : "clear")}");
                         h.To(x + 90, y + 40, 0.3); h.Wait(0.5); Eq((x - 110, y + 30), (h.Desk.At[1].Left, h.Desk.At[1].Top), $"and on from there, one look in {busy}, {s} s");
                     }
+        // one that answers while its window still hangs behind: that place says nothing about the hand
+        foreach (int busy in new[] { 7, 20, 31 })
+            foreach (double s in new[] { 0.15, 0.3, 0.7 })
+            {
+                var h = new Hand(reach: 0, slide: false); h.Desk.Busy = busy; h.Desk.Answers = true; h.Desk.At[1] = Win(500, 300, 400, 300); h.PressLate(1, 700, 310, 4, 3, true); h.To(1200, 610, s); h.Wait(1);
+                Eq((1000, 600), (h.Desk.At[1].Left, h.Desk.At[1].Top), $"answers in between, one look in {busy}, {s} s");
+            }
     }
 
     [Scenario("a window joined to one that its own program had moved is one of a group with it, and stays that")]

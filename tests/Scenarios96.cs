@@ -14,7 +14,8 @@ public static partial class Scenarios
         /// <summary>A program that moves its own window again after it was told to stop would show here.</summary>
         public void Press(nint h, POINT p) { looping = h; from = p; was = At[h]; Took = false; }
         /// <summary>A busy program: its window comes along only every so many looks, and what it's asked in between has no answer.</summary>
-        public int Busy; int looks; POINT late; public bool Asleep => Busy > 0 && looks % Busy != 0;
+        public int Busy; int looks; public bool Answers;   // busy moving its window, though it answers in between
+        POINT late; public bool Asleep => Busy > 0 && looks % Busy != 0;
         public void Pointer(POINT p) { late = p; if (Asleep) return; if (looping != 0) { int dx = p.X - from.X, dy = p.Y - from.Y; if (Math.Max(Math.Abs(dx), Math.Abs(dy)) >= 3) At[looping] = Magnet.Moved(was, dx, dy); } }
         public void Tick() { tick++; if (Busy > 0) { looks++; if (!Asleep) Pointer(late); } foreach (var w in waiting.Where(w => w.due <= tick).ToList()) { waiting.Remove(w); At[w.h] = w.r; Rescale(w.h); } }
         /// <summary>Screens with their scales: a window gets the scale of the one most of it is on, and its program sizes it for that, from its corner.</summary>
@@ -38,7 +39,7 @@ public static partial class Scenarios
         public void Let() => looping = 0;
         public void Take(nint h) { if (looping == h) { looping = 0; Took = true; } }
         public Action Meanwhile;   // what the mouse does while an answer is waited for
-        public bool? Title = true; public int Asked; public readonly List<POINT> AskedAt = new(); public bool? Titled(nint h, POINT p) { Asked++; AskedAt.Add(new(p.X - At[h].Left, p.Y - At[h].Top)); Meanwhile?.Invoke(); return Asleep ? null : Title; }
+        public bool? Title = true; public int Asked; public readonly List<POINT> AskedAt = new(); public bool? Titled(nint h, POINT p) { Asked++; AskedAt.Add(new(p.X - At[h].Left, p.Y - At[h].Top)); Meanwhile?.Invoke(); return Asleep && !Answers ? null : Title; }
         public bool Maximized(nint h) => Max.Contains(h); public bool Held(int vk) => Keys.Contains(vk);
     }
 
