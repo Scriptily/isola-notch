@@ -150,6 +150,12 @@ public static partial class Scenarios
             return slid == "" ? 0 : double.Parse(slid.Split(' ')[0]);
         }
         foreach (double s in new[] { 0.06, 0.07, 0.1, 0.2 }) { double v = Thrown(s, true); True(Math.Abs(v - 500 / s) < 500 / s * 0.2, $"500 px in {s * 1000:0} ms is {500 / s:0} px/s, thrown with {v:0}"); }
+        // a pointer heard of only every 31 ms, with a small last step
+        foreach (double last in new[] { 20, 45, 90 })
+        {
+            var slow = new Isola.Arrange.Throw(); double[] at = [0, 90, 180, 270, 360, 360 + last]; for (int i = 0; i < at.Length; i++) slow.Add(i * 0.031, at[i], 0);
+            double v = slow.Thrown(at.Length * 0.031 - 0.01, 1).x, fair = at[^1] / (5 * 0.031); True(Math.Abs(v - fair) < fair * 0.1, $"31 ms apart, {last} px at the end: {v:0}, {fair:0} on the whole");
+        }
         foreach (double rest in new[] { 0.06, 0.1, 0.5 }) { double v = Thrown(0.07, true, rest); True(Math.Abs(v - 7143) < 1430, $"held still for {rest * 1000:0} ms first: thrown with {v:0}"); }
         True(Thrown(0.06, false) < 6000, "(from the drag's own moves alone it would be less)");
     }

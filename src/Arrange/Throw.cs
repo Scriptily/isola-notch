@@ -20,8 +20,8 @@ public sealed class Throw
     /// speed. The speed is the one of the stretch before that, as the mod has it.
     /// </summary>
     const double Rest = 0.1, Stretch = 0.15;
-    /// <summary>No word of the hand for this long, and hardly any way since: it stood still, rather than the PC was busy.</summary>
-    const double Paused = 0.03, Tremble = 60;
+    /// <summary>No word of the hand for this long, and hardly any way since: it stood still. (A remote desktop's pointer is heard of every 30 ms or so, however it moves, and a busy PC's jumps.)</summary>
+    const double Paused = 0.05, Tremble = 60;
 
     readonly List<(double t, double x, double y)> path = new();
 
