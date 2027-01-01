@@ -225,7 +225,8 @@ to a third and two thirds. When space is left beside a window, Isola offers your
 other windows for it. On a touchscreen a finger does what the mouse does.
 
 Dragging a game's window is left alone, and programs running as administrator are
-never moved.
+never moved. With Reduce motion on (Settings -> Appearance), the glass is a thin
+outline that holds still, and windows go to their places without sliding.
 
 Windows' own snapping and its layouts stand aside meanwhile. Turn Isola's off, or
 quit Isola, and they're back as you had them.

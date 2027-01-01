@@ -186,6 +186,16 @@ public static partial class Scenarios
         False(WindowSwitcher.ShowsGoing(false, false, false), "Reduce motion: no flash"); False(WindowSwitcher.ShowsGoing(false, true, false), "it was there, and went at once");
     }
 
+    [Scenario("Settings says what Reduce motion does to arranging: throwing is greyed out with the reason, the glass stays and is called an outline")]
+    public static void ReduceMotionInWindows()
+    {
+        foreach (bool calm in new[] { false, true })
+        {
+            using var rig = new SettingsRig(new Hub(), new Config { Arrange = true, ReduceMotion = calm }); rig.W.GoTo("Windows"); rig.Frames(20); rig.Shot("windows-" + (calm ? "calm" : "usual"));
+            Eq(!calm, rig.W.UxForTest.Find("t:arrslide")?.Click != null, "Throw windows can be set, Reduce motion " + calm); True(rig.W.UxForTest.Find("t:arrglass")?.Click != null, "the glass either way");
+        }
+    }
+
     [Scenario("a window joined to one that its own program had moved is one of a group with it, and stays that")]
     public static void JoinedToOneMoved()
     {

@@ -28,7 +28,9 @@ notes.
     layouts come out under the island, and move down with it when a notification
     arrives. The place it would get shows before you let go, and Isola then offers
     your other windows for the space that's left. All of that works for a window
-    dragged by a browser's tab too.
+    dragged by a browser's tab too, and its tab still goes back into another window.
+    Between two screens, the side they share is the way over; stop there for a
+    moment and it counts as a side.
   - `Win` and the arrow keys do the same from the keyboard, in place of Windows'
     own. The same arrow again goes on to the next screen, or with one screen to a
     third and two thirds.
@@ -36,6 +38,8 @@ notes.
     was. Alt+Tab in the middle of a drag works: the window stays in your hand,
     over the one you went to.
   - All of it works with a finger on a touchscreen, except the keys.
+  - With Reduce motion on, the glass is a thin outline that holds still, windows go
+    straight to their places, and a window let go in motion doesn't slide on.
 
   Windows' own snapping, with its layouts at the top of the screen and over the
   maximize button, stands aside while this is on. Turn it off, or quit Isola, and
@@ -91,6 +95,8 @@ notes.
   list still goes from Isola's.
 - A number and a name copied from a link, like a game's, were blurred as if they
   were a password.
+- With Reduce motion on, Isola's window switcher stayed on the screen for about a
+  third of a second after you had picked a window. It's gone at once now.
 
 ## [1.24] - 2026-12-30
 
