@@ -6,6 +6,7 @@ drop, click and key on a beat of cut.json. Writes <work>/windows/windows.mkv, wh
 beat.
 
   python windows_take.py <work dir> [--fps 60]
+  python windows_take.py <work dir> --still 2.8     one moment of it without the island, as windows/still.png (stills.py)
 """
 import argparse, json, math, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -66,6 +67,7 @@ def film(here):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('work'); ap.add_argument('--fps', type=int, default=60); ap.add_argument('--keep', action='store_true', help='use the windows drawn last time')
+    ap.add_argument('--still', type=float)
     a = ap.parse_args(); work = Path(a.work).resolve(); here = work / 'windows'; pics = here / 'pics'
     if not a.keep: shutil.rmtree(pics, ignore_errors=True)
     pics.mkdir(parents=True, exist_ok=True); (here / 'home').mkdir(exist_ok=True); panel.WORK.mkdir(parents=True, exist_ok=True)
@@ -86,6 +88,8 @@ def main():
               'Film': f'-v error -ss {start:.4f} -i "{work / "wallpaper.mp4"}" -vf "{edit.wallpaper_vf()},fps={a.fps}" -f rawvideo -pix_fmt bgra -',
               'Out': str(here / 'windows.mkv'), 'Codec': '-c:v hevc_nvenc -preset p4 -rc constqp -qp 10 -pix_fmt yuv444p',
               'Windows': [{'App': n, 'Title': DRAW[n][0], 'Rect': px(r), 'Video': n == 'Player', 'Away': w, 'Icon': raw(sw.icon(*DRAW[n][2:4]), here / f'{n}-icon.bgra')} for n, r, w in WINDOWS]}
+    if a.still is not None:   # a look at the layouts alone: the island isn't on every screen, and it isn't what the picture is about
+        layout.update(Island=False, Still=a.still, Film=layout['Film'].replace(f'-ss {start:.4f}', f'-ss {start + a.still:.4f}')); del layout['Out'], layout['Codec']
     file = here / 'layout.json'
 
     def run(**kw):
@@ -98,6 +102,7 @@ def main():
     print(len(need), 'window pictures', flush=True)
     with ThreadPoolExecutor(4) as pool: list(pool.map(lambda q: raw(picture(*q, look), pics / '{}-{}-{}-{}.bgra'.format(*q)), need))
     print(run(Dry=False))
+    if a.still is not None: next((here / 'frames').glob('f*.png')).replace(here / 'still.png')
 
 
 if __name__ == '__main__':

@@ -95,7 +95,8 @@ static class ArrangeReel
 
         // the island, as it is with nothing going on: the layouts come out under it
         var (isl, islClock) = Scenarios.IslandForReel(new Config(), W / k); islClock.Advance(3, isl);
-        a.IslandOn = _ => isl.Lowest;
+        bool island = (bool?)j["Island"] != false; float lowest() => island ? isl.Lowest : 0; double still = (double?)j["Still"] ?? -1; bool taken = false;   // one picture of it, for the Store's screenshots
+        a.IslandOn = _ => lowest();
 
         // the windows offered for the place that's left, in Isola's own switcher
         var view = new SwitchView(clock) { Pictured = _ => true, Icon = (_, w, _) => made[w.Hwnd].Icon, Accent = () => Accent }; bool open = false; Box rest = default; double offerAt = double.PositiveInfinity; Action offer = null;
@@ -198,7 +199,7 @@ static class ArrangeReel
         if (film != null) { try { film.Kill(); } catch (InvalidOperationException) { } }
         return 0;
 
-        POINT Spot(int layout, int cell) { var tile = new PickerShape(screens.All[0], isl.Lowest + 10); var b = tile.Place(layout, cell); var r = tile.On; return new((int)(r.Left + b.CX * k), (int)(r.Top + b.CY * k)); }
+        POINT Spot(int layout, int cell) { var tile = new PickerShape(screens.All[0], lowest() + 10); var b = tile.Place(layout, cell); var r = tile.On; return new((int)(r.Left + b.CX * k), (int)(r.Top + b.CY * k)); }
 
         // ---- the trailer's scene: beats are counted from its first ------------------------------------------------------
         void Until(double b) { while (clock.Now < zero + b * beat - 1e-6) Tick(); }
@@ -213,7 +214,7 @@ static class ArrangeReel
             ToBy(near - D(44), p.Y - D(26), 1.15, -0.03f); ToBy(near - D(26), p.Y - D(4), 1.75); Until(2); Up();
             // the page up to the island: the layouts; dropped into two thirds on the next bar, and the chat picked for the rest
             Until(2.5); ToBy(Of("Browser").Left + D(230), Of("Browser").Top + title, 3.7, 0.05f); Until(4); Press(page);
-            var two = Spot(1, 0); ToBy(two.X + D(60), D(52), 4.95, 0.05f); ToBy(two.X, two.Y, 5.6); Until(6); Up();
+            var two = Spot(1, 0); ToBy(two.X + D(60), D(island ? 52 : 38), 4.95, 0.05f); ToBy(two.X, two.Y, 5.6); Until(6); Up();
             Until(6.9); Pick("Chat", 8);
             // Alt+Tab on the bar, a window a beat, and the email comes forward
             ToBy(W * 0.80, H * 0.60, 9.6, 0.05f); Until(10); Cap(["Alt"], "Tab", 3 * beat); Switch(); Until(11); pressedAt = clock.Now; view.Step(false); Until(12); pressedAt = clock.Now; view.Step(false); Until(13); view.Go();
@@ -314,6 +315,7 @@ static class ArrangeReel
 
         void Shoot()
         {
+            if (still >= 0) { if (taken || clock.Now - zero < still) return; taken = true; }
             if (dry) { foreach (var h in made.Keys) if (!away.Contains(h) || open) Seen(h); return; }
             if (film != null) { film.StandardOutput.BaseStream.ReadExactly(behind); desk.Dispose(); desk = Canvas.FromBgra(off.Ctx, behind, W, H); }
             if (clipShown && (bool)leaving.GetValue(clip)! && clip.View.Ux.AnimValue("panel:in") < 0.02f) clipShown = false;
@@ -335,7 +337,7 @@ static class ArrangeReel
                     PanelReel.Frosted(c, new Box(tl.X, tl.Y, clipAt.W * s, clipAt.H * s), ClipView.Radius * s, v, Windows);
                     var was = c.Transform; c.Transform = scale * was; c.Push(null, v); clip.View.Draw(c, clipAt, true, true); c.Pop(); c.Transform = was;
                 }
-                isl.Render(c); picker?.Draw(c, k, Windows);
+                if (island) isl.Render(c); picker?.Draw(c, k, Windows);
                 Caps(c, W / k / 2, (float?)j["CapsAt"] ?? (work.Bottom + H) / 2 / k);
                 float held = (float)Math.Clamp((clock.Now - click.at) / 0.12, 0, 1); if (!click.down) held = 1 - held;
                 var cur = edge ? sizer : arrow; var hot = j[edge ? "SizerHot" : "ArrowHot"]!; float size = ((float?)j["PointerSize"] ?? 32) * (1 - 0.08f * held);

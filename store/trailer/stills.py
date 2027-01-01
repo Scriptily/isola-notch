@@ -23,6 +23,8 @@ SHOTS = [
     ('music', 'music', 9.5, 8.0, (960, 232, 1.72), ('Your music,', 'line by line.'), ('Live lyrics, covers and a visualizer,', 'at the top of your screen.')),
     ('clipboard', '@clipboard', None, 8.0, None, ('A better Win+V,', 'where you type.'), ('Search what you copied, paste several at once,', 'or find an emoji by name.')),
     ('alt-tab', '@switcher', None, 14.0, None, ('Alt+Tab,', 'done better.'), ('Live windows on the screen you are using.', 'Type to find one, or put two side by side.')),
+    ('windows', '@windows', None, None, None, ('Windows that', 'click together.'), ('Drag one near another and they join,', 'or to the top edge for ready-made layouts.')),
+    ('both', '@both', None, 8.0, None, ('Win+V and Alt+Tab,', 'done better.'), ('Search what you copied and paste several at once.', 'Type to find a window, or put two side by side.')),
     ('voices', '@voices', None, 28.0, None, ('Notifications,', 'out loud.'), ('Hear who is calling and what came in,', 'in a natural voice made on your PC.')),
     ('notifications', 'reply', 5.4, 12.0, (960, 112, 2.5), ('Answer', 'where it lands.'), ('Notifications with their buttons', 'and a box to reply in.')),
     ('games', 'strip', 3.7, None, (960, 170, 1.65), ('Your frame rate,', 'over any game.'), ('Temperatures, memory and network too,', 'with your song tucked under.')),
@@ -63,6 +65,26 @@ def words(out, F, head, sub):
     out *= 1 - 0.78 * np.clip((yy - 0.5) / 0.42, 0, 1) ** 1.3
     for i, t in enumerate(head): line(out, F, t, MARGIN, 914 + (i + 1 - len(head)) * 92, 84, 'Semibold Display')
     for i, t in enumerate(sub): line(out, F, t, SCREEN_W - MARGIN, 918 + i * 38, 27, 'Semibold Text', 0.78, right=True)
+
+
+def rounded(out, F, tile, x, y, r=22):
+    """A picture in a rounded tile with a fine light edge, its corner at x, y."""
+    tw, th = tile.shape[1], tile.shape[0]
+    m = edit.rounded_mask(tw, th, int(r * F.k)); inner = np.zeros_like(m)
+    e = max(1, int(F.k)); inner[e:-e, e:-e] = edit.rounded_mask(tw - 2 * e, th - 2 * e, int((r - 1) * F.k))
+    tile = tile * (1 - 0.14 * (m - inner)) + 255 * 0.14 * (m - inner)
+    px, py = int(x * F.k), int(y * F.k)
+    out[py:py + th, px:px + tw] = tile * m + out[py:py + th, px:px + tw] * (1 - m)
+
+
+# of the trailer's windows scene (windows_take.py; the second one is its --still 2.8): where it's from, and the left, top and width of what's shown, in 4K pixels
+GLASS, LAYOUTS = (0.92, 690, 150, 2900), ('still.png', 150, 0, 2860)
+
+
+def take(work, at):
+    if isinstance(at, str): return cv2.imread(os.path.join(work, 'windows', at))
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-ss', str(at), '-i', os.path.join(work, 'windows', 'windows.mkv'), '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'], capture_output=True, check=True)
+    return np.frombuffer(r.stdout, np.uint8).reshape(2160, 3840, 3)
 
 
 def reels(work, wall):
@@ -124,12 +146,18 @@ def main():
         Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8)[..., ::-1]).save(os.path.join(a.out, name + '.png'))
         print(name, flush=True)
 
-    drawn = reels(a.work, wall) if any(s[1][0] == '@' and (not only or i in only) for i, s in enumerate(SHOTS, 1)) else None
+    drawn = reels(a.work, wall) if any(s[1][0] == '@' and s[1] != '@windows' and (not only or i in only) for i, s in enumerate(SHOTS, 1)) else None
     beat = lambda scene, b: int(round(b * edit.BEAT * edit.FPS))   # into the take (the launcher's isn't in the trailer)
     for i, (name, scene, b, wt, cam, head, sub) in enumerate(SHOTS, 1):
         if only and i not in only: continue
         F = page()
-        if scene[0] == '@':
+        if scene == '@windows':
+            out = cv2.GaussianBlur(cv2.resize(wall.at(8.0).copy(), (W, H), interpolation=cv2.INTER_AREA), (0, 0), 30 * F.k).astype(np.float32) * 0.42
+            gap, h = 24, 640; w = (SCREEN_W - 2 * MARGIN - gap) / 2
+            for n, (at, x, y, wide) in enumerate((GLASS, LAYOUTS)):
+                tile = cv2.resize(take(a.work, at)[y:y + int(wide * h / w), x:x + wide], (int(w * F.k), int(h * F.k)), interpolation=cv2.INTER_AREA).astype(np.float32)
+                rounded(out, F, tile, MARGIN + n * (w + gap), 72)
+        elif scene[0] == '@':
             out = cv2.resize(cv2.imread(os.path.join(drawn, scene[1:] + '.png')), (W, H), interpolation=cv2.INTER_AREA).astype(np.float32)
         elif scene == 'capture':
             reel = cv2.imread(os.path.join(a.work, 'capture', 'reel', 'f0262.png'))
@@ -143,12 +171,7 @@ def main():
                 x, y = MARGIN + (k % 3) * (w + gap), 72 + (k // 3) * (h + gap)
                 TF = edit.Frame(int(w * F.k), int(h * F.k)); TF.k = w * F.k / 780
                 tile = shot(TF, 'themes', beat('themes', k + 0.85), desk, (960, h * 780 / w / 2, 1.0))
-                tw, th = tile.shape[1], tile.shape[0]
-                m = edit.rounded_mask(tw, th, int(22 * F.k)); inner = np.zeros_like(m)
-                e = max(1, int(F.k)); inner[e:-e, e:-e] = edit.rounded_mask(tw - 2 * e, th - 2 * e, int(21 * F.k))
-                tile = tile * (1 - 0.14 * (m - inner)) + 255 * 0.14 * (m - inner)
-                px, py = int(x * F.k), int(y * F.k)
-                out[py:py + th, px:px + tw] = tile * m + out[py:py + th, px:px + tw] * (1 - m)
+                rounded(out, F, tile, x, y)
         else:
             if wt is None:
                 game = edit.Video(os.path.join(a.work, 'cs2', 'cs2-clip.mp4')); desk = game.at(1.2).copy(); game.p.kill()
