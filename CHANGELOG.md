@@ -10,7 +10,16 @@ and 1.12.11 is 1.12.1. Releases that used to end in .0 (1.4.0, 1.11.0) were
 renamed without it. Each release's section below is also its GitHub release
 notes.
 
-## [Unreleased]
+## [1.25] - 2027-01-01
+
+# **Isola 1.25 is the first release of 2027**
+
+Happy New Year, and thank you for using Isola. The year starts with a big one:
+Isola now arranges your windows. Bring two together and glass joins them, drag
+one to a side, a corner or the top of the screen to give it its place, or use
+`Win` and the arrow keys. You can also choose app by app which notifications
+show and which are read out, and two crashes around videos in a browser are
+fixed. Your settings, notes and shelf carry over as they are.
 
 ### Added
 
@@ -27,8 +36,9 @@ notes.
     of its place, a window has the size it had before. At the top middle six
     layouts come out under the island, and move down with it when a notification
     arrives. The place it would get shows before you let go, and Isola then offers
-    your other windows for the space that's left. All of that works for a window
-    dragged by a browser's tab too, and its tab still goes back into another window.
+    your other windows for the space that's left, unless you turn that off. All of that
+    works for a window dragged by a browser's tab too, and its tab still goes back into
+    another window.
     Between two screens, the side they share is the way over; stop there for a
     moment and it counts as a side.
   - `Win` and the arrow keys do the same from the keyboard, in place of Windows'
@@ -55,24 +65,18 @@ notes.
   apps on your phone are listed apart from the ones on your PC. Each has a switch to
   show its notifications on the island and one to have them read out, and "New apps"
   sets how the next ones start. Past ten apps, the list scrolls in its own box.
-  Names you had typed still count. An app that's
-  turned off doesn't pop up in Windows either now; its notifications only wait in
-  the notification center.
+  Names you had typed still count. An app that's turned off doesn't pop up in
+  Windows either now; its notifications only wait in the notification center.
 - A volume for the voice that announces notifications, from 50% to 150% (Settings ->
   Notifications -> Voice volume).
 
 ### Changed
 
+- Isola's window switcher is on by default in new installations. If you already
+  use Isola, it stays as you have it.
 - Windows put side by side from Isola's window switcher (`Space`) are arranged like
   dragged ones: joined, with the same gap, and each gets its old size back when you
   pull it away.
-- Isola's window switcher is on by default in new installations. If you already
-  use Isola, it stays as you have it.
-- The selected window in Isola's window switcher and the selected item in the
-  clipboard and emoji panel are outlined in the island's accent color. Over windows in the
-  switcher, the pointer stays an arrow.
-- "Frosted glass over games" covers the glass around arranged windows too: with it
-  off, that glass is solid wherever a game is in sight.
 - Huge pictures no longer hold Isola up. Pasting one from the clipboard history,
   adding one to the Shelf or the Convert tab, and keeping a big temporary file on
   the Shelf happen in the background. The clipboard history keeps pictures of up
@@ -80,6 +84,11 @@ notes.
   200 MB of them on the disk.
 - The settings of Isola's window switcher moved from Search & Keys to the new
   Windows page.
+- The selected window in Isola's window switcher and the selected item in the
+  clipboard and emoji panel are outlined in the island's accent color. Over windows
+  in the switcher, the pointer stays an arrow.
+- "Frosted glass over games" covers the glass around arranged windows too: with it
+  off, that glass is solid wherever a game is in sight.
 
 ### Fixed
 
@@ -93,14 +102,16 @@ notes.
   all, and Isola showed only what was left in it. Isola now keeps what Windows
   drops and adds the pictures it refuses. What you delete or clear in Windows'
   list still goes from Isola's.
-- A number and a name copied from a link, like a game's, were blurred as if they
-  were a password.
 - A password made in the command palette (type `password`) went into Windows'
   clipboard history when you copied it, and to your other devices if Windows syncs
   your clipboard. It's only on the clipboard now. About one in ten also had no
   digit or no symbol in it, which many sites refuse; each has both.
+- A number and a name copied from a link, like a game's, were blurred as if they
+  were a password.
 - With Reduce motion on, Isola's window switcher stayed on the screen for about a
   third of a second after you had picked a window. It's gone at once now.
+- Going back up a Settings page with the arrow keys left the first heading out of
+  sight. The page now scrolls all the way up.
 
 ## [1.24] - 2026-12-30
 

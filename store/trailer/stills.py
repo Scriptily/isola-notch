@@ -21,8 +21,6 @@ from edit import SCREEN_W, SCREEN_H, over, word_img   # noqa: E402
 # name, scene, beat of the scene, the wallpaper's second, the camera (x, y, zoom), headline, sentence
 SHOTS = [
     ('music', 'music', 9.5, 8.0, (960, 232, 1.72), ('Your music,', 'line by line.'), ('Live lyrics, covers and a visualizer,', 'at the top of your screen.')),
-    ('clipboard', '@clipboard', None, 8.0, None, ('A better Win+V,', 'where you type.'), ('Search what you copied, paste several at once,', 'or find an emoji by name.')),
-    ('alt-tab', '@switcher', None, 14.0, None, ('Alt+Tab,', 'done better.'), ('Live windows on the screen you are using.', 'Type to find one, or put two side by side.')),
     ('windows', '@windows', None, None, None, ('Windows that', 'click together.'), ('Drag one near another and they join,', 'or to the top edge for ready-made layouts.')),
     ('both', '@both', None, 8.0, None, ('Win+V and Alt+Tab,', 'done better.'), ('Search what you copied and paste several at once.', 'Type to find a window, or put two side by side.')),
     ('voices', '@voices', None, 28.0, None, ('Notifications,', 'out loud.'), ('Hear who is calling and what came in,', 'in a natural voice made on your PC.')),
@@ -116,7 +114,7 @@ def reels(work, wall):
     for app, title, draw, glyph, hue, _, r, _ in w[:4] + [w[5], w[4]] + w[6:]:   # so they fall into two even rows
         pic = draw(r[2] - r[0], r[3] - r[1], switcher.Look(True))
         windows.append({'App': app, 'Title': title, 'Rect': r, 'Icon': raw(app + '-icon', switcher.icon(glyph, hue)), 'Pic': raw(app, pic[8] if isinstance(pic, list) else pic)})
-    run('--store-shots', {'Backdrop': raw('desk', desk('@clipboard', 0.8)), 'Picture': str(panel.photo()), 'Windows': windows})
+    run('--store-shots', {'Backdrop': raw('desk', desk('@both', 0.8)), 'Picture': str(panel.photo()), 'Windows': windows})
     run('--announce-reel', {'W': 3840, 'H': 2160, 'Dark': True, 'Backdrop': raw('desk2', desk('@voices', 0.6))[0], 'Chat': str(announce.chat()),
                             'Voice': 'serena', 'Voices': str(announce.VOICES), 'Scale': 4.6, 'Still': 1, 'Down': 262})
     return here
