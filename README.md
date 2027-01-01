@@ -226,7 +226,8 @@ has. Windows also stick one above the other, and line up with one they lie over.
 `Win` and the arrow keys do it from the keyboard: halves, quarters, all of the
 screen and back. The same arrow again goes to the next screen, or with one screen
 to a third and two thirds. When space is left beside a window, Isola offers your
-other windows for it. On a touchscreen a finger does what the mouse does.
+other windows for it; "Suggest a window to put beside it" in Settings -> Windows
+turns that off. On a touchscreen a finger does what the mouse does.
 
 Dragging a game's window is left alone, and programs running as administrator are
 never moved. With Reduce motion on (Settings -> Appearance), the glass is a thin

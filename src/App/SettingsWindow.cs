@@ -2111,7 +2111,7 @@ public sealed unsafe partial class SettingsWindow : IMoving
         using (When("arrkeys", work.Arrange))
             Toggle(L, "arrkeys", "Win and the arrow keys", "In place of Windows' own. The same arrow again: the next screen, or other widths", work.ArrangeKeys, v => work.ArrangeKeys = v);
         using (When("arrassist", work.Arrange && (work.ArrangeEdges || work.ArrangeKeys)))
-            Toggle(L, "arrassist", "Fill the space that's left", "Offers your other windows for the free part of the screen", work.ArrangeAssist, v => work.ArrangeAssist = v);
+            Toggle(L, "arrassist", "Suggest a window to put beside it", "After a window goes to a side or a layout, pick another for the space that's left", work.ArrangeAssist, v => work.ArrangeAssist = v, find: "snap assist, snapping, offer, fill, window switcher, next to it");
         using (When("arrfree", work.Arrange))
             Seg(L, "arrfree", "Move freely with", "Held while dragging, nothing sticks. With Shift, joined windows move together", new[] { "Ctrl", "Alt" }, new[] { "ctrl", "alt" }, work.ArrangeFree, v => work.ArrangeFree = v);
         L.Header("Isola's window switcher");

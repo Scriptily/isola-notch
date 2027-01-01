@@ -474,19 +474,28 @@ public sealed unsafe partial class WindowSwitcher : ITouchTarget, IMoving, IDisp
             if (clock.Now - lastLook > 0.15)
             {
                 lastLook = clock.Now;
-                bool turned = false;
-                View.Refresh(w =>
-                {
-                    // its program stopped answering, or answers again
-                    if (OpenWindows.Shown(w.Hwnd) != w.Hwnd != w.Hung) { w.Hung = !w.Hung; turned = true; }
-                    return Win32.IsWindow(w.Hwnd) && Win32.IsWindowVisible(w.Hwnd);
-                });
-                if (turned) View.Reshaped();
+                if (!LookAgain()) return;
                 // Windows can have a window's picture a moment later (one just coming back up): looked at again, not left out
                 if (without && shown && clock.Now - shownAt < Later) dirty = true;
             }
             Watch();
         });
+    }
+
+    /// <summary>Windows that closed or changed meanwhile. An offer of windows for a free place closes with the last of them: it had nothing left to offer and stayed there saying so.</summary>
+    /// <returns>whether it's still open</returns>
+    internal bool LookAgain()
+    {
+        bool turned = false;
+        bool any = View.Refresh(w =>
+        {
+            // its program stopped answering, or answers again
+            if (OpenWindows.Shown(w.Hwnd) != w.Hwnd != w.Hung) { w.Hung = !w.Hung; turned = true; }
+            return Win32.IsWindow(w.Hwnd) && Win32.IsWindowVisible(w.Hwnd);
+        });
+        if (!any && offer != null) { Close("no window left to offer"); return false; }
+        if (turned) View.Reshaped();
+        return true;
     }
 
     bool fromUp, gaveWay, without; const double Later = 4;
